@@ -1,0 +1,66 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "tree-annot-in-p.pdf",
+    "pages": 1,
+    "sizeBytes": 7908
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 41,
+        "warned": 0,
+        "failed": 1
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 41,
+        "warned": 0,
+        "failed": 1
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 5,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "AnnotationsInAnnotTag-NotInCorrectTag",
+      "caption": "Annotation is not nested inside an \"Annot\" structure element",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 500.0,
+            "right": 172.0,
+            "top": 560.0
+          }
+        }
+      ]
+    }
+  ]
+}

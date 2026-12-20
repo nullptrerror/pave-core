@@ -1,0 +1,66 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "tree-inconsistent-entry.pdf",
+    "pages": 1,
+    "sizeBytes": 7544
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 28,
+        "warned": 0,
+        "failed": 1
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 28,
+        "warned": 0,
+        "failed": 1
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 4,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "StructuralParentTree-InconsistentEntry",
+      "caption": "Inconsistent entry found",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 657.6,
+            "right": 439.19999999999965,
+            "top": 669.6
+          }
+        }
+      ]
+    }
+  ]
+}

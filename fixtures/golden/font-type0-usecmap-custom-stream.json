@@ -1,0 +1,66 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "font-type0-usecmap-custom-stream.pdf",
+    "pages": 1,
+    "sizeBytes": 14400
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 38,
+        "warned": 0,
+        "failed": 1
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 39,
+        "warned": 0,
+        "failed": 1
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 5,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "CMapOnlyReferencesToPredefinedCMaps-ReferenceInvalid",
+      "caption": "CMap references other CMap which is not pre-defined",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 617.6,
+            "right": 93.6,
+            "top": 629.6
+          }
+        }
+      ]
+    }
+  ]
+}

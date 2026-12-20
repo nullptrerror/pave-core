@@ -1,0 +1,7 @@
+Copyright 2026 Matias Miranda Noriega (NullPtrError)
+
+pave-core is licensed under the Mozilla Public License, v. 2.0 (MPL-2.0).
+See LICENSE for the full licence text.
+
+Vendored third-party libraries under vendor/ retain their own upstream licences
+and include individual LICENSE and PATCHES.md files.

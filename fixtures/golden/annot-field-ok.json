@@ -1,0 +1,60 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "annot-field-ok.pdf",
+    "pages": 1,
+    "sizeBytes": 8009
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "warning",
+      "counts": {
+        "passed": 36,
+        "warned": 1,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "warning",
+      "counts": {
+        "passed": 35,
+        "warned": 1,
+        "failed": 0
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 4,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "FormTag-PossibleInappropriateUseParagraph",
+      "caption": "Possibly inappropriate use of a \"Form\" structure element",
+      "status": "warning",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1
+        }
+      ]
+    }
+  ]
+}

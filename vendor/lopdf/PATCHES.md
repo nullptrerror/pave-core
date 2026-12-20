@@ -1,0 +1,30 @@
+# Local patches to `lopdf`
+
+- **Upstream crate:** `lopdf` `0.45.0`
+- **Upstream repository:** `https://github.com/J-F-Liu/lopdf`
+- **Upstream licence:** `MIT` (see `LICENSE`)
+
+## Patches applied
+
+1. **Compact `Object` representation (`src/object.rs`):**
+   - Boxed `Object::Stream(Box<Stream>)` and used a shared process-wide hash seed (`DictionaryHasher`) so `Object` drops from 136 bytes to 56 bytes.
+   - Kept `Object::Real(f64)` as IEEE-754 `f64` to avoid `f32` coordinate rounding loss.
+   - Added `Dictionary::get_opt` (missing-key lookup without allocating an error) and exact-length shrinking on parsed arrays and dictionaries.
+2. **ISO 32000-1 parsing & stream metadata (`src/parser/mod.rs`, `src/parser_aux.rs`, `src/object.rs`, `src/encryption.rs`):**
+   - Normalized unescaped CR, LF, and CRLF end-of-line markers in literal strings to a single LF (`ISO 32000-1`, 7.3.4.2).
+   - Accepted all ISO 32000-1 Table 1 white-space characters (including NUL `0x00` and FF `0x0C` padding) between uncompressed inline-image pixel data and the `EI` operator (`ISO 32000-1`, 7.2.2 & 8.9.7).
+   - Recorded `Stream::lone_cr_eol` when a `stream` keyword is followed by a lone CR (`ISO 32000-1`, 7.3.8.1).
+   - Recorded `Stream::inline_rest` and `Content::decode_strict_with_rests` for raw byte offsets around inline images and content operations.
+   - Exposed encryption permission bits (`/P`).
+   - Added optional thread-local `set_real_parser(Option<RealParser>)` and `real_parser()` hooks (defaults to `None`, using standard IEEE-754 `f64::from_str`).
+   - Made `lopdf::encodings` public so `pave-core` can reuse `MAC_EXPERT_ENCODING` without duplicating the table.
+3. **Hybrid-reference and padded-EOF loading (`src/reader.rs`):**
+   - Support loading hybrid-reference PDFs with `/XRefStm` behind `/Prev`.
+   - Search backwards past 512 bytes for the last `%%EOF` / `startxref` in files padded with trailing whitespace or null bytes, avoiding destructive object-header fallback that drops object streams.
+4. **Strict flat content-stream parsing & fast lexical dispatch (`src/content.rs`, `src/parser/mod.rs`):**
+   - Borrowed static `Cow<'static, str>` operator names for standard ISO 32000-2 PDF operators.
+   - Added `Operations::decode_strict` storing operands in fixed 4,096-element chunks to avoid reallocation spikes on large content streams.
+   - Dispatched content operands and direct objects by leading byte and hand-parsed names, hexadecimal strings, and numbers without temporary `many0` buffers.
+   - Hoisted the thread-local real-parser lookup out of the per-operand content loop, fast-pathed ASCII integers (<= 18 digits), inline whitespace skipping, direct byte-slice operator matching, and comment/inline-image prefix guards in `content_strict_flat`.
+5. **Defensive PNG-predictor decoding (`src/filters/png.rs`):**
+   - Stop cleanly at a trailing partial row (`content.len() - pos < bytes_per_row + 1`) instead of failing the whole stream on truncated PNG-predicted image streams.

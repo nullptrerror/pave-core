@@ -1,0 +1,65 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "struct-table-one-row.pdf",
+    "pages": 1,
+    "sizeBytes": 8008
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "passed",
+      "counts": {
+        "passed": 48,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "passed",
+      "counts": {
+        "passed": 50,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 5,
+        "warned": 1,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "CompleteTables-PossiblyIncompleteTable",
+      "caption": "\"Table\" structure is possibly incomplete due to a missing \"TH\" or \"TD\" element",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 617.6,
+            "right": 220.8,
+            "top": 629.6
+          }
+        }
+      ]
+    }
+  ]
+}

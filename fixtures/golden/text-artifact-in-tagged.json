@@ -1,0 +1,60 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "text-artifact-in-tagged.pdf",
+    "pages": 1,
+    "sizeBytes": 7752
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 37,
+        "warned": 0,
+        "failed": 1
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 38,
+        "warned": 0,
+        "failed": 1
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 5,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "NoArtifactInTaggedContent-ArtifactInTaggedContent",
+      "caption": "Artifact present inside tagged content",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1
+        }
+      ]
+    }
+  ]
+}

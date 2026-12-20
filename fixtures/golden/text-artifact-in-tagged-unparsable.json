@@ -1,0 +1,96 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "text-artifact-in-tagged-unparsable.pdf",
+    "pages": 1,
+    "sizeBytes": 7773
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 38,
+        "warned": 0,
+        "failed": 3
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 39,
+        "warned": 0,
+        "failed": 3
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 5,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "PDFParsable-InvalidContentStream",
+      "caption": "Operator 'f*' where the content stream's state does not allow it (ISO 32000-2, Figure 9)",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1
+        }
+      ]
+    },
+    {
+      "id": "ContentIsTaggedOrArtifacted-PathNotTagged",
+      "caption": "Path object not tagged",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1
+        }
+      ]
+    },
+    {
+      "id": "NoArtifactInTaggedContent-ArtifactInTaggedContent",
+      "caption": "Artifact present inside tagged content",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1
+        }
+      ]
+    }
+  ]
+}

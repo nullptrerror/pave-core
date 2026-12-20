@@ -1,0 +1,66 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "contrast-low-on-fill.pdf",
+    "pages": 1,
+    "sizeBytes": 7792
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "passed",
+      "counts": {
+        "passed": 38,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 38,
+        "warned": 0,
+        "failed": 1
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 5,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "TextContentHasValidContrast-NotEnoughContrast",
+      "caption": "Text does not have sufficient contrast",
+      "status": "failed",
+      "standards": [
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 595.6,
+            "right": 194.40000000000003,
+            "top": 607.6
+          },
+          "context": "Contrast ratio 1.38:1 (minimum 4.5:1 for normal text, 12.0 pt)"
+        }
+      ]
+    }
+  ]
+}

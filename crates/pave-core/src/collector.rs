@@ -1,0 +1,705 @@
+// Copyright 2026 Matias Miranda Noriega (NullPtrError)
+// SPDX-License-Identifier: MPL-2.0
+
+use crate::fasthash::FastMap;
+use crate::hooks::CollectorExtensionData;
+use crate::models::*;
+use crate::structure_model::StructureModel;
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+const PROFILES: [&str; 3] = ["pdfua", "wcag", "quality"];
+
+/// Canonical location key for deduplicating listed occurrences (`+0.0` folds `-0.0` into `0.0`).
+type Location = (Option<u32>, Option<[u64; 4]>);
+
+fn location(occurrence: &Occurrence) -> Location {
+    (
+        occurrence.page_number,
+        occurrence
+            .bounds
+            .map(|b| [b.left, b.bottom, b.right, b.top].map(|v| (v + 0.0).to_bits())),
+    )
+}
+
+fn location_hash(location: &Location) -> u32 {
+    use std::hash::BuildHasher;
+    std::hash::BuildHasherDefault::<crate::fasthash::FastHasher>::default().hash_one(location)
+        as u32
+}
+
+/// Mixes a 32-bit location hash across 64 bits for `hashbrown::HashTable`.
+fn table_hash(hash: u32) -> u64 {
+    (hash as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+}
+
+/// Accumulates validation findings in PAVE's compact report shape: issues are grouped by
+/// id, caption, and status; every finding is counted (`occurrenceCount`, `pages`,
+/// `documentOccurrences`) while `occurrences` lists each distinct location once.
+pub struct IssueCollector {
+    groups: Vec<IssueGroup>,
+    index: HashMap<(String, String, String), usize>,
+    /// Index of the most recently updated group (findings frequently arrive in runs).
+    last: Option<usize>,
+    /// Per group, finding counts per page (serialized as string keys in `IssueGroup::pages`).
+    page_counts: Vec<FastMap<u32, usize>>,
+    /// Per profile (`PROFILES` order), passed, warned, and failed counts.
+    counts: [SummaryCounts; 3],
+    /// Checks terminated by an unrecoverable structure error, mapped to the cutoff element index.
+    terminated: HashMap<String, usize>,
+    terminated_profiles: Vec<String>,
+    /// Checks terminated during page-content traversal, mapped to their `(page, leaf)` cutoff.
+    content_cutoff: HashMap<String, (u32, usize)>,
+    /// `(check, element_index)` callbacks aborted by an unparsable content stream.
+    aborted: HashSet<(String, usize)>,
+    /// Per group, distinct locations already listed as `(occurrence_idx, location_hash)`.
+    listed: Vec<hashbrown::HashTable<(u32, u32)>>,
+    /// Messages of unparsable content streams that terminate checks rather than emitting
+    /// `PDFParsable-ContentStreamInvalid`.
+    pub escaping: HashSet<String>,
+    /// Extension metadata populated by strict policies or `ScanHooks` implementations.
+    pub ext: CollectorExtensionData,
+    /// Listed findings `(group, occurrence_idx)` awaiting deferred image XObject preview encoding.
+    images: Vec<((usize, usize), lopdf::ObjectId)>,
+}
+
+impl Default for IssueCollector {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl IssueCollector {
+    pub fn new() -> Self {
+        Self {
+            groups: Vec::new(),
+            index: HashMap::new(),
+            last: None,
+            page_counts: Vec::new(),
+            counts: Default::default(),
+            terminated: HashMap::new(),
+            terminated_profiles: Vec::new(),
+            content_cutoff: HashMap::new(),
+            aborted: HashSet::new(),
+            listed: Vec::new(),
+            escaping: HashSet::new(),
+            ext: CollectorExtensionData::default(),
+            images: Vec::new(),
+        }
+    }
+
+    /// Returns whether `check` (the prefix before the first `-`) has been terminated.
+    pub fn is_terminated(&self, check: &str) -> bool {
+        self.terminated.contains_key(check)
+    }
+
+    /// Returns whether `check` still runs at structure element `index` (pre-order).
+    pub fn reaches(&self, check: &str, index: usize) -> bool {
+        self.terminated
+            .get(check)
+            .is_none_or(|&from| from != usize::MAX && index < from)
+    }
+
+    /// Terminates a check, keeping findings collected so far, emitting one `<check>-Unknown`
+    /// terminated entry, and marking its standards profiles as terminated.
+    pub fn terminate(
+        &mut self,
+        check: &str,
+        message: &str,
+        standards: &[&str],
+        occurrence: Occurrence,
+        from: usize,
+    ) {
+        const GENERIC: &[&str] = &["TextTagHasAltText", "FSDictsContainsFAndUF"];
+        self.terminate_as(
+            check,
+            message,
+            GENERIC.contains(&check),
+            standards,
+            occurrence,
+            from,
+        );
+    }
+
+    fn terminate_as(
+        &mut self,
+        check: &str,
+        message: &str,
+        generic: bool,
+        standards: &[&str],
+        occurrence: Occurrence,
+        from: usize,
+    ) {
+        if self.terminated.contains_key(check) {
+            return;
+        }
+        let message = if generic {
+            "An internal error has occurred, and this check could not be performed."
+        } else {
+            message
+        };
+        self.terminated.insert(check.to_string(), from);
+        for std in standards {
+            if !self.terminated_profiles.iter().any(|p| p == std) {
+                self.terminated_profiles.push(std.to_string());
+            }
+        }
+        let _ = self.push(
+            &format!("{check}-Unknown"),
+            message,
+            "terminated",
+            standards,
+            occurrence,
+        );
+    }
+
+    /// Terminates a check during content traversal at `(page, leaf)`.
+    pub fn terminate_in_content(
+        &mut self,
+        check: &str,
+        message: &str,
+        standards: &[&str],
+        at: (u32, usize),
+    ) {
+        if self.terminated.contains_key(check) {
+            return;
+        }
+        self.terminate_as(check, message, true, standards, Occurrence::document(), 0);
+        self.content_cutoff.insert(check.to_string(), at);
+    }
+
+    /// Returns whether `check` still inspects content at `(page, leaf)`.
+    pub fn content_reaches(&self, check: &str, page: u32, leaf: usize) -> bool {
+        self.content_cutoff
+            .get(check)
+            .is_none_or(|&cut| (page, leaf) < cut)
+    }
+
+    pub fn content_cutoff_for(&self, check: &str) -> Option<(u32, usize)> {
+        self.content_cutoff.get(check).copied()
+    }
+
+    /// Terminates a check while visiting structure element `from`, locating the termination
+    /// at that element when its subtree can be walked without further error.
+    pub fn terminate_at_element(
+        &mut self,
+        model: &StructureModel,
+        check: &str,
+        message: &str,
+        standards: &[&str],
+        from: usize,
+    ) {
+        model.at(from, check);
+        match model.checked_location(from) {
+            Err(_) => self.terminate_as(
+                check,
+                message,
+                true,
+                standards,
+                Occurrence::document(),
+                from,
+            ),
+            Ok(_) if model.page_walk_throws(from) || model.bounds_walk_throws(from) => self
+                .terminate_as(
+                    check,
+                    message,
+                    true,
+                    standards,
+                    Occurrence::document(),
+                    from,
+                ),
+            Ok(_) => {
+                let occurrence = model.field_location(from);
+                self.terminate_as(check, message, false, standards, occurrence, from);
+            }
+        }
+    }
+
+    /// Terminates a check at document level with the generic error caption.
+    pub fn terminate_generic(&mut self, check: &str, message: &str, standards: &[&str]) {
+        self.terminate_as(check, message, true, standards, Occurrence::document(), 0);
+    }
+
+    /// Terminates a check at structure element `index` with the generic caption.
+    pub fn terminate_uncaught(
+        &mut self,
+        model: &StructureModel,
+        check: &str,
+        message: &str,
+        standards: &[&str],
+        index: usize,
+    ) {
+        let _ = model.checked_location(index);
+        self.terminate_as(
+            check,
+            message,
+            true,
+            standards,
+            Occurrence::document(),
+            index,
+        );
+    }
+
+    /// Materializes an element's subtree kid lists when strict kid-list mode is active.
+    pub fn visit_subtree(
+        &mut self,
+        model: &StructureModel,
+        index: usize,
+        check: &str,
+        standards: &[&str],
+    ) -> bool {
+        if !self.reaches(check, index) {
+            return false;
+        }
+        if self.terminated.contains_key(check) {
+            return true;
+        }
+        model.at(index, check);
+        match model.checked_location(index) {
+            Ok(_) => true,
+            Err(message) => {
+                self.terminate_at_element(model, check, message, standards, index);
+                false
+            }
+        }
+    }
+
+    /// Records a finding located at structure element `index`.
+    pub fn add_element_issue(
+        &mut self,
+        model: &StructureModel,
+        index: usize,
+        id: &str,
+        caption: &str,
+        status: &str,
+        standards: &[&str],
+    ) {
+        self.try_element_issue(model, index, id, caption, status, standards);
+    }
+
+    /// Records a finding at structure element `index`, returning `false` when locating it
+    /// failed due to an unparsable content stream.
+    pub fn try_element_issue(
+        &mut self,
+        model: &StructureModel,
+        index: usize,
+        id: &str,
+        caption: &str,
+        status: &str,
+        standards: &[&str],
+    ) -> bool {
+        self.try_issue_visiting(model, index, index, id, caption, status, standards)
+    }
+
+    /// Records a finding at element `index` emitted while visiting ancestor `visited`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn try_issue_visiting(
+        &mut self,
+        model: &StructureModel,
+        visited: usize,
+        index: usize,
+        id: &str,
+        caption: &str,
+        status: &str,
+        standards: &[&str],
+    ) -> bool {
+        let check = id.split('-').next().unwrap_or(id);
+        if !self.reaches(check, visited) {
+            return true;
+        }
+        if !self.locatable(model, index, id, standards) {
+            return false;
+        }
+        let visits = model.visits(visited);
+        if self.terminated.contains_key(check) {
+            for _ in 0..visits {
+                self.add_issue(id, caption, status, standards, model.location(index));
+            }
+            return true;
+        }
+        model.at(visited, check);
+        if model.page_walk_throws(index) {
+            self.terminate_at_element(
+                model,
+                check,
+                crate::structure_model::NULL_REFERENCE,
+                standards,
+                visited,
+            );
+            return true;
+        }
+        match model.checked_location(index) {
+            Ok(occurrence) => {
+                for _ in 0..visits {
+                    self.add_issue(id, caption, status, standards, occurrence.clone());
+                }
+            }
+            Err(message) => self.terminate_at_element(model, check, message, standards, visited),
+        }
+        true
+    }
+
+    /// Records a finding at `occurrence` after verifying element `index` is locatable.
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_located(
+        &mut self,
+        model: &StructureModel,
+        index: usize,
+        id: &str,
+        caption: &str,
+        status: &str,
+        standards: &[&str],
+        occurrence: Occurrence,
+    ) -> bool {
+        if !self.locatable(model, index, id, standards) {
+            return false;
+        }
+        self.add_issue(id, caption, status, standards, occurrence);
+        true
+    }
+
+    fn locatable(
+        &mut self,
+        model: &StructureModel,
+        index: usize,
+        id: &str,
+        standards: &[&str],
+    ) -> bool {
+        let check = id.split('-').next().unwrap_or(id);
+        if self.aborted.contains(&(check.to_string(), index)) {
+            return false;
+        }
+        let Some(message) = model.unparsable_content(index) else {
+            return true;
+        };
+        let message = message.to_string();
+        self.aborted.insert((check.to_string(), index));
+        self.content_stream_invalid(id, &message, standards);
+        false
+    }
+
+    /// Records an invalid content stream encountered while locating a finding, or terminates
+    /// the check if the message is marked escaping.
+    pub fn content_stream_invalid(&mut self, origin: &str, message: &str, standards: &[&str]) {
+        if self.escaping.contains(message) {
+            let check = origin.split('-').next().unwrap_or(origin);
+            return self.terminate_as(check, message, true, standards, Occurrence::document(), 0);
+        }
+        static TRACE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if *TRACE.get_or_init(|| std::env::var_os("PAVE_CSI_TRACE").is_some()) {
+            eprintln!("CSI\t{origin}");
+        }
+        self.add_issue(
+            "PDFParsable-ContentStreamInvalid",
+            message,
+            "failed",
+            &["pdfua", "wcag"],
+            Occurrence::document(),
+        );
+    }
+
+    fn profile_counts(&mut self, std: &str) -> Option<&mut SummaryCounts> {
+        PROFILES
+            .iter()
+            .position(|p| *p == std)
+            .map(|i| &mut self.counts[i])
+    }
+
+    /// Records a passing check assertion. With `PAVE_PASS_TRACE` set, logs caller location to stderr.
+    #[track_caller]
+    pub fn record_pass(&mut self, standards: &[&str]) {
+        static TRACE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if *TRACE.get_or_init(|| std::env::var_os("PAVE_PASS_TRACE").is_some()) {
+            eprintln!(
+                "PASS\t{}\t{}",
+                std::panic::Location::caller(),
+                standards.join(",")
+            );
+        }
+        for std in standards {
+            if let Some(c) = self.profile_counts(std) {
+                c.passed += 1;
+            }
+        }
+    }
+
+    /// Increments failed/warned counts for a finding whose reporting call aborted.
+    pub fn count_lost(&mut self, status: &str, standards: &[&str]) {
+        for std in standards {
+            if let Some(c) = self.profile_counts(std) {
+                if status == "failed" {
+                    c.failed += 1
+                } else {
+                    c.warned += 1
+                }
+            }
+        }
+    }
+
+    pub fn add_issue(
+        &mut self,
+        id: &str,
+        caption: &str,
+        status: &str,
+        standards: &[&str],
+        occurrence: Occurrence,
+    ) {
+        self.add_issue_listed(id, caption, status, standards, occurrence);
+    }
+
+    /// Records a finding whose snippet will later carry base64 image data from XObject `image`.
+    pub fn add_image_issue(
+        &mut self,
+        id: &str,
+        caption: &str,
+        status: &str,
+        standards: &[&str],
+        occurrence: Occurrence,
+        image: Option<lopdf::ObjectId>,
+    ) {
+        let listed = self.add_issue_listed(id, caption, status, standards, occurrence);
+        if let (Some(at), Some(image)) = (listed, image) {
+            self.images.push((at, image));
+        }
+    }
+
+    /// Populates deferred image preview data into snippets listed via `add_image_issue`.
+    pub fn write_image_data(&mut self, data: impl Fn(lopdf::ObjectId) -> Option<String>) {
+        for ((group, place), image) in std::mem::take(&mut self.images) {
+            if let Some(snippet) = self.groups[group].occurrences[place].snippet.as_mut() {
+                snippet.image_data = data(image);
+            }
+        }
+    }
+
+    fn add_issue_listed(
+        &mut self,
+        id: &str,
+        caption: &str,
+        status: &str,
+        standards: &[&str],
+        occurrence: Occurrence,
+    ) -> Option<(usize, usize)> {
+        if self.terminated.get(id.split('-').next().unwrap_or(id)) == Some(&usize::MAX) {
+            return None;
+        }
+        for std in standards {
+            if let Some(c) = self.profile_counts(std) {
+                if status == "failed" {
+                    c.failed += 1
+                } else {
+                    c.warned += 1
+                }
+            }
+        }
+        self.push(id, caption, status, standards, occurrence)
+    }
+
+    fn push(
+        &mut self,
+        id: &str,
+        caption: &str,
+        status: &str,
+        standards: &[&str],
+        occurrence: Occurrence,
+    ) -> Option<(usize, usize)> {
+        let index = match self.last {
+            Some(i)
+                if self.groups[i].id == id
+                    && self.groups[i].caption == caption
+                    && self.groups[i].status == status =>
+            {
+                i
+            }
+            _ => self.group(id, caption, status, standards),
+        };
+        self.last = Some(index);
+        let group = &mut self.groups[index];
+        group.occurrence_count += 1;
+        match occurrence.page_number {
+            Some(page) => *self.page_counts[index].entry(page).or_insert(0) += 1,
+            None => group.document_occurrences += 1,
+        }
+        let nan = occurrence.bounds.is_some_and(|b| {
+            [b.left, b.bottom, b.right, b.top]
+                .iter()
+                .any(|v| v.is_nan())
+        });
+        let new = nan || {
+            let (occurrences, listed) = (&group.occurrences, &mut self.listed[index]);
+            let key = location(&occurrence);
+            let hash = location_hash(&key);
+            let new = listed
+                .find(table_hash(hash), |&(i, h)| {
+                    h == hash && location(&occurrences[i as usize]) == key
+                })
+                .is_none();
+            if new {
+                let at =
+                    u32::try_from(occurrences.len()).expect("fewer than 2^32 locations in a group");
+                listed.insert_unique(table_hash(hash), (at, hash), |&(_, h)| table_hash(h));
+            }
+            new
+        };
+        if !new {
+            return None;
+        }
+        group.occurrences.push(occurrence);
+        Some((index, group.occurrences.len() - 1))
+    }
+
+    fn group(&mut self, id: &str, caption: &str, status: &str, standards: &[&str]) -> usize {
+        let key = (id.to_string(), caption.to_string(), status.to_string());
+        let index = *self.index.entry(key).or_insert_with(|| {
+            self.groups.push(IssueGroup {
+                id: id.to_string(),
+                caption: caption.to_string(),
+                status: status.to_string(),
+                standards: standards.iter().map(|s| s.to_string()).collect(),
+                occurrence_count: 0,
+                pages: BTreeMap::new(),
+                document_occurrences: 0,
+                occurrences: Vec::new(),
+            });
+            self.groups.len() - 1
+        });
+        if self.listed.len() < self.groups.len() {
+            self.listed
+                .resize_with(self.groups.len(), hashbrown::HashTable::new);
+            self.page_counts
+                .resize_with(self.groups.len(), FastMap::default);
+        }
+        index
+    }
+
+    pub fn into_report(self, doc_info: DocumentInfo, duration_seconds: f64) -> ScanReport {
+        self.into_report_with_ext(doc_info, duration_seconds).0
+    }
+
+    pub fn into_report_with_ext(
+        self,
+        doc_info: DocumentInfo,
+        duration_seconds: f64,
+    ) -> (ScanReport, CollectorExtensionData) {
+        let summary = |profile: &str| {
+            let c = &self.counts[PROFILES
+                .iter()
+                .position(|p| *p == profile)
+                .expect("a profile")];
+            let status = if self.terminated_profiles.iter().any(|p| p == profile) {
+                "terminated"
+            } else if c.failed > 0 {
+                "failed"
+            } else if c.warned > 0 {
+                "warning"
+            } else {
+                "passed"
+            };
+            StandardSummary {
+                status: status.to_string(),
+                counts: c.clone(),
+            }
+        };
+        let results = StandardResults {
+            pdfua: summary("pdfua"),
+            wcag: summary("wcag"),
+            quality: Some(summary("quality")),
+        };
+        let ext = self.ext;
+        let report = ScanReport {
+            schema_version: "2.0".to_string(),
+            detail: "compact".to_string(),
+            document: doc_info,
+            scan: ScanInfo {
+                status: "completed".to_string(),
+                engine_completed: true,
+                duration_seconds,
+                errors: Vec::new(),
+                extensions: ext.extra.clone(),
+            },
+            results,
+            issues: self
+                .groups
+                .into_iter()
+                .zip(self.page_counts)
+                .map(|(mut group, pages)| {
+                    group.pages = pages
+                        .into_iter()
+                        .map(|(page, n)| (page.to_string(), n))
+                        .collect();
+                    group
+                })
+                .collect(),
+        };
+        (report, ext)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lists_the_first_finding_at_each_location() {
+        let mut seed = 0x2545_F491_4F6C_DD1Du64;
+        let mut next = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        let values = [0.0, -0.0, 1.5, f64::NAN, 2.0, -3.25, 1e-300, 7.0];
+        let ids = ["A-One", "A-Two", "B-One"];
+        let mut collector = IssueCollector::new();
+        let mut expected: Vec<(Vec<String>, crate::fasthash::FastSet<Location>)> =
+            ids.iter().map(|_| Default::default()).collect();
+        for n in 0..300_000 {
+            let group = (next() % 3) as usize;
+            let page = (next() % 6 != 0).then(|| (next() % 5) as u32);
+            let [left, bottom, right, top] =
+                [0; 4].map(|_| values[(next() % values.len() as u64) as usize]);
+            let bounds = (next() % 5 != 0).then_some(Bounds {
+                left,
+                bottom,
+                right,
+                top,
+            });
+            let occurrence = Occurrence {
+                context: Some(n.to_string()),
+                ..Occurrence::at(page, bounds)
+            };
+            let nan = bounds.is_some_and(|b| {
+                [b.left, b.bottom, b.right, b.top]
+                    .iter()
+                    .any(|v| v.is_nan())
+            });
+            let (listed, seen) = &mut expected[group];
+            if nan || seen.insert(location(&occurrence)) {
+                listed.push(n.to_string());
+            }
+            collector.add_issue(ids[group], "caption", "failed", &["pdfua"], occurrence);
+        }
+        let report = collector.into_report(
+            DocumentInfo {
+                path: None,
+                file_name: String::new(),
+                pages: 0,
+                size_bytes: None,
+            },
+            0.0,
+        );
+        for (id, (listed, _)) in ids.iter().zip(&expected) {
+            let group = report.issues.iter().find(|g| g.id == *id).expect("a group");
+            let got: Vec<String> = group
+                .occurrences
+                .iter()
+                .map(|o| o.context.clone().unwrap_or_default())
+                .collect();
+            assert!(
+                listed.len() > 1000 && listed.len() < 90_000,
+                "{id}: {}",
+                listed.len()
+            );
+            assert_eq!(&got, listed, "{id}");
+        }
+    }
+}

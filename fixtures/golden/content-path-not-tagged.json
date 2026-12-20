@@ -1,0 +1,60 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "content-path-not-tagged.pdf",
+    "pages": 1,
+    "sizeBytes": 7578
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 29,
+        "warned": 0,
+        "failed": 1
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 29,
+        "warned": 0,
+        "failed": 1
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 4,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "ContentIsTaggedOrArtifacted-PathNotTagged",
+      "caption": "Path object not tagged",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1
+        }
+      ]
+    }
+  ]
+}

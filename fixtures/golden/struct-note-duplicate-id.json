@@ -1,0 +1,163 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "struct-note-duplicate-id.pdf",
+    "pages": 1,
+    "sizeBytes": 7921
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 43,
+        "warned": 2,
+        "failed": 1
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 43,
+        "warned": 2,
+        "failed": 1
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 6,
+        "warned": 4,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "NoteTag-PossibleInappropriateUseParagraph",
+      "caption": "Possibly inappropriate use of a \"Note\" structure element",
+      "status": "warning",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 138.0,
+            "right": 150.0,
+            "top": 148.0
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 118.0,
+            "right": 156.0,
+            "top": 128.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "NoteContainsLink-NoteMissingLbl",
+      "caption": "\"Note\" element does not contain a \"Lbl\" element",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 138.0,
+            "right": 150.0,
+            "top": 148.0
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 118.0,
+            "right": 156.0,
+            "top": 128.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "NoteTagHasUniqueID-IdNotUnique",
+      "caption": "ID entry in \"Note\" structure element is not unique",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 118.0,
+            "right": 156.0,
+            "top": 128.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "NoteHasReferringLinkOnPage-NotReferenced",
+      "caption": "\"Note\" element is not referenced by a \"Link\" element",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 138.0,
+            "right": 150.0,
+            "top": 148.0
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 118.0,
+            "right": 156.0,
+            "top": 128.0
+          }
+        }
+      ]
+    }
+  ]
+}

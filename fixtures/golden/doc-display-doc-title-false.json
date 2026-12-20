@@ -1,0 +1,58 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "doc-display-doc-title-false.pdf",
+    "pages": 1,
+    "sizeBytes": 7545
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 28,
+        "warned": 0,
+        "failed": 1
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 28,
+        "warned": 0,
+        "failed": 1
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 4,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "DisplayDocTitleIsTrue-NotSet",
+      "caption": "\"DisplayDocTitle\" entry is not set",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {
+          "context": "ViewerPreferences /DisplayDocTitle is missing or false"
+        }
+      ]
+    }
+  ]
+}

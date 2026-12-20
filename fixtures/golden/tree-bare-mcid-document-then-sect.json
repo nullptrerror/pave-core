@@ -1,0 +1,68 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "tree-bare-mcid-document-then-sect.pdf",
+    "pages": 1,
+    "sizeBytes": 7771
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 39,
+        "warned": 0,
+        "failed": 2
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 41,
+        "warned": 0,
+        "failed": 2
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 4,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "PDFParsable-StructurePageMissing",
+      "caption": "Structure element with marked-content kids has no page (Pg) (ISO 32000-1, 14.7.4.2)",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 1
+      },
+      "documentOccurrences": 1,
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 657.6,
+            "right": 439.19999999999965,
+            "top": 719.2
+          }
+        },
+        {}
+      ]
+    }
+  ]
+}

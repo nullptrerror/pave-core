@@ -1,0 +1,66 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "struct-figure-inline.pdf",
+    "pages": 1,
+    "sizeBytes": 8127
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "warning",
+      "counts": {
+        "passed": 43,
+        "warned": 1,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "warning",
+      "counts": {
+        "passed": 44,
+        "warned": 1,
+        "failed": 0
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 6,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "FigureTag-PossibleInappropriateUseInline",
+      "caption": "Possibly inappropriate use of a \"Figure\" structure element",
+      "status": "warning",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 450.0,
+            "right": 172.0,
+            "top": 550.0
+          }
+        }
+      ]
+    }
+  ]
+}

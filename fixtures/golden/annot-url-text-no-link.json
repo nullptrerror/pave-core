@@ -1,0 +1,65 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "annot-url-text-no-link.pdf",
+    "pages": 1,
+    "sizeBytes": 7734
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "passed",
+      "counts": {
+        "passed": 36,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "passed",
+      "counts": {
+        "passed": 37,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "quality": {
+      "status": "failed",
+      "counts": {
+        "passed": 5,
+        "warned": 0,
+        "failed": 1
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "MissingLinkTags-LinkNoLinkElement",
+      "caption": "Link in text does not have a \"Link\" element",
+      "status": "failed",
+      "standards": [
+        "quality"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 617.6,
+            "right": 316.79999999999984,
+            "top": 629.6
+          }
+        }
+      ]
+    }
+  ]
+}

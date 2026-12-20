@@ -1,0 +1,66 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "headings-first-h2.pdf",
+    "pages": 1,
+    "sizeBytes": 7494
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 28,
+        "warned": 0,
+        "failed": 1
+      }
+    },
+    "wcag": {
+      "status": "passed",
+      "counts": {
+        "passed": 29,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 4,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "FirstHeadingIsH1-H1NotFirstLevel",
+      "caption": "First heading is not on the first level",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 696.4,
+            "right": 147.6,
+            "top": 714.4
+          },
+          "context": "First heading found is H2"
+        }
+      ]
+    }
+  ]
+}

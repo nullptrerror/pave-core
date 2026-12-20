@@ -1,0 +1,56 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "doc-xmp-modifydate-invalid.pdf",
+    "pages": 1,
+    "sizeBytes": 7650
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 29,
+        "warned": 0,
+        "failed": 2
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 29,
+        "warned": 0,
+        "failed": 2
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 4,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "PDFParsable-InvalidXmpDate",
+      "caption": "The date '0000-00-266T04:00:31703-36054:46' is not a valid XMP date.",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 2,
+      "documentOccurrences": 2,
+      "occurrences": [
+        {}
+      ]
+    }
+  ]
+}

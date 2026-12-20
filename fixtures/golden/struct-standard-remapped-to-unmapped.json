@@ -1,0 +1,70 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "struct-standard-remapped-to-unmapped.pdf",
+    "pages": 1,
+    "sizeBytes": 7570
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 29,
+        "warned": 0,
+        "failed": 2
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 29,
+        "warned": 0,
+        "failed": 2
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 4,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "StandardStructureTypeIsNotRemapped-StandardTypeRemapped",
+      "caption": "Standard structure type \"Document\" is remapped to \"Book\"",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {}
+      ]
+    },
+    {
+      "id": "NonStandardStructureTypeIsRemapped-NotMapped",
+      "caption": "Non-standard structure type \"Document\" is neither mapped to a standard structure type nor to another non-standard structure type",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {}
+      ]
+    }
+  ]
+}

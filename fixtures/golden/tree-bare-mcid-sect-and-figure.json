@@ -1,0 +1,84 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "tree-bare-mcid-sect-and-figure.pdf",
+    "pages": 1,
+    "sizeBytes": 7840
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 42,
+        "warned": 1,
+        "failed": 3
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 44,
+        "warned": 1,
+        "failed": 3
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 5,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "FigureTag-PossibleInappropriateUseParagraph",
+      "caption": "Possibly inappropriate use of a \"Figure\" structure element",
+      "status": "warning",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {}
+      ]
+    },
+    {
+      "id": "FigureHasBBox-NoBoundingBox",
+      "caption": "\"Figure\" element on a single page with no bounding box",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {}
+      ]
+    },
+    {
+      "id": "PDFParsable-StructurePageMissing",
+      "caption": "Structure element with marked-content kids has no page (Pg) (ISO 32000-1, 14.7.4.2)",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 2,
+      "documentOccurrences": 2,
+      "occurrences": [
+        {}
+      ]
+    }
+  ]
+}

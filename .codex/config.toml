@@ -1,0 +1,3 @@
+# Generated from pave-skills/adapters/codex/own/project-config.toml (Codex-only lane)
+[features]
+omit_skill_descriptions = false

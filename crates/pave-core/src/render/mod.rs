@@ -1,0 +1,2151 @@
+// Copyright 2026 Matias Miranda Noriega (NullPtrError)
+// SPDX-License-Identifier: MPL-2.0
+
+//! Clean-room ISO 32000-1 on-demand page backdrop evaluator for WCAG 2.x contrast analysis.
+//!
+//! Evaluates the composited sRGB colour behind any painted text object at arbitrary page
+//! coordinates, supporting filled/stroked/dashed paths, non-rectangular clipping paths,
+//! raster & stencil images, axial/radial/function shadings, tiling & shading patterns,
+//! all 16 PDF blend modes, isolated & non-isolated transparency groups, and Alpha/Luminosity
+//! soft masks.
+
+pub mod blend;
+pub mod image;
+pub mod shading;
+
+use crate::color::{evaluate, parse_space, to_rgb};
+use crate::content_model::{invert, FillIndex, Leaf, LeafKind, PageContent, IDENTITY};
+use crate::models::Bounds;
+use crate::pdf_utils::{get_array, get_dict, get_dict_entry, get_number, resolve};
+use blend::{composite, composite_over_opaque, lum, remove_initial_backdrop, BlendMode};
+use image::DecodedImage;
+use lopdf::{Document, ObjectId};
+use serde_json::Value;
+use shading::Shading;
+use std::cell::RefCell;
+use std::collections::{HashMap, VecDeque};
+use std::sync::{Arc, Mutex, OnceLock};
+
+const NUM_BANDS: usize = 256;
+/// Maximum total decoded raster bytes cached on a single page scene.
+const MAX_SCENE_IMAGE_BYTES: usize = 128 * 1024 * 1024;
+/// Maximum total decoded raster bytes retained in a document-level `SharedImageCache`.
+const MAX_SHARED_IMAGE_BYTES: usize = 128 * 1024 * 1024;
+/// Maximum recursion depth for nested tiling patterns and soft-mask forms.
+const MAX_SUBSCENE_DEPTH: usize = 2;
+
+/// Bounded, thread-safe document-level cache of decoded Image XObjects shared across pages
+/// during a single contrast scan. Deduplicates both shared `ObjectId` references and distinct
+/// XObjects that carry byte-identical compressed streams and dictionaries (common in merged
+/// PDFs with repeated backgrounds, watermarks, or letterheads).
+pub struct SharedImageCache {
+    inner: Mutex<SharedImageCacheInner>,
+}
+
+#[derive(Default)]
+struct SharedImageCacheInner {
+    by_id: HashMap<ObjectId, Option<Arc<DecodedImage>>>,
+    by_fp: HashMap<(usize, u64, u64), Vec<ObjectId>>,
+    order: VecDeque<ObjectId>,
+    total_bytes: usize,
+}
+
+impl Default for SharedImageCache {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl SharedImageCache {
+    pub fn new() -> Self {
+        Self {
+            inner: Mutex::new(SharedImageCacheInner::default()),
+        }
+    }
+
+    fn fingerprint(content: &[u8]) -> (usize, u64, u64) {
+        // Two independent 64-bit FNV-1a/Fx-style hashes over raw stream bytes; collisions are
+        // strictly guarded by full byte-for-byte content + dictionary equality below.
+        let mut h1: u64 = 0xcbf29ce484222325;
+        let mut h2: u64 = 0x9e3779b97f4a7c15;
+        let (chunks, rem) = content.as_chunks::<8>();
+        for &c in chunks {
+            let v = u64::from_le_bytes(c);
+            h1 = (h1 ^ v).wrapping_mul(0x100000001b3);
+            h2 = h2
+                .rotate_left(13)
+                .wrapping_add(v)
+                .wrapping_mul(0x9e3779b185ebca87);
+        }
+        for &b in rem {
+            h1 = (h1 ^ b as u64).wrapping_mul(0x100000001b3);
+            h2 = h2
+                .rotate_left(7)
+                .wrapping_add(b as u64)
+                .wrapping_mul(0x9e3779b185ebca87);
+        }
+        (content.len(), h1, h2)
+    }
+
+    fn get_or_decode(&self, doc: &Document, id: ObjectId) -> Option<Arc<DecodedImage>> {
+        // 1. Fast O(1) lookup by ObjectId.
+        if let Ok(guard) = self.inner.lock() {
+            if let Some(cached) = guard.by_id.get(&id) {
+                return cached.clone();
+            }
+        }
+
+        // 2. Collision-free content + dictionary deduplication against already-decoded XObjects.
+        let stream_ref = doc.get_object(id).ok().and_then(|o| o.as_stream().ok());
+        let fp = stream_ref.map(|s| Self::fingerprint(&s.content));
+        if let (Some(stream), Some(fp_key)) = (stream_ref, fp) {
+            if let Ok(mut guard) = self.inner.lock() {
+                if let Some(cached) = guard.by_id.get(&id) {
+                    return cached.clone();
+                }
+                let matched_entry = guard.by_fp.get(&fp_key).and_then(|cand_ids| {
+                    cand_ids.iter().find_map(|&cid| {
+                        let other = doc.get_object(cid).ok()?.as_stream().ok()?;
+                        if other.content == stream.content && other.dict == stream.dict {
+                            guard.by_id.get(&cid).cloned()
+                        } else {
+                            None
+                        }
+                    })
+                });
+                if let Some(entry) = matched_entry {
+                    // Alias this ObjectId to the existing Arc without extra image memory cost.
+                    guard.by_id.insert(id, entry.clone());
+                    return entry;
+                }
+            }
+        }
+
+        // 3. Decode outside the lock so sibling page threads never block on JPEG/JPX decoding.
+        let decoded = image::decode_xobject(doc, id).map(Arc::new);
+
+        if let Ok(mut guard) = self.inner.lock() {
+            if let Some(cached) = guard.by_id.get(&id) {
+                return cached.clone();
+            }
+            if let Some(ref img) = decoded {
+                let need = img.byte_size();
+                if need <= MAX_SHARED_IMAGE_BYTES {
+                    while guard.total_bytes + need > MAX_SHARED_IMAGE_BYTES {
+                        let Some(old_id) = guard.order.pop_front() else {
+                            break;
+                        };
+                        if let Some(Some(old_img)) = guard.by_id.remove(&old_id) {
+                            guard.total_bytes =
+                                guard.total_bytes.saturating_sub(old_img.byte_size());
+                        }
+                    }
+                    guard.total_bytes += need;
+                    guard.order.push_back(id);
+                    guard.by_id.insert(id, decoded.clone());
+                    if let Some(fp_key) = fp {
+                        guard.by_fp.entry(fp_key).or_default().push(id);
+                    }
+                }
+            } else {
+                guard.by_id.insert(id, None);
+            }
+        }
+        decoded
+    }
+}
+
+/// Pre-parsed rendering attributes of a text leaf reused across all glyph samples.
+#[derive(Debug, Clone)]
+pub struct TextPaintStyle {
+    groups: Vec<GroupSpec>,
+    blend: BlendMode,
+    own_soft_mask: Option<SoftMaskSpec>,
+    fg_pattern: Option<PatternSpec>,
+}
+
+impl TextPaintStyle {
+    pub fn from_leaf(leaf: &Leaf, fg_pattern_key: &str) -> Self {
+        Self {
+            groups: parse_groups(&leaf.raw["groups"]),
+            blend: BlendMode::from_name(leaf.raw["blendModeName"].as_str()),
+            own_soft_mask: parse_soft_mask(leaf),
+            fg_pattern: parse_pattern(&leaf.raw[fg_pattern_key]),
+        }
+    }
+
+    pub fn blend(&self) -> BlendMode {
+        self.blend
+    }
+
+    pub fn has_fg_pattern(&self) -> bool {
+        self.fg_pattern.is_some()
+    }
+
+    pub fn is_plain_uniform_eligible(&self) -> bool {
+        self.groups.is_empty() && self.own_soft_mask.is_none() && self.fg_pattern.is_none()
+    }
+}
+
+/// Owned spatial backdrop index and lazy caches for one `PageContent` (main page, pattern cell,
+/// or soft-mask form). Kept separate from `&Document` / `&PageContent` so nested sub-scenes
+/// are constructed and cached once per page rather than rebuilt per sample point.
+struct SceneIndex {
+    entries: Vec<BackdropEntry>,
+    parsed_entries: Box<[OnceLock<ParsedLeaf>]>,
+    y_min: f64,
+    band_height: f64,
+    bands: Vec<Vec<usize>>,
+    cache: RefCell<SceneCache>,
+    shared_images: Option<Arc<SharedImageCache>>,
+    depth: usize,
+}
+
+/// Page backdrop evaluator holding a fresh unpacked view of a page's geometry so decoded
+/// leaf fields are released as soon as the page finishes.
+pub struct BackdropScene<'a> {
+    doc: &'a Document,
+    page: PageContent,
+    index: SceneIndex,
+}
+
+#[derive(Debug, Clone)]
+struct BackdropEntry {
+    leaf_idx: usize,
+    bounds: [f64; 4],
+    has_groups: bool,
+}
+
+#[derive(Default)]
+struct SceneCache {
+    clips: HashMap<usize, Arc<ParsedClip>>,
+    images: HashMap<ImageKey, Option<Arc<DecodedImage>>>,
+    last_image: Option<(ImageKey, Option<Arc<DecodedImage>>)>,
+    image_order: VecDeque<ImageKey>,
+    image_bytes: usize,
+    shadings: HashMap<ObjectId, Option<Arc<Shading>>>,
+    patterns: HashMap<PatternKey, Option<Arc<ParsedPattern>>>,
+    soft_masks: HashMap<SoftMaskKey, Option<Arc<ParsedSoftMask>>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+enum ImageKey {
+    XObject(ObjectId),
+    Inline(usize),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct PatternKey {
+    id: ObjectId,
+    matrix: [u64; 6],
+    uncolored: Option<[u64; 3]>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct SoftMaskKey {
+    group_id: ObjectId,
+    matrix: [u64; 6],
+    is_luminosity: bool,
+    backdrop: Option<[u64; 3]>,
+    transfer: Option<ObjectId>,
+}
+
+#[derive(Debug, Clone)]
+struct GroupSpec {
+    id: String,
+    blend: BlendMode,
+    alpha: f64,
+    isolated: bool,
+    mask: Option<SoftMaskSpec>,
+    bbox: Option<[f64; 4]>,
+}
+
+#[derive(Debug, Clone)]
+struct SoftMaskSpec {
+    group_id: ObjectId,
+    matrix: [f64; 6],
+    is_luminosity: bool,
+    backdrop: [f64; 3],
+    transfer: Option<ObjectId>,
+}
+
+#[derive(Debug, Clone)]
+struct PatternSpec {
+    id: ObjectId,
+    inv_matrix: [f64; 6],
+    matrix_bits: [u64; 6],
+    uncolored: Option<[f64; 3]>,
+}
+
+#[derive(Debug)]
+struct ParsedClip {
+    even_odd: bool,
+    bounds: [f64; 4],
+    fill_index: FillIndex,
+}
+
+#[derive(Debug)]
+struct ParsedLeaf {
+    clip_bounds: Option<[f64; 4]>,
+    blend: BlendMode,
+    groups: Vec<GroupSpec>,
+    own_soft_mask: Option<SoftMaskSpec>,
+    payload: LeafPayload,
+}
+
+#[derive(Debug)]
+struct PathPayload {
+    fills: bool,
+    even_odd: bool,
+    fill_color: Option<[f64; 3]>,
+    fill_pattern: Option<PatternSpec>,
+    fill_alpha: f64,
+    /// Exact axis-aligned filled rectangle (clipped, non-stroked, no groups/masks/clips).
+    solid_axis_rect: Option<([f64; 4], [f64; 3])>,
+    fill_index: Option<FillIndex>,
+    strokes: bool,
+    stroke_color: Option<[f64; 3]>,
+    stroke_pattern: Option<PatternSpec>,
+    stroke_alpha: f64,
+    half_width: f64,
+    line_cap: i64,
+    dash: Option<(Vec<f64>, f64)>,
+    stroke_subpaths: Vec<(Vec<[f64; 2]>, bool)>,
+}
+
+#[derive(Debug)]
+enum LeafPayload {
+    Path(Box<PathPayload>),
+    Image {
+        key: ImageKey,
+        inv_ctm: [f64; 6],
+        fill_color: [f64; 3],
+        alpha: f64,
+    },
+    Shading {
+        id: ObjectId,
+        inv_ctm: [f64; 6],
+        alpha: f64,
+    },
+    Empty,
+}
+
+enum ParsedPattern {
+    Shading(Shading),
+    Tiling {
+        x_step: f64,
+        y_step: f64,
+        bbox: [f64; 4],
+        uncolored_rgb: Option<[f64; 3]>,
+        page: Box<PageContent>,
+        index: Box<SceneIndex>,
+    },
+}
+
+struct ParsedSoftMask {
+    is_luminosity: bool,
+    backdrop: [f64; 3],
+    transfer: Option<ObjectId>,
+    bbox: Option<[f64; 4]>,
+    page: PageContent,
+    index: SceneIndex,
+}
+
+impl<'a> BackdropScene<'a> {
+    /// Builds a spatial backdrop index for `page` using a fresh unpacked page copy so decoded
+    /// fields are released when this scene is dropped.
+    pub fn new(doc: &'a Document, page: &PageContent) -> Self {
+        Self::new_with_cache(doc, page, None)
+    }
+
+    /// Builds a spatial backdrop index sharing a document-level `SharedImageCache`.
+    pub fn new_with_cache(
+        doc: &'a Document,
+        page: &PageContent,
+        shared_images: Option<Arc<SharedImageCache>>,
+    ) -> Self {
+        let fresh = page.fresh();
+        let index = SceneIndex::new_with_cache(&fresh, 0, shared_images);
+        Self {
+            doc,
+            page: fresh,
+            index,
+        }
+    }
+
+    /// Fast-path check: returns `Some(rgb)` when `rect` has a provably uniform solid backdrop
+    /// before `before_leaf`.
+    pub fn uniform_backdrop_for_box(
+        &self,
+        before_leaf: usize,
+        style: &TextPaintStyle,
+        rect: Bounds,
+    ) -> Option<[f64; 3]> {
+        if !style.is_plain_uniform_eligible() {
+            return None;
+        }
+        self.index
+            .uniform_backdrop_for_box(&self.page, before_leaf, rect)
+    }
+
+    /// Evaluates the composited sRGB page backdrop at `(x, y)` before `before_leaf`,
+    /// and the rendered text sRGB colour obtained by compositing `fg_rgb` with `fg_alpha`
+    /// under `style`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn sample_backdrop_and_text(
+        &self,
+        before_leaf: usize,
+        style: &TextPaintStyle,
+        fg_rgb: [f64; 3],
+        fg_alpha: f64,
+        x: f64,
+        y: f64,
+    ) -> ([f64; 3], [f64; 3]) {
+        self.index.sample_backdrop_and_text(
+            self.doc,
+            &self.page,
+            before_leaf,
+            style,
+            fg_rgb,
+            fg_alpha,
+            x,
+            y,
+        )
+    }
+
+    /// Evaluates a foreground tiling/shading pattern on a text leaf at `(x, y)`.
+    pub fn sample_text_pattern(&self, style: &TextPaintStyle, x: f64, y: f64) -> Option<[f64; 3]> {
+        let spec = style.fg_pattern.as_ref()?;
+        let (rgb, a) = self.index.eval_pattern(self.doc, spec, x, y)?;
+        (a > 1e-6).then_some(rgb)
+    }
+
+    /// Returns whether `(x, y)` passes all clipping regions of `leaf_idx`.
+    pub fn point_inside_leaf_clip(&self, leaf_idx: usize, x: f64, y: f64) -> bool {
+        let leaf = &self.page.leaves[leaf_idx];
+        if leaf.raw["clipNull"] == true {
+            return false;
+        }
+        if let Some(cb) = rect_arr(&leaf.raw["clipBounds"]) {
+            if !point_in_rect(cb, x, y) {
+                return false;
+            }
+        }
+        self.index.inside_clip_shapes(leaf, x, y)
+    }
+
+    /// Returns whether `(x, y)` passes the non-rectangular clipping shapes of `leaf_idx`
+    /// (use when `clipNull` and `clipBounds` were already enforced by the caller).
+    #[inline]
+    pub fn inside_leaf_clip_shapes(&self, leaf_idx: usize, x: f64, y: f64) -> bool {
+        self.index
+            .inside_clip_shapes(&self.page.leaves[leaf_idx], x, y)
+    }
+}
+
+impl SceneIndex {
+    fn new(page: &PageContent, depth: usize) -> Self {
+        Self::new_with_cache(page, depth, None)
+    }
+
+    fn new_with_cache(
+        page: &PageContent,
+        depth: usize,
+        shared_images: Option<Arc<SharedImageCache>>,
+    ) -> Self {
+        let page_box = page.crop_box.or(page.media_box).map(bounds_arr);
+        let mut entries = Vec::new();
+        let mut y_min = page_box.map_or(f64::INFINITY, |b| b[1]);
+        let mut y_max = page_box.map_or(f64::NEG_INFINITY, |b| b[3]);
+
+        for (idx, leaf) in page.leaves.iter().enumerate() {
+            if !matches!(
+                leaf.kind,
+                LeafKind::Path | LeafKind::Image | LeafKind::Shading
+            ) {
+                continue;
+            }
+            if leaf.raw["ocHidden"] == true
+                || leaf.raw["streamUnpainted"] == true
+                || leaf.raw["clipNull"] == true
+            {
+                continue;
+            }
+            let Some(bounds) = conservative_leaf_bounds(leaf, page_box) else {
+                continue;
+            };
+            if bounds[2] <= bounds[0] || bounds[3] <= bounds[1] {
+                continue;
+            }
+            let has_groups = leaf.raw["groups"].as_array().is_some_and(|a| !a.is_empty());
+            y_min = y_min.min(bounds[1]);
+            y_max = y_max.max(bounds[3]);
+            entries.push(BackdropEntry {
+                leaf_idx: idx,
+                bounds,
+                has_groups,
+            });
+        }
+
+        if !y_min.is_finite() || !y_max.is_finite() || y_max <= y_min {
+            y_min = 0.0;
+            y_max = 1.0;
+        }
+        let band_height = ((y_max - y_min) / NUM_BANDS as f64).max(1e-6);
+        let mut bands = vec![Vec::new(); NUM_BANDS];
+        for (entry_idx, entry) in entries.iter().enumerate() {
+            let b0 = band_index(y_min, band_height, entry.bounds[1]);
+            let b1 = band_index(y_min, band_height, entry.bounds[3]);
+            for band in &mut bands[b0..=b1] {
+                band.push(entry_idx);
+            }
+        }
+
+        let parsed_entries = (0..entries.len())
+            .map(|_| OnceLock::new())
+            .collect::<Vec<_>>()
+            .into_boxed_slice();
+
+        Self {
+            entries,
+            parsed_entries,
+            y_min,
+            band_height,
+            bands,
+            cache: RefCell::new(SceneCache::default()),
+            shared_images,
+            depth,
+        }
+    }
+
+    fn uniform_backdrop_for_box(
+        &self,
+        page: &PageContent,
+        before_leaf: usize,
+        rect: Bounds,
+    ) -> Option<[f64; 3]> {
+        if self.entries.is_empty() {
+            return Some([1.0, 1.0, 1.0]);
+        }
+        let r = bounds_arr(rect);
+        let b0 = band_index(self.y_min, self.band_height, r[1]);
+        let b1 = band_index(self.y_min, self.band_height, r[3]);
+
+        let mut topmost: Option<usize> = None;
+        for band in &self.bands[b0..=b1] {
+            let limit = band.partition_point(|&e| self.entries[e].leaf_idx < before_leaf);
+            for &entry_idx in band[..limit].iter().rev() {
+                if let Some(best) = topmost {
+                    if entry_idx <= best {
+                        break;
+                    }
+                }
+                if rects_overlap(self.entries[entry_idx].bounds, r) {
+                    topmost = Some(entry_idx);
+                    break;
+                }
+            }
+        }
+
+        let Some(top_idx) = topmost else {
+            return Some([1.0, 1.0, 1.0]);
+        };
+        let entry = &self.entries[top_idx];
+        if entry.has_groups {
+            return None;
+        }
+        let parsed = self.parsed_entry(page, top_idx);
+        if let LeafPayload::Path(p) = &parsed.payload {
+            if let Some((rect_bounds, rgb)) = p.solid_axis_rect {
+                if rect_bounds[0] <= r[0]
+                    && rect_bounds[1] <= r[1]
+                    && rect_bounds[2] >= r[2]
+                    && rect_bounds[3] >= r[3]
+                {
+                    return Some(rgb);
+                }
+            }
+        }
+        None
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn sample_backdrop_and_text(
+        &self,
+        doc: &Document,
+        page: &PageContent,
+        before_leaf: usize,
+        style: &TextPaintStyle,
+        fg_rgb: [f64; 3],
+        fg_alpha: f64,
+        x: f64,
+        y: f64,
+    ) -> ([f64; 3], [f64; 3]) {
+        let text_mask_alpha = match &style.own_soft_mask {
+            Some(spec) => self.eval_soft_mask(doc, spec, x, y),
+            None => 1.0,
+        };
+        let eff_fg_alpha = (fg_alpha * text_mask_alpha).clamp(0.0, 1.0);
+
+        let band = &self.bands[band_index(self.y_min, self.band_height, y)];
+        let limit = band.partition_point(|&e| self.entries[e].leaf_idx < before_leaf);
+
+        // Fast path: no enclosing transparency groups on the text leaf.
+        if style.groups.is_empty() {
+            if limit == 0 {
+                let bg = [1.0, 1.0, 1.0];
+                let rendered_fg = composite_over_opaque(bg, fg_rgb, eff_fg_alpha, style.blend);
+                return (bg, rendered_fg);
+            }
+            let mut base_rgb = [1.0, 1.0, 1.0];
+            let mut start_pos = 0usize;
+            let mut any_groups_above = false;
+
+            for pos in (0..limit).rev() {
+                let entry_idx = band[pos];
+                let entry = &self.entries[entry_idx];
+                if !point_in_rect(entry.bounds, x, y) {
+                    continue;
+                }
+                if entry.has_groups {
+                    any_groups_above = true;
+                    break;
+                }
+                if let Some((rgb, a, mode)) =
+                    self.eval_plain_entry(doc, page, entry_idx, x, y, None)
+                {
+                    if a >= 1.0 - 1e-6 && mode.is_normal() {
+                        base_rgb = rgb;
+                        start_pos = pos + 1;
+                        break;
+                    }
+                }
+            }
+
+            let bg = if any_groups_above {
+                self.composite_backdrop(doc, page, band, 0..limit, [1.0, 1.0, 1.0], 1.0, x, y, None)
+                    .0
+            } else {
+                let mut cur = base_rgb;
+                let mut dummy_stack = Vec::new();
+                let mut dummy_alpha = 1.0;
+                for &entry_idx in &band[start_pos..limit] {
+                    let entry = &self.entries[entry_idx];
+                    if !point_in_rect(entry.bounds, x, y) {
+                        continue;
+                    }
+                    let parsed = self.parsed_entry(page, entry_idx);
+                    self.paint_leaf_into_frame(
+                        doc,
+                        page,
+                        parsed,
+                        entry.leaf_idx,
+                        x,
+                        y,
+                        None,
+                        &mut dummy_stack,
+                        &mut cur,
+                        &mut dummy_alpha,
+                    );
+                }
+                cur
+            };
+
+            let rendered_fg = composite_over_opaque(bg, fg_rgb, eff_fg_alpha, style.blend);
+            return (bg, rendered_fg);
+        }
+
+        // Single-pass compositing when text resides inside transparency groups:
+        // composite all backdrop leaves up to `before_leaf` once, then fork the active
+        // group stack to obtain both the surrounding backdrop and the rendered text pixel.
+        let mut stack: Vec<GroupFrame> = Vec::new();
+        let mut cur_rgb = [1.0, 1.0, 1.0];
+        let mut cur_alpha = 1.0;
+
+        for &entry_idx in &band[0..limit] {
+            let entry = &self.entries[entry_idx];
+            if !point_in_rect(entry.bounds, x, y) {
+                continue;
+            }
+            let parsed = self.parsed_entry(page, entry_idx);
+            self.sync_groups(
+                doc,
+                &mut stack,
+                &mut cur_rgb,
+                &mut cur_alpha,
+                &parsed.groups,
+                x,
+                y,
+            );
+            self.paint_leaf_into_frame(
+                doc,
+                page,
+                parsed,
+                entry.leaf_idx,
+                x,
+                y,
+                None,
+                &mut stack,
+                &mut cur_rgb,
+                &mut cur_alpha,
+            );
+        }
+
+        // Close a snapshot without text to compute the surrounding backdrop.
+        let mut bg_stack = stack.clone();
+        let mut bg_rgb = cur_rgb;
+        let mut bg_alpha = cur_alpha;
+        self.sync_groups(doc, &mut bg_stack, &mut bg_rgb, &mut bg_alpha, &[], x, y);
+
+        // Paint the text foreground into the live group stack and close all groups.
+        self.sync_groups(
+            doc,
+            &mut stack,
+            &mut cur_rgb,
+            &mut cur_alpha,
+            &style.groups,
+            x,
+            y,
+        );
+        apply_paint_step(
+            &mut stack,
+            &mut cur_rgb,
+            &mut cur_alpha,
+            fg_rgb,
+            eff_fg_alpha,
+            style.blend,
+        );
+        self.sync_groups(doc, &mut stack, &mut cur_rgb, &mut cur_alpha, &[], x, y);
+
+        (bg_rgb, cur_rgb)
+    }
+
+    fn sample_whole(
+        &self,
+        doc: &Document,
+        page: &PageContent,
+        x: f64,
+        y: f64,
+        uncolored_rgb: Option<[f64; 3]>,
+    ) -> ([f64; 3], f64) {
+        let band = &self.bands[band_index(self.y_min, self.band_height, y)];
+        self.composite_backdrop(
+            doc,
+            page,
+            band,
+            0..band.len(),
+            [0.0; 3],
+            0.0,
+            x,
+            y,
+            uncolored_rgb,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn composite_backdrop(
+        &self,
+        doc: &Document,
+        page: &PageContent,
+        band: &[usize],
+        range: std::ops::Range<usize>,
+        init_rgb: [f64; 3],
+        init_alpha: f64,
+        x: f64,
+        y: f64,
+        uncolored_rgb: Option<[f64; 3]>,
+    ) -> ([f64; 3], f64) {
+        let mut stack: Vec<GroupFrame> = Vec::new();
+        let mut cur_rgb = init_rgb;
+        let mut cur_alpha = init_alpha;
+
+        for &entry_idx in &band[range] {
+            let entry = &self.entries[entry_idx];
+            if !point_in_rect(entry.bounds, x, y) {
+                continue;
+            }
+            let parsed = self.parsed_entry(page, entry_idx);
+            self.sync_groups(
+                doc,
+                &mut stack,
+                &mut cur_rgb,
+                &mut cur_alpha,
+                &parsed.groups,
+                x,
+                y,
+            );
+            self.paint_leaf_into_frame(
+                doc,
+                page,
+                parsed,
+                entry.leaf_idx,
+                x,
+                y,
+                uncolored_rgb,
+                &mut stack,
+                &mut cur_rgb,
+                &mut cur_alpha,
+            );
+        }
+
+        self.sync_groups(doc, &mut stack, &mut cur_rgb, &mut cur_alpha, &[], x, y);
+        (cur_rgb, cur_alpha)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn sync_groups(
+        &self,
+        doc: &Document,
+        stack: &mut Vec<GroupFrame>,
+        cur_rgb: &mut [f64; 3],
+        cur_alpha: &mut f64,
+        target: &[GroupSpec],
+        x: f64,
+        y: f64,
+    ) {
+        let common = stack
+            .iter()
+            .zip(target.iter())
+            .take_while(|(frame, spec)| frame.spec.id == spec.id)
+            .count();
+
+        while stack.len() > common {
+            let frame = stack.pop().unwrap();
+            let group_alpha = frame.group_alpha;
+            let (parent_rgb, parent_alpha) = (frame.parent_rgb, frame.parent_alpha);
+            if group_alpha <= 1e-12 {
+                *cur_rgb = parent_rgb;
+                *cur_alpha = parent_alpha;
+                continue;
+            }
+            let intrinsic_rgb = if frame.spec.isolated {
+                *cur_rgb
+            } else {
+                remove_initial_backdrop(*cur_rgb, frame.initial_backdrop, group_alpha)
+            };
+            let mask_alpha = match &frame.spec.mask {
+                Some(spec) => self.eval_soft_mask(doc, spec, x, y),
+                None => 1.0,
+            };
+            let eff_alpha = (group_alpha * frame.spec.alpha * mask_alpha).clamp(0.0, 1.0);
+            let (out_rgb, out_alpha) = composite(
+                parent_rgb,
+                parent_alpha,
+                intrinsic_rgb,
+                eff_alpha,
+                frame.spec.blend,
+            );
+            *cur_rgb = out_rgb;
+            *cur_alpha = out_alpha;
+            if let Some(outer) = stack.last_mut() {
+                outer.group_alpha = outer.group_alpha + eff_alpha - outer.group_alpha * eff_alpha;
+            }
+        }
+
+        for spec in &target[common..] {
+            let parent_rgb = *cur_rgb;
+            let parent_alpha = *cur_alpha;
+            let initial_backdrop = if spec.isolated { [0.0; 3] } else { parent_rgb };
+            if spec.isolated {
+                *cur_rgb = [0.0; 3];
+                *cur_alpha = 0.0;
+            }
+            stack.push(GroupFrame {
+                spec: spec.clone(),
+                parent_rgb,
+                parent_alpha,
+                initial_backdrop,
+                group_alpha: 0.0,
+            });
+        }
+    }
+
+    fn eval_plain_entry(
+        &self,
+        doc: &Document,
+        page: &PageContent,
+        entry_idx: usize,
+        x: f64,
+        y: f64,
+        uncolored_rgb: Option<[f64; 3]>,
+    ) -> Option<([f64; 3], f64, BlendMode)> {
+        let leaf_idx = self.entries[entry_idx].leaf_idx;
+        let parsed = self.parsed_entry(page, entry_idx);
+        if parsed.own_soft_mask.is_some() {
+            return None;
+        }
+        let leaf = &page.leaves[leaf_idx];
+        if let Some(cb) = parsed.clip_bounds {
+            if !point_in_rect(cb, x, y) {
+                return None;
+            }
+        }
+        if !self.inside_clip_shapes(leaf, x, y) {
+            return None;
+        }
+        match &parsed.payload {
+            LeafPayload::Path(p) => {
+                if let Some((rect_bounds, rgb)) = p.solid_axis_rect {
+                    if point_in_rect(rect_bounds, x, y) {
+                        return Some((uncolored_rgb.unwrap_or(rgb), 1.0, parsed.blend));
+                    }
+                    return None;
+                }
+                if p.fills && !p.strokes {
+                    let hit = p
+                        .fill_index
+                        .as_ref()
+                        .is_some_and(|idx| point_in_fill_index(idx, x, y, p.even_odd));
+                    if !hit {
+                        return None;
+                    }
+                    let (rgb, pat_alpha) = if let Some(rgb) = uncolored_rgb {
+                        (rgb, 1.0)
+                    } else if let Some(pat) = &p.fill_pattern {
+                        self.eval_pattern(doc, pat, x, y)?
+                    } else {
+                        (p.fill_color?, 1.0)
+                    };
+                    return Some((
+                        rgb,
+                        (p.fill_alpha * pat_alpha).clamp(0.0, 1.0),
+                        parsed.blend,
+                    ));
+                }
+                None
+            }
+            LeafPayload::Image {
+                key,
+                inv_ctm,
+                fill_color,
+                alpha,
+            } => {
+                let (u, v) = apply_mat(*inv_ctm, x, y);
+                if !(0.0..=1.0).contains(&u) || !(0.0..=1.0).contains(&v) {
+                    return None;
+                }
+                let (rgb, img_a) =
+                    self.sample_image(doc, key, leaf, u, v, uncolored_rgb.unwrap_or(*fill_color))?;
+                let a = (img_a * *alpha).clamp(0.0, 1.0);
+                (a > 1e-6).then_some((rgb, a, parsed.blend))
+            }
+            LeafPayload::Shading { id, inv_ctm, alpha } => {
+                let sh = self.get_shading(doc, *id)?;
+                let (sx, sy) = apply_mat(*inv_ctm, x, y);
+                let rgb = sh.sample(doc, sx, sy)?;
+                Some((rgb, *alpha, parsed.blend))
+            }
+            LeafPayload::Empty => None,
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn paint_leaf_into_frame(
+        &self,
+        doc: &Document,
+        page: &PageContent,
+        parsed: &ParsedLeaf,
+        leaf_idx: usize,
+        x: f64,
+        y: f64,
+        uncolored_rgb: Option<[f64; 3]>,
+        stack: &mut [GroupFrame],
+        cur_rgb: &mut [f64; 3],
+        cur_alpha: &mut f64,
+    ) {
+        if let Some(cb) = parsed.clip_bounds {
+            if !point_in_rect(cb, x, y) {
+                return;
+            }
+        }
+        for g in &parsed.groups {
+            if let Some(b) = g.bbox {
+                if !point_in_rect(b, x, y) {
+                    return;
+                }
+            }
+        }
+        let leaf = &page.leaves[leaf_idx];
+        if !self.inside_clip_shapes(leaf, x, y) {
+            return;
+        }
+        let mask_alpha = || match &parsed.own_soft_mask {
+            Some(spec) => self.eval_soft_mask(doc, spec, x, y),
+            None => 1.0,
+        };
+
+        match &parsed.payload {
+            LeafPayload::Path(p) => {
+                let mut cached_mask: Option<f64> = None;
+                let mut get_mask = || *cached_mask.get_or_insert_with(mask_alpha);
+                if p.fills && p.fill_alpha > 1e-6 {
+                    let hit = if let Some((rect_bounds, _)) = p.solid_axis_rect {
+                        point_in_rect(rect_bounds, x, y)
+                    } else {
+                        p.fill_index
+                            .as_ref()
+                            .is_some_and(|idx| point_in_fill_index(idx, x, y, p.even_odd))
+                    };
+                    if hit {
+                        let color_and_a = if let Some(rgb) = uncolored_rgb {
+                            Some((rgb, 1.0))
+                        } else if let Some(pat) = &p.fill_pattern {
+                            self.eval_pattern(doc, pat, x, y)
+                        } else {
+                            p.fill_color.map(|rgb| (rgb, 1.0))
+                        };
+                        if let Some((rgb, pat_a)) = color_and_a {
+                            let a = (p.fill_alpha * pat_a * get_mask()).clamp(0.0, 1.0);
+                            apply_paint_step(stack, cur_rgb, cur_alpha, rgb, a, parsed.blend);
+                        }
+                    }
+                }
+                if p.strokes && p.stroke_alpha > 1e-6 && !p.stroke_subpaths.is_empty() {
+                    let hit = point_in_stroke(
+                        &p.stroke_subpaths,
+                        x,
+                        y,
+                        p.half_width,
+                        p.line_cap,
+                        p.dash.as_ref(),
+                    );
+                    if hit {
+                        let color_and_a = if let Some(rgb) = uncolored_rgb {
+                            Some((rgb, 1.0))
+                        } else if let Some(pat) = &p.stroke_pattern {
+                            self.eval_pattern(doc, pat, x, y)
+                        } else {
+                            p.stroke_color.map(|rgb| (rgb, 1.0))
+                        };
+                        if let Some((rgb, pat_a)) = color_and_a {
+                            let a = (p.stroke_alpha * pat_a * get_mask()).clamp(0.0, 1.0);
+                            apply_paint_step(stack, cur_rgb, cur_alpha, rgb, a, parsed.blend);
+                        }
+                    }
+                }
+            }
+            LeafPayload::Image {
+                key,
+                inv_ctm,
+                fill_color,
+                alpha,
+            } => {
+                if *alpha <= 1e-6 {
+                    return;
+                }
+                let (u, v) = apply_mat(*inv_ctm, x, y);
+                if !(0.0..=1.0).contains(&u) || !(0.0..=1.0).contains(&v) {
+                    return;
+                }
+                let Some((rgb, img_a)) =
+                    self.sample_image(doc, key, leaf, u, v, uncolored_rgb.unwrap_or(*fill_color))
+                else {
+                    return;
+                };
+                if img_a <= 1e-6 {
+                    return;
+                }
+                let a = (img_a * *alpha * mask_alpha()).clamp(0.0, 1.0);
+                apply_paint_step(stack, cur_rgb, cur_alpha, rgb, a, parsed.blend);
+            }
+            LeafPayload::Shading { id, inv_ctm, alpha } => {
+                if *alpha <= 1e-6 {
+                    return;
+                }
+                let Some(sh) = self.get_shading(doc, *id) else {
+                    return;
+                };
+                let (sx, sy) = apply_mat(*inv_ctm, x, y);
+                let Some(rgb) = sh.sample(doc, sx, sy) else {
+                    return;
+                };
+                let a = (*alpha * mask_alpha()).clamp(0.0, 1.0);
+                apply_paint_step(stack, cur_rgb, cur_alpha, rgb, a, parsed.blend);
+            }
+            LeafPayload::Empty => {}
+        }
+    }
+
+    #[inline]
+    fn parsed_entry(&self, page: &PageContent, entry_idx: usize) -> &ParsedLeaf {
+        self.parsed_entries[entry_idx].get_or_init(|| {
+            let leaf_idx = self.entries[entry_idx].leaf_idx;
+            parse_leaf(&page.leaves[leaf_idx], leaf_idx)
+        })
+    }
+
+    fn inside_clip_shapes(&self, leaf: &Leaf, x: f64, y: f64) -> bool {
+        if leaf.clip_shapes.is_empty() {
+            return true;
+        }
+        for shape in &leaf.clip_shapes {
+            let ptr = Arc::as_ptr(shape) as usize;
+            let clip = {
+                let existing = self.cache.borrow().clips.get(&ptr).cloned();
+                match existing {
+                    Some(c) => c,
+                    None => {
+                        let parsed = Arc::new(parse_clip_shape(shape));
+                        self.cache.borrow_mut().clips.insert(ptr, parsed.clone());
+                        parsed
+                    }
+                }
+            };
+            if !point_in_rect(clip.bounds, x, y)
+                || !point_in_fill_index(&clip.fill_index, x, y, clip.even_odd)
+            {
+                return false;
+            }
+        }
+        true
+    }
+
+    #[inline]
+    fn sample_image(
+        &self,
+        doc: &Document,
+        key: &ImageKey,
+        leaf: &Leaf,
+        u: f64,
+        v: f64,
+        fill_rgb: [f64; 3],
+    ) -> Option<([f64; 3], f64)> {
+        {
+            let cache = self.cache.borrow();
+            if let Some((last_key, last_val)) = &cache.last_image {
+                if last_key == key {
+                    return last_val.as_ref().map(|img| img.sample(u, v, fill_rgb));
+                }
+            }
+            if let Some(cached) = cache.images.get(key) {
+                return cached.as_ref().map(|img| img.sample(u, v, fill_rgb));
+            }
+        }
+        let entry = match key {
+            ImageKey::XObject(id) => match &self.shared_images {
+                Some(shared) => shared.get_or_decode(doc, *id),
+                None => image::decode_xobject(doc, *id).map(Arc::new),
+            },
+            ImageKey::Inline(_) => {
+                image::decode_inline(doc, &leaf.raw["inlineImage"]).map(Arc::new)
+            }
+        };
+        let mut cache = self.cache.borrow_mut();
+        if let Some(ref img) = entry {
+            let need = img.byte_size();
+            while cache.image_bytes + need > MAX_SCENE_IMAGE_BYTES {
+                let Some(old_key) = cache.image_order.pop_front() else {
+                    break;
+                };
+                if let Some(Some(old_img)) = cache.images.remove(&old_key) {
+                    cache.image_bytes = cache.image_bytes.saturating_sub(old_img.byte_size());
+                }
+                if cache
+                    .last_image
+                    .as_ref()
+                    .is_some_and(|(lk, _)| *lk == old_key)
+                {
+                    cache.last_image = None;
+                }
+            }
+            cache.image_bytes += need;
+            cache.image_order.push_back(key.clone());
+        }
+        let sampled = entry.as_ref().map(|img| img.sample(u, v, fill_rgb));
+        cache.images.insert(key.clone(), entry.clone());
+        cache.last_image = Some((key.clone(), entry));
+        sampled
+    }
+
+    fn get_shading(&self, doc: &Document, id: ObjectId) -> Option<Arc<Shading>> {
+        if let Some(cached) = self.cache.borrow().shadings.get(&id) {
+            return cached.clone();
+        }
+        let parsed = Shading::parse(doc, id).map(Arc::new);
+        self.cache.borrow_mut().shadings.insert(id, parsed.clone());
+        parsed
+    }
+
+    fn eval_pattern(
+        &self,
+        doc: &Document,
+        spec: &PatternSpec,
+        x: f64,
+        y: f64,
+    ) -> Option<([f64; 3], f64)> {
+        if self.depth >= MAX_SUBSCENE_DEPTH {
+            return None;
+        }
+        let key = PatternKey {
+            id: spec.id,
+            matrix: spec.matrix_bits,
+            uncolored: spec
+                .uncolored
+                .map(|c| [c[0].to_bits(), c[1].to_bits(), c[2].to_bits()]),
+        };
+        let pat = {
+            let existing = self.cache.borrow().patterns.get(&key).cloned();
+            match existing {
+                Some(p) => p?,
+                None => {
+                    let parsed = build_pattern(doc, spec, self.depth + 1).map(Arc::new);
+                    self.cache.borrow_mut().patterns.insert(key, parsed.clone());
+                    parsed?
+                }
+            }
+        };
+        let (px, py) = apply_mat(spec.inv_matrix, x, y);
+        match pat.as_ref() {
+            ParsedPattern::Shading(sh) => sh.sample(doc, px, py).map(|rgb| (rgb, 1.0)),
+            ParsedPattern::Tiling {
+                x_step,
+                y_step,
+                bbox,
+                uncolored_rgb,
+                page,
+                index,
+            } => {
+                let sx = x_step.abs();
+                let sy = y_step.abs();
+                if sx <= 1e-9 || sy <= 1e-9 {
+                    return None;
+                }
+                let tx = bbox[0] + (px - bbox[0]).rem_euclid(sx);
+                let ty = bbox[1] + (py - bbox[1]).rem_euclid(sy);
+                if tx < bbox[0] || tx > bbox[2] || ty < bbox[1] || ty > bbox[3] {
+                    return None;
+                }
+                let (rgb, a) = index.sample_whole(doc, page, tx, ty, *uncolored_rgb);
+                (a > 1e-6).then_some((rgb, a))
+            }
+        }
+    }
+
+    fn eval_soft_mask(&self, doc: &Document, spec: &SoftMaskSpec, x: f64, y: f64) -> f64 {
+        if self.depth >= MAX_SUBSCENE_DEPTH {
+            return 1.0;
+        }
+        let key = SoftMaskKey {
+            group_id: spec.group_id,
+            matrix: spec.matrix.map(f64::to_bits),
+            is_luminosity: spec.is_luminosity,
+            backdrop: spec.is_luminosity.then(|| spec.backdrop.map(f64::to_bits)),
+            transfer: spec.transfer,
+        };
+        let mask = {
+            let existing = self.cache.borrow().soft_masks.get(&key).cloned();
+            match existing {
+                Some(m) => match m {
+                    Some(m) => m,
+                    None => return 1.0,
+                },
+                None => {
+                    let parsed = build_soft_mask(doc, spec, self.depth + 1).map(Arc::new);
+                    self.cache
+                        .borrow_mut()
+                        .soft_masks
+                        .insert(key, parsed.clone());
+                    match parsed {
+                        Some(m) => m,
+                        None => return 1.0,
+                    }
+                }
+            }
+        };
+
+        let mut value = if mask.bbox.is_some_and(|b| !point_in_rect(b, x, y)) {
+            if mask.is_luminosity {
+                lum(mask.backdrop)
+            } else {
+                0.0
+            }
+        } else {
+            let (rgb, alpha) = mask.index.sample_whole(doc, &mask.page, x, y, None);
+            if mask.is_luminosity {
+                let over_bc = composite_over_opaque(mask.backdrop, rgb, alpha, BlendMode::Normal);
+                lum(over_bc)
+            } else {
+                alpha
+            }
+        };
+
+        if let Some(tr_id) = mask.transfer {
+            if let Ok(tr_obj) = doc.get_object(tr_id) {
+                if let Some(out) = evaluate(doc, tr_obj, &[value], 0) {
+                    if let Some(&v) = out.first() {
+                        value = v;
+                    }
+                }
+            }
+        }
+        value.clamp(0.0, 1.0)
+    }
+}
+
+#[derive(Clone)]
+struct GroupFrame {
+    spec: GroupSpec,
+    parent_rgb: [f64; 3],
+    parent_alpha: f64,
+    initial_backdrop: [f64; 3],
+    group_alpha: f64,
+}
+
+#[inline]
+fn apply_paint_step(
+    stack: &mut [GroupFrame],
+    cur_rgb: &mut [f64; 3],
+    cur_alpha: &mut f64,
+    src_rgb: [f64; 3],
+    src_alpha: f64,
+    mode: BlendMode,
+) {
+    let a = src_alpha.clamp(0.0, 1.0);
+    if a <= 1e-12 {
+        return;
+    }
+    let (next_rgb, next_alpha) = composite(*cur_rgb, *cur_alpha, src_rgb, a, mode);
+    *cur_rgb = next_rgb;
+    *cur_alpha = next_alpha;
+    if let Some(top) = stack.last_mut() {
+        top.group_alpha = top.group_alpha + a - top.group_alpha * a;
+    }
+}
+
+fn build_pattern(doc: &Document, spec: &PatternSpec, depth: usize) -> Option<ParsedPattern> {
+    let obj = doc.get_object(spec.id).ok()?;
+    let dict = get_dict(doc, obj)?;
+    let pattern_type = get_dict_entry(doc, dict, b"PatternType")?.as_i64().ok()?;
+    if pattern_type == 2 {
+        let sh_obj = get_dict_entry(doc, dict, b"Shading")?;
+        let sh_dict = get_dict(doc, sh_obj)?;
+        return Shading::parse_dict(doc, sh_dict).map(ParsedPattern::Shading);
+    }
+    if pattern_type != 1 {
+        return None;
+    }
+    let x_step = get_dict_entry(doc, dict, b"XStep").and_then(get_number)?;
+    let y_step = get_dict_entry(doc, dict, b"YStep").and_then(get_number)?;
+    let bbox_arr = get_dict_entry(doc, dict, b"BBox")
+        .and_then(|o| get_array(doc, o))
+        .and_then(|a| {
+            let v: Option<Vec<f64>> = a
+                .iter()
+                .map(|o| resolve(doc, o).and_then(get_number))
+                .collect();
+            let v = v?;
+            (v.len() >= 4).then(|| {
+                [
+                    v[0].min(v[2]),
+                    v[1].min(v[3]),
+                    v[0].max(v[2]),
+                    v[1].max(v[3]),
+                ]
+            })
+        })?;
+    let paint_type = get_dict_entry(doc, dict, b"PaintType")
+        .and_then(|o| o.as_i64().ok())
+        .unwrap_or(1);
+    let uncolored_rgb = if paint_type == 2 {
+        spec.uncolored.or(Some([0.0, 0.0, 0.0]))
+    } else {
+        None
+    };
+    let (leaves, clips) = crate::walker::pattern_leaves(doc, spec.id, IDENTITY).ok()?;
+    let page = page_content_from_values(leaves, clips, Some(bbox_arr));
+    let index = SceneIndex::new(&page, depth);
+    Some(ParsedPattern::Tiling {
+        x_step,
+        y_step,
+        bbox: bbox_arr,
+        uncolored_rgb,
+        page: Box::new(page),
+        index: Box::new(index),
+    })
+}
+
+fn build_soft_mask(doc: &Document, spec: &SoftMaskSpec, depth: usize) -> Option<ParsedSoftMask> {
+    let stream = doc.get_object(spec.group_id).ok()?.as_stream().ok()?;
+    let mut ctm = spec.matrix;
+    if let Some(mat_arr) = get_dict_entry(doc, &stream.dict, b"Matrix")
+        .and_then(|o| get_array(doc, o))
+        .and_then(|a| {
+            let v: Option<Vec<f64>> = a
+                .iter()
+                .map(|o| resolve(doc, o).and_then(get_number))
+                .collect();
+            let v = v?;
+            (v.len() >= 6).then(|| [v[0], v[1], v[2], v[3], v[4], v[5]])
+        })
+    {
+        ctm = multiply_mat(ctm, mat_arr);
+    }
+    let bbox = get_dict_entry(doc, &stream.dict, b"BBox")
+        .and_then(|o| get_array(doc, o))
+        .and_then(|a| {
+            let v: Option<Vec<f64>> = a
+                .iter()
+                .map(|o| resolve(doc, o).and_then(get_number))
+                .collect();
+            let v = v?;
+            (v.len() >= 4).then(|| transform_rect(ctm, [v[0], v[1], v[2], v[3]]))
+        });
+
+    let backdrop = if spec.is_luminosity {
+        let group_cs = get_dict_entry(doc, &stream.dict, b"Group")
+            .and_then(|o| get_dict(doc, o))
+            .and_then(|g| g.get(b"CS").ok())
+            .map(|cs| parse_space(doc, cs, 0));
+        if let Some(space) = group_cs {
+            let bc = &spec.backdrop[..space.components().min(3)];
+            to_rgb(doc, &space, bc).unwrap_or(spec.backdrop)
+        } else {
+            spec.backdrop
+        }
+    } else {
+        [0.0; 3]
+    };
+
+    let (leaves, clips) = crate::walker::form_leaves(doc, spec.group_id, spec.matrix).ok()?;
+    let page = page_content_from_values(leaves, clips, bbox);
+    let index = SceneIndex::new(&page, depth);
+    Some(ParsedSoftMask {
+        is_luminosity: spec.is_luminosity,
+        backdrop,
+        transfer: spec.transfer,
+        bbox,
+        page,
+        index,
+    })
+}
+
+fn page_content_from_values(
+    leaves: Vec<Value>,
+    clips: Vec<Value>,
+    bbox: Option<[f64; 4]>,
+) -> PageContent {
+    let clip_arcs: Vec<Arc<Value>> = clips.into_iter().map(Arc::new).collect();
+    let typed_leaves: Vec<Leaf> = leaves
+        .into_iter()
+        .map(|val| {
+            let kind = match val["kind"].as_str() {
+                Some("text") => LeafKind::Text,
+                Some("path") => LeafKind::Path,
+                Some("image") => LeafKind::Image,
+                Some("shading") => LeafKind::Shading,
+                _ => LeafKind::Form,
+            };
+            let bounds = rect_arr(&val["bounds"]).map(|b| Bounds::new(b[0], b[1], b[2], b[3]));
+            let clip_shapes: Vec<Arc<Value>> = val["clipShapeIds"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|id| clip_arcs.get(id.as_u64()? as usize).cloned())
+                .collect();
+            let operator = val["operator"]
+                .as_str()
+                .map(|s| std::borrow::Cow::Owned(s.to_string()));
+            Leaf {
+                kind,
+                rects: vec![bounds],
+                marks: Arc::from([]),
+                artifact: false,
+                in_form: false,
+                operator,
+                font_object: None,
+                font: Arc::new(Value::Null),
+                raw: crate::packed::Raw::owned(val),
+                clip_shapes,
+                strings: Default::default(),
+                glyph_rects: Default::default(),
+                flips: Vec::new(),
+                decode_throws: None,
+                to_unicode: false,
+                placement: None,
+                fill_rect: Default::default(),
+                fill_index: Default::default(),
+                render_cache: Default::default(),
+            }
+        })
+        .collect();
+    let media_box = bbox.map(|b| Bounds::new(b[0], b[1], b[2], b[3]));
+    PageContent {
+        page_number: 0,
+        leaves: typed_leaves,
+        media_box,
+        crop_box: media_box,
+        rotation: 0,
+        error: None,
+        unparsable: None,
+        unparsable_escapes: false,
+        invalid_colours: Vec::new(),
+        content_defects: Vec::new(),
+        sequences: Default::default(),
+        marked: Vec::new(),
+        sequence_texts: Default::default(),
+    }
+}
+
+fn parse_leaf(leaf: &Leaf, leaf_idx: usize) -> ParsedLeaf {
+    let clip_bounds = rect_arr(&leaf.raw["clipBounds"]);
+    let blend = BlendMode::from_name(leaf.raw["blendModeName"].as_str());
+    let groups = parse_groups(&leaf.raw["groups"]);
+    let own_soft_mask = parse_soft_mask(leaf);
+
+    let payload = match leaf.kind {
+        LeafKind::Path => {
+            let op = leaf.raw["rasterOperator"]
+                .as_str()
+                .or(leaf.operator.as_deref())
+                .unwrap_or("");
+            let fills = matches!(op, "f" | "F" | "f*" | "B" | "B*" | "b" | "b*");
+            let strokes = matches!(op, "S" | "s" | "B" | "B*" | "b" | "b*");
+            let even_odd = matches!(op, "f*" | "B*" | "b*");
+            let fill_color = rgb_arr(&leaf.raw["fillColor"]);
+            let fill_pattern = parse_pattern(&leaf.raw["fillPattern"]);
+            let fill_alpha = leaf.raw["ownFillAlpha"]
+                .as_f64()
+                .unwrap_or(1.0)
+                .clamp(0.0, 1.0);
+            let stroke_color = rgb_arr(&leaf.raw["strokeColor"]);
+            let stroke_pattern = parse_pattern(&leaf.raw["strokePattern"]);
+            let stroke_alpha = leaf.raw["ownStrokeAlpha"]
+                .as_f64()
+                .unwrap_or(1.0)
+                .clamp(0.0, 1.0);
+
+            let subpaths_val = leaf.raw["subpaths"].as_array();
+            let solid_axis_rect = if fills
+                && !strokes
+                && groups.is_empty()
+                && own_soft_mask.is_none()
+                && blend.is_normal()
+                && fill_pattern.is_none()
+                && fill_alpha >= 1.0 - 1e-6
+                && leaf.clip_shapes.is_empty()
+            {
+                fill_color.and_then(|rgb| {
+                    let r = single_axis_rect(subpaths_val?)?;
+                    let clipped = match clip_bounds {
+                        Some(cb) => intersect_rects(r, cb)?,
+                        None => r,
+                    };
+                    Some((clipped, rgb))
+                })
+            } else {
+                None
+            };
+
+            let fill_index = if fills && solid_axis_rect.is_none() {
+                subpaths_val.map(|subs| FillIndex::new(subs))
+            } else {
+                None
+            };
+
+            let line_width = leaf.raw["rasterLineWidth"]
+                .as_f64()
+                .or_else(|| leaf.raw["lineWidth"].as_f64())
+                .unwrap_or(1.0)
+                .abs();
+            let half_width = (line_width * 0.5).max(0.25);
+            let line_cap = leaf.raw["rasterLineCap"]
+                .as_i64()
+                .or_else(|| leaf.raw["lineCap"].as_i64())
+                .unwrap_or(0);
+
+            let dash = if strokes && leaf.raw["rasterDash"] == true {
+                leaf.raw["rasterDashArray"].as_array().and_then(|arr| {
+                    let ctm = mat_arr(&leaf.raw["ctm"]).unwrap_or(IDENTITY);
+                    let scale = (ctm[0] * ctm[3] - ctm[1] * ctm[2]).abs().sqrt().max(1e-6);
+                    let pattern: Vec<f64> = arr
+                        .iter()
+                        .filter_map(|v| v.as_f64().map(|n| (n * scale).max(0.0)))
+                        .collect();
+                    let sum: f64 = pattern.iter().sum();
+                    if pattern.is_empty() || sum <= 1e-6 {
+                        None
+                    } else {
+                        let phase = leaf.raw["rasterDashPhase"].as_f64().unwrap_or(0.0) * scale;
+                        Some((pattern, phase))
+                    }
+                })
+            } else {
+                None
+            };
+
+            let stroke_subpaths = if strokes {
+                let closed_flags: Vec<bool> = leaf.raw["strokeClosed"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|v| v.as_bool().unwrap_or(false))
+                    .collect();
+                leaf.raw["strokeSubpaths"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .enumerate()
+                    .filter_map(|(i, sub)| {
+                        let pts: Vec<[f64; 2]> = sub
+                            .as_array()?
+                            .iter()
+                            .filter_map(|p| Some([p[0].as_f64()?, p[1].as_f64()?]))
+                            .collect();
+                        (!pts.is_empty())
+                            .then(|| (pts, closed_flags.get(i).copied().unwrap_or(false)))
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            };
+
+            LeafPayload::Path(Box::new(PathPayload {
+                fills,
+                even_odd,
+                fill_color,
+                fill_pattern,
+                fill_alpha,
+                solid_axis_rect,
+                fill_index,
+                strokes,
+                stroke_color,
+                stroke_pattern,
+                stroke_alpha,
+                half_width,
+                line_cap,
+                dash,
+                stroke_subpaths,
+            }))
+        }
+        LeafKind::Image => {
+            let inv_ctm = mat_arr(&leaf.raw["ctm"]).and_then(invert);
+            let key = if let Some(id) = leaf.raw["objectId"].as_str().and_then(parse_object_id) {
+                Some(ImageKey::XObject(id))
+            } else if leaf.raw["inline"] == true && !leaf.raw["inlineImage"].is_null() {
+                Some(ImageKey::Inline(leaf_idx))
+            } else {
+                None
+            };
+            match (key, inv_ctm) {
+                (Some(key), Some(inv_ctm)) => LeafPayload::Image {
+                    key,
+                    inv_ctm,
+                    fill_color: rgb_arr(&leaf.raw["fillColor"]).unwrap_or([0.0, 0.0, 0.0]),
+                    alpha: leaf.raw["ownFillAlpha"]
+                        .as_f64()
+                        .unwrap_or(1.0)
+                        .clamp(0.0, 1.0),
+                },
+                _ => LeafPayload::Empty,
+            }
+        }
+        LeafKind::Shading => {
+            let id = leaf.raw["shadingId"].as_str().and_then(parse_object_id);
+            let inv_ctm = mat_arr(&leaf.raw["ctm"]).and_then(invert);
+            match (id, inv_ctm) {
+                (Some(id), Some(inv_ctm)) => LeafPayload::Shading {
+                    id,
+                    inv_ctm,
+                    alpha: leaf.raw["ownFillAlpha"]
+                        .as_f64()
+                        .unwrap_or(1.0)
+                        .clamp(0.0, 1.0),
+                },
+                _ => LeafPayload::Empty,
+            }
+        }
+        _ => LeafPayload::Empty,
+    };
+
+    ParsedLeaf {
+        clip_bounds,
+        blend,
+        groups,
+        own_soft_mask,
+        payload,
+    }
+}
+
+fn parse_clip_shape(shape: &Value) -> ParsedClip {
+    let even_odd = shape["evenOdd"].as_bool().unwrap_or(false);
+    let empty_vec = Vec::new();
+    let subs = shape["subpaths"].as_array().unwrap_or(&empty_vec);
+    let fill_index = FillIndex::new(subs);
+    let mut bounds = [
+        f64::INFINITY,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::NEG_INFINITY,
+    ];
+    for &(a, b) in &fill_index.edges {
+        bounds[0] = bounds[0].min(a.0).min(b.0);
+        bounds[1] = bounds[1].min(a.1).min(b.1);
+        bounds[2] = bounds[2].max(a.0).max(b.0);
+        bounds[3] = bounds[3].max(a.1).max(b.1);
+    }
+    if !bounds[0].is_finite() {
+        bounds = [0.0; 4];
+    }
+    ParsedClip {
+        even_odd,
+        bounds,
+        fill_index,
+    }
+}
+
+fn parse_groups(val: &Value) -> Vec<GroupSpec> {
+    val.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|g| {
+            let id = g["id"].as_str()?.to_string();
+            let blend = BlendMode::from_name(g["blend"].as_str());
+            let alpha = g["alpha"].as_f64().unwrap_or(1.0).clamp(0.0, 1.0);
+            let isolated = g["isolated"].as_bool().unwrap_or(false);
+            let mask = parse_soft_mask_value(&g["mask"]);
+            let bbox = rect_arr(&g["bbox"]);
+            Some(GroupSpec {
+                id,
+                blend,
+                alpha,
+                isolated,
+                mask,
+                bbox,
+            })
+        })
+        .collect()
+}
+
+fn parse_soft_mask(leaf: &Leaf) -> Option<SoftMaskSpec> {
+    if leaf.raw["ownSoftMask"] != true {
+        return None;
+    }
+    parse_soft_mask_value(&leaf.raw["softMaskGroup"])
+}
+
+fn parse_soft_mask_value(val: &Value) -> Option<SoftMaskSpec> {
+    if val.is_null() {
+        return None;
+    }
+    let group_id = val["group"].as_str().and_then(parse_object_id)?;
+    let matrix = mat_arr(&val["matrix"]).unwrap_or(IDENTITY);
+    let is_luminosity = val["subtype"].as_str() == Some("Luminosity");
+    let backdrop = val["backdrop"]
+        .as_array()
+        .map(|a| {
+            let nums: Vec<f64> = a.iter().filter_map(|v| v.as_f64()).collect();
+            match nums.len() {
+                1 => [nums[0], nums[0], nums[0]],
+                3 => [nums[0], nums[1], nums[2]],
+                4 => crate::color::cmyk_to_rgb(nums[0], nums[1], nums[2], nums[3]),
+                _ => [0.0; 3],
+            }
+        })
+        .unwrap_or([0.0; 3]);
+    let transfer = val["transferFunction"].as_str().and_then(parse_object_id);
+    Some(SoftMaskSpec {
+        group_id,
+        matrix,
+        is_luminosity,
+        backdrop,
+        transfer,
+    })
+}
+
+fn parse_pattern(val: &Value) -> Option<PatternSpec> {
+    if val.is_null() {
+        return None;
+    }
+    let id = val["objectId"].as_str().and_then(parse_object_id)?;
+    let matrix = mat_arr(&val["matrix"]).unwrap_or(IDENTITY);
+    let inv_matrix = invert(matrix)?;
+    let uncolored = rgb_arr(&val["color"]);
+    Some(PatternSpec {
+        id,
+        inv_matrix,
+        matrix_bits: matrix.map(f64::to_bits),
+        uncolored,
+    })
+}
+
+fn conservative_leaf_bounds(leaf: &Leaf, page_box: Option<[f64; 4]>) -> Option<[f64; 4]> {
+    let clip = rect_arr(&leaf.raw["clipBounds"]);
+    let raw_bounds = match leaf.kind {
+        LeafKind::Path => {
+            let mut b = leaf.rects.first().copied().flatten().map(bounds_arr)?;
+            if leaf.raw["stroked"] == true {
+                let lw = leaf.raw["rasterLineWidth"]
+                    .as_f64()
+                    .or_else(|| leaf.raw["lineWidth"].as_f64())
+                    .unwrap_or(1.0)
+                    .abs();
+                let pad = (lw * 0.5).max(0.5) + 1.0;
+                b[0] -= pad;
+                b[1] -= pad;
+                b[2] += pad;
+                b[3] += pad;
+            }
+            b
+        }
+        LeafKind::Image => leaf.rects.first().copied().flatten().map(bounds_arr)?,
+        LeafKind::Shading => leaf
+            .rects
+            .first()
+            .copied()
+            .flatten()
+            .map(bounds_arr)
+            .or(clip)
+            .or(page_box)?,
+        _ => return None,
+    };
+    match clip {
+        Some(c) => intersect_rects(raw_bounds, c),
+        None => Some(raw_bounds),
+    }
+}
+
+fn single_axis_rect(subpaths: &[Value]) -> Option<[f64; 4]> {
+    if subpaths.len() != 1 {
+        return None;
+    }
+    let arr = subpaths[0].as_array()?;
+    let pts: Vec<[f64; 2]> = arr
+        .iter()
+        .filter_map(|p| Some([p[0].as_f64()?, p[1].as_f64()?]))
+        .collect();
+    let is_four = pts.len() == 4
+        || (pts.len() == 5
+            && (pts[0][0] - pts[4][0]).abs() < 1e-6
+            && (pts[0][1] - pts[4][1]).abs() < 1e-6);
+    if !is_four {
+        return None;
+    }
+    let n = 4;
+    let (mut x0, mut y0, mut x1, mut y1) = (
+        f64::INFINITY,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::NEG_INFINITY,
+    );
+    for p in &pts[..n] {
+        x0 = x0.min(p[0]);
+        y0 = y0.min(p[1]);
+        x1 = x1.max(p[0]);
+        y1 = y1.max(p[1]);
+    }
+    if x1 <= x0 || y1 <= y0 {
+        return None;
+    }
+    for i in 0..n {
+        let a = pts[i];
+        let b = pts[(i + 1) % n];
+        let dx = (a[0] - b[0]).abs();
+        let dy = (a[1] - b[1]).abs();
+        if dx > 1e-5 && dy > 1e-5 {
+            return None;
+        }
+    }
+    Some([x0, y0, x1, y1])
+}
+
+fn point_in_fill_index(index: &FillIndex, x: f64, y: f64, even_odd: bool) -> bool {
+    if even_odd {
+        let mut inside = false;
+        for &((x0, y0), (x1, y1)) in index.at(y) {
+            if (y0 > y) != (y1 > y) {
+                let x_cross = x0 + (y - y0) * (x1 - x0) / (y1 - y0);
+                if x < x_cross {
+                    inside = !inside;
+                }
+            }
+        }
+        inside
+    } else {
+        let mut winding = 0i32;
+        for &((x0, y0), (x1, y1)) in index.at(y) {
+            if y0 <= y {
+                if y1 > y && is_left(x0, y0, x1, y1, x, y) > 0.0 {
+                    winding += 1;
+                }
+            } else if y1 <= y && is_left(x0, y0, x1, y1, x, y) < 0.0 {
+                winding -= 1;
+            }
+        }
+        winding != 0
+    }
+}
+
+#[inline]
+fn is_left(x0: f64, y0: f64, x1: f64, y1: f64, x: f64, y: f64) -> f64 {
+    (x1 - x0) * (y - y0) - (x - x0) * (y1 - y0)
+}
+
+fn point_in_stroke(
+    subpaths: &[(Vec<[f64; 2]>, bool)],
+    x: f64,
+    y: f64,
+    half_width: f64,
+    line_cap: i64,
+    dash: Option<&(Vec<f64>, f64)>,
+) -> bool {
+    let hw_sq = half_width * half_width;
+    for (pts, closed) in subpaths {
+        let n = pts.len();
+        if n == 0 {
+            continue;
+        }
+        if n == 1 {
+            if line_cap == 1 {
+                let dx = x - pts[0][0];
+                let dy = y - pts[0][1];
+                if dx * dx + dy * dy <= hw_sq {
+                    return true;
+                }
+            }
+            continue;
+        }
+        let seg_count = if *closed { n } else { n - 1 };
+        let mut arc = 0.0;
+        for s in 0..seg_count {
+            let a = pts[s];
+            let b = pts[(s + 1) % n];
+            let dx = b[0] - a[0];
+            let dy = b[1] - a[1];
+            let len_sq = dx * dx + dy * dy;
+            if len_sq <= 1e-12 {
+                continue;
+            }
+            let len = len_sq.sqrt();
+            let pad = half_width;
+            if x < a[0].min(b[0]) - pad
+                || x > a[0].max(b[0]) + pad
+                || y < a[1].min(b[1]) - pad
+                || y > a[1].max(b[1]) + pad
+            {
+                arc += len;
+                continue;
+            }
+
+            let t_raw = ((x - a[0]) * dx + (y - a[1]) * dy) / len_sq;
+            let is_start_open = !*closed && s == 0;
+            let is_end_open = !*closed && s + 1 == seg_count;
+
+            let hit_geometry = if (0.0..=1.0).contains(&t_raw) {
+                let px = a[0] + t_raw * dx - x;
+                let py = a[1] + t_raw * dy - y;
+                px * px + py * py <= hw_sq
+            } else if t_raw < 0.0 {
+                if !is_start_open || line_cap == 1 {
+                    let px = x - a[0];
+                    let py = y - a[1];
+                    px * px + py * py <= hw_sq
+                } else if line_cap == 2 {
+                    let proj = t_raw * len;
+                    let perp = ((x - a[0]) * (-dy) + (y - a[1]) * dx).abs() / len;
+                    proj >= -half_width && perp <= half_width
+                } else {
+                    false
+                }
+            } else if !is_end_open || line_cap == 1 {
+                let px = x - b[0];
+                let py = y - b[1];
+                px * px + py * py <= hw_sq
+            } else if line_cap == 2 {
+                let proj = (t_raw - 1.0) * len;
+                let perp = ((x - a[0]) * (-dy) + (y - a[1]) * dx).abs() / len;
+                proj <= half_width && perp <= half_width
+            } else {
+                false
+            };
+
+            if hit_geometry {
+                match dash {
+                    None => return true,
+                    Some((pattern, phase)) => {
+                        let dist = arc + t_raw.clamp(0.0, 1.0) * len;
+                        if dash_is_on(pattern, *phase, dist) {
+                            return true;
+                        }
+                    }
+                }
+            }
+            arc += len;
+        }
+    }
+    false
+}
+
+fn dash_is_on(pattern: &[f64], phase: f64, dist: f64) -> bool {
+    let cycle: f64 = if pattern.len().is_multiple_of(2) {
+        pattern.iter().sum()
+    } else {
+        pattern.iter().sum::<f64>() * 2.0
+    };
+    if cycle <= 1e-9 {
+        return true;
+    }
+    let mut pos = (dist + phase).rem_euclid(cycle);
+    let mut on = true;
+    for &step in pattern.iter().cycle() {
+        if pos <= step + 1e-9 {
+            return on;
+        }
+        pos -= step;
+        on = !on;
+    }
+    true
+}
+
+#[inline]
+fn band_index(y_min: f64, band_height: f64, y: f64) -> usize {
+    (((y - y_min) / band_height).floor().max(0.0) as usize).min(NUM_BANDS - 1)
+}
+
+#[inline]
+fn bounds_arr(b: Bounds) -> [f64; 4] {
+    [
+        b.left.min(b.right),
+        b.bottom.min(b.top),
+        b.left.max(b.right),
+        b.bottom.max(b.top),
+    ]
+}
+
+#[inline]
+fn point_in_rect(r: [f64; 4], x: f64, y: f64) -> bool {
+    x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3]
+}
+
+#[inline]
+fn rects_overlap(a: [f64; 4], b: [f64; 4]) -> bool {
+    a[2] > b[0] && a[0] < b[2] && a[3] > b[1] && a[1] < b[3]
+}
+
+#[inline]
+fn intersect_rects(a: [f64; 4], b: [f64; 4]) -> Option<[f64; 4]> {
+    let x0 = a[0].max(b[0]);
+    let y0 = a[1].max(b[1]);
+    let x1 = a[2].min(b[2]);
+    let y1 = a[3].min(b[3]);
+    (x1 > x0 && y1 > y0).then_some([x0, y0, x1, y1])
+}
+
+#[inline]
+fn apply_mat(m: [f64; 6], x: f64, y: f64) -> (f64, f64) {
+    (m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5])
+}
+
+#[inline]
+fn multiply_mat(a: [f64; 6], b: [f64; 6]) -> [f64; 6] {
+    [
+        a[0] * b[0] + a[2] * b[1],
+        a[1] * b[0] + a[3] * b[1],
+        a[0] * b[2] + a[2] * b[3],
+        a[1] * b[2] + a[3] * b[3],
+        a[0] * b[4] + a[2] * b[5] + a[4],
+        a[1] * b[4] + a[3] * b[5] + a[5],
+    ]
+}
+
+fn transform_rect(m: [f64; 6], r: [f64; 4]) -> [f64; 4] {
+    let corners = [
+        apply_mat(m, r[0], r[1]),
+        apply_mat(m, r[2], r[1]),
+        apply_mat(m, r[2], r[3]),
+        apply_mat(m, r[0], r[3]),
+    ];
+    let x0 = corners.iter().map(|c| c.0).fold(f64::INFINITY, f64::min);
+    let y0 = corners.iter().map(|c| c.1).fold(f64::INFINITY, f64::min);
+    let x1 = corners
+        .iter()
+        .map(|c| c.0)
+        .fold(f64::NEG_INFINITY, f64::max);
+    let y1 = corners
+        .iter()
+        .map(|c| c.1)
+        .fold(f64::NEG_INFINITY, f64::max);
+    [x0, y0, x1, y1]
+}
+
+fn rect_arr(v: &Value) -> Option<[f64; 4]> {
+    let a = v.as_array()?;
+    if a.len() < 4 {
+        return None;
+    }
+    let (x0, y0, x1, y1) = (
+        a[0].as_f64()?,
+        a[1].as_f64()?,
+        a[2].as_f64()?,
+        a[3].as_f64()?,
+    );
+    Some([x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1)])
+}
+
+fn rgb_arr(v: &Value) -> Option<[f64; 3]> {
+    let a = v.as_array()?;
+    if a.len() < 3 {
+        return None;
+    }
+    Some([
+        a[0].as_f64()?.clamp(0.0, 1.0),
+        a[1].as_f64()?.clamp(0.0, 1.0),
+        a[2].as_f64()?.clamp(0.0, 1.0),
+    ])
+}
+
+fn mat_arr(v: &Value) -> Option<[f64; 6]> {
+    let a = v.as_array()?;
+    if a.len() < 6 {
+        return None;
+    }
+    Some([
+        a[0].as_f64()?,
+        a[1].as_f64()?,
+        a[2].as_f64()?,
+        a[3].as_f64()?,
+        a[4].as_f64()?,
+        a[5].as_f64()?,
+    ])
+}
+
+fn parse_object_id(s: &str) -> Option<ObjectId> {
+    let (num, gen) = s.split_once(':')?;
+    Some((num.parse().ok()?, gen.parse().ok()?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lopdf::{dictionary, Stream};
+
+    #[test]
+    fn shared_image_cache_deduplicates_identical_xobjects() {
+        let mut doc = Document::with_version("1.7");
+        let make_dict = || {
+            dictionary! {
+                "Type" => "XObject",
+                "Subtype" => "Image",
+                "Width" => 2,
+                "Height" => 2,
+                "ColorSpace" => "DeviceRGB",
+                "BitsPerComponent" => 8,
+            }
+        };
+        let bytes = vec![255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255];
+        let id1 = doc.add_object(Stream::new(make_dict(), bytes.clone()));
+        let id2 = doc.add_object(Stream::new(make_dict(), bytes));
+        let id3 = doc.add_object(Stream::new(
+            make_dict(),
+            vec![0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        ));
+
+        let cache = SharedImageCache::new();
+        let a = cache.get_or_decode(&doc, id1).expect("decodes id1");
+        let b = cache.get_or_decode(&doc, id2).expect("dedups id2");
+        let c = cache
+            .get_or_decode(&doc, id3)
+            .expect("decodes distinct id3");
+        assert!(Arc::ptr_eq(&a, &b), "identical streams must share one Arc");
+        assert!(!Arc::ptr_eq(&a, &c), "distinct streams must not collide");
+    }
+}

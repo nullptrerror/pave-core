@@ -1,0 +1,1387 @@
+// Copyright 2026 Matias Miranda Noriega (NullPtrError)
+// SPDX-License-Identifier: MPL-2.0
+
+//! The fixtures: each a function building one PDF from `basic()`, a clean tagged PDF/UA document
+//! with a heading and a paragraph, changed in one way. Names say what is wrong; `about` says how.
+use super::builder::{name, pdf_str, rect, text_string, Doc, Fixture};
+use lopdf::{dictionary, Object};
+
+/// The clean document: a level-1 heading and a paragraph on one page.
+pub fn basic() -> Doc {
+    let mut d = Doc::new();
+    let h1 = d.elem(None, "H1");
+    d.text(h1, 0, 72.0, 700.0, 24.0, "ADA fixture");
+    d.para(
+        None,
+        0,
+        660.0,
+        "This document is a test of one accessibility check.",
+    );
+    d
+}
+
+macro_rules! fixtures {
+    ($group:ident; $($name:literal => $about:literal, $build:expr;)*) => {
+        fn $group() -> Vec<Fixture> { vec![$(Fixture { name: $name, about: $about, build: { fn build() -> Vec<u8> { ($build)() } build } }),*] }
+    };
+}
+
+pub fn all() -> Vec<Fixture> {
+    [
+        basics(),
+        document(),
+        structure(),
+        tags(),
+        tree(),
+        annotations(),
+        text(),
+        contrast(),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
+/// One line of 10 pt text in `elem` at `y` (its tag as the text).
+fn line(d: &mut Doc, elem: lopdf::ObjectId, y: f32, s: &str) {
+    d.text(elem, 0, 72.0, y, 10.0, s);
+}
+
+/// Gives `elem` the smallest content its type needs: rows and cells, list items, TOC
+/// entries, or a line of text; returns the y of the next line.
+fn fill(d: &mut Doc, elem: lopdf::ObjectId, tag: &str, y: f32) -> f32 {
+    match tag {
+        "Table" => {
+            let tr = d.elem(Some(elem), "TR");
+            let td = d.elem(Some(tr), "TD");
+            line(d, td, y, "Table cell");
+        }
+        "L" => {
+            let li = d.elem(Some(elem), "LI");
+            let b = d.elem(Some(li), "LBody");
+            line(d, b, y, "List item");
+        }
+        "TOC" => {
+            let i = d.elem(Some(elem), "TOCI");
+            line(d, i, y, "TOC entry");
+        }
+        "TR" => {
+            let td = d.elem(Some(elem), "TD");
+            line(d, td, y, "Row cell");
+        }
+        "THead" | "TBody" | "TFoot" => {
+            let tr = d.elem(Some(elem), "TR");
+            let td = d.elem(Some(tr), "TD");
+            line(d, td, y, &format!("{tag} cell"));
+        }
+        "LI" => {
+            let b = d.elem(Some(elem), "LBody");
+            line(d, b, y, "Item body");
+        }
+        "Figure" | "Formula" => {
+            d.set(elem, "Alt", text_string(&format!("{tag} text")));
+            line(d, elem, y, tag);
+        }
+        _ => line(d, elem, y, &format!("{tag} text")),
+    }
+    y - 14.0
+}
+
+/// One element of each tag in `tags` under `parent`, each filled (`fill`), from `y` down.
+fn each(d: &mut Doc, parent: Option<lopdf::ObjectId>, tags: &[&str], mut y: f32) -> f32 {
+    for tag in tags {
+        let e = d.elem(parent, tag);
+        y = fill(d, e, tag, y);
+    }
+    y
+}
+
+/// A line of text in `elem` whose kid is a bare MCID (no marked-content reference, so no /Pg).
+fn bare_line(d: &mut Doc, elem: lopdf::ObjectId, y: f32, s: &str) {
+    let tag = d.elems[&elem]
+        .get(b"S")
+        .and_then(|o| o.as_name())
+        .map(|n| String::from_utf8_lossy(n).into_owned())
+        .unwrap();
+    let n = d.mcids[0].len();
+    d.mcids[0].push(elem.into());
+    d.kids
+        .entry(elem)
+        .or_default()
+        .push(Object::Integer(n as i64));
+    d.draw(
+        0,
+        &format!(
+            "/{tag} <</MCID {n}>> BDC BT /F1 10 Tf 72 {y} Td {} Tj ET EMC",
+            pdf_str(s)
+        ),
+    );
+}
+
+/// The parent tree's array for page 0's marked content, as the finished file has it.
+fn page_tree_array(doc: &mut lopdf::Document) -> &mut Vec<Object> {
+    let catalog = doc.trailer.get(b"Root").unwrap().as_reference().unwrap();
+    let root = doc
+        .get_dictionary(catalog)
+        .unwrap()
+        .get(b"StructTreeRoot")
+        .unwrap()
+        .as_reference()
+        .unwrap();
+    let tree = doc
+        .get_dictionary(root)
+        .unwrap()
+        .get(b"ParentTree")
+        .unwrap()
+        .as_reference()
+        .unwrap();
+    let page = doc
+        .get_dictionary(doc.page_iter().next().unwrap())
+        .unwrap()
+        .get(b"StructParents")
+        .unwrap()
+        .as_i64()
+        .unwrap();
+    let nums = doc
+        .get_dictionary(tree)
+        .unwrap()
+        .get(b"Nums")
+        .unwrap()
+        .as_array()
+        .unwrap();
+    let at = nums
+        .chunks(2)
+        .position(|kv| kv[0].as_i64().ok() == Some(page))
+        .unwrap();
+    let array = nums[at * 2 + 1].as_reference().unwrap();
+    doc.get_object_mut(array).unwrap().as_array_mut().unwrap()
+}
+
+/// Page 0's dictionary in the finished file.
+fn page_dict(doc: &mut lopdf::Document) -> &mut lopdf::Dictionary {
+    let page = doc.page_iter().next().unwrap();
+    doc.get_dictionary_mut(page).unwrap()
+}
+
+/// Replaces the box font's program (its FontFile2 stream).
+fn set_font_program(d: &mut Doc, program: Vec<u8>) {
+    let descriptor =
+        d.d.get_dictionary(d.font)
+            .unwrap()
+            .get(b"FontDescriptor")
+            .unwrap()
+            .as_reference()
+            .unwrap();
+    let file =
+        d.d.get_dictionary(descriptor)
+            .unwrap()
+            .get(b"FontFile2")
+            .unwrap()
+            .as_reference()
+            .unwrap();
+    let length = program.len() as i64;
+    let stream = d.d.get_object_mut(file).unwrap().as_stream_mut().unwrap();
+    stream.set_content(program);
+    stream.dict.set("Length1", length);
+}
+
+/// Codes of the box font as a Type 0 font (Identity-H): two-byte glyph ids, as a hex string.
+fn cid_hex(s: &str) -> String {
+    format!(
+        "<{}>",
+        s.bytes()
+            .map(|b| format!("{:04X}", super::font::glyph_id(b)))
+            .collect::<String>()
+    )
+}
+
+/// A Link holding `label` inside a P at `y`, with its annotation (URI action, Contents).
+fn link(d: &mut Doc, y: f32, label: &str, contents: Option<&str>) -> lopdf::ObjectId {
+    let p = d.elem(None, "P");
+    let l = d.elem(Some(p), "Link");
+    d.text(l, 0, 72.0, y, 12.0, label);
+    let mut a = dictionary! { "Subtype" => "Link", "Rect" => rect([72.0, y - 2.0, 72.0 + 7.2 * label.len() as f32, y + 12.0]),
+    "Border" => vec![0.into(), 0.into(), 0.into()], "A" => dictionary! { "S" => "URI", "URI" => text_string("https://example.com/") } };
+    if let Some(c) = contents {
+        a.set("Contents", text_string(c));
+    }
+    d.annot(0, a, Some(l));
+    l
+}
+
+/// A text form field (its widget on page 0 at `y`), in a Form element when `tagged`.
+fn text_field(d: &mut Doc, y: f32, tu: Option<&str>, tagged: bool) -> lopdf::ObjectId {
+    let form = tagged.then(|| d.elem(None, "Form"));
+    text_field_in(d, y, tu, form)
+}
+
+/// A text form field whose widget's OBJR is in `owner` (none: not in the structure tree).
+fn text_field_in(
+    d: &mut Doc,
+    y: f32,
+    tu: Option<&str>,
+    form: Option<lopdf::ObjectId>,
+) -> lopdf::ObjectId {
+    let mut w = dictionary! { "Subtype" => "Widget", "FT" => "Tx", "T" => text_string("name"), "Rect" => rect([72.0, y, 272.0, y + 20.0]),
+    "F" => 4, "DA" => text_string("/F1 12 Tf 0 g"), "MK" => dictionary! { "BC" => vec![0.into()] } };
+    if let Some(tu) = tu {
+        w.set("TU", text_string(tu));
+    }
+    let ap = d.d.add_object(lopdf::Stream::new(dictionary! { "Type" => "XObject", "Subtype" => "Form", "BBox" => vec![0.into(), 0.into(), 200.into(), 20.into()] },
+        b"/Tx BMC 0 G 0.5 0.5 199 19 re S EMC".to_vec()));
+    w.set("AP", dictionary! { "N" => ap });
+    let id = d.annot(0, w, form);
+    d.fields.push(id.into());
+    id
+}
+
+/// A list box (/FT /Ch) in a Form element, its /Ff `ff` (None: no /Ff): one field
+/// dictionary with a widget kid, or (`merged`) one dictionary that is both.
+fn choice_field(d: &mut Doc, ff: Option<i64>, merged: bool) {
+    let form = d.elem(None, "Form");
+    let ap = d.d.add_object(lopdf::Stream::new(dictionary! { "Type" => "XObject", "Subtype" => "Form", "BBox" => vec![0.into(), 0.into(), 200.into(), 40.into()] },
+        b"/Tx BMC 0 G 0.5 0.5 199 39 re S EMC".to_vec()));
+    let mut field = dictionary! { "FT" => "Ch", "T" => text_string("choice"), "TU" => text_string("Your choice"), "DA" => text_string("/F1 12 Tf 0 g"),
+    "Opt" => vec![text_string("One"), text_string("Two")] };
+    if let Some(ff) = ff {
+        field.set("Ff", ff);
+    }
+    let mut w = dictionary! { "Subtype" => "Widget", "Rect" => rect([72.0, 580.0, 272.0, 620.0]), "F" => 4, "MK" => dictionary! { "BC" => vec![0.into()] }, "AP" => dictionary! { "N" => ap } };
+    if merged {
+        for (k, v) in field.iter() {
+            w.set(k.clone(), v.clone());
+        }
+        let id = d.annot(0, w, Some(form));
+        d.fields.push(id.into());
+    } else {
+        let widget = d.annot(0, w, Some(form));
+        field.set("Kids", vec![widget.into()]);
+        let id = d.d.add_object(field);
+        d.d.get_dictionary_mut(widget).unwrap().set("Parent", id);
+        d.fields.push(id.into());
+    }
+}
+
+fixtures! { basics;
+    "clean" => "a conforming tagged PDF/UA-1 document: heading, paragraph, embedded font, title, language", || basic().finish();
+
+    // ---- Document-level properties ----
+    "doc-no-lang" => "no /Lang in the catalog", || { let mut d = basic(); d.meta.lang = None; d.finish() };
+    "doc-no-title" => "no title in the Info dictionary or XMP", || { let mut d = basic(); d.meta.title = None; d.meta.xmp_title = None; d.finish() };
+    "doc-title-info-only" => "title in the Info dictionary but not in XMP dc:title", || { let mut d = basic(); d.meta.xmp_title = None; d.finish() };
+    "doc-display-doc-title-false" => "ViewerPreferences /DisplayDocTitle false", || { let mut d = basic(); d.meta.display_doc_title = Some(false); d.finish() };
+    "doc-display-doc-title-missing" => "no ViewerPreferences", || { let mut d = basic(); d.meta.display_doc_title = None; d.finish() };
+    "doc-no-pdfua-id" => "XMP without pdfuaid:part", || { let mut d = basic(); d.meta.pdfua_part = None; d.finish() };
+    "doc-pdfua-part-2" => "XMP pdfuaid:part 2", || { let mut d = basic(); d.meta.pdfua_part = Some(2); d.finish() };
+    "doc-not-marked" => "MarkInfo /Marked false", || { let mut d = basic(); d.meta.marked = Some(false); d.finish() };
+    "doc-suspects" => "MarkInfo /Suspects true (ISO 14289-1, 7.1)", || {
+        let mut d = basic();
+        d.patches.push(Box::new(|doc| {
+            let root = doc.trailer.get(b"Root").unwrap().as_reference().unwrap();
+            doc.get_dictionary_mut(root).unwrap().get_mut(b"MarkInfo").unwrap().as_dict_mut().unwrap().set("Suspects", true);
+        }));
+        d.finish()
+    };
+    "doc-suspects-false" => "MarkInfo /Suspects false", || {
+        let mut d = basic();
+        d.patches.push(Box::new(|doc| {
+            let root = doc.trailer.get(b"Root").unwrap().as_reference().unwrap();
+            doc.get_dictionary_mut(root).unwrap().get_mut(b"MarkInfo").unwrap().as_dict_mut().unwrap().set("Suspects", false);
+        }));
+        d.finish()
+    };
+    "doc-suspects-untagged" => "MarkInfo /Suspects true and no structure tree", || {
+        let mut d = basic();
+        d.patches.push(Box::new(|doc| {
+            let root = doc.trailer.get(b"Root").unwrap().as_reference().unwrap();
+            let catalog = doc.get_dictionary_mut(root).unwrap();
+            catalog.remove(b"StructTreeRoot");
+            catalog.get_mut(b"MarkInfo").unwrap().as_dict_mut().unwrap().set("Suspects", true);
+        }));
+        d.finish()
+    };
+    "doc-no-markinfo" => "no MarkInfo dictionary", || { let mut d = basic(); d.meta.marked = None; d.finish() };
+    "doc-no-tabs" => "a page with an annotation and no /Tabs", || {
+        let mut d = basic(); d.meta.tabs_s = false;
+        let p = d.elem(None, "P"); let l = d.elem(Some(p), "Link");
+        d.text(l, 0, 72.0, 600.0, 12.0, "Example link");
+        d.annot(0, dictionary! { "Subtype" => "Link", "Rect" => rect([72.0, 598.0, 250.0, 614.0]), "Contents" => text_string("Example link"),
+            "Border" => vec![0.into(), 0.into(), 0.into()], "A" => dictionary! { "S" => "URI", "URI" => text_string("https://example.com/") } }, Some(l));
+        d.finish()
+    };
+    "doc-annotation-unparsable" => "a page whose first annotation has a malformed name (/#cu...) and then a link, no /Tabs", || {
+        let mut d = basic(); d.meta.tabs_s = false;
+        d.annot(0, dictionary! { "Subtype" => "Stamp", "Rect" => rect([300.0, 500.0, 400.0, 560.0]), "Name" => "Xcustom", "F" => 4 }, None);
+        link(&mut d, 600.0, "Example link", Some("Example link"));
+        d.byte_patches.push((b"/Xcustom", b"/#custom"));
+        d.finish()
+    };
+    "doc-untagged" => "no structure tree: content not marked", || {
+        let mut d = Doc::new(); d.tagged = false; d.meta.marked = None;
+        d.draw(0, &format!("BT /F1 24 Tf 72 700 Td {} Tj ET", pdf_str("ADA fixture")));
+        d.draw(0, &format!("BT /F1 12 Tf 72 660 Td {} Tj ET", pdf_str("This document has no tags.")));
+        d.finish()
+    };
+
+    // ---- Content tagged or artifacted ----
+    "content-text-not-tagged" => "a line of text outside any marked content", || {
+        let mut d = basic(); d.draw(0, &format!("BT /F1 12 Tf 72 620 Td {} Tj ET", pdf_str("Untagged text."))); d.finish()
+    };
+    "content-path-not-tagged" => "a filled rectangle outside any marked content", || {
+        let mut d = basic(); d.draw(0, "0.2 0.4 0.6 rg 72 500 200 50 re f"); d.finish()
+    };
+    "content-image-not-tagged" => "an image outside any marked content", || {
+        let mut d = basic(); let im = d.image(0, 2, 2, [200, 30, 30]); d.draw(0, &format!("q 100 0 0 100 72 400 cm /{im} Do Q")); d.finish()
+    };
+    "content-artifact-in-tagged" => "a tagged paragraph nested inside an artifact", || {
+        let mut d = basic(); let p = d.elem(None, "P"); let mcid = d.mcid(p, 0);
+        d.draw(0, &format!("/Artifact BMC /P <</MCID {mcid}>> BDC BT /F1 12 Tf 72 620 Td {} Tj ET EMC EMC", pdf_str("Tagged text in an artifact.")));
+        d.finish()
+    };
+    "content-artifact-text-body" => "body text marked as a pagination artifact", || {
+        let mut d = basic(); d.artifact_text(0, 72.0, 620.0, "This sentence is body text but marked as an artifact."); d.finish()
+    };
+    "content-inline-flate-nul-ei" => "a FlateDecode inline image whose valid compressed payload contains NUL-EI-NUL bytes before the real EI operator (ISO 32000-1, 8.9.7)", || {
+        let mut d = basic();
+        let mut enc = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::none());
+        std::io::Write::write_all(&mut enc, &[0x00, b'E', b'I', 0x00, 0x89]).unwrap();
+        let compressed = enc.finish().unwrap();
+        assert!(compressed.windows(4).any(|w| w == [0x00, b'E', b'I', 0x00]));
+        let mut ops = Vec::new();
+        ops.extend_from_slice(
+            b"/Artifact BMC q 10 0 0 10 72 500 cm BI /CS /G /W 5 /H 1 /BPC 8 /F /Fl ID ",
+        );
+        ops.extend_from_slice(&compressed);
+        ops.extend_from_slice(b"\nEI Q EMC");
+        d.draw_bytes(0, &ops);
+        d.finish()
+    };
+
+    // ---- Figures ----
+    "figure-with-alt" => "a Figure with alternate text and a BBox", || { let mut d = basic(); d.figure(None, 0, 72.0, 450.0, Some("A blue square")); d.finish() };
+    "figure-no-alt" => "a Figure without alternate text", || { let mut d = basic(); d.figure(None, 0, 72.0, 450.0, None); d.finish() };
+    "figure-no-alt-in-private" => "a Figure without alternate text and a paragraph inside a Private element", || {
+        let mut d = basic(); let private = d.elem(None, "Private");
+        d.figure(Some(private), 0, 72.0, 450.0, None); d.para(Some(private), 0, 420.0, "Private text"); d.finish()
+    };
+    "figure-empty-alt" =>"a Figure whose /Alt is empty", || { let mut d = basic(); d.figure(None, 0, 72.0, 450.0, Some("")); d.finish() };
+    "figure-no-bbox" => "a Figure with alternate text and no BBox attribute", || {
+        let mut d = basic(); let f = d.figure(None, 0, 72.0, 450.0, Some("A blue square")); d.elems.get_mut(&f).unwrap().remove(b"A"); d.finish()
+    };
+
+    // ---- Headings ----
+    "headings-none" => "paragraphs only, no heading", || {
+        let mut d = Doc::new(); d.para(None, 0, 700.0, "First paragraph."); d.para(None, 0, 680.0, "Second paragraph."); d.finish()
+    };
+    "headings-first-h2" => "the first heading is H2", || {
+        let mut d = Doc::new(); let h = d.elem(None, "H2"); d.text(h, 0, 72.0, 700.0, 18.0, "Section"); d.para(None, 0, 660.0, "Text."); d.finish()
+    };
+    "headings-skip-level" => "H1 followed by H3", || {
+        let mut d = basic(); let h = d.elem(None, "H3"); d.text(h, 0, 72.0, 620.0, 14.0, "Subsection"); d.para(None, 0, 600.0, "Text."); d.finish()
+    };
+    "headings-mapped-to-h8" => "H1 followed by an element of type \"Heading 8\" whose RoleMap maps to H8 (skipped heading level)", || {
+        let mut d = basic(); d.role_map.set("Heading 8", "H8");
+        let h = d.elem(None, "Heading 8"); d.text(h, 0, 72.0, 620.0, 14.0, "Deep heading"); d.para(None, 0, 600.0, "Text."); d.finish()
+    };
+    "headings-h7-mapped-to-h2" => "H1 followed by an element of type H7 whose RoleMap maps to H2 (no skipped level)", || {
+        let mut d = basic(); d.role_map.set("H7", "H2");
+        let h = d.elem(None, "H7"); d.text(h, 0, 72.0, 620.0, 14.0, "Second level"); d.para(None, 0, 600.0, "Text."); d.finish()
+    };
+    "headings-h-and-hn" => "an H element beside numbered headings", || {
+        let mut d = basic(); let h = d.elem(None, "H"); d.text(h, 0, 72.0, 620.0, 14.0, "Plain heading"); d.finish()
+    };
+
+    // ---- Fonts ----
+    "font-not-embedded" => "text in Helvetica, not embedded", || {
+        let mut d = basic();
+        let f = d.d.add_object(dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica", "Encoding" => "WinAnsiEncoding" });
+        d.resources[0].get_mut(b"Font").unwrap().as_dict_mut().unwrap().set("F2", f);
+        let p = d.elem(None, "P"); let mcid = d.mcid(p, 0);
+        d.draw(0, &format!("/P <</MCID {mcid}>> BDC BT /F2 12 Tf 72 620 Td {} Tj ET EMC", pdf_str("Helvetica text.")));
+        d.finish()
+    };
+
+    // ---- Links ----
+    "link-ok" => "a Link element holding its text and annotation (OBJR), with Contents", || {
+        let mut d = basic(); let p = d.elem(None, "P"); let l = d.elem(Some(p), "Link");
+        d.text(l, 0, 72.0, 600.0, 12.0, "Example link");
+        d.annot(0, dictionary! { "Subtype" => "Link", "Rect" => rect([72.0, 598.0, 250.0, 614.0]), "Contents" => text_string("Example link"),
+            "Border" => vec![0.into(), 0.into(), 0.into()], "A" => dictionary! { "S" => "URI", "URI" => text_string("https://example.com/") } }, Some(l));
+        d.finish()
+    };
+    "link-no-contents" => "a tagged link annotation without Contents", || {
+        let mut d = basic(); let p = d.elem(None, "P"); let l = d.elem(Some(p), "Link");
+        d.text(l, 0, 72.0, 600.0, 12.0, "Example link");
+        d.annot(0, dictionary! { "Subtype" => "Link", "Rect" => rect([72.0, 598.0, 250.0, 614.0]),
+            "Border" => vec![0.into(), 0.into(), 0.into()], "A" => dictionary! { "S" => "URI", "URI" => text_string("https://example.com/") } }, Some(l));
+        d.finish()
+    };
+    "link-not-tagged" => "a link annotation not in the structure tree", || {
+        let mut d = basic(); let p = d.para(None, 0, 600.0, "Example link");
+        let _ = p;
+        d.annot(0, dictionary! { "Subtype" => "Link", "Rect" => rect([72.0, 598.0, 250.0, 614.0]), "Contents" => text_string("Example link"),
+            "Border" => vec![0.into(), 0.into(), 0.into()], "A" => dictionary! { "S" => "URI", "URI" => text_string("https://example.com/") } }, None);
+        d.finish()
+    };
+
+}
+
+fixtures! { document;
+    "doc-title-autogenerated" => "title as Word writes it (Microsoft Word - fixture.docx): with spaces, not taken for a file name", || {
+        let mut d = basic(); let t = "Microsoft Word - fixture.docx"; d.meta.title = Some(t.into()); d.meta.xmp_title = Some(t.into()); d.finish()
+    };
+    "doc-no-metadata" => "no XMP metadata stream", || { let mut d = basic(); d.meta.xmp_raw = Some(None); d.finish() };
+    "doc-metadata-not-xml" => "the XMP metadata stream is not XML", || { let mut d = basic(); d.meta.xmp_raw = Some(Some("this is not <xml".into())); d.finish() };
+    "doc-metadata-flate-invalid" => "XMP metadata stream declaring /FlateDecode while containing uncompressed XML (ISO 32000-1, 7.3.8.2)", || {
+        let mut d = basic();
+        d.patches.push(Box::new(|doc| {
+            let catalog = doc.trailer.get(b"Root").unwrap().as_reference().unwrap();
+            let metadata = doc.get_dictionary(catalog).unwrap().get(b"Metadata").unwrap().as_reference().unwrap();
+            doc.get_object_mut(metadata).unwrap().as_stream_mut().unwrap().dict.set("Filter", name("FlateDecode"));
+        }));
+        d.finish()
+    };
+    "doc-info-date-invalid" => "Info /CreationDate with an invalid month (13) while /ModDate is omitted", || {
+        let mut d = basic(); d.info_extra.set("CreationDate", text_string("D:20241332990000")); d.finish()
+    };
+    "doc-xmp-date-invalid" => "XMP xmp:CreateDate that is not a valid date", || {
+        let mut d = basic();
+        let x = super::builder::xmp(Some("ADA fixture"), Some(1)).replace("<pdfuaid:part>", "<xmp:CreateDate xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\">yesterday</xmp:CreateDate><pdfuaid:part>");
+        d.meta.xmp_raw = Some(Some(x)); d.finish()
+    };
+    "doc-oc-config-no-name" => "optional content whose default configuration has no /Name", || {
+        let mut d = basic(); let ocg = d.d.add_object(dictionary! { "Type" => "OCG", "Name" => text_string("Layer") });
+        d.catalog_extra.set("OCProperties", dictionary! { "OCGs" => vec![ocg.into()], "D" => dictionary! { "Order" => vec![ocg.into()] } });
+        d.finish()
+    };
+    "doc-oc-config-as" => "optional content configuration with an /AS entry", || {
+        let mut d = basic(); let ocg = d.d.add_object(dictionary! { "Type" => "OCG", "Name" => text_string("Layer") });
+        d.catalog_extra.set("OCProperties", dictionary! { "OCGs" => vec![ocg.into()], "D" => dictionary! { "Name" => text_string("Default"), "Order" => vec![ocg.into()],
+            "AS" => vec![Object::Dictionary(dictionary! { "Event" => "View", "Category" => vec![name("View")], "OCGs" => vec![ocg.into()] })] } });
+        d.finish()
+    };
+    "doc-embedded-file-no-uf" => "an embedded file whose file specification has /F but no /UF", || {
+        let mut d = basic(); let ef = d.d.add_object(lopdf::Stream::new(dictionary! { "Type" => "EmbeddedFile" }, b"hello".to_vec()));
+        let fs = d.d.add_object(dictionary! { "Type" => "Filespec", "F" => text_string("hello.txt"), "EF" => dictionary! { "F" => ef } });
+        d.catalog_extra.set("Names", dictionary! { "EmbeddedFiles" => dictionary! { "Names" => vec![text_string("hello.txt"), fs.into()] } });
+        d.finish()
+    };
+    "doc-embedded-file-type-string" => "an embedded file whose file specification's /Type is the string (Filespec)", || {
+        let mut d = basic(); let ef = d.d.add_object(lopdf::Stream::new(dictionary! { "Type" => "EmbeddedFile" }, b"hello".to_vec()));
+        let fs = d.d.add_object(dictionary! { "Type" => text_string("Filespec"), "F" => text_string("hello.txt"), "UF" => text_string("hello.txt"), "EF" => dictionary! { "F" => ef } });
+        d.catalog_extra.set("Names", dictionary! { "EmbeddedFiles" => dictionary! { "Names" => vec![text_string("hello.txt"), fs.into()] } });
+        d.finish()
+    };
+    "doc-type-boolean-in-form-resources" => "a property list whose /Type is boolean true inside a Form XObject's resources (ISO 32000-1, 7.3.7)", || {
+        let mut d = basic();
+        let properties = d.d.add_object(dictionary! { "Type" => true, "Subtype" => true });
+        let form = d.d.add_object(lopdf::Stream::new(dictionary! { "Type" => "XObject", "Subtype" => "Form", "BBox" => vec![0.into(), 0.into(), 100.into(), 100.into()],
+            "Resources" => dictionary! { "Properties" => dictionary! { "MC0" => properties } } }, b"0 0 m 10 10 l S".to_vec()));
+        let res = &mut d.resources[0];
+        if !res.has(b"XObject") { res.set("XObject", lopdf::Dictionary::new()); }
+        res.get_mut(b"XObject").unwrap().as_dict_mut().unwrap().set("Fm0", form);
+        d.draw(0, "/Artifact BMC /Fm0 Do EMC");
+        d.finish()
+    };
+    "doc-embedded-file-no-uf-in-form" => "an embedded file specification with /F and no /UF referenced via a Form XObject's /AF entry (ISO 14289-1, 7.11)", || {
+        let mut d = basic(); let ef = d.d.add_object(lopdf::Stream::new(dictionary! { "Type" => "EmbeddedFile" }, b"hello".to_vec()));
+        let fs = d.d.add_object(dictionary! { "Type" => "Filespec", "F" => text_string("hello.txt"), "AFRelationship" => "Data", "EF" => dictionary! { "F" => ef } });
+        let form = d.d.add_object(lopdf::Stream::new(dictionary! { "Type" => "XObject", "Subtype" => "Form", "BBox" => vec![0.into(), 0.into(), 100.into(), 100.into()],
+            "AF" => vec![fs.into()] }, b"0 0 m 10 10 l S".to_vec()));
+        let res = &mut d.resources[0];
+        if !res.has(b"XObject") { res.set("XObject", lopdf::Dictionary::new()); }
+        res.get_mut(b"XObject").unwrap().as_dict_mut().unwrap().set("Fm0", form);
+        d.draw(0, "/Artifact BMC /Fm0 Do EMC");
+        d.finish()
+    };
+    "doc-lang-invalid" => "catalog /Lang that is not a language tag (en_US!)", || { let mut d = basic(); d.meta.lang = Some("en_US!".into()); d.finish() };
+    "content-actualtext-paths-no-lang" => "no /Lang anywhere; marked-content sequences with /ActualText on a path alone, text alone, and a path beside text", || {
+        let mut d = basic(); d.meta.lang = None;
+        let f = d.elem(None, "Figure"); let m0 = d.mcid(f, 0);
+        let p = d.elem(None, "P"); let m1 = d.mcid(p, 0);
+        let q = d.elem(None, "P"); let m2 = d.mcid(q, 0);
+        d.draw(0, &format!("/Figure <</MCID {m0} /ActualText ( )>> BDC 0 0 1 rg 72 600 40 20 re f EMC"));
+        d.draw(0, &format!("/P <</MCID {m1} /ActualText (Words)>> BDC BT /F1 12 Tf 72 560 Td (Words) Tj ET EMC"));
+        d.draw(0, &format!("/P <</MCID {m2} /ActualText (More)>> BDC 0 0 1 rg 200 520 40 20 re f BT /F1 12 Tf 72 520 Td (More) Tj ET EMC"));
+        d.finish()
+    };
+    "content-actualtext-images-no-lang" => "no /Lang anywhere; marked-content sequences with /ActualText or /Alt: an image alone, a path alone with /Alt, a path beside an image", || {
+        let mut d = basic(); d.meta.lang = None;
+        let im = d.image(0, 2, 2, [40, 90, 160]);
+        let f = d.elem(None, "Figure"); let m0 = d.mcid(f, 0);
+        let g = d.elem(None, "Figure"); let m1 = d.mcid(g, 0);
+        let h = d.elem(None, "Figure"); let m2 = d.mcid(h, 0);
+        d.draw(0, &format!("/Figure <</MCID {m0} /ActualText (Image)>> BDC q 100 0 0 100 72 600 cm /{im} Do Q EMC"));
+        d.draw(0, &format!("/Figure <</MCID {m1} /Alt (Path)>> BDC 0 0 1 rg 72 560 40 20 re f EMC"));
+        d.draw(0, &format!("/Figure <</MCID {m2} /ActualText (Shape)>> BDC 0 0 1 rg 200 520 40 20 re f q 50 0 0 50 300 500 cm /{im} Do Q EMC"));
+        d.finish()
+    };
+    "content-actualtext-shading-no-lang" => "no /Lang anywhere; marked-content sequences with /ActualText: a clipped shading (sh) alone, and a shading beside text", || {
+        let mut d = basic(); d.meta.lang = None;
+        let shading = dictionary! { "ShadingType" => 2, "ColorSpace" => "DeviceRGB", "Coords" => vec![72.into(), 0.into(), 172.into(), 0.into()],
+            "Function" => dictionary! { "FunctionType" => 2, "Domain" => vec![0.into(), 1.into()], "C0" => vec![0.into(), 0.into(), 1.into()], "C1" => vec![1.into(), 1.into(), 1.into()], "N" => 1 } };
+        d.resources[0].set("Shading", dictionary! { "Sh0" => shading });
+        let f = d.elem(None, "Figure"); let m0 = d.mcid(f, 0);
+        let p = d.elem(None, "P"); let m1 = d.mcid(p, 0);
+        d.draw(0, &format!("/Figure <</MCID {m0} /ActualText (Shade)>> BDC q 72 600 100 50 re W n /Sh0 sh Q EMC"));
+        d.draw(0, &format!("/P <</MCID {m1} /ActualText (Words)>> BDC q 300 500 100 50 re W n /Sh0 sh Q BT /F1 12 Tf 72 520 Td (Words) Tj ET EMC"));
+        d.finish()
+    };
+    "doc-no-lang-texts" => "no /Lang anywhere, with alternate, actual and expansion texts, a link's Contents, a field's TU", || {
+        let mut d = basic(); d.meta.lang = None;
+        d.figure(None, 0, 72.0, 450.0, Some("A blue square"));
+        let s = d.elem(None, "P"); let span = d.elem(Some(s), "Span"); d.set(span, "ActualText", text_string("Actual words"));
+        d.text(span, 0, 72.0, 420.0, 12.0, "Actual");
+        let e = d.elem(None, "P"); let abbr = d.elem(Some(e), "Span"); d.set(abbr, "E", text_string("Americans with Disabilities Act"));
+        d.text(abbr, 0, 72.0, 400.0, 12.0, "ADA");
+        link(&mut d, 380.0, "Example link", Some("Example link"));
+        text_field(&mut d, 340.0, Some("Your name"), true);
+        d.finish()
+    };
+    "doc-span-lang-empty" => "a Span with an empty /Lang in an English document", || {
+        let mut d = basic(); let p = d.elem(None, "P"); let s = d.elem(Some(p), "Span"); d.set(s, "Lang", text_string(""));
+        d.text(s, 0, 72.0, 620.0, 12.0, "Text in no language."); d.finish()
+    };
+    "doc-moddate-no-prefix" => "Info /ModDate without the D: prefix", || {
+        let mut d = basic(); d.info_extra.set("ModDate", text_string("20170104165134-05'00'")); d.finish()
+    };
+    "doc-moddate-empty" => "an empty Info /ModDate", || { let mut d = basic(); d.info_extra.set("ModDate", text_string("")); d.finish() };
+    "doc-xmp-modifydate-invalid" => "XMP xmp:ModifyDate with a day of 266 and a minute of 31703", || {
+        let mut d = basic();
+        let x = super::builder::xmp(Some("ADA fixture"), Some(1)).replace("<pdfuaid:part>", "<xmp:ModifyDate xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\">0000-00-266T04:00:31703-36054:46</xmp:ModifyDate><pdfuaid:part>");
+        d.meta.xmp_raw = Some(Some(x)); d.finish()
+    };
+    "doc-title-file-name" => "title is a file name (report.docx) in Info and XMP", || {
+        let mut d = basic(); d.meta.title = Some("report.docx".into()); d.meta.xmp_title = Some("report.docx".into()); d.finish()
+    };
+    "doc-title-path" => "title is a Windows path in Info and XMP", || {
+        let mut d = basic(); let t = "C:\\Users\\fixture\\report.docx"; d.meta.title = Some(t.into()); d.meta.xmp_title = Some(t.into()); d.finish()
+    };
+    "doc-no-outline" => "headings and no outline (bookmarks)", || { let mut d = basic(); d.meta.outline = None; d.finish() };
+    "doc-lang-private-use" => "catalog /Lang x-fixture (a private use tag)", || { let mut d = basic(); d.meta.lang = Some("x-fixture".into()); d.finish() };
+    "doc-lang-iana" => "catalog /Lang i-klingon (an IANA registration)", || { let mut d = basic(); d.meta.lang = Some("i-klingon".into()); d.finish() };
+    "doc-lang-primary-unknown" => "catalog /Lang abcde (a primary subtag of five letters)", || { let mut d = basic(); d.meta.lang = Some("abcde".into()); d.finish() };
+    "doc-encrypted-no-access" => "encrypted (RC4 128, revision 3, empty user password) allowing printing only, not accessibility", || {
+        let mut d = basic(); d.encrypt = Some(lopdf::Permissions::PRINTABLE); d.finish()
+    };
+    "doc-encrypted-accessible" => "encrypted (RC4 128, revision 3, empty user password) allowing printing and accessibility", || {
+        let mut d = basic(); d.encrypt = Some(lopdf::Permissions::PRINTABLE | lopdf::Permissions::COPYABLE_FOR_ACCESSIBILITY); d.finish()
+    };
+}
+
+fixtures! { structure;
+    "struct-no-parent" => "a paragraph element without /P", || {
+        let mut d = basic(); let p = d.para(None, 0, 620.0, "Orphan paragraph."); d.elems.get_mut(&p).unwrap().remove(b"P"); d.finish()
+    };
+    "struct-wrong-parent" => "a paragraph whose /P names the heading instead of the Document element", || {
+        let mut d = basic(); let h = d.kids[&d.document_elem][0].as_reference().unwrap();
+        let p = d.para(None, 0, 620.0, "Misparented paragraph."); d.set(p, "P", h); d.finish()
+    };
+    "struct-p-with-alt" => "a paragraph with alternate text", || {
+        let mut d = basic(); let p = d.para(None, 0, 620.0, "Paragraph with Alt."); d.set(p, "Alt", text_string("Alternate text")); d.finish()
+    };
+    "struct-nonstandard-unmapped" => "an element of type Custom without a RoleMap entry", || {
+        let mut d = basic(); let c = d.elem(None, "Custom"); d.text(c, 0, 72.0, 620.0, 12.0, "Custom element."); d.finish()
+    };
+    "struct-nonstandard-mapped" => "an element of type Custom mapped to P", || {
+        let mut d = basic(); d.role_map.set("Custom", "P"); let c = d.elem(None, "Custom"); d.text(c, 0, 72.0, 620.0, 12.0, "Custom element."); d.finish()
+    };
+    "struct-standard-remapped" => "the RoleMap maps the standard type P to Span", || {
+        let mut d = basic(); d.role_map.set("P", "Span"); d.finish()
+    };
+    "struct-list-ok" => "a list: L, LI with Lbl and LBody", || {
+        let mut d = basic(); let l = d.elem(None, "L");
+        for (i, y) in [(1, 620.0), (2, 600.0)] { let li = d.elem(Some(l), "LI"); let lbl = d.elem(Some(li), "Lbl"); d.text(lbl, 0, 72.0, y, 12.0, &format!("{i}.")); let b = d.elem(Some(li), "LBody"); d.text(b, 0, 90.0, y, 12.0, "Item"); }
+        d.finish()
+    };
+    "struct-li-two-bodies" => "a list item with two LBody elements", || {
+        let mut d = basic(); let l = d.elem(None, "L"); let li = d.elem(Some(l), "LI");
+        let a = d.elem(Some(li), "LBody"); d.text(a, 0, 72.0, 620.0, 12.0, "First body"); let b = d.elem(Some(li), "LBody"); d.text(b, 0, 72.0, 600.0, 12.0, "Second body");
+        d.finish()
+    };
+    "struct-li-outside-list" => "an LI directly under the Document element", || {
+        let mut d = basic(); let li = d.elem(None, "LI"); let b = d.elem(Some(li), "LBody"); d.text(b, 0, 72.0, 620.0, 12.0, "Loose item"); d.finish()
+    };
+    "struct-table-ok" => "a 2 x 2 table with a header row (TH /Scope /Column)", || {
+        let mut d = basic(); let t = d.elem(None, "Table");
+        for (r, y) in [(0, 620.0), (1, 600.0)] { let tr = d.elem(Some(t), "TR"); for c in 0..2 {
+            let cell = d.elem(Some(tr), if r == 0 { "TH" } else { "TD" }); if r == 0 { d.set(cell, "A", dictionary! { "O" => "Table", "Scope" => "Column" }); }
+            d.text(cell, 0, 72.0 + 120.0 * c as f32, y, 12.0, if r == 0 { "Head" } else { "Cell" }); } }
+        d.finish()
+    };
+    "struct-table-th-scope-other" => "a 2 x 2 table whose first header cell has a non-standard /Scope value /Diagonal (ISO 32000-1, Table 348)", || {
+        let mut d = basic(); let t = d.elem(None, "Table");
+        for (r, y) in [(0, 620.0), (1, 600.0)] { let tr = d.elem(Some(t), "TR"); for c in 0..2 {
+            let cell = d.elem(Some(tr), if r == 0 { "TH" } else { "TD" }); if r == 0 { d.set(cell, "A", dictionary! { "O" => "Table", "Scope" => if c == 0 { "Diagonal" } else { "Column" } }); }
+            d.text(cell, 0, 72.0 + 120.0 * c as f32, y, 12.0, if r == 0 { "Head" } else { "Cell" }); } }
+        d.finish()
+    };
+    "struct-table-irregular" => "a table whose second row has one cell fewer", || {
+        let mut d = basic(); let t = d.elem(None, "Table");
+        for (r, y) in [(0, 620.0), (1, 600.0)] { let tr = d.elem(Some(t), "TR"); for c in 0..(2 - r) {
+            let cell = d.elem(Some(tr), if r == 0 { "TH" } else { "TD" }); if r == 0 { d.set(cell, "A", dictionary! { "O" => "Table", "Scope" => "Column" }); }
+            d.text(cell, 0, 72.0 + 120.0 * c as f32, y, 12.0, "Cell"); } }
+        d.finish()
+    };
+    "struct-table-th-no-scope" => "a table with header cells in the first row and column, no Scope or Headers", || {
+        let mut d = basic(); let t = d.elem(None, "Table");
+        for (r, y) in [(0, 620.0), (1, 600.0), (2, 580.0)] { let tr = d.elem(Some(t), "TR"); for c in 0..3 {
+            let cell = d.elem(Some(tr), if r == 0 || c == 0 { "TH" } else { "TD" }); d.text(cell, 0, 72.0 + 120.0 * c as f32, y, 12.0, "Cell"); } }
+        d.finish()
+    };
+    "struct-table-one-row" => "a table of one row of data cells", || {
+        let mut d = basic(); let t = d.elem(None, "Table"); let tr = d.elem(Some(t), "TR");
+        for c in 0..2 { let cell = d.elem(Some(tr), "TD"); d.text(cell, 0, 72.0 + 120.0 * c as f32, 620.0, 12.0, "Cell"); }
+        d.finish()
+    };
+    "struct-td-outside-table" => "a TD directly under the Document element", || {
+        let mut d = basic(); let td = d.elem(None, "TD"); d.text(td, 0, 72.0, 620.0, 12.0, "Loose cell"); d.finish()
+    };
+    "struct-toc-ok" => "a TOC entry holding a Link to the heading", || {
+        let mut d = basic(); let toc = d.elem(None, "TOC"); let toci = d.elem(Some(toc), "TOCI"); let l = d.elem(Some(toci), "Link");
+        d.text(l, 0, 72.0, 620.0, 12.0, "ADA fixture");
+        let page = d.pages[0];
+        d.annot(0, dictionary! { "Subtype" => "Link", "Rect" => rect([72.0, 618.0, 160.0, 634.0]), "Contents" => text_string("ADA fixture"), "Border" => vec![0.into(), 0.into(), 0.into()],
+            "Dest" => vec![page.into(), "XYZ".into(), 72.into(), 724.into(), 0.into()] }, Some(l));
+        d.finish()
+    };
+    "struct-toci-no-link" => "a TOC entry with text and no Link", || {
+        let mut d = basic(); let toc = d.elem(None, "TOC"); let toci = d.elem(Some(toc), "TOCI"); d.text(toci, 0, 72.0, 620.0, 12.0, "ADA fixture"); d.finish()
+    };
+    "struct-toci-two-links" => "a TOC entry with two Links", || {
+        let mut d = basic(); let toc = d.elem(None, "TOC"); let toci = d.elem(Some(toc), "TOCI"); let page = d.pages[0];
+        for (x, w) in [(72.0, "ADA"), (130.0, "fixture")] { let l = d.elem(Some(toci), "Link"); d.text(l, 0, x, 620.0, 12.0, w);
+            d.annot(0, dictionary! { "Subtype" => "Link", "Rect" => rect([x, 618.0, x + 50.0, 634.0]), "Contents" => text_string(w), "Border" => vec![0.into(), 0.into(), 0.into()],
+                "Dest" => vec![page.into(), "XYZ".into(), 72.into(), 724.into(), 0.into()] }, Some(l)); }
+        d.finish()
+    };
+    "struct-note-no-id" => "a Note (footnote) without /ID, label or referring link", || {
+        let mut d = basic(); let n = d.elem(None, "Note"); d.text(n, 0, 72.0, 100.0, 9.0, "1 A footnote."); d.finish()
+    };
+    "struct-note-in-p" => "a Note inside a paragraph, with /ID", || {
+        let mut d = basic(); let p = d.para(None, 0, 620.0, "Text with a note."); let n = d.elem(Some(p), "Note"); d.set(n, "ID", text_string("note1"));
+        d.text(n, 0, 72.0, 100.0, 9.0, "1 A footnote."); d.finish()
+    };
+    "struct-formula-no-alt" => "a Formula without alternate text", || {
+        let mut d = basic(); let p = d.elem(None, "P"); let f = d.elem(Some(p), "Formula"); d.text(f, 0, 72.0, 620.0, 12.0, "E = mc2"); d.finish()
+    };
+    "struct-figure-alt-filename" => "a Figure whose alternate text is a file name", || { let mut d = basic(); d.figure(None, 0, 72.0, 450.0, Some("image001.png")); d.finish() };
+    "struct-figure-inline" => "a Figure placed in a paragraph as a block", || { let mut d = basic(); let p = d.para(None, 0, 620.0, "Paragraph."); d.figure(Some(p), 0, 72.0, 450.0, Some("A blue square")); d.finish() };
+    "struct-figure-under-document" => "a Figure directly under Document, without /Placement", || {
+        let mut d = basic(); let f = d.figure(None, 0, 72.0, 450.0, Some("A blue square"));
+        d.set(f, "A", dictionary! { "O" => "Layout", "BBox" => rect([72.0, 450.0, 172.0, 550.0]) }); d.finish()
+    };
+    "struct-figure-bbox-empty" => "a Figure whose Layout /BBox is an empty array instead of a 4-number rectangle (ISO 32000-1, Table 343)", || {
+        let mut d = basic(); let p = d.elem(None, "Div"); let f = d.figure(Some(p), 0, 72.0, 450.0, Some("A blue square"));
+        d.set(f, "A", dictionary! { "O" => "Layout", "Placement" => "Block", "BBox" => Vec::<Object>::new() }); d.finish()
+    };
+    "struct-link-under-document" => "a Link element directly under Document", || {
+        let mut d = basic(); let l = d.elem(None, "Link"); d.text(l, 0, 72.0, 620.0, 12.0, "Example link");
+        d.annot(0, dictionary! { "Subtype" => "Link", "Rect" => rect([72.0, 618.0, 160.0, 634.0]), "Contents" => text_string("Example link"), "Border" => vec![0.into(), 0.into(), 0.into()],
+            "A" => dictionary! { "S" => "URI", "URI" => text_string("https://example.com/") } }, Some(l)); d.finish()
+    };
+    "struct-span-as-root" => "a Span directly under the StructTreeRoot", || {
+        let mut d = basic(); let s = d.root_elem("Span"); d.text(s, 0, 72.0, 620.0, 12.0, "Root span."); d.finish()
+    };
+    "struct-sect-as-root" => "a Sect directly under the StructTreeRoot", || {
+        let mut d = basic(); let s = d.root_elem("Sect"); d.para(Some(s), 0, 620.0, "In a root section."); d.finish()
+    };
+    "struct-div-in-p" => "a Div inside a paragraph", || {
+        let mut d = basic(); let p = d.elem(None, "P"); let div = d.elem(Some(p), "Div"); d.text(div, 0, 72.0, 620.0, 12.0, "Div in P."); d.finish()
+    };
+    "struct-h2-in-p" => "a heading inside a paragraph", || {
+        let mut d = basic(); let p = d.elem(None, "P"); let h = d.elem(Some(p), "H2"); d.text(h, 0, 72.0, 620.0, 14.0, "Heading in P."); d.finish()
+    };
+    "struct-p-in-table" => "a paragraph directly in a Table", || {
+        let mut d = basic(); let t = d.elem(None, "Table"); d.para(Some(t), 0, 620.0, "Paragraph in a table."); d.finish()
+    };
+    "struct-span-in-l" => "a Span directly in a list", || {
+        let mut d = basic(); let l = d.elem(None, "L"); let s = d.elem(Some(l), "Span"); d.text(s, 0, 72.0, 620.0, 12.0, "Span in L."); d.finish()
+    };
+    "struct-caption-in-p" => "a Caption inside a paragraph", || {
+        let mut d = basic(); let p = d.elem(None, "P"); let c = d.elem(Some(p), "Caption"); d.text(c, 0, 72.0, 620.0, 12.0, "Caption in P."); d.finish()
+    };
+    "struct-two-h-in-sect" => "two H elements in one Sect", || {
+        let mut d = Doc::new(); let s = d.elem(None, "Sect");
+        let a = d.elem(Some(s), "H"); d.text(a, 0, 72.0, 700.0, 18.0, "First"); let b = d.elem(Some(s), "H"); d.text(b, 0, 72.0, 660.0, 18.0, "Second"); d.finish()
+    };
+    "struct-document-in-div" => "a Document element nested in a Div", || {
+        let mut d = basic(); let div = d.elem(None, "Div"); let inner = d.elem(Some(div), "Document"); d.para(Some(inner), 0, 620.0, "Nested document."); d.finish()
+    };
+    "struct-empty-p" => "a paragraph whose only text is spaces", || { let mut d = basic(); d.para(None, 0, 620.0, "   "); d.finish() };
+}
+
+fixtures! { tags;
+    "tags-used-as-root" => "elements of 25 types directly under the StructTreeRoot", || {
+        let mut d = basic(); let mut y = 630.0;
+        for tag in ["Part", "Art", "BlockQuote", "Div", "H", "H1", "H2", "H3", "H4", "H5", "H6", "Caption", "Lbl", "Figure", "Formula", "Link", "Annot",
+            "Reference", "Quote", "Code", "Form", "BibEntry", "Table", "L", "TOC"] { let e = d.root_elem(tag); y = fill(&mut d, e, tag, y); }
+        d.finish()
+    };
+    "tags-block-in-paragraph" => "grouping and block elements of 13 types inside a paragraph", || {
+        let mut d = basic(); let p = d.elem(None, "P");
+        each(&mut d, Some(p), &["Part", "Art", "BlockQuote", "Sect", "H1", "H3", "H4", "H5", "P", "L", "Table", "TOC", "Index"], 630.0); d.finish()
+    };
+    "tags-inline-in-grouping" => "inline elements of 9 types directly in the Document element and a Sect, without /Placement", || {
+        let mut d = basic(); let y = each(&mut d, None, &["Span", "Annot", "Quote", "Formula", "Reference", "Code", "BibEntry", "Figure"], 630.0);
+        let s = d.elem(None, "Sect"); each(&mut d, Some(s), &["Span", "Note"], y); d.finish()
+    };
+    "tags-block-in-span" => "grouping and block elements of 9 types inside a Span in a paragraph, and a Span placed as a block", || {
+        let mut d = basic(); let p = d.elem(None, "P"); let span = d.elem(Some(p), "Span");
+        let y = each(&mut d, Some(span), &["Sect", "Div", "Art", "L", "H1", "H4", "Table", "TOC", "P"], 630.0);
+        let block = d.elem(Some(p), "Span"); d.set(block, "A", dictionary! { "O" => "Layout", "Placement" => "Block" }); line(&mut d, block, y, "Block span");
+        d.finish()
+    };
+    "tags-in-list" => "elements of 21 types directly in a list", || {
+        let mut d = basic(); let l = d.elem(None, "L");
+        each(&mut d, Some(l), &["Figure", "Div", "Sect", "Art", "Table", "H1", "H2", "H3", "H4", "H5", "H6", "Link", "Reference", "Annot", "Quote", "LBody", "Lbl", "TOC", "TOCI", "Part", "P"], 630.0);
+        d.finish()
+    };
+    "tags-in-table" => "a list and a paragraph directly in a table, between its rows", || {
+        let mut d = basic(); let t = d.elem(None, "Table"); each(&mut d, Some(t), &["TR", "L", "P", "TR"], 630.0); d.finish()
+    };
+    "tags-table-parts-outside" => "TR, TH, THead, TBody, TFoot and TOCI directly in the Document element", || {
+        let mut d = basic(); let y = each(&mut d, None, &["TR", "THead", "TBody", "TFoot", "TOCI"], 630.0);
+        let th = d.elem(None, "TH"); line(&mut d, th, y, "Loose header"); d.finish()
+    };
+    "tags-tbody-first" => "a table whose rows are in a TBody with no THead before it", || {
+        let mut d = basic(); let t = d.elem(None, "Table"); let b = d.elem(Some(t), "TBody");
+        for y in [630.0, 616.0] { let tr = d.elem(Some(b), "TR"); for c in 0..2 { let td = d.elem(Some(tr), "TD"); d.text(td, 0, 72.0 + 120.0 * c as f32, y, 10.0, "Cell"); } }
+        d.finish()
+    };
+    "tags-tbody-after-tr" => "a table with a row and then a TBody", || {
+        let mut d = basic(); let t = d.elem(None, "Table"); each(&mut d, Some(t), &["TR", "TBody"], 630.0); d.finish()
+    };
+    "tags-thead-twice" => "a table with two THead elements and a TFoot before its last row", || {
+        let mut d = basic(); let t = d.elem(None, "Table"); each(&mut d, Some(t), &["THead", "THead", "TBody", "TFoot", "TBody"], 630.0); d.finish()
+    };
+    "tags-toci-wrong-destination" => "a TOC entry whose link goes to the right page but 400 pt below the heading", || {
+        let mut d = basic(); let toc = d.elem(None, "TOC"); let toci = d.elem(Some(toc), "TOCI"); let l = d.elem(Some(toci), "Link");
+        d.text(l, 0, 72.0, 620.0, 12.0, "ADA fixture"); let page = d.pages[0];
+        d.annot(0, dictionary! { "Subtype" => "Link", "Rect" => rect([72.0, 618.0, 160.0, 634.0]), "Contents" => text_string("ADA fixture"), "Border" => vec![0.into(), 0.into(), 0.into()],
+            "Dest" => vec![page.into(), "XYZ".into(), 72.into(), 324.into(), 0.into()] }, Some(l));
+        d.finish()
+    };
+}
+
+fixtures! { tree;
+    "tree-parent-type-wrong" => "elements of 11 types in a Sect whose /Type is /Sect, and a TBody and a row in a Table whose /Type is /Table", || {
+        let mut d = basic(); let s = d.elem(None, "Sect"); d.set(s, "Type", name("Sect"));
+        let y = each(&mut d, Some(s), &["Part", "Div", "P", "H1", "H3", "Figure", "Span", "Link", "Form", "Table", "L"], 630.0);
+        let t = d.elem(None, "Table"); d.set(t, "Type", name("Table")); each(&mut d, Some(t), &["TBody", "TR"], y); d.finish()
+    };
+    "tree-grandparent-type-wrong" => "a paragraph in a Div in a Sect whose /Type is /Sect", || {
+        let mut d = basic(); let s = d.elem(None, "Sect"); d.set(s, "Type", name("Sect")); let div = d.elem(Some(s), "Div");
+        d.para(Some(div), 0, 630.0, "Deep paragraph."); d.finish()
+    };
+    "tree-bare-mcids-mixed" => "bare MCID kids (no /Pg on them or above) in the Document element, a Sect, a Figure, a Span, a list item and a row", || {
+        let mut d = basic(); let doc = d.document_elem; bare_line(&mut d, doc, 630.0, "Document text");
+        let s = d.elem(None, "Sect"); bare_line(&mut d, s, 616.0, "Sect text");
+        let f = d.elem(None, "Figure"); d.set(f, "Alt", text_string("Figure text")); bare_line(&mut d, f, 602.0, "Figure");
+        let p = d.elem(None, "P"); let sp = d.elem(Some(p), "Span"); bare_line(&mut d, sp, 588.0, "Span text");
+        let l = d.elem(None, "L"); let li = d.elem(Some(l), "LI"); bare_line(&mut d, li, 574.0, "Item text");
+        let t = d.elem(None, "Table"); let tr = d.elem(Some(t), "TR"); bare_line(&mut d, tr, 560.0, "Row text");
+        d.finish()
+    };
+    "tree-bare-mcid-document-then-p" => "a bare MCID kid (no /Pg) in the Document element, then a paragraph after it in its kids", || { let mut d = basic(); let doc = d.document_elem; bare_line(&mut d, doc, 630.0, "Document text"); d.para(None, 0, 600.0, "After."); d.finish() };
+    "tree-bare-mcid-document-then-sect" => "bare MCID kids (no /Pg) in the Document element and in a following Sect", || { let mut d = basic(); let doc = d.document_elem; bare_line(&mut d, doc, 630.0, "Document text"); let s = d.elem(None, "Sect"); bare_line(&mut d, s, 616.0, "Sect text"); d.finish() };
+    "tree-bare-mcid-sect-and-figure" => "bare MCID kids (no /Pg) in a Sect and in a Figure", || { let mut d = basic(); let s = d.elem(None, "Sect"); bare_line(&mut d, s, 616.0, "Sect text"); let f = d.elem(None, "Figure"); d.set(f, "Alt", text_string("F")); bare_line(&mut d, f, 602.0, "Figure"); d.finish() };
+    "tree-bare-mcid-li-and-row" => "bare MCID kids (no /Pg) in a list item and in a table row", || { let mut d = basic(); let l = d.elem(None, "L"); let li = d.elem(Some(l), "LI"); bare_line(&mut d, li, 574.0, "Item text"); let t = d.elem(None, "Table"); let tr = d.elem(Some(t), "TR"); bare_line(&mut d, tr, 560.0, "Row text"); d.finish() };
+    "tree-bare-mcid-sect-and-row" => "bare MCID kids (no /Pg) in a Sect and in a table row", || { let mut d = basic(); let s = d.elem(None, "Sect"); bare_line(&mut d, s, 616.0, "Sect text"); let t = d.elem(None, "Table"); let tr = d.elem(Some(t), "TR"); bare_line(&mut d, tr, 560.0, "Row text"); d.finish() };
+    "tree-bare-mcid-document-then-row" => "bare MCID kids (no /Pg) in the Document element and in a following table row", || { let mut d = basic(); let doc = d.document_elem; bare_line(&mut d, doc, 630.0, "Document text"); let t = d.elem(None, "Table"); let tr = d.elem(Some(t), "TR"); bare_line(&mut d, tr, 560.0, "Row text"); d.finish() };
+    "tree-bare-mcid-document" => "a bare MCID kid (no /Pg on it or above) in the Document element", || {
+        let mut d = basic(); let doc = d.document_elem; bare_line(&mut d, doc, 630.0, "Document text"); d.finish()
+    };
+    "tree-bare-mcid-sect" => "a bare MCID kid (no /Pg on it or above) in a Sect", || {
+        let mut d = basic(); let s = d.elem(None, "Sect"); bare_line(&mut d, s, 630.0, "Sect text"); d.finish()
+    };
+    "tree-bare-mcid-figure" => "a bare MCID kid (no /Pg on it or above) in a Figure with alternate text", || {
+        let mut d = basic(); let f = d.elem(None, "Figure"); d.set(f, "Alt", text_string("Figure text")); bare_line(&mut d, f, 630.0, "Figure"); d.finish()
+    };
+    "tree-bare-mcid-span" => "a bare MCID kid (no /Pg on it or above) in a Span in a paragraph", || {
+        let mut d = basic(); let p = d.elem(None, "P"); let sp = d.elem(Some(p), "Span"); bare_line(&mut d, sp, 630.0, "Span text"); d.finish()
+    };
+    "tree-bare-mcid-li" => "a bare MCID kid (no /Pg on it or above) in a list item", || {
+        let mut d = basic(); let l = d.elem(None, "L"); let li = d.elem(Some(l), "LI"); bare_line(&mut d, li, 630.0, "Item text"); d.finish()
+    };
+    "tree-bare-mcid-tr" => "a bare MCID kid (no /Pg on it or above) in a table row", || {
+        let mut d = basic(); let t = d.elem(None, "Table"); let tr = d.elem(Some(t), "TR"); bare_line(&mut d, tr, 630.0, "Row text"); d.finish()
+    };
+    "tree-invalid-kid" => "a paragraph whose /K array contains its text MCR and a non-conforming real number 1.5 (ISO 32000-1, Table 323)", || {
+        let mut d = basic(); let p = d.elem(None, "P"); line(&mut d, p, 616.0, "Odd kid");
+        d.kids.entry(p).or_default().push(Object::Real(1.5)); d.finish()
+    };
+    "tree-owner-type-wrong" => "a paragraph whose own /Type is /Para", || {
+        let mut d = basic(); let p = d.para(None, 0, 630.0, "Odd paragraph."); d.set(p, "Type", name("Para")); d.finish()
+    };
+    "tree-page-no-structparents" => "a page with tagged content and no /StructParents", || {
+        let mut d = basic(); d.patches.push(Box::new(|doc| { page_dict(doc).remove(b"StructParents"); })); d.finish()
+    };
+    "tree-entry-not-found" => "a page whose /StructParents key is not in the parent tree", || {
+        let mut d = basic(); d.patches.push(Box::new(|doc| { page_dict(doc).set("StructParents", 99); })); d.finish()
+    };
+    "tree-inconsistent-entry" => "the parent tree gives the paragraph's MCID to the heading", || {
+        let mut d = basic(); d.patches.push(Box::new(|doc| { let a = page_tree_array(doc); a[1] = a[0].clone(); })); d.finish()
+    };
+    "tree-invalid-entry" => "the parent tree's item for the paragraph's MCID is the number 7", || {
+        let mut d = basic(); d.patches.push(Box::new(|doc| { page_tree_array(doc)[1] = Object::Integer(7); })); d.finish()
+    };
+    "tree-short-entry" => "the parent tree's array for the page lacks the paragraph's MCID", || {
+        let mut d = basic(); d.patches.push(Box::new(|doc| { page_tree_array(doc).truncate(1); })); d.finish()
+    };
+    "tree-annot-no-structparent" => "a tagged link annotation without /StructParent", || {
+        let mut d = basic(); link(&mut d, 620.0, "Example link", Some("Example link")); let a = d.annots[0][0].as_reference().unwrap();
+        d.patches.push(Box::new(move |doc| { doc.get_dictionary_mut(a).unwrap().remove(b"StructParent"); })); d.finish()
+    };
+    "tree-annot-in-p" => "a Square annotation whose OBJR is in a paragraph, not an Annot element", || {
+        let mut d = basic(); let p = d.para(None, 0, 620.0, "Paragraph with a box.");
+        d.annot(0, dictionary! { "Subtype" => "Square", "Rect" => rect([72.0, 500.0, 172.0, 560.0]), "C" => vec![1.into(), 0.into(), 0.into()], "Contents" => text_string("A red box") }, Some(p)); d.finish()
+    };
+    "tree-widget-in-p" => "a text field whose widget's OBJR is in a paragraph, not a Form element", || {
+        let mut d = basic(); let p = d.para(None, 0, 630.0, "Your name:"); text_field_in(&mut d, 600.0, Some("Your name"), Some(p)); d.finish()
+    };
+    "tree-widget-objr-no-pg" => "a text field without /TU whose OBJR in a Form element has no /Pg and whose Form has no /Pg (ISO 32000-1, Table 325)", || {
+        let mut d = basic(); let form = d.elem(None, "Form"); text_field_in(&mut d, 600.0, None, Some(form));
+        if let Some(Object::Dictionary(objr)) = d.kids.get_mut(&form).and_then(|k| k.last_mut()) { objr.remove(b"Pg"); }
+        d.finish()
+    };
+    "tree-heading-objr-missing-page" => "a heading whose Form kid refers to a text field with /Pg naming a non-existent object", || {
+        let mut d = basic(); let h = d.elem(None, "H1"); d.text(h, 0, 72.0, 680.0, 18.0, "Heading");
+        let form = d.elem(Some(h), "Form"); text_field_in(&mut d, 600.0, Some("Name"), Some(form));
+        if let Some(Object::Dictionary(objr)) = d.kids.get_mut(&form).and_then(|k| k.last_mut()) { objr.set("Pg", Object::Reference((9999, 0))); }
+        d.finish()
+    };
+    "tree-text-in-list" => "text directly in a list element and in a Sect", || {
+        let mut d = basic(); let l = d.elem(None, "L"); line(&mut d, l, 630.0, "List text"); fill(&mut d, l, "L", 616.0);
+        let s = d.elem(None, "Sect"); line(&mut d, s, 602.0, "Section text"); d.finish()
+    };
+    "tree-list-mcid-missing" => "a list element whose marked-content reference names an MCID the page does not have", || {
+        let mut d = basic(); let l = d.elem(None, "L"); fill(&mut d, l, "L", 630.0); let pg = d.pages[0];
+        d.kids.get_mut(&l).unwrap().push(Object::Dictionary(dictionary! { "Type" => "MCR", "Pg" => pg, "MCID" => 9 })); d.finish()
+    };
+}
+
+fixtures! { annotations;
+    "annot-square-no-contents" => "a Square annotation in an Annot element, without Contents", || {
+        let mut d = basic(); let p = d.elem(None, "P"); let a = d.elem(Some(p), "Annot");
+        d.annot(0, dictionary! { "Subtype" => "Square", "Rect" => rect([72.0, 500.0, 172.0, 560.0]), "C" => vec![1.into(), 0.into(), 0.into()] }, Some(a)); d.finish()
+    };
+    "annot-square-ok" => "a Square annotation in an Annot element, with Contents", || {
+        let mut d = basic(); let p = d.elem(None, "P"); let a = d.elem(Some(p), "Annot");
+        d.annot(0, dictionary! { "Subtype" => "Square", "Rect" => rect([72.0, 500.0, 172.0, 560.0]), "C" => vec![1.into(), 0.into(), 0.into()], "Contents" => text_string("A red box") }, Some(a)); d.finish()
+    };
+    "annot-square-not-tagged" => "a Square annotation with Contents, not in the structure tree", || {
+        let mut d = basic();
+        d.annot(0, dictionary! { "Subtype" => "Square", "Rect" => rect([72.0, 500.0, 172.0, 560.0]), "C" => vec![1.into(), 0.into(), 0.into()], "Contents" => text_string("A red box") }, None); d.finish()
+    };
+    "annot-link-in-p" => "a link annotation whose OBJR is in a P, not a Link", || {
+        let mut d = basic(); let p = d.para(None, 0, 620.0, "Example link");
+        d.annot(0, dictionary! { "Subtype" => "Link", "Rect" => rect([72.0, 618.0, 160.0, 634.0]), "Contents" => text_string("Example link"), "Border" => vec![0.into(), 0.into(), 0.into()],
+            "A" => dictionary! { "S" => "URI", "URI" => text_string("https://example.com/") } }, Some(p)); d.finish()
+    };
+    "annot-link-contents-space" => "a link annotation whose Contents is a space", || { let mut d = basic(); link(&mut d, 620.0, "Example link", Some(" ")); d.finish() };
+    "annot-url-text-no-link" => "a URL written as text with no link annotation", || { let mut d = basic(); d.para(None, 0, 620.0, "See https://example.com/ for more."); d.finish() };
+    "annot-field-ok" => "a text field with TU in a Form element", || { let mut d = basic(); text_field(&mut d, 600.0, Some("Your name"), true); d.finish() };
+    "annot-field-no-tu" => "a text field without TU in a Form element", || { let mut d = basic(); text_field(&mut d, 600.0, None, true); d.finish() };
+    "annot-field-not-tagged" => "a text field with TU, not in the structure tree", || { let mut d = basic(); text_field(&mut d, 600.0, Some("Your name"), false); d.finish() };
+    "annot-field-choice" => "a list box (/FT /Ch, /Ff 0) with a widget kid, in a Form element", || { let mut d = basic(); choice_field(&mut d, Some(0), false); d.finish() };
+    "annot-trapnet" => "a TrapNet annotation", || {
+        let mut d = basic(); d.annot(0, dictionary! { "Subtype" => "TrapNet", "Rect" => rect([0.0, 0.0, 10.0, 10.0]), "F" => 4 }, None); d.finish()
+    };
+    "annot-printermark-tagged" => "a PrinterMark annotation inside an Annot element", || {
+        let mut d = basic(); let p = d.elem(None, "P"); let a = d.elem(Some(p), "Annot");
+        d.annot(0, dictionary! { "Subtype" => "PrinterMark", "Rect" => rect([0.0, 0.0, 10.0, 10.0]), "Contents" => text_string("Mark") }, Some(a)); d.finish()
+    };
+    "annot-type-wrong" => "an annotation whose /Type is /Annotation", || {
+        let mut d = basic(); let id = link(&mut d, 620.0, "Example link", Some("Example link"));
+        let _ = id; let a = d.annots[0][0].as_reference().unwrap(); d.d.get_dictionary_mut(a).unwrap().set("Type", "Annotation"); d.finish()
+    };
+}
+
+fixtures! { text;
+    "text-outside-page" => "a tagged paragraph drawn above the page", || { let mut d = basic(); d.para(None, 0, 850.0, "Off the page."); d.finish() };
+    "text-bdc-in-bt" => "marked content that starts inside a text object and ends after it", || {
+        let mut d = basic(); let p = d.elem(None, "P"); let mcid = d.mcid(p, 0);
+        d.draw(0, &format!("BT /P <</MCID {mcid}>> BDC /F1 12 Tf 72 620 Td {} Tj ET EMC", pdf_str("Straddling."))); d.finish()
+    };
+    "text-bdc-whole-bt" => "marked content wholly inside a text object (allowed)", || {
+        let mut d = basic(); let p = d.elem(None, "P"); let mcid = d.mcid(p, 0);
+        d.draw(0, &format!("BT /F1 12 Tf 72 620 Td /P <</MCID {mcid}>> BDC {} Tj EMC ET", pdf_str("Inside."))); d.finish()
+    };
+    "text-artifact-in-tagged" => "an artifact nested in a tagged paragraph", || {
+        let mut d = basic(); let p = d.elem(None, "P"); let mcid = d.mcid(p, 0);
+        d.draw(0, &format!("/P <</MCID {mcid}>> BDC BT /F1 12 Tf 72 620 Td {} Tj ET /Artifact BMC 0 0 1 rg 72 600 100 2 re f EMC EMC", pdf_str("Tagged.")));
+        d.finish()
+    };
+    "text-artifact-in-tagged-unparsable" => "an artifact nested in a tagged paragraph on a page whose content stream violates operator state rules (f* without a path)", || {
+        let mut d = basic(); let p = d.elem(None, "P"); let mcid = d.mcid(p, 0);
+        d.draw(0, &format!("/P <</MCID {mcid}>> BDC BT /F1 12 Tf 72 620 Td {} Tj ET /Artifact BMC 0 0 1 rg 72 600 100 2 re f EMC EMC /Artifact BMC EMC f*", pdf_str("Tagged.")));
+        d.finish()
+    };
+    "text-symbol-differences-widths" => "untagged text in Symbol and ZapfDingbats without /Widths, with /Differences naming glyphs from their built-in encodings", || {
+        let mut d = basic();
+        let symbol = d.d.add_object(dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Symbol",
+            "Encoding" => dictionary! { "Type" => "Encoding", "Differences" => vec![1.into(), name("Sigma"), name("parenleft")] } });
+        let dingbats = d.d.add_object(dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "ZapfDingbats",
+            "Encoding" => dictionary! { "Type" => "Encoding", "Differences" => vec![1.into(), name("a1")] } });
+        d.add_font(0, "S1", symbol); d.add_font(0, "Z1", dingbats);
+        d.draw(0, "BT /S1 10 Tf 72 600 Td <01> Tj ET BT /S1 10 Tf 72 560 Td <02> Tj ET BT /Z1 10 Tf 72 520 Td <01> Tj ET");
+        d.finish()
+    };
+    "text-type3-unmappable" => "text in a Type 3 font with made-up glyph names and no ToUnicode", || {
+        let mut d = basic(); let f = d.type3_font(["g1", "g2", "g3"], false); d.add_font(0, "T3", f);
+        let p = d.elem(None, "P"); d.text_in(p, 0, "T3", 72.0, 620.0, 12.0, "(ABC)"); d.finish()
+    };
+    "text-type3-mapped" => "text in a Type 3 font with a ToUnicode CMap", || {
+        let mut d = basic(); let f = d.type3_font(["g1", "g2", "g3"], true); d.add_font(0, "T3", f);
+        let p = d.elem(None, "P"); d.text_in(p, 0, "T3", 72.0, 620.0, 12.0, "(ABC)"); d.finish()
+    };
+    "text-type0-identity" => "text in a Type 0 font over CIDFontType2 with /CIDToGIDMap /Identity", || {
+        let mut d = basic(); let f = d.type0_font(Some(name("Identity"))); d.add_font(0, "C1", f);
+        let p = d.elem(None, "P"); d.text_in(p, 0, "C1", 72.0, 620.0, 12.0, &cid_hex("CID text")); d.finish()
+    };
+    "text-type0-cjk-no-tounicode" => "text in a Type 0 font with /Encoding UniJIS-UCS2-H over Adobe-Japan1 and no ToUnicode", || {
+        let mut d = basic(); let f = d.type0_font(Some(name("Identity"))); d.add_font(0, "C1", f);
+        let font = d.d.get_dictionary_mut(f).unwrap(); font.remove(b"ToUnicode"); font.set("Encoding", "UniJIS-UCS2-H");
+        let cid = d.d.get_dictionary(f).unwrap().get(b"DescendantFonts").unwrap().as_array().unwrap()[0].as_reference().unwrap();
+        d.d.get_dictionary_mut(cid).unwrap().set("CIDSystemInfo", dictionary! { "Registry" => text_string("Adobe"), "Ordering" => text_string("Japan1"), "Supplement" => 6 });
+        let ucs2 = format!("<{}>", "CJK text".bytes().map(|b| format!("{b:04X}")).collect::<String>());
+        let p = d.elem(None, "P"); d.text_in(p, 0, "C1", 72.0, 620.0, 12.0, &ucs2); d.finish()
+    };
+    "text-type0-cmap-reference" => "text in a Type 0 font whose embedded CMap stream contains an indirect reference (ISO 32000-1, 9.7.5.3)", || {
+        let mut d = basic(); let f = d.type0_font(Some(name("Identity"))); d.add_font(0, "C1", f);
+        let info = d.d.add_object(dictionary! { "Registry" => text_string("Adobe"), "Ordering" => text_string("Identity"), "Supplement" => 0 });
+        let program = format!(concat!("/CIDInit /ProcSet findresource begin 12 dict begin begincmap\n/CIDSystemInfo {} 0 R def\n",
+            "/CMapName /Pave-H def /CMapType 1 def\n1 begincodespacerange <0000> <FFFF> endcodespacerange\n",
+            "1 begincidrange <0000> <FFFF> 0 endcidrange\nendcmap CMapName currentdict /CMap defineresource pop end end"), info.0);
+        let cmap = d.d.add_object(lopdf::Stream::new(dictionary! { "Type" => "CMap", "CMapName" => "Pave-H", "CIDSystemInfo" => info }, program.into_bytes()));
+        d.d.get_dictionary_mut(f).unwrap().set("Encoding", cmap);
+        let p = d.elem(None, "P"); d.text_in(p, 0, "C1", 72.0, 620.0, 12.0, &cid_hex("CID text")); d.finish()
+    };
+    "text-tounicode-nul" => "a paragraph whose single glyph maps to U+0000 via /ToUnicode (ISO 14289-1, 7.21.7)", || {
+        let mut d = basic(); let f = d.type0_font(Some(name("Identity"))); d.add_font(0, "C1", f);
+        let cmap = concat!("/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Pave-UCS def /CMapType 2 def\n",
+            "1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfchar <0003> <0000> endbfchar endcmap\n",
+            "CMapName currentdict /CMap defineresource pop end end");
+        let tu = d.d.add_object(lopdf::Stream::new(lopdf::Dictionary::new(), cmap.as_bytes().to_vec()));
+        d.d.get_dictionary_mut(f).unwrap().set("ToUnicode", tu);
+        let p = d.elem(None, "P"); d.text_in(p, 0, "C1", 72.0, 620.0, 24.0, "<0003>"); d.finish()
+    };
+    "text-tounicode-name" => "a font whose /ToUnicode entry is a name (/Identity-H) instead of a CMap stream (ISO 32000-1, Table 111)", || {
+        let mut d = basic(); let f = d.font; d.d.get_dictionary_mut(f).unwrap().set("ToUnicode", name("Identity-H")); d.finish()
+    };
+    "text-type0-no-cidtogidmap" => "a CIDFontType2 without /CIDToGIDMap", || {
+        let mut d = basic(); let f = d.type0_font(None); d.add_font(0, "C1", f);
+        let p = d.elem(None, "P"); d.text_in(p, 0, "C1", 72.0, 620.0, 12.0, &cid_hex("CID text")); d.finish()
+    };
+    "text-type0-bad-cidtogidmap" => "a CIDFontType2 whose /CIDToGIDMap is the name /Custom", || {
+        let mut d = basic(); let f = d.type0_font(Some(name("Custom"))); d.add_font(0, "C1", f);
+        let p = d.elem(None, "P"); d.text_in(p, 0, "C1", 72.0, 620.0, 12.0, &cid_hex("CID text")); d.finish()
+    };
+    "text-symbolic-tt-encoding" => "the box font flagged symbolic but with /Encoding WinAnsiEncoding", || {
+        let mut d = basic(); let desc = d.d.get_dictionary(d.font).unwrap().get(b"FontDescriptor").unwrap().as_reference().unwrap();
+        d.d.get_dictionary_mut(desc).unwrap().set("Flags", 4); d.finish()
+    };
+    "text-nonsymbolic-tt-no-encoding" => "a non-symbolic TrueType font without an /Encoding entry (ISO 14289-1, 7.21.6)", || {
+        let mut d = basic(); d.d.get_dictionary_mut(d.font).unwrap().remove(b"Encoding"); d.finish()
+    };
+    "text-nonsymbolic-tt-differences" => "the box font with an encoding dictionary of /Differences only, no /BaseEncoding", || {
+        let mut d = basic();
+        d.d.get_dictionary_mut(d.font).unwrap().set("Encoding", dictionary! { "Type" => "Encoding", "Differences" => vec![65.into(), name("A")] }); d.finish()
+    };
+    "text-nonsymbolic-tt-standard-encoding" => "a non-symbolic TrueType font with /Encoding /StandardEncoding instead of WinAnsiEncoding or MacRomanEncoding (ISO 14289-1, 7.21.6)", || {
+        let mut d = basic(); d.d.get_dictionary_mut(d.font).unwrap().set("Encoding", name("StandardEncoding")); d.finish()
+    };
+    "text-font-hhea-descender-zero" => "no /Lang; embedded TrueType font whose hhea ascender is 900 and descender is 0 (FontDescriptor 800/-200)", || {
+        let mut d = basic(); d.meta.lang = None; set_font_program(&mut d, super::font::truetype_with(900, 0, true)); d.finish()
+    };
+    "text-font-hhea-differs" => "no /Lang, the box font's program with hhea ascender 900 and descender -100 (descriptor 800/-200)", || {
+        let mut d = basic(); d.meta.lang = None; set_font_program(&mut d, super::font::truetype_with(900, -100, true)); d.finish()
+    };
+    "text-font-hhea-no-cmap" => "no /Lang, the box font's program with hhea 900/-100 and no cmap table (descriptor 800/-200)", || {
+        let mut d = basic(); d.meta.lang = None; set_font_program(&mut d, super::font::truetype_with(900, -100, false)); d.finish()
+    };
+    "text-alt-gibberish" => "a Figure whose alternate text is letters in no language", || { let mut d = basic(); d.figure(None, 0, 72.0, 450.0, Some("xqzv bnmt kplr")); d.finish() };
+    "text-actualtext-gibberish" => "a Span whose ActualText is letters in no language", || {
+        let mut d = basic(); let p = d.elem(None, "P"); let s = d.elem(Some(p), "Span"); d.set(s, "ActualText", text_string("xqzv bnmt kplr"));
+        d.text(s, 0, 72.0, 620.0, 12.0, "Text"); d.finish()
+    };
+    "text-color-operands" => "rg with two operands", || {
+        let mut d = basic(); let p = d.elem(None, "P"); let mcid = d.mcid(p, 0);
+        d.draw(0, &format!("/P <</MCID {mcid}>> BDC 1 0 rg BT /F1 12 Tf 72 620 Td {} Tj ET EMC", pdf_str("Colour."))); d.finish()
+    };
+    "text-operand-type" => "Tf whose size is a string", || {
+        let mut d = basic(); let p = d.elem(None, "P"); let mcid = d.mcid(p, 0);
+        d.draw(0, &format!("/P <</MCID {mcid}>> BDC BT /F1 (12) Tf 72 620 Td {} Tj ET EMC", pdf_str("Size."))); d.finish()
+    };
+    "text-operand-real-for-integer" => "a line join (j) of 1.5", || {
+        let mut d = basic(); d.draw(0, "/Artifact BMC 1.5 j 0 0 1 RG 72 600 m 300 600 l S EMC"); d.finish()
+    };
+    "text-operand-extra" => "q with an operand", || {
+        let mut d = basic(); d.draw(0, "/Artifact BMC 1 q 0 0 1 rg 72 600 100 2 re f Q EMC"); d.finish()
+    };
+    "text-content-reference" => "an indirect reference (1 0 R) appearing as an operand in a page content stream (ISO 32000-1, 7.8.2)", || {
+        let mut d = basic(); d.draw(0, "/Artifact BMC 1 0 R 3 w EMC"); d.finish()
+    };
+    "text-content-syntax-error" => "a content stream with an unterminated string", || {
+        let mut d = basic(); d.draw(0, "/Artifact BMC BT /F1 12 Tf 72 600 Td (unterminated Tj ET EMC"); d.finish()
+    };
+    "text-mcid-missing" => "a structure element referring to an MCID the page does not have", || {
+        let mut d = basic(); let p = d.elem(None, "P"); let pg = d.pages[0];
+        d.kids.entry(p).or_default().push(Object::Dictionary(dictionary! { "Type" => "MCR", "Pg" => pg, "MCID" => 9 })); d.finish()
+    };
+    "text-mcid-no-page" => "a structure element whose kid is a bare MCID with no /Pg anywhere", || {
+        let mut d = basic(); let p = d.elem(None, "P"); let n = d.mcids[0].len(); d.mcids[0].push(p.into());
+        d.kids.entry(p).or_default().push(Object::Integer(n as i64));
+        d.draw(0, &format!("/P <</MCID {n}>> BDC BT /F1 12 Tf 72 620 Td {} Tj ET EMC", pdf_str("No page."))); d.finish()
+    };
+    "text-pg-not-in-document" => "a structure element whose /Pg is a page that is not in the page tree", || {
+        let mut d = basic(); let stray = d.d.add_object(dictionary! { "Type" => "Page", "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()] });
+        let p = d.elem(None, "P"); d.set(p, "Pg", stray); d.kids.entry(p).or_default().push(Object::Integer(0)); d.finish()
+    };
+    "text-kid-string" => "a structure element whose /K holds a string", || {
+        let mut d = basic(); let p = d.elem(None, "P"); d.kids.entry(p).or_default().push(text_string("not a kid")); d.finish()
+    };
+    "text-image-bad-flate" => "an image stream marked /FlateDecode whose data is not compressed", || {
+        let mut d = basic(); let f = d.figure(None, 0, 72.0, 450.0, Some("A blue square")); let _ = f;
+        let im = d.resources[0].get(b"XObject").unwrap().as_dict().unwrap().get(b"Im0").unwrap().as_reference().unwrap();
+        if let Object::Stream(s) = d.d.get_object_mut(im).unwrap() { s.dict.set("Filter", "FlateDecode"); }
+        d.finish()
+    };
+    "text-font-type-wrong" => "the font dictionary's /Type is /Fnt", || {
+        let mut d = basic(); let f = d.font; d.d.get_dictionary_mut(f).unwrap().set("Type", "Fnt"); d.finish()
+    };
+}
+
+fixtures! { contrast;
+    "contrast-aa-fail-white" => "normal 12 pt light-gray text (#999999, ~2.85:1) on a white page fails WCAG 1.4.3 AA", || {
+        let mut d = basic();
+        let p = d.elem(None, "P");
+        let mcid = d.mcid(p, 0);
+        d.draw(0, &format!("/P <</MCID {mcid}>> BDC q 0.6 0.6 0.6 rg BT /F1 12 Tf 72 600 Td {} Tj ET Q EMC", pdf_str("Low contrast gray")));
+        d.finish()
+    };
+    "contrast-aaa-warning" => "normal 12 pt medium-gray text (#666666, ~5.74:1) on a white page passes WCAG 1.4.3 AA and warns on WCAG 1.4.6 AAA", || {
+        let mut d = basic();
+        let p = d.elem(None, "P");
+        let mcid = d.mcid(p, 0);
+        d.draw(0, &format!("/P <</MCID {mcid}>> BDC q 0.4 0.4 0.4 rg BT /F1 12 Tf 72 600 Td {} Tj ET Q EMC", pdf_str("Passes AA warns AAA")));
+        d.finish()
+    };
+    "contrast-large-18pt-pass" => "large 18 pt gray text (#888888, ~3.54:1) on white passes WCAG 1.4.3 AA (3:1 threshold) and warns on WCAG 1.4.6 AAA", || {
+        let mut d = basic();
+        let p = d.elem(None, "P");
+        let mcid = d.mcid(p, 0);
+        d.draw(0, &format!("/P <</MCID {mcid}>> BDC q 0.533 0.533 0.533 rg BT /F1 18 Tf 72 600 Td {} Tj ET Q EMC", pdf_str("Large 18pt heading")));
+        d.finish()
+    };
+    "contrast-large-14pt-bold" => "large 14 pt bold text (FontWeight 700, #888888, ~3.54:1) on white passes WCAG 1.4.3 AA (3:1 threshold)", || {
+        let mut d = basic();
+        let desc = d.d.get_dictionary(d.font).unwrap().get(b"FontDescriptor").unwrap().as_reference().unwrap();
+        d.d.get_dictionary_mut(desc).unwrap().set("FontWeight", 700);
+        let p = d.elem(None, "P");
+        let mcid = d.mcid(p, 0);
+        d.draw(0, &format!("/P <</MCID {mcid}>> BDC q 0.533 0.533 0.533 rg BT /F1 14 Tf 72 600 Td {} Tj ET Q EMC", pdf_str("Bold 14pt heading")));
+        d.finish()
+    };
+    "contrast-white-on-dark-fill" => "white 12 pt text over a dark navy filled rectangle (~17.5:1) passes WCAG 1.4.3 AA and 1.4.6 AAA", || {
+        let mut d = basic();
+        d.draw(0, "/Artifact BMC q 0.05 0.1 0.25 rg 64 585 260 36 re f Q EMC");
+        let p = d.elem(None, "P");
+        let mcid = d.mcid(p, 0);
+        d.draw(0, &format!("/P <</MCID {mcid}>> BDC q 1 1 1 rg BT /F1 12 Tf 72 598 Td {} Tj ET Q EMC", pdf_str("White on dark navy")));
+        d.finish()
+    };
+    "contrast-low-on-fill" => "dark gray 12 pt text over a dark gray filled rectangle (~1.25:1) fails WCAG 1.4.3 AA", || {
+        let mut d = basic();
+        d.draw(0, "/Artifact BMC q 0.1 0.1 0.1 rg 64 585 260 36 re f Q EMC");
+        let p = d.elem(None, "P");
+        let mcid = d.mcid(p, 0);
+        d.draw(0, &format!("/P <</MCID {mcid}>> BDC q 0.2 0.2 0.2 rg BT /F1 12 Tf 72 598 Td {} Tj ET Q EMC", pdf_str("Dark on dark card")));
+        d.finish()
+    };
+    "contrast-alpha-text" => "black 12 pt text with 0.25 fill opacity (rendered light gray ~1.84:1 on white) fails WCAG 1.4.3 AA", || {
+        let mut d = basic();
+        let gs = d.d.add_object(dictionary! { "Type" => "ExtGState", "ca" => 0.25 });
+        d.resources[0].set("ExtGState", dictionary! { "GS1" => gs });
+        let p = d.elem(None, "P");
+        let mcid = d.mcid(p, 0);
+        d.draw(0, &format!("/P <</MCID {mcid}>> BDC q /GS1 gs 0 0 0 rg BT /F1 12 Tf 72 600 Td {} Tj ET Q EMC", pdf_str("Translucent text")));
+        d.finish()
+    };
+    "contrast-image-backdrop" => "white text over a dark image passes while white text over a light image fails WCAG 1.4.3 AA", || {
+        let mut d = basic();
+        let dark = d.image(0, 2, 2, [15, 25, 45]);
+        let light = d.image(0, 2, 2, [235, 235, 235]);
+        d.draw(0, &format!("/Artifact BMC q 240 0 0 36 64 585 cm /{dark} Do Q EMC"));
+        d.draw(0, &format!("/Artifact BMC q 240 0 0 36 64 535 cm /{light} Do Q EMC"));
+        let p1 = d.elem(None, "P");
+        let m1 = d.mcid(p1, 0);
+        d.draw(0, &format!("/P <</MCID {m1}>> BDC q 1 1 1 rg BT /F1 12 Tf 72 598 Td {} Tj ET Q EMC", pdf_str("Readable over dark")));
+        let p2 = d.elem(None, "P");
+        let m2 = d.mcid(p2, 0);
+        d.draw(0, &format!("/P <</MCID {m2}>> BDC q 1 1 1 rg BT /F1 12 Tf 72 548 Td {} Tj ET Q EMC", pdf_str("Invisible over light")));
+        d.finish()
+    };
+    "contrast-axial-gradient" => "black 12 pt text over a white-to-black axial shading fails WCAG 1.4.3 AA where the gradient turns dark", || {
+        let mut d = basic();
+        let func = dictionary! {
+            "FunctionType" => 2,
+            "Domain" => vec![0.into(), 1.into()],
+            "C0" => vec![1.0.into(), 1.0.into(), 1.0.into()],
+            "C1" => vec![0.0.into(), 0.0.into(), 0.0.into()],
+            "N" => 1.0,
+        };
+        let sh = d.d.add_object(dictionary! {
+            "ShadingType" => 2,
+            "ColorSpace" => "DeviceRGB",
+            "Coords" => vec![64.into(), 598.into(), 264.into(), 598.into()],
+            "Function" => func,
+            "Extend" => vec![true.into(), true.into()],
+        });
+        d.resources[0].set("Shading", dictionary! { "Sh1" => sh });
+        d.draw(0, "/Artifact BMC q 64 585 200 36 re W n /Sh1 sh Q EMC");
+        let p = d.elem(None, "P");
+        let mcid = d.mcid(p, 0);
+        d.draw(0, &format!("/P <</MCID {mcid}>> BDC q 0 0 0 rg BT /F1 12 Tf 72 598 Td {} Tj ET Q EMC", pdf_str("Across dark gradient")));
+        d.finish()
+    };
+    "contrast-invisible-tr3-exempt" => "invisible 3 Tr and 0 ca light-gray text is skipped by contrast checking", || {
+        let mut d = basic();
+        let gs0 = d.d.add_object(dictionary! { "Type" => "ExtGState", "ca" => 0.0 });
+        d.resources[0].set("ExtGState", dictionary! { "GS0" => gs0 });
+        let p1 = d.elem(None, "P");
+        let m1 = d.mcid(p1, 0);
+        d.draw(0, &format!("/P <</MCID {m1}>> BDC q 0.9 0.9 0.9 rg BT /F1 12 Tf 3 Tr 72 600 Td {} Tj ET Q EMC", pdf_str("Hidden OCR Tr3")));
+        let p2 = d.elem(None, "P");
+        let m2 = d.mcid(p2, 0);
+        d.draw(0, &format!("/P <</MCID {m2}>> BDC q /GS0 gs 0.9 0.9 0.9 rg BT /F1 12 Tf 72 575 Td {} Tj ET Q EMC", pdf_str("Hidden OCR ca0")));
+        d.finish()
+    };
+    "meta-pdfua-wrong-prefix" => "XMP metadata declaring pdfua:part with wrong XML prefix pdfuaia instead of pdfuaid (ISO 14289-1, Clause 5)", || {
+        let mut d = basic();
+        let x = super::builder::xmp(Some("ADA fixture"), Some(1))
+            .replace("xmlns:pdfuaid=", "xmlns:pdfuaia=")
+            .replace("<pdfuaid:part>", "<pdfuaia:part>")
+            .replace("</pdfuaid:part>", "</pdfuaia:part>");
+        d.meta.xmp_raw = Some(Some(x));
+        d.finish()
+    };
+    "struct-circular-rolemap" => "RoleMap containing a circular mapping CustomA -> CustomB -> CustomA (ISO 14289-1, 7.1)", || {
+        let mut d = basic();
+        d.role_map.set("CustomA", name("CustomB"));
+        d.role_map.set("CustomB", name("CustomA"));
+        d.finish()
+    };
+    "struct-note-duplicate-id" => "two Note structure elements sharing the same /ID entry (ISO 14289-1, 7.9)", || {
+        let mut d = basic();
+        let n1 = d.elem(None, "Note");
+        d.set(n1, "ID", text_string("dup-note"));
+        d.text(n1, 0, 72.0, 140.0, 10.0, "1 First note.");
+        let n2 = d.elem(None, "Note");
+        d.set(n2, "ID", text_string("dup-note"));
+        d.text(n2, 0, 72.0, 120.0, 10.0, "2 Second note.");
+        d.finish()
+    };
+    "doc-oc-configs-missing-name" => "OCProperties with non-default /Configs where /D omits /Name (ISO 14289-1, 7.10)", || {
+        let mut d = basic();
+        let ocg = d.d.add_object(dictionary! { "Type" => "OCG", "Name" => text_string("Layer") });
+        let alt = dictionary! { "Name" => text_string("Print"), "Order" => vec![ocg.into()] };
+        d.catalog_extra.set("OCProperties", dictionary! {
+            "OCGs" => vec![ocg.into()],
+            "D" => dictionary! { "Order" => vec![ocg.into()] },
+            "Configs" => vec![Object::Dictionary(alt)],
+        });
+        d.finish()
+    };
+    "xobject-reference-ref" => "Form XObject carrying a /Ref external document reference dictionary (ISO 14289-1, 7.20)", || {
+        let mut d = basic();
+        let form = d.d.add_object(lopdf::Stream::new(dictionary! {
+            "Type" => "XObject",
+            "Subtype" => "Form",
+            "BBox" => rect([0.0, 0.0, 100.0, 100.0]),
+            "Ref" => dictionary! { "F" => text_string("external.pdf"), "Page" => 0 },
+        }, Vec::new()));
+        d.resources[0].set("XObject", dictionary! { "FmRef" => form });
+        d.draw(0, "/Artifact BMC /FmRef Do EMC");
+        d.finish()
+    };
+    "text-bdc-expansion-no-lang" => "Span marked-content sequence with /E expansion text and no document or inherited /Lang (ISO 14289-1, 7.2)", || {
+        let mut d = basic();
+        d.meta.lang = None;
+        let p = d.elem(None, "P");
+        let mcid = d.mcid(p, 0);
+        d.draw(0, &format!("/P <</MCID {mcid}>> BDC /Span <</E (World Wide Web)>> BDC BT /F1 12 Tf 72 600 Td (WWW) Tj ET EMC EMC"));
+        d.finish()
+    };
+    "text-type0-cmap-mismatch" => "Type 0 font with embedded CMap stream whose /WMode and /CIDSystemInfo conflict with its descendant CIDFont (ISO 14289-1, 7.21.3)", || {
+        let mut d = basic();
+        let f = d.type0_font(Some(name("Identity")));
+        d.add_font(0, "C1", f);
+        let cmap_csi = dictionary! {
+            "Registry" => text_string("CustomReg"),
+            "Ordering" => text_string("CustomOrd"),
+            "Supplement" => 2,
+        };
+        let program = concat!(
+            "/CIDInit /ProcSet findresource begin 12 dict begin begincmap\n",
+            "/CIDSystemInfo << /Registry (CustomReg) /Ordering (CustomOrd) /Supplement 2 >> def\n",
+            "/CMapName /Custom-H def /CMapType 1 def /WMode 0 def\n",
+            "1 begincodespacerange <0000> <FFFF> endcodespacerange\n",
+            "1 begincidrange <0000> <FFFF> 0 endcidrange\n",
+            "endcmap CMapName currentdict /CMap defineresource pop end end"
+        );
+        let cmap = d.d.add_object(lopdf::Stream::new(dictionary! {
+            "Type" => "CMap",
+            "CMapName" => "Custom-H",
+            "CIDSystemInfo" => cmap_csi,
+            "WMode" => 1,
+        }, program.as_bytes().to_vec()));
+        d.d.get_dictionary_mut(f).unwrap().set("Encoding", cmap);
+        let p = d.elem(None, "P");
+        d.text_in(p, 0, "C1", 72.0, 620.0, 12.0, &cid_hex("CID"));
+        d.finish()
+    };
+    "doc-dynamic-xfa-needs-rendering" => "Catalog with /NeedsRendering true indicating a dynamic XFA form (ISO 14289-1, 7.15)", || {
+        let mut d = basic();
+        d.catalog_extra.set("NeedsRendering", true);
+        d.finish()
+    };
+    "font-nonsymbolic-tt-non-agl" => "non-symbolic TrueType font whose /Encoding /Differences contains non-AGL glyph names /.notdef and /g5167 (ISO 14289-1, 7.21.6)", || {
+        let mut d = basic();
+        d.d.get_dictionary_mut(d.font).unwrap().set(
+            "Encoding",
+            dictionary! {
+                "Type" => "Encoding",
+                "BaseEncoding" => "WinAnsiEncoding",
+                "Differences" => vec![128.into(), name(".notdef"), name("g5167")],
+            },
+        );
+        d.finish()
+    };
+    "annot-missing-rect-preserves-page-text" => "page with untagged text and an Ink annotation lacking /Rect must still walk and validate page text (ISO 32000-1, 12.5.2)", || {
+        let mut d = basic();
+        d.meta.lang = None;
+        d.draw(0, "BT /F1 12 Tf 72 600 Td (Untagged beside broken annot) Tj ET");
+        let annot = d.d.add_object(dictionary! {
+            "Type" => "Annot",
+            "Subtype" => "Ink",
+        });
+        d.annots[0].push(annot.into());
+        d.finish()
+    };
+    "font-type0-unembedded-non-table118-cmap" => "Type 0 font using an unembedded non-Table-118 CMap name /CustomNonStandardCMap (ISO 14289-1, 7.21.3.3)", || {
+        let mut d = basic();
+        let f = d.type0_font(Some(name("Identity")));
+        d.add_font(0, "C1", f);
+        d.d.get_dictionary_mut(f).unwrap().set("Encoding", name("CustomNonStandardCMap"));
+        let p = d.elem(None, "P");
+        d.text_in(p, 0, "C1", 72.0, 620.0, 12.0, &cid_hex("CID"));
+        d.finish()
+    };
+    "struct-standard-remapped-to-unmapped" => "RoleMap remapping standard type /Document to unmapped non-standard target /Book (ISO 14289-1, 7.1)", || {
+        let mut d = basic();
+        d.role_map.set("Document", name("Book"));
+        d.finish()
+    };
+    "font-direct-inline-not-embedded" => "unembedded Type 1 font stored directly inline in page /Resources /Font dictionary (ISO 32000-1, Table 33 & 9.6; ISO 14289-1, 7.21.4.1)", || {
+        let mut d = basic();
+        let inline_font = Object::Dictionary(dictionary! {
+            "Type" => "Font",
+            "Subtype" => "Type1",
+            "BaseFont" => "Helvetica",
+        });
+        d.resources[0]
+            .get_mut(b"Font")
+            .unwrap()
+            .as_dict_mut()
+            .unwrap()
+            .set("F2", inline_font);
+        let p = d.elem(None, "P");
+        d.text_in(p, 0, "F2", 72.0, 620.0, 12.0, "(Inline font)");
+        d.finish()
+    };
+    "inline-image-nul-padding-before-ei" => "uncompressed 1x1 1-bit inline image mask followed by ISO 32000-1 Table 1 NUL white-space padding before EI (ISO 32000-1, 7.2.2 & 8.9.7)", || {
+        let mut d = basic();
+        let p = d.elem(None, "P");
+        d.text_in(p, 0, "F1", 72.0, 620.0, 12.0, "(Text beside padded inline image)");
+        d.contents[0].extend_from_slice(
+            b"\n/Artifact BMC q 180 0 0 1 10 580 cm BI /IM true /W 1 /H 1 /BPC 1 ID \x00\x00\x00\x00\nEI Q EMC",
+        );
+        d.finish()
+    };
+    "font-type0-usecmap-custom-stream" => "Type 0 font with embedded CMap whose /UseCMap references another custom CMap stream instead of an ISO 32000-1 Table 118 predefined CMap (ISO 14289-1, 7.21.3.3)", || {
+        let mut d = basic();
+        let f = d.type0_font(Some(name("Identity")));
+        d.add_font(0, "C1", f);
+        let csi = dictionary! {
+            "Registry" => text_string("Adobe"),
+            "Ordering" => text_string("Identity"),
+            "Supplement" => 0,
+        };
+        let program = concat!(
+            "/CIDInit /ProcSet findresource begin 12 dict begin begincmap\n",
+            "/CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> def\n",
+            "/CMapName /CustomBase-H def /CMapType 1 def /WMode 0 def\n",
+            "1 begincodespacerange <0000> <FFFF> endcodespacerange\n",
+            "1 begincidrange <0000> <FFFF> 0 endcidrange\n",
+            "endcmap CMapName currentdict /CMap defineresource pop end end"
+        );
+        let base_cmap = d.d.add_object(lopdf::Stream::new(dictionary! {
+            "Type" => "CMap",
+            "CMapName" => "CustomBase-H",
+            "CIDSystemInfo" => csi.clone(),
+            "WMode" => 0,
+        }, program.as_bytes().to_vec()));
+        let derived_cmap = d.d.add_object(lopdf::Stream::new(dictionary! {
+            "Type" => "CMap",
+            "CMapName" => "CustomDerived-H",
+            "CIDSystemInfo" => csi,
+            "UseCMap" => base_cmap,
+            "WMode" => 0,
+        }, program.as_bytes().to_vec()));
+        d.d.get_dictionary_mut(f).unwrap().set("Encoding", derived_cmap);
+        let p = d.elem(None, "P");
+        d.text_in(p, 0, "C1", 72.0, 620.0, 12.0, &cid_hex("CID"));
+        d.finish()
+    };
+    "font-type0-usecmap-predefined-valid" => "Type 0 font with embedded CMap whose /UseCMap references ISO 32000-1 Table 118 predefined CMap /H (ISO 14289-1, 7.21.3.3)", || {
+        let mut d = basic();
+        let f = d.type0_font(Some(name("Identity")));
+        d.add_font(0, "C1", f);
+        let csi = dictionary! {
+            "Registry" => text_string("Adobe"),
+            "Ordering" => text_string("Identity"),
+            "Supplement" => 0,
+        };
+        let program = concat!(
+            "/CIDInit /ProcSet findresource begin 12 dict begin begincmap\n",
+            "/CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> def\n",
+            "/CMapName /CustomPredefinedRef-H def /CMapType 1 def /WMode 0 def\n",
+            "1 begincodespacerange <0000> <FFFF> endcodespacerange\n",
+            "1 begincidrange <0000> <FFFF> 0 endcidrange\n",
+            "endcmap CMapName currentdict /CMap defineresource pop end end"
+        );
+        let cmap = d.d.add_object(lopdf::Stream::new(dictionary! {
+            "Type" => "CMap",
+            "CMapName" => "CustomPredefinedRef-H",
+            "CIDSystemInfo" => csi,
+            "UseCMap" => name("H"),
+            "WMode" => 0,
+        }, program.as_bytes().to_vec()));
+        d.d.get_dictionary_mut(f).unwrap().set("Encoding", cmap);
+        let p = d.elem(None, "P");
+        d.text_in(p, 0, "C1", 72.0, 620.0, 12.0, &cid_hex("CID"));
+        d.finish()
+    };
+    "struct-rolemap-chain-unmapped" => "RoleMap chain /CustomOuter -> /CustomInner -> /NotStandard with used elements verifies doc-level finding only on dangling entry and element-level on both (ISO 14289-1, 7.1)", || {
+        let mut d = basic();
+        d.role_map.set("CustomOuter", name("CustomInner"));
+        d.role_map.set("CustomInner", name("NotStandard"));
+        let outer = d.elem(None, "CustomOuter");
+        d.text_in(outer, 0, "F1", 72.0, 620.0, 12.0, "(Outer)");
+        let inner = d.elem(None, "CustomInner");
+        d.text_in(inner, 0, "F1", 72.0, 600.0, 12.0, "(Inner)");
+        d.finish()
+    };
+}

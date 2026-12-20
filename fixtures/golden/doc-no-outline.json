@@ -1,0 +1,55 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "doc-no-outline.pdf",
+    "pages": 1,
+    "sizeBytes": 7346
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "passed",
+      "counts": {
+        "passed": 28,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "passed",
+      "counts": {
+        "passed": 28,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "quality": {
+      "status": "failed",
+      "counts": {
+        "passed": 3,
+        "warned": 0,
+        "failed": 1
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "OutlineIsPresent-HeadingsMissingBookmarks",
+      "caption": "Headings are present without bookmarks (document outline)",
+      "status": "failed",
+      "standards": [
+        "quality"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {}
+      ]
+    }
+  ]
+}

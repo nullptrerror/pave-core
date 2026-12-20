@@ -1,0 +1,311 @@
+// Copyright 2026 Matias Miranda Noriega (NullPtrError)
+// SPDX-License-Identifier: MPL-2.0
+
+//! Integration tests verifying synthetic fixture provenance, deterministic generation,
+//! and byte-identical `pave-core` golden reports.
+
+mod fixture_suite;
+
+use pave_core::Scanner;
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+fn repo_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(Path::parent)
+        .expect("crates/pave-core has two parent directories")
+        .to_path_buf()
+}
+
+fn normalized_golden_json(bytes: &[u8], file_name: &str) -> String {
+    let mut report = Scanner::scan_bytes(bytes, file_name, None)
+        .unwrap_or_else(|err| panic!("failed to scan fixture {file_name}: {err}"));
+    report.scan.duration_seconds = 0.0;
+    report.document.path = None;
+    let mut json = serde_json::to_string_pretty(&report)
+        .unwrap_or_else(|err| panic!("failed to serialize golden for {file_name}: {err}"));
+    json.push('\n');
+    json
+}
+
+#[test]
+fn every_fixture_pdf_is_deterministic_and_matches_generator() {
+    let pdfs_dir = repo_root().join("fixtures").join("pdfs");
+    let all = fixture_suite::all();
+    assert!(!all.is_empty(), "fixture suite must not be empty");
+
+    let mut expected_files = BTreeSet::new();
+    for fixture in &all {
+        let file_name = format!("{}.pdf", fixture.name);
+        assert!(
+            expected_files.insert(file_name.clone()),
+            "duplicate fixture name: {}",
+            fixture.name
+        );
+        let on_disk = std::fs::read(pdfs_dir.join(&file_name))
+            .unwrap_or_else(|err| panic!("missing fixture PDF {file_name}: {err}"));
+        let generated = (fixture.build)();
+        assert_eq!(
+            on_disk, generated,
+            "fixture PDF {file_name} drifted from deterministic generator (re-run fixture_gen)"
+        );
+    }
+
+    let on_disk_files: BTreeSet<String> = std::fs::read_dir(&pdfs_dir)
+        .expect("fixtures/pdfs directory exists")
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    assert_eq!(
+        on_disk_files, expected_files,
+        "fixtures/pdfs contains unexpected or missing files"
+    );
+}
+
+#[test]
+fn every_fixture_has_provenance_entry() {
+    let fixtures_dir = repo_root().join("fixtures");
+    let provenance = std::fs::read_to_string(fixtures_dir.join("PROVENANCE.md"))
+        .expect("fixtures/PROVENANCE.md exists");
+    let pdfs_dir = fixtures_dir.join("pdfs");
+
+    let mut count = 0usize;
+    for entry in std::fs::read_dir(&pdfs_dir).expect("fixtures/pdfs exists") {
+        let file_name = entry.unwrap().file_name().into_string().unwrap();
+        assert!(
+            file_name.ends_with(".pdf"),
+            "unexpected non-PDF file in fixtures/pdfs: {file_name}"
+        );
+        let needle = format!("| `pdfs/{file_name}` |");
+        let line = provenance
+            .lines()
+            .find(|l| l.starts_with(&needle))
+            .unwrap_or_else(|| panic!("missing provenance row for {file_name}"));
+        assert!(
+            line.contains("MPL-2.0") && line.contains("Matias Miranda Noriega (NullPtrError)"),
+            "incomplete licence/maker metadata in provenance row: {line}"
+        );
+        count += 1;
+    }
+    assert_eq!(count, fixture_suite::all().len());
+}
+
+#[test]
+fn every_fixture_matches_golden_report() {
+    let fixtures_dir = repo_root().join("fixtures");
+    let pdfs_dir = fixtures_dir.join("pdfs");
+    let golden_dir = fixtures_dir.join("golden");
+
+    let mut expected_goldens = BTreeSet::new();
+    for fixture in fixture_suite::all() {
+        let pdf_name = format!("{}.pdf", fixture.name);
+        let json_name = format!("{}.json", fixture.name);
+        expected_goldens.insert(json_name.clone());
+
+        let pdf_bytes = std::fs::read(pdfs_dir.join(&pdf_name))
+            .unwrap_or_else(|err| panic!("missing {pdf_name}: {err}"));
+        let expected = std::fs::read_to_string(golden_dir.join(&json_name))
+            .unwrap_or_else(|err| panic!("missing golden {json_name}: {err}"));
+        let actual = normalized_golden_json(&pdf_bytes, &pdf_name);
+        assert_eq!(
+            actual, expected,
+            "golden report mismatch for {pdf_name} (re-run fixture_gen if intentional)"
+        );
+    }
+
+    let on_disk_goldens: BTreeSet<String> = std::fs::read_dir(&golden_dir)
+        .expect("fixtures/golden exists")
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    assert_eq!(
+        on_disk_goldens, expected_goldens,
+        "fixtures/golden contains unexpected or missing files"
+    );
+}
+
+#[test]
+fn inline_flate_nul_ei_fixture_has_no_syntax_defect() {
+    let pdf_path = repo_root()
+        .join("fixtures")
+        .join("pdfs")
+        .join("content-inline-flate-nul-ei.pdf");
+    let bytes = std::fs::read(&pdf_path).expect("content-inline-flate-nul-ei.pdf exists");
+    let report = Scanner::scan_bytes(&bytes, "content-inline-flate-nul-ei.pdf", None)
+        .expect("scan succeeds");
+    assert!(
+        !report
+            .issues
+            .iter()
+            .any(|i| i.id == "PDFParsable-InvalidContentStream"),
+        "FlateDecode inline image containing NUL-EI-NUL must not emit PDFParsable-InvalidContentStream: {:?}",
+        report.issues
+    );
+    assert_eq!(report.results.pdfua.status, "passed");
+    assert_eq!(report.results.wcag.status, "passed");
+}
+
+#[test]
+fn contrast_fixtures_enforce_wcag_aa_and_aaa() {
+    let scan = |name: &str| {
+        let file = format!("{name}.pdf");
+        let path = repo_root().join("fixtures").join("pdfs").join(&file);
+        let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("missing {file}: {e}"));
+        Scanner::scan_bytes(&bytes, &file, None).unwrap_or_else(|e| panic!("scan {file}: {e}"))
+    };
+    let count = |report: &pave_core::ScanReport, id: &str| -> usize {
+        report
+            .issues
+            .iter()
+            .filter(|g| g.id == id)
+            .map(|g| g.occurrence_count)
+            .sum()
+    };
+    const AA: &str = "TextContentHasValidContrast-NotEnoughContrast";
+    const AAA: &str = "TextContentHasValidContrast-NotEnoughEnhancedContrast";
+
+    // Low-contrast normal text on white fails AA.
+    let r = scan("contrast-aa-fail-white");
+    assert_eq!(count(&r, AA), 1);
+    assert_eq!(r.results.wcag.status, "failed");
+
+    // #666666 on white (~5.74:1) passes AA and warns AAA.
+    let r = scan("contrast-aaa-warning");
+    assert_eq!(count(&r, AA), 0);
+    assert_eq!(count(&r, AAA), 1);
+    assert_eq!(r.results.wcag.status, "warning");
+
+    // 18 pt and 14 pt bold (~3.54:1) pass AA (3.0:1 large threshold) and warn AAA (< 4.5:1).
+    for large_fixture in ["contrast-large-18pt-pass", "contrast-large-14pt-bold"] {
+        let r = scan(large_fixture);
+        assert_eq!(count(&r, AA), 0, "{large_fixture} must pass AA");
+        assert_eq!(count(&r, AAA), 1, "{large_fixture} must warn AAA");
+        assert_eq!(r.results.wcag.status, "warning");
+    }
+
+    // White on dark navy passes both AA and AAA.
+    let r = scan("contrast-white-on-dark-fill");
+    assert_eq!(count(&r, AA), 0);
+    assert_eq!(count(&r, AAA), 0);
+    assert_eq!(r.results.wcag.status, "passed");
+
+    // Dark gray on dark gray fails AA.
+    let r = scan("contrast-low-on-fill");
+    assert_eq!(count(&r, AA), 1);
+    assert_eq!(r.results.wcag.status, "failed");
+
+    // Translucent 0.25 alpha black text on white fails AA.
+    let r = scan("contrast-alpha-text");
+    assert_eq!(count(&r, AA), 1);
+    assert_eq!(r.results.wcag.status, "failed");
+
+    // Image backdrop: 1 pass (dark image), 1 AA fail (light image).
+    let r = scan("contrast-image-backdrop");
+    assert_eq!(count(&r, AA), 1);
+    assert_eq!(count(&r, AAA), 0);
+
+    // Axial shading white->black fails AA under dark region.
+    let r = scan("contrast-axial-gradient");
+    assert_eq!(count(&r, AA), 1);
+
+    // Invisible 3 Tr and 0 ca text are skipped.
+    let r = scan("contrast-invisible-tr3-exempt");
+    assert_eq!(count(&r, AA), 0);
+    assert_eq!(count(&r, AAA), 0);
+    assert_eq!(r.results.wcag.status, "passed");
+}
+
+#[test]
+fn iso14289_public_parity_fixtures_enforce_spec_rules() {
+    let has_issue = |name: &str, id: &str| -> bool {
+        let file = format!("{name}.pdf");
+        let path = repo_root().join("fixtures").join("pdfs").join(&file);
+        let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("missing {file}: {e}"));
+        let report = Scanner::scan_bytes(&bytes, &file, None).expect("scan succeeds");
+        report.issues.iter().any(|i| i.id == id)
+    };
+
+    assert!(has_issue(
+        "meta-pdfua-wrong-prefix",
+        "DocumentContainsPDFUAIdentification-PdfUaMissing"
+    ));
+    assert!(has_issue(
+        "struct-circular-rolemap",
+        "NoCircularMappings-CircularMappings"
+    ));
+    assert!(has_issue(
+        "struct-note-duplicate-id",
+        "NoteTagHasUniqueID-IdNotUnique"
+    ));
+    assert!(has_issue(
+        "doc-oc-configs-missing-name",
+        "OCConfDictHasName-NoName"
+    ));
+    assert!(has_issue(
+        "xobject-reference-ref",
+        "DocumentContainsNoReferenceXObjects-ExternalObjectPresent"
+    ));
+    assert!(has_issue(
+        "text-bdc-expansion-no-lang",
+        "ExpansionTextHasLanguage-NaturalLanguageUnknown"
+    ));
+    assert!(has_issue(
+        "text-type0-cmap-mismatch",
+        "WModeInDictAndStreamIdentical-DifferentCMapDefVsCmapData"
+    ));
+    assert!(has_issue(
+        "text-type0-cmap-mismatch",
+        "FontType0RegistryIsIdentical-RegistryNotIdentical"
+    ));
+    assert!(has_issue(
+        "text-type0-cmap-mismatch",
+        "FontType0OrderingIsIdentical-OrderingNotIdentical"
+    ));
+    assert!(has_issue(
+        "text-type0-cmap-mismatch",
+        "FontType0SupplementIsNotLess-CMapSupplementIncompatible"
+    ));
+    assert!(has_issue(
+        "doc-dynamic-xfa-needs-rendering",
+        "XFAIsNotDynamic-DynamicXFAFormContained"
+    ));
+    assert!(has_issue(
+        "font-nonsymbolic-tt-non-agl",
+        "NonSymbolicTTFontContainsOnlyAdobeGlyphNames-NonSymbolicGlyphNames"
+    ));
+    assert!(has_issue(
+        "annot-missing-rect-preserves-page-text",
+        "ContentIsTaggedOrArtifacted-TextNotTagged"
+    ));
+    assert!(has_issue(
+        "annot-missing-rect-preserves-page-text",
+        "TextContentHasLanguage-UnknownLanguage"
+    ));
+    assert!(has_issue(
+        "font-type0-unembedded-non-table118-cmap",
+        "CMapEmbedded-CMapNotEmbedded"
+    ));
+    assert!(has_issue(
+        "struct-standard-remapped-to-unmapped",
+        "StandardStructureTypeIsNotRemapped-StandardTypeRemapped"
+    ));
+    assert!(has_issue(
+        "struct-standard-remapped-to-unmapped",
+        "NonStandardStructureTypeIsRemapped-NotMapped"
+    ));
+    assert!(has_issue(
+        "font-type0-usecmap-custom-stream",
+        "CMapOnlyReferencesToPredefinedCMaps-ReferenceInvalid"
+    ));
+    assert!(!has_issue(
+        "font-type0-usecmap-predefined-valid",
+        "CMapOnlyReferencesToPredefinedCMaps-ReferenceInvalid"
+    ));
+    assert!(!has_issue(
+        "struct-circular-rolemap",
+        "NonStandardStructureTypeIsRemapped-NotMapped"
+    ));
+    assert!(has_issue(
+        "struct-rolemap-chain-unmapped",
+        "NonStandardStructureTypeIsRemapped-NotMapped"
+    ));
+}

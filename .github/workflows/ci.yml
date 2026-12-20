@@ -1,0 +1,151 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  skeleton:
+    name: Boundary, neutrality, and sync checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Boundary scan (tree and PR commits)
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          BOUNDARY_PATTERNS: ${{ secrets.BOUNDARY_PATTERNS }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          node tools/pave/boundary-scan.mjs --tree .
+          if [ -n "$BASE_SHA" ] && [ -n "$HEAD_SHA" ]; then
+            node tools/pave/boundary-scan.mjs --commits "${BASE_SHA}..${HEAD_SHA}"
+          fi
+
+      - name: Neutral, shared-rules, and adapter checks
+        run: node tools/pave/neutral-check.mjs --repo . --check-sync --check-adapt
+
+  rust:
+    name: Rust fmt, clippy, tests, and cargo-deny
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.0
+          components: clippy, rustfmt
+
+      - name: Cache Cargo registry and build
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@cargo-deny
+
+      - name: Format check
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Workspace tests
+        run: cargo test --workspace
+
+      - name: cargo-deny check
+        run: cargo deny check
+
+      - name: Test vendored zune-jpeg
+        run: cargo test --manifest-path vendor/zune-jpeg/Cargo.toml --no-default-features --features std --lib
+
+      - name: Test vendored lopdf
+        run: cargo test --manifest-path vendor/lopdf/Cargo.toml --no-default-features --lib -- --skip reader::load_document --skip toc::tests::parse_toc
+
+  wasm:
+    name: WebAssembly build and native-vs-WASM determinism
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.0
+          targets: wasm32-unknown-unknown
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Cache Cargo registry and build
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install wasm-pack
+        uses: taiki-e/install-action@wasm-pack
+
+      - name: Build pave-cli
+        run: cargo build --release -p pave-cli
+
+      - name: Build pave-wasm (nodejs)
+        run: wasm-pack build crates/pave-wasm --target nodejs --scope nxf --out-dir pkg
+
+      - name: Verify @nxf/pave-core web npm packaging (dry-run)
+        run: |
+          wasm-pack build crates/pave-wasm --target web --release --out-dir pkg-web
+          node scripts/prepare-npm-pkg.mjs --pkg-dir crates/pave-wasm/pkg-web
+          (cd crates/pave-wasm/pkg-web && npm pack --dry-run)
+
+      - name: Verify native vs WebAssembly byte-identical golden reports across all fixtures
+        run: |
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+            const { execFileSync } = require("child_process");
+            const wasm = require("./crates/pave-wasm/pkg/pave_wasm.js");
+            const pdfsDir = path.resolve("fixtures/pdfs");
+            const goldenDir = path.resolve("fixtures/golden");
+            const files = fs.readdirSync(pdfsDir).filter((f) => f.endsWith(".pdf")).sort();
+            if (files.length === 0) throw new Error("No fixture PDFs found");
+            const norm = (s) => {
+              const o = JSON.parse(s);
+              if (o.scan) o.scan.durationSeconds = 0;
+              if (o.document) delete o.document.path;
+              return JSON.stringify(o);
+            };
+            const bin = process.platform === "win32" ? "./target/release/pave.exe" : "./target/release/pave";
+            for (const file of files) {
+              const pdfPath = path.join(pdfsDir, file);
+              const goldenPath = path.join(goldenDir, file.replace(/\.pdf$/, ".json"));
+              const pdf = fs.readFileSync(pdfPath);
+              const golden = norm(fs.readFileSync(goldenPath, "utf8"));
+              const nat = norm(execFileSync(bin, [pdfPath, "--minify"], { encoding: "utf8" }));
+              const wsm = norm(wasm.scan_pdf_json(new Uint8Array(pdf), file));
+              if (nat !== golden) {
+                console.error("Native != Golden for", file);
+                process.exit(1);
+              }
+              if (wsm !== golden) {
+                console.error("WASM != Golden for", file);
+                process.exit(1);
+              }
+            }
+            console.log(`Verified ${files.length} fixture PDFs byte-identical across native, WebAssembly, and golden reports.`);
+          '

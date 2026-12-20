@@ -1,0 +1,77 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "text-content-syntax-error.pdf",
+    "pages": 1,
+    "sizeBytes": 7605
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 19,
+        "warned": 0,
+        "failed": 1
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 17,
+        "warned": 0,
+        "failed": 1
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 2,
+        "warned": 2,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "PDFParsable-InvalidContentStream",
+      "caption": "Content stream syntax error: couldn't parse input (ISO 32000-1, 7.8.2)",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1
+        }
+      ]
+    },
+    {
+      "id": "TextTagContainsOnlyWhitespace-OnlyWhitespaces",
+      "caption": "Tagged text consists of only whitespace",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1
+        }
+      ]
+    }
+  ]
+}

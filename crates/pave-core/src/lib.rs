@@ -1,0 +1,30 @@
+// Copyright 2026 Matias Miranda Noriega (NullPtrError)
+// SPDX-License-Identifier: MPL-2.0
+
+#![forbid(unsafe_code)]
+
+pub mod cjk;
+pub mod collector;
+pub mod color;
+pub mod content_model;
+pub mod context;
+pub mod encodings;
+pub mod fasthash;
+pub mod hooks;
+pub mod leaf_export;
+pub mod leafcode;
+pub mod models;
+pub mod ordered;
+pub mod packed;
+pub mod pdf_utils;
+pub mod render;
+pub mod rules;
+pub mod scanner;
+pub mod standard_fonts;
+pub mod structure_model;
+pub mod text;
+pub mod walker;
+
+pub use hooks::{DefaultHooks, RulePolicy, ScanHooks, WalkerPolicy};
+pub use models::*;
+pub use scanner::Scanner;

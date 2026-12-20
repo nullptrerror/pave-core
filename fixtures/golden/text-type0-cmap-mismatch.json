@@ -1,0 +1,138 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "text-type0-cmap-mismatch.pdf",
+    "pages": 1,
+    "sizeBytes": 13866
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 38,
+        "warned": 0,
+        "failed": 4
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 39,
+        "warned": 0,
+        "failed": 4
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 5,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "WModeInDictAndStreamIdentical-DifferentCMapDefVsCmapData",
+      "caption": "\"WMode\" entry different in CMap definition versus CMap data",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 68.4,
+            "bottom": 583.04,
+            "right": 75.6,
+            "top": 619.04
+          }
+        }
+      ]
+    },
+    {
+      "id": "FontType0RegistryIsIdentical-RegistryNotIdentical",
+      "caption": "Type 0 font with encoding other than \"Identity-H\" or \"Identity-V\" has differing values for \"Registry\" entries",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 68.4,
+            "bottom": 583.04,
+            "right": 75.6,
+            "top": 619.04
+          }
+        }
+      ]
+    },
+    {
+      "id": "FontType0OrderingIsIdentical-OrderingNotIdentical",
+      "caption": "Type 0 font with encoding other than \"Identity-H\" or \"Identity-V\" has differing values for \"Ordering\" entries",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 68.4,
+            "bottom": 583.04,
+            "right": 75.6,
+            "top": 619.04
+          }
+        }
+      ]
+    },
+    {
+      "id": "FontType0SupplementIsNotLess-CMapSupplementIncompatible",
+      "caption": "CMap \"Supplement\" entries are incompatible",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 68.4,
+            "bottom": 583.04,
+            "right": 75.6,
+            "top": 619.04
+          }
+        }
+      ]
+    }
+  ]
+}

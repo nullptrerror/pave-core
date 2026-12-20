@@ -1,0 +1,17 @@
+# Build outputs and dependencies
+target/
+node_modules/
+dist/
+pkg/
+
+# Local task and machine-specific state
+.pave/
+*.local
+*.local.json
+*.local.md
+.env
+.env.*
+!.env.example
+
+# Built-in agent tool worktree folders
+.claude/worktrees/

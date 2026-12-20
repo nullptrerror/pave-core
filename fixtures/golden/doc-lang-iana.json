@@ -1,0 +1,68 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "doc-lang-iana.pdf",
+    "pages": 1,
+    "sizeBytes": 7548
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "warning",
+      "counts": {
+        "passed": 28,
+        "warned": 1,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "warning",
+      "counts": {
+        "passed": 28,
+        "warned": 1,
+        "failed": 0
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 4,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "ValidLanguageCheck-IANANotRecommended",
+      "caption": "IANA-defined registrations are not recommended for document language metadata",
+      "status": "warning",
+      "standards": [
+        "pdfua"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {}
+      ]
+    },
+    {
+      "id": "WCAG2LanguageOfPageCheckSet-IANANotRecommended",
+      "caption": "IANA-defined registrations are not recommended for document language metadata",
+      "status": "warning",
+      "standards": [
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {}
+      ]
+    }
+  ]
+}

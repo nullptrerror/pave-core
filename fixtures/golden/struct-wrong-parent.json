@@ -1,0 +1,116 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "struct-wrong-parent.pdf",
+    "pages": 1,
+    "sizeBytes": 7722
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 35,
+        "warned": 1,
+        "failed": 2
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 36,
+        "warned": 1,
+        "failed": 2
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 5,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "StructureElementHasParentKey-WrongParent",
+      "caption": "Structure element refers to a different parent than the actual parent",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 617.6,
+            "right": 230.39999999999998,
+            "top": 629.6
+          },
+          "context": "Actual /P: (8, 0), Expected: Some((6, 0))"
+        }
+      ]
+    },
+    {
+      "id": "StructureHasCorruptElements-WrongParent",
+      "caption": "Structure element refers to a different parent than the actual parent",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 617.6,
+            "right": 230.39999999999998,
+            "top": 629.6
+          },
+          "context": "Actual /P: (8, 0), Expected: Some((6, 0))"
+        }
+      ]
+    },
+    {
+      "id": "PTag-PossibleInappropriateUse",
+      "caption": "Possibly inappropriate use of a \"P\" structure element",
+      "status": "warning",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 617.6,
+            "right": 230.39999999999998,
+            "top": 629.6
+          }
+        }
+      ]
+    }
+  ]
+}

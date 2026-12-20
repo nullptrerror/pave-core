@@ -1,0 +1,1280 @@
+// Copyright 2026 Matias Miranda Noriega (NullPtrError)
+// SPDX-License-Identifier: MPL-2.0
+
+//! Fill and stroke colours as sRGB triples (`0.0..=1.0`), resolved from the current PDF
+//! colour space: device spaces, ICCBased (via optional `ScanHooks::build_icc_transform`),
+//! CalGray/CalRGB, CIE L*a*b*, Indexed, and Separation/DeviceN through sampled (type 0),
+//! exponential (type 2), stitching (type 3), or PostScript calculator (type 4) tint
+//! transforms (ISO 32000-1, 8.6 & 7.10). Patterns evaluate to `None`.
+
+use crate::hooks::{ColorTransform, DefaultHooks, ScanHooks};
+use lopdf::{Dictionary, Document, Object};
+use std::sync::Arc;
+
+static DEFAULT_HOOKS: DefaultHooks = DefaultHooks;
+
+pub type Rgb = [f64; 3];
+
+#[derive(Clone, Debug)]
+pub enum Space {
+    Gray,
+    Rgb,
+    /// DeviceCMYK.
+    Cmyk,
+    /// Four-component ICCBased space with optional external ICC colour transform.
+    IccCmyk(Option<Arc<dyn ColorTransform>>),
+    /// Three-component ICCBased space with external ICC colour transform.
+    IccRgb(Arc<dyn ColorTransform>),
+    /// One-component ICCBased space with external ICC colour transform.
+    IccGray(Arc<dyn ColorTransform>),
+    /// CalRGB (ISO 32000-1, 8.6.5.3).
+    CalRgb(Arc<CalRgb>),
+    /// CIE L*a*b* with `/WhitePoint` and `/Range` (`[a_min, a_max, b_min, b_max]`).
+    Lab {
+        white: [f64; 3],
+        range: [f64; 4],
+    },
+    Indexed {
+        base: Box<Space>,
+        high: usize,
+        table: Vec<u8>,
+    },
+    /// Separation or DeviceN: alternate space and tint transform.
+    Tint {
+        components: usize,
+        alternate: Box<Space>,
+        function: Option<Object>,
+        none: bool,
+    },
+    /// Pattern, with the base space of an uncoloured pattern's colour (`[/Pattern base]`).
+    Pattern(Option<Box<Space>>),
+    Unknown(usize),
+}
+
+impl Space {
+    pub fn components(&self) -> usize {
+        match self {
+            Space::Gray | Space::IccGray(_) | Space::Indexed { .. } => 1,
+            Space::Rgb | Space::IccRgb(_) | Space::CalRgb(_) | Space::Lab { .. } => 3,
+            Space::Cmyk | Space::IccCmyk(_) => 4,
+            Space::Tint { components, .. } => *components,
+            Space::Pattern(_) => 0,
+            Space::Unknown(n) => *n,
+        }
+    }
+
+    /// Replaces `CalRGB` with `DeviceRGB` recursively.
+    pub fn without_cal(self) -> Space {
+        match self {
+            Space::CalRgb(_) => Space::Rgb,
+            Space::Indexed { base, high, table } => Space::Indexed {
+                base: Box::new(base.without_cal()),
+                high,
+                table,
+            },
+            Space::Tint {
+                components,
+                alternate,
+                function,
+                none,
+            } => Space::Tint {
+                components,
+                alternate: Box::new(alternate.without_cal()),
+                function,
+                none,
+            },
+            Space::Pattern(base) => Space::Pattern(base.map(|b| Box::new(b.without_cal()))),
+            other => other,
+        }
+    }
+
+    /// Initial colour of the space (ISO 32000-1, 8.6.5): black, tint 1.0, or index 0.
+    pub fn initial(&self) -> Vec<f64> {
+        match self {
+            Space::Cmyk | Space::IccCmyk(_) => vec![0., 0., 0., 1.],
+            Space::Tint { components, .. } => vec![1.; *components],
+            Space::Lab { .. } => vec![0., 0., 0.],
+            other => vec![0.; other.components()],
+        }
+    }
+}
+
+thread_local! {
+    /// Sampled functions' decoded sample bytes and calculator functions' parsed programs,
+    /// keyed by `decoded_key`. Cleared at the start of every scan (`clear_caches`).
+    static SAMPLES: std::cell::RefCell<std::collections::HashMap<u64, std::rc::Rc<Vec<u8>>>> = Default::default();
+    static PROGRAMS: std::cell::RefCell<std::collections::HashMap<u64, Option<std::rc::Rc<Vec<Ps>>>>> = Default::default();
+}
+
+/// Clears decoded function caches on this thread so consecutive scans stay isolated.
+pub fn clear_caches() {
+    SAMPLES.with(|c| c.borrow_mut().clear());
+    PROGRAMS.with(|c| c.borrow_mut().clear());
+}
+
+/// Content-based FNV-1a hash key for a stream's encoded bytes, `/Filter`, and `/DecodeParms`.
+pub fn decoded_key(stream: &lopdf::Stream) -> u64 {
+    fn eat(h: &mut u64, bytes: &[u8]) {
+        for &b in bytes {
+            *h = (*h ^ b as u64).wrapping_mul(0x100000001b3);
+        }
+    }
+    fn eat_object(h: &mut u64, object: &Object) {
+        match object {
+            Object::Null => eat(h, b"n"),
+            Object::Boolean(b) => eat(h, if *b { b"t" } else { b"f" }),
+            Object::Integer(i) => {
+                eat(h, b"i");
+                eat(h, &i.to_le_bytes());
+            }
+            Object::Real(r) => {
+                eat(h, b"r");
+                eat(h, &r.to_le_bytes());
+            }
+            Object::Name(n) => {
+                eat(h, b"/");
+                eat(h, &(n.len() as u64).to_le_bytes());
+                eat(h, n);
+            }
+            Object::String(s, _) => {
+                eat(h, b"(");
+                eat(h, &(s.len() as u64).to_le_bytes());
+                eat(h, s);
+            }
+            Object::Array(items) => {
+                eat(h, b"[");
+                eat(h, &(items.len() as u64).to_le_bytes());
+                for item in items {
+                    eat_object(h, item);
+                }
+            }
+            Object::Dictionary(d) => {
+                eat(h, b"<");
+                eat(h, &(d.len() as u64).to_le_bytes());
+                for (k, v) in d.iter() {
+                    eat(h, &(k.len() as u64).to_le_bytes());
+                    eat(h, k);
+                    eat_object(h, v);
+                }
+            }
+            Object::Stream(_) => eat(h, b"s"),
+            Object::Reference((n, g)) => {
+                eat(h, b"R");
+                eat(h, &n.to_le_bytes());
+                eat(h, &g.to_le_bytes());
+            }
+        }
+    }
+    let mut h = 0xcbf29ce484222325u64;
+    eat(&mut h, &stream.content);
+    let mut params = 0xcbf29ce484222325u64;
+    for key in [&b"Filter"[..], b"DecodeParms"] {
+        match stream.dict.get(key) {
+            Ok(object) => eat_object(&mut params, object),
+            Err(_) => eat(&mut params, b"-"),
+        }
+    }
+    h ^ stream.content.len() as u64 ^ params.rotate_left(29)
+}
+
+fn resolve<'a>(doc: &'a Document, object: &'a Object) -> &'a Object {
+    match object {
+        Object::Reference(id) => doc.get_object(*id).unwrap_or(object),
+        other => other,
+    }
+}
+
+fn number(object: &Object) -> Option<f64> {
+    object.as_float().ok()
+}
+
+pub fn device(name: &[u8]) -> Option<Space> {
+    match name {
+        b"DeviceGray" | b"G" | b"CalGray" => Some(Space::Gray),
+        b"DeviceRGB" | b"RGB" | b"CalRGB" => Some(Space::Rgb),
+        b"DeviceCMYK" | b"CMYK" => Some(Space::Cmyk),
+        b"Pattern" => Some(Space::Pattern(None)),
+        b"Lab" => Some(Space::Lab {
+            white: D50,
+            range: [-100., 100., -100., 100.],
+        }),
+        _ => None,
+    }
+}
+
+/// Resolves a colour space named by a `cs`/`CS` operand using default hooks.
+pub fn space_from_resource(doc: &Document, resources: &Dictionary, name: &[u8]) -> Space {
+    space_from_resource_with_hooks(doc, resources, name, &DEFAULT_HOOKS)
+}
+
+/// Resolves a colour space named by a `cs`/`CS` operand using `hooks`.
+pub fn space_from_resource_with_hooks(
+    doc: &Document,
+    resources: &Dictionary,
+    name: &[u8],
+    hooks: &dyn ScanHooks,
+) -> Space {
+    if let Some(space) = device(name) {
+        return space;
+    }
+    let entry = resources
+        .get_opt(b"ColorSpace")
+        .map(|o| resolve(doc, o))
+        .and_then(|o| o.as_dict().ok())
+        .and_then(|d| d.get(name).ok());
+    entry
+        .map(|e| parse_space_with_hooks(doc, e, 0, hooks))
+        .unwrap_or(Space::Unknown(0))
+}
+
+pub fn parse_space(doc: &Document, object: &Object, depth: usize) -> Space {
+    parse_space_with_hooks(doc, object, depth, &DEFAULT_HOOKS)
+}
+
+pub fn parse_space_with_hooks(
+    doc: &Document,
+    object: &Object,
+    depth: usize,
+    hooks: &dyn ScanHooks,
+) -> Space {
+    if depth > 8 {
+        return Space::Unknown(0);
+    }
+    match resolve(doc, object) {
+        Object::Name(name) => device(name).unwrap_or(Space::Unknown(0)),
+        Object::Array(items) => {
+            let family = items
+                .first()
+                .and_then(|o| resolve(doc, o).as_name().ok())
+                .unwrap_or(b"");
+            match family {
+                b"ICCBased" => {
+                    let stream = items
+                        .get(1)
+                        .map(|o| resolve(doc, o))
+                        .and_then(|o| o.as_stream().ok());
+                    let n = stream
+                        .and_then(|s| s.dict.get_opt(b"N"))
+                        .and_then(|n| n.as_i64().ok())
+                        .unwrap_or(3);
+                    let transform = stream.and_then(|s| hooks.build_icc_transform(doc, s, n));
+                    match (n, transform) {
+                        (1, Some(t)) => Space::IccGray(t),
+                        (1, None) => Space::Gray,
+                        (4, t) => Space::IccCmyk(t),
+                        (_, Some(t)) => Space::IccRgb(t),
+                        (_, None) => Space::Rgb,
+                    }
+                }
+                b"CalGray" => Space::Gray,
+                b"CalRGB" => {
+                    let entry = items
+                        .get(1)
+                        .map(|o| resolve(doc, o))
+                        .and_then(|o| o.as_dict().ok());
+                    let numbers = |key: &[u8], n: usize| {
+                        entry
+                            .and_then(|d| d.get(key).ok())
+                            .map(|o| resolve(doc, o))
+                            .and_then(|o| o.as_array().ok())
+                            .map(|a| {
+                                a.iter()
+                                    .filter_map(|v| number(resolve(doc, v)))
+                                    .collect::<Vec<_>>()
+                            })
+                            .filter(|v| v.len() >= n)
+                    };
+                    let white = numbers(b"WhitePoint", 3).map(|w| [w[0], w[1], w[2]]);
+                    let gamma = numbers(b"Gamma", 3).map(|g| [g[0], g[1], g[2]]);
+                    let matrix = numbers(b"Matrix", 9).map(|m| std::array::from_fn(|i| m[i]));
+                    match white {
+                        None => Space::Rgb,
+                        Some(white) => Space::CalRgb(Arc::new(CalRgb::new_with_hooks(
+                            white, gamma, matrix, hooks,
+                        ))),
+                    }
+                }
+                b"Lab" => {
+                    let entry = items
+                        .get(1)
+                        .map(|o| resolve(doc, o))
+                        .and_then(|o| o.as_dict().ok());
+                    let numbers = |key: &[u8]| {
+                        entry
+                            .and_then(|d| d.get(key).ok())
+                            .map(|o| resolve(doc, o))
+                            .and_then(|o| o.as_array().ok())
+                            .map(|a| {
+                                a.iter()
+                                    .filter_map(|v| number(resolve(doc, v)))
+                                    .collect::<Vec<_>>()
+                            })
+                    };
+                    let white = numbers(b"WhitePoint")
+                        .and_then(|w| <[f64; 3]>::try_from(w.get(..3)?).ok())
+                        .unwrap_or(D50);
+                    let range = numbers(b"Range")
+                        .and_then(|r| <[f64; 4]>::try_from(r.get(..4)?).ok())
+                        .unwrap_or([-100., 100., -100., 100.]);
+                    Space::Lab { white, range }
+                }
+                b"Pattern" => Space::Pattern(
+                    items
+                        .get(1)
+                        .map(|b| Box::new(parse_space_with_hooks(doc, b, depth + 1, hooks))),
+                ),
+                b"Indexed" | b"I" => {
+                    let base = items
+                        .get(1)
+                        .map(|b| parse_space_with_hooks(doc, b, depth + 1, hooks))
+                        .unwrap_or(Space::Unknown(0));
+                    let high = items
+                        .get(2)
+                        .and_then(|h| resolve(doc, h).as_i64().ok())
+                        .unwrap_or(0)
+                        .max(0) as usize;
+                    let table = match items.get(3).map(|t| resolve(doc, t)) {
+                        Some(Object::String(bytes, _)) => bytes.clone(),
+                        Some(Object::Stream(stream)) => stream
+                            .decompressed_content()
+                            .unwrap_or_else(|_| stream.content.clone()),
+                        _ => Vec::new(),
+                    };
+                    Space::Indexed {
+                        base: Box::new(base),
+                        high,
+                        table,
+                    }
+                }
+                b"Separation" | b"DeviceN" => {
+                    let components = if family == b"Separation" {
+                        1
+                    } else {
+                        items
+                            .get(1)
+                            .and_then(|n| resolve(doc, n).as_array().ok())
+                            .map_or(1, |a| a.len().max(1))
+                    };
+                    let none = family == b"Separation"
+                        && items.get(1).and_then(|n| resolve(doc, n).as_name().ok())
+                            == Some(b"None");
+                    let alternate = items
+                        .get(2)
+                        .map(|a| parse_space_with_hooks(doc, a, depth + 1, hooks))
+                        .unwrap_or(Space::Unknown(0));
+                    Space::Tint {
+                        components,
+                        alternate: Box::new(alternate),
+                        function: items.get(3).cloned(),
+                        none,
+                    }
+                }
+                _ => Space::Unknown(0),
+            }
+        }
+        _ => Space::Unknown(0),
+    }
+}
+
+/// Returns whether a colour space is a Separation or DeviceN space with a sampled (type 0)
+/// tint transform.
+pub fn is_sampled_tint(doc: &Document, space: &Space) -> bool {
+    let Space::Tint {
+        function: Some(function),
+        ..
+    } = space
+    else {
+        return false;
+    };
+    let dict = match resolve(doc, function) {
+        Object::Stream(s) => &s.dict,
+        Object::Dictionary(d) => d,
+        _ => return false,
+    };
+    dict.get_opt(b"FunctionType").and_then(|t| t.as_i64().ok()) == Some(0)
+}
+
+/// Returns whether a colour space converts from CMYK print components.
+pub fn is_cmyk_based(space: &Space) -> bool {
+    match space {
+        Space::Cmyk | Space::IccCmyk(_) => true,
+        Space::Indexed { base, .. } => is_cmyk_based(base),
+        Space::Tint { alternate, .. } => is_cmyk_based(alternate),
+        _ => false,
+    }
+}
+
+/// Converts colour components in `space` to sRGB (`0.0..=1.0`) using default hooks.
+pub fn to_rgb(doc: &Document, space: &Space, components: &[f64]) -> Option<Rgb> {
+    to_rgb_with_hooks(doc, space, components, &DEFAULT_HOOKS)
+}
+
+/// Converts colour components in `space` to sRGB (`0.0..=1.0`), delegating ICC, CMYK, CalRGB,
+/// and Lab overrides to `hooks` when present.
+pub fn to_rgb_with_hooks(
+    doc: &Document,
+    space: &Space,
+    components: &[f64],
+    hooks: &dyn ScanHooks,
+) -> Option<Rgb> {
+    let c = |i: usize| components.get(i).copied().unwrap_or(0.).clamp(0., 1.);
+    let quantize_byte = |v: f64| {
+        let v = v as f32 * 255f32 + 0.5f32;
+        if v >= 255. {
+            255
+        } else if v > 0. {
+            v as u8
+        } else {
+            0
+        }
+    };
+    match space {
+        Space::Gray => Some([c(0); 3]),
+        Space::Rgb => Some([c(0), c(1), c(2)]),
+        Space::IccRgb(t) | Space::IccGray(t) | Space::IccCmyk(Some(t)) => {
+            let bytes: Vec<u8> = (0..space.components())
+                .map(|k| quantize_byte(c(k)))
+                .collect();
+            Some(t.eval8(&bytes).map(|v| v as f64 / 255.))
+        }
+        Space::CalRgb(cal) => match &cal.transform {
+            Some(t) => Some(
+                t.eval8(&[
+                    quantize_byte(c(0)),
+                    quantize_byte(c(1)),
+                    quantize_byte(c(2)),
+                ])
+                .map(|v| v as f64 / 255.),
+            ),
+            None => Some([c(0), c(1), c(2)]),
+        },
+        Space::Cmyk => Some(
+            hooks
+                .convert_cmyk(c(0), c(1), c(2), c(3))
+                .unwrap_or_else(|| cmyk_to_rgb(c(0), c(1), c(2), c(3))),
+        ),
+        Space::IccCmyk(None) => Some(cmyk_to_rgb(c(0), c(1), c(2), c(3))),
+        Space::Lab { white, range } => {
+            if let Some(t) = hooks.lab_transform() {
+                let v = |i: usize, lo: f64, hi: f64| {
+                    components.get(i).copied().unwrap_or(0.).clamp(lo, hi)
+                };
+                let bytes = [
+                    v(0, 0., 100.) * 2.55,
+                    v(1, range[0], range[1]) + 128.,
+                    v(2, range[2], range[3]) + 128.,
+                ]
+                .map(|v| v.clamp(0., 255.) as u8);
+                Some(t.eval8(&bytes).map(|v| v as f64 / 255.))
+            } else {
+                Some(lab_to_srgb(components, white, range))
+            }
+        }
+        Space::Indexed { base, high, table } => {
+            let index =
+                (components.first().copied().unwrap_or(0.).round().max(0.) as usize).min(*high);
+            let n = base.components();
+            let entry: Vec<f64> = (0..n)
+                .map(|i| table.get(index * n + i).copied().unwrap_or(0) as f64 / 255.)
+                .collect();
+            let entry = if matches!(**base, Space::Lab { .. }) {
+                vec![
+                    entry[0] * 100.,
+                    entry[1] * 255. - 128.,
+                    entry[2] * 255. - 128.,
+                ]
+            } else {
+                entry
+            };
+            to_rgb_with_hooks(doc, base, &entry, hooks)
+        }
+        Space::Tint {
+            alternate,
+            function,
+            none,
+            ..
+        } => {
+            if *none {
+                return None;
+            }
+            let quantized: Vec<f64>;
+            let input = if hooks.walker_policy().quantize_tint_inputs {
+                quantized = components
+                    .iter()
+                    .map(|t| (t.clamp(0., 1.) * 255.).round_ties_even() / 255.)
+                    .collect();
+                &quantized
+            } else {
+                components
+            };
+            let output = evaluate(doc, function.as_ref()?, input, 0)?;
+            to_rgb_with_hooks(doc, alternate, &output, hooks)
+        }
+        Space::Pattern(_) | Space::Unknown(_) => None,
+    }
+}
+
+/// Converts CIE L*a*b* (ISO 32000-1, 8.6.5.4) to sRGB via CIE XYZ and Bradford D50->D65
+/// chromatic adaptation.
+fn lab_to_srgb(components: &[f64], white: &[f64; 3], range: &[f64; 4]) -> Rgb {
+    let l = components.first().copied().unwrap_or(0.).clamp(0., 100.);
+    let a = components
+        .get(1)
+        .copied()
+        .unwrap_or(0.)
+        .clamp(range[0], range[1]);
+    let b = components
+        .get(2)
+        .copied()
+        .unwrap_or(0.)
+        .clamp(range[2], range[3]);
+    let g = |x: f64| {
+        if x >= 6. / 29. {
+            x * x * x
+        } else {
+            (108. / 841.) * (x - 4. / 29.)
+        }
+    };
+    let fy = (l + 16.) / 116.;
+    let x = white[0] * g(fy + a / 500.);
+    let y = white[1] * g(fy);
+    let z = white[2] * g(fy - b / 200.);
+    // Bradford D50 -> D65 -> linear sRGB combined matrix.
+    let rl = 3.1338561 * x - 1.6168667 * y - 0.4906146 * z;
+    let gl = -0.9787684 * x + 1.9161415 * y + 0.0334540 * z;
+    let bl = 0.0719453 * x - 0.2289914 * y + 1.4052427 * z;
+    let gamma = |u: f64| {
+        let u = u.clamp(0., 1.);
+        if u <= 0.0031308 {
+            12.92 * u
+        } else {
+            1.055 * u.powf(1. / 2.4) - 0.055
+        }
+    };
+    [gamma(rl), gamma(gl), gamma(bl)]
+}
+
+/// DeviceCMYK to RGB using the Apache-2.0 PDF.js polynomial SWOP CMYK approximation.
+pub fn cmyk_to_rgb(c: f64, m: f64, y: f64, k: f64) -> Rgb {
+    let r = 255.
+        + c * (-4.387332384609988 * c
+            + 54.48615194189176 * m
+            + 18.82290502165302 * y
+            + 212.25662451639585 * k
+            + -285.2331026137004)
+        + m * (1.7149763477362134 * m - 5.6096736904047315 * y + -17.873870861415444 * k
+            - 5.497006427196366)
+        + y * (-2.5217340131683033 * y - 21.248923337353073 * k + 17.5119270841813)
+        + k * (-21.86122147463605 * k - 189.48180835922747);
+    let g = 255.
+        + c * (8.841041422036149 * c
+            + 60.118027045597366 * m
+            + 6.871425592049007 * y
+            + 31.159100130055922 * k
+            + -79.2970844816548)
+        + m * (-15.310361306967817 * m + 17.575251261109482 * y + 131.35250912493976 * k
+            - 190.9453302588951)
+        + y * (4.444339102852739 * y + 9.8632861493405 * k - 24.86741582555878)
+        + k * (-20.737325471181034 * k - 187.80453709719578);
+    let b = 255.
+        + c * (0.8842522430003296 * c + 8.078677503112928 * m + 30.89978309703729 * y
+            - 0.23883238689178934 * k
+            + -14.183576799673286)
+        + m * (10.49593273432072 * m + 63.02378494754052 * y + 50.606957656360734 * k
+            - 112.23884253719248)
+        + y * (0.03296041114873217 * y + 115.60384449646641 * k + -193.58209356861505)
+        + k * (-22.33816807309886 * k - 180.12613974708367);
+    [
+        (r / 255.).clamp(0., 1.),
+        (g / 255.).clamp(0., 1.),
+        (b / 255.).clamp(0., 1.),
+    ]
+}
+
+const D50: [f64; 3] = [0.9642, 1., 0.8249];
+
+/// CalRGB colour space parameters (`/WhitePoint`, `/Gamma`, `/Matrix`) and optional
+/// transform supplied by `ScanHooks::build_cal_rgb_transform`.
+#[derive(Debug)]
+pub struct CalRgb {
+    pub white: [f64; 3],
+    pub gamma: Option<[f64; 3]>,
+    pub matrix: Option<[f64; 9]>,
+    pub transform: Option<Arc<dyn ColorTransform>>,
+}
+
+impl CalRgb {
+    pub fn new(white: [f64; 3], gamma: Option<[f64; 3]>, matrix: Option<[f64; 9]>) -> Self {
+        Self::new_with_hooks(white, gamma, matrix, &DEFAULT_HOOKS)
+    }
+
+    pub fn new_with_hooks(
+        white: [f64; 3],
+        gamma: Option<[f64; 3]>,
+        matrix: Option<[f64; 9]>,
+        hooks: &dyn ScanHooks,
+    ) -> Self {
+        let transform = hooks.build_cal_rgb_transform(
+            white,
+            gamma.unwrap_or([1.; 3]),
+            matrix.unwrap_or([1., 0., 0., 0., 1., 0., 0., 0., 1.]),
+        );
+        CalRgb {
+            white,
+            gamma,
+            matrix,
+            transform,
+        }
+    }
+}
+
+/// Evaluates a PDF function of type 0 (sampled), 2 (exponential), 3 (stitching), or 4
+/// (PostScript calculator), or an array of functions (concatenating outputs), per ISO 32000-1, 7.10.
+pub fn evaluate(
+    doc: &Document,
+    function: &Object,
+    input: &[f64],
+    depth: usize,
+) -> Option<Vec<f64>> {
+    if depth > 8 {
+        return None;
+    }
+    let function = resolve(doc, function);
+    if let Object::Array(items) = function {
+        let mut out = Vec::new();
+        for item in items {
+            out.extend(evaluate(doc, item, input, depth + 1)?);
+        }
+        return Some(out);
+    }
+    let dict = match function {
+        Object::Dictionary(d) => d,
+        Object::Stream(s) => &s.dict,
+        _ => return None,
+    };
+    let array = |key: &[u8]| -> Option<Vec<f64>> {
+        dict.get(key)
+            .ok()
+            .map(|o| resolve(doc, o))
+            .and_then(|o| o.as_array().ok())
+            .map(|a| a.iter().filter_map(|v| number(resolve(doc, v))).collect())
+    };
+    let x = input.first().copied().unwrap_or(0.);
+    let domain = array(b"Domain").unwrap_or(vec![0., 1.]);
+    let x = x.clamp(
+        domain.first().copied().unwrap_or(0.),
+        domain.get(1).copied().unwrap_or(1.),
+    );
+    let interpolate = |x: f64, x0: f64, x1: f64, y0: f64, y1: f64| {
+        if x1 != x0 {
+            y0 + (x - x0) * (y1 - y0) / (x1 - x0)
+        } else {
+            y0
+        }
+    };
+    match dict
+        .get_opt(b"FunctionType")
+        .and_then(|t| t.as_i64().ok())?
+    {
+        // Sampled function (ISO 32000-1, 7.10.2).
+        0 => {
+            let Object::Stream(stream) = function else {
+                return None;
+            };
+            let data = SAMPLES.with(|cache| {
+                cache
+                    .borrow_mut()
+                    .entry(decoded_key(stream))
+                    .or_insert_with(|| {
+                        std::rc::Rc::new(
+                            stream
+                                .decompressed_content()
+                                .unwrap_or_else(|_| stream.content.clone()),
+                        )
+                    })
+                    .clone()
+            });
+            let size: Vec<usize> = array(b"Size")?
+                .iter()
+                .map(|&s| s.max(1.) as usize)
+                .collect();
+            let range = array(b"Range")?;
+            let (m, n) = (size.len(), range.len() / 2);
+            let bits = dict
+                .get_opt(b"BitsPerSample")
+                .and_then(|b| b.as_i64().ok())
+                .filter(|b| matches!(b, 1 | 2 | 4 | 8 | 12 | 16 | 24 | 32))?
+                as usize;
+            if m == 0 || n == 0 || m > 8 || domain.len() < 2 * m {
+                return None;
+            }
+            let encode = array(b"Encode")
+                .filter(|e| e.len() >= 2 * m)
+                .unwrap_or_else(|| size.iter().flat_map(|&s| [0., (s - 1) as f64]).collect());
+            let decode = array(b"Decode")
+                .filter(|d| d.len() >= 2 * n)
+                .unwrap_or_else(|| range.clone());
+            let e: Vec<f64> = (0..m)
+                .map(|i| {
+                    let (d0, d1) = (domain[2 * i], domain[2 * i + 1]);
+                    let x = input
+                        .get(i)
+                        .copied()
+                        .unwrap_or(0.)
+                        .clamp(d0.min(d1), d0.max(d1));
+                    interpolate(x, d0, d1, encode[2 * i], encode[2 * i + 1])
+                        .clamp(0., (size[i] - 1) as f64)
+                })
+                .collect();
+            let sample = |index: usize, j: usize| -> Option<f64> {
+                let start = (index * n + j) * bits;
+                let mut value = 0u64;
+                for bit in start..start + bits {
+                    value = value << 1 | ((*data.get(bit / 8)? >> (7 - bit % 8)) & 1) as u64;
+                }
+                Some(value as f64)
+            };
+            let mut out = vec![0.; n];
+            for corner in 0..1usize << m {
+                let (mut weight, mut index, mut stride) = (1., 0, 1);
+                for i in 0..m {
+                    let low = e[i].floor() as usize;
+                    let frac = e[i] - low as f64;
+                    let high = corner >> i & 1 == 1;
+                    weight *= if high { frac } else { 1. - frac };
+                    index += if high {
+                        (low + 1).min(size[i] - 1)
+                    } else {
+                        low
+                    } * stride;
+                    stride *= size[i];
+                }
+                if weight == 0. {
+                    continue;
+                }
+                for (j, o) in out.iter_mut().enumerate() {
+                    *o += weight * sample(index, j)?;
+                }
+            }
+            let max = ((1u64 << bits) - 1) as f64;
+            Some(
+                out.iter()
+                    .enumerate()
+                    .map(|(j, &v)| {
+                        interpolate(v, 0., max, decode[2 * j], decode[2 * j + 1]).clamp(
+                            range[2 * j].min(range[2 * j + 1]),
+                            range[2 * j].max(range[2 * j + 1]),
+                        )
+                    })
+                    .collect(),
+            )
+        }
+        2 => {
+            let c0 = array(b"C0").unwrap_or(vec![0.]);
+            let c1 = array(b"C1").unwrap_or(vec![1.]);
+            let n = dict.get_opt(b"N").and_then(number).unwrap_or(1.);
+            Some(
+                c0.iter()
+                    .zip(c1.iter())
+                    .map(|(a, b)| a + x.powf(n) * (b - a))
+                    .collect(),
+            )
+        }
+        3 => {
+            let functions = dict
+                .get_opt(b"Functions")
+                .map(|o| resolve(doc, o))
+                .and_then(|o| o.as_array().ok())?;
+            let bounds = array(b"Bounds").unwrap_or_default();
+            let encode = array(b"Encode").unwrap_or_default();
+            let k = bounds
+                .iter()
+                .take_while(|&&b| x >= b)
+                .count()
+                .min(functions.len().saturating_sub(1));
+            let low = if k == 0 { domain[0] } else { bounds[k - 1] };
+            let high = bounds
+                .get(k)
+                .copied()
+                .unwrap_or(domain.get(1).copied().unwrap_or(1.));
+            let (e0, e1) = (
+                encode.get(2 * k).copied().unwrap_or(0.),
+                encode.get(2 * k + 1).copied().unwrap_or(1.),
+            );
+            let t = if high > low {
+                e0 + (x - low) * (e1 - e0) / (high - low)
+            } else {
+                e0
+            };
+            evaluate(doc, &functions[k], &[t], depth + 1)
+        }
+        4 => {
+            let Object::Stream(stream) = function else {
+                return None;
+            };
+            let program = PROGRAMS.with(|cache| {
+                cache
+                    .borrow_mut()
+                    .entry(decoded_key(stream))
+                    .or_insert_with(|| {
+                        let text = stream
+                            .decompressed_content()
+                            .unwrap_or_else(|_| stream.content.clone());
+                        ps_parse(&text).map(std::rc::Rc::new)
+                    })
+                    .clone()
+            })?;
+            let outputs = array(b"Range")?.len() / 2;
+            let mut stack: Vec<PsValue> = input.iter().map(|&v| PsValue::Real(v)).collect();
+            ps_run(&program, &mut stack, 0)?;
+            if stack.len() < outputs {
+                return None;
+            }
+            stack[stack.len() - outputs..]
+                .iter()
+                .map(|v| v.number())
+                .collect()
+        }
+        _ => None,
+    }
+}
+
+/// Operand of a PostScript calculator (type 4) function (ISO 32000-1, 7.10.5).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum PsValue {
+    Int(i64),
+    Real(f64),
+    Bool(bool),
+}
+
+impl PsValue {
+    fn number(self) -> Option<f64> {
+        match self {
+            PsValue::Int(i) => Some(i as f64),
+            PsValue::Real(r) => Some(r),
+            PsValue::Bool(_) => None,
+        }
+    }
+}
+
+#[derive(Debug)]
+enum Ps {
+    Push(PsValue),
+    Op(String),
+    Proc(Vec<Ps>),
+    If(Vec<Ps>),
+    IfElse(Vec<Ps>, Vec<Ps>),
+}
+
+fn ps_parse(text: &[u8]) -> Option<Vec<Ps>> {
+    let text = String::from_utf8_lossy(text);
+    let mut tokens: Vec<String> = Vec::new();
+    let mut word = String::new();
+    for ch in text.chars() {
+        match ch {
+            '{' | '}' => {
+                if !word.is_empty() {
+                    tokens.push(std::mem::take(&mut word));
+                }
+                tokens.push(ch.to_string());
+            }
+            c if c.is_whitespace() || c == '\0' => {
+                if !word.is_empty() {
+                    tokens.push(std::mem::take(&mut word));
+                }
+            }
+            c => word.push(c),
+        }
+    }
+    if !word.is_empty() {
+        tokens.push(word);
+    }
+    let mut at = 0;
+    if tokens.first().map(String::as_str) != Some("{") {
+        return None;
+    }
+    at += 1;
+    fn block(tokens: &[String], at: &mut usize) -> Option<Vec<Ps>> {
+        let mut out = Vec::new();
+        while *at < tokens.len() {
+            let t = &tokens[*at];
+            *at += 1;
+            match t.as_str() {
+                "}" => return Some(out),
+                "{" => out.push(Ps::Proc(block(tokens, at)?)),
+                "if" => match out.pop() {
+                    Some(Ps::Proc(b)) => out.push(Ps::If(b)),
+                    _ => return None,
+                },
+                "ifelse" => match (out.pop(), out.pop()) {
+                    (Some(Ps::Proc(f)), Some(Ps::Proc(t))) => out.push(Ps::IfElse(t, f)),
+                    _ => return None,
+                },
+                "true" => out.push(Ps::Push(PsValue::Bool(true))),
+                "false" => out.push(Ps::Push(PsValue::Bool(false))),
+                t => match t.parse::<i64>() {
+                    Ok(i) => out.push(Ps::Push(PsValue::Int(i))),
+                    Err(_) => match t.parse::<f64>() {
+                        Ok(r) => out.push(Ps::Push(PsValue::Real(r))),
+                        Err(_) => out.push(Ps::Op(t.to_string())),
+                    },
+                },
+            }
+        }
+        None
+    }
+    let body = block(&tokens, &mut at)?;
+    fn check(b: &[Ps]) -> bool {
+        b.iter().all(|p| match p {
+            Ps::Proc(_) => false,
+            Ps::If(b) => check(b),
+            Ps::IfElse(t, f) => check(t) && check(f),
+            _ => true,
+        })
+    }
+    check(&body).then_some(body)
+}
+
+/// Evaluates a parsed PostScript calculator program on `stack` in IEEE-754 double precision.
+fn ps_run(program: &[Ps], stack: &mut Vec<PsValue>, depth: usize) -> Option<()> {
+    use PsValue::*;
+    if depth > 32 || stack.len() > 1000 {
+        return None;
+    }
+    for p in program {
+        match p {
+            Ps::Push(v) => stack.push(*v),
+            Ps::Proc(_) => return None,
+            Ps::If(body) => {
+                if let Some(Bool(c)) = stack.pop() {
+                    if c {
+                        ps_run(body, stack, depth + 1)?;
+                    }
+                } else {
+                    return None;
+                }
+            }
+            Ps::IfElse(t, f) => match stack.pop() {
+                Some(Bool(c)) => ps_run(if c { t } else { f }, stack, depth + 1)?,
+                _ => return None,
+            },
+            Ps::Op(op) => {
+                let pop = |s: &mut Vec<PsValue>| s.pop();
+                let num = |s: &mut Vec<PsValue>| s.pop().and_then(PsValue::number);
+                let int = |s: &mut Vec<PsValue>| match s.pop() {
+                    Some(Int(i)) => Some(i),
+                    _ => None,
+                };
+                match op.as_str() {
+                    "add" | "sub" | "mul" => {
+                        let (b, a) = (pop(stack)?, pop(stack)?);
+                        stack.push(match (a, b) {
+                            (Int(x), Int(y)) => match op.as_str() {
+                                "add" => x.checked_add(y).map_or(Real(x as f64 + y as f64), Int),
+                                "sub" => x.checked_sub(y).map_or(Real(x as f64 - y as f64), Int),
+                                _ => x.checked_mul(y).map_or(Real(x as f64 * y as f64), Int),
+                            },
+                            _ => {
+                                let (x, y) = (a.number()?, b.number()?);
+                                Real(match op.as_str() {
+                                    "add" => x + y,
+                                    "sub" => x - y,
+                                    _ => x * y,
+                                })
+                            }
+                        });
+                    }
+                    "div" => {
+                        let (b, a) = (num(stack)?, num(stack)?);
+                        stack.push(Real(a / b));
+                    }
+                    "idiv" => {
+                        let (b, a) = (int(stack)?, int(stack)?);
+                        if b == 0 {
+                            return None;
+                        }
+                        stack.push(Int(a / b));
+                    }
+                    "mod" => {
+                        let (b, a) = (int(stack)?, int(stack)?);
+                        if b == 0 {
+                            return None;
+                        }
+                        stack.push(Int(a % b));
+                    }
+                    "neg" => {
+                        let a = pop(stack)?;
+                        stack.push(match a {
+                            Int(i) => Int(-i),
+                            v => Real(-v.number()?),
+                        });
+                    }
+                    "abs" => {
+                        let a = pop(stack)?;
+                        stack.push(match a {
+                            Int(i) => Int(i.abs()),
+                            v => Real(v.number()?.abs()),
+                        });
+                    }
+                    "ceiling" | "floor" | "round" | "truncate" => {
+                        let a = pop(stack)?;
+                        stack.push(match a {
+                            Int(i) => Int(i),
+                            v => {
+                                let x = v.number()?;
+                                Real(match op.as_str() {
+                                    "ceiling" => x.ceil(),
+                                    "floor" => x.floor(),
+                                    "round" => (x + 0.5).floor(),
+                                    _ => x.trunc(),
+                                })
+                            }
+                        });
+                    }
+                    "sqrt" => {
+                        let a = num(stack)?;
+                        stack.push(Real(a.sqrt()));
+                    }
+                    "sin" => {
+                        let a = num(stack)?;
+                        stack.push(Real(a.to_radians().sin()));
+                    }
+                    "cos" => {
+                        let a = num(stack)?;
+                        stack.push(Real(a.to_radians().cos()));
+                    }
+                    "atan" => {
+                        let (b, a) = (num(stack)?, num(stack)?);
+                        let d = a.atan2(b).to_degrees();
+                        stack.push(Real(if d < 0. { d + 360. } else { d }));
+                    }
+                    "exp" => {
+                        let (b, a) = (num(stack)?, num(stack)?);
+                        stack.push(Real(a.powf(b)));
+                    }
+                    "ln" => {
+                        let a = num(stack)?;
+                        stack.push(Real(a.ln()));
+                    }
+                    "log" => {
+                        let a = num(stack)?;
+                        stack.push(Real(a.log10()));
+                    }
+                    "cvi" => {
+                        let a = num(stack)?;
+                        stack.push(Int(a.trunc() as i64));
+                    }
+                    "cvr" => {
+                        let a = num(stack)?;
+                        stack.push(Real(a));
+                    }
+                    "eq" | "ne" | "gt" | "ge" | "lt" | "le" => {
+                        let (b, a) = (pop(stack)?, pop(stack)?);
+                        let r = match (a, b) {
+                            (Bool(x), Bool(y)) => match op.as_str() {
+                                "eq" => x == y,
+                                "ne" => x != y,
+                                _ => return None,
+                            },
+                            _ => {
+                                let (x, y) = (a.number()?, b.number()?);
+                                match op.as_str() {
+                                    "eq" => x == y,
+                                    "ne" => x != y,
+                                    "gt" => x > y,
+                                    "ge" => x >= y,
+                                    "lt" => x < y,
+                                    _ => x <= y,
+                                }
+                            }
+                        };
+                        stack.push(Bool(r));
+                    }
+                    "and" | "or" | "xor" => {
+                        let (b, a) = (pop(stack)?, pop(stack)?);
+                        stack.push(match (a, b) {
+                            (Bool(x), Bool(y)) => Bool(match op.as_str() {
+                                "and" => x && y,
+                                "or" => x || y,
+                                _ => x ^ y,
+                            }),
+                            (Int(x), Int(y)) => Int(match op.as_str() {
+                                "and" => x & y,
+                                "or" => x | y,
+                                _ => x ^ y,
+                            }),
+                            _ => return None,
+                        });
+                    }
+                    "not" => {
+                        let a = pop(stack)?;
+                        stack.push(match a {
+                            Bool(b) => Bool(!b),
+                            Int(i) => Int(!i),
+                            _ => return None,
+                        });
+                    }
+                    "bitshift" => {
+                        let (s, a) = (int(stack)?, int(stack)?);
+                        stack.push(Int(if s >= 0 {
+                            a.wrapping_shl(s as u32)
+                        } else {
+                            a.wrapping_shr((-s) as u32)
+                        }));
+                    }
+                    "pop" => {
+                        pop(stack)?;
+                    }
+                    "exch" => {
+                        let n = stack.len();
+                        if n < 2 {
+                            return None;
+                        }
+                        stack.swap(n - 1, n - 2);
+                    }
+                    "dup" => {
+                        let a = *stack.last()?;
+                        stack.push(a);
+                    }
+                    "copy" => {
+                        let n = int(stack)?;
+                        if n < 0 || n as usize > stack.len() {
+                            return None;
+                        }
+                        let s = stack.len() - n as usize;
+                        stack.extend_from_within(s..);
+                    }
+                    "index" => {
+                        let n = int(stack)?;
+                        if n < 0 || n as usize >= stack.len() {
+                            return None;
+                        }
+                        let v = stack[stack.len() - 1 - n as usize];
+                        stack.push(v);
+                    }
+                    "roll" => {
+                        let (j, n) = (int(stack)?, int(stack)?);
+                        if n < 0 || n as usize > stack.len() {
+                            return None;
+                        }
+                        if n > 0 {
+                            let s = stack.len() - n as usize;
+                            let k = j.rem_euclid(n) as usize;
+                            stack[s..].rotate_right(k);
+                        }
+                    }
+                    _ => return None,
+                }
+            }
+        }
+    }
+    Some(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lopdf::dictionary;
+
+    #[test]
+    fn device_and_separation_colors() {
+        let doc = Document::with_version("1.7");
+        let black = to_rgb(&doc, &Space::Cmyk, &[0., 0., 0., 1.]).unwrap();
+        assert!(black.iter().all(|v| *v < 0.25), "{black:?}");
+        assert_eq!(
+            to_rgb(&doc, &Space::Cmyk, &[0., 0., 0., 0.]),
+            Some([1., 1., 1.])
+        );
+        let function = Object::Dictionary(dictionary! {
+            "FunctionType" => 2,
+            "Domain" => vec![0.into(), 1.into()],
+            "C0" => vec![1.into(), 1.into(), 1.into()],
+            "C1" => vec![0.into(), 0.into(), 1.into()],
+            "N" => 1
+        });
+        let space = Space::Tint {
+            components: 1,
+            alternate: Box::new(Space::Rgb),
+            function: Some(function),
+            none: false,
+        };
+        assert_eq!(to_rgb(&doc, &space, &[1.]), Some([0., 0., 1.]));
+        assert_eq!(to_rgb(&doc, &space, &[0.]), Some([1., 1., 1.]));
+    }
+
+    #[test]
+    fn decoded_samples_are_told_apart_by_filter() {
+        let doc = Document::with_version("1.7");
+        let dict = dictionary! {
+            "FunctionType" => 0,
+            "Domain" => vec![0.into(), 1.into()],
+            "Range" => vec![0.into(), 1.into(), 0.into(), 1.into(), 0.into(), 1.into()],
+            "Size" => vec![200.into()],
+            "BitsPerSample" => 8
+        };
+        let mut flate = lopdf::Stream::new(dict.clone(), [10u8, 20, 30].repeat(200));
+        flate.compress().unwrap();
+        assert!(flate.dict.has(b"Filter") && flate.content.len() < 600);
+        let raw = Object::from(lopdf::Stream::new(dict, flate.content.clone()));
+        let flate = Object::from(flate);
+        let first = |f: &Object| {
+            evaluate(&doc, f, &[0.], 0).map(|out| {
+                out.iter()
+                    .map(|v| (v * 255.).round() as i64)
+                    .collect::<Vec<_>>()
+            })
+        };
+        let header = match &raw {
+            Object::Stream(s) => s.content[..3].iter().map(|&b| b as i64).collect::<Vec<_>>(),
+            _ => unreachable!(),
+        };
+        for flate_first in [false, true] {
+            if flate_first {
+                assert_eq!(first(&flate), Some(vec![10, 20, 30]));
+            }
+            assert_eq!(first(&raw), Some(header.clone()));
+            assert_eq!(first(&flate), Some(vec![10, 20, 30]));
+            clear_caches();
+            assert!(SAMPLES.with(|c| c.borrow().is_empty()));
+        }
+    }
+
+    #[test]
+    fn lab_converts_to_unit_srgb() {
+        let doc = Document::with_version("1.7");
+        let lab = Space::Lab {
+            white: [0.9642, 1., 0.8249],
+            range: [-128., 127., -128., 127.],
+        };
+        let rgb = to_rgb(&doc, &lab, &[53.726, -64., 31.]).unwrap();
+        assert!(rgb.iter().all(|&v| (0. ..=1.).contains(&v)), "{rgb:?}");
+    }
+
+    #[test]
+    fn postscript_calculator_functions() {
+        let doc = Document::with_version("1.7");
+        let f = |program: &str, outputs: usize| {
+            Object::from(lopdf::Stream::new(
+                dictionary! {
+                    "FunctionType" => 4,
+                    "Domain" => vec![0.into(), 1.into(), 0.into(), 1.into()],
+                    "Range" => (0..2 * outputs).map(|i| (i % 2) as i64).map(Object::from).collect::<Vec<_>>()
+                },
+                program.as_bytes().to_vec(),
+            ))
+        };
+        assert_eq!(
+            evaluate(&doc, &f("{0 0}", 4), &[0.25, 0.5], 0),
+            Some(vec![0.25, 0.5, 0., 0.])
+        );
+        assert_eq!(
+            evaluate(&doc, &f("{exch 0 0 4 1 roll}", 4), &[0.25, 0.5], 0),
+            Some(vec![0., 0.5, 0.25, 0.])
+        );
+        let branch = f("{pop dup 0.5 gt {1 sub neg} {2 mul} ifelse}", 1);
+        assert_eq!(evaluate(&doc, &branch, &[0.75, 0.], 0), Some(vec![0.25]));
+        assert_eq!(evaluate(&doc, &branch, &[0.25, 0.], 0), Some(vec![0.5]));
+        assert_eq!(evaluate(&doc, &f("{add 3 index}", 1), &[1., 2.], 0), None);
+        assert_eq!(evaluate(&doc, &f("{add {pop} if}", 1), &[0., 0.], 0), None);
+    }
+}

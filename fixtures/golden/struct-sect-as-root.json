@@ -1,0 +1,66 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "struct-sect-as-root.pdf",
+    "pages": 1,
+    "sizeBytes": 7788
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "warning",
+      "counts": {
+        "passed": 37,
+        "warned": 1,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "warning",
+      "counts": {
+        "passed": 38,
+        "warned": 1,
+        "failed": 0
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 5,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "SectTag-UsedAsRoot",
+      "caption": "\"Sect\" structure element used as root element",
+      "status": "warning",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 617.6,
+            "right": 201.60000000000002,
+            "top": 629.6
+          }
+        }
+      ]
+    }
+  ]
+}

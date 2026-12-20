@@ -1,0 +1,113 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "tags-tbody-after-tr.pdf",
+    "pages": 1,
+    "sizeBytes": 8154
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 50,
+        "warned": 0,
+        "failed": 2
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 52,
+        "warned": 0,
+        "failed": 2
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 5,
+        "warned": 1,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "CompleteTables-PossiblyIncompleteTable",
+      "caption": "\"Table\" structure is possibly incomplete due to a missing \"TH\" or \"TD\" element",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 614.0,
+            "right": 132.0,
+            "top": 638.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "TRTag-InvalidUse",
+      "caption": "Invalid use of a \"TR\" structure element",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 628.0,
+            "right": 120.0,
+            "top": 638.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "TBodyTag-InvalidUseTBody",
+      "caption": "Invalid use of a \"TBody\" structure element",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 614.0,
+            "right": 132.0,
+            "top": 624.0
+          }
+        }
+      ]
+    }
+  ]
+}

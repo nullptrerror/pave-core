@@ -1,0 +1,135 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "struct-note-no-id.pdf",
+    "pages": 1,
+    "sizeBytes": 7718
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 35,
+        "warned": 1,
+        "failed": 1
+      }
+    },
+    "wcag": {
+      "status": "warning",
+      "counts": {
+        "passed": 36,
+        "warned": 1,
+        "failed": 0
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 5,
+        "warned": 2,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "NoteTag-PossibleInappropriateUseParagraph",
+      "caption": "Possibly inappropriate use of a \"Note\" structure element",
+      "status": "warning",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 98.2,
+            "right": 142.2,
+            "top": 107.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "NoteTagHasID-NoID",
+      "caption": "ID missing in \"Note\" structure element",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 98.2,
+            "right": 142.2,
+            "top": 107.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "NoteContainsLink-NoteMissingLbl",
+      "caption": "\"Note\" element does not contain a \"Lbl\" element",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 98.2,
+            "right": 142.2,
+            "top": 107.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "NoteHasReferringLinkOnPage-NotReferenced",
+      "caption": "\"Note\" element is not referenced by a \"Link\" element",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 98.2,
+            "right": 142.2,
+            "top": 107.2
+          }
+        }
+      ]
+    }
+  ]
+}

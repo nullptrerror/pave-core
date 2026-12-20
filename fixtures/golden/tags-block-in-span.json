@@ -1,0 +1,393 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "tags-block-in-span.pdf",
+    "pages": 1,
+    "sizeBytes": 9746
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 105,
+        "warned": 13,
+        "failed": 1
+      }
+    },
+    "wcag": {
+      "status": "warning",
+      "counts": {
+        "passed": 114,
+        "warned": 10,
+        "failed": 0
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 11,
+        "warned": 2,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "NoHeadingsSkipped-HeadingLevelSkipped",
+      "caption": "Numbered heading skips one or more heading levels",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 558.0,
+            "right": 114.0,
+            "top": 568.0
+          },
+          "context": "Heading jumped from H1 to H4"
+        }
+      ]
+    },
+    {
+      "id": "SectTag-PossibleInappropriateUseInline",
+      "caption": "Possibly inappropriate use of a \"Sect\" structure element",
+      "status": "warning",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 628.0,
+            "right": 126.0,
+            "top": 638.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "DivTag-PossibleInappropriateUseInline",
+      "caption": "Possibly inappropriate use of a \"Div\" structure element",
+      "status": "warning",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 614.0,
+            "right": 120.0,
+            "top": 624.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "ArtTag-PossibleInappropriateUseInline",
+      "caption": "Possibly inappropriate use of an \"Art\" structure element",
+      "status": "warning",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 600.0,
+            "right": 120.0,
+            "top": 610.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "LTag-PossibleInappropriateUseInline",
+      "caption": "Possibly inappropriate use of a \"L\" structure element",
+      "status": "warning",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 586.0,
+            "right": 126.0,
+            "top": 596.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "H1Tag-PossibleInappropriateUseInline",
+      "caption": "Possibly inappropriate use of an \"H1\" structure element",
+      "status": "warning",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 572.0,
+            "right": 114.0,
+            "top": 582.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "H4Tag-PossibleInappropriateUseInline",
+      "caption": "Possibly inappropriate use of an \"H4\" structure element",
+      "status": "warning",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 558.0,
+            "right": 114.0,
+            "top": 568.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "TableTag-PossibleInappropriateUseInline",
+      "caption": "Possibly inappropriate use of a \"Table\" structure element",
+      "status": "warning",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 544.0,
+            "right": 132.0,
+            "top": 554.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "CompleteTables-PossiblyIncompleteTable",
+      "caption": "\"Table\" structure is possibly incomplete due to a missing \"TH\" or \"TD\" element",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 544.0,
+            "right": 132.0,
+            "top": 554.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "TOCTag-PossibleInappropriateUse",
+      "caption": "Possibly inappropriate use of a \"TOC\" structure element",
+      "status": "warning",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 530.0,
+            "right": 126.0,
+            "top": 540.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "TOCIContainsLink-LinkMissing",
+      "caption": "\"TOCI\" element does not contain a \"Link\" element that points to another element",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 530.0,
+            "right": 126.0,
+            "top": 540.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "PTag-PossibleInappropriateUse",
+      "caption": "Possibly inappropriate use of a \"P\" structure element",
+      "status": "warning",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 516.0,
+            "right": 108.0,
+            "top": 526.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "SpanTag-PossibleInappropriateUseInline",
+      "caption": "Possibly inappropriate use of a \"Span\" structure element",
+      "status": "warning",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 502.0,
+            "right": 132.0,
+            "top": 512.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "MarkedContentIsInLegalPosition-PossibleInadmissibleLocation",
+      "caption": "Content in a possibly inadmissible location",
+      "status": "warning",
+      "standards": [
+        "pdfua"
+      ],
+      "occurrenceCount": 3,
+      "pages": {
+        "1": 3
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 628.0,
+            "right": 126.0,
+            "top": 638.0
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 614.0,
+            "right": 120.0,
+            "top": 624.0
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 600.0,
+            "right": 120.0,
+            "top": 610.0
+          }
+        }
+      ]
+    }
+  ]
+}

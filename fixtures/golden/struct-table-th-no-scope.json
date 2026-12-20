@@ -1,0 +1,102 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "struct-table-th-no-scope.pdf",
+    "pages": 1,
+    "sizeBytes": 9293
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 101,
+        "warned": 0,
+        "failed": 5
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 110,
+        "warned": 0,
+        "failed": 5
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 6,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "THHasAssociatedCells-NoSubcells",
+      "caption": "Table header cell has no associated subcells",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 5,
+      "pages": {
+        "1": 5
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 617.6,
+            "right": 100.8,
+            "top": 629.6
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 192.0,
+            "bottom": 617.6,
+            "right": 220.8,
+            "top": 629.6
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 312.0,
+            "bottom": 617.6,
+            "right": 340.8,
+            "top": 629.6
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 597.6,
+            "right": 100.8,
+            "top": 609.6
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 577.6,
+            "right": 100.8,
+            "top": 589.6
+          }
+        }
+      ]
+    }
+  ]
+}

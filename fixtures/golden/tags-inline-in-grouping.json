@@ -1,0 +1,360 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "tags-inline-in-grouping.pdf",
+    "pages": 1,
+    "sizeBytes": 9402
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 95,
+        "warned": 10,
+        "failed": 2
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 105,
+        "warned": 10,
+        "failed": 1
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 12,
+        "warned": 2,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "SpanTag-PossibleInappropriateUseParagraph",
+      "caption": "Possibly inappropriate use of a \"Span\" structure element",
+      "status": "warning",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 628.0,
+            "right": 126.0,
+            "top": 638.0
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 516.0,
+            "right": 126.0,
+            "top": 526.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "AnnotTag-PossibleInappropriateUseParagraph",
+      "caption": "Possibly inappropriate use of an \"Annot\" structure element",
+      "status": "warning",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 614.0,
+            "right": 132.0,
+            "top": 624.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "QuoteTag-PossibleInappropriateUseParagraph",
+      "caption": "Possibly inappropriate use of a \"Quote\" structure element",
+      "status": "warning",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 600.0,
+            "right": 132.0,
+            "top": 610.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "FormulaTag-PossibleInappropriateUseParagraph",
+      "caption": "Possibly inappropriate use of a \"Formula\" structure element",
+      "status": "warning",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 586.0,
+            "right": 114.0,
+            "top": 596.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "ReferenceTag-PossibleInappropriateUseParagraph",
+      "caption": "Possibly inappropriate use of a \"Reference\" structure element",
+      "status": "warning",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 572.0,
+            "right": 156.0,
+            "top": 582.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "CodeTag-PossibleInappropriateUseParagraph",
+      "caption": "Possibly inappropriate use of a \"Code\" structure element",
+      "status": "warning",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 558.0,
+            "right": 126.0,
+            "top": 568.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "BibEntryTag-PossibleInappropriateUseParagraph",
+      "caption": "Possibly inappropriate use of a \"BibEntry\" structure element",
+      "status": "warning",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 544.0,
+            "right": 150.0,
+            "top": 554.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "FigureTag-PossibleInappropriateUseParagraph",
+      "caption": "Possibly inappropriate use of a \"Figure\" structure element",
+      "status": "warning",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 530.0,
+            "right": 108.0,
+            "top": 540.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "FigureHasBBox-NoBoundingBox",
+      "caption": "\"Figure\" element on a single page with no bounding box",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 530.0,
+            "right": 108.0,
+            "top": 540.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "NoteTag-PossibleInappropriateUseParagraph",
+      "caption": "Possibly inappropriate use of a \"Note\" structure element",
+      "status": "warning",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 502.0,
+            "right": 126.0,
+            "top": 512.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "NoteTagHasID-NoID",
+      "caption": "ID missing in \"Note\" structure element",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 502.0,
+            "right": 126.0,
+            "top": 512.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "NoteContainsLink-NoteMissingLbl",
+      "caption": "\"Note\" element does not contain a \"Lbl\" element",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 502.0,
+            "right": 126.0,
+            "top": 512.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "NoteHasReferringLinkOnPage-NotReferenced",
+      "caption": "\"Note\" element is not referenced by a \"Link\" element",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 502.0,
+            "right": 126.0,
+            "top": 512.0
+          }
+        }
+      ]
+    }
+  ]
+}

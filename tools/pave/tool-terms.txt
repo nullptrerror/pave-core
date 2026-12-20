@@ -1,0 +1,40 @@
+# Tool-neutrality denylist for core files.
+# One JavaScript regular expression per line (matched case-insensitively).
+# Blank lines and lines starting with # are ignored by neutral-check.
+
+# Agent tools and vendors
+\bclaude\b
+\banthropic\b
+\bcodex\b
+\bopenai\b
+\bantigravity\b
+\bagy\b
+\bgemini\b
+\bcursor\b
+\bcopilot\b
+\bwindsurf\b
+\bchatgpt\b
+
+# Tool-specific instruction/config files and directories
+\bCLAUDE\.md\b
+\bCLAUDE\.local\.md\b
+\bGEMINI\.md\b
+\bAGENTS\.override\.md\b
+\.claude/
+\.codex/
+\.gemini/
+\.cursor/
+\.claude-plugin/
+\.codex-plugin/
+\.antigravity-plugin/
+
+# Tool-only syntax, frontmatter keys, and slash commands
+^@AGENTS\.md\b
+\bdisable-model-invocation\s*:
+\buser-invocable\s*:
+\ballow_implicit_invocation\s*:
+\bdisable-slash-command\s*:
+\bextraKnownMarketplaces\b
+\benabledPlugins\b
+/pave:
+^/(plugin|memory|reload-skills|reload-plugins)\b

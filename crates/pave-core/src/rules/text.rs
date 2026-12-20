@@ -1,0 +1,1321 @@
+// Copyright 2026 Matias Miranda Noriega (NullPtrError)
+// SPDX-License-Identifier: MPL-2.0
+
+//! Checks on painted text and marked-content geometry: Unicode mapping, natural language,
+//! whitespace-only tags, untagged links, marked-content placement, and WCAG 2.x luminance math.
+
+use crate::collector::IssueCollector;
+use crate::content_model::{union, union_all, Leaf, LeafKind, PageContent};
+use crate::models::{Bounds, Occurrence};
+use crate::structure_model::{ContentRef, Kid, StructureModel};
+use std::collections::HashSet;
+
+const UA_WCAG: &[&str] = &["pdfua", "wcag"];
+
+/// Returns whether a `/Lang` value names a real language (treating empty and `"x-none"` as absent).
+pub fn is_language(lang: &str) -> bool {
+    let lang = lang.trim();
+    !lang.is_empty() && !lang.eq_ignore_ascii_case("x-none")
+}
+
+#[derive(Clone, Copy)]
+struct OwnerScope {
+    attached: bool,
+    actual_text: bool,
+    lang: bool,
+    element_actual_text: bool,
+}
+
+fn owner_scope(model: &StructureModel, owner: &str) -> OwnerScope {
+    let attached = model.owner_attached(owner);
+    OwnerScope {
+        attached,
+        actual_text: attached && model.owner_chain_has(owner, b"ActualText"),
+        lang: attached && model.owner_chain_has(owner, b"Lang"),
+        element_actual_text: model.index_of(owner).is_some_and(|e| {
+            std::iter::once(e)
+                .chain(model.ancestors(e))
+                .any(|a| model.text_entry(a, b"ActualText").is_some())
+        }),
+    }
+}
+
+fn mark_scope_of<'p>(
+    marks: &'p [crate::content_model::Mark],
+    key: &[u8],
+    scope: &mut impl FnMut(&'p str) -> OwnerScope,
+) -> bool {
+    marks.iter().any(|m| {
+        let owned = m
+            .owner
+            .as_deref()
+            .filter(|_| m.mcid.is_some())
+            .map(&mut *scope)
+            .filter(|o| o.attached);
+        let own = if key == b"ActualText" {
+            m.actual_text.is_some()
+        } else {
+            m.lang.is_some() && owned.is_none()
+        };
+        (own && m.tag == "Span")
+            || owned.is_some_and(|o| {
+                if key == b"ActualText" {
+                    o.actual_text
+                } else {
+                    o.lang
+                }
+            })
+    })
+}
+
+pub fn check_text(
+    model: &StructureModel,
+    pages: &[PageContent],
+    document_lang: Option<&str>,
+    collector: &mut IssueCollector,
+) {
+    let fail_empty_composite = model
+        .hooks
+        .rule_policy()
+        .fail_empty_composite_without_tounicode;
+    let mut owners: crate::fasthash::FastMap<&str, OwnerScope> = Default::default();
+    let mut scope = |owner| {
+        *owners
+            .entry(owner)
+            .or_insert_with(|| owner_scope(model, owner))
+    };
+    let cut_mappable = collector.content_cutoff_for("CharactersUnicodeMappable");
+    let cut_lang = collector.content_cutoff_for("TextContentHasLanguage");
+    for page in pages {
+        for (index, leaf) in page
+            .leaves
+            .iter()
+            .enumerate()
+            .filter(|(_, l)| l.kind == LeafKind::Text)
+        {
+            let mappable = cut_mappable.is_none_or(|cut| (page.page_number, index) < cut);
+            let language = cut_lang.is_none_or(|cut| (page.page_number, index) < cut);
+            if !mappable && !language {
+                return;
+            }
+            let language = language && !mark_scope_of(&leaf.marks, b"ActualText", &mut scope);
+            let has_lang =
+                document_lang.is_some() || mark_scope_of(&leaf.marks, b"Lang", &mut scope);
+            let actual_text = leaf.marks.iter().any(|m| m.actual_text.is_some())
+                || leaf
+                    .mcid_mark()
+                    .and_then(|m| m.owner.as_deref())
+                    .is_some_and(|owner| scope(owner).element_actual_text);
+            for i in 0..leaf.rects.len() {
+                let glyphs = leaf.strings.get(i);
+                if let Some(glyphs) = glyphs.as_ref().filter(|_| mappable) {
+                    let unmapped = if glyphs.is_empty() {
+                        !leaf.to_unicode && fail_empty_composite
+                    } else {
+                        !glyphs.iter().all(|g| g.text.is_some())
+                    };
+                    if glyphs.is_empty() && leaf.font["subtype"].as_str() != Some("Type0") {
+                    } else if actual_text || !unmapped {
+                        collector.record_pass(UA_WCAG);
+                    } else {
+                        collector.add_issue(
+                            "CharactersUnicodeMappable-CannotBeMappedToUnicode",
+                            "Characters in a text object cannot be mapped to Unicode",
+                            "failed",
+                            UA_WCAG,
+                            Occurrence::at(Some(page.page_number), leaf.reported(i)),
+                        );
+                    }
+                }
+                if !language || glyphs.is_none() {
+                    continue;
+                }
+                if has_lang {
+                    collector.record_pass(UA_WCAG);
+                } else {
+                    collector.add_issue(
+                        "TextContentHasLanguage-UnknownLanguage",
+                        "Natural language for text object cannot be determined",
+                        "failed",
+                        UA_WCAG,
+                        Occurrence::at(Some(page.page_number), leaf.reported(i)),
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// Concatenated text of an element's own marked-content sequences, whether non-text leaves
+/// appear, and total glyph count.
+pub fn own_text(
+    model: &StructureModel,
+    index: usize,
+    pages: &[PageContent],
+) -> (String, bool, usize) {
+    let mut text = String::new();
+    let mut other = false;
+    let mut glyphs = 0;
+    for content in &model.elements[index].content {
+        let ContentRef::Mcid {
+            page: Some(page),
+            stream,
+            mcid,
+        } = content
+        else {
+            continue;
+        };
+        let Some(pc) = (*page as usize)
+            .checked_sub(1)
+            .and_then(|i| pages.get(i))
+            .filter(|p| p.page_number == *page)
+            .or_else(|| pages.iter().find(|p| p.page_number == *page))
+        else {
+            continue;
+        };
+        let key = (stream.map(|(n, g)| format!("{n}:{g}")), *mcid);
+        for &i in pc.sequences.get(&key).into_iter().flatten() {
+            let leaf = &pc.leaves[i];
+            match leaf.kind {
+                LeafKind::Text => {
+                    for g in leaf.strings.items() {
+                        glyphs += 1;
+                        text.push_str(g.text.as_deref().unwrap_or("\u{FFFD}"));
+                    }
+                }
+                LeafKind::Form => {}
+                _ => other = true,
+            }
+        }
+    }
+    (text, other, glyphs)
+}
+
+const WHITESPACE_ROLES: &[&str] = &[
+    "H",
+    "H1",
+    "H2",
+    "H3",
+    "H4",
+    "H5",
+    "H6",
+    "P",
+    "Lbl",
+    "Quote",
+    "Note",
+    "Reference",
+    "BibEntry",
+    "Code",
+    "Annot",
+    "L",
+    "Table",
+    "Caption",
+    "BlockQuote",
+];
+
+/// `TextTagContainsOnlyWhitespace` (Quality): warns on text-bearing structure elements
+/// whose content consists solely of whitespace.
+pub fn check_whitespace_tags(
+    model: &StructureModel,
+    pages: &[PageContent],
+    collector: &mut IssueCollector,
+) {
+    const CHECK: &str = "TextTagContainsOnlyWhitespace";
+    let blank_when_no_page = model.hooks.rule_policy().blank_when_no_page;
+    for index in 0..model.elements.len() {
+        if !WHITESPACE_ROLES.contains(&model.elements[index].mapped.as_str())
+            || model.visits(index) == 0
+        {
+            continue;
+        }
+        if !collector.reaches(CHECK, index) {
+            return;
+        }
+        let walked = if collector.is_terminated(CHECK) {
+            Ok((first_page(model, index, false).ok().flatten(), None))
+        } else {
+            model.at(index, CHECK);
+            first_page(model, index, true)
+                .map_err(Stop::Kids)
+                .and_then(|page| {
+                    Ok((
+                        page,
+                        page.map(|p| blank_element(model, index, p, pages, true))
+                            .transpose()?,
+                    ))
+                })
+        };
+        let (page, blank) = match walked {
+            Ok(result) => result,
+            Err(Stop::Kids(message)) | Err(Stop::Decode(message)) => {
+                collector.terminate_at_element(model, CHECK, message, &["quality"], index);
+                return;
+            }
+            Err(Stop::Invalid(message)) => {
+                if std::env::var_os("PAVE_TRACE_TTCOW").is_some() {
+                    eprintln!(
+                        "TTCOW-CSI {:?} {}",
+                        model.elements[index].id, model.elements[index].mapped
+                    );
+                }
+                collector.content_stream_invalid(CHECK, &message, &["quality"]);
+                continue;
+            }
+        };
+        let blank = match (page, blank) {
+            (None, _) => {
+                blank_when_no_page || blank_element(model, index, 0, pages, false).unwrap_or(true)
+            }
+            (Some(page), None) => blank_element(model, index, page, pages, false).unwrap_or(false),
+            (Some(_), Some(blank)) => blank,
+        };
+        if !blank {
+            collector.record_pass(&["quality"]);
+            continue;
+        }
+        if std::env::var_os("PAVE_TRACE_TTCOW").is_some() {
+            eprintln!(
+                "TTCOW {:?} {} page {:?} visits {}",
+                model.elements[index].id,
+                model.elements[index].mapped,
+                page,
+                model.visits(index)
+            );
+        }
+        if page.is_some() && !collector.is_terminated(CHECK) && model.bounds_walk_throws(index) {
+            collector.terminate_at_element(
+                model,
+                CHECK,
+                crate::structure_model::NULL_REFERENCE,
+                &["quality"],
+                index,
+            );
+            return;
+        }
+        match page {
+            Some(page) if model.location(index).page_number.is_none() => {
+                for _ in 0..model.visits(index) {
+                    collector.add_issue(
+                        "TextTagContainsOnlyWhitespace-OnlyWhitespaces",
+                        "Tagged text consists of only whitespace",
+                        "warning",
+                        &["quality"],
+                        Occurrence::page(page),
+                    )
+                }
+            }
+            Some(_) => collector.add_element_issue(
+                model,
+                index,
+                "TextTagContainsOnlyWhitespace-OnlyWhitespaces",
+                "Tagged text consists of only whitespace",
+                "warning",
+                &["quality"],
+            ),
+            None => report_approximately(model, index, collector),
+        }
+    }
+}
+
+/// First page reachable by walking an element's kids in document order.
+pub fn first_page(
+    model: &StructureModel,
+    index: usize,
+    build: bool,
+) -> Result<Option<u32>, &'static str> {
+    if !build || !model.failure_reachable(index) {
+        return model.first_kid_page(index);
+    }
+    model.materialize(index)?;
+    let strict_objr = model.hooks.rule_policy().strict_objr_placement;
+    let element = &model.elements[index];
+    for kid in model.built_kids(index) {
+        match *kid {
+            Kid::Element(child) => {
+                if let Some(page) = first_page(model, child, build)? {
+                    return Ok(Some(page));
+                }
+            }
+            Kid::Content(k) => match element.content.get(k) {
+                Some(
+                    ContentRef::Mcid {
+                        page: Some(page), ..
+                    }
+                    | ContentRef::Objr {
+                        own_page: Some(page),
+                        ..
+                    },
+                ) => return Ok(Some(*page)),
+                Some(ContentRef::Objr {
+                    unindexed: true, ..
+                }) if strict_objr => return Err(crate::structure_model::NULL_REFERENCE),
+                _ => {}
+            },
+        }
+    }
+    Ok(None)
+}
+
+enum Stop {
+    Kids(&'static str),
+    Decode(&'static str),
+    Invalid(String),
+}
+
+fn blank_element(
+    model: &StructureModel,
+    index: usize,
+    page: u32,
+    pages: &[PageContent],
+    build: bool,
+) -> Result<bool, Stop> {
+    if let Some(actual) = model.text_entry(index, b"ActualText") {
+        return Ok(actual.chars().all(char::is_whitespace));
+    }
+    if build {
+        model.materialize(index).map_err(Stop::Kids)?;
+    }
+    let blank_when_no_page = model.hooks.rule_policy().blank_when_no_page;
+    let element = &model.elements[index];
+    for kid in model.built_kids(index) {
+        let blank =
+            match *kid {
+                Kid::Element(child) => blank_element(model, child, page, pages, build)?,
+                Kid::Content(k)
+                    if matches!(element.content.get(k), Some(ContentRef::Mcid { .. }))
+                        && model.unparsable_page(page).is_some() =>
+                {
+                    return Err(Stop::Invalid(
+                        model.unparsable_page(page).unwrap_or_default().to_string(),
+                    ));
+                }
+                Kid::Content(k) => match element.content.get(k) {
+                    Some(ContentRef::Mcid {
+                        page: Some(p),
+                        stream,
+                        mcid,
+                    }) if *p == page => match pages
+                        .iter()
+                        .find(|pc| pc.page_number == page)
+                        .and_then(|pc| {
+                            Some((
+                                pc,
+                                pc.sequences
+                                    .get(&(stream.map(|(n, g)| format!("{n}:{g}")), *mcid))?,
+                            ))
+                        }) {
+                        Some((pc, leaves)) => {
+                            let mut all = true;
+                            for &l in leaves {
+                                if !blank_leaf(&pc.leaves[l], *mcid).map_err(Stop::Decode)? {
+                                    all = false;
+                                    break;
+                                }
+                            }
+                            all && !replaced_text_in(
+                                pc,
+                                stream.map(|(n, g)| format!("{n}:{g}")).as_deref(),
+                                *mcid,
+                            )
+                        }
+                        None => true,
+                    },
+                    Some(ContentRef::Objr { .. }) => false,
+                    Some(ContentRef::Mcid { page: None, .. }) if !blank_when_no_page => false,
+                    _ => true,
+                },
+            };
+        if !blank {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+fn replaced_text_in(page: &PageContent, stream: Option<&str>, mcid: i64) -> bool {
+    page.marked.iter().any(|record| {
+        let marks = crate::content_model::parse_marks(&record["marks"]);
+        let Some(start) = marks
+            .iter()
+            .position(|m| m.mcid == Some(mcid) && m.stream.as_deref() == stream)
+        else {
+            return false;
+        };
+        marks[start..]
+            .iter()
+            .find_map(|m| m.actual_text.as_deref())
+            .is_some_and(|t| !t.chars().all(char::is_whitespace))
+    })
+}
+
+fn blank_leaf(leaf: &Leaf, mcid: i64) -> Result<bool, &'static str> {
+    let start = leaf
+        .marks
+        .iter()
+        .rposition(|m| m.mcid == Some(mcid))
+        .unwrap_or(0);
+    if let Some(actual) = leaf.marks[start..]
+        .iter()
+        .find_map(|m| m.actual_text.as_deref())
+    {
+        return Ok(actual.chars().all(char::is_whitespace));
+    }
+    Ok(match leaf.kind {
+        LeafKind::Text => match leaf.decode_throws {
+            Some(message) if !leaf.strings.is_empty() => return Err(message),
+            _ => leaf.strings.items().all(|g| {
+                g.nul
+                    || g.text
+                        .as_deref()
+                        .is_some_and(|t| t.chars().all(|c| c == '\0' || c.is_whitespace()))
+            }),
+        },
+        _ => false,
+    })
+}
+
+fn report_approximately(model: &StructureModel, index: usize, collector: &mut IssueCollector) {
+    const CHECK: &str = "TextTagContainsOnlyWhitespace";
+    if !collector.reaches(CHECK, index) {
+        return;
+    }
+    let mut page = None;
+    let mut climbed = false;
+    let mut seen = HashSet::new();
+    let chain = std::iter::successors(Some(index), |&i| model.parent_element(i))
+        .take_while(|&i| seen.insert(i));
+    let mut last = index;
+    for element in chain {
+        last = element;
+        climbed = element != index;
+        let found = if collector.is_terminated(CHECK) {
+            first_page(model, element, false).ok().flatten()
+        } else {
+            model.at(index, CHECK);
+            match first_page(model, element, true) {
+                Ok(found) => found,
+                Err(message) => {
+                    collector.terminate_at_element(model, CHECK, message, &["quality"], index);
+                    return;
+                }
+            }
+        };
+        if !collector.is_terminated(CHECK) {
+            if let Err(message) = model.checked_location(element) {
+                collector.terminate(CHECK, message, &["quality"], Occurrence::document(), index);
+                return;
+            }
+        }
+        if !collector.is_terminated(CHECK) && model.bounds_walk_throws(element) {
+            collector.terminate_at_element(
+                model,
+                CHECK,
+                crate::structure_model::NULL_REFERENCE,
+                &["quality"],
+                index,
+            );
+            return;
+        }
+        if found.is_some() {
+            page = found;
+            break;
+        }
+    }
+    if page.is_none() {
+        let (further, found) = model.climb_detached(last);
+        climbed |= further;
+        page = found;
+    }
+    if let Some(message) = page.and_then(|p| model.unparsable_page(p)) {
+        let message = message.to_string();
+        return collector.content_stream_invalid(CHECK, &message, &["quality"]);
+    }
+    let occurrence = page.map_or_else(Occurrence::document, Occurrence::page);
+    for _ in 0..model.visits(index) {
+        if climbed {
+            collector.add_issue(
+                "TextTagContainsOnlyWhitespace-OnlyWhitespaces-Approx",
+                "Tagged text consists of only whitespace, and its location can only be approximated",
+                "warning",
+                &["quality"],
+                occurrence.clone(),
+            );
+        } else {
+            collector.add_issue(
+                "TextTagContainsOnlyWhitespace-OnlyWhitespaces",
+                "Tagged text consists of only whitespace",
+                "warning",
+                &["quality"],
+                occurrence.clone(),
+            );
+        }
+    }
+}
+
+fn sequence_text_with(
+    pc: &PageContent,
+    stream: Option<String>,
+    mcid: i64,
+    error: &mut Option<&'static str>,
+) -> String {
+    let key = (stream, mcid);
+    if let Some(own) = pc.sequence_texts.get(&key) {
+        return own.clone();
+    }
+    let Some(leaves) = pc.sequences.get(&key) else {
+        return String::new();
+    };
+    let mut text = String::new();
+    let mut emitted = HashSet::new();
+    for &l in leaves {
+        let leaf = &pc.leaves[l];
+        let Some(depth) = leaf.marks.iter().rposition(|m| m.mcid == Some(mcid)) else {
+            continue;
+        };
+        match leaf.marks[depth..]
+            .iter()
+            .find(|m| m.alt.is_some() || m.actual_text.is_some())
+        {
+            Some(mark) => {
+                if emitted.insert(mark.seq) {
+                    text.push_str(mark.alt.as_ref().or(mark.actual_text.as_ref()).unwrap());
+                }
+            }
+            None if leaf.kind == LeafKind::Text => {
+                if !leaf.strings.is_empty() && error.is_none() {
+                    *error = leaf.decode_throws;
+                }
+                text.extend(leaf.strings.items().filter_map(|g| g.text.as_deref()))
+            }
+            None => {}
+        }
+    }
+    text
+}
+
+pub(crate) fn element_text(model: &StructureModel, index: usize, pages: &[PageContent]) -> String {
+    element_text_with(model, index, pages, &mut None)
+}
+
+pub(crate) fn element_text_checked(
+    model: &StructureModel,
+    index: usize,
+    pages: &[PageContent],
+) -> Result<String, &'static str> {
+    let mut error = None;
+    let text = element_text_with(model, index, pages, &mut error);
+    error.map_or(Ok(text), Err)
+}
+
+fn element_text_with(
+    model: &StructureModel,
+    index: usize,
+    pages: &[PageContent],
+    error: &mut Option<&'static str>,
+) -> String {
+    let element = &model.elements[index];
+    let mut text = String::new();
+    for kid in &element.kids {
+        match *kid {
+            Kid::Element(child) => text.push_str(&element_text_with(model, child, pages, error)),
+            Kid::Content(k) => {
+                if let Some(ContentRef::Mcid {
+                    page: Some(page),
+                    stream,
+                    mcid,
+                }) = element.content.get(k)
+                {
+                    if let Some(pc) = pages.iter().find(|p| p.page_number == *page) {
+                        text.push_str(&sequence_text_with(
+                            pc,
+                            stream.map(|(n, g)| format!("{n}:{g}")),
+                            *mcid,
+                            error,
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    text
+}
+
+/// Detects URLs (`www.*`, `http://`, `https://`) and e-mail addresses inside text.
+fn contains_link(text: &str) -> bool {
+    let chars: Vec<char> = text.chars().collect();
+    let lower = |i: usize| chars.get(i).map(|c| c.to_ascii_lowercase());
+    let host_char = |c: char| c.is_ascii_alphanumeric() || "-@:%._+~#=".contains(c);
+    let tld_char = |c: char| c.is_ascii_alphanumeric() || c == '(' || c == ')';
+    let word = |i: usize| {
+        chars
+            .get(i)
+            .is_some_and(|&c| c.is_alphanumeric() || c == '_')
+    };
+    let starts = |i: usize, s: &str| s.chars().enumerate().all(|(k, c)| lower(i + k) == Some(c));
+    for i in 0..chars.len() {
+        let start = if starts(i, "www") && chars.get(i + 3).is_some_and(|&c| c != '\n') {
+            Some(i + 4)
+        } else if starts(i, "http://") {
+            Some(i + 7)
+        } else if starts(i, "https://") {
+            Some(i + 8)
+        } else {
+            None
+        };
+        let Some(j) = start else { continue };
+        let run = (j..chars.len().min(j + 256))
+            .take_while(|&k| host_char(chars[k]))
+            .count();
+        for k in 1..=run {
+            if chars.get(j + k) != Some(&'.') {
+                continue;
+            }
+            let tld = (j + k + 1..chars.len().min(j + k + 7))
+                .take_while(|&m| tld_char(chars[m]))
+                .count();
+            if (1..=tld).any(|m| word(j + k + m) != word(j + k + m + 1)) {
+                return true;
+            }
+        }
+    }
+    chars.iter().enumerate().any(|(q, &c)| {
+        if c != '@'
+            || q == 0
+            || !(chars[q - 1].is_ascii_alphanumeric() || chars[q - 1] == '.' || chars[q - 1] == '_')
+        {
+            return false;
+        }
+        let host = chars[q + 1..]
+            .iter()
+            .take_while(|c| c.is_ascii_alphanumeric())
+            .count();
+        host > 0
+            && chars.get(q + 1 + host) == Some(&'.')
+            && chars
+                .get(q + 2 + host)
+                .is_some_and(|c| c.is_ascii_alphabetic())
+    })
+}
+
+/// `MissingLinkTags` (Quality): checks that URLs or e-mail addresses inside tagged,
+/// on-page marked-content sequences reside inside a `Link` structure element.
+pub fn check_link_text(
+    model: &StructureModel,
+    pages: &[PageContent],
+    collector: &mut IssueCollector,
+) {
+    let stream_local = model.hooks.rule_policy().stream_local_geometry;
+    let cutoff = collector.content_cutoff_for("MissingLinkTags");
+    let mut indices: Vec<usize> = Vec::new();
+    for pc in pages {
+        if pc.leaves.is_empty() {
+            continue;
+        }
+        type SequenceLeaves<'a> = (&'a crate::content_model::Mark, Vec<(usize, usize)>);
+        let mut order: Vec<u64> = Vec::new();
+        let mut sequences: crate::fasthash::FastMap<u64, SequenceLeaves<'_>> = Default::default();
+        for (index, leaf) in pc.leaves.iter().enumerate() {
+            for (depth, mark) in leaf.marks.iter().enumerate() {
+                let Some(seq) = mark.seq else { continue };
+                sequences
+                    .entry(seq)
+                    .or_insert_with(|| {
+                        order.push(seq);
+                        (mark, Vec::new())
+                    })
+                    .1
+                    .push((index, depth));
+            }
+        }
+        let crop = pc.crop_box.or(pc.media_box);
+        for seq in order {
+            let (mark, leaves) = &sequences[&seq];
+            if leaves
+                .first()
+                .is_some_and(|&(l, _)| cutoff.is_some_and(|cut| (pc.page_number, l) >= cut))
+            {
+                continue;
+            }
+            if mark.alt.is_none() && mark.actual_text.is_none() {
+                let throws = leaves
+                    .iter()
+                    .map(|&(l, depth)| (&pc.leaves[l], depth))
+                    .filter(|(leaf, depth)| {
+                        leaf.kind == LeafKind::Text
+                            && leaf.decode_throws.is_some()
+                            && !leaf.strings.is_empty()
+                            && leaf.raw["streamObjectId"].as_str() == mark.stream.as_deref()
+                            && !leaf.marks[depth + 1..]
+                                .iter()
+                                .any(|m| m.alt.is_some() || m.actual_text.is_some())
+                    })
+                    .find_map(|(leaf, _)| leaf.decode_throws);
+                if let Some(message) = throws {
+                    return collector.terminate_in_content(
+                        "MissingLinkTags",
+                        message,
+                        &["quality"],
+                        (pc.page_number, leaves[0].0),
+                    );
+                }
+            }
+            if mark.mcid.is_none() || mark.tag == "Artifact" {
+                continue;
+            }
+            indices.clear();
+            indices.extend(leaves.iter().map(|&(l, _)| l));
+            let extent = crate::structure_model::node_bounds(
+                pc,
+                &indices,
+                mark.stream.as_deref(),
+                mark.placement,
+            );
+            let tested = if stream_local {
+                extent
+            } else {
+                extent.map(|b| {
+                    mark.placement
+                        .map_or(b, |p| crate::content_model::place(p, b))
+                })
+            };
+            let on_page = tested.zip(crop).is_some_and(|(e, c)| {
+                let (l, r, b, t) = (
+                    e.left.min(e.right),
+                    e.left.max(e.right),
+                    e.bottom.min(e.top),
+                    e.bottom.max(e.top),
+                );
+                c.right > l && c.left < r && c.top > b && c.bottom < t
+            });
+            if !on_page {
+                continue;
+            }
+            let text = match mark.alt.as_ref().or(mark.actual_text.as_ref()) {
+                Some(own) => own.clone(),
+                None => {
+                    let mut text = String::new();
+                    let mut emitted = HashSet::new();
+                    for &(l, depth) in leaves {
+                        let leaf = &pc.leaves[l];
+                        match leaf.marks[depth + 1..]
+                            .iter()
+                            .find(|m| m.alt.is_some() || m.actual_text.is_some())
+                        {
+                            Some(nested) => {
+                                if emitted.insert(nested.seq) {
+                                    text.push_str(
+                                        nested
+                                            .alt
+                                            .as_ref()
+                                            .or(nested.actual_text.as_ref())
+                                            .unwrap(),
+                                    );
+                                }
+                            }
+                            None if leaf.kind == LeafKind::Text
+                                && leaf.raw["streamObjectId"].as_str()
+                                    == mark.stream.as_deref() =>
+                            {
+                                text.extend(leaf.strings.items().filter_map(|g| {
+                                    g.text.as_deref().or((!g.nul).then_some("\u{FFFD}"))
+                                }))
+                            }
+                            None => {}
+                        }
+                    }
+                    text
+                }
+            };
+            if !contains_link(&text) {
+                continue;
+            }
+            let in_link = mark
+                .owner
+                .as_deref()
+                .is_some_and(|o| model.owner_attached(o) && model.owner_chain_role(o, "Link"));
+            if in_link {
+                collector.record_pass(&["quality"]);
+                continue;
+            }
+            let bounds = extent.map(|b| {
+                mark.placement
+                    .map_or(b, |p| crate::content_model::place(p, b))
+            });
+            collector.add_issue(
+                "MissingLinkTags-LinkNoLinkElement",
+                "Link in text does not have a \"Link\" element",
+                "failed",
+                &["quality"],
+                Occurrence::at(Some(pc.page_number), bounds),
+            );
+        }
+    }
+}
+
+fn mark_scope(model: &StructureModel, marks: &[crate::content_model::Mark], key: &[u8]) -> bool {
+    marks.iter().any(|m| {
+        let owned = m
+            .owner
+            .as_deref()
+            .filter(|o| m.mcid.is_some() && model.owner_attached(o));
+        let own = if key == b"ActualText" {
+            m.actual_text.is_some()
+        } else {
+            m.lang.is_some() && owned.is_none()
+        };
+        (own && m.tag == "Span") || owned.is_some_and(|o| model.owner_chain_has(o, key))
+    })
+}
+
+/// Checks `AltTextHasLanguage`, `ActualTextHasLanguage`, and `ExpansionTextHasLanguage`.
+pub fn check_languages(
+    model: &StructureModel,
+    pages: &[PageContent],
+    document_has_lang: bool,
+    collector: &mut IssueCollector,
+) {
+    const ALT: (&str, &str) = (
+        "AltTextHasLanguage-LangDetectionFailed",
+        "Natural language of alternative text cannot be determined",
+    );
+    const ACTUAL: (&str, &str) = (
+        "ActualTextHasLanguage-LangDetectionFailed",
+        "Natural language of actual text cannot be determined",
+    );
+    const EXPANSION: (&str, &str) = (
+        "ExpansionTextHasLanguage-NaturalLanguageUnknown",
+        "Natural language of expansion text cannot be determined",
+    );
+    for index in 0..model.elements.len() {
+        if model.visits(index) == 0 {
+            continue;
+        }
+        let has = |i: usize, key: &[u8]| model.text_entry(i, key).is_some();
+        let in_actual_text = model.ancestors(index).any(|a| has(a, b"ActualText"));
+        let lang = document_has_lang
+            || std::iter::once(index)
+                .chain(model.ancestors(index))
+                .any(|a| has(a, b"Lang"));
+        for ((id, message), key, skipped) in [
+            (ALT, &b"Alt"[..], in_actual_text),
+            (ACTUAL, b"ActualText", in_actual_text),
+            (EXPANSION, b"E", false),
+        ] {
+            if skipped || !has(index, key) {
+                continue;
+            }
+            if lang {
+                collector.record_pass(UA_WCAG);
+            } else {
+                collector.add_element_issue(model, index, id, message, "failed", UA_WCAG);
+            }
+        }
+    }
+    for page in pages {
+        let mut findings: Vec<(u64, &str, &str, Option<Bounds>)> = Vec::new();
+        let mut seen: HashSet<(u64, &str)> = HashSet::new();
+        for leaf in &page.leaves {
+            for (depth, mark) in leaf.marks.iter().enumerate() {
+                let Some(seq) = mark.seq else { continue };
+                for ((id, message), present) in [
+                    (ALT, mark.alt.is_some()),
+                    (ACTUAL, mark.actual_text.is_some()),
+                    (EXPANSION, mark.expansion_text.is_some()),
+                ] {
+                    if !present {
+                        continue;
+                    }
+                    if seen.insert((seq, id)) {
+                        if id != EXPANSION.0
+                            && mark_scope(model, &leaf.marks[..depth], b"ActualText")
+                        {
+                            continue;
+                        }
+                        if document_has_lang || mark_scope(model, &leaf.marks[..=depth], b"Lang") {
+                            collector.record_pass(UA_WCAG);
+                            continue;
+                        }
+                        findings.push((seq, id, message, None));
+                    }
+                    if matches!(leaf.kind, LeafKind::Text | LeafKind::Image) {
+                        if let Some(f) = findings.iter_mut().find(|f| f.0 == seq && f.1 == id) {
+                            for r in leaf.rects.iter().flatten() {
+                                f.3 = union(f.3, *r);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for record in &page.marked {
+            let marks = crate::content_model::parse_marks(&record["marks"]);
+            let Some((mark, outer)) = marks.split_last() else {
+                continue;
+            };
+            let Some(seq) = mark.seq else { continue };
+            for ((id, message), present) in [
+                (ALT, mark.alt.is_some()),
+                (ACTUAL, mark.actual_text.is_some()),
+                (EXPANSION, mark.expansion_text.is_some()),
+            ] {
+                if !present
+                    || !seen.insert((seq, id))
+                    || (id != EXPANSION.0 && mark_scope(model, outer, b"ActualText"))
+                {
+                    continue;
+                }
+                if document_has_lang || mark_scope(model, &marks, b"Lang") {
+                    collector.record_pass(UA_WCAG);
+                    continue;
+                }
+                findings.push((seq, id, message, None));
+            }
+        }
+        for (_, id, message, bounds) in findings {
+            collector.add_issue(
+                id,
+                message,
+                "failed",
+                UA_WCAG,
+                Occurrence::at(Some(page.page_number), bounds),
+            );
+        }
+    }
+}
+
+/// WCAG 2.x relative luminance of an sRGB colour (`0.0..=1.0`).
+pub fn luminance(c: [f64; 3]) -> f64 {
+    0.2126 * linear(c[0]) + 0.7152 * linear(c[1]) + 0.0722 * linear(c[2])
+}
+
+/// Linearizes one sRGB channel per WCAG 2.0 relative luminance definition.
+pub fn linear(v: f64) -> f64 {
+    if v <= 0.03928 {
+        v / 12.92
+    } else {
+        ((v + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+static LINEAR_BYTES: std::sync::LazyLock<[f64; 256]> =
+    std::sync::LazyLock::new(|| std::array::from_fn(|v| linear(v as f64 / 255.)));
+
+/// WCAG 2.x relative luminance of an 8-bit sRGB pixel.
+pub fn pixel_luminance(p: [u8; 3]) -> f64 {
+    let t = &*LINEAR_BYTES;
+    0.2126 * t[p[0] as usize] + 0.7152 * t[p[1] as usize] + 0.0722 * t[p[2] as usize]
+}
+
+/// WCAG 2.x contrast ratio `(L1 + 0.05) / (L2 + 0.05)` between two relative luminances.
+pub fn luminance_ratio(x: f64, y: f64) -> f64 {
+    (x.max(y) + 0.05) / (x.min(y) + 0.05)
+}
+
+/// WCAG 2.x contrast ratio between two sRGB colours (`0.0..=1.0`).
+pub fn contrast_ratio(a: [f64; 3], b: [f64; 3]) -> f64 {
+    luminance_ratio(luminance(a), luminance(b))
+}
+
+/// Terminates text/contrast content checks when an optional hook marks a text leaf's
+/// font as throwing during Unicode decoding (`Leaf::decode_throws`).
+pub fn check_unicode_decoding(
+    model: &StructureModel,
+    pages: &[PageContent],
+    collector: &mut IssueCollector,
+) {
+    for page in pages {
+        for (index, leaf) in page
+            .leaves
+            .iter()
+            .enumerate()
+            .filter(|(_, l)| l.kind == LeafKind::Text)
+        {
+            if !leaf.strings.any_present() {
+                continue;
+            }
+            if let Some(message) = leaf.decode_throws {
+                let mappable = !mark_scope(model, &leaf.marks, b"ActualText");
+                if mappable {
+                    collector.terminate_in_content(
+                        "CharactersUnicodeMappable",
+                        message,
+                        UA_WCAG,
+                        (page.page_number, index),
+                    );
+                }
+                collector.terminate_in_content(
+                    "TextContentHasValidContrast",
+                    message,
+                    &["wcag"],
+                    (page.page_number, index),
+                );
+                if mappable {
+                    return;
+                }
+            }
+        }
+    }
+}
+
+/// `MarkedContentIsInLegalPosition` (ISO 14289-1): flags direct marked-content kids of
+/// container/grouping structure elements (`TOC`, `Table`, `TR`, `L`, `Document`, `Div`, etc.).
+pub fn check_marked_content_position(
+    model: &StructureModel,
+    pages: &[PageContent],
+    collector: &mut IssueCollector,
+) {
+    const CHECK: &str = "MarkedContentIsInLegalPosition";
+    let strict_missing_mcid = !model.hooks.rule_policy().report_extra_defects;
+    for index in 0..model.elements.len() {
+        if model.visits(index) == 0 {
+            continue;
+        }
+        if !collector.reaches(CHECK, index) {
+            break;
+        }
+        let element = &model.elements[index];
+        let fail = matches!(
+            element.mapped.as_str(),
+            "TOC" | "TR" | "THead" | "TFoot" | "TBody" | "Table" | "L"
+        );
+        if !fail
+            && !matches!(
+                element.mapped.as_str(),
+                "Document" | "Div" | "Part" | "Sect" | "Art"
+            )
+        {
+            continue;
+        }
+        model.at(index, CHECK);
+        if let Err(message) = model.materialize(index) {
+            return collector.terminate_at_element(model, CHECK, message, &["pdfua"], index);
+        }
+        for content in &element.content {
+            let ContentRef::Mcid {
+                page: Some(page),
+                stream,
+                mcid,
+            } = content
+            else {
+                continue;
+            };
+            if let Some(message) = model.unparsable_page(*page) {
+                collector.content_stream_invalid(CHECK, message, &["pdfua"]);
+                break;
+            }
+            let key = (stream.map(|(n, g)| format!("{n}:{g}")), *mcid);
+            let Some((pc, leaves)) = pages
+                .iter()
+                .find(|p| p.page_number == *page)
+                .and_then(|pc| Some((pc, pc.sequences.get(&key)?)))
+            else {
+                if strict_missing_mcid {
+                    return collector.terminate_at_element(
+                        model,
+                        CHECK,
+                        "Marked-content sequence key is missing.",
+                        &["pdfua"],
+                        index,
+                    );
+                }
+                continue;
+            };
+            let turned = |p: [f64; 6]| {
+                (p[0].abs() > 1e-9 && p[1].abs() > 1e-9) || (p[2].abs() > 1e-9 && p[3].abs() > 1e-9)
+            };
+            let bounds = if leaves
+                .iter()
+                .any(|&l| pc.leaves[l].placement.is_some_and(turned))
+            {
+                let placement = leaves
+                    .iter()
+                    .find_map(|&l| {
+                        pc.leaves[l]
+                            .marks
+                            .iter()
+                            .rev()
+                            .find(|m| m.mcid == Some(*mcid) && m.stream == key.0)
+                    })
+                    .and_then(|m| m.placement);
+                crate::structure_model::node_bounds(pc, leaves, key.0.as_deref(), placement)
+                    .map(|b| placement.map_or(b, |p| crate::content_model::place(p, b)))
+            } else {
+                union_all(
+                    leaves
+                        .iter()
+                        .map(|&l| &pc.leaves[l])
+                        .filter(|l| {
+                            l.kind != LeafKind::Form && !(l.kind == LeafKind::Path && !l.in_form)
+                        })
+                        .flat_map(|l| l.rects.iter().flatten().copied()),
+                )
+            };
+            let occurrence = Occurrence::at(Some(*page), bounds);
+            if fail {
+                collector.add_issue(
+                    "MarkedContentIsInLegalPosition-InadmissibleLocation",
+                    "Content in an inadmissible location",
+                    "failed",
+                    &["pdfua"],
+                    occurrence,
+                );
+            } else {
+                collector.add_issue(
+                    "MarkedContentIsInLegalPosition-PossibleInadmissibleLocation",
+                    "Content in a possibly inadmissible location",
+                    "warning",
+                    &["pdfua"],
+                    occurrence,
+                );
+            }
+        }
+    }
+}
+
+/// `TaggedContentFoundOutsidePage` (Quality): warns on non-artifact marked-content
+/// sequences whose non-blank content lies entirely outside the page crop/media box.
+pub fn check_content_outside_page(
+    model: &StructureModel,
+    pages: &[PageContent],
+    collector: &mut IssueCollector,
+) {
+    const CHECK: &str = "TaggedContentFoundOutsidePage";
+    let stream_local = model.hooks.rule_policy().stream_local_geometry;
+    let blank_text = |leaf: &crate::content_model::Leaf| {
+        leaf.strings.items().all(|g| {
+            g.text
+                .as_deref()
+                .is_some_and(|t| t.chars().all(|c| matches!(c, '\r' | '\n' | '|')))
+        })
+    };
+    for pc in pages {
+        if pc.unparsable.is_some() {
+            continue;
+        }
+        let Some(page_box) = pc.crop_box.or(pc.media_box) else {
+            continue;
+        };
+        type ArtifactSeq = (
+            usize,
+            Option<Bounds>,
+            bool,
+            Option<[f64; 6]>,
+            Option<&'static str>,
+        );
+        let mut order: Vec<u64> = Vec::new();
+        let mut sequences: std::collections::HashMap<u64, ArtifactSeq> =
+            std::collections::HashMap::new();
+        for (index, leaf) in pc.leaves.iter().enumerate() {
+            let artifact = leaf
+                .marks
+                .iter()
+                .position(|m| m.tag == "Artifact")
+                .unwrap_or(leaf.marks.len());
+            let bounded =
+                leaf.kind != LeafKind::Form && !(leaf.kind == LeafKind::Path && !leaf.in_form);
+            let blank = match leaf.kind {
+                LeafKind::Form => true,
+                LeafKind::Text => blank_text(leaf),
+                _ => false,
+            };
+            let throws = leaf
+                .decode_throws
+                .filter(|_| leaf.kind == LeafKind::Text && !leaf.strings.is_empty());
+            for mark in &leaf.marks[..artifact] {
+                let Some(seq) = mark.seq else { continue };
+                let entry = sequences.entry(seq).or_insert_with(|| {
+                    order.push(seq);
+                    (index, None, true, mark.placement, None)
+                });
+                let to_stream = mark.placement.and_then(crate::content_model::invert);
+                if bounded {
+                    for rect in leaf.rects.iter().flatten() {
+                        entry.1 = union(
+                            entry.1,
+                            to_stream.map_or(*rect, |m| crate::content_model::map_box(m, *rect)),
+                        );
+                    }
+                }
+                if entry.2 && entry.4.is_none() {
+                    entry.4 = throws;
+                }
+                entry.2 &= blank;
+            }
+        }
+        for seq in order {
+            let (first, bounds, blank, placement, throws) = sequences[&seq];
+            if !collector.content_reaches(CHECK, pc.page_number, first) {
+                continue;
+            }
+            let Some(b) = bounds else { continue };
+            let located = placement.map_or(b, |m| crate::content_model::place(m, b));
+            let tested = if stream_local { b } else { located };
+            let (l, r, bo, t) = (
+                tested.left.min(tested.right),
+                tested.left.max(tested.right),
+                tested.bottom.min(tested.top),
+                tested.bottom.max(tested.top),
+            );
+            let overlaps =
+                r > page_box.left && l < page_box.right && t > page_box.bottom && bo < page_box.top;
+            if let Some(message) = throws.filter(|_| !overlaps) {
+                return collector.terminate_in_content(
+                    CHECK,
+                    message,
+                    &["quality"],
+                    (pc.page_number, first),
+                );
+            }
+            if overlaps || blank {
+                continue;
+            }
+            collector.add_issue(
+                "TaggedContentFoundOutsidePage-OutsidePage",
+                "Tagged content exists outside of the page boundary",
+                "warning",
+                &["quality"],
+                Occurrence::at(Some(pc.page_number), Some(located)),
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pixel_luminance_is_luminance_of_the_bytes() {
+        let mut seed = 0x2545F4914F6CDD1Du64;
+        let mut next = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        let mut pixels: Vec<[u8; 3]> = (0..=255u8)
+            .flat_map(|v| [[v, 0, 0], [0, v, 0], [0, 0, v], [v, v, v]])
+            .collect();
+        pixels.extend((0..20_000).map(|_| {
+            let r = next();
+            [r as u8, (r >> 8) as u8, (r >> 16) as u8]
+        }));
+        for p in pixels {
+            let background = p.map(|v| v as f64 / 255.);
+            assert_eq!(
+                pixel_luminance(p).to_bits(),
+                luminance(background).to_bits(),
+                "{p:?}"
+            );
+            let text = [
+                (next() % 1001) as f64 / 1000.,
+                (next() % 1001) as f64 / 1000.,
+                0.25,
+            ];
+            assert_eq!(
+                luminance_ratio(luminance(text), pixel_luminance(p)).to_bits(),
+                contrast_ratio(text, background).to_bits()
+            );
+        }
+    }
+}

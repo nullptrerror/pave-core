@@ -1,0 +1,975 @@
+// Copyright 2026 Matias Miranda Noriega (NullPtrError)
+// SPDX-License-Identifier: MPL-2.0
+
+//! Document-wide checks: parsability, dates, bookmarks, role mapping, list items,
+//! optional content configuration, and structural defect reporting.
+
+use crate::collector::IssueCollector;
+use crate::context::ValidationContext;
+use crate::models::Occurrence;
+use crate::pdf_utils::*;
+use crate::structure_model::StructureModel;
+use lopdf::Dictionary;
+use std::collections::HashSet;
+
+const UA_WCAG: &[&str] = &["pdfua", "wcag"];
+
+/// PDF 1.7 standard structure types (ISO 32000-1, 14.8.4).
+pub const STANDARD_TYPES: &[&str] = &[
+    "Document",
+    "Part",
+    "Art",
+    "Sect",
+    "Div",
+    "BlockQuote",
+    "Caption",
+    "TOC",
+    "TOCI",
+    "Index",
+    "NonStruct",
+    "Private",
+    "P",
+    "H",
+    "H1",
+    "H2",
+    "H3",
+    "H4",
+    "H5",
+    "H6",
+    "L",
+    "LI",
+    "Lbl",
+    "LBody",
+    "Table",
+    "TR",
+    "TH",
+    "TD",
+    "THead",
+    "TBody",
+    "TFoot",
+    "Span",
+    "Quote",
+    "Note",
+    "Reference",
+    "BibEntry",
+    "Code",
+    "Link",
+    "Annot",
+    "Ruby",
+    "RB",
+    "RT",
+    "RP",
+    "Warichu",
+    "WT",
+    "WP",
+    "Figure",
+    "Formula",
+    "Form",
+];
+
+/// Reports pages marked unparsable during content walking (one finding or pass per page).
+pub fn check_parsable(pages: &[crate::content_model::PageContent], collector: &mut IssueCollector) {
+    for page in pages {
+        match &page.unparsable {
+            Some(message) => collector.add_issue(
+                "PDFParsable-NotParsable",
+                &format!("Error while parsing the PDF Document ({message})"),
+                "failed",
+                UA_WCAG,
+                Occurrence::document(),
+            ),
+            None => collector.record_pass(UA_WCAG),
+        }
+    }
+}
+
+/// Reports pages whose `/Annots` array contains an unparsable indirect object.
+pub fn check_annotations_parsable(ctx: &ValidationContext, collector: &mut IssueCollector) {
+    for &page_id in ctx.pages.values() {
+        let Some(page) = ctx
+            .doc
+            .get_object(page_id)
+            .ok()
+            .and_then(|o| get_dict(ctx.doc, o))
+        else {
+            continue;
+        };
+        if let (_, Some(message)) = ctx.page_annotations(page) {
+            collector.add_issue(
+                "PDFParsable-NotParsable",
+                &format!("Error while parsing the PDF Document ({message})"),
+                "failed",
+                UA_WCAG,
+                Occurrence::document(),
+            );
+        }
+    }
+}
+
+/// Reports colour operators whose operand count does not match their colour space (ISO 32000-1, 8.6.8).
+pub fn check_colour_operands(
+    pages: &[crate::content_model::PageContent],
+    collector: &mut IssueCollector,
+) {
+    for page in pages {
+        let mut seen = HashSet::new();
+        for message in &page.invalid_colours {
+            if seen.insert(message) {
+                collector.add_issue(
+                    "PDFParsable-InvalidColorOperands",
+                    message,
+                    "failed",
+                    UA_WCAG,
+                    Occurrence::page(page.page_number),
+                );
+            }
+        }
+    }
+}
+
+/// Reports streams whose `stream` keyword is followed by a lone CR (ISO 32000-1, 7.3.8.1)
+/// that were not already reported as page content defects.
+pub fn check_stream_defects(
+    doc: &lopdf::Document,
+    pages: &[crate::content_model::PageContent],
+    collector: &mut IssueCollector,
+) {
+    let reported: HashSet<&str> = pages
+        .iter()
+        .flat_map(|p| p.content_defects.iter().map(String::as_str))
+        .collect();
+    for (&id, object) in &doc.objects {
+        if !matches!(object, lopdf::Object::Stream(s) if s.lone_cr_eol) {
+            continue;
+        }
+        let message = crate::content_model::lone_cr_defect(id);
+        if !reported.contains(message.as_str()) {
+            collector.add_issue(
+                "PDFParsable-InvalidStream",
+                &message,
+                "failed",
+                UA_WCAG,
+                Occurrence::document(),
+            );
+        }
+    }
+}
+
+/// Reports content-stream syntax/state/CMap defects detected while analysing pages.
+pub fn check_content_defects(
+    pages: &[crate::content_model::PageContent],
+    collector: &mut IssueCollector,
+) {
+    for page in pages {
+        let mut seen = HashSet::new();
+        for message in page.content_defects.iter().filter(|m| seen.insert(*m)) {
+            collector.add_issue(
+                "PDFParsable-InvalidContentStream",
+                message,
+                "failed",
+                UA_WCAG,
+                Occurrence::page(page.page_number),
+            );
+        }
+    }
+}
+
+/// Checks whose content visitors resolve marked-content owners through the ParentTree.
+const PARENT_RESOLVING: [(&str, &[&str]); 9] = [
+    ("ContentIsTaggedOrArtifacted", UA_WCAG),
+    ("NoArtifactInTaggedContent", UA_WCAG),
+    ("NoTaggedContentInArtifact", UA_WCAG),
+    ("CharactersUnicodeMappable", UA_WCAG),
+    ("TextContentHasLanguage", UA_WCAG),
+    ("AltTextHasLanguage", UA_WCAG),
+    ("ActualTextHasLanguage", UA_WCAG),
+    ("ExpansionTextHasLanguage", UA_WCAG),
+    ("MissingLinkTags", &["quality"]),
+];
+
+/// Verifies ParentTree lookups and (under strict ancestor typing) `/Type` validity on
+/// marked-content sequence owners.
+pub fn check_parent_lookups(
+    ctx: &ValidationContext,
+    pages: &[crate::content_model::PageContent],
+    collector: &mut IssueCollector,
+) {
+    let mut readable = HashSet::new();
+    let strict_ancestor = ctx.hooks.rule_policy().strict_ancestor_type_in_content;
+    let (mut owners_read, mut ancestors_threw) = (HashSet::new(), false);
+    for page in pages {
+        for (i, leaf) in page.leaves.iter().enumerate() {
+            let Some(mark) = leaf.marks.iter().find(|m| m.mcid.is_some()) else {
+                continue;
+            };
+            let stream = mark
+                .stream
+                .as_deref()
+                .and_then(|s| s.split_once(':'))
+                .and_then(|(n, g)| Some((n.parse().ok()?, g.parse().ok()?)));
+            let Some(&key) = ctx.stream_struct_parents.get(&(page.page_number, stream)) else {
+                continue;
+            };
+            if !readable.contains(&key) {
+                match ctx.parent_tree_get(key) {
+                    Ok(_) => {
+                        readable.insert(key);
+                    }
+                    Err(message) => {
+                        for (check, standards) in PARENT_RESOLVING {
+                            collector.terminate_in_content(
+                                check,
+                                &message,
+                                standards,
+                                (page.page_number, i),
+                            );
+                        }
+                        return;
+                    }
+                }
+            }
+            if strict_ancestor && !ancestors_threw {
+                if let Some(owner) = mark.owner.as_deref().filter(|o| !owners_read.contains(o)) {
+                    if ancestor_type_throws(ctx.doc, owner) {
+                        for (check, standards) in &PARENT_RESOLVING[..8] {
+                            collector.terminate_in_content(
+                                check,
+                                "Invalid structure element type.",
+                                standards,
+                                (page.page_number, i),
+                            );
+                        }
+                        ancestors_threw = true;
+                    } else {
+                        owners_read.insert(owner);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Returns whether any `/P` ancestor of `owner` (up to `/StructTreeRoot`) has a `/Type`
+/// name other than `StructElem`.
+fn ancestor_type_throws(doc: &lopdf::Document, owner: &str) -> bool {
+    let Some(id) = owner
+        .split_once(':')
+        .and_then(|(n, g)| Some((n.parse::<u32>().ok()?, g.parse::<u16>().ok()?)))
+    else {
+        return false;
+    };
+    let Ok(mut dict) = doc.get_dictionary(id) else {
+        return false;
+    };
+    for _ in 0..256 {
+        let Some(parent) = dict.get_opt(b"P").and_then(|p| get_dict(doc, p)) else {
+            return false;
+        };
+        match get_dict_entry(doc, parent, b"Type").and_then(|t| t.as_name().ok()) {
+            Some(b"StructTreeRoot") => return false,
+            None | Some(b"StructElem") => {}
+            Some(_) => return true,
+        }
+        dict = parent;
+    }
+    false
+}
+
+/// Reports kid-list traversal failures (and records fatal traversal failure in `collector.ext`
+/// when `RulePolicy::record_structure_traversal_failure` is set).
+pub fn check_structure_parsable(model: &StructureModel, collector: &mut IssueCollector) {
+    let (failures, end) = model.traversal();
+    for message in failures {
+        collector.add_issue(
+            "PDFParsable-NotParsable",
+            &format!("Error while parsing the PDF Document ({message})"),
+            "failed",
+            UA_WCAG,
+            Occurrence::document(),
+        );
+    }
+    if let Some(message) =
+        end.filter(|_| model.hooks.rule_policy().record_structure_traversal_failure)
+    {
+        collector.ext.structure_failure.get_or_insert(message);
+    }
+}
+
+/// Reports structural and kid-list defects recovered during lenient traversal (ISO 32000-1).
+pub fn check_structure_kids(
+    model: &StructureModel,
+    pages: &[crate::content_model::PageContent],
+    collector: &mut IssueCollector,
+) {
+    if model.hooks.rule_policy().report_extra_defects {
+        let by_number: std::collections::HashMap<u32, &crate::content_model::PageContent> = pages
+            .iter()
+            .filter(|p| p.error.is_none())
+            .map(|p| (p.page_number, p))
+            .collect();
+        for (index, element) in model.elements.iter().enumerate() {
+            for (id, message) in model.structure_defects(index) {
+                collector.add_issue(id, &message, "failed", UA_WCAG, model.location(index));
+            }
+            let missing = element.content.iter().find_map(|c| {
+                let crate::structure_model::ContentRef::Mcid {
+                    page: Some(page),
+                    stream,
+                    mcid,
+                } = c
+                else {
+                    return None;
+                };
+                let pc = by_number.get(page)?;
+                let stream = stream.map(|(n, g)| format!("{n}:{g}"));
+                if stream.is_some() && !pc.sequences.keys().any(|(s, _)| *s == stream) {
+                    return None;
+                }
+                (!pc.sequences.contains_key(&(stream.clone(), *mcid)))
+                    .then_some((*page, stream, *mcid))
+            });
+            if let Some((page, stream, mcid)) = missing {
+                let place = stream.map_or(format!("the content of page {page}"), |s| {
+                    format!("content stream {} on page {page}", s.replace(':', " "))
+                });
+                collector.add_issue(
+                    "PDFParsable-MarkedContentNotFound",
+                    &format!(
+                        "Structure element whose marked-content identifier {mcid} is not in {place} (ISO 32000-1, 14.7.4.2)"
+                    ),
+                    "failed",
+                    UA_WCAG,
+                    model.location(index),
+                );
+            }
+            if element.content.iter().any(|c| {
+                matches!(
+                    c,
+                    crate::structure_model::ContentRef::Objr {
+                        unindexed: true,
+                        ..
+                    }
+                )
+            }) {
+                collector.add_issue(
+                    "PDFParsable-StructurePageNotInDocument",
+                    "Object reference whose page (Pg) is not a page of the document (ISO 32000-1, 14.7.4.3)",
+                    "failed",
+                    UA_WCAG,
+                    model.location(index),
+                );
+            }
+        }
+    }
+    use crate::structure_model::{INVALID_KID, MCR_PG_NULL, PG_NOT_SET};
+    for (index, defect) in model.kid_defects() {
+        let (id, message) = match defect {
+            PG_NOT_SET => (
+                "PDFParsable-StructurePageMissing",
+                "Structure element with marked-content kids has no page (Pg) (ISO 32000-1, 14.7.4.2)",
+            ),
+            MCR_PG_NULL => (
+                "PDFParsable-StructurePageMissing",
+                "Marked-content reference without a page (Pg) in a structure element without one (ISO 32000-1, 14.7.4.2)",
+            ),
+            INVALID_KID => (
+                "PDFParsable-InvalidStructureKid",
+                "Structure element kid that is no marked-content identifier, structure element, marked-content reference or object reference (ISO 32000-1, 14.7.2)",
+            ),
+            _ => continue,
+        };
+        collector.add_issue(id, message, "failed", UA_WCAG, model.location(index));
+    }
+}
+
+/// Validates Info `/ModDate` (ISO 32000-2, 7.9.4) and XMP `xmp:ModifyDate` (ISO 8601).
+pub fn check_dates(doc: &lopdf::Document, collector: &mut IssueCollector) {
+    let info = doc.trailer.get_opt(b"Info").and_then(|i| get_dict(doc, i));
+    if let Some(date) = info
+        .and_then(|i| get_dict_entry(doc, i, b"ModDate"))
+        .and_then(get_str)
+    {
+        if !is_pdf_date(&date) {
+            let caption = format!(
+                "The date '{date}' is not a valid pdf date. See ISO 32000-2 7.9.4 for more details.'"
+            );
+            for _ in 0..2 {
+                collector.add_issue(
+                    "PDFParsable-InvalidPdfDate",
+                    &caption,
+                    "failed",
+                    UA_WCAG,
+                    Occurrence::document(),
+                );
+            }
+            return;
+        }
+        collector.record_pass(UA_WCAG);
+    }
+    let Some(date) = crate::rules::catalog::xmp_modify_date(doc).filter(|d| !d.is_empty()) else {
+        return;
+    };
+    if is_xmp_date(&date) {
+        return;
+    }
+    let caption = format!("The date '{date}' is not a valid XMP date.");
+    for _ in 0..2 {
+        collector.add_issue(
+            "PDFParsable-InvalidXmpDate",
+            &caption,
+            "failed",
+            UA_WCAG,
+            Occurrence::document(),
+        );
+    }
+}
+
+/// Validates ISO 8601 XMP date syntax: `YYYY[-MM[-DD[Thh:mm[:ss[.f+]][Z|+hh:mm|-hh:mm]]]]`.
+fn is_xmp_date(text: &str) -> bool {
+    let chars: Vec<char> = text.chars().collect();
+    let mut at = 0;
+    let digits = |n: usize, at: &mut usize| -> Option<u32> {
+        if *at + n > chars.len() {
+            return None;
+        }
+        let mut v = 0;
+        for _ in 0..n {
+            let c = chars[*at];
+            *at += 1;
+            if !c.is_ascii_digit() {
+                return None;
+            }
+            v = v * 10 + c.to_digit(10)?;
+        }
+        Some(v)
+    };
+    let next = |at: &mut usize| -> Option<char> {
+        let c = chars.get(*at).copied();
+        if c.is_some() {
+            *at += 1;
+        }
+        c
+    };
+    let Some(year) = digits(4, &mut at).filter(|&y| y > 0) else {
+        return false;
+    };
+    let Some(c) = next(&mut at) else {
+        return true;
+    };
+    let Some(month) = (c == '-')
+        .then(|| digits(2, &mut at))
+        .flatten()
+        .filter(|m| (1..=12).contains(m))
+    else {
+        return false;
+    };
+    let Some(c) = next(&mut at) else {
+        return true;
+    };
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let days = [
+        31,
+        if leap { 29 } else { 28 },
+        31,
+        30,
+        31,
+        30,
+        31,
+        31,
+        30,
+        31,
+        30,
+        31,
+    ][month as usize - 1];
+    if c != '-' || !digits(2, &mut at).is_some_and(|d| (1..=days).contains(&d)) {
+        return false;
+    }
+    let Some(c) = next(&mut at) else {
+        return true;
+    };
+    if c != 'T'
+        || !digits(2, &mut at).is_some_and(|h| h <= 23)
+        || next(&mut at) != Some(':')
+        || !digits(2, &mut at).is_some_and(|m| m <= 59)
+    {
+        return false;
+    }
+    let Some(mut c) = next(&mut at) else {
+        return true;
+    };
+    if c == ':' {
+        if !digits(2, &mut at).is_some_and(|s| s <= 59) {
+            return false;
+        }
+        let Some(after) = next(&mut at) else {
+            return true;
+        };
+        c = after;
+        if c == '.' {
+            if !next(&mut at).is_some_and(|d| d.is_ascii_digit()) {
+                return false;
+            }
+            loop {
+                match next(&mut at) {
+                    None => return true,
+                    Some(d) if d.is_ascii_digit() => continue,
+                    Some(d) => {
+                        c = d;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    match c {
+        'Z' => next(&mut at).is_none(),
+        '+' | '-' => {
+            digits(2, &mut at).is_some_and(|h| h <= 23)
+                && next(&mut at) == Some(':')
+                && digits(2, &mut at).is_some_and(|m| m <= 59)
+                && next(&mut at).is_none()
+        }
+        _ => false,
+    }
+}
+
+/// Validates PDF date syntax (ISO 32000-2, 7.9.4): `D:YYYY[MM[DD[HH[mm[SS[O[HH['[mm[']]]]]]]]]]`,
+/// ensuring UTC-adjusted timestamps remain within the 4-digit Gregorian range `0001..=9999`.
+fn is_pdf_date(text: &str) -> bool {
+    let chars: Vec<char> = text.chars().collect();
+    let field = |at: &mut usize| -> Result<Option<u32>, ()> {
+        let Some(&first) = chars.get(*at) else {
+            return Ok(None);
+        };
+        let second = chars.get(*at + 1).copied();
+        *at += 2;
+        match (first.to_digit(10), second.and_then(|c| c.to_digit(10))) {
+            (Some(a), Some(b)) => Ok(Some(a * 10 + b)),
+            _ => Err(()),
+        }
+    };
+    if chars.len() < 6 || chars[0] != 'D' || chars[1] != ':' {
+        return false;
+    }
+    let Some(year) = chars[2..6]
+        .iter()
+        .map(|c| c.to_digit(10))
+        .collect::<Option<Vec<u32>>>()
+        .map(|d| d.iter().fold(0, |y, &d| y * 10 + d))
+    else {
+        return false;
+    };
+    if year == 0 {
+        return false;
+    }
+    let mut at = 6;
+    let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+    let mut month = 0;
+    let mut fields = [0u32; 5];
+    for (k, valid) in [
+        (0, 1..=12u32),
+        (1, 1..=31),
+        (2, 0..=23),
+        (3, 0..=59),
+        (4, 0..=59),
+    ] {
+        match field(&mut at) {
+            Ok(None) => return true,
+            Ok(Some(v)) => {
+                let days = match month {
+                    2 => {
+                        if leap {
+                            29
+                        } else {
+                            28
+                        }
+                    }
+                    4 | 6 | 9 | 11 => 30,
+                    _ => 31,
+                };
+                if !valid.contains(&v) || (k == 1 && v > days) {
+                    return false;
+                }
+                if k == 0 {
+                    month = v;
+                }
+                fields[k] = v;
+            }
+            Err(()) => return false,
+        }
+    }
+    let days_before = |y: i64| 365 * (y - 1) + (y - 1) / 4 - (y - 1) / 100 + (y - 1) / 400;
+    let day_of_year = |y: i64, m: u32, d: u32| {
+        let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+        [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334][m as usize - 1] + d as i64 - 1
+            + i64::from(leap && m > 2)
+    };
+    let seconds = (days_before(year as i64) + day_of_year(year as i64, fields[0], fields[1]))
+        * 86_400
+        + fields[2] as i64 * 3600
+        + fields[3] as i64 * 60
+        + fields[4] as i64;
+    let max_seconds = (days_before(10_000)) * 86_400;
+    let fits = |negative: bool, offset: i64| {
+        if negative {
+            seconds >= offset
+        } else {
+            max_seconds - seconds > offset
+        }
+    };
+    let Some(&sign) = chars.get(at) else {
+        return true;
+    };
+    at += 1;
+    let zulu = match sign {
+        'Z' => true,
+        '+' | '-' => false,
+        _ => return false,
+    };
+    let negative = sign == '-';
+    let hours = match field(&mut at) {
+        Ok(None) => return true,
+        Ok(Some(h)) if (zulu && h == 0) || (!zulu && h <= 23) => h as i64,
+        _ => return false,
+    };
+    if !zulu && !fits(negative, hours * 3600) {
+        return false;
+    }
+    match chars.get(at) {
+        None => return true,
+        Some('\'') => at += 1,
+        Some(_) => return false,
+    }
+    match field(&mut at) {
+        Ok(None) => return true,
+        Ok(Some(m)) if (zulu && m == 0) || (!zulu && m <= 59) => {
+            if !zulu && !fits(negative, hours * 3600 + m as i64 * 60) {
+                return false;
+            }
+        }
+        _ => return false,
+    }
+    match chars.get(at) {
+        None => true,
+        Some('\'') => at + 1 == chars.len(),
+        Some(_) => false,
+    }
+}
+
+pub fn check_document(
+    ctx: &ValidationContext,
+    model: &StructureModel,
+    collector: &mut IssueCollector,
+) {
+    check_dates(ctx.doc, collector);
+    check_outline_language(ctx, collector);
+    check_role_map(ctx, collector);
+    check_unmapped_types(model, collector);
+    check_list_items(model, collector);
+    check_reference_xobjects(ctx.doc, collector);
+}
+
+/// Checks that no Form XObject references an external document via `/Ref` (ISO 14289-1, 7.20).
+fn check_reference_xobjects(doc: &lopdf::Document, collector: &mut IssueCollector) {
+    let mut ids: Vec<lopdf::ObjectId> = doc
+        .objects
+        .iter()
+        .filter_map(|(&id, obj)| match obj {
+            lopdf::Object::Stream(s)
+                if s.dict.get_opt(b"Subtype").and_then(|v| v.as_name().ok()) == Some(b"Form")
+                    && s.dict.has(b"Ref") =>
+            {
+                Some(id)
+            }
+            _ => None,
+        })
+        .collect();
+    ids.sort_unstable();
+    for _ in ids {
+        collector.add_issue(
+            "DocumentContainsNoReferenceXObjects-ExternalObjectPresent",
+            "Referenced external object present",
+            "failed",
+            UA_WCAG,
+            Occurrence::document(),
+        );
+    }
+}
+
+/// Checks that outline items inherit a non-whitespace document `/Lang`.
+fn check_outline_language(ctx: &ValidationContext, collector: &mut IssueCollector) {
+    let lang = get_dict_entry(ctx.doc, ctx.catalog, b"Lang").and_then(get_str);
+    let has_lang = lang
+        .as_deref()
+        .is_some_and(|l| !l.chars().all(char::is_whitespace));
+    let Some(outlines) =
+        get_dict_entry(ctx.doc, ctx.catalog, b"Outlines").and_then(|o| get_dict(ctx.doc, o))
+    else {
+        return;
+    };
+    let mut visited = HashSet::new();
+    let mut stack: Vec<&Dictionary> = get_dict_entry(ctx.doc, outlines, b"First")
+        .and_then(|o| get_dict(ctx.doc, o))
+        .into_iter()
+        .collect();
+    while let Some(item) = stack.pop() {
+        if !visited.insert(item as *const Dictionary) || visited.len() > 100_000 {
+            continue;
+        }
+        if has_lang {
+            collector.record_pass(UA_WCAG);
+        } else {
+            collector.add_issue(
+                "OutlineItemHasLanguage-UnknownLanguage",
+                "Natural language of a bookmark (outline item) cannot be determined",
+                "failed",
+                UA_WCAG,
+                Occurrence::document(),
+            );
+        }
+        if let Some(next) =
+            get_dict_entry(ctx.doc, item, b"Next").and_then(|o| get_dict(ctx.doc, o))
+        {
+            stack.push(next);
+        }
+        if let Some(first) =
+            get_dict_entry(ctx.doc, item, b"First").and_then(|o| get_dict(ctx.doc, o))
+        {
+            stack.push(first);
+        }
+    }
+}
+
+/// Checks that `/RoleMap` does not remap standard PDF/UA structure types or contain circular
+/// mappings (ISO 14289-1, 7.1).
+fn check_role_map(ctx: &ValidationContext, collector: &mut IssueCollector) {
+    let Some(role_map) = ctx
+        .struct_tree_root
+        .and_then(|r| get_dict_entry(ctx.doc, r, b"RoleMap"))
+        .and_then(|m| get_dict(ctx.doc, m))
+    else {
+        return;
+    };
+    let mut entries: Vec<(String, String)> = role_map
+        .iter()
+        .map(|(key, value)| {
+            let from = String::from_utf8_lossy(key).into_owned();
+            let to = get_name_string(ctx.doc.dereference(value).map(|(_, o)| o).unwrap_or(value))
+                .unwrap_or_default();
+            (from, to)
+        })
+        .collect();
+    entries.sort_by(|a, b| a.0.cmp(&b.0));
+
+    let map: std::collections::HashMap<&str, &str> = entries
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.as_str()))
+        .collect();
+
+    for (from, to) in &entries {
+        if STANDARD_TYPES.contains(&from.as_str()) {
+            collector.add_issue(
+                "StandardStructureTypeIsNotRemapped-StandardTypeRemapped",
+                &format!("Standard structure type \"{from}\" is remapped to \"{to}\""),
+                "failed",
+                UA_WCAG,
+                Occurrence::document(),
+            );
+        }
+        // Detect circular mapping cycles (`from -> ... -> from`, including self-mappings).
+        let mut cur = to.as_str();
+        let mut seen = HashSet::new();
+        while !cur.is_empty() {
+            if cur == from.as_str() {
+                collector.add_issue(
+                    "NoCircularMappings-CircularMappings",
+                    &format!("Structure type \"{from}\" is mapped in a circular fashion"),
+                    "failed",
+                    UA_WCAG,
+                    Occurrence::document(),
+                );
+                break;
+            }
+            if !seen.insert(cur) {
+                break;
+            }
+            match map.get(cur) {
+                Some(&next) => cur = next,
+                None => break,
+            }
+        }
+    }
+}
+
+/// Checks that non-standard structure types map transitively to a standard PDF 1.7 structure type.
+fn check_unmapped_types(model: &StructureModel, collector: &mut IssueCollector) {
+    let resolves = |role: &str| {
+        let mut role = role;
+        for _ in 0..=model.role_map.len() {
+            if STANDARD_TYPES.contains(&role) {
+                return true;
+            }
+            match model.role_map.get(role) {
+                Some(next) if next != role => role = next,
+                _ => return false,
+            }
+        }
+        false
+    };
+    // Every /RoleMap entry (from -> to) must map to a standard PDF 1.7 structure type
+    // or to another key in /RoleMap (ISO 14289-1, 7.1). Circular mappings among /RoleMap
+    // keys are reported by check_role_map (NoCircularMappings) and on used elements below.
+    let mut keys: Vec<&String> = model
+        .role_map
+        .iter()
+        .filter(|(_, to)| {
+            !STANDARD_TYPES.contains(&to.as_str()) && !model.role_map.contains_key(*to)
+        })
+        .map(|(from, _)| from)
+        .collect();
+    keys.sort();
+    for key in keys {
+        collector.add_issue(
+            "NonStandardStructureTypeIsRemapped-NotMapped",
+            &format!(
+                "Non-standard structure type \"{key}\" is neither mapped to a standard structure type nor to another non-standard structure type"
+            ),
+            "failed",
+            UA_WCAG,
+            Occurrence::document(),
+        );
+    }
+    for (index, element) in model.elements.iter().enumerate() {
+        if model.visits(index) == 0 {
+            continue;
+        }
+        if STANDARD_TYPES.contains(&element.role.as_str()) {
+            continue;
+        }
+        if resolves(&element.role) {
+            collector.record_pass(UA_WCAG);
+        } else {
+            collector.add_element_issue(
+                model,
+                index,
+                "NonStandardStructureTypeIsRemapped-NotMapped",
+                &format!(
+                    "Non-standard structure type \"{}\" is neither mapped to a standard structure type nor to another non-standard structure type",
+                    element.role
+                ),
+                "failed",
+                UA_WCAG,
+            );
+        }
+    }
+}
+
+/// Checks that every `LI` contains exactly one `LBody` (skipping nested `L` lists).
+fn check_list_items(model: &StructureModel, collector: &mut IssueCollector) {
+    for (index, element) in model.elements.iter().enumerate() {
+        if model.visits(index) == 0 {
+            continue;
+        }
+        if element.mapped != "LI" {
+            continue;
+        }
+        if !collector.visit_subtree(model, index, "LIContainsExactlyOneBody", &["quality"]) {
+            return;
+        }
+        fn bodies(model: &StructureModel, index: usize, path: &mut Vec<usize>) -> usize {
+            let mut count = 0;
+            for c in model.kid_elements(index).collect::<Vec<_>>() {
+                if model.elements[c].mapped == "L" || path.contains(&c) {
+                    continue;
+                }
+                path.push(c);
+                count += usize::from(model.elements[c].mapped == "LBody") + bodies(model, c, path);
+                path.pop();
+            }
+            count
+        }
+        let bodies = bodies(model, index, &mut vec![index]);
+        if bodies == 1 {
+            collector.record_pass(&["quality"]);
+        } else {
+            collector.add_element_issue(
+                model,
+                index,
+                "LIContainsExactlyOneBody-MultipleBodies",
+                "\"LI\" element must contain exactly one \"LBody\" element and may contain \"Lbl\" elements",
+                "failed",
+                &["quality"],
+            );
+        }
+    }
+}
+
+/// Checks that optional content configuration dictionaries (`/D` and `/Configs`) omit `/AS`
+/// and carry a `/Name` whenever non-default configurations exist (ISO 14289-1, 7.10).
+pub fn check_optional_content(ctx: &ValidationContext, collector: &mut IssueCollector) {
+    let doc = ctx.doc;
+    let Some(properties) =
+        get_dict_entry(doc, ctx.catalog, b"OCProperties").and_then(|p| get_dict(doc, p))
+    else {
+        return;
+    };
+    let configs: Vec<&lopdf::Dictionary> = get_dict_entry(doc, properties, b"Configs")
+        .and_then(|c| get_array(doc, c))
+        .into_iter()
+        .flatten()
+        .filter_map(|c| get_dict(doc, c))
+        .collect();
+    let require_name = !configs.is_empty();
+    let report = |collector: &mut IssueCollector, config: Option<&lopdf::Dictionary>| {
+        match config {
+            Some(config) if config.has(b"AS") => collector.add_issue(
+                "OCConfDictHasNoAS-NoASKey",
+                "OCCD (optional content configuration dictionary) contains AS key",
+                "failed",
+                &["pdfua"],
+                Occurrence::document(),
+            ),
+            _ => collector.record_pass(&["pdfua"]),
+        }
+        if require_name {
+            if let Some(config) = config {
+                let has_name = get_dict_entry(doc, config, b"Name")
+                    .and_then(get_str)
+                    .is_some_and(|s| !s.trim().is_empty());
+                if !has_name {
+                    collector.add_issue(
+                        "OCConfDictHasName-NoName",
+                        "OCCD (optional content configuration dictionary) has no name though at least one non-default configuration is present",
+                        "failed",
+                        UA_WCAG,
+                        Occurrence::document(),
+                    );
+                }
+            }
+        }
+    };
+    report(
+        collector,
+        get_dict_entry(doc, properties, b"D").and_then(|d| get_dict(doc, d)),
+    );
+    for config in configs {
+        report(collector, Some(config));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_pdf_date;
+
+    #[test]
+    fn offsets_must_keep_the_date_within_four_digit_gregorian_range() {
+        assert!(!is_pdf_date("D:00010101000000-05'00'"));
+        assert!(!is_pdf_date("D:00010101000000-05"));
+        assert!(is_pdf_date("D:00010101050000-05'00'"));
+        assert!(is_pdf_date("D:00010101000000+05'00'"));
+        assert!(is_pdf_date("D:00010101000000Z"));
+        assert!(!is_pdf_date("D:99991231230000+01'00'"));
+        assert!(is_pdf_date("D:99991231220000+01'00'"));
+        assert!(is_pdf_date("D:20191113120000-05'00'"));
+    }
+}

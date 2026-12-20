@@ -1,0 +1,146 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "tags-thead-twice.pdf",
+    "pages": 1,
+    "sizeBytes": 9144
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 83,
+        "warned": 0,
+        "failed": 4
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 88,
+        "warned": 0,
+        "failed": 4
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 5,
+        "warned": 1,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "CompleteTables-PossiblyIncompleteTable",
+      "caption": "\"Table\" structure is possibly incomplete due to a missing \"TH\" or \"TD\" element",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 572.0,
+            "right": 132.0,
+            "top": 638.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "THeadTag-InvalidUse",
+      "caption": "Invalid use of a \"THead\" structure element",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 628.0,
+            "right": 132.0,
+            "top": 638.0
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 614.0,
+            "right": 132.0,
+            "top": 624.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "TFootTag-InvalidUse",
+      "caption": "Invalid use of a \"TFoot\" structure element",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 586.0,
+            "right": 132.0,
+            "top": 596.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "TBodyTag-InvalidUseTBody",
+      "caption": "Invalid use of a \"TBody\" structure element",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 572.0,
+            "right": 132.0,
+            "top": 582.0
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,104 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "doc-suspects-untagged.pdf",
+    "pages": 1,
+    "sizeBytes": 7537
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 14,
+        "warned": 0,
+        "failed": 3
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 15,
+        "warned": 0,
+        "failed": 3
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 1,
+        "warned": 1,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "SuspectsIsFalse-SuspectEntryIsSet",
+      "caption": "\"Suspects\" entry is set",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {}
+      ]
+    },
+    {
+      "id": "DocumentHasHeadings-NoHeadings",
+      "caption": "Document does not contain headings",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {
+          "context": "Document does not contain headings"
+        }
+      ]
+    },
+    {
+      "id": "ContentIsTaggedOrArtifacted-TextNotTagged",
+      "caption": "Text object not tagged",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 695.2,
+            "right": 230.40000000000003,
+            "top": 719.2
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 657.6,
+            "right": 439.19999999999965,
+            "top": 669.6
+          }
+        }
+      ]
+    }
+  ]
+}

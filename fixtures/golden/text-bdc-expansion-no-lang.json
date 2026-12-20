@@ -1,0 +1,148 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "text-bdc-expansion-no-lang.pdf",
+    "pages": 1,
+    "sizeBytes": 7729
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 31,
+        "warned": 0,
+        "failed": 6
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 32,
+        "warned": 0,
+        "failed": 6
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 5,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "ValidLanguageCheck-SyntaxError",
+      "caption": "Document language metadata contains a syntax error",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {}
+      ]
+    },
+    {
+      "id": "WCAG2LanguageOfPageCheckSet-SyntaxError",
+      "caption": "Document language metadata contains a syntax error",
+      "status": "failed",
+      "standards": [
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {}
+      ]
+    },
+    {
+      "id": "TextContentHasLanguage-UnknownLanguage",
+      "caption": "Natural language for text object cannot be determined",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 3,
+      "pages": {
+        "1": 3
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 695.2,
+            "right": 230.40000000000003,
+            "top": 719.2
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 657.6,
+            "right": 439.19999999999965,
+            "top": 669.6
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 597.6,
+            "right": 93.6,
+            "top": 609.6
+          }
+        }
+      ]
+    },
+    {
+      "id": "ExpansionTextHasLanguage-NaturalLanguageUnknown",
+      "caption": "Natural language of expansion text cannot be determined",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 597.6,
+            "right": 93.6,
+            "top": 609.6
+          }
+        }
+      ]
+    },
+    {
+      "id": "OutlineItemHasLanguage-UnknownLanguage",
+      "caption": "Natural language of a bookmark (outline item) cannot be determined",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "struct-li-two-bodies.pdf",
+    "pages": 1,
+    "sizeBytes": 8028
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "passed",
+      "counts": {
+        "passed": 47,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "passed",
+      "counts": {
+        "passed": 49,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "quality": {
+      "status": "failed",
+      "counts": {
+        "passed": 5,
+        "warned": 0,
+        "failed": 1
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "LIContainsExactlyOneBody-MultipleBodies",
+      "caption": "\"LI\" element must contain exactly one \"LBody\" element and may contain \"Lbl\" elements",
+      "status": "failed",
+      "standards": [
+        "quality"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 597.6,
+            "right": 151.20000000000002,
+            "top": 629.6
+          }
+        }
+      ]
+    }
+  ]
+}

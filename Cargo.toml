@@ -1,0 +1,32 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/pave-core",
+    "crates/pave-cli",
+    "crates/pave-wasm",
+]
+exclude = [
+    "vendor/lopdf",
+    "vendor/zune-jpeg",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MPL-2.0"
+authors = ["Matias Miranda Noriega (NullPtrError)"]
+repository = "https://github.com/nullptrerror/pave-core"
+homepage = "https://pave.nxf.ai"
+
+[patch.crates-io]
+lopdf = { path = "vendor/lopdf" }
+zune-jpeg = { path = "vendor/zune-jpeg" }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+
+[profile.dist]
+inherits = "release"
+lto = "fat"
+codegen-units = 1

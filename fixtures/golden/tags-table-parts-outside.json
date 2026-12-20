@@ -1,0 +1,209 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "tags-table-parts-outside.pdf",
+    "pages": 1,
+    "sizeBytes": 9033
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 79,
+        "warned": 0,
+        "failed": 6
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 85,
+        "warned": 0,
+        "failed": 6
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 4,
+        "warned": 1,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "TRTag-InvalidUse",
+      "caption": "Invalid use of a \"TR\" structure element",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 628.0,
+            "right": 120.0,
+            "top": 638.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "THeadTag-InvalidUse",
+      "caption": "Invalid use of a \"THead\" structure element",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 614.0,
+            "right": 132.0,
+            "top": 624.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "TBodyTag-InvalidUseTBody",
+      "caption": "Invalid use of a \"TBody\" structure element",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 600.0,
+            "right": 132.0,
+            "top": 610.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "TFootTag-InvalidUse",
+      "caption": "Invalid use of a \"TFoot\" structure element",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 586.0,
+            "right": 132.0,
+            "top": 596.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "TOCITag-InvalidUse",
+      "caption": "Invalid use of a \"TOCI\" structure element",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 572.0,
+            "right": 126.0,
+            "top": 582.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "TOCIContainsLink-LinkMissing",
+      "caption": "\"TOCI\" element does not contain a \"Link\" element that points to another element",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 572.0,
+            "right": 126.0,
+            "top": 582.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "THTag-InvalidUse",
+      "caption": "Invalid use of a \"TH\" structure element",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 558.0,
+            "right": 144.0,
+            "top": 568.0
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "contrast-large-18pt-pass.pdf",
+    "pages": 1,
+    "sizeBytes": 7743
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "passed",
+      "counts": {
+        "passed": 36,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "warning",
+      "counts": {
+        "passed": 37,
+        "warned": 1,
+        "failed": 0
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 5,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "TextContentHasValidContrast-NotEnoughEnhancedContrast",
+      "caption": "Text does not meet enhanced contrast (WCAG 1.4.6 AAA)",
+      "status": "warning",
+      "standards": [
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 596.4,
+            "right": 266.4000000000001,
+            "top": 614.4
+          },
+          "context": "Contrast ratio 3.55:1 (enhanced 4.5:1 recommended for large text, 18.0 pt)"
+        }
+      ]
+    }
+  ]
+}

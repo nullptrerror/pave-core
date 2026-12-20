@@ -1,0 +1,20 @@
+[package]
+name = "pave-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "../../README.md"
+description = "Command-line PDF/UA-1 and WCAG 2.x accessibility checker built on pave-core"
+keywords = ["pdf", "accessibility", "pdf-ua", "wcag", "cli"]
+categories = ["accessibility", "command-line-utilities"]
+
+[[bin]]
+name = "pave"
+path = "src/main.rs"
+
+[dependencies]
+pave-core = { path = "../pave-core" }
+serde_json = "1.0"

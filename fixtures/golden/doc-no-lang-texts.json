@@ -1,0 +1,271 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "doc-no-lang-texts.pdf",
+    "pages": 1,
+    "sizeBytes": 9414
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 66,
+        "warned": 1,
+        "failed": 11
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 67,
+        "warned": 1,
+        "failed": 11
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 8,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "ValidLanguageCheck-SyntaxError",
+      "caption": "Document language metadata contains a syntax error",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {}
+      ]
+    },
+    {
+      "id": "WCAG2LanguageOfPageCheckSet-SyntaxError",
+      "caption": "Document language metadata contains a syntax error",
+      "status": "failed",
+      "standards": [
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {}
+      ]
+    },
+    {
+      "id": "TUEntryHasLanguage-NaturalLanguageUnknown",
+      "caption": "Natural language of an alternate name of a form field cannot be determined",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 340.0,
+            "right": 272.0,
+            "top": 360.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "FormTag-PossibleInappropriateUseParagraph",
+      "caption": "Possibly inappropriate use of a \"Form\" structure element",
+      "status": "warning",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1
+        }
+      ]
+    },
+    {
+      "id": "ContentsEntryHasLanguage-NaturalLanguageUnknown",
+      "caption": "Natural language of Contents entry cannot be determined",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 378.0,
+            "right": 158.39999389648438,
+            "top": 392.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "TextContentHasLanguage-UnknownLanguage",
+      "caption": "Natural language for text object cannot be determined",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 4,
+      "pages": {
+        "1": 4
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 695.2,
+            "right": 230.40000000000003,
+            "top": 719.2
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 657.6,
+            "right": 439.19999999999965,
+            "top": 669.6
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 397.6,
+            "right": 93.6,
+            "top": 409.6
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 377.6,
+            "right": 158.40000000000003,
+            "top": 389.6
+          }
+        }
+      ]
+    },
+    {
+      "id": "AltTextHasLanguage-LangDetectionFailed",
+      "caption": "Natural language of alternative text cannot be determined",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 450.0,
+            "right": 172.0,
+            "top": 550.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "ActualTextHasLanguage-LangDetectionFailed",
+      "caption": "Natural language of actual text cannot be determined",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 417.6,
+            "right": 115.2,
+            "top": 429.6
+          }
+        }
+      ]
+    },
+    {
+      "id": "ExpansionTextHasLanguage-NaturalLanguageUnknown",
+      "caption": "Natural language of expansion text cannot be determined",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 397.6,
+            "right": 93.6,
+            "top": 409.6
+          }
+        }
+      ]
+    },
+    {
+      "id": "OutlineItemHasLanguage-UnknownLanguage",
+      "caption": "Natural language of a bookmark (outline item) cannot be determined",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {}
+      ]
+    }
+  ]
+}

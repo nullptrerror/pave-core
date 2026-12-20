@@ -1,0 +1,1972 @@
+use super::{Dictionary, Object, ObjectId, Reader, Stream, StringFormat};
+use crate::Error;
+use crate::content::*;
+use crate::error;
+use crate::xref::*;
+use std::cell::Cell;
+use std::collections::HashSet;
+use std::str::{self, FromStr};
+
+/// Custom real-number parser callback type (`&[u8]` ASCII PDF real -> `f64`).
+pub type RealParser = fn(&[u8]) -> f64;
+
+std::thread_local! {
+    static REAL_PARSER: Cell<Option<RealParser>> = const { Cell::new(None) };
+}
+
+/// Overrides PDF real-number parsing on the current thread (pass `None` to restore
+/// standard IEEE-754 `f64::from_str` parsing).
+pub fn set_real_parser(parser: Option<RealParser>) {
+    REAL_PARSER.with(|slot| slot.set(parser));
+}
+
+/// Returns the active thread-local PDF real-number parser override, if any.
+pub fn real_parser() -> Option<RealParser> {
+    REAL_PARSER.with(Cell::get)
+}
+
+use nom::branch::alt;
+use nom::bytes::complete::{tag, take, take_while, take_while_m_n, take_while1};
+use nom::character::complete::multispace1;
+use nom::character::complete::{digit1, one_of};
+#[cfg(test)]
+use nom::character::complete::digit0;
+use nom::character::complete::{space0, space1};
+use nom::combinator::cut;
+use nom::combinator::{map, map_res, opt, verify};
+#[cfg(test)]
+use nom::combinator::map_opt;
+use nom::error::{ErrorKind, ParseError};
+use nom::multi::{fold_many0, fold_many1, many0, many0_count};
+use nom::sequence::{delimited, pair, preceded, separated_pair, terminated};
+use nom::{AsBytes, AsChar, IResult, Input, Parser};
+
+pub(crate) mod cmap_parser;
+
+pub(crate) type ParserInput<'a> = &'a [u8];
+// Change this to something else that implements ParseError to get a
+// different error type out of nom.
+pub(crate) type NomError<'a> = nom::error::Error<ParserInput<'a>>;
+
+pub(crate) type NomResult<'a, O, E = NomError<'a>> = IResult<ParserInput<'a>, O, E>;
+
+#[inline]
+fn strip_nom<O>(r: NomResult<O>) -> Option<O> {
+    r.ok().map(|(_, o)| o)
+}
+
+#[inline]
+fn convert_result<O, E>(result: Result<O, E>, input: ParserInput, error_kind: ErrorKind) -> NomResult<O> {
+    result.map(|o| (input, o)).map_err(|_| {
+        // this is a unit bind if NomError = ()
+        let err: NomError = nom::error::Error::from_error_kind(input, error_kind);
+        nom::Err::Error(err)
+    })
+}
+
+#[inline]
+fn offset_stream(object: &mut Object, offset: usize) {
+    if let Object::Stream(stream) = object {
+        stream.start_position = stream.start_position.and_then(|sp| sp.checked_add(offset));
+    }
+}
+
+pub(crate) fn eol(input: ParserInput) -> NomResult<ParserInput> {
+    alt((tag(&b"\r\n"[..]), tag(&b"\n"[..]), tag(&b"\r"[..]))).parse(input)
+}
+
+pub(crate) fn comment(input: ParserInput) -> NomResult<()> {
+    map((tag(&b"%"[..]), take_while(|c: u8| !b"\r\n".contains(&c)), eol), |_| ()).parse(input)
+}
+
+/// A comment in a content stream runs to the end of its line or of the stream (a stream
+/// whose last line is a comment need not end with an end-of-line marker).
+fn content_comment(input: ParserInput) -> NomResult<()> {
+    map((tag(&b"%"[..]), take_while(|c: u8| !b"\r\n".contains(&c)), alt((eol, nom::combinator::eof))), |_| ()).parse(input)
+}
+
+#[inline]
+fn is_whitespace(c: u8) -> bool {
+    b" \t\n\r\0\x0C".contains(&c)
+}
+
+#[inline]
+fn is_delimiter(c: u8) -> bool {
+    b"()<>[]{}/%".contains(&c)
+}
+
+#[inline]
+fn is_regular(c: u8) -> bool {
+    !is_whitespace(c) && !is_delimiter(c)
+}
+
+#[inline]
+fn is_direct_literal_string(c: u8) -> bool {
+    !b"()\\\r\n".contains(&c)
+}
+
+// (Read by `number` now; the parser as it was, in the tests, uses it.)
+#[cfg(test)]
+fn white_space(input: ParserInput) -> NomResult<()> {
+    map(take_while(is_whitespace), |_| ()).parse(input)
+}
+
+fn space(input: ParserInput) -> NomResult<()> {
+    fold_many0(
+        alt((map(take_while1(is_whitespace), |_| ()), comment)),
+        || {},
+        |_, _| (),
+    )
+    .parse(input)
+}
+
+fn integer(input: ParserInput) -> NomResult<i64> {
+    let (i, _) = pair(opt(one_of("+-")), digit1).parse(input)?;
+
+    let int_input = &input[..input.len() - i.len()];
+    convert_result(i64::from_str(str::from_utf8(int_input).unwrap()), i, ErrorKind::Digit)
+}
+
+// (Read by `number` now; the parser as it was, in the tests, uses it.)
+#[cfg(test)]
+fn real(input: ParserInput) -> NomResult<f64> {
+    let (i, _) = pair(
+        opt(one_of("+-")),
+        alt((
+            map((digit1, tag(&b"."[..]), digit0), |_| ()),
+            map(pair(tag(&b"."[..]), digit1), |_| ()),
+        )),
+    )
+    .parse(input)?;
+
+    let float_input = &input[..input.len() - i.len()];
+    Ok((i, parse_real(float_input.as_bytes())))
+}
+
+/// Parses a PDF real number as an IEEE-754 `f64`, or delegates to the optional
+/// parser hook when provided.
+#[inline]
+pub(crate) fn parse_real_with(text: &[u8], custom: Option<RealParser>) -> f64 {
+    if let Some(custom) = custom {
+        return custom(text);
+    }
+    str::from_utf8(text)
+        .ok()
+        .and_then(|s| s.parse::<f64>().ok())
+        .unwrap_or(0.0)
+}
+
+/// Parses a PDF real number as an IEEE-754 `f64`, or delegates to the optional
+/// thread-local parser hook when installed via [`set_real_parser`].
+#[cfg(test)]
+pub(crate) fn parse_real(text: &[u8]) -> f64 {
+    parse_real_with(text, real_parser())
+}
+
+pub(crate) fn hex_char(input: ParserInput) -> NomResult<u8> {
+    map_res(
+        verify(take(2usize), |h: ParserInput| {
+            h.as_bytes().iter().copied().all(AsChar::is_hex_digit)
+        }),
+        |x: ParserInput| u8::from_str_radix(str::from_utf8(x).unwrap(), 16),
+    )
+    .parse(input)
+}
+
+fn oct_char(input: ParserInput) -> NomResult<u8> {
+    map_res(
+        take_while_m_n(1, 3, AsChar::is_oct_digit),
+        // Spec requires us to ignore any overflow.
+        |x: ParserInput| u16::from_str_radix(str::from_utf8(x).unwrap(), 8).map(|o| o as u8),
+    )
+    .parse(input)
+}
+
+/// PAVE: a name read byte by byte (as `many0` of a `#` and two hexadecimal digits, or a
+/// regular character other than `#`, read it).
+pub(crate) fn name(input: ParserInput) -> NomResult<Vec<u8>> {
+    let Some(rest) = input.strip_prefix(b"/") else {
+        return Err(nom::Err::Error(NomError::from_error_kind(input, ErrorKind::Tag)));
+    };
+    let (mut out, mut i) = (Vec::new(), 0);
+    loop {
+        match rest.get(i) {
+            Some(b'#') => match rest.get(i + 1..i + 3) {
+                Some(&[high, low]) if high.is_ascii_hexdigit() && low.is_ascii_hexdigit() => {
+                    out.push(hex_value(high) << 4 | hex_value(low));
+                    i += 3;
+                }
+                _ => break,
+            },
+            Some(&c) if is_regular(c) => {
+                out.push(c);
+                i += 1;
+            }
+            _ => break,
+        }
+    }
+    Ok((&rest[i..], out))
+}
+
+/// The value of a hexadecimal digit (one `is_ascii_hexdigit` accepts).
+fn hex_value(c: u8) -> u8 {
+    match c {
+        b'0'..=b'9' => c - b'0',
+        b'a'..=b'f' => c - b'a' + 10,
+        _ => c - b'A' + 10,
+    }
+}
+
+fn escape_sequence(input: ParserInput) -> NomResult<Option<u8>> {
+    preceded(
+        tag(&b"\\"[..]),
+        alt((
+            map(oct_char, Some),
+            map(eol, |_| None),
+            map(tag(&b"n"[..]), |_| Some(b'\n')),
+            map(tag(&b"r"[..]), |_| Some(b'\r')),
+            map(tag(&b"t"[..]), |_| Some(b'\t')),
+            map(tag(&b"b"[..]), |_| Some(b'\x08')),
+            map(tag(&b"f"[..]), |_| Some(b'\x0C')),
+            map(take(1usize), |c: ParserInput| Some(c[0])),
+        )),
+    )
+    .parse(input)
+}
+
+enum InnerLiteralString<'a> {
+    Direct(ParserInput<'a>),
+    Escape(Option<u8>),
+    Eol,
+    Nested(Vec<u8>),
+}
+
+impl InnerLiteralString<'_> {
+    fn push(&self, output: &mut Vec<u8>) {
+        match self {
+            InnerLiteralString::Direct(s) => output.extend_from_slice(s),
+            // PAVE: an unescaped end-of-line (CR, LF or CR LF) in a literal string is a
+            // single LF (ISO 32000-1, 7.3.4.2).
+            InnerLiteralString::Eol => output.push(b'\n'),
+            InnerLiteralString::Escape(e) => output.extend(e),
+            InnerLiteralString::Nested(n) => output.extend_from_slice(n),
+        }
+    }
+}
+
+fn inner_literal_string(depth: usize) -> impl Fn(ParserInput) -> NomResult<Vec<u8>> {
+    move |input| {
+        fold_many0(
+            alt((
+                map(take_while1(is_direct_literal_string), InnerLiteralString::Direct),
+                map(escape_sequence, InnerLiteralString::Escape),
+                map(eol, |_| InnerLiteralString::Eol),
+                map(nested_literal_string(depth), InnerLiteralString::Nested),
+            )),
+            Vec::new,
+            |mut out: Vec<u8>, value| {
+                value.push(&mut out);
+                out
+            },
+        )
+        .parse(input)
+    }
+}
+
+fn nested_literal_string(depth: usize) -> impl Fn(ParserInput) -> NomResult<Vec<u8>> {
+    move |input| {
+        if depth == 0 {
+            map(verify(tag(&b"too deep"[..]), |_: &[u8]| false), |_| vec![]).parse(input)
+        } else {
+            map(
+                delimited(tag(&b"("[..]), inner_literal_string(depth - 1), tag(&b")"[..])),
+                |mut content| {
+                    content.insert(0, b'(');
+                    content.push(b')');
+                    content
+                },
+            )
+            .parse(input)
+        }
+    }
+}
+
+fn literal_string(input: ParserInput) -> NomResult<Vec<u8>> {
+    delimited(
+        tag(&b"("[..]),
+        inner_literal_string(crate::reader::MAX_BRACKET),
+        tag(&b")"[..]),
+    )
+    .parse(input)
+}
+
+// (Read by `hexadecimal_string` now; the parser as it was, in the tests, uses it.)
+#[cfg(test)]
+#[inline]
+fn hex_digit(input: ParserInput) -> NomResult<u8> {
+    map_opt(take(1usize), |c: ParserInput| {
+        str::from_utf8(c).ok().and_then(|c| u8::from_str_radix(c, 16).ok())
+    })
+    .parse(input)
+}
+
+/// PAVE: a hexadecimal string read byte by byte (as `fold_many0` of white space and a
+/// hexadecimal digit, then white space and `>`, read it).
+fn hexadecimal_string(input: ParserInput) -> NomResult<Object> {
+    let Some(mut rest) = input.strip_prefix(b"<") else {
+        return Err(nom::Err::Error(NomError::from_error_kind(input, ErrorKind::Tag)));
+    };
+    let (mut out, mut second) = (Vec::new(), false);
+    loop {
+        let blank = rest.iter().take_while(|&&c| is_whitespace(c)).count();
+        match rest.get(blank) {
+            Some(&c) if c.is_ascii_hexdigit() => {
+                if second { *out.last_mut().unwrap() |= hex_value(c); } else { out.push(hex_value(c) << 4); }
+                second = !second;
+                rest = &rest[blank + 1..];
+            }
+            _ => {
+                rest = &rest[blank..];
+                break;
+            }
+        }
+    }
+    match rest.strip_prefix(b">") {
+        Some(rest) => Ok((rest, Object::String(out, StringFormat::Hexadecimal))),
+        None => Err(nom::Err::Error(NomError::from_error_kind(rest, ErrorKind::Tag))),
+    }
+}
+
+fn boolean(input: ParserInput) -> NomResult<Object> {
+    alt((
+        map(tag(&b"true"[..]), |_| Object::Boolean(true)),
+        map(tag(&b"false"[..]), |_| Object::Boolean(false)),
+    ))
+    .parse(input)
+}
+
+fn null(input: ParserInput) -> NomResult<Object> {
+    map(tag(&b"null"[..]), |_| Object::Null).parse(input)
+}
+
+fn array(depth: usize) -> impl Fn(ParserInput) -> NomResult<Vec<Object>> {
+    move |input| {
+        // PAVE: held at their length (a document of a million objects keeps every one).
+        map(delimited(
+            pair(tag(&b"["[..]), space),
+            many0(_direct_object(depth)),
+            tag(&b"]"[..]),
+        ), |mut items: Vec<Object>| { items.shrink_to_fit(); items })
+        .parse(input)
+    }
+}
+
+pub(crate) fn dictionary(input: ParserInput) -> NomResult<Dictionary> {
+    _dictionary(crate::reader::MAX_NESTING_DEPTH)(input)
+}
+
+fn _dictionary(depth: usize) -> impl Fn(ParserInput) -> NomResult<Dictionary> {
+    move |input| delimited(pair(tag(&b"<<"[..]), space), inner_dictionary(depth), tag(&b">>"[..])).parse(input)
+}
+
+fn inner_dictionary(depth: usize) -> impl Fn(ParserInput) -> NomResult<Dictionary> {
+    move |input| {
+        // PAVE: held at their length (an image's nine entries took sixteen slots of 160 bytes).
+        map(fold_many0(
+            pair(terminated(name, space), _direct_object(depth)),
+            Dictionary::new,
+            |mut dict, (key, value)| {
+                dict.set(key, value);
+                dict
+            },
+        ), |mut dict: Dictionary| { dict.shrink_to_fit(); dict })
+        .parse(input)
+    }
+}
+
+pub(crate) fn dict_dup(input: ParserInput) -> NomResult<Dictionary> {
+    delimited(
+        (
+            digit1,
+            space1,
+            tag(&b"dict"[..]),
+            space1,
+            tag(&b"dup"[..]),
+            space1,
+            tag(&b"begin"[..]),
+            multispace1,
+        ),
+        fold_many0(
+            terminated(
+                pair(
+                    terminated(name, space),
+                    _direct_object(crate::reader::MAX_NESTING_DEPTH),
+                ),
+                pair(tag(&b"def"[..]), multispace1),
+            ),
+            Dictionary::new,
+            |mut dict, (key, value)| {
+                dict.set(key, value);
+                dict
+            },
+        ),
+        tag(&b"end"[..]),
+    )
+    .parse(input)
+}
+
+/// Recover the sole EOL-framed `endstream` immediately followed by `endobj`.
+/// The caller must pass only bytes up to the current indirect-object boundary
+/// so the scan cannot cross into a neighboring object.
+fn recover_stream_length(input: ParserInput) -> Option<(ParserInput, ParserInput)> {
+    const ENDSTREAM: &[u8] = b"endstream";
+    let mut recovered = None;
+
+    for (position, candidate) in input.windows(ENDSTREAM.len()).enumerate() {
+        if candidate != ENDSTREAM {
+            continue;
+        }
+
+        let data_end = if input[..position].ends_with(b"\r\n") {
+            position - 2
+        } else if input[..position].ends_with(b"\n") || input[..position].ends_with(b"\r") {
+            position - 1
+        } else {
+            continue;
+        };
+        let after_endstream = &input[position + ENDSTREAM.len()..];
+        let Ok((after_endobj, _)) = preceded(space, tag(&b"endobj"[..])).parse(after_endstream) else {
+            continue;
+        };
+        if after_endobj.first().is_some_and(|&byte| !is_whitespace(byte)) {
+            continue;
+        }
+        if recovered.is_some() {
+            return None;
+        }
+        recovered = Some((after_endstream, &input[..data_end]));
+    }
+
+    recovered
+}
+
+fn stream<'a>(
+    input: ParserInput<'a>, reader: &Reader, already_seen: &mut HashSet<ObjectId>, recover_length: bool,
+    recovery_bound: Option<usize>,
+) -> NomResult<'a, Object> {
+    let (i, (dict, (_, _, _, line_end))) = (dictionary, (space, tag(&b"stream"[..]), space0, eol)).parse(input)?;
+    let lone_cr = line_end == &[b'\r'][..];
+    let flag = |object: Object| match object { Object::Stream(mut stream) => { stream.lone_cr_eol = lone_cr; Object::Stream(stream) } other => other };
+
+    if let Ok(length) = dict.get(b"Length").and_then(|value| {
+        if let Ok(id) = value.as_reference() {
+            reader.get_object(id, already_seen).and_then(|value| value.as_i64())
+        } else {
+            value.as_i64()
+        }
+    }) {
+        if length < 0 {
+            // artificial error kind is created to allow descriptive nom errors
+            return Err(nom::Err::Failure(NomError::from_error_kind(i, ErrorKind::LengthValue)));
+        }
+        let Ok(length) = usize::try_from(length) else {
+            return Err(nom::Err::Failure(NomError::from_error_kind(i, ErrorKind::LengthValue)));
+        };
+        match terminated(take(length), pair(opt(eol), tag(&b"endstream"[..]))).parse(i) {
+            Ok((remaining, data)) => Ok((remaining, flag(Object::from(Stream::new(dict, data.to_vec()))))),
+            Err(_) if recover_length && !reader.strict => {
+                // The scan must not cross into a neighbouring indirect object,
+                // so it stops at the xref-derived bound; parsing itself stays
+                // unbounded. The bound arrived here as `input.len() - end`, and
+                // `i` starts `input.len() - i.len()` bytes later, so the scan
+                // covers exactly the first `i.len() - bound` bytes of `i`.
+                let scan_end = recovery_bound.map_or(i.len(), |bound| i.len().saturating_sub(bound));
+                let Some((remaining, data)) = recover_stream_length(&i[..scan_end]) else {
+                    return Err(nom::Err::Failure(NomError::from_error_kind(i, ErrorKind::LengthValue)));
+                };
+                log::warn!(
+                    "Stream Length is {length}, but the unambiguous object boundary gives {} bytes; using the recovered length.",
+                    data.len()
+                );
+                Ok((remaining, flag(Object::from(Stream::new(dict, data.to_vec())))))
+            }
+            Err(_) => Err(nom::Err::Failure(NomError::from_error_kind(i, ErrorKind::LengthValue))),
+        }
+    } else {
+        // Return position relative to the start of the stream dictionary.
+        Ok((i, flag(Object::from(Stream::with_position(dict, input.len() - i.len())))))
+    }
+}
+
+fn unsigned_int<I: FromStr>(input: ParserInput) -> NomResult<I> {
+    map_res(digit1, |digits: ParserInput| {
+        I::from_str(str::from_utf8(digits).unwrap())
+    })
+    .parse(input)
+}
+
+fn object_id(input: ParserInput) -> NomResult<ObjectId> {
+    pair(terminated(unsigned_int, space), terminated(unsigned_int, space)).parse(input)
+}
+
+fn reference(input: ParserInput) -> NomResult<Object> {
+    map(terminated(object_id, tag(&b"R"[..])), Object::Reference).parse(input)
+}
+
+/// A direct object. PAVE: only the kinds of object that can begin with its first byte are
+/// tried, in the order they all were (null, boolean, reference, real, integer, name, literal
+/// string, hexadecimal string, array, dictionary): the same object or error, without the
+/// attempts that fail on the first byte.
+fn _direct_objects(depth: usize) -> impl Fn(ParserInput) -> NomResult<Object> {
+    move |input| match input.first() {
+        Some(b'n') => null(input),
+        Some(b't' | b'f') => boolean(input),
+        Some(b'0'..=b'9') => match reference(input) {
+            Err(nom::Err::Error(_)) => number(input),
+            read => read,
+        },
+        Some(b'+' | b'-' | b'.') => number(input),
+        Some(b'/') => map(name, Object::Name).parse(input),
+        Some(b'(') => map(literal_string, Object::string_literal).parse(input),
+        Some(b'<') => alt((hexadecimal_string, map(_dictionary(depth), Object::Dictionary))).parse(input),
+        Some(b'[') => map(array(depth), Object::Array).parse(input),
+        _ => Err(nom::Err::Error(NomError::from_error_kind(input, ErrorKind::Alt))),
+    }
+}
+
+/// PAVE: a real, or else an integer (`alt((real, integer))`), read in one pass: the same
+/// number or error, using a pre-fetched `custom_real` hook and fast ASCII integer loop.
+#[inline]
+fn number_with(input: ParserInput, custom_real: Option<RealParser>) -> NomResult<Object> {
+    let sign = usize::from(matches!(input.first(), Some(b'+' | b'-')));
+    let mut end = sign;
+    while end < input.len() && input[end].is_ascii_digit() {
+        end += 1;
+    }
+    let whole = end - sign;
+    if input.get(end) == Some(&b'.') {
+        let mut frac_end = end + 1;
+        while frac_end < input.len() && input[frac_end].is_ascii_digit() {
+            frac_end += 1;
+        }
+        let fraction = frac_end - (end + 1);
+        if whole > 0 || fraction > 0 {
+            return Ok((
+                &input[frac_end..],
+                Object::Real(parse_real_with(&input[..frac_end], custom_real)),
+            ));
+        }
+    }
+    if whole > 0 {
+        if whole <= 18 {
+            let mut val: i64 = 0;
+            for &b in &input[sign..end] {
+                val = val * 10 + (b - b'0') as i64;
+            }
+            if sign == 1 && input[0] == b'-' {
+                val = -val;
+            }
+            return Ok((&input[end..], Object::Integer(val)));
+        }
+        if let Ok(integer) = i64::from_str(str::from_utf8(&input[..end]).unwrap()) {
+            return Ok((&input[end..], Object::Integer(integer)));
+        }
+    }
+    Err(nom::Err::Error(NomError::from_error_kind(input, ErrorKind::Digit)))
+}
+
+fn number(input: ParserInput) -> NomResult<Object> {
+    number_with(input, real_parser())
+}
+
+fn _direct_object(depth: usize) -> impl Fn(ParserInput) -> NomResult<Object> {
+    move |input| {
+        if depth == 0 {
+            return Err(nom::Err::Failure(NomError::from_error_kind(input, ErrorKind::TooLarge)));
+        }
+        terminated(_direct_objects(depth - 1), space).parse(input)
+    }
+}
+
+pub fn direct_object(input: ParserInput) -> Option<Object> {
+    strip_nom(_direct_object(crate::reader::MAX_NESTING_DEPTH)(input))
+}
+
+fn object<'a>(
+    input: ParserInput<'a>, reader: &Reader, already_seen: &mut HashSet<ObjectId>, recover_stream_length: bool,
+    recovery_bound: Option<usize>,
+) -> NomResult<'a, Object> {
+    terminated(
+        alt((
+            |input| stream(input, reader, already_seen, recover_stream_length, recovery_bound),
+            _direct_objects(crate::reader::MAX_NESTING_DEPTH),
+        )),
+        space,
+    )
+    .parse(input)
+}
+
+pub fn indirect_object(
+    input: ParserInput, offset: usize, expected_id: Option<ObjectId>, reader: &Reader,
+    already_seen: &mut HashSet<ObjectId>, recovery_bound: Option<usize>,
+) -> crate::Result<(ObjectId, Object)> {
+    // Every downstream slice is a suffix of `input`, so express the absolute
+    // end offset as the maximum length a suffix may have.
+    let recovery_bound = recovery_bound.map(|end| input.len().saturating_sub(end));
+    let (id, mut object) = _indirect_object(
+        input.take_from(offset),
+        offset,
+        expected_id,
+        reader,
+        already_seen,
+        true,
+        recovery_bound,
+    )?;
+
+    offset_stream(&mut object, offset);
+
+    Ok((id, object))
+}
+
+fn _indirect_object<'a>(
+    input: ParserInput<'a>, offset: usize, expected_id: Option<ObjectId>, reader: &Reader,
+    already_seen: &mut HashSet<ObjectId>, recover_stream_length: bool, recovery_bound: Option<usize>,
+) -> crate::Result<(ObjectId, Object)> {
+    let (i, (_, object_id)) = terminated((space, object_id), pair(tag(&b"obj"[..]), space))
+        .parse(input)
+        .map_err(|_| Error::IndirectObject { offset })?;
+    if let Some(expected_id) = expected_id
+        && object_id != expected_id
+    {
+        return Err(crate::error::Error::ObjectIdMismatch);
+    }
+
+    let object_offset = input.len() - i.len();
+    let (_, mut object) = terminated(
+        |i: ParserInput<'a>| object(i, reader, already_seen, recover_stream_length, recovery_bound),
+        (space, opt(tag(&b"endobj"[..])), space),
+    )
+    .parse(i)
+    .map_err(|_| Error::IndirectObject { offset })?;
+
+    offset_stream(&mut object, object_offset);
+
+    Ok((object_id, object))
+}
+
+pub fn header(input: ParserInput, strict: bool) -> Option<String> {
+    // Parse version digits (e.g. "1.7") separately from any trailing bytes
+    // before the newline.  Some PDF generators (e.g. ImageMill) place binary
+    // marker bytes on the header line which would fail UTF-8 validation.
+    // In strict mode we reject such trailing bytes; in lenient mode we skip them.
+    let (_, (version_raw, trailing)) = delimited(
+        tag(&b"%PDF-"[..]),
+        pair(
+            take_while(|c: u8| c.is_ascii_digit() || c == b'.'),
+            take_while(|c: u8| !b"\r\n".contains(&c)),
+        ),
+        pair(eol, many0_count(comment)),
+    )
+    .parse(input)
+    .ok()?;
+
+    if strict && !trailing.is_empty() {
+        return None;
+    }
+
+    let version = str::from_utf8(version_raw).ok()?.to_string();
+    Some(version)
+}
+
+pub fn binary_mark(input: ParserInput) -> Option<Vec<u8>> {
+    strip_nom(
+        map_res(
+            delimited(
+                tag(&b"%"[..]),
+                take_while(|c: u8| !b"\r\n".contains(&c)),
+                pair(eol, many0_count(comment)),
+            ),
+            |v: ParserInput| Ok::<Vec<u8>, ()>(v.to_vec()),
+        )
+        .parse(input),
+    )
+}
+
+/// Decode CrossReferenceTable
+fn xref(input: ParserInput, strict: bool) -> NomResult<Xref> {
+    // ISO 32000-1 s7.5.4 requires every entry to be exactly 20 bytes, ending in one of the
+    // 2-byte terminators SP CR, SP LF or CR LF. Many generators instead emit 19-byte entries
+    // ending in a bare LF, which qpdf, pikepdf, PDFium and PDF.js all accept. Accept those
+    // too when parsing leniently, but keep the conforming 2-byte forms first in the `alt` so
+    // that a bare CR never matches the CR of a conforming CR LF and strands its LF.
+    let xref_eol = move |i| {
+        let conforming = alt((tag(&b" \r"[..]), tag(&b" \n"[..]), tag(&b"\r\n"[..])));
+        if strict {
+            map(conforming, |_| ()).parse(i)
+        } else {
+            map(alt((conforming, tag(&b"\n"[..]), tag(&b"\r"[..]))), |_| ()).parse(i)
+        }
+    };
+    let xref_entry = pair(
+        separated_pair(unsigned_int, tag(&b" "[..]), unsigned_int::<u32>),
+        delimited(tag(&b" "[..]), map(one_of("nf"), |k| k == 'n'), xref_eol),
+    );
+
+    let xref_section = pair(
+        separated_pair(unsigned_int::<usize>, tag(&b" "[..]), unsigned_int::<u32>),
+        preceded(pair(opt(tag(&b" "[..])), eol), many0(xref_entry)),
+    );
+
+    delimited(
+        pair(tag(&b"xref"[..]), preceded(opt(tag(&b" "[..])), eol)),
+        fold_many1(
+            xref_section,
+            || -> Xref { Xref::new(0, XrefType::CrossReferenceTable) },
+            |mut xref, ((start, _count), entries)| {
+                let mut skipped = 0usize;
+                for (index, ((offset, generation), is_normal)) in entries.into_iter().enumerate() {
+                    if is_normal && let Ok(generation) = generation.try_into() {
+                        // `start` is read from the subsection header, so it is untrusted:
+                        // `start + index` can overflow, and object numbers are u32, so a
+                        // `start` above u32::MAX would truncate into a valid-looking number
+                        // that silently displaces a legitimate entry. Skip whatever cannot
+                        // be represented, as an out-of-range generation is skipped above.
+                        match start.checked_add(index).and_then(|id| u32::try_from(id).ok()) {
+                            Some(id) => xref.insert(id, XrefEntry::Normal { offset, generation }),
+                            None => skipped += 1,
+                        }
+                    }
+                }
+                if skipped > 0 {
+                    log::warn!(
+                        "cross-reference subsection starting at {start} has {skipped} entr{} with an object number beyond u32; skipping",
+                        if skipped == 1 { "y" } else { "ies" }
+                    );
+                }
+                xref
+            },
+        ),
+        space,
+    )
+    .parse(input)
+}
+
+fn trailer(input: ParserInput) -> NomResult<Dictionary> {
+    delimited(pair(tag(&b"trailer"[..]), space), dictionary, space).parse(input)
+}
+
+pub fn xref_and_trailer(input: ParserInput, reader: &Reader) -> crate::Result<(Xref, Dictionary)> {
+    let xref_trailer = map(pair(|i| xref(i, reader.strict), trailer), |(mut xref, trailer)| {
+        xref.size = trailer
+            .get(b"Size")
+            .and_then(Object::as_i64)
+            .map_err(|_| error::ParseError::InvalidTrailer)? as u32;
+        Ok((xref, trailer))
+    });
+    alt((
+        xref_trailer,
+        (|input| {
+            _indirect_object(input, 0, None, reader, &mut HashSet::new(), false, None)
+                .map(|(_, obj)| {
+                    let res = match obj {
+                        Object::Stream(stream) => decode_xref_stream_with_limit(*stream, reader.max_decompressed_size),
+                        _ => Err(crate::error::ParseError::InvalidXref.into()),
+                    };
+                    (input, res)
+                })
+                .map_err(|_| {
+                    // artificial error kind is created to allow descriptive nom errors
+                    nom::Err::Error(NomError::from_error_kind(input, ErrorKind::Fail))
+                })
+        }),
+    ))
+    .parse(input)
+    .map(|(_, o)| o)
+    .map_err(|_| error::ParseError::InvalidTrailer)?
+}
+
+pub fn xref_start(input: ParserInput) -> Option<i64> {
+    strip_nom(
+        delimited(
+            pair(tag(&b"startxref"[..]), preceded(opt(tag(&b" "[..])), eol)),
+            trim_spaces(integer),
+            (eol, tag(&b"%%EOF"[..]), space),
+        )
+        .parse(input),
+    )
+}
+
+fn trim_spaces<'a, O>(
+    p: impl Parser<ParserInput<'a>, Output = O, Error = NomError<'a>>,
+) -> impl Parser<ParserInput<'a>, Output = O, Error = NomError<'a>> {
+    delimited(many0(tag(" ")), p, many0(tag(" ")))
+}
+
+// The following code create parser to parse content stream.
+
+#[inline]
+fn skip_content_space(input: ParserInput) -> ParserInput {
+    let mut i = 0;
+    while i < input.len() && matches!(input[i], b' ' | b'\t' | b'\r' | b'\n') {
+        i += 1;
+    }
+    &input[i..]
+}
+
+fn content_space(input: ParserInput) -> NomResult<()> {
+    Ok((skip_content_space(input), ()))
+}
+
+#[inline]
+fn operator(input: ParserInput) -> NomResult<std::borrow::Cow<'static, str>> {
+    let mut n = 0;
+    while n < input.len() && (input[n].is_ascii_alphabetic() || matches!(input[n], b'*' | b'\'' | b'"')) {
+        n += 1;
+    }
+    if n == 0 {
+        return Err(nom::Err::Error(NomError::from_error_kind(input, ErrorKind::TakeWhile1)));
+    }
+    let op_bytes = &input[..n];
+    let op = match op_bytes {
+        b"m" => std::borrow::Cow::Borrowed("m"),
+        b"l" => std::borrow::Cow::Borrowed("l"),
+        b"c" => std::borrow::Cow::Borrowed("c"),
+        b"v" => std::borrow::Cow::Borrowed("v"),
+        b"y" => std::borrow::Cow::Borrowed("y"),
+        b"h" => std::borrow::Cow::Borrowed("h"),
+        b"re" => std::borrow::Cow::Borrowed("re"),
+        b"S" => std::borrow::Cow::Borrowed("S"),
+        b"s" => std::borrow::Cow::Borrowed("s"),
+        b"f" => std::borrow::Cow::Borrowed("f"),
+        b"F" => std::borrow::Cow::Borrowed("F"),
+        b"f*" => std::borrow::Cow::Borrowed("f*"),
+        b"B" => std::borrow::Cow::Borrowed("B"),
+        b"B*" => std::borrow::Cow::Borrowed("B*"),
+        b"b" => std::borrow::Cow::Borrowed("b"),
+        b"b*" => std::borrow::Cow::Borrowed("b*"),
+        b"n" => std::borrow::Cow::Borrowed("n"),
+        b"W" => std::borrow::Cow::Borrowed("W"),
+        b"W*" => std::borrow::Cow::Borrowed("W*"),
+        b"q" => std::borrow::Cow::Borrowed("q"),
+        b"Q" => std::borrow::Cow::Borrowed("Q"),
+        b"cm" => std::borrow::Cow::Borrowed("cm"),
+        b"w" => std::borrow::Cow::Borrowed("w"),
+        b"J" => std::borrow::Cow::Borrowed("J"),
+        b"j" => std::borrow::Cow::Borrowed("j"),
+        b"M" => std::borrow::Cow::Borrowed("M"),
+        b"d" => std::borrow::Cow::Borrowed("d"),
+        b"ri" => std::borrow::Cow::Borrowed("ri"),
+        b"i" => std::borrow::Cow::Borrowed("i"),
+        b"gs" => std::borrow::Cow::Borrowed("gs"),
+        b"BT" => std::borrow::Cow::Borrowed("BT"),
+        b"ET" => std::borrow::Cow::Borrowed("ET"),
+        b"Tc" => std::borrow::Cow::Borrowed("Tc"),
+        b"Tw" => std::borrow::Cow::Borrowed("Tw"),
+        b"Tz" => std::borrow::Cow::Borrowed("Tz"),
+        b"TL" => std::borrow::Cow::Borrowed("TL"),
+        b"Tf" => std::borrow::Cow::Borrowed("Tf"),
+        b"Tr" => std::borrow::Cow::Borrowed("Tr"),
+        b"Ts" => std::borrow::Cow::Borrowed("Ts"),
+        b"Td" => std::borrow::Cow::Borrowed("Td"),
+        b"TD" => std::borrow::Cow::Borrowed("TD"),
+        b"Tm" => std::borrow::Cow::Borrowed("Tm"),
+        b"T*" => std::borrow::Cow::Borrowed("T*"),
+        b"Tj" => std::borrow::Cow::Borrowed("Tj"),
+        b"TJ" => std::borrow::Cow::Borrowed("TJ"),
+        b"'" => std::borrow::Cow::Borrowed("'"),
+        b"\"" => std::borrow::Cow::Borrowed("\""),
+        b"d0" => std::borrow::Cow::Borrowed("d0"),
+        b"d1" => std::borrow::Cow::Borrowed("d1"),
+        b"CS" => std::borrow::Cow::Borrowed("CS"),
+        b"cs" => std::borrow::Cow::Borrowed("cs"),
+        b"SC" => std::borrow::Cow::Borrowed("SC"),
+        b"sc" => std::borrow::Cow::Borrowed("sc"),
+        b"SCN" => std::borrow::Cow::Borrowed("SCN"),
+        b"scn" => std::borrow::Cow::Borrowed("scn"),
+        b"G" => std::borrow::Cow::Borrowed("G"),
+        b"g" => std::borrow::Cow::Borrowed("g"),
+        b"RG" => std::borrow::Cow::Borrowed("RG"),
+        b"rg" => std::borrow::Cow::Borrowed("rg"),
+        b"K" => std::borrow::Cow::Borrowed("K"),
+        b"k" => std::borrow::Cow::Borrowed("k"),
+        b"sh" => std::borrow::Cow::Borrowed("sh"),
+        b"Do" => std::borrow::Cow::Borrowed("Do"),
+        b"MP" => std::borrow::Cow::Borrowed("MP"),
+        b"DP" => std::borrow::Cow::Borrowed("DP"),
+        b"BMC" => std::borrow::Cow::Borrowed("BMC"),
+        b"BDC" => std::borrow::Cow::Borrowed("BDC"),
+        b"EMC" => std::borrow::Cow::Borrowed("EMC"),
+        b"BX" => std::borrow::Cow::Borrowed("BX"),
+        b"EX" => std::borrow::Cow::Borrowed("EX"),
+        b"BI" => std::borrow::Cow::Borrowed("BI"),
+        b"ID" => std::borrow::Cow::Borrowed("ID"),
+        b"EI" => std::borrow::Cow::Borrowed("EI"),
+        _ => std::borrow::Cow::Owned(str::from_utf8(op_bytes).unwrap().to_owned()),
+    };
+    Ok((&input[n..], op))
+}
+
+/// PAVE: an operand. Only the kinds of object that can begin with its first byte are tried,
+/// in the order they all were (null, boolean, real, integer, name, literal string,
+/// hexadecimal string, array, dictionary): the same object or error, without the attempts
+/// that fail on the first byte.
+#[inline]
+fn operand_with(input: ParserInput, custom_real: Option<RealParser>) -> NomResult<Object> {
+    let (input, object) = match input.first() {
+        Some(b'0'..=b'9' | b'-' | b'+' | b'.') => number_with(input, custom_real),
+        Some(b'/') => map(name, Object::Name).parse(input),
+        Some(b'(') => map(literal_string, Object::string_literal).parse(input),
+        Some(b'<') => alt((hexadecimal_string, map(dictionary, Object::Dictionary))).parse(input),
+        Some(b'[') => map(array(crate::reader::MAX_NESTING_DEPTH), Object::Array).parse(input),
+        Some(b'n') => null(input),
+        Some(b't' | b'f') => boolean(input),
+        _ => Err(nom::Err::Error(NomError::from_error_kind(input, ErrorKind::Alt))),
+    }?;
+    Ok((skip_content_space(input), object))
+}
+
+/// An operation: comments, then an inline image or operands and an operator. PAVE: the
+/// operands are gathered in `scratch` (kept from operation to operation) and moved into a
+/// vector of their number, in place of a vector of room for four (`many0`) per operation.
+fn operation<'a>(input: ParserInput<'a>, scratch: &mut Vec<Object>, custom_real: Option<RealParser>) -> NomResult<'a, Operation> {
+    scratch.clear();
+    let (rest, operator) = operation_into_with(input, scratch, custom_real)?;
+    Ok((rest, Operation { operator, operands: scratch.drain(..).collect() }))
+}
+
+/// PAVE: `operation`, its operands pushed onto `operands` (on an error, those read stay
+/// there).
+fn operation_into_with<'a>(
+    mut input: ParserInput<'a>,
+    operands: &mut Vec<Object>,
+    custom_real: Option<RealParser>,
+) -> NomResult<'a, std::borrow::Cow<'static, str>> {
+    // A comment consumes its end-of-line marker, so also skip any
+    // white space that follows it (e.g. an indented next line).
+    while input.first() == Some(&b'%') {
+        let (next, ()) = content_comment(input)?;
+        input = skip_content_space(next);
+    }
+    if input.starts_with(b"BI") {
+        match inline_image(input) {
+            Ok((input, (image, operator))) => {
+                operands.extend(image);
+                return Ok((input, operator));
+            }
+            Err(nom::Err::Error(_)) => {}
+            Err(e) => return Err(e),
+        }
+    }
+    let mut rest = input;
+    loop {
+        match operand_with(rest, custom_real) {
+            Ok((next, object)) => {
+                // (`many0`'s check: a parser that succeeds must consume.)
+                if next.len() == rest.len() {
+                    return Err(nom::Err::Error(NomError::from_error_kind(rest, ErrorKind::Many0)));
+                }
+                operands.push(object);
+                rest = next;
+            }
+            Err(nom::Err::Error(_)) => break,
+            Err(e) => return Err(e),
+        }
+    }
+    let (rest, operator) = operator(rest)?;
+    Ok((skip_content_space(rest), operator))
+}
+
+/// PAVE: `operations`, into `flat` (each operation's operands moved into its lists).
+fn operations_into_with<'a>(
+    mut input: ParserInput<'a>,
+    flat: &mut Operations,
+    custom_real: Option<RealParser>,
+) -> NomResult<'a, ()> {
+    loop {
+        // A new list once the last is at its size and almost full (an operation with more
+        // operands than are left grows it once).
+        let last = flat.chunks.last().expect("a list");
+        if last.capacity() >= Operations::CHUNK && last.capacity() - last.len() < 64 {
+            flat.chunks.push(Vec::with_capacity(Operations::CHUNK));
+        }
+        let list = flat.chunks.len() - 1;
+        let operands = &mut flat.chunks[list];
+        let start = operands.len();
+        match operation_into_with(input, operands, custom_real) {
+            Ok((rest, operator)) => {
+                if rest.len() == input.len() {
+                    return Err(nom::Err::Error(NomError::from_error_kind(input, ErrorKind::Many0)));
+                }
+                let end = operands.len();
+                flat.operators.push((operator, list as u32, end as u32));
+                input = rest;
+            }
+            Err(nom::Err::Error(_)) => {
+                operands.truncate(start);
+                return Ok((input, ()));
+            }
+            Err(e) => return Err(e),
+        }
+    }
+}
+
+/// PAVE: `many0(operation)`, with `rests` given the length of the content after each
+/// operation.
+fn operations<'a>(mut input: ParserInput<'a>, mut rests: Option<&mut Vec<usize>>) -> NomResult<'a, Vec<Operation>> {
+    let custom_real = real_parser();
+    let (mut operations, mut scratch) = (Vec::new(), Vec::new());
+    loop {
+        match operation(input, &mut scratch, custom_real) {
+            Ok((rest, op)) => {
+                if rest.len() == input.len() {
+                    return Err(nom::Err::Error(NomError::from_error_kind(input, ErrorKind::Many0)));
+                }
+                operations.push(op);
+                if let Some(rests) = rests.as_deref_mut() { rests.push(rest.len()); }
+                input = rest;
+            }
+            Err(nom::Err::Error(_)) => return Ok((input, operations)),
+            Err(e) => return Err(e),
+        }
+    }
+}
+
+fn inline_image(input: ParserInput) -> NomResult<(Vec<Object>, std::borrow::Cow<'static, str>)> {
+    preceded(pair(tag(&b"BI"[..]), content_space), cut(inline_image_impl)).parse(input)
+}
+
+fn inline_image_impl(input: ParserInput) -> NomResult<(Vec<Object>, std::borrow::Cow<'static, str>)> {
+    let (input, stream_dict) = inner_dictionary(crate::reader::MAX_NESTING_DEPTH).parse(input)?;
+    // PAVE: ID is followed by a single white-space character; the image data may itself
+    // start with bytes that look like white space (e.g. pixel values 0x20).
+    let (input, _) = tag(&b"ID"[..]).parse(input)?;
+    let rest = input.len();
+    let input = match input.first() {
+        Some(b' ' | b'\t' | b'\n' | b'\r' | b'\x0c' | b'\0') => &input[1..],
+        _ => input,
+    };
+    match image_data_stream(input, stream_dict.clone()) {
+        Ok((input, mut stream)) => {
+            stream.inline_rest = Some(rest);
+            // PAVE: ISO 32000-1 Table 1 defines NUL (0x00) and FF (0x0C) as white-space
+            // characters; accept any Table 1 white-space padding between pixel data and EI.
+            let (input, _) = (take_while(is_whitespace), tag(&b"EI"[..]), content_space).parse(input)?;
+            Ok((input, (vec![Object::from(stream)], std::borrow::Cow::Borrowed("BI"))))
+        }
+        Err(e) => {
+            // Skip to EI marker so the rest of the content stream can still be parsed.
+            log::warn!("Skipping unparseable inline image: {e}");
+            let bytes = input;
+            // EI must appear after whitespace to distinguish from data bytes.
+            let ei_pos = bytes
+                .windows(4)
+                .position(|w| {
+                    (w[0] == b' ' || w[0] == b'\n' || w[0] == b'\r')
+                        && w[1] == b'E'
+                        && w[2] == b'I'
+                        && (w[3] == b' ' || w[3] == b'\n' || w[3] == b'\r')
+                })
+                .ok_or_else(|| {
+                    let err: NomError = nom::error::Error::from_error_kind(input, ErrorKind::Fail);
+                    nom::Err::Failure(err)
+                })?;
+            // PAVE: keep the raw (filtered) data up to the white space before EI, so that
+            // filtered inline images can still be decoded and their bytes inspected.
+            let data = bytes[..ei_pos].to_vec();
+            let (input, _) = take(ei_pos + 3).parse(input).map_err(|_: nom::Err<()>| {
+                let err: NomError = nom::error::Error::from_error_kind(input, ErrorKind::Fail);
+                nom::Err::Failure(err)
+            })?;
+            let (input, _) = content_space(input)?;
+            let mut stream = Stream::new(stream_dict, data);
+            stream.inline_rest = Some(rest);
+            Ok((input, (vec![Object::from(stream)], std::borrow::Cow::Borrowed("BI"))))
+        }
+    }
+}
+
+fn image_data_stream(input: ParserInput, stream_dict: Dictionary) -> crate::Result<(ParserInput, Stream)> {
+    let get_abbr = |key_abbr: &[u8], key: &[u8]| stream_dict.get(key_abbr).or_else(|_| stream_dict.get(key));
+    let width = get_abbr(b"W", b"Width")?.as_i64()? as usize;
+    let height = get_abbr(b"H", b"Height")?.as_i64()? as usize;
+    let bpc = get_abbr(b"BPC", b"BitsPerComponent")?.as_i64()? as usize;
+    let im = get_abbr(b"IM", b"ImageMask").and_then(|x| x.as_bool());
+    let num_colors = match im {
+        // If we have an image mask then we don't have a colorspace
+        Ok(true) => 1,
+        // PAVE: an inline Indexed colour space ([/I base hival lookup]) has one component
+        // per sample (8.9.7, Table 91).
+        _ if get_abbr(b"CS", b"ColorSpace").ok().and_then(|cs| cs.as_array().ok()).and_then(|a| a.first()).and_then(|f| f.as_name().ok())
+            .is_some_and(|n| n == b"I" || n == b"Indexed") => 1,
+        _ => {
+            let colorspace = get_abbr(b"CS", b"ColorSpace")?.as_name()?;
+            match colorspace {
+                // PAVE: G is the abbreviation of DeviceGray (8.9.7, Table 91).
+                b"DeviceGray" | b"Gray" | b"G" => 1,
+                b"DeviceRGB" | b"RGB" => 3,
+                b"DeviceRGBA" | b"RGBA" => 4,
+                b"DeviceCMYK" | b"CMYK" => 4,
+                b"Pattern" => {
+                    log::warn!("Pattern colorspace is not allowed in inline images");
+                    return Err(Error::InvalidInlineImage(String::from(
+                        "Pattern colorspace is not allowed in inline images",
+                    )));
+                }
+                _ => {
+                    log::warn!("Colorspace of inline image not recognized / not yet implemented");
+                    return Err(Error::Unimplemented("inline image colorspaces"));
+                }
+            }
+        }
+    };
+
+    let stride = (width * (num_colors * bpc)).div_ceil(8);
+    let length = height * stride;
+
+    let (input, content) = match get_abbr(b"F", b"Filter") {
+        Err(_) => {
+            // no decompression needed as no filter was applied
+            take(length)
+                .parse(input)
+                .map_err(|_: nom::Err<()>| crate::error::ParseError::EndOfInput)?
+        }
+        Ok(Object::Name(_filter)) => {
+            log::warn!("Filters for inline images are not yet implemented");
+            return Err(Error::Unimplemented("filters for inline images"));
+        }
+        Ok(Object::Array(_filters)) => {
+            log::warn!("Filters for inline images are not yet implemented");
+            return Err(Error::Unimplemented("filters for inline images"));
+        }
+        Ok(obj) => {
+            log::warn!("Filter must be either a Name or and Array.");
+            return Err(Error::ObjectType {
+                expected: "Name or Array",
+                found: obj.enum_variant(),
+            });
+        }
+    };
+    Ok((input, Stream::new(stream_dict, content.to_vec())))
+}
+
+fn _content(input: ParserInput) -> NomResult<Content<Vec<Operation>>> {
+    let (input, ()) = content_space(input)?;
+    let (input, operations) = operations(input, None)?;
+    let (input, _) = many0(terminated(content_comment, content_space)).parse(input)?;
+    Ok((input, Content { operations }))
+}
+
+pub fn content(input: ParserInput) -> Option<Content<Vec<Operation>>> {
+    strip_nom(_content.parse(input))
+}
+
+/// PAVE: `content_strict` that also gives, per operation, the length of the content after it
+/// (its trailing white space consumed), so that a caller can tell where each one ends.
+pub fn content_strict_with_rests(input: ParserInput) -> Result<(Content<Vec<Operation>>, Vec<usize>), error::ParseError> {
+    let fail = |_| error::ParseError::InvalidContentStream;
+    let (input, _) = content_space(input).map_err(fail)?;
+    let mut rests = Vec::new();
+    let (input, operations) = operations(input, Some(&mut rests)).map_err(fail)?;
+    let (rest, _) = many0(terminated(content_comment, content_space)).parse(input).map_err(fail)?;
+    if !rest.is_empty() {
+        return Err(error::ParseError::InvalidContentStream);
+    }
+    Ok((Content { operations }, rests))
+}
+
+/// PAVE: `content_strict`, the operations' operands in lists shared by many operations
+/// (`Operations`).
+pub fn content_strict_flat(input: ParserInput) -> Result<Operations, error::ParseError> {
+    let fail = |_| error::ParseError::InvalidContentStream;
+    let custom_real = real_parser();
+    let input = skip_content_space(input);
+    let est_ops = (input.len() / 16).min(1 << 18);
+    let est_chunk = Operations::CHUNK.min((input.len() / 8).max(64));
+    let mut flat = Operations {
+        operators: Vec::with_capacity(est_ops),
+        chunks: vec![Vec::with_capacity(est_chunk)],
+    };
+    let (input, ()) = operations_into_with(input, &mut flat, custom_real).map_err(fail)?;
+    let (rest, _) = many0(terminated(content_comment, content_space)).parse(input).map_err(fail)?;
+    if !rest.is_empty() {
+        return Err(error::ParseError::InvalidContentStream);
+    }
+    // (The last list, grown to its operands up to a list's size: no room kept past them.)
+    if let Some(last) = flat.chunks.last_mut() {
+        last.shrink_to_fit();
+    }
+    Ok(flat)
+}
+
+pub fn content_strict(input: ParserInput) -> Result<Content<Vec<Operation>>, error::ParseError> {
+    let (rest, content) = _content
+        .parse(input)
+        .map_err(|_| error::ParseError::InvalidContentStream)?;
+    if !rest.is_empty() {
+        return Err(error::ParseError::InvalidContentStream);
+    }
+    Ok(content)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // The content parser as it was before PAVE's (`operand`, `operation`, `operations`),
+    // to compare with.
+    fn reference_name(input: ParserInput) -> NomResult<Vec<u8>> {
+        preceded(
+            tag(&b"/"[..]),
+            many0(alt((
+                preceded(tag(&b"#"[..]), hex_char),
+                map_opt(take(1usize), |c: ParserInput| {
+                    if c[0] != b'#' && is_regular(c[0]) {
+                        Some(c[0])
+                    } else {
+                        None
+                    }
+                }),
+            ))),
+        )
+        .parse(input)
+    }
+
+    fn reference_hexadecimal_string(input: ParserInput) -> NomResult<Object> {
+        map(
+            delimited(
+                tag(&b"<"[..]),
+                terminated(
+                    fold_many0(
+                        preceded(white_space, hex_digit),
+                        || -> (Vec<u8>, bool) { (Vec::new(), false) },
+                        |state, c| match state {
+                            (mut out, false) => {
+                                out.push(c << 4);
+                                (out, true)
+                            }
+                            (mut out, true) => {
+                                *out.last_mut().unwrap() |= c;
+                                (out, false)
+                            }
+                        },
+                    ),
+                    white_space,
+                ),
+                tag(&b">"[..]),
+            ),
+            |(bytes, _)| Object::String(bytes, StringFormat::Hexadecimal),
+        )
+        .parse(input)
+    }
+
+    fn reference_direct_objects(depth: usize) -> impl Fn(ParserInput) -> NomResult<Object> {
+        move |input| {
+            alt((
+                null,
+                boolean,
+                reference,
+                map(real, Object::Real),
+                map(integer, Object::Integer),
+                map(reference_name, Object::Name),
+                map(literal_string, Object::string_literal),
+                reference_hexadecimal_string,
+                map(reference_array(depth), Object::Array),
+                map(reference_dictionary(depth), Object::Dictionary),
+            ))
+            .parse(input)
+        }
+    }
+
+    fn reference_direct_object(depth: usize) -> impl Fn(ParserInput) -> NomResult<Object> {
+        move |input| {
+            if depth == 0 {
+                return Err(nom::Err::Failure(NomError::from_error_kind(input, ErrorKind::TooLarge)));
+            }
+            terminated(reference_direct_objects(depth - 1), space).parse(input)
+        }
+    }
+
+    fn reference_array(depth: usize) -> impl Fn(ParserInput) -> NomResult<Vec<Object>> {
+        move |input| delimited(pair(tag(&b"["[..]), space), many0(reference_direct_object(depth)), tag(&b"]"[..])).parse(input)
+    }
+
+    fn reference_dictionary(depth: usize) -> impl Fn(ParserInput) -> NomResult<Dictionary> {
+        move |input| {
+            delimited(
+                pair(tag(&b"<<"[..]), space),
+                fold_many0(pair(terminated(reference_name, space), reference_direct_object(depth)), Dictionary::new, |mut dict, (key, value)| {
+                    dict.set(key, value);
+                    dict
+                }),
+                tag(&b">>"[..]),
+            )
+            .parse(input)
+        }
+    }
+
+    /// What a parser gave as its callers see it: what it read and where it stopped, or
+    /// whether it failed with an error or a failure (no caller reads an error's kind or place).
+    fn outcome<O: std::fmt::Debug>(result: &NomResult<O>) -> String {
+        match result {
+            Ok((rest, read)) => format!("{read:?} {}", rest.len()),
+            Err(nom::Err::Error(_)) => "error".into(),
+            Err(nom::Err::Failure(_)) => "failure".into(),
+            Err(nom::Err::Incomplete(_)) => "incomplete".into(),
+        }
+    }
+
+    #[test]
+    fn direct_objects_read_as_the_reference_parser_does() {
+        const PIECES: &[&str] = &[
+            "1", "-2", "+3", ".5", "-.25", "4.", "007", "0.0000001", "1.2.3", "+-1", "--2", "+", "-", ".", "-.", "99999999999999999999",
+            "9223372036854775807", "-9223372036854775808", "9223372036854775808", "1 0 R", "12 0 R", "1 R", "1 0", "0 0 obj", "12abc",
+            "null", "nullx", "true", "false", "truex", "t", "f", "n", "/F1", "/A#20B", "/A#2", "/#4", "/#", "/", "/a/b", "/a#zz", "/\u{80}",
+            "(x)", "(a\\(b)", "(unclosed", "<41 4>", "<4G>", "<>", "< 4 1 >", "<41\x0c>", "<41", "<\u{80}>", "<<", ">>", "<</A 1/B [2 3]>>", "<</A",
+            "[", "]", "[(a) -20 (b)]", "[1 2 R]", "[[[", "{", "*", "%comment\n", "%c", " ", "\n", "\r\n", "\t", "\x0c", "\x00", "\u{80}",
+        ];
+        let mut seed = 0x2545F4914F6CDD1Du64;
+        let mut next = |n: usize| { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; (seed % n as u64) as usize };
+        let mut read = 0;
+        for _ in 0..60000 {
+            let mut text = String::new();
+            for _ in 0..1 + next(6) {
+                text += PIECES[next(PIECES.len())];
+                if next(2) == 0 { text.push(' '); }
+            }
+            let input = text.as_bytes();
+            let depth = crate::reader::MAX_NESTING_DEPTH;
+            let new = _direct_object(depth)(input);
+            assert_eq!(outcome(&new), outcome(&reference_direct_object(depth)(input)), "{text:?}");
+            assert_eq!(outcome(&name(input)), outcome(&reference_name(input)), "{text:?}");
+            assert_eq!(outcome(&hexadecimal_string(input)), outcome(&reference_hexadecimal_string(input)), "{text:?}");
+            if new.is_ok() { read += 1; }
+        }
+        assert!(read > 30000, "{read} read");
+    }
+
+    fn reference_operand(input: ParserInput) -> NomResult<Object> {
+        terminated(
+            alt((
+                null,
+                boolean,
+                map(real, Object::Real),
+                map(integer, Object::Integer),
+                map(reference_name, Object::Name),
+                map(literal_string, Object::string_literal),
+                reference_hexadecimal_string,
+                map(reference_array(crate::reader::MAX_NESTING_DEPTH), Object::Array),
+                map(reference_dictionary(crate::reader::MAX_NESTING_DEPTH), Object::Dictionary),
+            )),
+            content_space,
+        )
+        .parse(input)
+    }
+
+    fn reference_operation(input: ParserInput) -> NomResult<Operation> {
+        map(
+            preceded(
+                many0(terminated(content_comment, content_space)),
+                alt((super::inline_image, terminated(pair(many0(reference_operand), super::operator), content_space))),
+            ),
+            |(operands, operator)| Operation { operator, operands },
+        )
+        .parse(input)
+    }
+
+    fn reference_content(input: ParserInput) -> NomResult<Content<Vec<Operation>>> {
+        delimited(
+            content_space,
+            map(many0(reference_operation), |operations| Content { operations }),
+            many0(terminated(content_comment, content_space)),
+        )
+        .parse(input)
+    }
+
+    fn reference_content_strict_with_rests(input: ParserInput) -> Result<(Content<Vec<Operation>>, Vec<usize>), error::ParseError> {
+        let fail = |_| error::ParseError::InvalidContentStream;
+        let (mut input, _) = content_space(input).map_err(fail)?;
+        let (mut operations, mut rests) = (Vec::new(), Vec::new());
+        loop {
+            match reference_operation(input) {
+                Ok((rest, op)) => {
+                    if rest.len() == input.len() { return Err(error::ParseError::InvalidContentStream); }
+                    operations.push(op);
+                    rests.push(rest.len());
+                    input = rest;
+                }
+                Err(nom::Err::Error(_)) => break,
+                Err(_) => return Err(error::ParseError::InvalidContentStream),
+            }
+        }
+        let (rest, _) = many0(terminated(content_comment, content_space)).parse(input).map_err(fail)?;
+        if !rest.is_empty() {
+            return Err(error::ParseError::InvalidContentStream);
+        }
+        Ok((Content { operations }, rests))
+    }
+
+    #[test]
+    fn content_reads_as_the_reference_parser_does() {
+        // Well-formed operands and operators; and pieces that are not, or not always.
+        const GOOD: &[&str] = &[
+            "1", "-2", "+3", ".5", "-.25", "4.", "0.0000001", "null", "true", "false", "/F1", "/A#20B", "/a/b",
+            "(x)", "(a\\(b)", "(a(b)c)", "(\\101\\n)", "(a\r\nb)", "<41 4>", "<>", "<</A 1/B [2 3]>>", "[(a) -20 (b)]", "[1 2 R]", "[]",
+            "Tj", "TJ", "T*", "'", "\"", "BT", "ET", "q", "Q", "cm", "re", "BDC", "EMC", "R", "Tf", "f*", "W*",
+            "BI /W 1 /H 1 /BPC 8 /CS /G ID x EI", "BI /W 2 /H 1 /BPC 8 /CS /RGB ID abcdef EI", "%comment\n", "%c\r\n  ",
+        ];
+        const ODD: &[&str] = &[
+            "1.5e3", "+", "-", ".", "99999999999999999999", "12abc", "nullx", "truex", "t", "f", "n", "/#4", "/", "(unclosed",
+            "<4G>", "<<", ">>", "<</A", "[", "]", "[[[", "BI", "BIx", "ID", "EI", "{", "}", "*",
+            "BI /W 1 /H 1 /BPC 8 /CS /G /F /AHx ID 00> EI", "%c", "\t", "\x0c", "\x00", "\u{80}",
+        ];
+        let mut seed = 0x9E3779B97F4A7C15u64;
+        let mut next = |n: usize| { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; (seed % n as u64) as usize };
+        let (mut checked, mut parsed) = (0, 0);
+        for _ in 0..60000 {
+            let mut text = String::new();
+            for _ in 0..1 + next(12) {
+                text += if next(8) == 0 { ODD[next(ODD.len())] } else { GOOD[next(GOOD.len())] };
+                match next(4) { 0 => {}, 1 => text.push(' '), 2 => text.push('\n'), _ => text += "\r\n" }
+            }
+            let input = text.as_bytes();
+            assert_eq!(format!("{:?}", _content(input)), format!("{:?}", reference_content(input)), "{text:?}");
+            assert_eq!(format!("{:?}", content(input)), format!("{:?}", strip_nom(reference_content(input))), "{text:?}");
+            assert_eq!(format!("{:?}", content_strict_with_rests(input)), format!("{:?}", reference_content_strict_with_rests(input)), "{text:?}");
+            let listed = |ops: Vec<(&str, &[Object])>| ops.iter().map(|(operator, operands)| format!("{operator} {operands:?}")).collect::<Vec<_>>();
+            let flat = content_strict_flat(input).map(|f| listed(f.iter().map(|op| (op.operator, op.operands)).collect()));
+            let whole = content_strict(input).map(|c| listed(c.operations.iter().map(|op| (&*op.operator, &op.operands[..])).collect()));
+            assert_eq!(format!("{flat:?}"), format!("{whole:?}"), "{text:?}");
+            if content_strict(input).is_ok_and(|c| !c.operations.is_empty()) { parsed += 1; }
+            checked += 1;
+        }
+        assert_eq!(checked, 60000);
+        // (Over a quarter of the inputs read whole, the others up to an error: the comparison
+        // is of operations, not only of errors.)
+        assert!(parsed > 15000, "{parsed} of {checked} read");
+    }
+
+    #[test]
+    fn long_contents_read_flat_as_content_strict_reads_them() {
+        // Streams of many lists' worth of operands, some operations with more than a list has
+        // left (a list grown), one ending in an error.
+        let mut seed = 0x2545F4914F6CDD1Du64;
+        let mut next = |n: usize| { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; (seed % n as u64) as usize };
+        for (count, broken) in [(30000, false), (30000, true), (3000, false)] {
+            let mut text = String::new();
+            for _ in 0..count {
+                let n = match next(50) { 0 => 70 + next(200), 1 => 0, _ => next(7) };
+                for _ in 0..n { text += ["1 ", "/F1 ", "(a) ", "[1 (b)] "][next(4)]; }
+                text += ["m\n", "Tj\n", "q\n", "re "][next(4)];
+            }
+            if broken { text += "1 2 )"; }
+            let input = text.as_bytes();
+            let listed = |ops: Vec<(&str, &[Object])>| ops.iter().map(|(operator, operands)| format!("{operator} {operands:?}")).collect::<Vec<_>>();
+            let flat = content_strict_flat(input);
+            let lists = flat.as_ref().map(|f| f.chunks.len()).unwrap_or(0);
+            let flat = flat.map(|f| listed(f.iter().map(|op| (op.operator, op.operands)).collect()));
+            let whole = content_strict(input).map(|c| listed(c.operations.iter().map(|op| (&*op.operator, &op.operands[..])).collect()));
+            assert_eq!(format!("{flat:?}"), format!("{whole:?}"));
+            assert_eq!(flat.map(|f| f.len()).ok(), (!broken).then_some(count));
+            if !broken && count > 10000 { assert!(lists > 4, "{lists} lists"); }
+        }
+    }
+
+    fn test_span(s: &'_ [u8]) -> ParserInput<'_> {
+        s
+    }
+
+    fn tstrip<O>(r: NomResult<O>) -> Option<O> {
+        r.ok().and_then(|(i, o)| if !i.is_empty() { None } else { Some(o) })
+    }
+
+    #[test]
+    fn parse_real_number() {
+        let real = |i| tstrip(real(i));
+
+        assert_eq!(real(test_span(b"0.12")), Some(0.12));
+        assert_eq!(real(test_span(b"-.12")), Some(-0.12));
+        assert_eq!(real(test_span(b"10.")), Some(10.0));
+        assert_eq!(real(test_span(b"+.5")), Some(0.5));
+        assert_eq!(parse_real(b"209.8998"), 209.8998);
+    }
+
+    #[test]
+    fn parse_string() {
+        let literal_string = |i| tstrip(literal_string(i));
+
+        // An unescaped CR LF in a literal string reads as a single LF (ISO 32000-1 7.3.4.2).
+        let data = vec![
+            ("()", ""),
+            ("(text())", "text()"),
+            ("(text\r\n\\\\(nested\\t\\b\\f))", "text\n\\(nested\t\x08\x0C)"),
+            ("(text\\0\\53\\053\\0053)", "text\0++\x053"),
+            ("(text line\\\n())", "text line()"),
+        ];
+
+        for (input, expected) in data {
+            assert_eq!(
+                literal_string(test_span(input.as_bytes())),
+                Some(expected.as_bytes().to_vec()),
+                "input: {:?} output: {:?}",
+                input,
+                expected,
+            );
+        }
+    }
+
+    #[test]
+    fn parse_name() {
+        let (text, expected) = (b"/ABC#5f", b"ABC\x5F");
+        let result = tstrip(name(test_span(text)));
+        assert_eq!(result, Some(expected.to_vec()));
+
+        let (text, expected) = (b"/#cb#ce#cc#e5", b"\xcb\xce\xcc\xe5");
+        let result = tstrip(name(test_span(text)));
+        assert_eq!(result, Some(expected.to_vec()));
+    }
+
+    #[test]
+    /// Run `cargo test -- --nocapture` to see output
+    fn parse_content() {
+        let stream = b"
+2 J
+BT
+/F1 12 Tf
+0 Tc
+0 Tw
+72.5 712 TD
+[(Unencoded streams can be read easily) 65 (,) ] TJ
+0 -14 TD
+[(b) 20 (ut generally tak) 10 (e more space than \\311)] TJ
+T* (encoded streams.) Tj
+		";
+        let content = tstrip(_content(test_span(stream)));
+        println!("{:?}", content);
+        assert!(content.is_some());
+    }
+
+    #[test]
+    fn hex_partial() {
+        // Example from PDF specification.
+        let out = tstrip(hexadecimal_string(test_span(b"<901FA>")));
+
+        match out {
+            Some(Object::String(s, _)) => assert_eq!(s, b"\x90\x1F\xA0".to_vec()),
+            _ => panic!("unexpected {:?}", out),
+        }
+    }
+
+    #[test]
+    fn hex_separated() {
+        let out = tstrip(hexadecimal_string(test_span(b"<9 01F A>")));
+
+        match out {
+            Some(Object::String(s, _)) => assert_eq!(s, b"\x90\x1F\xA0".to_vec()),
+            _ => panic!("unexpected {:?}", out),
+        }
+    }
+
+    #[test]
+    fn big_generation_value() {
+        let input = b"xref
+0 1
+0000000000 65536 f\x20
+0 16
+0000000000 65535 f\x20
+0000153238 00000 n\x20
+0000000019 00000 n\x20
+0000000313 00000 n\x20
+0000000333 00000 n\x20
+0000145531 00000 n\x20
+0000153407 00000 n\x20
+0000145554 00000 n\x20
+0000152303 00000 n\x20
+0000152324 00000 n\x20
+0000152514 00000 n\x20
+0000152880 00000 n\x20
+0000153106 00000 n\x20
+0000153139 00000 n\x20
+0000153532 00000 n\x20
+0000153629 00000 n\x20
+trailer
+<</Size 16/Root 14 0 R
+/Info 15 0 R
+/ID [ <9DDC4B621B3F485FF5ED0F57D00A028F>
+<9DDC4B621B3F485FF5ED0F57D00A028F> ]
+/DocChecksum /2BCC3C7DE26E6BF3573E4A6E8362221F
+>>
+startxref
+153804\x20
+%%EOF
+";
+        match xref(test_span(input), false) {
+            Ok((_, re)) => assert_eq!(re.entries.len(), 15),
+            Err(err) => panic!("unexpected {:?}", err),
+        }
+    }
+
+    #[test]
+    fn space_in_startxref_number() {
+        let input = b"startxref
+153804\x20
+%%EOF
+";
+        match xref_start(test_span(input)) {
+            Some(num) => assert_eq!(num, 153804),
+            None => panic!("could not parse number in startxref"),
+        }
+    }
+
+    #[test]
+    fn header_standard() {
+        // Standard header with proper EOL
+        let input = b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n";
+        assert_eq!(header(test_span(input), false), Some("1.7".to_string()));
+    }
+
+    #[test]
+    fn header_with_binary_bytes_on_same_line() {
+        // Some generators (e.g. ImageMill) place binary marker bytes on the
+        // header line without a separating newline or '%' prefix.
+        let input = b"%PDF-1.3 \xb0\x9f\x92\x9c\x9f\xd4\xe0\xce\xd0\xd0\xd0\r1 0 obj\r";
+        assert_eq!(header(test_span(input), false), Some("1.3".to_string()));
+    }
+
+    #[test]
+    fn header_with_binary_bytes_strict_rejects() {
+        // In strict mode, binary bytes on the header line should cause a
+        // parse failure (the raw bytes are not valid UTF-8).
+        let input = b"%PDF-1.3 \xb0\x9f\x92\x9c\x9f\xd4\xe0\xce\xd0\xd0\xd0\r1 0 obj\r";
+        assert_eq!(header(test_span(input), true), None);
+    }
+
+    #[test]
+    fn header_cr_line_ending() {
+        // CR-only line ending (common in older PDFs)
+        let input = b"%PDF-1.3\r%\xe2\xe3\xcf\xd3\r";
+        assert_eq!(header(test_span(input), false), Some("1.3".to_string()));
+    }
+
+    #[test]
+    fn header_crlf_line_ending() {
+        // CRLF line ending (common on Windows-generated PDFs)
+        let input = b"%PDF-1.7\r\n%\xe2\xe3\xcf\xd3\r\n";
+        assert_eq!(header(test_span(input), false), Some("1.7".to_string()));
+    }
+
+    #[test]
+    fn header_pdf_2_0() {
+        let input = b"%PDF-2.0\n%\xe2\xe3\xcf\xd3\n";
+        assert_eq!(header(test_span(input), false), Some("2.0".to_string()));
+    }
+
+    #[test]
+    fn content_with_comments() {
+        // It should be processed as usual but ignoring the comments
+        let input = b"0.5 0.5 0.5 setrgbcolor
+% This is a comment
+100 100 moveto
+(Hello, world!) show
+% Another comment
+";
+        let out = content(test_span(input)).unwrap();
+        let out_strict = content_strict(test_span(input)).unwrap();
+        assert_eq!(out.operations.len(), out_strict.operations.len());
+        assert_eq!(out.operations.len(), 3);
+    }
+
+    #[test]
+    fn content_ending_in_a_comment_without_end_of_line() {
+        let ops = content_strict(b"q Q\n%ODL-XObj_Content").unwrap().operations;
+        assert_eq!(ops.len(), 2);
+        assert_eq!(content_strict(b"%only a comment").unwrap().operations.len(), 0);
+    }
+
+    #[test]
+    fn content_with_comment_followed_by_indented_line() {
+        // A comment is equivalent to a single white-space character
+        // (ISO 32000-2, 7.2.4), so a line starting with white space right
+        // after a comment must not stop the parser (issue #535).
+        let input = b"BT /F1 24 Tf
+% comment
+  100 100 Td (Hello World) Tj ET";
+        let out = content(test_span(input)).unwrap();
+        let out_strict = content_strict(test_span(input)).unwrap();
+        assert_eq!(out.operations.len(), out_strict.operations.len());
+        let ops: Vec<&str> = out.operations.iter().map(|o| &*o.operator).collect();
+        assert_eq!(ops, vec!["BT", "Tf", "Td", "Tj", "ET"]);
+    }
+
+    #[test]
+    fn inline_image_unknown_colorspace_skipped() {
+        // Inline image with an unrecognized colorspace ("ICCBased" is not handled).
+        // The parser should skip it and still parse the surrounding operations.
+        let input = b"q 100 100 moveto
+BI /W 2 /H 2 /CS /ICCBased /BPC 8
+ID
+\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00
+EI
+(Hello) Tj Q";
+        let out = content(test_span(input)).unwrap();
+        // Should have: q, moveto, BI (skipped), Tj, Q = 5 operations
+        let ops: Vec<&str> = out.operations.iter().map(|o| &*o.operator).collect();
+        assert!(ops.contains(&"q"), "missing q, got: {:?}", ops);
+        assert!(ops.contains(&"Tj"), "missing Tj, got: {:?}", ops);
+        assert!(ops.contains(&"Q"), "missing Q, got: {:?}", ops);
+    }
+
+    #[test]
+    fn inline_image() {
+        let _ = env_logger::try_init();
+        let input = b"BI /W 4 /H 4 /CS /RGB /BPC 8
+ID
+00000z0z00zzz00z0zzz0zzzEI aazazaazzzaazazzzazzz
+EI";
+        let out = super::inline_image(test_span(input)).unwrap().1;
+        assert_eq!(&out.1, "BI");
+        assert_eq!(
+            &out.0[0].as_stream().unwrap().content,
+            b"00000z0z00zzz00z0zzz0zzzEI aazazaazzzaazazzzazzz"
+        )
+    }
+
+    #[test]
+    fn xref_trailing_space_after_keyword() {
+        // Some PDF generators emit "xref \n" with a trailing space.
+        let input = b"xref \n0 3\n0000000000 65535 f \n0000000017 00000 n \n0000000081 00000 n \ntrailer\n<</Size 3/Root 1 0 R>>\nstartxref\n175\n%%EOF\n";
+        match xref(test_span(input), false) {
+            Ok((_, re)) => assert_eq!(re.entries.len(), 2),
+            Err(err) => panic!("xref with trailing space should parse: {:?}", err),
+        }
+    }
+
+    #[test]
+    fn xref_entries_with_bare_eol_terminator() {
+        // ISO 32000-1 s7.5.4 requires 20-byte entries, so the terminator is two bytes
+        // (" \r", " \n" or "\r\n"). Many generators drop the padding space and emit
+        // 19-byte entries ending in a bare "\n"; qpdf, pikepdf, PDFium and PDF.js all
+        // accept these, so lenient parsing accepts them too.
+        for (name, input) in [
+            (
+                "bare LF",
+                &b"xref\n0 3\n0000000000 65535 f\n0000000017 00000 n\n0000000081 00000 n\ntrailer\n<</Size 3/Root 1 0 R>>\n"[..],
+            ),
+            (
+                "bare CR",
+                &b"xref\n0 3\n0000000000 65535 f\r0000000017 00000 n\r0000000081 00000 n\rtrailer\n<</Size 3/Root 1 0 R>>\n"[..],
+            ),
+        ] {
+            match xref(test_span(input), false) {
+                Ok((_, re)) => assert_eq!(re.entries.len(), 2, "{name} should yield both normal entries"),
+                Err(err) => panic!("19-byte entries ({name}) should parse when lenient: {err:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn xref_entries_with_bare_eol_rejected_when_strict() {
+        // The 19-byte form is non-conforming, so strict mode must keep rejecting it.
+        // At this level the rejection is indirect: the entries simply are not recognised,
+        // leaving an empty section whose unconsumed lines then displace `trailer`. Assert
+        // both halves -- the empty table here, and the document-level failure below.
+        let input =
+            b"xref\n0 3\n0000000000 65535 f\n0000000017 00000 n\n0000000081 00000 n\ntrailer\n<</Size 3/Root 1 0 R>>\n";
+        if let Ok((_, re)) = xref(test_span(input), true) {
+            assert_eq!(re.entries.len(), 0, "strict must not accept 19-byte entries");
+        }
+
+        // The contract that matters to callers: a document with 19-byte entries loads
+        // leniently and is refused under `LoadOptions::strict`. The 20-byte build of the
+        // very same document is the control -- it must load in *both* modes, so that the
+        // strict rejection below is attributable to the terminator and nothing else.
+        let load = |bytes: &[u8], strict: bool| {
+            crate::Document::load_mem_with_options(
+                bytes,
+                crate::LoadOptions {
+                    strict,
+                    ..Default::default()
+                },
+            )
+        };
+
+        for (name, term, strict_should_load) in [("19-byte", "\n", false), ("20-byte", " \n", true)] {
+            let header = "%PDF-1.7\n";
+            let obj1 = "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n";
+            let obj2 = "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n";
+            let obj3 = "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>\nendobj\n";
+            let o1 = header.len();
+            let o2 = o1 + obj1.len();
+            let o3 = o2 + obj2.len();
+            let body = format!("{header}{obj1}{obj2}{obj3}");
+            let xref_pos = body.len();
+            let doc = format!(
+                "{body}xref\n0 4\n0000000000 65535 f{term}{o1:010} 00000 n{term}{o2:010} 00000 n{term}\
+                 {o3:010} 00000 n{term}trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n"
+            );
+
+            assert!(
+                load(doc.as_bytes(), false).is_ok(),
+                "{name} entries should load when lenient"
+            );
+            assert_eq!(
+                load(doc.as_bytes(), true).is_ok(),
+                strict_should_load,
+                "{name} entries under strict parsing"
+            );
+        }
+    }
+
+    #[test]
+    fn xref_entries_with_conforming_terminators() {
+        // The three 20-byte terminators of s7.5.4 must keep parsing in both modes. In
+        // particular the bare-CR alternative must not match the CR of a "\r\n" pair and
+        // strand its LF, which would break the following entry.
+        for (name, input) in [
+            (
+                "SP LF",
+                &b"xref\n0 3\n0000000000 65535 f \n0000000017 00000 n \n0000000081 00000 n \ntrailer\n<</Size 3/Root 1 0 R>>\n"[..],
+            ),
+            (
+                "SP CR",
+                &b"xref\n0 3\n0000000000 65535 f \r0000000017 00000 n \r0000000081 00000 n \rtrailer\n<</Size 3/Root 1 0 R>>\n"[..],
+            ),
+            (
+                "CR LF",
+                &b"xref\n0 3\n0000000000 65535 f\r\n0000000017 00000 n\r\n0000000081 00000 n\r\ntrailer\n<</Size 3/Root 1 0 R>>\n"[..],
+            ),
+        ] {
+            for strict in [false, true] {
+                match xref(test_span(input), strict) {
+                    Ok((_, re)) => assert_eq!(re.entries.len(), 2, "{name} (strict={strict}) lost an entry"),
+                    Err(err) => panic!("conforming {name} entries should parse (strict={strict}): {err:?}"),
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn xref_subsection_start_near_usize_max_is_skipped() {
+        // A subsection header's start is read straight from the file, so it is untrusted.
+        // A start of usize::MAX made `start + index` overflow: a panic wherever overflow
+        // checks are on (a denial of service for any consumer parsing untrusted PDFs), and
+        // a silent wrap to object 0 where they are not.
+        let input = &b"xref\n18446744073709551615 2\n0000000000 65535 f \n0000000009 00000 n \ntrailer\n<</Size 2/Root 1 0 R>>\n"[..];
+        for strict in [false, true] {
+            match xref(test_span(input), strict) {
+                Ok((_, re)) => assert!(
+                    re.entries.is_empty(),
+                    "unrepresentable object number was inserted (strict={strict}): {:?}",
+                    re.entries
+                ),
+                Err(err) => panic!("xref should still parse (strict={strict}): {err:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn xref_subsection_start_beyond_u32_does_not_displace_entries() {
+        // Object numbers are u32, but the subsection start is parsed as usize and was cast
+        // with `as u32`. A start above u32::MAX truncated into a valid-looking number --
+        // 4294967297 becomes 1 -- silently overwriting a legitimate entry with an arbitrary
+        // offset. No overflow occurs here, so a checked add alone would not catch it.
+        let input = &b"xref\n0 2\n0000000000 65535 f \n0000000009 00000 n \n4294967297 1\n0000000999 00000 n \ntrailer\n<</Size 2/Root 1 0 R>>\n"[..];
+        for strict in [false, true] {
+            match xref(test_span(input), strict) {
+                Ok((_, re)) => {
+                    assert_eq!(
+                        re.entries.len(),
+                        1,
+                        "(strict={strict}) unexpected entries: {:?}",
+                        re.entries
+                    );
+                    assert!(
+                        matches!(
+                            re.get(1),
+                            Some(XrefEntry::Normal {
+                                offset: 9,
+                                generation: 0
+                            })
+                        ),
+                        "entry for object 1 was displaced (strict={strict}): {:?}",
+                        re.get(1)
+                    );
+                }
+                Err(err) => panic!("xref should still parse (strict={strict}): {err:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn startxref_trailing_space_after_keyword() {
+        // Some PDF generators emit "startxref \n" with a trailing space.
+        let input = b"startxref \n135738\n%%EOF\n";
+        match xref_start(test_span(input)) {
+            Some(num) => assert_eq!(num, 135738),
+            None => panic!("startxref with trailing space should parse"),
+        }
+    }
+
+    #[test]
+    fn content_silently_truncates_corrupted_data() {
+        // Corrupted data with unterminated string literal
+        let data = b"q 1 0 0 1 10 10 cm (corrupted Q";
+
+        let content = content(data).unwrap();
+
+        // Operations before the corruption returned without an error.
+        // Trailing Q was silently dropped.
+        assert_eq!(content.operations.len(), 2);
+        assert_eq!(content.operations[0].operator, "q");
+        assert_eq!(content.operations[1].operator, "cm");
+    }
+
+    #[test]
+    fn content_strict_rejects_corrupted_data() {
+        let data = b"q 1 0 0 1 10 10 cm (corrupted Q";
+        assert!(content_strict(data).is_err());
+    }
+
+    fn on_big_stack(f: impl FnOnce() + Send + 'static) {
+        std::thread::Builder::new()
+            .stack_size(64 * 1024 * 1024)
+            .spawn(f)
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn deeply_nested_array_is_rejected() {
+        on_big_stack(|| {
+            let depth = 200_000;
+            let mut input = Vec::with_capacity(depth * 2);
+            input.extend(std::iter::repeat_n(b'[', depth));
+            input.extend(std::iter::repeat_n(b']', depth));
+            let result = _direct_object(crate::reader::MAX_NESTING_DEPTH)(input.as_slice());
+            assert!(result.is_err());
+        });
+    }
+
+    #[test]
+    fn deeply_nested_dictionary_is_rejected() {
+        on_big_stack(|| {
+            let depth = 200_000;
+            let mut input = Vec::with_capacity(depth * 6);
+            for _ in 0..depth {
+                input.extend_from_slice(b"<</K ");
+            }
+            for _ in 0..depth {
+                input.extend_from_slice(b">>");
+            }
+            let result = _direct_object(crate::reader::MAX_NESTING_DEPTH)(input.as_slice());
+            assert!(result.is_err());
+        });
+    }
+
+    #[test]
+    fn modestly_nested_array_still_parses() {
+        let input = b"[[[[[1]]]]]";
+        let obj = _direct_object(crate::reader::MAX_NESTING_DEPTH)(test_span(input));
+        assert!(obj.is_ok());
+    }
+}

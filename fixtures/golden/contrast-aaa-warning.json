@@ -1,0 +1,66 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "contrast-aaa-warning.pdf",
+    "pages": 1,
+    "sizeBytes": 7738
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "passed",
+      "counts": {
+        "passed": 36,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "warning",
+      "counts": {
+        "passed": 37,
+        "warned": 1,
+        "failed": 0
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 5,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "TextContentHasValidContrast-NotEnoughEnhancedContrast",
+      "caption": "Text does not meet enhanced contrast (WCAG 1.4.6 AAA)",
+      "status": "warning",
+      "standards": [
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 597.6,
+            "right": 208.8,
+            "top": 609.6
+          },
+          "context": "Contrast ratio 5.74:1 (enhanced 7.0:1 recommended for normal text, 12.0 pt)"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,675 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "tags-in-list.pdf",
+    "pages": 1,
+    "sizeBytes": 11440
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 172,
+        "warned": 4,
+        "failed": 22
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 187,
+        "warned": 0,
+        "failed": 22
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 18,
+        "warned": 3,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "FigureTag-InvalidUse",
+      "caption": "Invalid use of a \"Figure\" structure element",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 628.0,
+            "right": 108.0,
+            "top": 638.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "FigureHasBBox-NoBoundingBox",
+      "caption": "\"Figure\" element on a single page with no bounding box",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 628.0,
+            "right": 108.0,
+            "top": 638.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "DivTag-InvalidUse",
+      "caption": "Invalid use of a \"Div\" structure element",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 614.0,
+            "right": 120.0,
+            "top": 624.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "SectTag-InvalidUse",
+      "caption": "Invalid use of a \"Sect\" structure element",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 600.0,
+            "right": 126.0,
+            "top": 610.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "ArtTag-InvalidUse",
+      "caption": "Invalid use of a \"Art\" structure element",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 586.0,
+            "right": 120.0,
+            "top": 596.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "TableTag-InvalidUse",
+      "caption": "Invalid use of a \"Table\" structure element",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 572.0,
+            "right": 132.0,
+            "top": 582.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "CompleteTables-PossiblyIncompleteTable",
+      "caption": "\"Table\" structure is possibly incomplete due to a missing \"TH\" or \"TD\" element",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 572.0,
+            "right": 132.0,
+            "top": 582.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "H1Tag-InvalidUse",
+      "caption": "Invalid use of an \"H1\" structure element",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 558.0,
+            "right": 114.0,
+            "top": 568.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "H2Tag-InvalidUse",
+      "caption": "Invalid use of an \"H2\" structure element",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 544.0,
+            "right": 114.0,
+            "top": 554.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "H3Tag-InvalidUse",
+      "caption": "Invalid use of an \"H3\" structure element",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 530.0,
+            "right": 114.0,
+            "top": 540.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "H4Tag-InvalidUse",
+      "caption": "Invalid use of an \"H4\" structure element",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 516.0,
+            "right": 114.0,
+            "top": 526.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "H5Tag-InvalidUse",
+      "caption": "Invalid use of an \"H5\" structure element",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 502.0,
+            "right": 114.0,
+            "top": 512.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "H6Tag-InvalidUse",
+      "caption": "Invalid use of an \"H6\" structure element",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 488.0,
+            "right": 114.0,
+            "top": 498.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "LinkTag-InvalidUse",
+      "caption": "Invalid use of a \"Link\" structure element",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 474.0,
+            "right": 126.0,
+            "top": 484.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "ReferenceTag-InvalidUse",
+      "caption": "Invalid use of a \"Reference\" structure element",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 460.0,
+            "right": 156.0,
+            "top": 470.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "AnnotTag-InvalidUse",
+      "caption": "Invalid use of an \"Annot\" structure element",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 446.0,
+            "right": 132.0,
+            "top": 456.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "QuoteTag-InvalidUse",
+      "caption": "Invalid use of a \"Quote\" structure element",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 432.0,
+            "right": 132.0,
+            "top": 442.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "LBodyTag-InvalidUse",
+      "caption": "Invalid use of an \"LBody\" structure element",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 418.0,
+            "right": 132.0,
+            "top": 428.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "LblTag-InvalidUseOfLbl",
+      "caption": "Invalid use of an \"Lbl\" structure element",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 404.0,
+            "right": 120.0,
+            "top": 414.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "TOCTag-InvalidUse",
+      "caption": "Invalid use of a \"TOC\" structure element",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 390.0,
+            "right": 126.0,
+            "top": 400.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "TOCIContainsLink-LinkMissing",
+      "caption": "\"TOCI\" element does not contain a \"Link\" element that points to another element",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 390.0,
+            "right": 126.0,
+            "top": 400.0
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 376.0,
+            "right": 126.0,
+            "top": 386.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "TOCITag-InvalidUse",
+      "caption": "Invalid use of a \"TOCI\" structure element",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 376.0,
+            "right": 126.0,
+            "top": 386.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "PartTag-InvalidUse",
+      "caption": "Invalid use of a \"Part\" structure element",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 362.0,
+            "right": 126.0,
+            "top": 372.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "PTag-InvalidUse",
+      "caption": "Invalid use of a \"P\" structure element",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 348.0,
+            "right": 108.0,
+            "top": 358.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "MarkedContentIsInLegalPosition-PossibleInadmissibleLocation",
+      "caption": "Content in a possibly inadmissible location",
+      "status": "warning",
+      "standards": [
+        "pdfua"
+      ],
+      "occurrenceCount": 4,
+      "pages": {
+        "1": 4
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 614.0,
+            "right": 120.0,
+            "top": 624.0
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 600.0,
+            "right": 126.0,
+            "top": 610.0
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 586.0,
+            "right": 120.0,
+            "top": 596.0
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 362.0,
+            "right": 126.0,
+            "top": 372.0
+          }
+        }
+      ]
+    }
+  ]
+}

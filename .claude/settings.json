@@ -1,0 +1,13 @@
+{
+  "extraKnownMarketplaces": {
+    "pave-skills": {
+      "source": {
+        "source": "github",
+        "repo": "nullptrerror/pave-skills"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "pave@pave-skills": true
+  }
+}

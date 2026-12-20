@@ -1,0 +1,115 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "text-font-hhea-no-cmap.pdf",
+    "pages": 1,
+    "sizeBytes": 7472
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 25,
+        "warned": 0,
+        "failed": 4
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 25,
+        "warned": 0,
+        "failed": 4
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 4,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "ValidLanguageCheck-SyntaxError",
+      "caption": "Document language metadata contains a syntax error",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {}
+      ]
+    },
+    {
+      "id": "WCAG2LanguageOfPageCheckSet-SyntaxError",
+      "caption": "Document language metadata contains a syntax error",
+      "status": "failed",
+      "standards": [
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {}
+      ]
+    },
+    {
+      "id": "TextContentHasLanguage-UnknownLanguage",
+      "caption": "Natural language for text object cannot be determined",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 697.6,
+            "right": 230.40000000000003,
+            "top": 721.6
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 658.8,
+            "right": 439.19999999999965,
+            "top": 670.8
+          }
+        }
+      ]
+    },
+    {
+      "id": "OutlineItemHasLanguage-UnknownLanguage",
+      "caption": "Natural language of a bookmark (outline item) cannot be determined",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {}
+      ]
+    }
+  ]
+}

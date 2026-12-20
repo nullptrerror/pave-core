@@ -1,0 +1,111 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "struct-note-in-p.pdf",
+    "pages": 1,
+    "sizeBytes": 7904
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "passed",
+      "counts": {
+        "passed": 44,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "passed",
+      "counts": {
+        "passed": 45,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 6,
+        "warned": 3,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "NoteContainsLink-NoteMissingLbl",
+      "caption": "\"Note\" element does not contain a \"Lbl\" element",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 98.2,
+            "right": 142.2,
+            "top": 107.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "NoteHasReferringLinkOnPage-NotReferenced",
+      "caption": "\"Note\" element is not referenced by a \"Link\" element",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 98.2,
+            "right": 142.2,
+            "top": 107.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "NoteTagInsidePTagCheck-NoteTagInsidePTag",
+      "caption": "\"Note\" element is a child of a \"P\" element",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 98.2,
+            "right": 142.2,
+            "top": 107.2
+          }
+        }
+      ]
+    }
+  ]
+}

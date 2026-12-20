@@ -1,0 +1,92 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "headings-mapped-to-h8.pdf",
+    "pages": 1,
+    "sizeBytes": 7920
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 42,
+        "warned": 0,
+        "failed": 3
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 44,
+        "warned": 0,
+        "failed": 2
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 5,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "NoHeadingsSkipped-HeadingLevelSkipped",
+      "caption": "Numbered heading skips one or more heading levels",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 617.2,
+            "right": 172.8,
+            "top": 631.2
+          },
+          "context": "Heading jumped from H1 to H8"
+        }
+      ]
+    },
+    {
+      "id": "NonStandardStructureTypeIsRemapped-NotMapped",
+      "caption": "Non-standard structure type \"Heading 8\" is neither mapped to a standard structure type nor to another non-standard structure type",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 1
+      },
+      "documentOccurrences": 1,
+      "occurrences": [
+        {},
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 617.2,
+            "right": 172.8,
+            "top": 631.2
+          }
+        }
+      ]
+    }
+  ]
+}
