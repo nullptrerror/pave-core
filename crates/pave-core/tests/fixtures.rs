@@ -216,11 +216,14 @@ fn contrast_fixtures_enforce_wcag_aa_and_aaa() {
 
 #[test]
 fn iso14289_public_parity_fixtures_enforce_spec_rules() {
-    let has_issue = |name: &str, id: &str| -> bool {
+    let scan = |name: &str| {
         let file = format!("{name}.pdf");
         let path = repo_root().join("fixtures").join("pdfs").join(&file);
         let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("missing {file}: {e}"));
-        let report = Scanner::scan_bytes(&bytes, &file, None).expect("scan succeeds");
+        Scanner::scan_bytes(&bytes, &file, None).expect("scan succeeds")
+    };
+    let has_issue = |name: &str, id: &str| -> bool {
+        let report = scan(name);
         report.issues.iter().any(|i| i.id == id)
     };
 
@@ -308,4 +311,38 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
         "struct-rolemap-chain-unmapped",
         "NonStandardStructureTypeIsRemapped-NotMapped"
     ));
+    assert!(has_issue(
+        "meta-pdfuaid-dual-prefix-wrong",
+        "DocumentContainsPDFUAIdentification-PdfUaMissing"
+    ));
+    assert!(!has_issue(
+        "text-type0-truncated-trailing-byte",
+        "CharactersUnicodeMappable-CannotBeMappedToUnicode"
+    ));
+    assert!(has_issue("doc-outlines-cycle", "PDFParsable-NotParsable"));
+
+    // ISO 14289-1 7.20: Reference XObject drawn on page 1 must report pageNumber: 1.
+    let ref_report = scan("xobject-reference-ref");
+    let ref_issue = ref_report
+        .issues
+        .iter()
+        .find(|i| i.id == "DocumentContainsNoReferenceXObjects-ExternalObjectPresent")
+        .expect("xobject-reference-ref finding");
+    assert_eq!(ref_issue.occurrences[0].page_number, Some(1));
+
+    // ISO 32000-1 Table 111: "(A B)" at 20pt with A=667, MissingWidth=278, B=667 -> width = 32.24pt.
+    let pdf20_report = scan("text-pdf20-standard14-firstchar-widths");
+    let f2_issue = pdf20_report
+        .issues
+        .iter()
+        .find(|i| i.id == "FontsAreEmbedded-FontNotEmbedded")
+        .expect("unembedded Helvetica finding");
+    let bounds = f2_issue.occurrences[0]
+        .bounds
+        .expect("Helvetica text run bounds");
+    assert!(
+        ((bounds.right - bounds.left) - 32.24).abs() < 0.05,
+        "expected ISO FirstChar+MissingWidth advance ~32.24pt, got {}",
+        bounds.right - bounds.left
+    );
 }

@@ -761,10 +761,12 @@ fn font_object_widths(
         let Ok(widths) = font.get(b"Widths") else {
             return Ok(None);
         };
-        let standard_name = matches!(subtype.as_deref(), Some("Type1" | "MMType1"))
-            && resolved_name(doc, font, b"BaseFont")
-                .is_some_and(|name| STANDARD_FONTS.contains(&name.as_str()));
-        result.first_char = if descriptor.is_none() || standard_name {
+        let legacy_std14 = hooks.walker_policy().legacy_standard14_widths
+            && (descriptor.is_none()
+                || (matches!(subtype.as_deref(), Some("Type1" | "MMType1"))
+                    && resolved_name(doc, font, b"BaseFont")
+                        .is_some_and(|name| STANDARD_FONTS.contains(&name.as_str()))));
+        result.first_char = if legacy_std14 {
             0
         } else {
             font.get_opt(b"FirstChar")
@@ -778,7 +780,11 @@ fn font_object_widths(
             .iter()
             .map(|o| number(doc, o))
             .collect::<Result<_, _>>()?;
-        result.missing = metric(b"MissingWidth")?.unwrap_or(0.);
+        result.missing = if legacy_std14 {
+            0.
+        } else {
+            metric(b"MissingWidth")?.unwrap_or(0.)
+        };
     }
     Ok(Some(result))
 }

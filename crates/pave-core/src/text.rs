@@ -214,7 +214,11 @@ impl Decoder {
                     } else {
                         1
                     };
-                    let length = length.min(bytes.len() - i);
+                    // ISO 32000-1, 9.7.6.2: trailing bytes shorter than the shortest
+                    // composite codespace range cannot form a valid character code.
+                    if self.composite && bytes.len() - i < length {
+                        break;
+                    }
                     (
                         bytes[i..i + length]
                             .iter()

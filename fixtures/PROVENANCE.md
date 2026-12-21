@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **218**
+Total fixtures: **222**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -75,6 +75,7 @@ Total fixtures: **218**
 | `pdfs/doc-oc-config-as.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | optional content configuration with an /AS entry |
 | `pdfs/doc-oc-config-no-name.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | optional content whose default configuration has no /Name |
 | `pdfs/doc-oc-configs-missing-name.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | OCProperties with non-default /Configs where /D omits /Name (ISO 14289-1, 7.10) |
+| `pdfs/doc-outlines-cycle.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Catalog /Outlines containing a cyclic /Next loop between two outline items reports PDFParsable-NotParsable (ISO 32000-1, 12.3.3) |
 | `pdfs/doc-pdfua-part-2.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | XMP pdfuaid:part 2 |
 | `pdfs/doc-span-lang-empty.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Span with an empty /Lang in an English document |
 | `pdfs/doc-suspects-false.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | MarkInfo /Suspects false |
@@ -110,6 +111,7 @@ Total fixtures: **218**
 | `pdfs/link-not-tagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a link annotation not in the structure tree |
 | `pdfs/link-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Link element holding its text and annotation (OBJR), with Contents |
 | `pdfs/meta-pdfua-wrong-prefix.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | XMP metadata declaring pdfua:part with wrong XML prefix pdfuaia instead of pdfuaid (ISO 14289-1, Clause 5) |
+| `pdfs/meta-pdfuaid-dual-prefix-wrong.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | XMP declares both pdfuaid and pdfuadd for the PDF/UA namespace URI but writes pdfuadd:part instead of pdfuaid:part (ISO 14289-1, Clause 5) |
 | `pdfs/struct-caption-in-p.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Caption inside a paragraph |
 | `pdfs/struct-circular-rolemap.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | RoleMap containing a circular mapping CustomA -> CustomB -> CustomA (ISO 14289-1, 7.1) |
 | `pdfs/struct-div-in-p.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Div inside a paragraph |
@@ -186,6 +188,7 @@ Total fixtures: **218**
 | `pdfs/text-operand-real-for-integer.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a line join (j) of 1.5 |
 | `pdfs/text-operand-type.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Tf whose size is a string |
 | `pdfs/text-outside-page.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a tagged paragraph drawn above the page |
+| `pdfs/text-pdf20-standard14-firstchar-widths.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | PDF 2.0 Standard-14 Type 1 font (/Helvetica) with explicit /FirstChar 33, /Widths, and /FontDescriptor /MissingWidth 278 must honor FirstChar and MissingWidth (ISO 32000-1, Table 111) |
 | `pdfs/text-pg-not-in-document.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a structure element whose /Pg is a page that is not in the page tree |
 | `pdfs/text-symbol-differences-widths.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | untagged text in Symbol and ZapfDingbats without /Widths, with /Differences naming glyphs from their built-in encodings |
 | `pdfs/text-symbolic-tt-encoding.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | the box font flagged symbolic but with /Encoding WinAnsiEncoding |
@@ -197,6 +200,7 @@ Total fixtures: **218**
 | `pdfs/text-type0-cmap-reference.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | text in a Type 0 font whose embedded CMap stream contains an indirect reference (ISO 32000-1, 9.7.5.3) |
 | `pdfs/text-type0-identity.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | text in a Type 0 font over CIDFontType2 with /CIDToGIDMap /Identity |
 | `pdfs/text-type0-no-cidtogidmap.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a CIDFontType2 without /CIDToGIDMap |
+| `pdfs/text-type0-truncated-trailing-byte.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Type 0 Identity-H font with /ToUnicode stream painting a 1-byte string shorter than its 2-byte codespace range produces no unmapped character false positive (ISO 32000-1, 9.7.6.2) |
 | `pdfs/text-type3-mapped.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | text in a Type 3 font with a ToUnicode CMap |
 | `pdfs/text-type3-unmappable.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | text in a Type 3 font with made-up glyph names and no ToUnicode |
 | `pdfs/tree-annot-in-p.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Square annotation whose OBJR is in a paragraph, not an Annot element |

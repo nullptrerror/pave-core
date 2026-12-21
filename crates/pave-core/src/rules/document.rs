@@ -666,11 +666,53 @@ pub fn check_document(
     check_role_map(ctx, collector);
     check_unmapped_types(model, collector);
     check_list_items(model, collector);
-    check_reference_xobjects(ctx.doc, collector);
+    check_reference_xobjects(ctx, collector);
 }
 
-/// Checks that no Form XObject references an external document via `/Ref` (ISO 14289-1, 7.20).
-fn check_reference_xobjects(doc: &lopdf::Document, collector: &mut IssueCollector) {
+/// Collects Form XObjects with `/Ref` referenced from a resource dictionary (recursively
+/// through nested Form XObjects).
+fn collect_ref_xobjects_in_resources(
+    doc: &lopdf::Document,
+    resources: &Dictionary,
+    ref_ids: &HashSet<lopdf::ObjectId>,
+    seen_forms: &mut HashSet<lopdf::ObjectId>,
+    found: &mut Vec<lopdf::ObjectId>,
+) {
+    let Some(xobjs) = get_dict_entry(doc, resources, b"XObject").and_then(|o| get_dict(doc, o))
+    else {
+        return;
+    };
+    for (_, val) in xobjs.iter() {
+        let Ok(id) = val.as_reference() else {
+            continue;
+        };
+        if !seen_forms.insert(id) {
+            continue;
+        }
+        if ref_ids.contains(&id) {
+            found.push(id);
+        }
+        if let Ok(lopdf::Object::Stream(stream)) = doc.get_object(id) {
+            if stream
+                .dict
+                .get_opt(b"Subtype")
+                .and_then(|v| v.as_name().ok())
+                == Some(b"Form")
+            {
+                if let Some(sub_res) =
+                    get_dict_entry(doc, &stream.dict, b"Resources").and_then(|o| get_dict(doc, o))
+                {
+                    collect_ref_xobjects_in_resources(doc, sub_res, ref_ids, seen_forms, found);
+                }
+            }
+        }
+    }
+}
+
+/// Checks that no Form XObject references an external document via `/Ref` (ISO 14289-1, 7.20),
+/// locating each finding on the page(s) that reference the XObject when available.
+fn check_reference_xobjects(ctx: &ValidationContext, collector: &mut IssueCollector) {
+    let doc = ctx.doc;
     let mut ids: Vec<lopdf::ObjectId> = doc
         .objects
         .iter()
@@ -684,19 +726,51 @@ fn check_reference_xobjects(doc: &lopdf::Document, collector: &mut IssueCollecto
             _ => None,
         })
         .collect();
+    if ids.is_empty() {
+        return;
+    }
     ids.sort_unstable();
-    for _ in ids {
-        collector.add_issue(
-            "DocumentContainsNoReferenceXObjects-ExternalObjectPresent",
-            "Referenced external object present",
-            "failed",
-            UA_WCAG,
-            Occurrence::document(),
-        );
+    let ref_set: HashSet<lopdf::ObjectId> = ids.iter().copied().collect();
+    let mut located: HashSet<lopdf::ObjectId> = HashSet::new();
+    for (&page_num, &page_id) in &ctx.pages {
+        let Some(page_dict) = doc.get_object(page_id).ok().and_then(|o| get_dict(doc, o)) else {
+            continue;
+        };
+        let Some(resources) =
+            get_dict_entry(doc, page_dict, b"Resources").and_then(|o| get_dict(doc, o))
+        else {
+            continue;
+        };
+        let mut seen_forms = HashSet::new();
+        let mut found = Vec::new();
+        collect_ref_xobjects_in_resources(doc, resources, &ref_set, &mut seen_forms, &mut found);
+        found.sort_unstable();
+        for id in found {
+            located.insert(id);
+            collector.add_issue(
+                "DocumentContainsNoReferenceXObjects-ExternalObjectPresent",
+                "Referenced external object present",
+                "failed",
+                UA_WCAG,
+                Occurrence::page(page_num),
+            );
+        }
+    }
+    for id in ids {
+        if !located.contains(&id) {
+            collector.add_issue(
+                "DocumentContainsNoReferenceXObjects-ExternalObjectPresent",
+                "Referenced external object present",
+                "failed",
+                UA_WCAG,
+                Occurrence::document(),
+            );
+        }
     }
 }
 
-/// Checks that outline items inherit a non-whitespace document `/Lang`.
+/// Checks that outline items inherit a non-whitespace document `/Lang` and that the outline
+/// hierarchy is acyclic (ISO 32000-1, 12.3.3).
 fn check_outline_language(ctx: &ValidationContext, collector: &mut IssueCollector) {
     let lang = get_dict_entry(ctx.doc, ctx.catalog, b"Lang").and_then(get_str);
     let has_lang = lang
@@ -708,12 +782,26 @@ fn check_outline_language(ctx: &ValidationContext, collector: &mut IssueCollecto
         return;
     };
     let mut visited = HashSet::new();
+    let mut cycle_reported = false;
     let mut stack: Vec<&Dictionary> = get_dict_entry(ctx.doc, outlines, b"First")
         .and_then(|o| get_dict(ctx.doc, o))
         .into_iter()
         .collect();
     while let Some(item) = stack.pop() {
-        if !visited.insert(item as *const Dictionary) || visited.len() > 100_000 {
+        if !visited.insert(item as *const Dictionary) {
+            if !cycle_reported {
+                cycle_reported = true;
+                collector.add_issue(
+                    "PDFParsable-NotParsable",
+                    "Error while parsing the PDF Document (PDF contains a cyclic reference in the outlines (bookmarks))",
+                    "failed",
+                    UA_WCAG,
+                    Occurrence::document(),
+                );
+            }
+            continue;
+        }
+        if visited.len() > 100_000 {
             continue;
         }
         if has_lang {
