@@ -2722,4 +2722,37 @@ fixtures! { contrast;
         d.parents.push((99, orphan_arr));
         d.finish()
     };
+    "split-contents-literal-string" => "Page /Contents array splitting a literal string across streams concatenates without injecting spurious LF bytes inside string payloads (ISO 32000-1, 7.7.3.3)", || {
+        let mut d = basic();
+        let p1 = d.elem(None, "P");
+        let m1 = d.mcid(p1, 0);
+        let mut bytes = d.finish();
+        let mut doc = lopdf::Document::load_mem(&bytes).expect("load split-contents fixture");
+        let page_obj = doc.get_pages()[&1];
+        let existing = doc
+            .get_dictionary(page_obj)
+            .unwrap()
+            .get(b"Contents")
+            .unwrap()
+            .clone();
+        let s1 = doc.add_object(lopdf::Stream::new(
+            dictionary! {},
+            format!("/P <</MCID {m1}>> BDC BT /F1 12 Tf 72 650 Td (Split ").into_bytes(),
+        ));
+        let s2 = doc.add_object(lopdf::Stream::new(
+            dictionary! {},
+            b"Paragraph) Tj ET EMC\n".to_vec(),
+        ));
+        doc.get_object_mut(page_obj)
+            .unwrap()
+            .as_dict_mut()
+            .unwrap()
+            .set(
+                "Contents",
+                Object::Array(vec![existing, Object::Reference(s1), Object::Reference(s2)]),
+            );
+        bytes.clear();
+        doc.save_to(&mut bytes).expect("save split-contents fixture");
+        bytes
+    };
 }

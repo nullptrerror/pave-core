@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **260**
+Total fixtures: **261**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -143,6 +143,7 @@ Total fixtures: **260**
 | `pdfs/parse-xref-misnumbered-header.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Cross-reference entry whose indirect object header mis-declares the catalog object number does not overwrite the catalog (ISO 32000-1, 7.5.4) |
 | `pdfs/parse-xref-shifted-by-one.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Shifted cross-reference table numbered from 1 preserves every object's declared header ID without losing pages (ISO 32000-1, 7.5.4) |
 | `pdfs/parse-xref-stray-misnumbered-header.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Cross-reference entry whose header carries an out-of-xref object number resolves under its xref entry number (ISO 32000-1, 7.5.4) |
+| `pdfs/split-contents-literal-string.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page /Contents array splitting a literal string across streams concatenates without injecting spurious LF bytes inside string payloads (ISO 32000-1, 7.7.3.3) |
 | `pdfs/struct-caption-in-p.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Caption inside a paragraph |
 | `pdfs/struct-circular-rolemap.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | RoleMap containing a circular mapping CustomA -> CustomB -> CustomA (ISO 14289-1, 7.1) |
 | `pdfs/struct-div-in-p.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Div inside a paragraph |

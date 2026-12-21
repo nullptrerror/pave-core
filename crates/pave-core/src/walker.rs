@@ -7597,11 +7597,197 @@ fn inventory_with(
     Ok((inventory, records, walker.text_operands))
 }
 
+/// Concatenates `/Contents` array streams per ISO 32000-1, 7.7.3.3 (Table 30):
+/// separates adjacent streams with LF when between lexical tokens or after a `%` comment,
+/// while preserving split literal strings `(...)`, hex strings `<...>`, and inline-image
+/// `BI ... ID ... EI` payloads without injecting corrupting newline bytes.
+pub(crate) struct ContentStreamJoiner {
+    out: Vec<u8>,
+    parts: usize,
+    scanned: usize,
+    state: ContentJoinLex,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ContentJoinLex {
+    Normal { in_bi: bool },
+    Comment,
+    LiteralString { depth: usize, escaped: bool },
+    HexString,
+    InlineImage,
+}
+
+impl ContentStreamJoiner {
+    pub(crate) fn new() -> Self {
+        Self {
+            out: Vec::new(),
+            parts: 0,
+            scanned: 0,
+            state: ContentJoinLex::Normal { in_bi: false },
+        }
+    }
+
+    pub(crate) fn len(&self) -> usize {
+        self.out.len()
+    }
+
+    fn advance_lex(&mut self) {
+        let bytes = &self.out;
+        let len = bytes.len();
+        let mut i = self.scanned;
+        let is_delim = |b: u8| b"()<>[]{}/%".contains(&b) || b.is_ascii_whitespace() || b == 0;
+        let is_ws = |b: u8| b.is_ascii_whitespace() || b == 0 || b == 0x0c;
+        while i < len {
+            match self.state {
+                ContentJoinLex::Normal { in_bi } => match bytes[i] {
+                    b'%' => {
+                        self.state = ContentJoinLex::Comment;
+                        i += 1;
+                    }
+                    b'(' => {
+                        self.state = ContentJoinLex::LiteralString {
+                            depth: 1,
+                            escaped: false,
+                        };
+                        i += 1;
+                    }
+                    b'<' if bytes.get(i + 1) == Some(&b'<') => {
+                        i += 2;
+                    }
+                    b'<' => {
+                        self.state = ContentJoinLex::HexString;
+                        i += 1;
+                    }
+                    b'/' => {
+                        // Skip PDF name token so `/BI` or `/ID` never triggers inline-image state.
+                        i += 1;
+                        while i < len && !is_delim(bytes[i]) {
+                            i += 1;
+                        }
+                    }
+                    b'B' if !in_bi
+                        && bytes.get(i + 1) == Some(&b'I')
+                        && (i == 0 || (is_delim(bytes[i - 1]) && bytes[i - 1] != b'/'))
+                        && bytes.get(i + 2).is_none_or(|&b| is_delim(b)) =>
+                    {
+                        self.state = ContentJoinLex::Normal { in_bi: true };
+                        i += 2;
+                    }
+                    b'I' if in_bi
+                        && bytes.get(i + 1) == Some(&b'D')
+                        && (i == 0 || (is_delim(bytes[i - 1]) && bytes[i - 1] != b'/'))
+                        && bytes.get(i + 2).is_none_or(|&b| is_delim(b)) =>
+                    {
+                        self.state = ContentJoinLex::InlineImage;
+                        // Skip `ID` plus the single required whitespace byte if present.
+                        i += if i + 2 < len && is_ws(bytes[i + 2]) {
+                            3
+                        } else {
+                            2
+                        };
+                    }
+                    _ => i += 1,
+                },
+                ContentJoinLex::Comment => {
+                    if bytes[i] == b'\n' || bytes[i] == b'\r' {
+                        self.state = ContentJoinLex::Normal { in_bi: false };
+                    }
+                    i += 1;
+                }
+                ContentJoinLex::LiteralString { depth, escaped } => {
+                    if escaped {
+                        self.state = ContentJoinLex::LiteralString {
+                            depth,
+                            escaped: false,
+                        };
+                    } else {
+                        match bytes[i] {
+                            b'\\' => {
+                                self.state = ContentJoinLex::LiteralString {
+                                    depth,
+                                    escaped: true,
+                                };
+                            }
+                            b'(' => {
+                                self.state = ContentJoinLex::LiteralString {
+                                    depth: depth + 1,
+                                    escaped: false,
+                                };
+                            }
+                            b')' => {
+                                if depth <= 1 {
+                                    self.state = ContentJoinLex::Normal { in_bi: false };
+                                } else {
+                                    self.state = ContentJoinLex::LiteralString {
+                                        depth: depth - 1,
+                                        escaped: false,
+                                    };
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                    i += 1;
+                }
+                ContentJoinLex::HexString => {
+                    if bytes[i] == b'>' {
+                        self.state = ContentJoinLex::Normal { in_bi: false };
+                    }
+                    i += 1;
+                }
+                ContentJoinLex::InlineImage => {
+                    if bytes[i] == b'E'
+                        && bytes.get(i + 1) == Some(&b'I')
+                        && i > 0
+                        && is_ws(bytes[i - 1])
+                        && bytes.get(i + 2).is_none_or(|&b| is_delim(b))
+                    {
+                        self.state = ContentJoinLex::Normal { in_bi: false };
+                        i += 2;
+                    } else {
+                        i += 1;
+                    }
+                }
+            }
+        }
+        self.scanned = len;
+    }
+
+    pub(crate) fn push_owned(&mut self, part: Vec<u8>) {
+        if self.parts == 0 && self.out.is_empty() {
+            self.out = part;
+            self.parts = 1;
+            return;
+        }
+        self.push(&part);
+    }
+
+    pub(crate) fn push(&mut self, part: &[u8]) {
+        if self.parts > 0 && !self.out.is_empty() && !part.is_empty() {
+            self.advance_lex();
+            match self.state {
+                ContentJoinLex::Normal { .. } | ContentJoinLex::Comment => {
+                    self.out.push(b'\n');
+                }
+                ContentJoinLex::LiteralString { .. }
+                | ContentJoinLex::HexString
+                | ContentJoinLex::InlineImage => {}
+            }
+        }
+        self.out.extend_from_slice(part);
+        self.parts += 1;
+    }
+
+    pub(crate) fn into_bytes(self) -> Vec<u8> {
+        self.out
+    }
+}
+
 fn checked_page_content(doc: &Document, page: ObjectId) -> Result<Vec<u8>, String> {
     fn collect(
         doc: &Document,
         o: &Object,
-        out: &mut Vec<u8>,
+        joiner: &mut ContentStreamJoiner,
         active: &mut HashSet<ObjectId>,
         depth: usize,
     ) -> Result<(), String> {
@@ -7620,10 +7806,10 @@ fn checked_page_content(doc: &Document, page: ObjectId) -> Result<Vec<u8>, Strin
         match resolved {
             Object::Stream(s) => {
                 let remaining = MAX_BYTES
-                    .checked_sub(out.len() + 1)
+                    .checked_sub(joiner.len() + 1)
                     .ok_or_else(|| error("page content byte limit"))?;
-                out.extend(s.get_plain_content_with_limit(remaining).map_err(error)?);
-                out.push(b'\n');
+                let part = s.get_plain_content_with_limit(remaining).map_err(error)?;
+                joiner.push_owned(part);
             }
             Object::Array(a) => {
                 let id = o.as_reference().ok();
@@ -7633,7 +7819,7 @@ fn checked_page_content(doc: &Document, page: ObjectId) -> Result<Vec<u8>, Strin
                     }
                 }
                 for v in a {
-                    collect(doc, v, out, active, depth + 1)?;
+                    collect(doc, v, joiner, active, depth + 1)?;
                 }
                 if let Some(id) = id {
                     active.remove(&id);
@@ -7644,11 +7830,11 @@ fn checked_page_content(doc: &Document, page: ObjectId) -> Result<Vec<u8>, Strin
         }
         Ok(())
     }
-    let mut out = Vec::new();
+    let mut joiner = ContentStreamJoiner::new();
     if let Ok(contents) = doc.get_dictionary(page).map_err(error)?.get(b"Contents") {
-        collect(doc, contents, &mut out, &mut HashSet::new(), 0)?;
+        collect(doc, contents, &mut joiner, &mut HashSet::new(), 0)?;
     }
-    Ok(out)
+    Ok(joiner.into_bytes())
 }
 
 #[cfg(test)]
@@ -8727,5 +8913,40 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn content_stream_joiner_preserves_split_strings_and_separates_tokens() {
+        // Split literal string across /Contents array: must NOT inject LF inside `(...)`.
+        let mut j = ContentStreamJoiner::new();
+        j.push_owned(b"BT /F1 12 Tf (Pot".to_vec());
+        j.push_owned(b"ato) Tj ET".to_vec());
+        assert_eq!(j.into_bytes(), b"BT /F1 12 Tf (Potato) Tj ET");
+
+        // Split nested / escaped literal string: must NOT inject LF.
+        let mut j = ContentStreamJoiner::new();
+        j.push_owned(b"BT (a\\(".to_vec());
+        j.push_owned(b"b\\".to_vec());
+        j.push_owned(b")c) Tj ET".to_vec());
+        assert_eq!(j.into_bytes(), b"BT (a\\(b\\)c) Tj ET");
+
+        // Split inline image binary stream: must NOT inject LF inside `ID ... EI`.
+        let mut j = ContentStreamJoiner::new();
+        j.push_owned(b"BI /W 2 /H 1 /CS /G /BPC 8 ID \x00".to_vec());
+        j.push_owned(b"\xFF\nEI".to_vec());
+        assert_eq!(
+            j.into_bytes(),
+            b"BI /W 2 /H 1 /CS /G /BPC 8 ID \x00\xFF\nEI"
+        );
+
+        // Token boundary and `% comment` splits MUST insert LF; `/ID` name must NOT trigger inline image.
+        let mut j = ContentStreamJoiner::new();
+        j.push_owned(b"/Span <</ID (x)>> BDC % trailing comment".to_vec());
+        j.push_owned(b"q".to_vec());
+        j.push_owned(b"BT ET Q EMC".to_vec());
+        assert_eq!(
+            j.into_bytes(),
+            b"/Span <</ID (x)>> BDC % trailing comment\nq\nBT ET Q EMC"
+        );
     }
 }

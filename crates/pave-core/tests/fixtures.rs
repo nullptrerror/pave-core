@@ -720,4 +720,16 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
         .find(|i| i.id == "StructuralParentTree-MCIDEntryMissing")
         .expect("orphan page MCID 1 past ParentTree array must fail");
     assert_eq!(mis.occurrence_count, 1);
+
+    // ISO 32000-1 7.7.3.3: /Contents array splitting a literal string across streams must not
+    // inject a synthetic LF byte into the string payload.
+    let split_str = scan("split-contents-literal-string");
+    assert_eq!(split_str.results.pdfua.status, "passed");
+    assert!(
+        !split_str
+            .issues
+            .iter()
+            .any(|i| i.id == "CharactersUnicodeMappable-CannotBeMappedToUnicode"),
+        "split literal string across /Contents streams must not inject unmapped LF"
+    );
 }

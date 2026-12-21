@@ -1923,14 +1923,11 @@ pub fn invalid_content_streams(doc: &Document, pages: &[ObjectId]) -> HashMap<Ob
             let data = match jobs[j].as_slice() {
                 &[id] => decoded(id).unwrap_or_default(),
                 ids => {
-                    let mut data = Vec::new();
-                    for (i, &id) in ids.iter().enumerate() {
-                        if i > 0 {
-                            data.push(b'\n');
-                        }
-                        data.extend(decoded(id).unwrap_or_default());
+                    let mut joiner = crate::walker::ContentStreamJoiner::new();
+                    for &id in ids {
+                        joiner.push_owned(decoded(id).unwrap_or_default());
                     }
-                    data
+                    joiner.into_bytes()
                 }
             };
             content_syntax_defect(&data)
