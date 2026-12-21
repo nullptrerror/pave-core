@@ -2632,8 +2632,10 @@ impl PageBuilder {
                         // Prune contrast-only path and inline-image payloads (`subpaths`,
                         // `strokeSubpaths`, `strokeClosed`, `inlineImage`) for leaves painted
                         // after the last visible text leaf or whose padded bounds do not overlap
-                        // any occupied cell of a 64x64 bitgrid covering the page's visible text.
+                        // any occupied cell of a 256x256 bitgrid covering the page's visible text.
                         let mut last_visible_text: Option<usize> = None;
+                        let mut prunable_before_text = 0usize;
+                        let mut seen_prunable = 0usize;
                         let mut roi: Option<[f64; 4]> = None;
                         let mut add_roi = |b: Bounds| {
                             let x0 = b.left.min(b.right);
@@ -2654,10 +2656,15 @@ impl PageBuilder {
                             });
                         };
                         for (leaf_idx, l) in leaves.iter().enumerate() {
+                            if matches!(l.kind, LeafKind::Path | LeafKind::Image) {
+                                seen_prunable += 1;
+                                continue;
+                            }
                             if l.kind != LeafKind::Text || l.artifact {
                                 continue;
                             }
                             last_visible_text = Some(leaf_idx);
+                            prunable_before_text = seen_prunable;
                             for r in l.rects.iter().flatten() {
                                 add_roi(*r);
                             }
@@ -2665,88 +2672,210 @@ impl PageBuilder {
                                 add_roi(*g);
                             }
                         }
-                        let padded_roi =
-                            roi.map(|r| [r[0] - 4.0, r[1] - 4.0, r[2] + 4.0, r[3] + 4.0]);
-                        let text_grid = padded_roi.map(|r| {
-                            let inv_w = 64.0 / (r[2] - r[0]);
-                            let inv_h = 64.0 / (r[3] - r[1]);
-                            let mut grid = [0u64; 64];
-                            let mut mark_box = |b: Bounds| {
-                                let bx0 = b.left.min(b.right) - 4.0;
-                                let by0 = b.bottom.min(b.top) - 4.0;
-                                let bx1 = b.left.max(b.right) + 4.0;
-                                let by1 = b.bottom.max(b.top) + 4.0;
-                                if bx1 <= r[0] || bx0 >= r[2] || by1 <= r[1] || by0 >= r[3] {
-                                    return;
-                                }
-                                let c0 =
-                                    (((bx0 - r[0]) * inv_w).floor() as isize).clamp(0, 63) as usize;
-                                let c1 =
-                                    (((bx1 - r[0]) * inv_w).floor() as isize).clamp(0, 63) as usize;
-                                let r0 =
-                                    (((by0 - r[1]) * inv_h).floor() as isize).clamp(0, 63) as usize;
-                                let r1 =
-                                    (((by1 - r[1]) * inv_h).floor() as isize).clamp(0, 63) as usize;
-                                let mask = (u64::MAX >> (63 - (c1 - c0))) << c0;
-                                for row in &mut grid[r0..=r1] {
-                                    *row |= mask;
-                                }
-                            };
-                            for l in &leaves {
-                                if l.kind != LeafKind::Text || l.artifact {
-                                    continue;
-                                }
-                                for rect in l.rects.iter().flatten() {
-                                    mark_box(*rect);
-                                }
-                                for g in l.glyph_rects.items() {
-                                    mark_box(*g);
-                                }
+                        if seen_prunable > 0 {
+                            let padded_roi = (prunable_before_text > 0)
+                                .then(|| {
+                                    roi.map(|r| [r[0] - 4.0, r[1] - 4.0, r[2] + 4.0, r[3] + 4.0])
+                                })
+                                .flatten();
+                            #[allow(clippy::large_enum_variant)]
+                            enum TextGrid {
+                                Small([u64; 64]),
+                                Fine(Box<[[u64; 4]; 256]>),
                             }
-                            (r, inv_w, inv_h, grid)
-                        });
-                        for (leaf_idx, l) in leaves.iter().enumerate() {
-                            if !matches!(l.kind, LeafKind::Path | LeafKind::Image) {
-                                continue;
-                            }
-                            let drop_it = match (last_visible_text, &text_grid) {
-                                (None, _) | (_, None) => true,
-                                (Some(last_t), Some((r, inv_w, inv_h, grid))) => {
-                                    if leaf_idx > last_t {
-                                        true
-                                    } else if let Some(b) = l.rects.first().copied().flatten() {
+                            let text_grid = padded_roi.map(|r| {
+                                if prunable_before_text < 1024 {
+                                    let inv_w = 64.0 / (r[2] - r[0]);
+                                    let inv_h = 64.0 / (r[3] - r[1]);
+                                    let mut grid = [0u64; 64];
+                                    let mut mark_box = |b: Bounds| {
                                         let bx0 = b.left.min(b.right) - 4.0;
                                         let by0 = b.bottom.min(b.top) - 4.0;
                                         let bx1 = b.left.max(b.right) + 4.0;
                                         let by1 = b.bottom.max(b.top) + 4.0;
                                         if bx1 <= r[0] || bx0 >= r[2] || by1 <= r[1] || by0 >= r[3]
                                         {
-                                            true
-                                        } else {
-                                            let c0 = (((bx0 - r[0]) * *inv_w).floor() as isize)
-                                                .clamp(0, 63)
-                                                as usize;
-                                            let c1 = (((bx1 - r[0]) * *inv_w).floor() as isize)
-                                                .clamp(0, 63)
-                                                as usize;
-                                            let r0 = (((by0 - r[1]) * *inv_h).floor() as isize)
-                                                .clamp(0, 63)
-                                                as usize;
-                                            let r1 = (((by1 - r[1]) * *inv_h).floor() as isize)
-                                                .clamp(0, 63)
-                                                as usize;
-                                            let mask = (u64::MAX >> (63 - (c1 - c0))) << c0;
-                                            !grid[r0..=r1].iter().any(|&row| row & mask != 0)
+                                            return;
                                         }
-                                    } else {
-                                        false
+                                        let c0 = (((bx0 - r[0]) * inv_w).floor() as isize)
+                                            .clamp(0, 63)
+                                            as usize;
+                                        let c1 = (((bx1 - r[0]) * inv_w).floor() as isize)
+                                            .clamp(0, 63)
+                                            as usize;
+                                        let r0 = (((by0 - r[1]) * inv_h).floor() as isize)
+                                            .clamp(0, 63)
+                                            as usize;
+                                        let r1 = (((by1 - r[1]) * inv_h).floor() as isize)
+                                            .clamp(0, 63)
+                                            as usize;
+                                        let mask = (u64::MAX >> (63 - (c1 - c0))) << c0;
+                                        for row in &mut grid[r0..=r1] {
+                                            *row |= mask;
+                                        }
+                                    };
+                                    for l in &leaves {
+                                        if l.kind != LeafKind::Text || l.artifact {
+                                            continue;
+                                        }
+                                        for rect in l.rects.iter().flatten() {
+                                            mark_box(*rect);
+                                        }
+                                        for g in l.glyph_rects.items() {
+                                            mark_box(*g);
+                                        }
                                     }
+                                    (r, inv_w, inv_h, TextGrid::Small(grid))
+                                } else {
+                                    let inv_w = 256.0 / (r[2] - r[0]);
+                                    let inv_h = 256.0 / (r[3] - r[1]);
+                                    let mut grid = Box::new([[0u64; 4]; 256]);
+                                    let mut mark_box = |b: Bounds| {
+                                        let bx0 = b.left.min(b.right) - 4.0;
+                                        let by0 = b.bottom.min(b.top) - 4.0;
+                                        let bx1 = b.left.max(b.right) + 4.0;
+                                        let by1 = b.bottom.max(b.top) + 4.0;
+                                        if bx1 <= r[0] || bx0 >= r[2] || by1 <= r[1] || by0 >= r[3]
+                                        {
+                                            return;
+                                        }
+                                        let c0 = (((bx0 - r[0]) * inv_w).floor() as isize)
+                                            .clamp(0, 255)
+                                            as usize;
+                                        let c1 = (((bx1 - r[0]) * inv_w).floor() as isize)
+                                            .clamp(0, 255)
+                                            as usize;
+                                        let r0 = (((by0 - r[1]) * inv_h).floor() as isize)
+                                            .clamp(0, 255)
+                                            as usize;
+                                        let r1 = (((by1 - r[1]) * inv_h).floor() as isize)
+                                            .clamp(0, 255)
+                                            as usize;
+                                        let w0 = c0 >> 6;
+                                        let w1 = c1 >> 6;
+                                        if w0 == w1 {
+                                            let mask = (u64::MAX >> (63 - (c1 - c0))) << (c0 & 63);
+                                            for row in &mut grid[r0..=r1] {
+                                                row[w0] |= mask;
+                                            }
+                                        } else {
+                                            let m0 = u64::MAX << (c0 & 63);
+                                            let m1 = u64::MAX >> (63 - (c1 & 63));
+                                            for row in &mut grid[r0..=r1] {
+                                                row[w0] |= m0;
+                                                row[(w0 + 1)..w1].fill(u64::MAX);
+                                                row[w1] |= m1;
+                                            }
+                                        }
+                                    };
+                                    for l in &leaves {
+                                        if l.kind != LeafKind::Text || l.artifact {
+                                            continue;
+                                        }
+                                        for rect in l.rects.iter().flatten() {
+                                            mark_box(*rect);
+                                        }
+                                        for g in l.glyph_rects.items() {
+                                            mark_box(*g);
+                                        }
+                                    }
+                                    (r, inv_w, inv_h, TextGrid::Fine(grid))
                                 }
-                            };
-                            if drop_it {
-                                batch.mark_drop_geometry(leaf_rec_indices[leaf_idx]);
-                                if !l.in_form && l.placement.is_none() {
-                                    batch.mark_drop_ctm(leaf_rec_indices[leaf_idx]);
+                            });
+                            for (leaf_idx, l) in leaves.iter().enumerate() {
+                                if !matches!(l.kind, LeafKind::Path | LeafKind::Image) {
+                                    continue;
+                                }
+                                let drop_it = match (last_visible_text, &text_grid) {
+                                    (None, _) | (_, None) => true,
+                                    (Some(last_t), Some((r, inv_w, inv_h, grid))) => {
+                                        if leaf_idx > last_t {
+                                            true
+                                        } else if let Some(b) = l.rects.first().copied().flatten() {
+                                            let bx0 = b.left.min(b.right) - 4.0;
+                                            let by0 = b.bottom.min(b.top) - 4.0;
+                                            let bx1 = b.left.max(b.right) + 4.0;
+                                            let by1 = b.bottom.max(b.top) + 4.0;
+                                            if bx1 <= r[0]
+                                                || bx0 >= r[2]
+                                                || by1 <= r[1]
+                                                || by0 >= r[3]
+                                            {
+                                                true
+                                            } else {
+                                                match grid {
+                                                    TextGrid::Small(g) => {
+                                                        let c0 = (((bx0 - r[0]) * *inv_w).floor()
+                                                            as isize)
+                                                            .clamp(0, 63)
+                                                            as usize;
+                                                        let c1 = (((bx1 - r[0]) * *inv_w).floor()
+                                                            as isize)
+                                                            .clamp(0, 63)
+                                                            as usize;
+                                                        let r0 = (((by0 - r[1]) * *inv_h).floor()
+                                                            as isize)
+                                                            .clamp(0, 63)
+                                                            as usize;
+                                                        let r1 = (((by1 - r[1]) * *inv_h).floor()
+                                                            as isize)
+                                                            .clamp(0, 63)
+                                                            as usize;
+                                                        let mask =
+                                                            (u64::MAX >> (63 - (c1 - c0))) << c0;
+                                                        !g[r0..=r1]
+                                                            .iter()
+                                                            .any(|&row| row & mask != 0)
+                                                    }
+                                                    TextGrid::Fine(g) => {
+                                                        let c0 = (((bx0 - r[0]) * *inv_w).floor()
+                                                            as isize)
+                                                            .clamp(0, 255)
+                                                            as usize;
+                                                        let c1 = (((bx1 - r[0]) * *inv_w).floor()
+                                                            as isize)
+                                                            .clamp(0, 255)
+                                                            as usize;
+                                                        let r0 = (((by0 - r[1]) * *inv_h).floor()
+                                                            as isize)
+                                                            .clamp(0, 255)
+                                                            as usize;
+                                                        let r1 = (((by1 - r[1]) * *inv_h).floor()
+                                                            as isize)
+                                                            .clamp(0, 255)
+                                                            as usize;
+                                                        let w0 = c0 >> 6;
+                                                        let w1 = c1 >> 6;
+                                                        if w0 == w1 {
+                                                            let mask = (u64::MAX
+                                                                >> (63 - (c1 - c0)))
+                                                                << (c0 & 63);
+                                                            !g[r0..=r1]
+                                                                .iter()
+                                                                .any(|row| row[w0] & mask != 0)
+                                                        } else {
+                                                            let m0 = u64::MAX << (c0 & 63);
+                                                            let m1 = u64::MAX >> (63 - (c1 & 63));
+                                                            !g[r0..=r1].iter().any(|row| {
+                                                                (row[w0] & m0 != 0)
+                                                                    || (row[w1] & m1 != 0)
+                                                                    || ((w0 + 1)..w1)
+                                                                        .any(|w| row[w] != 0)
+                                                            })
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        } else {
+                                            false
+                                        }
+                                    }
+                                };
+                                if drop_it {
+                                    batch.mark_drop_geometry(leaf_rec_indices[leaf_idx]);
+                                    if !l.in_form && l.placement.is_none() {
+                                        batch.mark_drop_ctm(leaf_rec_indices[leaf_idx]);
+                                    }
                                 }
                             }
                         }

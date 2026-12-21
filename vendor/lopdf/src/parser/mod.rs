@@ -1887,6 +1887,236 @@ pub fn content_strict_each<'a, E>(
     Ok(())
 }
 
+/// PAVE: parses a PDF number with <= 15 significant digits and <= 15 fractional digits
+/// directly into an exact `f64` matching `number_with(..., None)` bit-for-bit, returning
+/// `None` for overflow/non-numeric tokens so callers can fall back to `operation_into_with`.
+#[inline]
+fn parse_fast_num(input: ParserInput) -> Option<(ParserInput, f64)> {
+    const POW10: [f64; 16] = [
+        1.0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15,
+    ];
+    let first = *input.first()?;
+    let neg = first == b'-';
+    let sign = usize::from(matches!(first, b'+' | b'-'));
+    let mut end = sign;
+    let mut int_val: u64 = 0;
+    let mut sig_digits: usize = 0;
+    while end < input.len() {
+        let b = input[end];
+        if !b.is_ascii_digit() {
+            break;
+        }
+        let d = (b - b'0') as u64;
+        if int_val != 0 || d != 0 {
+            sig_digits += 1;
+            if sig_digits > 15 {
+                return None;
+            }
+            int_val = int_val * 10 + d;
+        }
+        end += 1;
+    }
+    let whole = end - sign;
+    if input.get(end) == Some(&b'.') {
+        let mut frac_end = end + 1;
+        let mut mantissa = int_val;
+        let mut digits = sig_digits;
+        while frac_end < input.len() {
+            let b = input[frac_end];
+            if !b.is_ascii_digit() {
+                break;
+            }
+            let d = (b - b'0') as u64;
+            if mantissa != 0 || d != 0 {
+                digits += 1;
+                if digits > 15 {
+                    return None;
+                }
+                mantissa = mantissa * 10 + d;
+            }
+            frac_end += 1;
+        }
+        let fraction = frac_end - (end + 1);
+        if (whole == 0 && fraction == 0) || fraction > 15 {
+            return None;
+        }
+        let v = if mantissa == 0 {
+            0.0
+        } else if fraction == 0 {
+            mantissa as f64
+        } else {
+            (mantissa as f64) / POW10[fraction]
+        };
+        return Some((&input[frac_end..], if neg { -v } else { v }));
+    }
+    if whole == 0 {
+        return None;
+    }
+    let v = int_val as i64;
+    Some((&input[end..], (if neg { -v } else { v }) as f64))
+}
+
+/// PAVE: matches standard pure-numeric (or 0-operand) PDF content-stream operators that
+/// accept `Operand::Number` (never `Operand::Integer` like `J`/`j`/`Tr`, never `R`/`BI`).
+#[inline]
+fn fast_numeric_operator(op_bytes: &[u8]) -> Option<&'static str> {
+    match op_bytes {
+        b"l" => Some("l"),
+        b"m" => Some("m"),
+        b"c" => Some("c"),
+        b"h" => Some("h"),
+        b"S" => Some("S"),
+        b"s" => Some("s"),
+        b"f" => Some("f"),
+        b"F" => Some("F"),
+        b"B" => Some("B"),
+        b"b" => Some("b"),
+        b"n" => Some("n"),
+        b"W" => Some("W"),
+        b"q" => Some("q"),
+        b"Q" => Some("Q"),
+        b"w" => Some("w"),
+        b"g" => Some("g"),
+        b"G" => Some("G"),
+        b"k" => Some("k"),
+        b"K" => Some("K"),
+        b"v" => Some("v"),
+        b"y" => Some("y"),
+        b"M" => Some("M"),
+        b"i" => Some("i"),
+        b"re" => Some("re"),
+        b"cm" => Some("cm"),
+        b"rg" => Some("rg"),
+        b"RG" => Some("RG"),
+        b"f*" => Some("f*"),
+        b"B*" => Some("B*"),
+        b"b*" => Some("b*"),
+        b"W*" => Some("W*"),
+        b"BT" => Some("BT"),
+        b"ET" => Some("ET"),
+        b"Td" => Some("Td"),
+        b"TD" => Some("TD"),
+        b"Tm" => Some("Tm"),
+        b"T*" => Some("T*"),
+        b"Tc" => Some("Tc"),
+        b"Tw" => Some("Tw"),
+        b"Tz" => Some("Tz"),
+        b"TL" => Some("TL"),
+        b"Ts" => Some("Ts"),
+        _ => None,
+    }
+}
+
+/// PAVE: streams `content_strict` operations with a zero-alloc numeric fast path for
+/// standard pure-numeric PDF operators (`FastOp::Numeric`), falling back identically to
+/// `operation_into_with` (`FastOp::General`) for all other operations or custom real parsers.
+pub fn content_strict_each_fast<'a, E>(
+    input: ParserInput<'a>,
+    mut f: impl FnMut(crate::content::FastOp<'_>) -> std::result::Result<(), E>,
+) -> std::result::Result<(), crate::content::ContentEachError<'a, E>> {
+    use crate::content::{ContentEachError, FastOp, Op};
+    let fail = |_| ContentEachError::Parse(error::ParseError::InvalidContentStream.into());
+    let custom_real = real_parser();
+    let mut input = skip_content_space(input);
+    let mut scratch: Vec<Object> = Vec::with_capacity(64);
+    let mut reusable_stream: Option<Box<Stream>> = None;
+    loop {
+        if custom_real.is_none() {
+            if let Some(&first) = input.first() {
+                if first != b'%' && !input.starts_with(b"BI") {
+                    let mut rest = input;
+                    let mut nums = [0.0f64; 6];
+                    let mut len = 0usize;
+                    let mut ok = true;
+                    while let Some(&b) = rest.first() {
+                        match b {
+                            b'0'..=b'9' | b'-' | b'+' | b'.' => {
+                                if len >= 6 {
+                                    ok = false;
+                                    break;
+                                }
+                                match parse_fast_num(rest) {
+                                    Some((next, v)) => {
+                                        nums[len] = v;
+                                        len += 1;
+                                        rest = skip_content_space(next);
+                                    }
+                                    None => {
+                                        ok = false;
+                                        break;
+                                    }
+                                }
+                            }
+                            b'/' | b'(' | b'<' | b'[' => {
+                                ok = false;
+                                break;
+                            }
+                            _ => break,
+                        }
+                    }
+                    if ok && !rest.is_empty() {
+                        let mut n = 0usize;
+                        while n < rest.len()
+                            && (rest[n].is_ascii_alphabetic()
+                                || matches!(rest[n], b'*' | b'\'' | b'"'))
+                        {
+                            n += 1;
+                        }
+                        if n > 0 {
+                            if let Some(op) = fast_numeric_operator(&rest[..n]) {
+                                let next = skip_content_space(&rest[n..]);
+                                if let Err(err) = f(FastOp::Numeric {
+                                    operator: op,
+                                    nums,
+                                    len: len as u8,
+                                }) {
+                                    return Err(ContentEachError::Callback(err, next));
+                                }
+                                input = next;
+                                continue;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if scratch.len() == 1 && matches!(scratch[0], Object::Stream(_)) {
+            if let Some(Object::Stream(s)) = scratch.pop() {
+                reusable_stream = Some(s);
+            }
+        } else {
+            scratch.clear();
+        }
+        match operation_into_with(input, &mut scratch, custom_real, Some(&mut reusable_stream)) {
+            Ok((rest, operator)) => {
+                if rest.len() == input.len() {
+                    return Err(ContentEachError::Parse(
+                        error::ParseError::InvalidContentStream.into(),
+                    ));
+                }
+                if let Err(err) = f(FastOp::General(Op {
+                    operator: &operator,
+                    operands: &scratch,
+                })) {
+                    return Err(ContentEachError::Callback(err, rest));
+                }
+                input = rest;
+            }
+            Err(nom::Err::Error(_)) => break,
+            Err(e) => return Err(fail(e)),
+        }
+    }
+    let (rest, _) = many0(terminated(content_comment, content_space))
+        .parse(input)
+        .map_err(fail)?;
+    if !rest.is_empty() {
+        return Err(ContentEachError::Parse(
+            error::ParseError::InvalidContentStream.into(),
+        ));
+    }
+    Ok(())
+}
+
 /// PAVE: `content_strict`, the operations' operands in lists shared by many operations
 /// (`Operations`).
 pub fn content_strict_flat(input: ParserInput) -> Result<Operations, error::ParseError> {
@@ -2443,6 +2673,73 @@ startxref
                 Operations::for_each_strict(case, |_| Ok::<(), ()>(())),
                 Err(crate::content::ContentEachError::Parse(_))
             ));
+            assert!(matches!(
+                Operations::for_each_strict_fast(case, |_| Ok::<(), ()>(())),
+                Err(crate::content::ContentEachError::Parse(_))
+            ));
+        }
+    }
+
+    #[test]
+    fn content_strict_each_fast_matches_decode_strict() {
+        let valid_cases: &[&[u8]] = &[
+            b"",
+            b"   % trailing comment",
+            b"q 1 0 0 1 10 20 cm 0 0 m 100.5 -20.25 l -0 -0.0 l 1 2 3 4 5 6 c h f* S Q\n% end",
+            b"1234567890123456789 0.1234567890123456789 m 1 2 3 4 5 6 7 l null f true S false Q",
+            b"1 J 0 j 2 Tr 10 M [3 2] 0 d /CS1 cs 0.5 scn BT /F1 12 Tf [(Hello) -20 (World)] TJ ET",
+            b"BI /W 2 /H 2 /CS /G /BPC 8 ID \x00\xFF\xFF\x00 EI q 1 0 0 rg 0 0 10 10 re W* n Q",
+        ];
+        for &case in valid_cases {
+            let flat = Operations::decode_strict(case).expect("flat decode");
+            let expected: Vec<(String, Vec<f64>)> = flat
+                .iter()
+                .map(|op| {
+                    let vals = op
+                        .operands
+                        .iter()
+                        .map(|o| match o {
+                            Object::Integer(i) => *i as f64,
+                            Object::Real(r) => *r,
+                            _ => f64::NAN,
+                        })
+                        .collect();
+                    (op.operator.to_string(), vals)
+                })
+                .collect();
+            let mut got = Vec::new();
+            Operations::for_each_strict_fast(case, |op| {
+                match op {
+                    crate::content::FastOp::Numeric { operator, nums, len } => {
+                        got.push((operator.to_string(), nums[..len as usize].to_vec()));
+                    }
+                    crate::content::FastOp::General(op) => {
+                        let vals = op
+                            .operands
+                            .iter()
+                            .map(|o| match o {
+                                Object::Integer(i) => *i as f64,
+                                Object::Real(r) => *r,
+                                _ => f64::NAN,
+                            })
+                            .collect();
+                        got.push((op.operator.to_string(), vals));
+                    }
+                }
+                Ok::<(), ()>(())
+            })
+            .expect("fast streaming decode");
+            assert_eq!(got.len(), expected.len());
+            for ((g_op, g_v), (e_op, e_v)) in got.iter().zip(expected.iter()) {
+                assert_eq!(g_op, e_op);
+                assert_eq!(g_v.len(), e_v.len());
+                for (a, b) in g_v.iter().zip(e_v.iter()) {
+                    if a.is_nan() && b.is_nan() {
+                        continue;
+                    }
+                    assert_eq!(a.to_bits(), b.to_bits(), "bit mismatch on {g_op}: {a} vs {b}");
+                }
+            }
         }
     }
 
