@@ -84,8 +84,9 @@ fn mark_scope_of<'p>(
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn check_text_pages_slice(
-    pages: &[PageContent],
+fn check_text_leaf_slice(
+    page_number: u32,
+    leaves: &[Leaf],
     owners: &crate::fasthash::FastMap<&str, OwnerScope>,
     has_doc_lang: bool,
     fail_empty_composite: bool,
@@ -99,65 +100,62 @@ fn check_text_pages_slice(
         element_actual_text: false,
     };
     let mut scope_lookup = |owner: &str| owners.get(owner).copied().unwrap_or(default_scope);
-    for page in pages {
-        let mut page_passes: usize = 0;
-        for leaf in page.leaves.iter().filter(|l| l.kind == LeafKind::Text) {
-            let ptr = std::sync::Arc::as_ptr(&leaf.marks) as *const () as usize;
-            let (no_actual_scope, has_lang, actual_text) = match last_marks {
-                Some((cached_ptr, a, b, c)) if cached_ptr == ptr => (a, b, c),
-                _ => {
-                    let no_actual_scope =
-                        !mark_scope_of(&leaf.marks, b"ActualText", &mut scope_lookup);
-                    let has_lang =
-                        has_doc_lang || mark_scope_of(&leaf.marks, b"Lang", &mut scope_lookup);
-                    let actual_text = leaf.marks.iter().any(|m| m.actual_text.is_some())
-                        || leaf
-                            .mcid_mark()
-                            .and_then(|m| m.owner.as_deref())
-                            .is_some_and(|owner| scope_lookup(owner).element_actual_text);
-                    last_marks = Some((ptr, no_actual_scope, has_lang, actual_text));
-                    (no_actual_scope, has_lang, actual_text)
-                }
-            };
-            for i in 0..leaf.rects.len() {
-                let glyphs = leaf.strings.get(i);
-                if let Some(glyphs) = glyphs.as_ref() {
-                    let unmapped = if glyphs.is_empty() {
-                        !leaf.to_unicode && fail_empty_composite
-                    } else {
-                        !glyphs.iter().all(|g| g.text.is_some())
-                    };
-                    if glyphs.is_empty() && leaf.font["subtype"].as_str() != Some("Type0") {
-                    } else if actual_text || !unmapped {
-                        page_passes += 1;
-                    } else {
-                        collector.add_issue(
-                            "CharactersUnicodeMappable-CannotBeMappedToUnicode",
-                            "Characters in a text object cannot be mapped to Unicode",
-                            "failed",
-                            UA_WCAG,
-                            Occurrence::at(Some(page.page_number), leaf.reported(i)),
-                        );
-                    }
-                }
-                if !no_actual_scope || glyphs.is_none() {
-                    continue;
-                }
-                if has_lang {
+    let mut page_passes: usize = 0;
+    for leaf in leaves.iter().filter(|l| l.kind == LeafKind::Text) {
+        let ptr = std::sync::Arc::as_ptr(&leaf.marks) as *const () as usize;
+        let (no_actual_scope, has_lang, actual_text) = match last_marks {
+            Some((cached_ptr, a, b, c)) if cached_ptr == ptr => (a, b, c),
+            _ => {
+                let no_actual_scope = !mark_scope_of(&leaf.marks, b"ActualText", &mut scope_lookup);
+                let has_lang =
+                    has_doc_lang || mark_scope_of(&leaf.marks, b"Lang", &mut scope_lookup);
+                let actual_text = leaf.marks.iter().any(|m| m.actual_text.is_some())
+                    || leaf
+                        .mcid_mark()
+                        .and_then(|m| m.owner.as_deref())
+                        .is_some_and(|owner| scope_lookup(owner).element_actual_text);
+                last_marks = Some((ptr, no_actual_scope, has_lang, actual_text));
+                (no_actual_scope, has_lang, actual_text)
+            }
+        };
+        for i in 0..leaf.rects.len() {
+            let glyphs = leaf.strings.get(i);
+            if let Some(glyphs) = glyphs.as_ref() {
+                let unmapped = if glyphs.is_empty() {
+                    !leaf.to_unicode && fail_empty_composite
+                } else {
+                    !glyphs.iter().all(|g| g.text.is_some())
+                };
+                if glyphs.is_empty() && leaf.font["subtype"].as_str() != Some("Type0") {
+                } else if actual_text || !unmapped {
                     page_passes += 1;
                 } else {
                     collector.add_issue(
-                        "TextContentHasLanguage-UnknownLanguage",
-                        "Natural language for text object cannot be determined",
+                        "CharactersUnicodeMappable-CannotBeMappedToUnicode",
+                        "Characters in a text object cannot be mapped to Unicode",
                         "failed",
                         UA_WCAG,
-                        Occurrence::at(Some(page.page_number), leaf.reported(i)),
+                        Occurrence::at(Some(page_number), leaf.reported(i)),
                     );
                 }
             }
+            if !no_actual_scope || glyphs.is_none() {
+                continue;
+            }
+            if has_lang {
+                page_passes += 1;
+            } else {
+                collector.add_issue(
+                    "TextContentHasLanguage-UnknownLanguage",
+                    "Natural language for text object cannot be determined",
+                    "failed",
+                    UA_WCAG,
+                    Occurrence::at(Some(page_number), leaf.reported(i)),
+                );
+            }
         }
-        collector.record_passes(UA_WCAG, page_passes);
     }
+    collector.record_passes(UA_WCAG, page_passes);
 }
 
 pub fn check_text(
@@ -178,13 +176,14 @@ pub fn check_text(
     if cut_mappable.is_none() && cut_lang.is_none() && pages.len() >= 2 {
         let workers = std::thread::available_parallelism()
             .map_or(1, usize::from)
-            .min(8);
+            .saturating_sub(2)
+            .clamp(1, 8);
         let text_counts: Vec<usize> = pages
             .iter()
             .map(|p| p.leaves.iter().filter(|l| l.kind == LeafKind::Text).count())
             .collect();
         let total_text: usize = text_counts.iter().sum();
-        if workers >= 2 && total_text >= 4_096 {
+        if workers >= 2 && total_text >= 24_576 {
             let mut actual_memo = vec![None; model.elements.len()];
             let mut owners: crate::fasthash::FastMap<&str, OwnerScope> = Default::default();
             let mut last_ptr: Option<usize> = None;
@@ -211,46 +210,69 @@ pub fn check_text(
             }
             let total_weight: usize = text_counts.iter().map(|&c| c + 16).sum();
             let target = total_weight.div_ceil(workers);
-            let mut ranges: Vec<(usize, usize)> = Vec::with_capacity(workers);
-            let mut start = 0usize;
+            let mut slices: Vec<&[PageContent]> = Vec::with_capacity(workers);
+            let mut run_start = 0usize;
             let mut acc = 0usize;
             for (i, &c) in text_counts.iter().enumerate() {
                 acc += c + 16;
-                if acc >= target && ranges.len() + 1 < workers && i + 1 < pages.len() {
-                    ranges.push((start, i + 1));
-                    start = i + 1;
+                if acc >= target && i + 1 < pages.len() {
+                    slices.push(&pages[run_start..=i]);
+                    run_start = i + 1;
                     acc = 0;
                 }
             }
-            if start < pages.len() {
-                ranges.push((start, pages.len()));
+            if run_start < pages.len() {
+                slices.push(&pages[run_start..]);
             }
-            if ranges.len() >= 2 {
+            if slices.len() >= 2 {
                 let owners_ref = &owners;
                 let has_doc_lang = document_lang.is_some();
-                let partials: Vec<IssueCollector> = std::thread::scope(|scope| {
-                    let handles: Vec<_> = ranges
-                        .into_iter()
-                        .map(|(s, e)| {
-                            scope.spawn(move || {
-                                let mut c = IssueCollector::new();
-                                check_text_pages_slice(
-                                    &pages[s..e],
-                                    owners_ref,
-                                    has_doc_lang,
-                                    fail_empty_composite,
-                                    &mut c,
-                                );
-                                c
+                let n_tasks = slices.len();
+                let active_workers = workers.min(n_tasks);
+                let next_task = std::sync::atomic::AtomicUsize::new(0);
+                let slices_ref = &slices;
+                let next_ref = &next_task;
+                let mut results: Vec<Option<IssueCollector>> = (0..n_tasks).map(|_| None).collect();
+                let partial_lists: Vec<Vec<(usize, IssueCollector)>> =
+                    std::thread::scope(|scope| {
+                        let handles: Vec<_> = (0..active_workers)
+                            .map(|_| {
+                                scope.spawn(move || {
+                                    let mut mine = Vec::new();
+                                    loop {
+                                        let idx = next_ref
+                                            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                                        if idx >= n_tasks {
+                                            break;
+                                        }
+                                        let mut c = IssueCollector::new();
+                                        for page in slices_ref[idx] {
+                                            check_text_leaf_slice(
+                                                page.page_number,
+                                                &page.leaves,
+                                                owners_ref,
+                                                has_doc_lang,
+                                                fail_empty_composite,
+                                                &mut c,
+                                            );
+                                        }
+                                        mine.push((idx, c));
+                                    }
+                                    mine
+                                })
                             })
-                        })
-                        .collect();
-                    handles
-                        .into_iter()
-                        .map(|h| h.join().unwrap_or_else(|p| std::panic::resume_unwind(p)))
-                        .collect()
-                });
-                for partial in partials {
+                            .collect();
+                        handles
+                            .into_iter()
+                            .map(|h| h.join().unwrap_or_else(|p| std::panic::resume_unwind(p)))
+                            .collect()
+                    });
+                for list in partial_lists {
+                    for (idx, c) in list {
+                        results[idx] = Some(c);
+                    }
+                }
+                for partial in results.into_iter().flatten() {
                     collector.merge_from(partial);
                 }
                 return;

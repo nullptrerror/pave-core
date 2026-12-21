@@ -58,6 +58,37 @@ pub(crate) fn string(s: &str, out: &mut Vec<u8>) {
     out.extend_from_slice(s.as_bytes());
 }
 
+/// Compact binary encoding (tag 10) for finite `[f64; 2]` subpath lists (`16` bytes/point vs
+/// `23` bytes/point for generic nested arrays). Returns `false` without mutating `out` if any
+/// coordinate is non-finite so callers can fall back to generic array encoding.
+pub(crate) fn encode_packed_subpaths(subpaths: &[Vec<[f64; 2]>], out: &mut Vec<u8>) -> bool {
+    let start = out.len();
+    let total_pts: usize = subpaths.iter().map(Vec::len).sum();
+    out.reserve(5 + subpaths.len() * 4 + total_pts * 16);
+    out.push(10);
+    length(subpaths.len(), out);
+    for sub in subpaths {
+        length(sub.len(), out);
+        for &[x, y] in sub {
+            if !x.is_finite() || !y.is_finite() {
+                out.truncate(start);
+                return false;
+            }
+            out.extend_from_slice(&x.to_bits().to_le_bytes());
+            out.extend_from_slice(&y.to_bits().to_le_bytes());
+        }
+    }
+    true
+}
+
+/// Compact binary encoding (tag 11) for raw bytes that decode as a lowercase hex `Value::String`.
+pub(crate) fn hex_bytes(data: &[u8], out: &mut Vec<u8>) {
+    out.reserve(5 + data.len());
+    out.push(11);
+    length(data.len(), out);
+    out.extend_from_slice(data);
+}
+
 /// Writes a value's bytes.
 pub fn encode(value: &Value, out: &mut Vec<u8>) {
     match value {
@@ -129,7 +160,7 @@ pub fn decode(bytes: &mut &[u8]) -> Value {
             let n = length(bytes);
             Value::Array((0..n).map(|_| decode(bytes)).collect())
         }
-        _ => {
+        9 => {
             let n = length(bytes);
             let mut map = Map::new();
             for _ in 0..n {
@@ -137,6 +168,35 @@ pub fn decode(bytes: &mut &[u8]) -> Value {
                 map.insert(key, decode(bytes));
             }
             Value::Object(map)
+        }
+        10 => {
+            let n_subs = length(bytes);
+            let mut subs = Vec::with_capacity(n_subs);
+            for _ in 0..n_subs {
+                let n_pts = length(bytes);
+                let mut pts = Vec::with_capacity(n_pts);
+                for _ in 0..n_pts {
+                    let x = f64::from_bits(u64::from_le_bytes(take(bytes, 8).try_into().unwrap()));
+                    let y = f64::from_bits(u64::from_le_bytes(take(bytes, 8).try_into().unwrap()));
+                    pts.push(Value::Array(vec![
+                        Number::from_f64(x).map_or(Value::Null, Value::Number),
+                        Number::from_f64(y).map_or(Value::Null, Value::Number),
+                    ]));
+                }
+                subs.push(Value::Array(pts));
+            }
+            Value::Array(subs)
+        }
+        _ => {
+            const DIGITS: &[u8; 16] = b"0123456789abcdef";
+            let n = length(bytes);
+            let raw = take(bytes, n);
+            let mut out = String::with_capacity(n * 2);
+            for &b in raw {
+                out.push(DIGITS[(b >> 4) as usize] as char);
+                out.push(DIGITS[(b & 15) as usize] as char);
+            }
+            Value::String(out)
         }
     }
 }
@@ -174,7 +234,7 @@ impl<'a> View<'a> {
                 }
                 at
             }
-            _ => {
+            9 => {
                 let mut at = 5;
                 for _ in 0..self.length_at(1) {
                     at += 4 + self.length_at(at);
@@ -182,6 +242,15 @@ impl<'a> View<'a> {
                 }
                 at
             }
+            10 => {
+                let mut at = 5;
+                for _ in 0..self.length_at(1) {
+                    let pts = self.length_at(at);
+                    at += 4 + pts * 16;
+                }
+                at
+            }
+            _ => 5 + self.length_at(1),
         }
     }
 
@@ -240,6 +309,25 @@ impl<'a> View<'a> {
         })
     }
 
+    /// Compact binary subpath list (`tag == 10`), yielding one point iterator per subpath.
+    pub fn packed_subpaths(self) -> Option<PackedSubpaths<'a>> {
+        (self.tag() == 10).then(|| PackedSubpaths {
+            rest: &self.0[5..],
+            left: self.length_at(1),
+        })
+    }
+
+    /// Raw binary bytes stored with `tag == 11` (decodes to lowercase hex `Value::String`).
+    pub fn hex_bytes(self) -> Option<&'a [u8]> {
+        (self.tag() == 11).then(|| &self.0[5..5 + self.length_at(1)])
+    }
+
+    /// Decodes this view into an owned `serde_json::Value`.
+    pub fn to_value(self) -> Value {
+        let mut b = self.0;
+        decode(&mut b)
+    }
+
     /// An object's field (the last of the name, as in a `Value`).
     pub fn get(self, key: &str) -> Option<View<'a>> {
         if self.tag() != 9 {
@@ -294,6 +382,72 @@ impl<'a> Iterator for ViewItems<'a> {
 }
 
 impl ExactSizeIterator for ViewItems<'_> {}
+
+/// Iterator over subpaths encoded in compact binary format (`tag == 10`).
+#[derive(Clone, Debug)]
+pub struct PackedSubpaths<'a> {
+    rest: &'a [u8],
+    left: usize,
+}
+
+impl<'a> Iterator for PackedSubpaths<'a> {
+    type Item = PackedPoints<'a>;
+    #[inline]
+    fn next(&mut self) -> Option<PackedPoints<'a>> {
+        if self.left == 0 {
+            return None;
+        }
+        let n_pts = u32::from_le_bytes(self.rest[..4].try_into().unwrap()) as usize;
+        let byte_len = n_pts * 16;
+        let pts = &self.rest[4..4 + byte_len];
+        self.rest = &self.rest[4 + byte_len..];
+        self.left -= 1;
+        Some(PackedPoints { bytes: pts })
+    }
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        (self.left, Some(self.left))
+    }
+}
+
+impl ExactSizeIterator for PackedSubpaths<'_> {}
+
+/// Iterator over `[f64; 2]` vertices inside one compact subpath.
+#[derive(Clone, Debug)]
+pub struct PackedPoints<'a> {
+    bytes: &'a [u8],
+}
+
+impl PackedPoints<'_> {
+    #[inline]
+    pub fn len(&self) -> usize {
+        self.bytes.len() / 16
+    }
+
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.bytes.is_empty()
+    }
+}
+
+impl Iterator for PackedPoints<'_> {
+    type Item = [f64; 2];
+    #[inline]
+    fn next(&mut self) -> Option<[f64; 2]> {
+        if self.bytes.len() < 16 {
+            return None;
+        }
+        let x = f64::from_bits(u64::from_le_bytes(self.bytes[0..8].try_into().unwrap()));
+        let y = f64::from_bits(u64::from_le_bytes(self.bytes[8..16].try_into().unwrap()));
+        self.bytes = &self.bytes[16..];
+        Some([x, y])
+    }
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let n = self.len();
+        (n, Some(n))
+    }
+}
+
+impl ExactSizeIterator for PackedPoints<'_> {}
 
 /// Writes the bytes `encode` writes for `serde_json::to_value(value)` (null if that fails),
 /// without making the `Value`.
@@ -1069,6 +1223,24 @@ impl RecordWriter<'_> {
 }
 
 impl RecordBatch {
+    /// Allocates a batch with capacity hints sized for a decoded content stream of `stream_bytes`
+    /// to avoid repeated multi-megabyte reallocations on large vector/map pages.
+    pub fn with_capacity_hint(stream_bytes: usize) -> Self {
+        if stream_bytes < 65_536 {
+            return Self::default();
+        }
+        let bytes_cap = (stream_bytes / 2).min(64 << 20);
+        let entries_cap = (stream_bytes / 256).min(1 << 20);
+        Self {
+            key_lists: Vec::with_capacity(16),
+            last_key_list: 0,
+            bytes: Vec::with_capacity(bytes_cap),
+            ends: Vec::with_capacity(entries_cap.saturating_mul(10).min(8 << 20)),
+            entries: Vec::with_capacity(entries_cap),
+            scratch_keys: Vec::with_capacity(32),
+        }
+    }
+
     pub fn len(&self) -> usize {
         self.entries.len()
     }
@@ -2238,5 +2410,41 @@ mod tests {
             assert!(rest.is_empty());
             assert_eq!(back.to_string(), value.to_string());
         }
+    }
+
+    #[test]
+    fn compact_subpaths_and_hex_bytes_round_trip_losslessly() {
+        let subs = vec![
+            vec![[0.0, -1.5], [10.25, 20.5], [10.25, 0.0]],
+            vec![[100.0, 200.0]],
+        ];
+        let mut packed = Vec::new();
+        assert!(encode_packed_subpaths(&subs, &mut packed));
+        assert_eq!(View::new(&packed).size(), packed.len());
+        let read_back: Vec<Vec<[f64; 2]>> = View::new(&packed)
+            .packed_subpaths()
+            .expect("packed subpaths view")
+            .map(|pts| pts.collect())
+            .collect();
+        assert_eq!(read_back, subs);
+        let mut slice = packed.as_slice();
+        assert_eq!(decode(&mut slice), json!(subs));
+        assert!(slice.is_empty());
+
+        // Non-finite coordinates cleanly decline compact encoding without mutating `out`.
+        let bad = vec![vec![[1.0, f64::NAN]]];
+        let mut out = vec![42u8];
+        assert!(!encode_packed_subpaths(&bad, &mut out));
+        assert_eq!(out, vec![42u8]);
+
+        // Raw binary bytes decode to identical lowercase hex strings.
+        let raw = [0x00u8, 0x0a, 0x5f, 0xab, 0xff];
+        let mut hb = Vec::new();
+        hex_bytes(&raw, &mut hb);
+        assert_eq!(View::new(&hb).size(), hb.len());
+        assert_eq!(View::new(&hb).hex_bytes(), Some(raw.as_slice()));
+        let mut slice = hb.as_slice();
+        assert_eq!(decode(&mut slice), json!("000a5fabff"));
+        assert!(slice.is_empty());
     }
 }

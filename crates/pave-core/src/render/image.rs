@@ -560,6 +560,21 @@ pub fn decode_inline(doc: &Document, inline: &Value) -> Option<DecodedImage> {
     decode_image_stream(doc, &dict, &data, 0, true)
 }
 
+/// Decodes an inline image directly from a packed leafcode view (`inlineImage: { dict, data }`),
+/// borrowing compact binary `data` (tag 11) without hex-string conversion.
+pub fn decode_inline_view(doc: &Document, view: crate::leafcode::View<'_>) -> Option<DecodedImage> {
+    let dict_val = view.get("dict")?.to_value();
+    let dict = json_to_dictionary(&dict_val)?;
+    let data_view = view.get("data")?;
+    if let Some(raw) = data_view.hex_bytes() {
+        decode_image_stream(doc, &dict, raw, 0, true)
+    } else {
+        let hex_str = data_view.as_str()?;
+        let data = decode_hex_str(hex_str)?;
+        decode_image_stream(doc, &dict, &data, 0, true)
+    }
+}
+
 fn decode_image_stream(
     doc: &Document,
     dict: &Dictionary,
@@ -1492,18 +1507,19 @@ fn decode_jpeg(
         });
     }
     if comps == 3 {
-        let out_cs = if color_transform == Some(0) {
-            probe.get_input_colorspace().unwrap_or(JpegColorSpace::RGB)
-        } else {
-            JpegColorSpace::RGB
-        };
-        let opts = JpegOptions::default().jpeg_set_out_colorspace(out_cs);
-        let mut dec = JpegDecoder::new_with_options(bytes, opts);
-        let data = dec.decode().ok()?;
         let is_pdf_rgb = dict
             .get(b"ColorSpace")
             .ok()
             .is_none_or(|cs| matches!(parse_space(doc, cs, 0), Space::Rgb));
+        let data = if color_transform == Some(0) {
+            let out_cs = probe.get_input_colorspace().unwrap_or(JpegColorSpace::RGB);
+            let opts = JpegOptions::default().jpeg_set_out_colorspace(out_cs);
+            let mut dec = JpegDecoder::new_with_options(bytes, opts);
+            dec.decode().ok()?
+        } else {
+            // `probe` already parsed headers with default RGB output colorspace.
+            probe.decode().ok()?
+        };
         return Some(DecodedPayload::Jpeg {
             data,
             components: 3,
@@ -1518,9 +1534,7 @@ fn decode_jpeg(
         // CMYK and YCCK inversion cleanly; when /Decode is present, decode raw 4 channels
         // (converting YCCK -> inverted CMYK first) so /Decode [1 0 1 0 1 0 1 0] applies once.
         if !has_decode {
-            let opts = JpegOptions::default().jpeg_set_out_colorspace(JpegColorSpace::RGB);
-            let mut dec = JpegDecoder::new_with_options(bytes, opts);
-            if let Ok(data) = dec.decode() {
+            if let Ok(data) = probe.decode() {
                 return Some(DecodedPayload::Jpeg {
                     data,
                     components: 3,

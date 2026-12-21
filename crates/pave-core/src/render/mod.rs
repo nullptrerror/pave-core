@@ -719,6 +719,10 @@ impl SceneIndex {
         const RASTER_LW: usize = 5;
         const LINE_WIDTH: usize = 6;
         const GROUPS: usize = 7;
+        const SUBPATHS: usize = 8;
+        const STROKE_SUBPATHS: usize = 9;
+        const OBJECT_ID: usize = 10;
+        const INLINE_IMAGE: usize = 11;
 
         let mut slots = crate::packed::PageKeySlots::new([
             "ocHidden",
@@ -729,6 +733,10 @@ impl SceneIndex {
             "rasterLineWidth",
             "lineWidth",
             "groups",
+            "subpaths",
+            "strokeSubpaths",
+            "objectId",
+            "inlineImage",
         ]);
 
         let include_text = depth > 0;
@@ -736,12 +744,34 @@ impl SceneIndex {
         let mut entries = Vec::new();
         let mut y_min = f64::INFINITY;
         let mut y_max = f64::NEG_INFINITY;
+        let scan_end = if depth == 0 && roi.is_some() {
+            page.leaves
+                .iter()
+                .rposition(|l| l.kind == LeafKind::Text && !l.artifact)
+                .unwrap_or(0)
+        } else {
+            page.leaves.len()
+        };
 
-        for (idx, leaf) in page.leaves.iter().enumerate() {
+        for (idx, leaf) in page.leaves[..scan_end].iter().enumerate() {
             if !matches!(
                 leaf.kind,
                 LeafKind::Path | LeafKind::Image | LeafKind::Shading
             ) && !(include_text && leaf.kind == LeafKind::Text)
+            {
+                continue;
+            }
+            // Skip paths and images whose geometry/image payloads were pruned by the page's
+            // text-ROI bitgrid (or exceeded outline cap) and therefore paint zero pixels.
+            if leaf.kind == LeafKind::Path
+                && slots.is_null(&leaf.raw, SUBPATHS)
+                && slots.is_null(&leaf.raw, STROKE_SUBPATHS)
+            {
+                continue;
+            }
+            if leaf.kind == LeafKind::Image
+                && slots.is_null(&leaf.raw, OBJECT_ID)
+                && slots.is_null(&leaf.raw, INLINE_IMAGE)
             {
                 continue;
             }
@@ -1743,11 +1773,16 @@ impl SceneIndex {
                 Some(shared) => shared.get_or_decode(doc, *id),
                 None => image::decode_xobject(doc, *id).map(Arc::new),
             },
-            ImageKey::Inline(_) => leaf
-                .raw
-                .decode_transient("inlineImage")
-                .and_then(|v| image::decode_inline(doc, &v))
-                .map(Arc::new),
+            ImageKey::Inline(_) => {
+                if let Some(view) = leaf.raw.view("inlineImage") {
+                    image::decode_inline_view(doc, view).map(Arc::new)
+                } else {
+                    leaf.raw
+                        .decode_transient("inlineImage")
+                        .and_then(|v| image::decode_inline(doc, &v))
+                        .map(Arc::new)
+                }
+            }
         };
         let mut cache = self.cache.borrow_mut();
         if let Some(ref img) = entry {
@@ -2301,23 +2336,34 @@ fn parse_leaf(leaf: &Leaf, leaf_idx: usize) -> ParsedLeaf {
                         .flatten()
                         .map(|v| v.as_bool().unwrap_or(false))
                         .collect();
-                    subs_view
-                        .items()
-                        .into_iter()
-                        .flatten()
-                        .enumerate()
-                        .filter_map(|(i, sub)| {
-                            let pts: Vec<[f64; 2]> = sub
-                                .items()?
-                                .filter_map(|p| {
-                                    let mut it = p.items()?;
-                                    Some([it.next()?.as_f64()?, it.next()?.as_f64()?])
-                                })
-                                .collect();
-                            (!pts.is_empty())
-                                .then(|| (pts, closed_flags.get(i).copied().unwrap_or(false)))
-                        })
-                        .collect()
+                    if let Some(packed_subs) = subs_view.packed_subpaths() {
+                        packed_subs
+                            .enumerate()
+                            .filter_map(|(i, pts_iter)| {
+                                let pts: Vec<[f64; 2]> = pts_iter.collect();
+                                (!pts.is_empty())
+                                    .then(|| (pts, closed_flags.get(i).copied().unwrap_or(false)))
+                            })
+                            .collect()
+                    } else {
+                        subs_view
+                            .items()
+                            .into_iter()
+                            .flatten()
+                            .enumerate()
+                            .filter_map(|(i, sub)| {
+                                let pts: Vec<[f64; 2]> = sub
+                                    .items()?
+                                    .filter_map(|p| {
+                                        let mut it = p.items()?;
+                                        Some([it.next()?.as_f64()?, it.next()?.as_f64()?])
+                                    })
+                                    .collect();
+                                (!pts.is_empty())
+                                    .then(|| (pts, closed_flags.get(i).copied().unwrap_or(false)))
+                            })
+                            .collect()
+                    }
                 } else {
                     let closed_flags: Vec<bool> = leaf.raw["strokeClosed"]
                         .as_array()
@@ -2603,20 +2649,31 @@ fn parse_pattern(val: &Value) -> Option<PatternSpec> {
 }
 
 fn single_axis_rect_from_view(subpaths: crate::leafcode::View<'_>) -> Option<[f64; 4]> {
-    let mut subs = subpaths.items()?;
-    let first = subs.next()?;
-    if subs.next().is_some() {
-        return None;
-    }
     let mut pts_arr = [[0.0f64; 2]; 5];
     let mut count = 0usize;
-    for p in first.items()? {
-        if count >= 5 {
+    if let Some(mut subs) = subpaths.packed_subpaths() {
+        let first = subs.next()?;
+        if subs.next().is_some() || first.len() > 5 {
             return None;
         }
-        let mut it = p.items()?;
-        pts_arr[count] = [it.next()?.as_f64()?, it.next()?.as_f64()?];
-        count += 1;
+        for p in first {
+            pts_arr[count] = p;
+            count += 1;
+        }
+    } else {
+        let mut subs = subpaths.items()?;
+        let first = subs.next()?;
+        if subs.next().is_some() {
+            return None;
+        }
+        for p in first.items()? {
+            if count >= 5 {
+                return None;
+            }
+            let mut it = p.items()?;
+            pts_arr[count] = [it.next()?.as_f64()?, it.next()?.as_f64()?];
+            count += 1;
+        }
     }
     let is_four = count == 4
         || (count == 5

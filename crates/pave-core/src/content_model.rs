@@ -409,6 +409,19 @@ impl FillIndex {
     pub fn from_view(subpaths: crate::leafcode::View<'_>) -> Self {
         let mut edges = Vec::new();
         let mut points: Vec<(f64, f64)> = Vec::new();
+        if let Some(subs) = subpaths.packed_subpaths() {
+            for pts in subs {
+                points.clear();
+                points.reserve(pts.len());
+                for [x, y] in pts {
+                    points.push((x, y));
+                }
+                for i in 0..points.len() {
+                    edges.push((points[i], points[(i + 1) % points.len()]));
+                }
+            }
+            return Self::from_edges(edges);
+        }
         if let Some(subs) = subpaths.items() {
             for sub in subs {
                 points.clear();
