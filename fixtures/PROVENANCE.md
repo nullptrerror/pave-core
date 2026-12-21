@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **262**
+Total fixtures: **265**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -63,7 +63,8 @@ Total fixtures: **262**
 | `pdfs/doc-annotation-unparsable.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a page whose first annotation has a malformed name (/#cu...) and then a link, no /Tabs |
 | `pdfs/doc-display-doc-title-false.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | ViewerPreferences /DisplayDocTitle false |
 | `pdfs/doc-display-doc-title-missing.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no ViewerPreferences |
-| `pdfs/doc-dynamic-xfa-needs-rendering.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Catalog with /NeedsRendering true indicating a dynamic XFA form (ISO 14289-1, 7.15) |
+| `pdfs/doc-dynamic-xfa-config-required.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Catalog with /AcroForm /XFA config packet setting dynamicRender to required without /NeedsRendering fails ISO 14289-1, 7.15 |
+| `pdfs/doc-dynamic-xfa-needs-rendering.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Catalog with /AcroForm /XFA and /NeedsRendering true indicating a dynamic XFA form (ISO 14289-1, 7.15) |
 | `pdfs/doc-embedded-file-no-uf-in-form.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an embedded file specification with /F and no /UF referenced via a Form XObject's /AF entry (ISO 14289-1, 7.11) |
 | `pdfs/doc-embedded-file-no-uf.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an embedded file whose file specification has /F but no /UF |
 | `pdfs/doc-embedded-file-type-string.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an embedded file whose file specification's /Type is the string (Filespec) |
@@ -78,6 +79,7 @@ Total fixtures: **262**
 | `pdfs/doc-metadata-not-xml.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | the XMP metadata stream is not XML |
 | `pdfs/doc-moddate-empty.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an empty Info /ModDate |
 | `pdfs/doc-moddate-no-prefix.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Info /ModDate without the D: prefix |
+| `pdfs/doc-needs-rendering-without-xfa.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Catalog with /NeedsRendering true and /AcroForm without /XFA does not contain a dynamic XFA form (ISO 14289-1, 7.15) |
 | `pdfs/doc-no-lang-texts.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no /Lang anywhere, with alternate, actual and expansion texts, a link's Contents, a field's TU |
 | `pdfs/doc-no-lang.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no /Lang in the catalog |
 | `pdfs/doc-no-markinfo.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no MarkInfo dictionary |
@@ -93,6 +95,7 @@ Total fixtures: **262**
 | `pdfs/doc-outlines-cycle.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Catalog /Outlines containing a cyclic /Next loop between two outline items reports PDFParsable-NotParsable (ISO 32000-1, 12.3.3) |
 | `pdfs/doc-pdfua-part-2.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | XMP pdfuaid:part 2 |
 | `pdfs/doc-span-lang-empty.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Span with an empty /Lang in an English document |
+| `pdfs/doc-static-xfa-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Catalog with /AcroForm /XFA config packet setting dynamicRender to forbidden and no /NeedsRendering true passes ISO 14289-1, 7.15 |
 | `pdfs/doc-struct-tree-root-null.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Catalog /StructTreeRoot set to null is treated as omitted rather than aborting page content walking (ISO 32000-1, 7.3.9) |
 | `pdfs/doc-suspects-false.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | MarkInfo /Suspects false |
 | `pdfs/doc-suspects-untagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | MarkInfo /Suspects true and no structure tree |
