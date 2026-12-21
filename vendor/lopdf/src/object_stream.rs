@@ -51,6 +51,31 @@ impl ObjectStream {
     /// decoded content if it would exceed `max_decompressed_size` bytes. `None`
     /// means no limit (the behavior of [`ObjectStream::new`]).
     pub fn new_with_limit(stream: &Stream, max_decompressed_size: Option<usize>) -> Result<ObjectStream> {
+        let mut pairs = Vec::new();
+        Self::parse_into_with_limit(
+            stream,
+            max_decompressed_size,
+            parser::real_parser(),
+            |_| true,
+            &mut pairs,
+        )?;
+        let objects: BTreeMap<ObjectId, Object> = pairs.into_iter().collect();
+        Ok(ObjectStream {
+            objects,
+            max_objects: 100,
+            compression_level: 6,
+        })
+    }
+
+    /// PAVE: stream-parses embedded objects directly into `out`, skipping entries rejected
+    /// by `keep(obj_num)` before parsing and avoiding an intermediate `BTreeMap` per `ObjStm`.
+    pub(crate) fn parse_into_with_limit(
+        stream: &Stream,
+        max_decompressed_size: Option<usize>,
+        custom_real: Option<parser::RealParser>,
+        keep: impl Fn(u32) -> bool,
+        out: &mut Vec<(ObjectId, Object)>,
+    ) -> Result<()> {
         let content = match max_decompressed_size {
             // Object streams are decoded while the document is loaded, so
             // enforcing the limit here bounds the memory a single stream can use.
@@ -59,11 +84,7 @@ impl ObjectStream {
         };
 
         if content.is_empty() {
-            return Ok(ObjectStream {
-                objects: BTreeMap::new(),
-                max_objects: 100,
-                compression_level: 6,
-            });
+            return Ok(());
         }
 
         let first_offset = stream
@@ -93,7 +114,9 @@ impl ObjectStream {
             i
         };
 
-        let mut numbers: Vec<Option<u32>> = Vec::new();
+        let n = stream.dict.get(b"N").and_then(Object::as_i64)?;
+        let est = usize::try_from(n).unwrap_or(0).min(1024);
+        let mut numbers: Vec<Option<u32>> = Vec::with_capacity(est * 2);
         let mut idx_pos = 0usize;
         while idx_pos < index_block.len() {
             idx_pos = skip_ws_and_comments(index_block, idx_pos);
@@ -101,52 +124,59 @@ impl ObjectStream {
                 break;
             }
             let tok_start = idx_pos;
+            let mut val: u64 = 0;
+            let mut all_digits = true;
             while idx_pos < index_block.len()
                 && !index_block[idx_pos].is_ascii_whitespace()
                 && index_block[idx_pos] != 0
                 && index_block[idx_pos] != b'%'
             {
+                let b = index_block[idx_pos];
+                if all_digits && b.is_ascii_digit() {
+                    val = val.saturating_mul(10).saturating_add((b - b'0') as u64);
+                } else {
+                    all_digits = false;
+                }
                 idx_pos += 1;
             }
-            let token = std::str::from_utf8(&index_block[tok_start..idx_pos])
-                .map_err(|e| Error::InvalidObjectStream(e.to_string()))?;
-            numbers.push(u32::from_str(token).ok());
+            if all_digits && idx_pos > tok_start {
+                numbers.push(u32::try_from(val).ok());
+            } else {
+                let token = std::str::from_utf8(&index_block[tok_start..idx_pos])
+                    .map_err(|e| Error::InvalidObjectStream(e.to_string()))?;
+                numbers.push(u32::from_str(token).ok());
+            }
         }
         let len = numbers.len() / 2 * 2; // Ensure only pairs.
 
-        let n = stream.dict.get(b"N").and_then(Object::as_i64)?;
         if numbers.len().try_into().ok() != n.checked_mul(2) {
             warn!("object stream: the object stream dictionary specifies a wrong number of objects")
         }
 
-        let chunks_filter_map = |chunk: &[_]| {
-            let id = chunk[0]?;
-            let offset = first_offset + chunk[1]? as usize;
-
+        out.reserve(len / 2);
+        for chunk in numbers[..len].chunks_exact(2) {
+            let (Some(id), Some(rel_off)) = (chunk[0], chunk[1]) else {
+                continue;
+            };
+            if !keep(id) {
+                continue;
+            }
+            let offset = first_offset + rel_off as usize;
             if offset >= content.len() {
                 warn!("out-of-bounds offset in object stream");
-                return None;
+                continue;
             }
-            // Skip leading whitespace and PDF comments before objects in ObjStm
             let start = skip_ws_and_comments(&content, offset);
             if start >= content.len() {
                 warn!("only whitespace after offset in object stream");
-                return None;
+                continue;
             }
-            let object = parser::direct_object(&content[start..])?;
+            if let Some(object) = parser::direct_object_with_real(&content[start..], custom_real) {
+                out.push(((id, 0), object));
+            }
+        }
 
-            Some(((id, 0), object))
-        };
-        #[cfg(feature = "rayon")]
-        let objects = numbers[..len].par_chunks(2).filter_map(chunks_filter_map).collect();
-        #[cfg(not(feature = "rayon"))]
-        let objects = numbers[..len].chunks(2).filter_map(chunks_filter_map).collect();
-
-        Ok(ObjectStream {
-            objects,
-            max_objects: 100,
-            compression_level: 6,
-        })
+        Ok(())
     }
 
     /// Create a builder for constructing new object streams
