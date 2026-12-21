@@ -17,18 +17,76 @@ pub type ObjectId = (u32, u16);
 #[derive(Clone, Default, PartialEq)]
 pub struct Dictionary(IndexMap<Vec<u8>, Object, DictionaryHasher>);
 
-/// PAVE: the hash keys of every dictionary, drawn once per process. A dictionary holds no
-/// hasher state of its own (16 bytes less in each, and so in every `Object`); keys hash as
-/// with `RandomState`, and entries keep their insertion order as before.
+/// PAVE: process-seeded keyed 64-bit hasher for PDF dictionaries. A dictionary holds no
+/// hasher state of its own (16 bytes less in each, and so in every `Object`); the 128-bit
+/// per-process random seed retains hash-flooding resistance while avoiding SipHash overhead
+/// on short PDF dictionary keys (`Type`, `Length`, `Filter`, `W`, `H`, etc.).
 #[derive(Clone, Copy, Default, Debug)]
 pub struct DictionaryHasher;
 
+#[derive(Clone, Copy)]
+pub struct KeyedDictionaryHasher {
+    state: u64,
+    mult: u64,
+}
+
+impl KeyedDictionaryHasher {
+    #[inline]
+    fn mix(&mut self, word: u64) {
+        let wide = ((self.state ^ word) as u128).wrapping_mul(self.mult as u128);
+        self.state = (wide as u64) ^ ((wide >> 64) as u64);
+    }
+}
+
+impl std::hash::Hasher for KeyedDictionaryHasher {
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) {
+        let (chunks, rem) = bytes.as_chunks::<8>();
+        for &chunk in chunks {
+            self.mix(u64::from_le_bytes(chunk));
+        }
+        if !rem.is_empty() {
+            let mut tail = [0u8; 8];
+            tail[..rem.len()].copy_from_slice(rem);
+            self.mix(u64::from_le_bytes(tail) ^ ((rem.len() as u64) << 56));
+        }
+    }
+    #[inline]
+    fn write_usize(&mut self, n: usize) {
+        self.mix(n as u64);
+    }
+    #[inline]
+    fn write_u8(&mut self, n: u8) {
+        self.mix(n as u64);
+    }
+    #[inline]
+    fn write_u32(&mut self, n: u32) {
+        self.mix(n as u64);
+    }
+    #[inline]
+    fn write_u64(&mut self, n: u64) {
+        self.mix(n);
+    }
+    #[inline]
+    fn finish(&self) -> u64 {
+        let wide = (self.state as u128).wrapping_mul(self.mult as u128);
+        (wide as u64) ^ ((wide >> 64) as u64)
+    }
+}
+
 impl std::hash::BuildHasher for DictionaryHasher {
-    type Hasher = std::collections::hash_map::DefaultHasher;
+    type Hasher = KeyedDictionaryHasher;
+    #[inline]
     fn build_hasher(&self) -> Self::Hasher {
         use std::collections::hash_map::RandomState;
-        static KEYS: std::sync::OnceLock<RandomState> = std::sync::OnceLock::new();
-        KEYS.get_or_init(RandomState::new).build_hasher()
+        static SEED: std::sync::OnceLock<(u64, u64)> = std::sync::OnceLock::new();
+        let &(k0, k1) = SEED.get_or_init(|| {
+            let rs = RandomState::new();
+            let k0 = rs.hash_one(0x243f_6a88_85a3_08d3u64);
+            let k1 = rs.hash_one(0x1319_8a2e_0370_7344u64) | 1;
+            (k0, k1)
+        });
+        KeyedDictionaryHasher { state: k0, mult: k1 }
     }
 }
 
@@ -373,6 +431,12 @@ impl Dictionary {
     /// reallocations on fixed-shape dictionaries such as inline-image headers.
     pub(crate) fn with_capacity(capacity: usize) -> Dictionary {
         Dictionary(IndexMap::with_capacity_and_hasher(capacity, DictionaryHasher))
+    }
+
+    /// PAVE: clears entries while retaining allocated table capacity for stream reuse.
+    #[inline]
+    pub(crate) fn clear(&mut self) {
+        self.0.clear();
     }
 
     /// PAVE: drops spare capacity (the parser's dictionaries are held at their length).

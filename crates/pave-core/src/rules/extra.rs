@@ -157,7 +157,7 @@ pub fn check_file_specifications(
                         Object::Dictionary(dict) => dict,
                         _ => unreachable!("matched above"),
                     };
-                    if let Ok(kind) = dict.get(b"Type") {
+                    if let Some(kind) = dict.get_opt(b"Type") {
                         let resolved = match kind {
                             Object::Reference(_) => match doc.dereference(kind) {
                                 Ok((_, k)) => k,
