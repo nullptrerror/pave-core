@@ -447,7 +447,7 @@ pub fn to_rgb_with_hooks(
                 ])
                 .map(|v| v as f64 / 255.),
             ),
-            None => Some([c(0), c(1), c(2)]),
+            None => Some(cal_rgb_to_srgb(cal, [c(0), c(1), c(2)])),
         },
         Space::Cmyk => Some(
             hooks
@@ -593,6 +593,76 @@ pub fn cmyk_to_rgb(c: f64, m: f64, y: f64, k: f64) -> Rgb {
 }
 
 const D50: [f64; 3] = [0.9642, 1., 0.8249];
+const D65: [f64; 3] = [0.95047, 1.0, 1.08883];
+
+/// Converts a CalRGB triplet `(A, B, C)` to sRGB per ISO 32000-1, 8.6.5.3:
+/// applies `/Gamma`, `/Matrix` (to CIE XYZ), Bradford chromatic adaptation from
+/// `/WhitePoint` to D65, and IEC 61966-2-1 XYZ-to-sRGB companding.
+fn cal_rgb_to_srgb(cal: &CalRgb, abc: [f64; 3]) -> Rgb {
+    let g = cal.gamma.unwrap_or([1.0, 1.0, 1.0]);
+    let m = cal
+        .matrix
+        .unwrap_or([1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]);
+    let pow_pos = |v: f64, exp: f64| {
+        let v = v.clamp(0.0, 1.0);
+        if exp > 0.0 && exp.is_finite() {
+            v.powf(exp)
+        } else {
+            v
+        }
+    };
+    let a = pow_pos(abc[0], g[0]);
+    let b = pow_pos(abc[1], g[1]);
+    let c = pow_pos(abc[2], g[2]);
+
+    // ISO 32000-1, 8.6.5.3: Matrix is [XA YA ZA XB YB ZB XC YC ZC].
+    let x = m[0] * a + m[3] * b + m[6] * c;
+    let y = m[1] * a + m[4] * b + m[7] * c;
+    let z = m[2] * a + m[5] * b + m[8] * c;
+
+    // Bradford cone-response matrix (M_B) and its inverse (M_B^-1).
+    let to_cone = |v: [f64; 3]| {
+        [
+            0.8951000 * v[0] + 0.2664000 * v[1] - 0.1614000 * v[2],
+            -0.7502000 * v[0] + 1.7135000 * v[1] + 0.0367000 * v[2],
+            0.0389000 * v[0] - 0.0685000 * v[1] + 1.0296000 * v[2],
+        ]
+    };
+    let from_cone = |v: [f64; 3]| {
+        [
+            0.9869929 * v[0] - 0.1470543 * v[1] + 0.1599627 * v[2],
+            0.4323053 * v[0] + 0.5183603 * v[1] + 0.0492912 * v[2],
+            -0.0085287 * v[0] + 0.0400428 * v[1] + 0.9684867 * v[2],
+        ]
+    };
+    let src_cone = to_cone(cal.white);
+    let [xd, yd, zd] =
+        if src_cone[0].abs() > 1e-9 && src_cone[1].abs() > 1e-9 && src_cone[2].abs() > 1e-9 {
+            let dst_cone = to_cone(D65);
+            let xyz_cone = to_cone([x, y, z]);
+            from_cone([
+                xyz_cone[0] * (dst_cone[0] / src_cone[0]),
+                xyz_cone[1] * (dst_cone[1] / src_cone[1]),
+                xyz_cone[2] * (dst_cone[2] / src_cone[2]),
+            ])
+        } else {
+            [x, y, z]
+        };
+
+    // CIE XYZ (D65) -> linear sRGB (IEC 61966-2-1).
+    let rl = 3.2404542 * xd - 1.5371385 * yd - 0.4985314 * zd;
+    let gl = -0.9692660 * xd + 1.8760108 * yd + 0.0415560 * zd;
+    let bl = 0.0556434 * xd - 0.2040259 * yd + 1.0572252 * zd;
+    let compand = |u: f64| {
+        let u = u.clamp(0.0, 1.0);
+        if u <= 0.0031308 {
+            12.92 * u
+        } else {
+            1.055 * u.powf(1.0 / 2.4) - 0.055
+        }
+    };
+    [compand(rl), compand(gl), compand(bl)]
+}
 
 /// CalRGB colour space parameters (`/WhitePoint`, `/Gamma`, `/Matrix`) and optional
 /// transform supplied by `ScanHooks::build_cal_rgb_transform`.
@@ -1296,5 +1366,41 @@ mod tests {
         deep.resize(4000, b'{');
         deep.resize(8000, b'}');
         assert!(ps_parse(&deep).is_none());
+    }
+
+    #[test]
+    fn calrgb_converts_gamma_matrix_and_bradford_whitepoint() {
+        let doc = Document::with_version("1.7");
+        let srgb_d65 = Space::CalRgb(Arc::new(CalRgb::new(
+            [0.95047, 1.0, 1.08883],
+            Some([1.0, 1.0, 1.0]),
+            Some([
+                0.4124564, 0.2126729, 0.0193339, 0.3575761, 0.7151522, 0.1191920, 0.1804375,
+                0.0721750, 0.9503041,
+            ]),
+        )));
+        let mid = to_rgb(&doc, &srgb_d65, &[0.5, 0.5, 0.5]).unwrap();
+        // Linear 0.5 luminance -> sRGB companded ~0.7354.
+        for ch in mid {
+            assert!((ch - 0.7354).abs() < 0.005, "expected ~0.7354, got {mid:?}");
+        }
+        let white = to_rgb(&doc, &srgb_d65, &[1.0, 1.0, 1.0]).unwrap();
+        for ch in white {
+            assert!((ch - 1.0).abs() < 0.005, "expected white, got {white:?}");
+        }
+        // D50-adapted sRGB primaries map pure red [1, 0, 0] back to sRGB red [1, 0, 0].
+        let srgb_d50 = Space::CalRgb(Arc::new(CalRgb::new(
+            D50,
+            Some([2.2, 2.2, 2.2]),
+            Some([
+                0.4360747, 0.2225045, 0.0139322, 0.3850649, 0.7168786, 0.0971045, 0.1430804,
+                0.0606169, 0.7141733,
+            ]),
+        )));
+        let red = to_rgb(&doc, &srgb_d50, &[1.0, 0.0, 0.0]).unwrap();
+        assert!(
+            red[0] > 0.98 && red[1] < 0.03 && red[2] < 0.03,
+            "expected sRGB red, got {red:?}"
+        );
     }
 }

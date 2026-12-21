@@ -2095,4 +2095,123 @@ fixtures! { contrast;
         d.contents[0].extend_from_slice(b"BT /F2 10 Tf 72 650 Td <00010002> Tj ET\n");
         d.finish()
     };
+    "contrast-direct-shading-resource" => "white 12 pt text over a direct inline Form /Resources /Shading dark axial gradient passes WCAG 1.4.3 AA, while white text over a direct inline page /Resources /Shading light gradient fails (ISO 32000-1, 7.8.3 Table 33 & 8.7.4.3)", || {
+        let mut d = basic();
+        let dark_fn = dictionary! {
+            "FunctionType" => 2,
+            "Domain" => vec![0.into(), 1.into()],
+            "C0" => vec![0.05.into(), 0.05.into(), 0.40.into()],
+            "C1" => vec![0.10.into(), 0.10.into(), 0.50.into()],
+            "N" => 1.0,
+        };
+        let dark_sh = dictionary! {
+            "ShadingType" => 2,
+            "ColorSpace" => "DeviceRGB",
+            "Coords" => vec![0.into(), 0.into(), 0.into(), 100.into()],
+            "Function" => dark_fn,
+            "Extend" => vec![true.into(), true.into()],
+        };
+        let form_res = d.d.add_object(dictionary! {
+            "Shading" => dictionary! { "ShDark" => dark_sh },
+        });
+        let form = d.d.add_object(lopdf::Stream::new(
+            dictionary! {
+                "Type" => "XObject",
+                "Subtype" => "Form",
+                "FormType" => 1,
+                "BBox" => vec![64.into(), 640.into(), 300.into(), 680.into()],
+                "Resources" => Object::Reference(form_res),
+            },
+            b"/ShDark sh\n".to_vec(),
+        ));
+        let light_fn = dictionary! {
+            "FunctionType" => 2,
+            "Domain" => vec![0.into(), 1.into()],
+            "C0" => vec![0.85.into(), 0.85.into(), 0.85.into()],
+            "C1" => vec![0.92.into(), 0.92.into(), 0.92.into()],
+            "N" => 1.0,
+        };
+        let light_sh = dictionary! {
+            "ShadingType" => 2,
+            "ColorSpace" => "DeviceRGB",
+            "Coords" => vec![64.into(), 580.into(), 300.into(), 580.into()],
+            "Function" => light_fn,
+            "Extend" => vec![true.into(), true.into()],
+        };
+        d.resources[0].set("XObject", dictionary! { "Fm1" => Object::Reference(form) });
+        d.resources[0].set("Shading", dictionary! { "ShLight" => light_sh });
+        d.draw(0, "/Artifact BMC q /Fm1 Do Q EMC");
+        let p1 = d.elem(None, "P");
+        let m1 = d.mcid(p1, 0);
+        d.draw(0, &format!("/P <</MCID {m1}>> BDC q 1 1 1 rg BT /F1 12 Tf 72 655 Td {} Tj ET Q EMC", pdf_str("Readable on dark inline shading")));
+        d.draw(0, "/Artifact BMC q 64 565 236 36 re W n /ShLight sh Q EMC");
+        let p2 = d.elem(None, "P");
+        let m2 = d.mcid(p2, 0);
+        d.draw(0, &format!("/P <</MCID {m2}>> BDC q 1 1 1 rg BT /F1 12 Tf 72 578 Td {} Tj ET Q EMC", pdf_str("Faint on light inline shading")));
+        d.finish()
+    };
+    "contrast-direct-shading-pattern" => "white 12 pt text over a rectangle filled with a direct inline Type 2 shading /Pattern dictionary passes WCAG 1.4.3 AA (ISO 32000-1, 8.7.4.2 Table 76)", || {
+        let mut d = basic();
+        let dark_fn = dictionary! {
+            "FunctionType" => 2,
+            "Domain" => vec![0.into(), 1.into()],
+            "C0" => vec![0.04.into(), 0.08.into(), 0.30.into()],
+            "C1" => vec![0.08.into(), 0.14.into(), 0.42.into()],
+            "N" => 1.0,
+        };
+        let dark_sh = dictionary! {
+            "ShadingType" => 2,
+            "ColorSpace" => "DeviceRGB",
+            "Coords" => vec![64.into(), 585.into(), 364.into(), 585.into()],
+            "Function" => dark_fn,
+            "Extend" => vec![true.into(), true.into()],
+        };
+        let direct_pat = dictionary! {
+            "Type" => "Pattern",
+            "PatternType" => 2,
+            "Shading" => dark_sh,
+        };
+        d.resources[0].set("Pattern", dictionary! { "PatDark" => direct_pat });
+        d.draw(0, "/Artifact BMC q /Pattern cs /PatDark scn 64 585 300 36 re f Q EMC");
+        let p = d.elem(None, "P");
+        let m = d.mcid(p, 0);
+        d.draw(0, &format!("/P <</MCID {m}>> BDC q 1 1 1 rg BT /F1 12 Tf 72 598 Td {} Tj ET Q EMC", pdf_str("Readable on inline shading pattern")));
+        d.finish()
+    };
+    "contrast-calrgb-gamma" => "CalRGB text with /Gamma [1 1 1] and D65 sRGB /Matrix converts 0.5 linear gray to ~0.735 sRGB (~1.84:1 on white) and fails WCAG 1.4.3 AA, while high-gamma CalRGB [0.5 0.5 0.5] (/Gamma [4 4 4]) renders near-black (~15:1) and passes (ISO 32000-1, 8.6.5.3)", || {
+        let mut d = basic();
+        let srgb_matrix: Vec<Object> = vec![
+            0.4124.into(), 0.2126.into(), 0.0193.into(),
+            0.3576.into(), 0.7152.into(), 0.1192.into(),
+            0.1805.into(), 0.0722.into(), 0.9505.into(),
+        ];
+        let d65: Vec<Object> = vec![0.9505.into(), 1.0.into(), 1.0890.into()];
+        let cs_linear = Object::Array(vec![
+            Object::Name(b"CalRGB".to_vec()),
+            Object::Dictionary(dictionary! {
+                "WhitePoint" => d65.clone(),
+                "Gamma" => vec![1.0.into(), 1.0.into(), 1.0.into()],
+                "Matrix" => srgb_matrix.clone(),
+            }),
+        ]);
+        let cs_dark = Object::Array(vec![
+            Object::Name(b"CalRGB".to_vec()),
+            Object::Dictionary(dictionary! {
+                "WhitePoint" => d65,
+                "Gamma" => vec![4.0.into(), 4.0.into(), 4.0.into()],
+                "Matrix" => srgb_matrix,
+            }),
+        ]);
+        d.resources[0].set("ColorSpace", dictionary! {
+            "CSLin" => cs_linear,
+            "CSDark" => cs_dark,
+        });
+        let p1 = d.elem(None, "P");
+        let m1 = d.mcid(p1, 0);
+        d.draw(0, &format!("/P <</MCID {m1}>> BDC q /CSLin cs 0.5 0.5 0.5 sc BT /F1 12 Tf 72 620 Td {} Tj ET Q EMC", pdf_str("CalRGB linear mid-gray fails AA")));
+        let p2 = d.elem(None, "P");
+        let m2 = d.mcid(p2, 0);
+        d.draw(0, &format!("/P <</MCID {m2}>> BDC q /CSDark cs 0.5 0.5 0.5 sc BT /F1 12 Tf 72 595 Td {} Tj ET Q EMC", pdf_str("CalRGB gamma-4 dark passes AA")));
+        d.finish()
+    };
 }

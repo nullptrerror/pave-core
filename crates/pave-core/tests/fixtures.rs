@@ -212,6 +212,26 @@ fn contrast_fixtures_enforce_wcag_aa_and_aaa() {
     assert_eq!(count(&r, AA), 0);
     assert_eq!(count(&r, AAA), 0);
     assert_eq!(r.results.wcag.status, "passed");
+
+    // Direct inline /Resources /Shading (Form indirect /Resources + Page direct /Resources):
+    // 1 pass (white on dark inline shading), 1 AA fail (white on light inline shading).
+    let r = scan("contrast-direct-shading-resource");
+    assert_eq!(count(&r, AA), 1);
+    assert_eq!(count(&r, AAA), 0);
+    assert_eq!(r.results.wcag.status, "failed");
+
+    // Direct inline Type 2 shading /Pattern passes WCAG AA and AAA.
+    let r = scan("contrast-direct-shading-pattern");
+    assert_eq!(count(&r, AA), 0);
+    assert_eq!(count(&r, AAA), 0);
+    assert_eq!(r.results.wcag.status, "passed");
+
+    // CalRGB /Gamma + /Matrix + Bradford /WhitePoint conversion: linear mid-gray fails AA,
+    // while high-gamma dark passes AA and AAA.
+    let r = scan("contrast-calrgb-gamma");
+    assert_eq!(count(&r, AA), 1);
+    assert_eq!(count(&r, AAA), 0);
+    assert_eq!(r.results.wcag.status, "failed");
 }
 
 #[test]
