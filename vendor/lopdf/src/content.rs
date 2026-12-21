@@ -52,6 +52,14 @@ pub struct Op<'a> {
     pub operands: &'a [Object],
 }
 
+/// Outcome error from [`Operations::for_each_strict`]: either a PDF content-stream syntax error
+/// or an early exit from the caller's callback alongside the unparsed remainder of the stream.
+#[derive(Debug)]
+pub enum ContentEachError<'a, E> {
+    Parse(crate::Error),
+    Callback(E, &'a [u8]),
+}
+
 impl Operations {
     /// The operands a list holds before a new one is started (56-byte objects: 224 KiB).
     pub(crate) const CHUNK: usize = 4096;
@@ -59,6 +67,25 @@ impl Operations {
     /// The operations `Content::decode_strict` reads (or its error).
     pub fn decode_strict(data: &[u8]) -> Result<Self> {
         crate::parser::content_strict_flat(data).map_err(|e| e.into())
+    }
+
+    /// PAVE: streams the exact operations `Operations::decode_strict` reads, reusing one
+    /// operand scratch buffer per call instead of materializing every operation in memory.
+    pub fn for_each_strict<'a, E>(
+        data: &'a [u8],
+        f: impl FnMut(Op<'_>) -> std::result::Result<(), E>,
+    ) -> std::result::Result<(), ContentEachError<'a, E>> {
+        crate::parser::content_strict_each(data, f)
+    }
+
+    /// PAVE: validates the unparsed suffix of a content stream under strict syntax rules
+    /// without allocating an `Operations` buffer.
+    pub fn validate_strict_tail(data: &[u8]) -> Result<()> {
+        match crate::parser::content_strict_each(data, |_| std::result::Result::<(), ()>::Ok(())) {
+            Ok(()) => Ok(()),
+            Err(ContentEachError::Parse(e)) => Err(e),
+            Err(ContentEachError::Callback((), _)) => unreachable!(),
+        }
     }
 
     pub fn len(&self) -> usize {

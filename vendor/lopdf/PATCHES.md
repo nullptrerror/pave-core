@@ -23,7 +23,7 @@
    - Search backwards past 512 bytes for the last `%%EOF` / `startxref` in files padded with trailing whitespace or null bytes, avoiding destructive object-header fallback that drops object streams.
 4. **Strict flat content-stream parsing & fast lexical dispatch (`src/content.rs`, `src/parser/mod.rs`):**
    - Borrowed static `Cow<'static, str>` operator names for standard ISO 32000-2 PDF operators.
-   - Added `Operations::decode_strict` storing operands in fixed 4,096-element chunks to avoid reallocation spikes on large content streams.
+   - Added `Operations::decode_strict` storing operands in fixed 4,096-element chunks to avoid reallocation spikes on large content streams, and `Operations::for_each_strict` / `Operations::validate_strict_tail` for streaming single-buffer traversal on large streams.
    - Dispatched content operands and direct objects by leading byte and hand-parsed names, hexadecimal strings, and numbers without temporary `many0` buffers.
    - Hoisted the thread-local real-parser lookup out of the per-operand content loop, fast-pathed ASCII integers (<= 18 digits), exact IEEE-754 decimals (<= 15 significant digits and <= 15 fractional digits), direct-byte indirect reference matching, inline whitespace skipping, direct byte-slice operator matching, zero-clone inline image parsing, and comment/inline-image prefix guards in `content_strict_flat`.
    - Added a 256-byte `CHAR_CLASS` lookup table, direct byte-loop `space()`, `literal_string()` (with unescaped fast path), `array_with()`, and `inner_dictionary_with()` (avoiding `shrink_to_fit()` reallocations on transient content-stream arrays and inline-image dictionaries), and filter-first dispatch in `image_data_stream()`.

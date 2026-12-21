@@ -1555,6 +1555,49 @@ pub fn content_strict_with_rests(input: ParserInput) -> Result<(Content<Vec<Oper
     Ok((Content { operations }, rests))
 }
 
+/// PAVE: streams `content_strict` operations one by one into a single reused operand buffer,
+/// avoiding large intermediate allocations on vector-heavy content streams.
+pub fn content_strict_each<'a, E>(
+    input: ParserInput<'a>,
+    mut f: impl FnMut(crate::content::Op<'_>) -> std::result::Result<(), E>,
+) -> std::result::Result<(), crate::content::ContentEachError<'a, E>> {
+    use crate::content::{ContentEachError, Op};
+    let fail = |_| ContentEachError::Parse(error::ParseError::InvalidContentStream.into());
+    let custom_real = real_parser();
+    let mut input = skip_content_space(input);
+    let mut scratch: Vec<Object> = Vec::with_capacity(64);
+    loop {
+        scratch.clear();
+        match operation_into_with(input, &mut scratch, custom_real) {
+            Ok((rest, operator)) => {
+                if rest.len() == input.len() {
+                    return Err(ContentEachError::Parse(
+                        error::ParseError::InvalidContentStream.into(),
+                    ));
+                }
+                if let Err(err) = f(Op {
+                    operator: &operator,
+                    operands: &scratch,
+                }) {
+                    return Err(ContentEachError::Callback(err, rest));
+                }
+                input = rest;
+            }
+            Err(nom::Err::Error(_)) => break,
+            Err(e) => return Err(fail(e)),
+        }
+    }
+    let (rest, _) = many0(terminated(content_comment, content_space))
+        .parse(input)
+        .map_err(fail)?;
+    if !rest.is_empty() {
+        return Err(ContentEachError::Parse(
+            error::ParseError::InvalidContentStream.into(),
+        ));
+    }
+    Ok(())
+}
+
 /// PAVE: `content_strict`, the operations' operands in lists shared by many operations
 /// (`Operations`).
 pub fn content_strict_flat(input: ParserInput) -> Result<Operations, error::ParseError> {
@@ -2075,6 +2118,43 @@ startxref
     fn header_pdf_2_0() {
         let input = b"%PDF-2.0\n%\xe2\xe3\xcf\xd3\n";
         assert_eq!(header(test_span(input), false), Some("2.0".to_string()));
+    }
+
+    #[test]
+    fn content_strict_each_matches_decode_strict() {
+        let valid_cases: &[&[u8]] = &[
+            b"",
+            b"   % trailing comment",
+            b"q 1 0 0 1 10 20 cm 0 0 m 100.5 -20.25 l S Q\n% end",
+            b"BT /F1 12 Tf [(Hello) -20 (World)] TJ ET",
+            b"BI /W 2 /H 2 /CS /G /BPC 8 ID \x00\xFF\xFF\x00 EI q Q",
+        ];
+        for &case in valid_cases {
+            let flat = Operations::decode_strict(case).expect("flat decode");
+            let expected: Vec<(String, Vec<Object>)> = flat
+                .iter()
+                .map(|op| (op.operator.to_string(), op.operands.to_vec()))
+                .collect();
+            let mut got = Vec::new();
+            Operations::for_each_strict(case, |op| {
+                got.push((op.operator.to_string(), op.operands.to_vec()));
+                Ok::<(), ()>(())
+            })
+            .expect("streaming decode");
+            assert_eq!(got, expected);
+        }
+        let invalid_cases: &[&[u8]] = &[
+            b"1 2 m (unclosed",
+            b"q [1 2 Q",
+            b"BI /W 2 /H 2 /CS /G /BPC 8 ID \x00\x01",
+        ];
+        for &case in invalid_cases {
+            assert!(Operations::decode_strict(case).is_err());
+            assert!(matches!(
+                Operations::for_each_strict(case, |_| Ok::<(), ()>(())),
+                Err(crate::content::ContentEachError::Parse(_))
+            ));
+        }
     }
 
     #[test]

@@ -1420,11 +1420,11 @@ impl SceneIndex {
             let cache = self.cache.borrow();
             if let Some((last_key, last_val)) = &cache.last_image {
                 if last_key == key {
-                    return last_val.as_ref().map(|img| img.sample(u, v, fill_rgb));
+                    return last_val.as_ref().map(|img| img.sample(doc, u, v, fill_rgb));
                 }
             }
             if let Some(cached) = cache.images.get(key) {
-                return cached.as_ref().map(|img| img.sample(u, v, fill_rgb));
+                return cached.as_ref().map(|img| img.sample(doc, u, v, fill_rgb));
             }
         }
         let entry = match key {
@@ -1459,7 +1459,7 @@ impl SceneIndex {
             cache.image_bytes += need;
             cache.image_order.push_back(key.clone());
         }
-        let sampled = entry.as_ref().map(|img| img.sample(u, v, fill_rgb));
+        let sampled = entry.as_ref().map(|img| img.sample(doc, u, v, fill_rgb));
         cache.images.insert(key.clone(), entry.clone());
         cache.last_image = Some((key.clone(), entry));
         sampled
@@ -1761,7 +1761,7 @@ fn page_content_from_values(
                 .map(|s| std::borrow::Cow::Owned(s.to_string()));
             Leaf {
                 kind,
-                rects: vec![bounds],
+                rects: crate::content_model::Rects::one(bounds),
                 marks: Arc::from([]),
                 artifact: false,
                 in_form: false,

@@ -22,39 +22,63 @@ pub fn check_untagged_content(
 ) {
     let cutoff = collector.content_cutoff_for("ContentIsTaggedOrArtifacted");
     let mut attached: FastMap<&str, bool> = FastMap::default();
+    let mut last_marks: Option<(usize, bool)> = None;
     for page in pages {
+        let mut page_passes: usize = 0;
+        let mut seen_untagged_page_path = false;
+        let mut extra_untagged_page_paths: usize = 0;
         for (index, leaf) in page.leaves.iter().enumerate() {
             if cutoff.is_some_and(|cut| (page.page_number, index) >= cut) {
+                collector.record_passes(STANDARDS, page_passes);
+                collector.add_issue_n(
+                    "ContentIsTaggedOrArtifacted-PathNotTagged",
+                    "Path object not tagged",
+                    "failed",
+                    STANDARDS,
+                    Occurrence::at(Some(page.page_number), None),
+                    extra_untagged_page_paths,
+                );
                 return;
             }
-            let tagged = leaf.artifact
-                || leaf.marks.iter().any(|m| {
-                    m.mcid.is_some()
-                        && m.owner.as_deref().is_some_and(|owner| {
-                            *attached
-                                .entry(owner)
-                                .or_insert_with(|| model.owner_attached(owner))
-                        })
-                });
+            let tagged = if leaf.artifact {
+                true
+            } else {
+                let ptr = std::sync::Arc::as_ptr(&leaf.marks) as *const () as usize;
+                match last_marks {
+                    Some((cached_ptr, cached_tagged)) if cached_ptr == ptr => cached_tagged,
+                    _ => {
+                        let is_tagged = leaf.marks.iter().any(|m| {
+                            m.mcid.is_some()
+                                && m.owner.as_deref().is_some_and(|owner| {
+                                    *attached
+                                        .entry(owner)
+                                        .or_insert_with(|| model.owner_attached(owner))
+                                })
+                        });
+                        last_marks = Some((ptr, is_tagged));
+                        is_tagged
+                    }
+                }
+            };
             match leaf.kind {
                 LeafKind::Text => {
-                    for i in 0..leaf.rects.len() {
-                        if tagged {
-                            collector.record_pass(STANDARDS);
-                            continue;
+                    if tagged {
+                        page_passes += leaf.rects.len();
+                    } else {
+                        for i in 0..leaf.rects.len() {
+                            collector.add_issue(
+                                "ContentIsTaggedOrArtifacted-TextNotTagged",
+                                "Text object not tagged",
+                                "failed",
+                                STANDARDS,
+                                Occurrence::at(Some(page.page_number), leaf.reported(i)),
+                            );
                         }
-                        collector.add_issue(
-                            "ContentIsTaggedOrArtifacted-TextNotTagged",
-                            "Text object not tagged",
-                            "failed",
-                            STANDARDS,
-                            Occurrence::at(Some(page.page_number), leaf.reported(i)),
-                        );
                     }
                 }
                 LeafKind::Image => {
                     if tagged {
-                        collector.record_pass(STANDARDS);
+                        page_passes += 1;
                         continue;
                     }
                     let image = leaf
@@ -74,14 +98,28 @@ pub fn check_untagged_content(
                 LeafKind::Shading => {}
                 LeafKind::Path => {
                     if tagged {
-                        collector.record_pass(STANDARDS);
+                        page_passes += 1;
                         continue;
                     }
                     // Paths inside Form XObjects carry placed user-space bounds; page-content
-                    // paths are reported with page number alone.
-                    let bounds = if !leaf.in_form {
-                        None
-                    } else if let Some(b) = hooks.untagged_path_bounds(leaf) {
+                    // paths are reported with page number alone. Emit the first page-level path
+                    // immediately to preserve occurrence ordering, then batch subsequent ones.
+                    if !leaf.in_form {
+                        if seen_untagged_page_path {
+                            extra_untagged_page_paths += 1;
+                        } else {
+                            seen_untagged_page_path = true;
+                            collector.add_issue(
+                                "ContentIsTaggedOrArtifacted-PathNotTagged",
+                                "Path object not tagged",
+                                "failed",
+                                STANDARDS,
+                                Occurrence::at(Some(page.page_number), None),
+                            );
+                        }
+                        continue;
+                    }
+                    let bounds = if let Some(b) = hooks.untagged_path_bounds(leaf) {
                         Some(b)
                     } else {
                         let pad = leaf.raw.get_f64("userLineWidth").unwrap_or(0.0) / 2.0;
@@ -116,6 +154,15 @@ pub fn check_untagged_content(
                 LeafKind::Form => {}
             }
         }
+        collector.record_passes(STANDARDS, page_passes);
+        collector.add_issue_n(
+            "ContentIsTaggedOrArtifacted-PathNotTagged",
+            "Path object not tagged",
+            "failed",
+            STANDARDS,
+            Occurrence::at(Some(page.page_number), None),
+            extra_untagged_page_paths,
+        );
     }
 }
 

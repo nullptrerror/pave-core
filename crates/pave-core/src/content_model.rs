@@ -144,11 +144,72 @@ impl<T, I: IntoIterator<Item = T>> FromIterator<Option<I>> for Runs<T> {
     }
 }
 
+/// Inline storage for a leaf's per-item rectangles (`0` or `1` without heap allocation;
+/// `Many` only for multi-string `TJ` text leaves). Derefs transparently to `[Option<Bounds>]`.
+#[derive(Clone, Default)]
+pub enum Rects {
+    #[default]
+    Empty,
+    One(Option<Bounds>),
+    Many(Vec<Option<Bounds>>),
+}
+
+impl Rects {
+    #[inline]
+    pub fn one(bounds: Option<Bounds>) -> Self {
+        Rects::One(bounds)
+    }
+
+    #[inline]
+    pub fn as_slice(&self) -> &[Option<Bounds>] {
+        match self {
+            Rects::Empty => &[],
+            Rects::One(b) => std::slice::from_ref(b),
+            Rects::Many(v) => v.as_slice(),
+        }
+    }
+
+    #[inline]
+    fn shrink_to_fit(&mut self) {
+        if let Rects::Many(v) = self {
+            if v.capacity() > v.len() {
+                v.shrink_to_fit();
+            }
+        }
+    }
+}
+
+impl std::ops::Deref for Rects {
+    type Target = [Option<Bounds>];
+
+    #[inline]
+    fn deref(&self) -> &[Option<Bounds>] {
+        self.as_slice()
+    }
+}
+
+impl std::fmt::Debug for Rects {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.as_slice().fmt(f)
+    }
+}
+
+impl From<Vec<Option<Bounds>>> for Rects {
+    #[inline]
+    fn from(mut v: Vec<Option<Bounds>>) -> Self {
+        match v.len() {
+            0 => Rects::Empty,
+            1 => Rects::One(v.pop().unwrap()),
+            _ => Rects::Many(v),
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Leaf {
     pub kind: LeafKind,
     /// One rectangle per content item (each string of a text operator, or the object).
-    pub rects: Vec<Option<Bounds>>,
+    pub rects: Rects,
     /// Enclosing marked-content stack, shared across adjacent leaves with identical marks.
     pub marks: std::sync::Arc<[Mark]>,
     pub artifact: bool,
@@ -209,9 +270,7 @@ impl Leaf {
     }
 
     fn compact(&mut self) {
-        if self.rects.capacity() > self.rects.len() {
-            self.rects.shrink_to_fit();
-        }
+        self.rects.shrink_to_fit();
         if self.clip_shapes.capacity() > self.clip_shapes.len() {
             self.clip_shapes.shrink_to_fit();
         }
@@ -814,8 +873,20 @@ fn matrix_of<'a, N: Node<'a>>(value: N) -> Option<[f64; 6]> {
     Some(m)
 }
 
-fn run_rects<'a, N: Node<'a>>(runs: N) -> Option<Vec<Option<Bounds>>> {
-    Some(runs.items()?.map(rect_of).collect())
+fn run_rects<'a, N: Node<'a>>(runs: N) -> Option<Rects> {
+    let mut it = runs.items()?;
+    let Some(first) = it.next() else {
+        return Some(Rects::Empty);
+    };
+    let first_b = rect_of(first);
+    let Some(second) = it.next() else {
+        return Some(Rects::One(first_b));
+    };
+    let mut out = Vec::with_capacity(it.size_hint().0 + 2);
+    out.push(first_b);
+    out.push(rect_of(second));
+    out.extend(it.map(rect_of));
+    Some(Rects::Many(out))
 }
 
 fn run_cells<'a, N: Node<'a>>(runs: N) -> Runs<Bounds> {
@@ -1027,44 +1098,51 @@ fn leaf_from_record_ref(
         LeafKind::Text => {
             match field(TEXT_RUNS).and_then(|b| run_rects(crate::leafcode::View::new(b))) {
                 Some(rects) => rects,
-                None => vec![
-                    None;
-                    sidecar_string_count
+                None => {
+                    let count = sidecar_string_count
                         .unwrap_or_else(|| {
                             field(OPERANDS)
                                 .map_or(0, |b| string_count(crate::leafcode::View::new(b)))
                         })
-                        .max(1)
-                ],
+                        .max(1);
+                    if count == 1 {
+                        Rects::One(None)
+                    } else {
+                        Rects::Many(vec![None; count])
+                    }
+                }
             }
         }
-        _ => vec![field(BOUNDS)
-            .and_then(|b| rect_of(crate::leafcode::View::new(b)))
-            .map(|r| {
-                match field(LINE_WIDTH).and_then(|b| f64_of(crate::leafcode::View::new(b))) {
-                    Some(w)
-                        if field(STROKED).and_then(|b| bool_of(crate::leafcode::View::new(b)))
-                            == Some(true) =>
-                    {
-                        let (hx, hy) = match field(CTM)
-                            .and_then(|b| matrix_of(crate::leafcode::View::new(b)))
+        _ => Rects::one(
+            field(BOUNDS)
+                .and_then(|b| rect_of(crate::leafcode::View::new(b)))
+                .map(|r| {
+                    match field(LINE_WIDTH).and_then(|b| f64_of(crate::leafcode::View::new(b))) {
+                        Some(w)
+                            if field(STROKED)
+                                .and_then(|b| bool_of(crate::leafcode::View::new(b)))
+                                == Some(true) =>
                         {
-                            Some(m) => {
-                                let det = (m[0] * m[3] - m[1] * m[2]).abs().sqrt();
-                                if det > 0.0 {
-                                    let h = w / 2.0 / det;
-                                    (h * m[0].hypot(m[2]), h * m[1].hypot(m[3]))
-                                } else {
-                                    (w / 2.0, w / 2.0)
+                            let (hx, hy) = match field(CTM)
+                                .and_then(|b| matrix_of(crate::leafcode::View::new(b)))
+                            {
+                                Some(m) => {
+                                    let det = (m[0] * m[3] - m[1] * m[2]).abs().sqrt();
+                                    if det > 0.0 {
+                                        let h = w / 2.0 / det;
+                                        (h * m[0].hypot(m[2]), h * m[1].hypot(m[3]))
+                                    } else {
+                                        (w / 2.0, w / 2.0)
+                                    }
                                 }
-                            }
-                            None => (w / 2.0, w / 2.0),
-                        };
-                        Bounds::new(r.left - hx, r.bottom - hy, r.right + hx, r.top + hy)
+                                None => (w / 2.0, w / 2.0),
+                            };
+                            Bounds::new(r.left - hx, r.bottom - hy, r.right + hx, r.top + hy)
+                        }
+                        _ => r,
                     }
-                    _ => r,
-                }
-            })],
+                }),
+        ),
     };
     let clip_shapes = if table.is_empty() {
         Vec::new()
@@ -1288,7 +1366,7 @@ fn merge_leaf_groups(leaf: &mut Leaf, groups: &[usize]) {
                 _ => None,
             };
         }
-        leaf.rects = rects;
+        leaf.rects = Rects::from(rects);
         leaf.strings = strings.into_iter().collect();
         if leaf.glyph_rects.len() == groups.len() {
             leaf.glyph_rects = glyph_rects.into_iter().map(Some).collect();
@@ -1340,9 +1418,16 @@ fn leaf_owned(
     let rects = match kind {
         LeafKind::Text => match found.read(TEXT_RUNS, run_rects, run_rects) {
             Some(rects) => rects,
-            None => vec![None; found.read(OPERANDS, string_count, string_count).max(1)],
+            None => {
+                let count = found.read(OPERANDS, string_count, string_count).max(1);
+                if count == 1 {
+                    Rects::One(None)
+                } else {
+                    Rects::Many(vec![None; count])
+                }
+            }
         },
-        _ => vec![found.read(BOUNDS, rect_of, rect_of).map(|r| {
+        _ => Rects::one(found.read(BOUNDS, rect_of, rect_of).map(|r| {
             match found.read(LINE_WIDTH, f64_of, f64_of) {
                 Some(w) if found.read(STROKED, bool_of, bool_of) == Some(true) => {
                     let (hx, hy) = match found.read(CTM, matrix_of, matrix_of) {
@@ -1361,7 +1446,7 @@ fn leaf_owned(
                 }
                 _ => r,
             }
-        })],
+        })),
     };
     let clip_shapes = if table.is_empty() {
         Vec::new()
@@ -2322,7 +2407,8 @@ impl PageBuilder {
                     sequences.clear();
                 } else if !leaves.is_empty() {
                     // Fields already extracted onto typed `Leaf` members do not need to be
-                    // hashed or retained inside `packed::Data`.
+                    // hashed or retained inside `packed::Data`. On text-free pages in default
+                    // mode, contrast backdrop path geometry is also never read.
                     const EXTRACTED_KEYS: [&str; 13] = [
                         "kind",
                         "bounds",
@@ -2338,7 +2424,31 @@ impl PageBuilder {
                         "glyphOrigins",
                         "glyphRects",
                     ];
-                    match crate::packed::encode_batch_excluding(&batch, &EXTRACTED_KEYS) {
+                    const EXTRACTED_NO_TEXT_KEYS: [&str; 16] = [
+                        "kind",
+                        "bounds",
+                        "markedContent",
+                        "artifact",
+                        "fontMetadata",
+                        "clipShapeIds",
+                        "placement",
+                        "operands",
+                        "textRunStrings",
+                        "textRuns",
+                        "textRunFlips",
+                        "glyphOrigins",
+                        "glyphRects",
+                        "subpaths",
+                        "strokeSubpaths",
+                        "strokeClosed",
+                    ];
+                    let has_text = leaves.iter().any(|l| l.kind == LeafKind::Text);
+                    let excluded: &[&str] = if !hooks.retain_path_details() && !has_text {
+                        &EXTRACTED_NO_TEXT_KEYS
+                    } else {
+                        &EXTRACTED_KEYS
+                    };
+                    match crate::packed::encode_batch_excluding(&batch, excluded) {
                         Some(packing) => {
                             crate::packed::attach(packing, leaves.iter_mut().map(|l| &mut l.raw));
                         }

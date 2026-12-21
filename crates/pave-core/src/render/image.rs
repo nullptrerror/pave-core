@@ -9,6 +9,7 @@ use flate2::read::ZlibDecoder;
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream};
 use serde_json::Value;
 use std::io::Read;
+use std::sync::OnceLock;
 use zune_jpeg::zune_core::colorspace::ColorSpace as JpegColorSpace;
 use zune_jpeg::zune_core::options::DecoderOptions as JpegOptions;
 use zune_jpeg::JpegDecoder;
@@ -60,82 +61,55 @@ enum ImagePixels {
         row_bytes: usize,
         invert: bool,
     },
+    /// Decoded raw 8-bit multi-channel samples converted lazily per sampled texel via `to_rgb`.
+    RawU8 {
+        data: Vec<u8>,
+        src_w: usize,
+        src_h: usize,
+        channels: usize,
+        stride: usize,
+        has_alpha: bool,
+        already_rgb: bool,
+        space: Space,
+        decode: Option<Vec<f64>>,
+        color_key: Option<Vec<i64>>,
+    },
+    /// Large compressed Image XObject paired with a `/SMask`: base stream decoding is deferred
+    /// until a sampled texel actually has non-zero soft-mask alpha.
+    DeferredXObject {
+        id: ObjectId,
+        budget_bytes: usize,
+        decoded: OnceLock<Option<Box<ImagePixels>>>,
+    },
 }
 
-impl DecodedImage {
-    pub fn byte_size(&self) -> usize {
-        let base = match &self.pixels {
+impl ImagePixels {
+    fn byte_size(&self) -> usize {
+        match self {
             ImagePixels::Rgba(v)
             | ImagePixels::Rgb(v)
             | ImagePixels::Gray(v)
             | ImagePixels::Stencil(v) => v.len(),
-            ImagePixels::Mono1Bit { data, .. } | ImagePixels::Stencil1Bit { data, .. } => {
-                data.len()
-            }
-        };
-        let extra = self.alpha_mask.as_ref().map_or(0, |am| {
-            am.mask.as_ref().map_or(0, DecodedImage::byte_size)
-                + am.smask.as_ref().map_or(0, DecodedImage::byte_size)
-        });
-        base + extra
-    }
-
-    /// Samples the image at normalized image-space coordinates `(u, v)` (`u` left-to-right,
-    /// `v` bottom-to-top per ISO 32000-1, 8.9.5). Returns non-premultiplied `(rgb, alpha)`.
-    pub fn sample(&self, u: f64, v: f64, fill_rgb: [f64; 3]) -> ([f64; 3], f64) {
-        if !(0.0..=1.0).contains(&u) || !(0.0..=1.0).contains(&v) {
-            return ([0.0; 3], 0.0);
+            ImagePixels::Mono1Bit { data, .. }
+            | ImagePixels::Stencil1Bit { data, .. }
+            | ImagePixels::RawU8 { data, .. } => data.len(),
+            ImagePixels::DeferredXObject { budget_bytes, .. } => *budget_bytes,
         }
-        let w = self.width as usize;
-        let h = self.height as usize;
-        if w == 0 || h == 0 {
-            return ([0.0; 3], 0.0);
-        }
-        let fx = (u * w as f64).clamp(0.0, w as f64 - 1e-9);
-        let fy = ((1.0 - v) * h as f64).clamp(0.0, h as f64 - 1e-9);
-        if !self.interpolate || (w == 1 && h == 1) {
-            let ix = (fx.floor() as usize).min(w - 1);
-            let iy = (fy.floor() as usize).min(h - 1);
-            return self.texel(ix, iy, fill_rgb);
-        }
-
-        // Bilinear interpolation in premultiplied space over pixel centers.
-        let sx = (fx - 0.5).clamp(0.0, (w - 1) as f64);
-        let sy = (fy - 0.5).clamp(0.0, (h - 1) as f64);
-        let x0 = sx.floor() as usize;
-        let y0 = sy.floor() as usize;
-        let x1 = (x0 + 1).min(w - 1);
-        let y1 = (y0 + 1).min(h - 1);
-        let tx = sx - x0 as f64;
-        let ty = sy - y0 as f64;
-
-        let (c00, a00) = self.texel(x0, y0, fill_rgb);
-        let (c10, a10) = self.texel(x1, y0, fill_rgb);
-        let (c01, a01) = self.texel(x0, y1, fill_rgb);
-        let (c11, a11) = self.texel(x1, y1, fill_rgb);
-
-        let w00 = (1.0 - tx) * (1.0 - ty);
-        let w10 = tx * (1.0 - ty);
-        let w01 = (1.0 - tx) * ty;
-        let w11 = tx * ty;
-
-        let a = w00 * a00 + w10 * a10 + w01 * a01 + w11 * a11;
-        if a <= 1e-12 {
-            return ([0.0; 3], 0.0);
-        }
-        let mut rgb = [0.0; 3];
-        for i in 0..3 {
-            let premul =
-                w00 * c00[i] * a00 + w10 * c10[i] * a10 + w01 * c01[i] * a01 + w11 * c11[i] * a11;
-            rgb[i] = (premul / a).clamp(0.0, 1.0);
-        }
-        (rgb, a.clamp(0.0, 1.0))
     }
 
     #[inline]
-    fn texel(&self, x: usize, y: usize, fill_rgb: [f64; 3]) -> ([f64; 3], f64) {
-        let idx = y * self.width as usize + x;
-        let (mut rgb, mut a) = match &self.pixels {
+    #[allow(clippy::too_many_arguments)]
+    fn sample_pixel(
+        &self,
+        doc: &Document,
+        width: usize,
+        height: usize,
+        x: usize,
+        y: usize,
+        idx: usize,
+        fill_rgb: [f64; 3],
+    ) -> ([f64; 3], f64) {
+        match self {
             ImagePixels::Rgba(buf) => {
                 let off = idx * 4;
                 (
@@ -185,14 +159,214 @@ impl DecodedImage {
                 let paint = if *invert { bit == 1 } else { bit == 0 };
                 (fill_rgb, if paint { 1.0 } else { 0.0 })
             }
-        };
+            ImagePixels::RawU8 {
+                data,
+                src_w,
+                src_h,
+                channels,
+                stride,
+                has_alpha,
+                already_rgb,
+                space,
+                decode,
+                color_key,
+            } => {
+                let sx = if *src_w == width {
+                    x
+                } else {
+                    (x * *src_w / width).min(*src_w - 1)
+                };
+                let sy = if *src_h == height {
+                    y
+                } else {
+                    (y * *src_h / height).min(*src_h - 1)
+                };
+                let src = (sy * *src_w + sx) * *stride;
+                if src + *stride > data.len() {
+                    return ([1.0, 1.0, 1.0], 1.0);
+                }
+                let mut keyed = color_key
+                    .as_deref()
+                    .is_some_and(|m| m.len() >= *channels * 2);
+                let mut stack_comps = [0.0f64; 8];
+                let mut heap_comps = if *channels > stack_comps.len() {
+                    vec![0.0f64; *channels]
+                } else {
+                    Vec::new()
+                };
+                let comps: &mut [f64] = if *channels <= stack_comps.len() {
+                    &mut stack_comps[..*channels]
+                } else {
+                    &mut heap_comps[..]
+                };
+                for (c, slot) in comps.iter_mut().enumerate() {
+                    let raw_sample = data[src + c];
+                    if let Some(m) = color_key {
+                        if keyed
+                            && ((raw_sample as i64) < m[2 * c]
+                                || (raw_sample as i64) > m[2 * c + 1])
+                        {
+                            keyed = false;
+                        }
+                    }
+                    *slot = apply_decode(raw_sample as f64, 255.0, decode.as_deref(), c, space);
+                }
+                let rgb = if *already_rgb && comps.len() >= 3 {
+                    [comps[0], comps[1], comps[2]]
+                } else {
+                    to_rgb(doc, space, comps).unwrap_or([0.0; 3])
+                };
+                let q = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u8 as f64 / 255.0;
+                let alpha = if keyed {
+                    0.0
+                } else if *has_alpha {
+                    data[src + *channels] as f64 / 255.0
+                } else {
+                    1.0
+                };
+                ([q(rgb[0]), q(rgb[1]), q(rgb[2])], alpha)
+            }
+            ImagePixels::DeferredXObject { id, decoded, .. } => {
+                match decoded.get_or_init(|| decode_xobject_base_pixels(doc, *id)) {
+                    Some(inner) => inner.sample_pixel(doc, width, height, x, y, idx, fill_rgb),
+                    None => ([0.0; 3], 0.0),
+                }
+            }
+        }
+    }
+}
+
+impl DecodedImage {
+    pub fn byte_size(&self) -> usize {
+        let base = self.pixels.byte_size();
+        let extra = self.alpha_mask.as_ref().map_or(0, |am| {
+            am.mask.as_ref().map_or(0, DecodedImage::byte_size)
+                + am.smask.as_ref().map_or(0, DecodedImage::byte_size)
+        });
+        base + extra
+    }
+
+    /// Samples the image at normalized image-space coordinates `(u, v)` (`u` left-to-right,
+    /// `v` bottom-to-top per ISO 32000-1, 8.9.5). Returns non-premultiplied `(rgb, alpha)`.
+    pub fn sample(&self, doc: &Document, u: f64, v: f64, fill_rgb: [f64; 3]) -> ([f64; 3], f64) {
+        if !(0.0..=1.0).contains(&u) || !(0.0..=1.0).contains(&v) {
+            return ([0.0; 3], 0.0);
+        }
+        let w = self.width as usize;
+        let h = self.height as usize;
+        if w == 0 || h == 0 {
+            return ([0.0; 3], 0.0);
+        }
+        let fx = (u * w as f64).clamp(0.0, w as f64 - 1e-9);
+        let fy = ((1.0 - v) * h as f64).clamp(0.0, h as f64 - 1e-9);
+        if !self.interpolate || (w == 1 && h == 1) {
+            let ix = (fx.floor() as usize).min(w - 1);
+            let iy = (fy.floor() as usize).min(h - 1);
+            return self.texel(doc, ix, iy, fill_rgb);
+        }
+
+        // Bilinear interpolation in premultiplied space over pixel centers.
+        let sx = (fx - 0.5).clamp(0.0, (w - 1) as f64);
+        let sy = (fy - 0.5).clamp(0.0, (h - 1) as f64);
+        let x0 = sx.floor() as usize;
+        let y0 = sy.floor() as usize;
+        let x1 = (x0 + 1).min(w - 1);
+        let y1 = (y0 + 1).min(h - 1);
+        let tx = sx - x0 as f64;
+        let ty = sy - y0 as f64;
+
+        let (c00, a00) = self.texel(doc, x0, y0, fill_rgb);
+        let (c10, a10) = self.texel(doc, x1, y0, fill_rgb);
+        let (c01, a01) = self.texel(doc, x0, y1, fill_rgb);
+        let (c11, a11) = self.texel(doc, x1, y1, fill_rgb);
+
+        let w00 = (1.0 - tx) * (1.0 - ty);
+        let w10 = tx * (1.0 - ty);
+        let w01 = (1.0 - tx) * ty;
+        let w11 = tx * ty;
+
+        let a = w00 * a00 + w10 * a10 + w01 * a01 + w11 * a11;
+        if a <= 1e-12 {
+            return ([0.0; 3], 0.0);
+        }
+        let mut rgb = [0.0; 3];
+        for i in 0..3 {
+            let premul =
+                w00 * c00[i] * a00 + w10 * c10[i] * a10 + w01 * c01[i] * a01 + w11 * c11[i] * a11;
+            rgb[i] = (premul / a).clamp(0.0, 1.0);
+        }
+        (rgb, a.clamp(0.0, 1.0))
+    }
+
+    #[inline]
+    fn texel(&self, doc: &Document, x: usize, y: usize, fill_rgb: [f64; 3]) -> ([f64; 3], f64) {
+        let w = self.width as usize;
+        let h = self.height as usize;
+        let idx = y * w + x;
+        // When base decoding is deferred behind a /SMask, evaluate the soft mask first so
+        // transparent cutout margins never trigger base image decompression.
+        if let ImagePixels::DeferredXObject { id, decoded, .. } = &self.pixels {
+            if let Some(am) = &self.alpha_mask {
+                if let Some(smask_img) = &am.smask {
+                    if smask_img.width == self.width
+                        && smask_img.height == self.height
+                        && am.matte.is_none()
+                    {
+                        let s_u8 = smask_img.alpha_u8_at(doc, idx);
+                        if s_u8 == 0 {
+                            return ([0.0; 3], 0.0);
+                        }
+                        let Some(inner) =
+                            decoded.get_or_init(|| decode_xobject_base_pixels(doc, *id))
+                        else {
+                            return ([0.0; 3], 0.0);
+                        };
+                        let (rgb, base_a) = inner.sample_pixel(doc, w, h, x, y, idx, fill_rgb);
+                        let mut a_u8 = (base_a * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
+                        if a_u8 == 255 {
+                            a_u8 = s_u8;
+                        } else if s_u8 < 255 {
+                            a_u8 = ((a_u8 as f64) * (s_u8 as f64 / 255.0))
+                                .round()
+                                .clamp(0.0, 255.0) as u8;
+                        }
+                        return (rgb, a_u8 as f64 / 255.0);
+                    } else {
+                        let u = (x as f64 + 0.5) / w as f64;
+                        let v = 1.0 - (y as f64 + 0.5) / h as f64;
+                        let s_alpha = smask_img.sample_alpha(doc, u, v).clamp(0.0, 1.0);
+                        if (255.0 * s_alpha).round() <= 0.0 {
+                            return ([0.0; 3], 0.0);
+                        }
+                        let Some(inner) =
+                            decoded.get_or_init(|| decode_xobject_base_pixels(doc, *id))
+                        else {
+                            return ([0.0; 3], 0.0);
+                        };
+                        let (mut rgb, base_a) = inner.sample_pixel(doc, w, h, x, y, idx, fill_rgb);
+                        if let Some(m) = am.matte {
+                            if s_alpha > 1e-6 {
+                                for c in 0..3 {
+                                    let unpremul =
+                                        (m[c] + (rgb[c] - m[c]) / s_alpha).clamp(0.0, 1.0);
+                                    rgb[c] = (unpremul * 255.0).round() as u8 as f64 / 255.0;
+                                }
+                            }
+                        }
+                        let a_u8 = ((base_a * 255.0 + 0.5).clamp(0.0, 255.0) as u8 as f64 * s_alpha)
+                            .round()
+                            .clamp(0.0, 255.0) as u8;
+                        return (rgb, a_u8 as f64 / 255.0);
+                    }
+                }
+            }
+        }
+        let (mut rgb, mut a) = self.pixels.sample_pixel(doc, w, h, x, y, idx, fill_rgb);
         if let Some(am) = &self.alpha_mask {
             let mut a_u8 = (a * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
-            let w = self.width as usize;
-            let h = self.height as usize;
             if let Some(mask_img) = &am.mask {
                 if mask_img.width == self.width && mask_img.height == self.height {
-                    let m_u8 = mask_img.alpha_u8_at(idx);
+                    let m_u8 = mask_img.alpha_u8_at(doc, idx);
                     if a_u8 == 255 {
                         a_u8 = m_u8;
                     } else if m_u8 == 0 {
@@ -205,7 +379,7 @@ impl DecodedImage {
                 } else {
                     let u = (x as f64 + 0.5) / w as f64;
                     let v = 1.0 - (y as f64 + 0.5) / h as f64;
-                    let m_alpha = mask_img.sample_alpha(u, v);
+                    let m_alpha = mask_img.sample_alpha(doc, u, v);
                     a_u8 = ((a_u8 as f64) * m_alpha).round().clamp(0.0, 255.0) as u8;
                 }
             }
@@ -214,7 +388,7 @@ impl DecodedImage {
                     && smask_img.height == self.height
                     && am.matte.is_none()
                 {
-                    let s_u8 = smask_img.alpha_u8_at(idx);
+                    let s_u8 = smask_img.alpha_u8_at(doc, idx);
                     if a_u8 == 255 {
                         a_u8 = s_u8;
                     } else if s_u8 == 0 {
@@ -227,7 +401,7 @@ impl DecodedImage {
                 } else {
                     let u = (x as f64 + 0.5) / w as f64;
                     let v = 1.0 - (y as f64 + 0.5) / h as f64;
-                    let s_alpha = smask_img.sample_alpha(u, v).clamp(0.0, 1.0);
+                    let s_alpha = smask_img.sample_alpha(doc, u, v).clamp(0.0, 1.0);
                     if let Some(m) = am.matte {
                         if s_alpha > 1e-6 {
                             for c in 0..3 {
@@ -245,7 +419,7 @@ impl DecodedImage {
     }
 
     #[inline]
-    fn alpha_u8_at(&self, idx: usize) -> u8 {
+    fn alpha_u8_at(&self, doc: &Document, idx: usize) -> u8 {
         match &self.pixels {
             ImagePixels::Stencil(buf) | ImagePixels::Gray(buf) => buf[idx],
             ImagePixels::Rgb(buf) => buf[idx * 3],
@@ -283,18 +457,23 @@ impl DecodedImage {
                     0
                 }
             }
+            other => {
+                let w = self.width as usize;
+                let y = idx / w;
+                let x = idx - y * w;
+                let (rgb, _) =
+                    other.sample_pixel(doc, w, self.height as usize, x, y, idx, [1.0; 3]);
+                (rgb[0].clamp(0.0, 1.0) * 255.0 + 0.5) as u8
+            }
         }
     }
 
     /// Samples grayscale alpha value (`0.0..=1.0`) for a soft mask or explicit image mask.
-    fn sample_alpha(&self, u: f64, v: f64) -> f64 {
-        let (rgb, a) = self.sample(u, v, [1.0, 1.0, 1.0]);
+    fn sample_alpha(&self, doc: &Document, u: f64, v: f64) -> f64 {
+        let (rgb, a) = self.sample(doc, u, v, [1.0, 1.0, 1.0]);
         match &self.pixels {
             ImagePixels::Stencil(_) | ImagePixels::Stencil1Bit { .. } => a,
-            ImagePixels::Rgba(_)
-            | ImagePixels::Rgb(_)
-            | ImagePixels::Gray(_)
-            | ImagePixels::Mono1Bit { .. } => rgb[0],
+            _ => rgb[0],
         }
     }
 }
@@ -302,7 +481,75 @@ impl DecodedImage {
 /// Decodes an indirect Image XObject stream referenced by `id`.
 pub fn decode_xobject(doc: &Document, id: ObjectId) -> Option<DecodedImage> {
     let stream = doc.get_object(id).ok()?.as_stream().ok()?;
-    decode_image_stream(doc, &stream.dict, &stream.content, 0)
+    let dict = &stream.dict;
+    // For large compressed Image XObjects paired with a /SMask (and no /Mask), decode the
+    // /SMask first and defer base-stream decompression until a non-transparent texel is sampled.
+    let is_stencil = get_dict_entry(doc, dict, b"ImageMask")
+        .and_then(get_bool)
+        .unwrap_or(false);
+    if !is_stencil && dict.has(b"Filter") && get_dict_entry(doc, dict, b"Mask").is_none() {
+        if let Some(Object::Stream(smask_stream)) = get_dict_entry(doc, dict, b"SMask") {
+            let width = get_dict_entry(doc, dict, b"Width")
+                .and_then(|o| o.as_i64().ok())
+                .filter(|&v| v > 0)
+                .map(|v| v as usize);
+            let height = get_dict_entry(doc, dict, b"Height")
+                .and_then(|o| o.as_i64().ok())
+                .filter(|&v| v > 0)
+                .map(|v| v as usize);
+            if let (Some(width), Some(height)) = (width, height) {
+                if let Some(pixels_count) = width
+                    .checked_mul(height)
+                    .filter(|p| (65_536..=MAX_IMAGE_PIXELS).contains(p))
+                {
+                    if let Some(smask_img) =
+                        decode_image_stream(doc, &smask_stream.dict, &smask_stream.content, 1, true)
+                    {
+                        let interpolate = get_dict_entry(doc, dict, b"Interpolate")
+                            .and_then(get_bool)
+                            .unwrap_or(false);
+                        let matte = get_dict_entry(doc, &smask_stream.dict, b"Matte")
+                            .and_then(|o| get_array(doc, o))
+                            .and_then(|a| {
+                                let vals: Option<Vec<f64>> = a
+                                    .iter()
+                                    .map(|o| resolve(doc, o).and_then(get_number))
+                                    .collect();
+                                let vals = vals?;
+                                let space = dict
+                                    .get(b"ColorSpace")
+                                    .ok()
+                                    .map(|cs| parse_space(doc, cs, 0))
+                                    .unwrap_or(Space::Rgb);
+                                to_rgb(doc, &space, &vals)
+                            });
+                        return Some(DecodedImage {
+                            width: width as u32,
+                            height: height as u32,
+                            interpolate,
+                            pixels: ImagePixels::DeferredXObject {
+                                id,
+                                budget_bytes: pixels_count * 3,
+                                decoded: OnceLock::new(),
+                            },
+                            alpha_mask: Some(Box::new(AlphaMask {
+                                mask: None,
+                                smask: Some(smask_img),
+                                matte,
+                            })),
+                        });
+                    }
+                }
+            }
+        }
+    }
+    decode_image_stream(doc, dict, &stream.content, 0, true)
+}
+
+fn decode_xobject_base_pixels(doc: &Document, id: ObjectId) -> Option<Box<ImagePixels>> {
+    let stream = doc.get_object(id).ok()?.as_stream().ok()?;
+    let img = decode_image_stream(doc, &stream.dict, &stream.content, 0, false)?;
+    Some(Box::new(img.pixels))
 }
 
 /// Decodes an inline image recorded on a leaf (`inlineImage: { dict, data }`).
@@ -311,7 +558,7 @@ pub fn decode_inline(doc: &Document, inline: &Value) -> Option<DecodedImage> {
     let hex_str = inline.get("data")?.as_str()?;
     let dict = json_to_dictionary(dict_val)?;
     let data = decode_hex_str(hex_str)?;
-    decode_image_stream(doc, &dict, &data, 0)
+    decode_image_stream(doc, &dict, &data, 0, true)
 }
 
 fn decode_image_stream(
@@ -319,6 +566,7 @@ fn decode_image_stream(
     dict: &Dictionary,
     raw_content: &[u8],
     depth: usize,
+    load_alpha_mask: bool,
 ) -> Option<DecodedImage> {
     if depth > 2 {
         return None;
@@ -407,16 +655,28 @@ fn decode_image_stream(
         });
 
     let decode_alpha_mask = || -> Option<Box<AlphaMask>> {
+        if !load_alpha_mask {
+            return None;
+        }
         let mask = match mask_entry {
-            Some(Object::Stream(mask_stream)) => {
-                decode_image_stream(doc, &mask_stream.dict, &mask_stream.content, depth + 1)
-            }
+            Some(Object::Stream(mask_stream)) => decode_image_stream(
+                doc,
+                &mask_stream.dict,
+                &mask_stream.content,
+                depth + 1,
+                true,
+            ),
             _ => None,
         };
         let (smask, matte) = match smask_entry {
             Some(Object::Stream(smask_stream)) => {
-                let img =
-                    decode_image_stream(doc, &smask_stream.dict, &smask_stream.content, depth + 1);
+                let img = decode_image_stream(
+                    doc,
+                    &smask_stream.dict,
+                    &smask_stream.content,
+                    depth + 1,
+                    true,
+                );
                 let matte = if img.is_some() {
                     get_dict_entry(doc, &smask_stream.dict, b"Matte")
                         .and_then(|o| get_array(doc, o))
@@ -677,7 +937,7 @@ fn finish_rgba_image(
     alpha_mask: Option<Box<AlphaMask>>,
     decoded: DecodedPayload,
 ) -> Option<DecodedImage> {
-    let mut rgba = vec![255u8; pixels_count * 4];
+    let mut rgba = Vec::new();
     match decoded {
         DecodedPayload::Jpx {
             data,
@@ -705,6 +965,7 @@ fn finish_rgba_image(
                 && dh == height
                 && data.len() >= pixels_count * stride
             {
+                rgba.resize(pixels_count * 4, 255);
                 if matches!(space, Space::Rgb) && channels >= 3 {
                     for i in 0..pixels_count {
                         let s = i * stride;
@@ -726,47 +987,24 @@ fn finish_rgba_image(
                     }
                 }
             } else {
-                let mut comps = vec![0.0; channels.max(1)];
-                for y in 0..height {
-                    let sy = (y * dh / height).min(dh - 1);
-                    for x in 0..width {
-                        let sx = (x * dw / width).min(dw - 1);
-                        let src = (sy * dw + sx) * stride;
-                        if src + stride > data.len() {
-                            continue;
-                        }
-                        let mut keyed = color_key_mask
-                            .as_deref()
-                            .is_some_and(|m| m.len() >= channels * 2);
-                        for c in 0..channels {
-                            let raw_sample = data[src + c];
-                            if let Some(m) = &color_key_mask {
-                                if keyed
-                                    && ((raw_sample as i64) < m[2 * c]
-                                        || (raw_sample as i64) > m[2 * c + 1])
-                                {
-                                    keyed = false;
-                                }
-                            }
-                            comps[c] = apply_decode(
-                                raw_sample as f64,
-                                255.0,
-                                decode_arr.as_deref(),
-                                c,
-                                &space,
-                            );
-                        }
-                        let rgb = to_rgb(doc, &space, &comps).unwrap_or([0.0; 3]);
-                        let alpha = if keyed {
-                            0u8
-                        } else if has_alpha {
-                            data[src + channels]
-                        } else {
-                            255u8
-                        };
-                        write_rgba(&mut rgba, y * width + x, rgb, alpha);
-                    }
-                }
+                return Some(DecodedImage {
+                    width: width as u32,
+                    height: height as u32,
+                    interpolate,
+                    pixels: ImagePixels::RawU8 {
+                        data,
+                        src_w: dw,
+                        src_h: dh,
+                        channels,
+                        stride,
+                        has_alpha,
+                        already_rgb: false,
+                        space,
+                        decode: decode_arr,
+                        color_key: color_key_mask,
+                    },
+                    alpha_mask,
+                });
             }
         }
         DecodedPayload::Jpeg {
@@ -784,6 +1022,7 @@ fn finish_rgba_image(
                 _ => Space::Rgb,
             });
             if already_rgb && decode_arr.is_none() && color_key_mask.is_none() && components >= 3 {
+                rgba.resize(pixels_count * 4, 255);
                 if dw == width && dh == height && data.len() >= pixels_count * components {
                     for i in 0..pixels_count {
                         let s = i * components;
@@ -808,6 +1047,7 @@ fn finish_rgba_image(
                     }
                 }
             } else if components == 1 {
+                rgba.resize(pixels_count * 4, 255);
                 let lut = build_1comp_lut(
                     doc,
                     &space,
@@ -826,47 +1066,28 @@ fn finish_rgba_image(
                     }
                 }
             } else {
-                let mut comps = vec![0.0; components.max(1)];
-                for y in 0..height {
-                    let sy = (y * dh / height).min(dh - 1);
-                    for x in 0..width {
-                        let sx = (x * dw / width).min(dw - 1);
-                        let src = (sy * dw + sx) * components;
-                        if src + components > data.len() {
-                            continue;
-                        }
-                        let mut keyed = color_key_mask
-                            .as_deref()
-                            .is_some_and(|m| m.len() >= components * 2);
-                        for c in 0..components {
-                            let raw_sample = data[src + c];
-                            if let Some(m) = &color_key_mask {
-                                if keyed
-                                    && ((raw_sample as i64) < m[2 * c]
-                                        || (raw_sample as i64) > m[2 * c + 1])
-                                {
-                                    keyed = false;
-                                }
-                            }
-                            comps[c] = apply_decode(
-                                raw_sample as f64,
-                                255.0,
-                                decode_arr.as_deref(),
-                                c,
-                                &space,
-                            );
-                        }
-                        let rgb = if already_rgb {
-                            [comps[0], comps[1], comps[2]]
-                        } else {
-                            to_rgb(doc, &space, &comps).unwrap_or([0.0; 3])
-                        };
-                        write_rgba(&mut rgba, y * width + x, rgb, if keyed { 0 } else { 255 });
-                    }
-                }
+                return Some(DecodedImage {
+                    width: width as u32,
+                    height: height as u32,
+                    interpolate,
+                    pixels: ImagePixels::RawU8 {
+                        data,
+                        src_w: dw,
+                        src_h: dh,
+                        channels: components,
+                        stride: components,
+                        has_alpha: false,
+                        already_rgb,
+                        space,
+                        decode: decode_arr,
+                        color_key: color_key_mask,
+                    },
+                    alpha_mask,
+                });
             }
         }
         DecodedPayload::BilevelU8 { data, w, h } => {
+            rgba.resize(pixels_count * 4, 255);
             let space = pdf_space.unwrap_or(Space::Gray);
             let dw = w.max(1);
             let dh = h.max(1);
@@ -916,6 +1137,7 @@ fn finish_rgba_image(
                 && decode_arr.is_none()
                 && color_key_mask.is_none()
             {
+                rgba.resize(pixels_count * 4, 255);
                 let avail = (data.len() / 3).min(pixels_count);
                 for i in 0..avail {
                     let s = i * 3;
@@ -931,6 +1153,7 @@ fn finish_rgba_image(
                     rgba[d + 2] = 0;
                 }
             } else if bits <= 8 && n_comp == 1 {
+                rgba.resize(pixels_count * 4, 255);
                 let lut = build_1comp_lut(
                     doc,
                     &space,
@@ -959,7 +1182,27 @@ fn finish_rgba_image(
                         }
                     }
                 }
+            } else if bits == 8 && n_comp > 1 {
+                return Some(DecodedImage {
+                    width: width as u32,
+                    height: height as u32,
+                    interpolate,
+                    pixels: ImagePixels::RawU8 {
+                        data,
+                        src_w: width,
+                        src_h: height,
+                        channels: n_comp,
+                        stride: n_comp,
+                        has_alpha: false,
+                        already_rgb: false,
+                        space,
+                        decode: decode_arr,
+                        color_key: color_key_mask,
+                    },
+                    alpha_mask,
+                });
             } else {
+                rgba.resize(pixels_count * 4, 255);
                 let max_sample = ((1u32 << bits) - 1) as f64;
                 let mut comps = vec![0.0; n_comp];
                 for y in 0..height {
@@ -1959,9 +2202,9 @@ mod tests {
             bytes,
         ));
         let img = decode_xobject(&doc, id).expect("decodes 2x2 RGB");
-        let (tl, a) = img.sample(0.25, 0.75, [0.0; 3]);
+        let (tl, a) = img.sample(&doc, 0.25, 0.75, [0.0; 3]);
         assert!((tl[0] - 1.0).abs() < 1e-6 && tl[1] < 1e-6 && (a - 1.0).abs() < 1e-6);
-        let (bl, _) = img.sample(0.25, 0.25, [0.0; 3]);
+        let (bl, _) = img.sample(&doc, 0.25, 0.25, [0.0; 3]);
         assert!((bl[2] - 1.0).abs() < 1e-6 && bl[0] < 1e-6);
     }
 
@@ -2000,8 +2243,8 @@ mod tests {
         ));
         let img = decode_xobject(&doc, id).expect("decodes 1-bit gray");
         assert_eq!(img.byte_size(), 2);
-        let (tl, _) = img.sample(0.25, 0.75, [0.0; 3]);
-        let (tr, _) = img.sample(0.75, 0.75, [0.0; 3]);
+        let (tl, _) = img.sample(&doc, 0.25, 0.75, [0.0; 3]);
+        let (tr, _) = img.sample(&doc, 0.75, 0.75, [0.0; 3]);
         assert!((tl[0] - 1.0).abs() < 1e-6 && tr[0] < 1e-6);
 
         // Inverted /Decode [1 0] flips black/white without expanding to RGBA.
@@ -2019,8 +2262,8 @@ mod tests {
         ));
         let inv = decode_xobject(&doc, inv_id).expect("decodes inverted 1-bit gray");
         assert_eq!(inv.byte_size(), 2);
-        let (itl, _) = inv.sample(0.25, 0.75, [0.0; 3]);
-        let (itr, _) = inv.sample(0.75, 0.75, [0.0; 3]);
+        let (itl, _) = inv.sample(&doc, 0.25, 0.75, [0.0; 3]);
+        let (itr, _) = inv.sample(&doc, 0.75, 0.75, [0.0; 3]);
         assert!(itl[0] < 1e-6 && (itr[0] - 1.0).abs() < 1e-6);
 
         // /ImageMask true stencil keeps 1-bit packed storage (bit 0 paints fill_rgb by default).
@@ -2036,8 +2279,8 @@ mod tests {
         ));
         let mask = decode_xobject(&doc, mask_id).expect("decodes 1-bit stencil");
         assert_eq!(mask.byte_size(), 2);
-        let (_, a_one) = mask.sample(0.25, 0.75, [0.2, 0.4, 0.6]);
-        let (c_zero, a_zero) = mask.sample(0.75, 0.75, [0.2, 0.4, 0.6]);
+        let (_, a_one) = mask.sample(&doc, 0.25, 0.75, [0.2, 0.4, 0.6]);
+        let (c_zero, a_zero) = mask.sample(&doc, 0.75, 0.75, [0.2, 0.4, 0.6]);
         assert!(a_one < 1e-6 && (a_zero - 1.0).abs() < 1e-6 && (c_zero[2] - 0.6).abs() < 1e-6);
     }
 }
