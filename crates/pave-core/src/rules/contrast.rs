@@ -8,7 +8,6 @@ use crate::collector::IssueCollector;
 use crate::content_model::{each_parallel, Leaf, LeafKind, PageContent, IDENTITY};
 use crate::models::{Bounds, Occurrence};
 use crate::pdf_utils::{get_dict, get_dict_entry};
-use crate::render::blend::composite_over_opaque;
 use crate::render::{BackdropScene, SharedImageCache, TextPaintStyle};
 use lopdf::{Document, ObjectId};
 use std::collections::HashMap;
@@ -485,46 +484,48 @@ fn check_text_leaf<'a>(
 
         // Fast path: uniform solid backdrop across the exact sampled interior of the text run.
         let has_prior_backdrop = first_backdrop_idx.is_some_and(|first| first < leaf_idx);
-        if plain_uniform_fg {
+        if !has_clip_shapes {
             if let Some(fg) = fg_solid {
-                let sample_env =
-                    run_sample_envelope(page_box, clip_rect, visible_run, glyphs, glyph_rects);
-                let Some(env) = sample_env else {
-                    continue;
-                };
-                let uniform_bg = if !has_prior_backdrop {
-                    Some([1.0, 1.0, 1.0])
-                } else {
-                    let scene = scene_slot.get_or_insert_with(|| {
-                        let roi =
-                            *text_roi.get_or_insert_with(|| page_text_roi(page, cutoff, page_box));
-                        BackdropScene::new_with_cache_and_roi(
-                            doc,
-                            page,
-                            Some(Arc::clone(shared_images)),
-                            roi,
-                        )
-                    });
-                    scene.uniform_backdrop_for_box(leaf_idx, &style, env)
-                };
-                if let Some(bg) = uniform_bg {
-                    let ratio = match fixed_fg_lum {
-                        Some(fg_l) => contrast_from_lums(fg_l, wcag_luminance(bg)),
-                        None => {
-                            let rendered_fg =
-                                composite_over_opaque(bg, fg, own_alpha, style.blend());
-                            wcag_contrast_ratio(rendered_fg, bg)
+                if let Some(env) =
+                    run_sample_envelope(page_box, clip_rect, visible_run, glyphs, glyph_rects)
+                {
+                    if style.is_uniform_backdrop_eligible(env) {
+                        let uniform_bg = if !has_prior_backdrop {
+                            Some([1.0, 1.0, 1.0])
+                        } else {
+                            let scene = scene_slot.get_or_insert_with(|| {
+                                let roi = *text_roi
+                                    .get_or_insert_with(|| page_text_roi(page, cutoff, page_box));
+                                BackdropScene::new_with_cache_and_roi(
+                                    doc,
+                                    page,
+                                    Some(Arc::clone(shared_images)),
+                                    roi,
+                                )
+                            });
+                            scene.uniform_backdrop_for_box(leaf_idx, &style, env)
+                        };
+                        if let Some(bg) = uniform_bg {
+                            let ratio = match fixed_fg_lum {
+                                Some(fg_l) => contrast_from_lums(fg_l, wcag_luminance(bg)),
+                                None => {
+                                    let rendered_fg = style.composite_uniform(bg, fg, own_alpha);
+                                    wcag_contrast_ratio(rendered_fg, bg)
+                                }
+                            };
+                            out.record(
+                                page.page_number,
+                                leaf.reported(run_idx),
+                                ratio,
+                                aa_min,
+                                aaa_min,
+                                large,
+                                pt_size,
+                            );
+                            continue;
                         }
-                    };
-                    out.record(
-                        page.page_number,
-                        leaf.reported(run_idx),
-                        ratio,
-                        aa_min,
-                        aaa_min,
-                        large,
-                        pt_size,
-                    );
+                    }
+                } else if plain_uniform_fg {
                     continue;
                 }
             }
@@ -587,8 +588,7 @@ fn sample_run_contrast(
     fixed_fg_lum: Option<f64>,
 ) -> Option<f64> {
     let mut worst_glyph_ratio: Option<f64> = None;
-    let try_cell_uniform =
-        !has_clip_shapes && fg_solid.is_some() && style.is_plain_uniform_eligible();
+    let try_cell_uniform = !has_clip_shapes && fg_solid.is_some();
 
     if let (Some(gs), Some(rects)) = (glyphs, glyph_rects) {
         let count = gs.len().min(rects.len());
@@ -620,12 +620,8 @@ fn sample_run_contrast(
                             let ratio = match fixed_fg_lum {
                                 Some(fg_l) => contrast_from_lums(fg_l, wcag_luminance(bg)),
                                 None => {
-                                    let rendered_fg = composite_over_opaque(
-                                        bg,
-                                        fg_solid.unwrap(),
-                                        own_alpha,
-                                        style.blend(),
-                                    );
+                                    let rendered_fg =
+                                        style.composite_uniform(bg, fg_solid.unwrap(), own_alpha);
                                     wcag_contrast_ratio(rendered_fg, bg)
                                 }
                             };

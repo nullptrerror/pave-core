@@ -263,6 +263,42 @@ impl<const N: usize> PageKeySlots<N> {
         );
         Some([x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1)])
     }
+
+    #[inline]
+    pub fn get_str<'a>(&mut self, raw: &'a Raw, slot_idx: usize) -> Option<&'a str> {
+        if let Repr::Owned(value) = &raw.0 {
+            return value.get(self.keys[slot_idx])?.as_str();
+        }
+        crate::leafcode::View::new(self.encoded(raw, slot_idx)?).as_str()
+    }
+
+    #[inline]
+    pub fn get_mat(&mut self, raw: &Raw, slot_idx: usize) -> Option<[f64; 6]> {
+        if let Repr::Owned(value) = &raw.0 {
+            let a = value.get(self.keys[slot_idx])?.as_array()?;
+            if a.len() < 6 {
+                return None;
+            }
+            return Some([
+                a[0].as_f64()?,
+                a[1].as_f64()?,
+                a[2].as_f64()?,
+                a[3].as_f64()?,
+                a[4].as_f64()?,
+                a[5].as_f64()?,
+            ]);
+        }
+        let v = crate::leafcode::View::new(self.encoded(raw, slot_idx)?);
+        let mut it = v.items()?;
+        Some([
+            it.next()?.as_f64()?,
+            it.next()?.as_f64()?,
+            it.next()?.as_f64()?,
+            it.next()?.as_f64()?,
+            it.next()?.as_f64()?,
+            it.next()?.as_f64()?,
+        ])
+    }
 }
 
 type PositionEntry<const N: usize> = (Arc<[Key]>, [Option<usize>; N]);

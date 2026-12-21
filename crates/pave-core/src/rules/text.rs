@@ -83,6 +83,83 @@ fn mark_scope_of<'p>(
     })
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+fn check_text_pages_slice(
+    pages: &[PageContent],
+    owners: &crate::fasthash::FastMap<&str, OwnerScope>,
+    has_doc_lang: bool,
+    fail_empty_composite: bool,
+    collector: &mut IssueCollector,
+) {
+    let mut last_marks: Option<(usize, bool, bool, bool)> = None;
+    let default_scope = OwnerScope {
+        attached: false,
+        actual_text: false,
+        lang: false,
+        element_actual_text: false,
+    };
+    let mut scope_lookup = |owner: &str| owners.get(owner).copied().unwrap_or(default_scope);
+    for page in pages {
+        let mut page_passes: usize = 0;
+        for leaf in page.leaves.iter().filter(|l| l.kind == LeafKind::Text) {
+            let ptr = std::sync::Arc::as_ptr(&leaf.marks) as *const () as usize;
+            let (no_actual_scope, has_lang, actual_text) = match last_marks {
+                Some((cached_ptr, a, b, c)) if cached_ptr == ptr => (a, b, c),
+                _ => {
+                    let no_actual_scope =
+                        !mark_scope_of(&leaf.marks, b"ActualText", &mut scope_lookup);
+                    let has_lang =
+                        has_doc_lang || mark_scope_of(&leaf.marks, b"Lang", &mut scope_lookup);
+                    let actual_text = leaf.marks.iter().any(|m| m.actual_text.is_some())
+                        || leaf
+                            .mcid_mark()
+                            .and_then(|m| m.owner.as_deref())
+                            .is_some_and(|owner| scope_lookup(owner).element_actual_text);
+                    last_marks = Some((ptr, no_actual_scope, has_lang, actual_text));
+                    (no_actual_scope, has_lang, actual_text)
+                }
+            };
+            for i in 0..leaf.rects.len() {
+                let glyphs = leaf.strings.get(i);
+                if let Some(glyphs) = glyphs.as_ref() {
+                    let unmapped = if glyphs.is_empty() {
+                        !leaf.to_unicode && fail_empty_composite
+                    } else {
+                        !glyphs.iter().all(|g| g.text.is_some())
+                    };
+                    if glyphs.is_empty() && leaf.font["subtype"].as_str() != Some("Type0") {
+                    } else if actual_text || !unmapped {
+                        page_passes += 1;
+                    } else {
+                        collector.add_issue(
+                            "CharactersUnicodeMappable-CannotBeMappedToUnicode",
+                            "Characters in a text object cannot be mapped to Unicode",
+                            "failed",
+                            UA_WCAG,
+                            Occurrence::at(Some(page.page_number), leaf.reported(i)),
+                        );
+                    }
+                }
+                if !no_actual_scope || glyphs.is_none() {
+                    continue;
+                }
+                if has_lang {
+                    page_passes += 1;
+                } else {
+                    collector.add_issue(
+                        "TextContentHasLanguage-UnknownLanguage",
+                        "Natural language for text object cannot be determined",
+                        "failed",
+                        UA_WCAG,
+                        Occurrence::at(Some(page.page_number), leaf.reported(i)),
+                    );
+                }
+            }
+        }
+        collector.record_passes(UA_WCAG, page_passes);
+    }
+}
+
 pub fn check_text(
     model: &StructureModel,
     pages: &[PageContent],
@@ -94,6 +171,93 @@ pub fn check_text(
         .rule_policy()
         .fail_empty_composite_without_tounicode;
     let need_lang = document_lang.is_none();
+    let cut_mappable = collector.content_cutoff_for("CharactersUnicodeMappable");
+    let cut_lang = collector.content_cutoff_for("TextContentHasLanguage");
+
+    #[cfg(not(target_arch = "wasm32"))]
+    if cut_mappable.is_none() && cut_lang.is_none() && pages.len() >= 2 {
+        let workers = std::thread::available_parallelism()
+            .map_or(1, usize::from)
+            .min(8);
+        let text_counts: Vec<usize> = pages
+            .iter()
+            .map(|p| p.leaves.iter().filter(|l| l.kind == LeafKind::Text).count())
+            .collect();
+        let total_text: usize = text_counts.iter().sum();
+        if workers >= 2 && total_text >= 4_096 {
+            let mut actual_memo = vec![None; model.elements.len()];
+            let mut owners: crate::fasthash::FastMap<&str, OwnerScope> = Default::default();
+            let mut last_ptr: Option<usize> = None;
+            for page in pages {
+                for leaf in page.leaves.iter().filter(|l| l.kind == LeafKind::Text) {
+                    if leaf.marks.is_empty() {
+                        continue;
+                    }
+                    let ptr = std::sync::Arc::as_ptr(&leaf.marks) as *const () as usize;
+                    if last_ptr == Some(ptr) {
+                        continue;
+                    }
+                    last_ptr = Some(ptr);
+                    for m in leaf.marks.iter() {
+                        if m.mcid.is_some() {
+                            if let Some(owner) = m.owner.as_deref() {
+                                owners.entry(owner).or_insert_with(|| {
+                                    owner_scope(model, owner, need_lang, &mut actual_memo)
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+            let total_weight: usize = text_counts.iter().map(|&c| c + 16).sum();
+            let target = total_weight.div_ceil(workers);
+            let mut ranges: Vec<(usize, usize)> = Vec::with_capacity(workers);
+            let mut start = 0usize;
+            let mut acc = 0usize;
+            for (i, &c) in text_counts.iter().enumerate() {
+                acc += c + 16;
+                if acc >= target && ranges.len() + 1 < workers && i + 1 < pages.len() {
+                    ranges.push((start, i + 1));
+                    start = i + 1;
+                    acc = 0;
+                }
+            }
+            if start < pages.len() {
+                ranges.push((start, pages.len()));
+            }
+            if ranges.len() >= 2 {
+                let owners_ref = &owners;
+                let has_doc_lang = document_lang.is_some();
+                let partials: Vec<IssueCollector> = std::thread::scope(|scope| {
+                    let handles: Vec<_> = ranges
+                        .into_iter()
+                        .map(|(s, e)| {
+                            scope.spawn(move || {
+                                let mut c = IssueCollector::new();
+                                check_text_pages_slice(
+                                    &pages[s..e],
+                                    owners_ref,
+                                    has_doc_lang,
+                                    fail_empty_composite,
+                                    &mut c,
+                                );
+                                c
+                            })
+                        })
+                        .collect();
+                    handles
+                        .into_iter()
+                        .map(|h| h.join().unwrap_or_else(|p| std::panic::resume_unwind(p)))
+                        .collect()
+                });
+                for partial in partials {
+                    collector.merge_from(partial);
+                }
+                return;
+            }
+        }
+    }
+
     let mut actual_memo = vec![None; model.elements.len()];
     let mut owners: crate::fasthash::FastMap<&str, OwnerScope> = Default::default();
     let mut scope = |owner| {
@@ -101,8 +265,6 @@ pub fn check_text(
             .entry(owner)
             .or_insert_with(|| owner_scope(model, owner, need_lang, &mut actual_memo))
     };
-    let cut_mappable = collector.content_cutoff_for("CharactersUnicodeMappable");
-    let cut_lang = collector.content_cutoff_for("TextContentHasLanguage");
     let mut last_marks: Option<(usize, bool, bool, bool)> = None;
     for page in pages {
         let mut page_passes: usize = 0;

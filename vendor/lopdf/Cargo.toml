@@ -361,6 +361,8 @@ version = "0.8"
 
 [dependencies.flate2]
 version = "1.1"
+default-features = false
+features = ["zlib-rs"]
 
 [dependencies.getrandom]
 version = "0.4"
@@ -444,6 +446,8 @@ version = "0.11"
 
 [dev-dependencies.flate2]
 version = "1.1"
+default-features = false
+features = ["zlib-rs"]
 
 [dev-dependencies.serde_json]
 version = "1.0"
