@@ -2214,4 +2214,188 @@ fixtures! { contrast;
         d.draw(0, &format!("/P <</MCID {m2}>> BDC q /CSDark cs 0.5 0.5 0.5 sc BT /F1 12 Tf 72 595 Td {} Tj ET Q EMC", pdf_str("CalRGB gamma-4 dark passes AA")));
         d.finish()
     };
+    "parse-objstm-length-cycle" => "PDF 1.5 object stream whose /Length indirectly references a compressed object inside itself terminates cleanly without stack overflow (ISO 32000-1, 7.5.7)", || {
+        let mut buf: Vec<u8> = Vec::new();
+        buf.extend_from_slice(b"%PDF-1.5\n");
+        let p1 = buf.len();
+        buf.extend_from_slice(b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+        let p2 = buf.len();
+        buf.extend_from_slice(b"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
+        let p3 = buf.len();
+        buf.extend_from_slice(
+            b"3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R >>\nendobj\n",
+        );
+        let page_content = "q 0 0 0 rg 72 600 100 20 re f Q";
+        let p4 = buf.len();
+        buf.extend_from_slice(
+            format!(
+                "4 0 obj\n<< /Length {} >>\nstream\n{page_content}\nendstream\nendobj\n",
+                page_content.len()
+            )
+            .as_bytes(),
+        );
+        let p6 = buf.len();
+        buf.extend_from_slice(
+            b"6 0 obj\n<< /Type /ObjStm /N 1 /First 4 /Length 5 0 R >>\nstream\n5 0 24\nendstream\nendobj\n",
+        );
+        let p7 = buf.len();
+        let mut xref_data: Vec<u8> = Vec::new();
+        let mut push_entry = |t: u8, f2: u16, f3: u8| {
+            xref_data.push(t);
+            xref_data.extend_from_slice(&f2.to_be_bytes());
+            xref_data.push(f3);
+        };
+        push_entry(0, 0, 255); // 0: free
+        push_entry(1, p1 as u16, 0); // 1: Catalog
+        push_entry(1, p2 as u16, 0); // 2: Pages
+        push_entry(1, p3 as u16, 0); // 3: Page
+        push_entry(1, p4 as u16, 0); // 4: page content
+        push_entry(2, 6, 0); // 5: compressed inside ObjStm 6
+        push_entry(1, p6 as u16, 0); // 6: ObjStm whose /Length is 5 0 R
+        push_entry(1, p7 as u16, 0); // 7: XRef stream
+        buf.extend_from_slice(
+            format!(
+                "7 0 obj\n<< /Type /XRef /Size 8 /W [1 2 1] /Root 1 0 R /Length {} >>\nstream\n",
+                xref_data.len()
+            )
+            .as_bytes(),
+        );
+        buf.extend_from_slice(&xref_data);
+        buf.extend_from_slice(format!("\nendstream\nendobj\nstartxref\n{p7}\n%%EOF\n").as_bytes());
+        buf
+    };
+    "parse-objstm-nonstandard-type" => "PDF 1.5 compressed-object container referenced by Type 2 xref entries with /N and /First recovers compressed objects leniently despite a non-standard /Type entry (ISO 32000-1, 7.5.7 and 7.5.8.2)", || {
+        let obj2 = "<< /Type /Catalog /Pages 3 0 R >>\n";
+        let obj3 = "<< /Type /Pages /Kids [4 0 R] /Count 1 >>\n";
+        let obj4 = "<< /Type /Page /Parent 3 0 R /MediaBox [0 0 612 792] /Contents 5 0 R >>\n";
+        let off2 = 0usize;
+        let off3 = obj2.len();
+        let off4 = off3 + obj3.len();
+        let header_tbl = format!("2 {off2} 3 {off3} 4 {off4} ");
+        let first = header_tbl.len();
+        let objstm_data = format!("{header_tbl}{obj2}{obj3}{obj4}");
+        let page_content = "q 0 0 0 rg 72 600 100 20 re f Q";
+
+        let mut buf: Vec<u8> = Vec::new();
+        buf.extend_from_slice(b"%PDF-1.5\n");
+        let p1 = buf.len();
+        buf.extend_from_slice(
+            format!(
+                "1 0 obj\n<< /Type /CustomContainer /N 3 /First {first} /Length {} >>\nstream\n{objstm_data}endstream\nendobj\n",
+                objstm_data.len()
+            )
+            .as_bytes(),
+        );
+        let p5 = buf.len();
+        buf.extend_from_slice(
+            format!(
+                "5 0 obj\n<< /Length {} >>\nstream\n{page_content}\nendstream\nendobj\n",
+                page_content.len()
+            )
+            .as_bytes(),
+        );
+        let p6 = buf.len();
+        let mut xref_data: Vec<u8> = Vec::new();
+        let mut push_entry = |t: u8, f2: u16, f3: u8| {
+            xref_data.push(t);
+            xref_data.extend_from_slice(&f2.to_be_bytes());
+            xref_data.push(f3);
+        };
+        push_entry(0, 0, 255); // 0: free
+        push_entry(1, p1 as u16, 0); // 1: container stream
+        push_entry(2, 1, 0); // 2: Catalog in 1
+        push_entry(2, 1, 1); // 3: Pages in 1
+        push_entry(2, 1, 2); // 4: Page in 1
+        push_entry(1, p5 as u16, 0); // 5: page content
+        push_entry(1, p6 as u16, 0); // 6: XRef stream
+        buf.extend_from_slice(
+            format!(
+                "6 0 obj\n<< /Type /XRef /Size 7 /W [1 2 1] /Root 2 0 R /Length {} >>\nstream\n",
+                xref_data.len()
+            )
+            .as_bytes(),
+        );
+        buf.extend_from_slice(&xref_data);
+        buf.extend_from_slice(format!("\nendstream\nendobj\nstartxref\n{p6}\n%%EOF\n").as_bytes());
+        buf
+    };
+    "contrast-xobject-oc-hidden" => "Form XObjects hidden by /OC (indirect OCMD referencing an /OFF OCG, or direct OCMD with /VE [/Not ...]) are excluded from the visible contrast backdrop behind black text on white paper (ISO 32000-1, 8.11.2.2 and 8.11.3.3)", || {
+        let mut d = basic();
+        let ocg_on = d.d.add_object(dictionary! {
+            "Type" => "OCG",
+            "Name" => Object::string_literal("Visible Layer"),
+        });
+        let ocg_off = d.d.add_object(dictionary! {
+            "Type" => "OCG",
+            "Name" => Object::string_literal("Hidden Layer"),
+        });
+        let ocmd_off = d.d.add_object(dictionary! {
+            "Type" => "OCMD",
+            "OCGs" => Object::Reference(ocg_off),
+        });
+        let ocmd_ve_off = dictionary! {
+            "Type" => "OCMD",
+            "VE" => vec![Object::Name(b"Not".to_vec()), Object::Reference(ocg_on)],
+        };
+        let form_hidden_1 = d.d.add_object(lopdf::Stream::new(
+            dictionary! {
+                "Type" => "XObject",
+                "Subtype" => "Form",
+                "FormType" => 1,
+                "BBox" => vec![64.into(), 630.into(), 320.into(), 680.into()],
+                "OC" => Object::Reference(ocmd_off),
+            },
+            b"q 0 0 0 rg 64 630 256 50 re f Q\n".to_vec(),
+        ));
+        let form_hidden_2 = d.d.add_object(lopdf::Stream::new(
+            dictionary! {
+                "Type" => "XObject",
+                "Subtype" => "Form",
+                "FormType" => 1,
+                "BBox" => vec![64.into(), 570.into(), 320.into(), 620.into()],
+                "OC" => Object::Dictionary(ocmd_ve_off),
+            },
+            b"q 0 0 0 rg 64 570 256 50 re f Q\n".to_vec(),
+        ));
+        d.resources[0].set(
+            "XObject",
+            dictionary! {
+                "FmOff" => Object::Reference(form_hidden_1),
+                "FmVeOff" => Object::Reference(form_hidden_2),
+            },
+        );
+        d.patches.push(Box::new(move |doc| {
+            let root = doc.trailer.get(b"Root").unwrap().as_reference().unwrap();
+            doc.get_dictionary_mut(root).unwrap().set(
+                "OCProperties",
+                dictionary! {
+                    "OCGs" => vec![Object::Reference(ocg_on), Object::Reference(ocg_off)],
+                    "D" => dictionary! {
+                        "ON" => vec![Object::Reference(ocg_on)],
+                        "OFF" => vec![Object::Reference(ocg_off)],
+                    },
+                },
+            );
+        }));
+        d.draw(0, "/Artifact BMC q /FmOff Do /FmVeOff Do Q EMC");
+        let p1 = d.elem(None, "P");
+        let m1 = d.mcid(p1, 0);
+        d.draw(
+            0,
+            &format!(
+                "/P <</MCID {m1}>> BDC q 0 0 0 rg BT /F1 12 Tf 72 650 Td {} Tj ET Q EMC",
+                pdf_str("Black text above hidden OCMD Form")
+            ),
+        );
+        let p2 = d.elem(None, "P");
+        let m2 = d.mcid(p2, 0);
+        d.draw(
+            0,
+            &format!(
+                "/P <</MCID {m2}>> BDC q 0 0 0 rg BT /F1 12 Tf 72 590 Td {} Tj ET Q EMC",
+                pdf_str("Black text above hidden VE Form")
+            ),
+        );
+        d.finish()
+    };
 }

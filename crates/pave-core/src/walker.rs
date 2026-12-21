@@ -3046,24 +3046,61 @@ impl OcConfig {
             !self.off.contains(&id)
         }
     }
-    /// Whether an /OC property (an OCG, or an OCMD with its /P policy) is hidden.
+    fn eval_ve(&self, doc: &Document, expr: &[Object], depth: usize) -> Option<bool> {
+        if depth > 16 {
+            return None;
+        }
+        let op = expr.first()?.as_name().ok()?;
+        let vals: Vec<bool> = expr[1..]
+            .iter()
+            .filter_map(|item| match item {
+                Object::Reference(id) => match doc.get_object(*id) {
+                    Ok(Object::Array(nested)) => self.eval_ve(doc, nested, depth + 1),
+                    _ => Some(self.group_visible(*id)),
+                },
+                Object::Array(nested) => self.eval_ve(doc, nested, depth + 1),
+                _ => None,
+            })
+            .collect();
+        if vals.is_empty() {
+            return Some(true);
+        }
+        match op {
+            b"Not" => Some(!vals[0]),
+            b"And" => Some(vals.into_iter().all(|v| v)),
+            b"Or" => Some(vals.into_iter().any(|v| v)),
+            _ => None,
+        }
+    }
+    /// Whether an /OC property (an OCG, or a direct/indirect OCMD with /VE or /P) is hidden.
     fn hidden(&self, doc: &Document, property: &Object) -> bool {
         if self.off.is_empty() && !self.base_off {
             return false;
         }
-        let Some(id) = property.as_reference().ok() else {
-            return false;
-        };
         let Ok(d) = dict(doc, property) else {
             return false;
         };
         match d.get_opt(b"Type").and_then(|o| o.as_name().ok()) {
             Some(b"OCMD") => {
+                if let Some(ve) = d
+                    .get_opt(b"VE")
+                    .and_then(|o| resolve(doc, o).ok())
+                    .and_then(|o| o.as_array().ok())
+                {
+                    if let Some(visible) = self.eval_ve(doc, ve, 0) {
+                        return !visible;
+                    }
+                }
                 let groups: Vec<ObjectId> = match d.get_opt(b"OCGs") {
+                    Some(Object::Reference(r)) => match doc.get_object(*r) {
+                        Ok(Object::Array(a)) => {
+                            a.iter().filter_map(|o| o.as_reference().ok()).collect()
+                        }
+                        _ => vec![*r],
+                    },
                     Some(Object::Array(a)) => {
                         a.iter().filter_map(|o| o.as_reference().ok()).collect()
                     }
-                    Some(Object::Reference(r)) => vec![*r],
                     _ => return false,
                 };
                 if groups.is_empty() {
@@ -3078,7 +3115,10 @@ impl OcConfig {
                 };
                 !visible
             }
-            _ => !self.group_visible(id),
+            _ => property
+                .as_reference()
+                .ok()
+                .is_some_and(|id| !self.group_visible(id)),
         }
     }
 }
@@ -3597,6 +3637,8 @@ struct Walker<'a> {
     clip_ids: HashMap<usize, usize>,
     /// Enclosing stream depth where an extension hook stopped painting subsequent operations.
     stream_unpainted: usize,
+    /// Enclosing Form/Image XObject depth hidden by `/OC` (ISO 32000-1, 8.11.3.3).
+    xobject_oc_hidden: usize,
     limitations: HashSet<String>,
     active_forms: HashSet<ObjectId>,
     operations: usize,
@@ -3744,8 +3786,9 @@ impl Walker<'_> {
         extra: impl FnOnce(&mut RecordWriter<'_>),
     ) {
         let artifact = marks.artifact;
-        let oc_hidden = (kind != "shading" || self.hooks.walker_policy().hide_shadings_in_off_oc)
-            && marks.oc_hidden;
+        let in_off_oc = marks.oc_hidden || self.xobject_oc_hidden > 0;
+        let oc_hidden =
+            (kind != "shading" || self.hooks.walker_policy().hide_shadings_in_off_oc) && in_off_oc;
         if state.clipped {
             self.any_clipped = true;
         }
@@ -5597,7 +5640,8 @@ impl Walker<'_> {
                                 && !retain_path_details
                                 && (state.clip_null
                                     || self.stream_unpainted > 0
-                                    || marks_cache.oc_hidden);
+                                    || marks_cache.oc_hidden
+                                    || self.xobject_oc_hidden > 0);
                             self.leaf(
                                 "path",
                                 stream.as_deref(),
@@ -5894,6 +5938,12 @@ impl Walker<'_> {
                             }
                         };
                         let x_id = object_id(value);
+                        // Optional content attached directly to an Image or Form XObject
+                        // (ISO 32000-1, 8.11.3.3, Tables 89 & 95).
+                        let xobj_oc_hidden = x
+                            .dict
+                            .get_opt(b"OC")
+                            .is_some_and(|oc| self.oc.hidden(self.doc, oc));
                         match name(&x.dict, b"Subtype").as_deref() {
                             Some("Image") => {
                                 let stencil =
@@ -5908,6 +5958,9 @@ impl Walker<'_> {
                                                 .get_opt(b"Mask")
                                                 .and_then(|m| resolve(self.doc, m).ok())
                                                 .is_some_and(|m| m.as_stream().is_ok()));
+                                if xobj_oc_hidden {
+                                    self.xobject_oc_hidden += 1;
+                                }
                                 self.leaf(
                                     "image",
                                     stream.as_deref(),
@@ -5937,9 +5990,15 @@ impl Walker<'_> {
                                             r.set_null("softMaskGroup");
                                         }
                                     },
-                                )
+                                );
+                                if xobj_oc_hidden {
+                                    self.xobject_oc_hidden -= 1;
+                                }
                             }
                             Some("Form") => {
+                                if xobj_oc_hidden {
+                                    self.xobject_oc_hidden += 1;
+                                }
                                 let mut child = state.clone();
                                 if let Ok(matrix) = x.dict.get(b"Matrix") {
                                     child.ctm =
@@ -6085,7 +6144,7 @@ impl Walker<'_> {
                                 }
                                 child.clipped = true; // Form BBox is an implicit clipping boundary.
                                 child.clip = intersect(child.clip, bounds);
-                                self.walk(
+                                let walk_res = self.walk(
                                     &child_bytes,
                                     child_resources,
                                     child_resources_owner,
@@ -6094,10 +6153,14 @@ impl Walker<'_> {
                                     child,
                                     &marks,
                                     depth + 1,
-                                )?;
+                                );
                                 if let Ok(id) = value.as_reference() {
                                     self.active_forms.remove(&id);
                                 }
+                                if xobj_oc_hidden {
+                                    self.xobject_oc_hidden -= 1;
+                                }
+                                walk_res?;
                             }
                             _ => {
                                 self.limitation("Unknown XObject subtype was not classified.");
@@ -6671,7 +6734,8 @@ impl Walker<'_> {
                             && !self.hooks.retain_path_details()
                             && (state.clip_null
                                 || self.stream_unpainted > 0
-                                || marks_cache.oc_hidden);
+                                || marks_cache.oc_hidden
+                                || self.xobject_oc_hidden > 0);
                         self.leaf(
                             "image",
                             stream.as_deref(),
@@ -6849,6 +6913,7 @@ pub fn content_leaves_with_hooks(
         clip_table: Vec::new(),
         clip_ids: HashMap::new(),
         stream_unpainted: 0,
+        xobject_oc_hidden: 0,
         limitations: HashSet::new(),
         active_forms: HashSet::new(),
         operations: 0,
@@ -6939,6 +7004,7 @@ fn stream_leaves(
         clip_table: Vec::new(),
         clip_ids: HashMap::new(),
         stream_unpainted: 0,
+        xobject_oc_hidden: 0,
         limitations: HashSet::new(),
         active_forms: HashSet::from([form]),
         operations: 0,
@@ -7251,6 +7317,7 @@ fn inventory_with(
         clip_table: Vec::new(),
         clip_ids: HashMap::new(),
         stream_unpainted: 0,
+        xobject_oc_hidden: 0,
         limitations: HashSet::new(),
         active_forms: HashSet::new(),
         operations: 0,
