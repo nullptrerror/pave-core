@@ -973,7 +973,7 @@ fn encode_records(records: &[Record]) -> Option<Data> {
 /// Packs kept records from a contiguous [`RecordBatch`] directly into [`Data`].
 fn encode_batch_data(batch: &RecordBatch, exclude: &[&str]) -> Option<Data> {
     const STRIP: [&str; 4] = ["textRuns", "textRunFlips", "glyphOrigins", "glyphRects"];
-    const GEOM: [&str; 3] = ["subpaths", "strokeSubpaths", "strokeClosed"];
+    const GEOM: [&str; 4] = ["subpaths", "strokeSubpaths", "strokeClosed", "inlineImage"];
     let key_lists = batch.key_lists();
     // Map `(key_list_id, strip_text_runs, drop_geometry)` directly to shape id in O(1).
     let mut pair_to_shape: Vec<u32> = vec![NONE; key_lists.len() * 4];

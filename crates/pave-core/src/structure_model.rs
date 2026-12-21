@@ -81,7 +81,6 @@ pub struct StructureModel<'a> {
     page_numbers: HashMap<ObjectId, u32>,
     /// Per element: page -> bounds (text, images, and Form XObject paths).
     locations: Vec<BTreeMap<u32, Option<Bounds>>>,
-    by_id: HashMap<ObjectId, usize>,
     /// Each element's dictionary (including direct dictionaries without an `ObjectId`).
     dicts: Vec<&'a Dictionary>,
     root: Option<&'a Dictionary>,
@@ -105,8 +104,8 @@ pub struct StructureModel<'a> {
     event: Cell<u32>,
     touches: Cell<u64>,
     earliest: RefCell<Vec<u32>>,
-    attached_memo: RefCell<HashMap<ObjectId, bool>>,
-    chain_memo: RefCell<HashMap<(ObjectId, Vec<u8>), bool>>,
+    attached_memo: RefCell<crate::fasthash::FastMap<ObjectId, bool>>,
+    chain_memo: RefCell<crate::fasthash::FastMap<(ObjectId, u8), bool>>,
     claims: Vec<u32>,
     /// Pages marked unparsable, with their diagnostic messages.
     unparsable: HashMap<u32, String>,
@@ -115,7 +114,7 @@ pub struct StructureModel<'a> {
     dropped: Vec<(Option<usize>, ObjectId)>,
     roleless: Vec<(usize, Option<usize>, usize)>,
     visit_count: Vec<u64>,
-    index_of: HashMap<ObjectId, usize>,
+    index_of: crate::fasthash::FastMap<ObjectId, usize>,
     topological: Vec<usize>,
     failing_below: std::cell::OnceCell<Vec<bool>>,
     bounds_throws: RefCell<Vec<Option<bool>>>,
@@ -423,7 +422,6 @@ impl<'a> StructureModel<'a> {
             hooks,
             page_numbers,
             locations: Vec::new(),
-            by_id: HashMap::new(),
             dicts: Vec::new(),
             root,
             annotation_pages: HashMap::new(),
@@ -438,8 +436,8 @@ impl<'a> StructureModel<'a> {
             touches: Cell::new(0),
             earliest: RefCell::new(Vec::new()),
             claims: Vec::new(),
-            attached_memo: RefCell::new(HashMap::new()),
-            chain_memo: RefCell::new(HashMap::new()),
+            attached_memo: RefCell::new(crate::fasthash::FastMap::default()),
+            chain_memo: RefCell::new(crate::fasthash::FastMap::default()),
             unparsable: content
                 .iter()
                 .filter_map(|p| Some((p.page_number, p.unparsable.clone()?)))
@@ -448,7 +446,7 @@ impl<'a> StructureModel<'a> {
             dropped: Vec::new(),
             roleless: Vec::new(),
             visit_count: Vec::new(),
-            index_of: HashMap::new(),
+            index_of: crate::fasthash::FastMap::default(),
             topological: Vec::new(),
             failing_below: std::cell::OnceCell::new(),
             bounds_throws: RefCell::new(Vec::new()),
@@ -485,12 +483,6 @@ impl<'a> StructureModel<'a> {
         }
         model.count_visits();
         model.locate(content);
-        model.by_id = model
-            .elements
-            .iter()
-            .enumerate()
-            .filter_map(|(i, e)| Some((e.id?, i)))
-            .collect();
         model.materialized = RefCell::new(vec![false; model.elements.len()]);
         model.any_pg_missing = model.kid_error.iter().any(Option::is_some);
         model.earliest = RefCell::new(vec![u32::MAX; model.elements.len()]);
@@ -503,15 +495,6 @@ impl<'a> StructureModel<'a> {
     fn count_visits(&mut self) {
         const CAP: u64 = 100_000;
         let n = self.elements.len();
-        let kid_elements = |e: &Element| {
-            e.kids
-                .iter()
-                .filter_map(|k| match *k {
-                    Kid::Element(c) => Some(c),
-                    Kid::Content(_) => None,
-                })
-                .collect::<Vec<_>>()
-        };
         let mut root_refs: Vec<usize> = self.roots.clone();
         for &(parent, id) in &self.dropped {
             if parent.is_none() {
@@ -521,29 +504,12 @@ impl<'a> StructureModel<'a> {
             }
         }
         let private_opaque = self.hooks.rule_policy().opaque_private_elements;
-        let edges: Vec<Vec<usize>> = self
-            .elements
-            .iter()
-            .enumerate()
-            .map(|(i, e)| {
-                let cut = if private_opaque && e.mapped == "Private" {
-                    0
-                } else if self.kid_error[i].is_some() {
-                    self.kid_error_prefix[i].min(e.kids.len())
-                } else {
-                    e.kids.len()
-                };
-                kid_elements(&Element {
-                    kids: e.kids[..cut].to_vec(),
-                    ..e.clone()
-                })
-            })
-            .collect();
-        let all: Vec<Vec<usize>> = self.elements.iter().map(kid_elements).collect();
         let mut indegree = vec![0usize; n];
-        for list in &all {
-            for &c in list {
-                indegree[c] += 1;
+        for e in &self.elements {
+            for kid in &e.kids {
+                if let Kid::Element(c) = *kid {
+                    indegree[c] += 1;
+                }
             }
         }
         let mut visits = vec![0u64; n];
@@ -555,19 +521,35 @@ impl<'a> StructureModel<'a> {
         let mut order = Vec::with_capacity(n);
         while let Some(p) = queue.pop_front() {
             order.push(p);
-            for &c in &edges[p] {
-                visits[c] = (visits[c] + visits[p]).min(CAP);
+            let e = &self.elements[p];
+            let cut = if private_opaque && e.mapped == "Private" {
+                0
+            } else if self.kid_error[p].is_some() {
+                self.kid_error_prefix[p].min(e.kids.len())
+            } else {
+                e.kids.len()
+            };
+            let vp = visits[p];
+            for kid in &e.kids[..cut] {
+                if let Kid::Element(c) = *kid {
+                    visits[c] = (visits[c] + vp).min(CAP);
+                }
             }
-            for &c in &all[p] {
-                indegree[c] -= 1;
-                if indegree[c] == 0 {
-                    queue.push_back(c);
+            for kid in &e.kids {
+                if let Kid::Element(c) = *kid {
+                    indegree[c] -= 1;
+                    if indegree[c] == 0 {
+                        queue.push_back(c);
+                    }
                 }
             }
         }
         if order.len() < n {
-            let seen: HashSet<usize> = order.iter().copied().collect();
-            order.extend((0..n).filter(|i| !seen.contains(i)));
+            let mut seen = vec![false; n];
+            for &i in &order {
+                seen[i] = true;
+            }
+            order.extend((0..n).filter(|&i| !seen[i]));
         }
         self.visit_count = visits;
         self.topological = order;
@@ -1199,11 +1181,21 @@ impl<'a> StructureModel<'a> {
             }
         }
         self.own_locations = own.clone();
-        for index in self.topological.clone().into_iter().rev() {
-            for child in self.kid_elements(index).collect::<Vec<_>>() {
-                let child_pages = own[child].clone();
-                for (page, bounds) in child_pages {
-                    let entry = own[index].entry(page).or_insert(None);
+        for &index in self.topological.iter().rev() {
+            for kid in &self.elements[index].kids {
+                let Kid::Element(child) = *kid else { continue };
+                if child == index {
+                    continue;
+                }
+                let (parent_map, child_map) = if index < child {
+                    let (left, right) = own.split_at_mut(child);
+                    (&mut left[index], &right[0])
+                } else {
+                    let (left, right) = own.split_at_mut(index);
+                    (&mut right[0], &left[child])
+                };
+                for (&page, &bounds) in child_map {
+                    let entry = parent_map.entry(page).or_insert(None);
                     if let Some(b) = bounds {
                         *entry = union(*entry, b);
                     }
@@ -1636,7 +1628,7 @@ impl<'a> StructureModel<'a> {
         if parent.get_opt(b"Type").and_then(|t| t.as_name().ok()) == Some(b"StructTreeRoot") {
             return None;
         }
-        self.by_id.get(&id).copied()
+        self.index_of.get(&id).copied()
     }
 
     pub fn climb_detached(&self, from: usize) -> (bool, Option<u32>) {
@@ -1663,7 +1655,7 @@ impl<'a> StructureModel<'a> {
                 break;
             }
             climbed = true;
-            let page = match self.by_id.get(&id) {
+            let page = match self.index_of.get(&id) {
                 Some(&index) => crate::rules::text::first_page(self, index, false)
                     .ok()
                     .flatten(),
@@ -1718,7 +1710,7 @@ impl<'a> StructureModel<'a> {
     pub fn index_of(&self, id: &str) -> Option<usize> {
         let (n, g) = id.split_once(':')?;
         let id: ObjectId = (n.parse().ok()?, g.parse().ok()?);
-        self.by_id.get(&id).copied()
+        self.index_of.get(&id).copied()
     }
 
     pub fn inherited_lang(&self, index: usize) -> Option<String> {
@@ -1736,18 +1728,40 @@ impl<'a> StructureModel<'a> {
             .and_then(get_str)
     }
 
+    /// Fast check for whether `index`'s dictionary holds a string text entry for `key`,
+    /// avoiding UTF-8/UTF-16 decoding when the key is absent (the overwhelmingly common case).
+    #[inline]
+    pub fn has_text_entry(&self, index: usize, key: &[u8]) -> bool {
+        let Some(dict) = self.dicts.get(index) else {
+            return false;
+        };
+        let Some(entry) = get_dict_entry(self.doc, dict, key) else {
+            return false;
+        };
+        matches!(entry, Object::String(..)) || get_str(entry).is_some()
+    }
+
     pub fn owner_chain_has(&self, id: &str, key: &[u8]) -> bool {
         let Some(id) = parse_id(id).filter(|&id| self.attached(id)) else {
             return false;
         };
-        if let Some(&known) = self.chain_memo.borrow().get(&(id, key.to_vec())) {
-            return known;
+        let tag = match key {
+            b"ActualText" => Some(1u8),
+            b"Lang" => Some(2u8),
+            b"Alt" => Some(3u8),
+            b"E" => Some(4u8),
+            _ => None,
+        };
+        if let Some(tag) = tag {
+            if let Some(&known) = self.chain_memo.borrow().get(&(id, tag)) {
+                return known;
+            }
+            let answer = self.chain_walk(id, key);
+            self.chain_memo.borrow_mut().insert((id, tag), answer);
+            answer
+        } else {
+            self.chain_walk(id, key)
         }
-        let answer = self.chain_walk(id, key);
-        self.chain_memo
-            .borrow_mut()
-            .insert((id, key.to_vec()), answer);
-        answer
     }
 
     fn chain_walk(&self, id: ObjectId, key: &[u8]) -> bool {
@@ -1761,11 +1775,10 @@ impl<'a> StructureModel<'a> {
             if dict.get_opt(b"Type").and_then(|t| t.as_name().ok()) == Some(b"StructTreeRoot") {
                 return false;
             }
-            if get_dict_entry(self.doc, dict, key)
-                .and_then(get_str)
-                .is_some()
-            {
-                return true;
+            if let Some(entry) = get_dict_entry(self.doc, dict, key) {
+                if matches!(entry, Object::String(..)) || get_str(entry).is_some() {
+                    return true;
+                }
             }
             current = dict.get_opt(b"P").and_then(|p| get_dict(self.doc, p));
         }
@@ -1817,7 +1830,7 @@ impl<'a> StructureModel<'a> {
                 .map(|s| mapped_role(&self.role_map, &s));
             if role.as_deref() != Some("NonStruct") {
                 let index = match dict.get(b"P") {
-                    Ok(Object::Reference(id)) => self.by_id.get(id).copied(),
+                    Ok(Object::Reference(id)) => self.index_of.get(id).copied(),
                     _ => None,
                 };
                 return LogicalParent::Element(role, index);

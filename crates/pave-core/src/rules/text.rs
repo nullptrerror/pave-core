@@ -26,17 +26,32 @@ struct OwnerScope {
     element_actual_text: bool,
 }
 
-fn owner_scope(model: &StructureModel, owner: &str) -> OwnerScope {
+fn owner_scope(
+    model: &StructureModel,
+    owner: &str,
+    need_lang: bool,
+    actual_memo: &mut [Option<bool>],
+) -> OwnerScope {
     let attached = model.owner_attached(owner);
+    let element_actual_text = model.index_of(owner).is_some_and(|e| {
+        fn has_actual(model: &StructureModel, i: usize, memo: &mut [Option<bool>]) -> bool {
+            if let Some(v) = memo[i] {
+                return v;
+            }
+            let v = model.has_text_entry(i, b"ActualText")
+                || model.elements[i]
+                    .parent
+                    .is_some_and(|p| has_actual(model, p, memo));
+            memo[i] = Some(v);
+            v
+        }
+        has_actual(model, e, actual_memo)
+    });
     OwnerScope {
         attached,
         actual_text: attached && model.owner_chain_has(owner, b"ActualText"),
-        lang: attached && model.owner_chain_has(owner, b"Lang"),
-        element_actual_text: model.index_of(owner).is_some_and(|e| {
-            std::iter::once(e)
-                .chain(model.ancestors(e))
-                .any(|a| model.text_entry(a, b"ActualText").is_some())
-        }),
+        lang: need_lang && attached && model.owner_chain_has(owner, b"Lang"),
+        element_actual_text,
     }
 }
 
@@ -78,11 +93,13 @@ pub fn check_text(
         .hooks
         .rule_policy()
         .fail_empty_composite_without_tounicode;
+    let need_lang = document_lang.is_none();
+    let mut actual_memo = vec![None; model.elements.len()];
     let mut owners: crate::fasthash::FastMap<&str, OwnerScope> = Default::default();
     let mut scope = |owner| {
         *owners
             .entry(owner)
-            .or_insert_with(|| owner_scope(model, owner))
+            .or_insert_with(|| owner_scope(model, owner, need_lang, &mut actual_memo))
     };
     let cut_mappable = collector.content_cutoff_for("CharactersUnicodeMappable");
     let cut_lang = collector.content_cutoff_for("TextContentHasLanguage");
@@ -235,6 +252,10 @@ pub fn check_whitespace_tags(
 ) {
     const CHECK: &str = "TextTagContainsOnlyWhitespace";
     let blank_when_no_page = model.hooks.rule_policy().blank_when_no_page;
+    let page_has_replacements: Vec<bool> = pages
+        .iter()
+        .map(|p| p.marked.iter().any(|r| !r["marks"].is_null()))
+        .collect();
     for index in 0..model.elements.len() {
         if !WHITESPACE_ROLES.contains(&model.elements[index].mapped.as_str())
             || model.visits(index) == 0
@@ -253,8 +274,10 @@ pub fn check_whitespace_tags(
                 .and_then(|page| {
                     Ok((
                         page,
-                        page.map(|p| blank_element(model, index, p, pages, true))
-                            .transpose()?,
+                        page.map(|p| {
+                            blank_element(model, index, p, pages, &page_has_replacements, true)
+                        })
+                        .transpose()?,
                     ))
                 })
         };
@@ -277,9 +300,14 @@ pub fn check_whitespace_tags(
         };
         let blank = match (page, blank) {
             (None, _) => {
-                blank_when_no_page || blank_element(model, index, 0, pages, false).unwrap_or(true)
+                blank_when_no_page
+                    || blank_element(model, index, 0, pages, &page_has_replacements, false)
+                        .unwrap_or(true)
             }
-            (Some(page), None) => blank_element(model, index, page, pages, false).unwrap_or(false),
+            (Some(page), None) => {
+                blank_element(model, index, page, pages, &page_has_replacements, false)
+                    .unwrap_or(false)
+            }
             (Some(_), Some(blank)) => blank,
         };
         if !blank {
@@ -376,12 +404,16 @@ enum Stop {
 }
 
 #[inline]
-fn page_by_number(pages: &[PageContent], page: u32) -> Option<&PageContent> {
+fn page_index_by_number(pages: &[PageContent], page: u32) -> Option<usize> {
     (page as usize)
         .checked_sub(1)
-        .and_then(|i| pages.get(i))
-        .filter(|pc| pc.page_number == page)
-        .or_else(|| pages.iter().find(|pc| pc.page_number == page))
+        .filter(|&i| pages.get(i).is_some_and(|pc| pc.page_number == page))
+        .or_else(|| pages.iter().position(|pc| pc.page_number == page))
+}
+
+#[inline]
+fn page_by_number(pages: &[PageContent], page: u32) -> Option<&PageContent> {
+    page_index_by_number(pages, page).map(|i| &pages[i])
 }
 
 fn blank_element(
@@ -389,6 +421,7 @@ fn blank_element(
     index: usize,
     page: u32,
     pages: &[PageContent],
+    page_has_replacements: &[bool],
     build: bool,
 ) -> Result<bool, Stop> {
     if let Some(actual) = model.text_entry(index, b"ActualText") {
@@ -401,7 +434,9 @@ fn blank_element(
     let element = &model.elements[index];
     for kid in model.built_kids(index) {
         let blank = match *kid {
-            Kid::Element(child) => blank_element(model, child, page, pages, build)?,
+            Kid::Element(child) => {
+                blank_element(model, child, page, pages, page_has_replacements, build)?
+            }
             Kid::Content(k)
                 if matches!(element.content.get(k), Some(ContentRef::Mcid { .. }))
                     && model.unparsable_page(page).is_some() =>
@@ -415,14 +450,13 @@ fn blank_element(
                     page: Some(p),
                     stream,
                     mcid,
-                }) if *p == page => match page_by_number(pages, page).and_then(|pc| {
-                    Some((
-                        pc,
-                        pc.sequences
-                            .get(&(stream.map(|(n, g)| format!("{n}:{g}")), *mcid))?,
-                    ))
+                }) if *p == page => match page_index_by_number(pages, page).and_then(|pi| {
+                    let pc = &pages[pi];
+                    let stream_id = stream.map(|(n, g)| format!("{n}:{g}"));
+                    let leaves = pc.sequences.get(&(stream_id.clone(), *mcid))?;
+                    Some((pi, pc, stream_id, leaves))
                 }) {
-                    Some((pc, leaves)) => {
+                    Some((pi, pc, stream_id, leaves)) => {
                         let mut all = true;
                         for &l in leaves {
                             if !blank_leaf(&pc.leaves[l], *mcid).map_err(Stop::Decode)? {
@@ -430,11 +464,8 @@ fn blank_element(
                                 break;
                             }
                         }
-                        all && !replaced_text_in(
-                            pc,
-                            stream.map(|(n, g)| format!("{n}:{g}")).as_deref(),
-                            *mcid,
-                        )
+                        all && (!page_has_replacements[pi]
+                            || !replaced_text_in(pc, stream_id.as_deref(), *mcid))
                     }
                     None => true,
                 },
@@ -928,18 +959,26 @@ pub fn check_languages(
         if model.visits(index) == 0 {
             continue;
         }
-        let has = |i: usize, key: &[u8]| model.text_entry(i, key).is_some();
-        let in_actual_text = model.ancestors(index).any(|a| has(a, b"ActualText"));
+        let has_alt = model.has_text_entry(index, b"Alt");
+        let has_actual = model.has_text_entry(index, b"ActualText");
+        let has_e = model.has_text_entry(index, b"E");
+        if !has_alt && !has_actual && !has_e {
+            continue;
+        }
+        let in_actual_text = (has_alt || has_actual)
+            && model
+                .ancestors(index)
+                .any(|a| model.has_text_entry(a, b"ActualText"));
         let lang = document_has_lang
             || std::iter::once(index)
                 .chain(model.ancestors(index))
-                .any(|a| has(a, b"Lang"));
-        for ((id, message), key, skipped) in [
-            (ALT, &b"Alt"[..], in_actual_text),
-            (ACTUAL, b"ActualText", in_actual_text),
-            (EXPANSION, b"E", false),
+                .any(|a| model.has_text_entry(a, b"Lang"));
+        for ((id, message), present, skipped) in [
+            (ALT, has_alt, in_actual_text),
+            (ACTUAL, has_actual, in_actual_text),
+            (EXPANSION, has_e, false),
         ] {
-            if skipped || !has(index, key) {
+            if skipped || !present {
                 continue;
             }
             if lang {

@@ -132,7 +132,7 @@ impl Scanner {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let total_leaves: usize = content.iter().map(|p| p.leaves.len()).sum();
-            if content.len() >= 4 && total_leaves >= 16_384 {
+            if content.len() >= 2 && total_leaves >= 16_384 {
                 let threads = std::thread::available_parallelism()
                     .map_or(1, usize::from)
                     .min(8)

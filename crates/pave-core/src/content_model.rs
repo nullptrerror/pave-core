@@ -2426,7 +2426,7 @@ impl PageBuilder {
                         "glyphOrigins",
                         "glyphRects",
                     ];
-                    const EXTRACTED_NO_TEXT_KEYS: [&str; 16] = [
+                    const EXTRACTED_NO_TEXT_KEYS: [&str; 17] = [
                         "kind",
                         "bounds",
                         "markedContent",
@@ -2443,12 +2443,14 @@ impl PageBuilder {
                         "subpaths",
                         "strokeSubpaths",
                         "strokeClosed",
+                        "inlineImage",
                     ];
                     let has_text = leaves.iter().any(|l| l.kind == LeafKind::Text);
                     if !hooks.retain_path_details() && has_text {
-                        // Prune contrast-only path geometry (`subpaths`, `strokeSubpaths`,
-                        // `strokeClosed`) on paths painted after the last visible text leaf or
-                        // strictly outside the conservatively padded text ROI of this page.
+                        // Prune contrast-only path and inline-image payloads (`subpaths`,
+                        // `strokeSubpaths`, `strokeClosed`, `inlineImage`) for leaves painted
+                        // after the last visible text leaf or whose padded bounds do not overlap
+                        // any occupied cell of a 64x64 bitgrid covering the page's visible text.
                         let mut last_visible_text: Option<usize> = None;
                         let mut roi: Option<[f64; 4]> = None;
                         let mut add_roi = |b: Bounds| {
@@ -2483,13 +2485,51 @@ impl PageBuilder {
                         }
                         let padded_roi =
                             roi.map(|r| [r[0] - 4.0, r[1] - 4.0, r[2] + 4.0, r[3] + 4.0]);
+                        let text_grid = padded_roi.map(|r| {
+                            let inv_w = 64.0 / (r[2] - r[0]);
+                            let inv_h = 64.0 / (r[3] - r[1]);
+                            let mut grid = [0u64; 64];
+                            let mut mark_box = |b: Bounds| {
+                                let bx0 = b.left.min(b.right) - 4.0;
+                                let by0 = b.bottom.min(b.top) - 4.0;
+                                let bx1 = b.left.max(b.right) + 4.0;
+                                let by1 = b.bottom.max(b.top) + 4.0;
+                                if bx1 <= r[0] || bx0 >= r[2] || by1 <= r[1] || by0 >= r[3] {
+                                    return;
+                                }
+                                let c0 =
+                                    (((bx0 - r[0]) * inv_w).floor() as isize).clamp(0, 63) as usize;
+                                let c1 =
+                                    (((bx1 - r[0]) * inv_w).floor() as isize).clamp(0, 63) as usize;
+                                let r0 =
+                                    (((by0 - r[1]) * inv_h).floor() as isize).clamp(0, 63) as usize;
+                                let r1 =
+                                    (((by1 - r[1]) * inv_h).floor() as isize).clamp(0, 63) as usize;
+                                let mask = (u64::MAX >> (63 - (c1 - c0))) << c0;
+                                for row in &mut grid[r0..=r1] {
+                                    *row |= mask;
+                                }
+                            };
+                            for l in &leaves {
+                                if l.kind != LeafKind::Text || l.artifact {
+                                    continue;
+                                }
+                                for rect in l.rects.iter().flatten() {
+                                    mark_box(*rect);
+                                }
+                                for g in l.glyph_rects.items() {
+                                    mark_box(*g);
+                                }
+                            }
+                            (r, inv_w, inv_h, grid)
+                        });
                         for (leaf_idx, l) in leaves.iter().enumerate() {
-                            if l.kind != LeafKind::Path {
+                            if !matches!(l.kind, LeafKind::Path | LeafKind::Image) {
                                 continue;
                             }
-                            let drop_it = match (last_visible_text, padded_roi) {
+                            let drop_it = match (last_visible_text, &text_grid) {
                                 (None, _) | (_, None) => true,
-                                (Some(last_t), Some(r)) => {
+                                (Some(last_t), Some((r, inv_w, inv_h, grid))) => {
                                     if leaf_idx > last_t {
                                         true
                                     } else if let Some(b) = l.rects.first().copied().flatten() {
@@ -2497,7 +2537,25 @@ impl PageBuilder {
                                         let by0 = b.bottom.min(b.top) - 4.0;
                                         let bx1 = b.left.max(b.right) + 4.0;
                                         let by1 = b.bottom.max(b.top) + 4.0;
-                                        bx1 <= r[0] || bx0 >= r[2] || by1 <= r[1] || by0 >= r[3]
+                                        if bx1 <= r[0] || bx0 >= r[2] || by1 <= r[1] || by0 >= r[3]
+                                        {
+                                            true
+                                        } else {
+                                            let c0 = (((bx0 - r[0]) * *inv_w).floor() as isize)
+                                                .clamp(0, 63)
+                                                as usize;
+                                            let c1 = (((bx1 - r[0]) * *inv_w).floor() as isize)
+                                                .clamp(0, 63)
+                                                as usize;
+                                            let r0 = (((by0 - r[1]) * *inv_h).floor() as isize)
+                                                .clamp(0, 63)
+                                                as usize;
+                                            let r1 = (((by1 - r[1]) * *inv_h).floor() as isize)
+                                                .clamp(0, 63)
+                                                as usize;
+                                            let mask = (u64::MAX >> (63 - (c1 - c0))) << c0;
+                                            !grid[r0..=r1].iter().any(|&row| row & mask != 0)
+                                        }
                                     } else {
                                         false
                                     }
@@ -2526,10 +2584,10 @@ impl PageBuilder {
                 let marked = if unparsable.is_some() {
                     Vec::new()
                 } else {
-                    inventory["markedSequences"]
-                        .as_array()
-                        .cloned()
-                        .unwrap_or_default()
+                    match inventory["markedSequences"].take() {
+                        Value::Array(m) => m,
+                        _ => Vec::new(),
+                    }
                 };
                 let mut sequence_texts = HashMap::new();
                 if unparsable.is_none() {
