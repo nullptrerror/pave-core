@@ -2829,4 +2829,63 @@ fixtures! { contrast;
         d.catalog_extra.set("AcroForm", Object::Reference(acro));
         d.finish()
     };
+    "xref-stream-two-byte-records" => "Incremental PDF 1.5 cross-reference stream using /W [0 2 0] (default entry type 1 and generation 0) loads cleanly (ISO 32000-1, 7.5.8.2)", || {
+        let mut base = basic().finish();
+        // Locate the existing classic startxref offset and highest object id.
+        let doc = lopdf::Document::load_mem(&base).expect("load base fixture");
+        let root_ref = doc.trailer.get(b"Root").unwrap().as_reference().unwrap();
+        let prev_size = doc.max_id + 1;
+        let startxref_marker = b"startxref\n";
+        let marker_pos = base
+            .windows(startxref_marker.len())
+            .rposition(|w| w == startxref_marker)
+            .expect("base startxref");
+        let after = &base[marker_pos + startxref_marker.len()..];
+        let eol = after
+            .iter()
+            .position(|&b| b == b'\n' || b == b'\r')
+            .expect("startxref eol");
+        let prev_xref: usize = std::str::from_utf8(&after[..eol])
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
+
+        // Append an incremental update containing an XRef stream whose /W is [0 2 0]
+        // (2-byte records: omitted type defaults to 1, omitted generation defaults to 0).
+        if !base.ends_with(b"\n") {
+            base.push(b'\n');
+        }
+        let dummy_id = prev_size;
+        let dummy_off = base.len();
+        base.extend_from_slice(format!("{dummy_id} 0 obj\n<< >>\nendobj\n").as_bytes());
+        let xref_id = prev_size + 1;
+        let xref_off = base.len();
+        let mut body = Vec::with_capacity(4);
+        body.extend_from_slice(&(dummy_off as u16).to_be_bytes());
+        body.extend_from_slice(&(xref_off as u16).to_be_bytes());
+        base.extend_from_slice(
+            format!(
+                "{xref_id} 0 obj\n<< /Type /XRef /Size {} /Index [{dummy_id} 2] /W [0 2 0] /Length {} /Root {} {} R /Prev {prev_xref} >>\nstream\n",
+                prev_size + 2,
+                body.len(),
+                root_ref.0,
+                root_ref.1,
+            )
+            .as_bytes(),
+        );
+        base.extend_from_slice(&body);
+        base.extend_from_slice(format!("\nendstream\nendobj\nstartxref\n{xref_off}\n%%EOF\n").as_bytes());
+        base
+    };
+    "doc-oc-configs-missing-default" => "OCProperties with non-default /Configs array and omitted /D default configuration fails OCConfDictHasName (ISO 14289-1, 7.10)", || {
+        let mut d = basic();
+        let ocg = d.d.add_object(dictionary! { "Type" => "OCG", "Name" => text_string("Layer") });
+        let alt = dictionary! { "Name" => text_string("Print"), "Order" => vec![ocg.into()] };
+        d.catalog_extra.set("OCProperties", dictionary! {
+            "OCGs" => vec![ocg.into()],
+            "Configs" => vec![Object::Dictionary(alt)],
+        });
+        d.finish()
+    };
 }

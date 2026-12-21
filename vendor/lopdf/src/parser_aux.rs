@@ -599,10 +599,10 @@ pub fn decode_xref_stream_with_limit(
         // An entry can't be read from bytes that aren't there. Validate the total before inserting
         // anything so multiple individually plausible /Index sections cannot overrun the body.
         //
-        // deliberate: Records narrower than three bytes are rejected to limit amplification from
-        // decoded bytes into retained map entries. /W [1 2 0] is a plausible three-byte record and
-        // remains accepted; lopdf's writer emits /W [1 4 2], so its output is unaffected.
-        const MIN_ENTRY_WIDTH: usize = 3;
+        // PAVE: ISO 32000-1 7.5.8.2 (Tables 17 & 18) permits W[0]=0 (default type 1) and W[2]=0
+        // (default generation 0), making 2-byte `/W [0 2 0]` entries valid for small files and
+        // incremental updates. Reject 1-byte records (e.g. `/W [0 1 0]`) as degenerate.
+        const MIN_ENTRY_WIDTH: usize = 2;
         if index_entries > reader.get_ref().len() / entry_width.max(MIN_ENTRY_WIDTH) {
             return Err(ParseError::InvalidXref.into());
         }

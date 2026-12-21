@@ -150,6 +150,13 @@ fn three_byte_xref_records_are_accepted() {
 }
 
 #[test]
+fn two_byte_xref_records_with_default_type_and_generation_are_accepted() {
+    let pdf = xref_stream_pdf([0, 2, 0], 2, &[0, 9, 0, 9]);
+    let doc = Document::load_mem(&pdf).expect("/W [0 2 0] records should be accepted per ISO 32000-1 7.5.8.2");
+    assert_eq!(doc.reference_table.entries.len(), 2);
+}
+
+#[test]
 fn single_index_section_matching_stream_length_is_accepted() {
     let body = [1, 0, 0, 0, 9, 0, 0];
     let pdf = xref_stream_pdf_with_index([1, 4, 2], "0 1", &body);
