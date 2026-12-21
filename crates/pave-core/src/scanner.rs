@@ -406,12 +406,8 @@ impl Scanner {
                             );
                             let document_lang =
                                 get_dict_entry(doc, ctx.catalog, b"Lang").and_then(get_str);
-                            timed!(
-                                "check_unicode_decoding",
-                                crate::rules::text::check_unicode_decoding(
-                                    model, content, &mut c_mid
-                                )
-                            );
+                            // `any_decode_throws` is false on this fast path, so
+                            // `check_unicode_decoding` has no terminating text leaves to visit.
                             timed!(
                                 "check_text",
                                 check_text(model, content, document_lang.as_deref(), &mut c_mid)

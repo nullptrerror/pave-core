@@ -914,6 +914,125 @@ fn contains_link(text: &str) -> bool {
     })
 }
 
+/// Evaluates one page for `MissingLinkTags` when `cutoff` is absent and no text leaf throws
+/// on Unicode decoding, returning `(owner, bounds)` candidates for link-role checking on the
+/// calling thread.
+#[cfg(not(target_arch = "wasm32"))]
+type LinkCandidate<'a> = (u32, Option<&'a str>, Option<Bounds>);
+
+#[cfg(not(target_arch = "wasm32"))]
+fn collect_link_candidates_on_page<'a>(
+    pc: &'a PageContent,
+    stream_local: bool,
+    indices: &mut Vec<usize>,
+    text_buf: &mut String,
+    emitted: &mut crate::fasthash::FastSet<Option<u64>>,
+    out: &mut Vec<LinkCandidate<'a>>,
+) {
+    if pc.leaves.is_empty() {
+        return;
+    }
+    type SequenceLeaves<'a> = (&'a crate::content_model::Mark, Vec<(usize, usize)>);
+    let mut order: Vec<u64> = Vec::new();
+    let mut sequences: crate::fasthash::FastMap<u64, SequenceLeaves<'_>> = Default::default();
+    for (index, leaf) in pc.leaves.iter().enumerate() {
+        if leaf.marks.is_empty() {
+            continue;
+        }
+        for (depth, mark) in leaf.marks.iter().enumerate() {
+            let Some(seq) = mark.seq else { continue };
+            if mark.mcid.is_none() || mark.tag == "Artifact" {
+                continue;
+            }
+            sequences
+                .entry(seq)
+                .or_insert_with(|| {
+                    order.push(seq);
+                    (mark, Vec::new())
+                })
+                .1
+                .push((index, depth));
+        }
+    }
+    let crop = pc.crop_box.or(pc.media_box);
+    for seq in order {
+        let (mark, leaves) = &sequences[&seq];
+        let text_str: &str = match mark.alt.as_deref().or(mark.actual_text.as_deref()) {
+            Some(own) => own,
+            None => {
+                text_buf.clear();
+                if !emitted.is_empty() {
+                    emitted.clear();
+                }
+                for &(l, depth) in leaves {
+                    let leaf = &pc.leaves[l];
+                    match leaf.marks[depth + 1..]
+                        .iter()
+                        .find(|m| m.alt.is_some() || m.actual_text.is_some())
+                    {
+                        Some(nested) => {
+                            if emitted.insert(nested.seq) {
+                                text_buf.push_str(
+                                    nested.alt.as_ref().or(nested.actual_text.as_ref()).unwrap(),
+                                );
+                            }
+                        }
+                        None if leaf.kind == LeafKind::Text
+                            && (if leaf.in_form {
+                                leaf.raw.get_str("streamObjectId")
+                            } else {
+                                None
+                            }) == mark.stream.as_deref() =>
+                        {
+                            text_buf.extend(leaf.strings.items().filter_map(|g| {
+                                g.text.as_deref().or((!g.nul).then_some("\u{FFFD}"))
+                            }))
+                        }
+                        None => {}
+                    }
+                }
+                &*text_buf
+            }
+        };
+        if !contains_link(text_str) {
+            continue;
+        }
+        indices.clear();
+        indices.extend(leaves.iter().map(|&(l, _)| l));
+        let extent = crate::structure_model::node_bounds(
+            pc,
+            indices,
+            mark.stream.as_deref(),
+            mark.placement,
+        );
+        let tested = if stream_local {
+            extent
+        } else {
+            extent.map(|b| {
+                mark.placement
+                    .map_or(b, |p| crate::content_model::place(p, b))
+            })
+        };
+        let on_page = tested.zip(crop).is_some_and(|(e, c)| {
+            let (l, r, b, t) = (
+                e.left.min(e.right),
+                e.left.max(e.right),
+                e.bottom.min(e.top),
+                e.bottom.max(e.top),
+            );
+            c.right > l && c.left < r && c.top > b && c.bottom < t
+        });
+        if !on_page {
+            continue;
+        }
+        let bounds = extent.map(|b| {
+            mark.placement
+                .map_or(b, |p| crate::content_model::place(p, b))
+        });
+        out.push((pc.page_number, mark.owner.as_deref(), bounds));
+    }
+}
+
 /// `MissingLinkTags` (Quality): checks that URLs or e-mail addresses inside tagged,
 /// on-page marked-content sequences reside inside a `Link` structure element.
 pub fn check_link_text(
@@ -923,6 +1042,87 @@ pub fn check_link_text(
 ) {
     let stream_local = model.hooks.rule_policy().stream_local_geometry;
     let cutoff = collector.content_cutoff_for("MissingLinkTags");
+
+    #[cfg(not(target_arch = "wasm32"))]
+    if cutoff.is_none() && pages.len() >= 2 {
+        let total_leaves: usize = pages.iter().map(|p| p.leaves.len()).sum();
+        let workers = std::thread::available_parallelism()
+            .map_or(1, usize::from)
+            .min(8);
+        if workers >= 2
+            && total_leaves >= 16_384
+            && !pages
+                .iter()
+                .any(|p| p.leaves.iter().any(|l| l.decode_throws.is_some()))
+        {
+            let total_weight: usize = pages.iter().map(|p| p.leaves.len() + 64).sum();
+            let target = total_weight.div_ceil(workers);
+            let mut ranges: Vec<(usize, usize)> = Vec::with_capacity(workers);
+            let mut start = 0usize;
+            let mut acc = 0usize;
+            for (i, p) in pages.iter().enumerate() {
+                acc += p.leaves.len() + 64;
+                if acc >= target && ranges.len() + 1 < workers && i + 1 < pages.len() {
+                    ranges.push((start, i + 1));
+                    start = i + 1;
+                    acc = 0;
+                }
+            }
+            if start < pages.len() {
+                ranges.push((start, pages.len()));
+            }
+            if ranges.len() >= 2 {
+                let chunks: Vec<Vec<LinkCandidate<'_>>> = std::thread::scope(|scope| {
+                    let handles: Vec<_> = ranges
+                        .into_iter()
+                        .map(|(s, e)| {
+                            scope.spawn(move || {
+                                let mut indices = Vec::new();
+                                let mut text_buf = String::new();
+                                let mut emitted = crate::fasthash::FastSet::default();
+                                let mut out = Vec::new();
+                                for pc in &pages[s..e] {
+                                    collect_link_candidates_on_page(
+                                        pc,
+                                        stream_local,
+                                        &mut indices,
+                                        &mut text_buf,
+                                        &mut emitted,
+                                        &mut out,
+                                    );
+                                }
+                                out
+                            })
+                        })
+                        .collect();
+                    handles
+                        .into_iter()
+                        .map(|h| h.join().unwrap_or_else(|p| std::panic::resume_unwind(p)))
+                        .collect()
+                });
+                for chunk in chunks {
+                    for (page_number, owner, bounds) in chunk {
+                        let in_link = owner.is_some_and(|o| {
+                            model.owner_attached(o) && model.owner_chain_role(o, "Link")
+                        });
+                        if in_link {
+                            collector.record_pass(&["quality"]);
+                        } else {
+                            collector.add_issue(
+                                "MissingLinkTags-LinkNoLinkElement",
+                                "Link in text does not have a \"Link\" element",
+                                "failed",
+                                &["quality"],
+                                Occurrence::at(Some(page_number), bounds),
+                            );
+                        }
+                    }
+                }
+                return;
+            }
+        }
+    }
+
     let mut indices: Vec<usize> = Vec::new();
     let mut text_buf = String::new();
     let mut emitted: crate::fasthash::FastSet<Option<u64>> = Default::default();
@@ -930,6 +1130,10 @@ pub fn check_link_text(
         if pc.leaves.is_empty() {
             continue;
         }
+        let any_throws = pc
+            .leaves
+            .iter()
+            .any(|l| l.kind == LeafKind::Text && l.decode_throws.is_some());
         type SequenceLeaves<'a> = (&'a crate::content_model::Mark, Vec<(usize, usize)>);
         let mut order: Vec<u64> = Vec::new();
         let mut sequences: crate::fasthash::FastMap<u64, SequenceLeaves<'_>> = Default::default();
@@ -939,6 +1143,9 @@ pub fn check_link_text(
             }
             for (depth, mark) in leaf.marks.iter().enumerate() {
                 let Some(seq) = mark.seq else { continue };
+                if !any_throws && (mark.mcid.is_none() || mark.tag == "Artifact") {
+                    continue;
+                }
                 sequences
                     .entry(seq)
                     .or_insert_with(|| {
@@ -958,7 +1165,7 @@ pub fn check_link_text(
             {
                 continue;
             }
-            if mark.alt.is_none() && mark.actual_text.is_none() {
+            if any_throws && mark.alt.is_none() && mark.actual_text.is_none() {
                 let throws = leaves
                     .iter()
                     .map(|&(l, depth)| (&pc.leaves[l], depth))
@@ -986,34 +1193,6 @@ pub fn check_link_text(
                 }
             }
             if mark.mcid.is_none() || mark.tag == "Artifact" {
-                continue;
-            }
-            indices.clear();
-            indices.extend(leaves.iter().map(|&(l, _)| l));
-            let extent = crate::structure_model::node_bounds(
-                pc,
-                &indices,
-                mark.stream.as_deref(),
-                mark.placement,
-            );
-            let tested = if stream_local {
-                extent
-            } else {
-                extent.map(|b| {
-                    mark.placement
-                        .map_or(b, |p| crate::content_model::place(p, b))
-                })
-            };
-            let on_page = tested.zip(crop).is_some_and(|(e, c)| {
-                let (l, r, b, t) = (
-                    e.left.min(e.right),
-                    e.left.max(e.right),
-                    e.bottom.min(e.top),
-                    e.bottom.max(e.top),
-                );
-                c.right > l && c.left < r && c.top > b && c.bottom < t
-            });
-            if !on_page {
                 continue;
             }
             let text_str: &str = match mark.alt.as_deref().or(mark.actual_text.as_deref()) {
@@ -1058,6 +1237,34 @@ pub fn check_link_text(
                 }
             };
             if !contains_link(text_str) {
+                continue;
+            }
+            indices.clear();
+            indices.extend(leaves.iter().map(|&(l, _)| l));
+            let extent = crate::structure_model::node_bounds(
+                pc,
+                &indices,
+                mark.stream.as_deref(),
+                mark.placement,
+            );
+            let tested = if stream_local {
+                extent
+            } else {
+                extent.map(|b| {
+                    mark.placement
+                        .map_or(b, |p| crate::content_model::place(p, b))
+                })
+            };
+            let on_page = tested.zip(crop).is_some_and(|(e, c)| {
+                let (l, r, b, t) = (
+                    e.left.min(e.right),
+                    e.left.max(e.right),
+                    e.bottom.min(e.top),
+                    e.bottom.max(e.top),
+                );
+                c.right > l && c.left < r && c.top > b && c.bottom < t
+            });
+            if !on_page {
                 continue;
             }
             let in_link = mark
@@ -1153,10 +1360,16 @@ pub fn check_languages(
     for page in pages {
         let mut findings: Vec<(u64, &str, &str, Option<Bounds>)> = Vec::new();
         let mut seen: HashSet<(u64, &str)> = HashSet::new();
+        let mut last_empty_ptr: Option<usize> = None;
         for leaf in &page.leaves {
             if leaf.marks.is_empty() {
                 continue;
             }
+            let ptr = std::sync::Arc::as_ptr(&leaf.marks) as *const () as usize;
+            if last_empty_ptr == Some(ptr) {
+                continue;
+            }
+            let mut any_text_prop = false;
             for (depth, mark) in leaf.marks.iter().enumerate() {
                 let Some(seq) = mark.seq else { continue };
                 for ((id, message), present) in [
@@ -1167,6 +1380,7 @@ pub fn check_languages(
                     if !present {
                         continue;
                     }
+                    any_text_prop = true;
                     if seen.insert((seq, id)) {
                         if id != EXPANSION.0
                             && mark_scope(model, &leaf.marks[..depth], b"ActualText")
@@ -1187,6 +1401,9 @@ pub fn check_languages(
                         }
                     }
                 }
+            }
+            if !any_text_prop {
+                last_empty_ptr = Some(ptr);
             }
         }
         for record in &page.marked {
@@ -1415,6 +1632,93 @@ pub fn check_marked_content_position(
     }
 }
 
+#[inline]
+fn is_blank_outside_text(leaf: &Leaf) -> bool {
+    leaf.strings.items().all(|g| {
+        g.text
+            .as_deref()
+            .is_some_and(|t| t.chars().all(|c| matches!(c, '\r' | '\n' | '|')))
+    })
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn collect_outside_page_findings(
+    pc: &PageContent,
+    stream_local: bool,
+    out: &mut Vec<(u32, Bounds)>,
+) {
+    if pc.unparsable.is_some() {
+        return;
+    }
+    let Some(page_box) = pc.crop_box.or(pc.media_box) else {
+        return;
+    };
+    type ArtifactSeq = (Option<Bounds>, bool, Option<[f64; 6]>);
+    let mut order: Vec<u64> = Vec::new();
+    let mut sequences: crate::fasthash::FastMap<u64, ArtifactSeq> = Default::default();
+    let mut last_artifact_ptr: Option<usize> = None;
+    for leaf in &pc.leaves {
+        if leaf.marks.is_empty() {
+            continue;
+        }
+        let ptr = std::sync::Arc::as_ptr(&leaf.marks) as *const () as usize;
+        if last_artifact_ptr == Some(ptr) {
+            continue;
+        }
+        let artifact = leaf
+            .marks
+            .iter()
+            .position(|m| m.tag == "Artifact")
+            .unwrap_or(leaf.marks.len());
+        if artifact == 0 {
+            last_artifact_ptr = Some(ptr);
+            continue;
+        }
+        let bounded =
+            leaf.kind != LeafKind::Form && !(leaf.kind == LeafKind::Path && !leaf.in_form);
+        let blank = match leaf.kind {
+            LeafKind::Form => true,
+            LeafKind::Text => is_blank_outside_text(leaf),
+            _ => false,
+        };
+        for mark in &leaf.marks[..artifact] {
+            let Some(seq) = mark.seq else { continue };
+            let entry = sequences.entry(seq).or_insert_with(|| {
+                order.push(seq);
+                (None, true, mark.placement)
+            });
+            let to_stream = mark.placement.and_then(crate::content_model::invert);
+            if bounded {
+                for rect in leaf.rects.iter().flatten() {
+                    entry.0 = union(
+                        entry.0,
+                        to_stream.map_or(*rect, |m| crate::content_model::map_box(m, *rect)),
+                    );
+                }
+            }
+            entry.1 &= blank;
+        }
+    }
+    for seq in order {
+        let (bounds, blank, placement) = sequences[&seq];
+        let Some(b) = bounds else { continue };
+        let located = placement.map_or(b, |m| crate::content_model::place(m, b));
+        let tested = if stream_local { b } else { located };
+        let (l, r, bo, t) = (
+            tested.left.min(tested.right),
+            tested.left.max(tested.right),
+            tested.bottom.min(tested.top),
+            tested.bottom.max(tested.top),
+        );
+        let overlaps =
+            r > page_box.left && l < page_box.right && t > page_box.bottom && bo < page_box.top;
+        if overlaps || blank {
+            continue;
+        }
+        out.push((pc.page_number, located));
+    }
+}
+
 /// `TaggedContentFoundOutsidePage` (Quality): warns on non-artifact marked-content
 /// sequences whose non-blank content lies entirely outside the page crop/media box.
 pub fn check_content_outside_page(
@@ -1424,13 +1728,71 @@ pub fn check_content_outside_page(
 ) {
     const CHECK: &str = "TaggedContentFoundOutsidePage";
     let stream_local = model.hooks.rule_policy().stream_local_geometry;
-    let blank_text = |leaf: &crate::content_model::Leaf| {
-        leaf.strings.items().all(|g| {
-            g.text
-                .as_deref()
-                .is_some_and(|t| t.chars().all(|c| matches!(c, '\r' | '\n' | '|')))
-        })
-    };
+
+    #[cfg(not(target_arch = "wasm32"))]
+    if collector.content_cutoff_for(CHECK).is_none() && pages.len() >= 2 {
+        let total_leaves: usize = pages.iter().map(|p| p.leaves.len()).sum();
+        let workers = std::thread::available_parallelism()
+            .map_or(1, usize::from)
+            .min(8);
+        if workers >= 2
+            && total_leaves >= 16_384
+            && !pages
+                .iter()
+                .any(|p| p.leaves.iter().any(|l| l.decode_throws.is_some()))
+        {
+            let total_weight: usize = pages.iter().map(|p| p.leaves.len() + 64).sum();
+            let target = total_weight.div_ceil(workers);
+            let mut ranges: Vec<(usize, usize)> = Vec::with_capacity(workers);
+            let mut start = 0usize;
+            let mut acc = 0usize;
+            for (i, p) in pages.iter().enumerate() {
+                acc += p.leaves.len() + 64;
+                if acc >= target && ranges.len() + 1 < workers && i + 1 < pages.len() {
+                    ranges.push((start, i + 1));
+                    start = i + 1;
+                    acc = 0;
+                }
+            }
+            if start < pages.len() {
+                ranges.push((start, pages.len()));
+            }
+            if ranges.len() >= 2 {
+                let chunks: Vec<Vec<(u32, Bounds)>> = std::thread::scope(|scope| {
+                    let handles: Vec<_> = ranges
+                        .into_iter()
+                        .map(|(s, e)| {
+                            scope.spawn(move || {
+                                let mut out = Vec::new();
+                                for pc in &pages[s..e] {
+                                    collect_outside_page_findings(pc, stream_local, &mut out);
+                                }
+                                out
+                            })
+                        })
+                        .collect();
+                    handles
+                        .into_iter()
+                        .map(|h| h.join().unwrap_or_else(|p| std::panic::resume_unwind(p)))
+                        .collect()
+                });
+                for chunk in chunks {
+                    for (page_number, located) in chunk {
+                        collector.add_issue(
+                            "TaggedContentFoundOutsidePage-OutsidePage",
+                            "Tagged content exists outside of the page boundary",
+                            "warning",
+                            &["quality"],
+                            Occurrence::at(Some(page_number), Some(located)),
+                        );
+                    }
+                }
+                return;
+            }
+        }
+    }
+
+    let blank_text = is_blank_outside_text;
     for pc in pages {
         if pc.unparsable.is_some() {
             continue;
@@ -1447,8 +1809,13 @@ pub fn check_content_outside_page(
         );
         let mut order: Vec<u64> = Vec::new();
         let mut sequences: crate::fasthash::FastMap<u64, ArtifactSeq> = Default::default();
+        let mut last_artifact_ptr: Option<usize> = None;
         for (index, leaf) in pc.leaves.iter().enumerate() {
             if leaf.marks.is_empty() {
+                continue;
+            }
+            let ptr = std::sync::Arc::as_ptr(&leaf.marks) as *const () as usize;
+            if last_artifact_ptr == Some(ptr) {
                 continue;
             }
             let artifact = leaf
@@ -1456,6 +1823,10 @@ pub fn check_content_outside_page(
                 .iter()
                 .position(|m| m.tag == "Artifact")
                 .unwrap_or(leaf.marks.len());
+            if artifact == 0 {
+                last_artifact_ptr = Some(ptr);
+                continue;
+            }
             let bounded =
                 leaf.kind != LeafKind::Form && !(leaf.kind == LeafKind::Path && !leaf.in_form);
             let blank = match leaf.kind {

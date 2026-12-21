@@ -9,27 +9,108 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 const PROFILES: [&str; 3] = ["pdfua", "wcag", "quality"];
 
-/// Canonical location key for deduplicating listed occurrences (`+0.0` folds `-0.0` into `0.0`).
-type Location = (Option<u32>, Option<[u64; 4]>);
+/// Canonical bounds key for deduplicating listed occurrences within a page (`+0.0` folds `-0.0`).
+type BoundsKey = Option<[u64; 4]>;
 
-fn location(occurrence: &Occurrence) -> Location {
-    (
-        occurrence.page_number,
-        occurrence
-            .bounds
-            .map(|b| [b.left, b.bottom, b.right, b.top].map(|v| (v + 0.0).to_bits())),
-    )
+#[inline]
+fn bounds_key(occurrence: &Occurrence) -> BoundsKey {
+    occurrence
+        .bounds
+        .map(|b| [b.left, b.bottom, b.right, b.top].map(|v| (v + 0.0).to_bits()))
 }
 
-fn location_hash(location: &Location) -> u32 {
+#[inline]
+fn bounds_hash(key: &BoundsKey) -> u32 {
     use std::hash::BuildHasher;
-    std::hash::BuildHasherDefault::<crate::fasthash::FastHasher>::default().hash_one(location)
-        as u32
+    std::hash::BuildHasherDefault::<crate::fasthash::FastHasher>::default().hash_one(key) as u32
 }
 
 /// Mixes a 32-bit location hash across 64 bits for `hashbrown::HashTable`.
+#[inline]
 fn table_hash(hash: u32) -> u64 {
     (hash as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+}
+
+/// Per-page deduplication table storing `(occ_idx - base, hash)`.
+/// Partitioning by page keeps active probes in L1 cache and lets disjoint-page merges
+/// shift `base` in O(1) without rehashing or visiting individual occurrences.
+#[derive(Default)]
+struct PageListed {
+    base: u32,
+    table: hashbrown::HashTable<(u32, u32)>,
+}
+
+impl PageListed {
+    #[inline]
+    fn insert_if_new(&mut self, occurrences: &[Occurrence], occurrence: &Occurrence) -> bool {
+        let key = bounds_key(occurrence);
+        let hash = bounds_hash(&key);
+        let h64 = table_hash(hash);
+        let base = self.base;
+        if self
+            .table
+            .find(h64, |&(rel, h)| {
+                h == hash && bounds_key(&occurrences[(base + rel) as usize]) == key
+            })
+            .is_some()
+        {
+            return false;
+        }
+        let at = u32::try_from(occurrences.len()).expect("fewer than 2^32 locations in a group");
+        if self.table.is_empty() {
+            self.base = at;
+        }
+        debug_assert!(at >= self.base);
+        self.table
+            .insert_unique(h64, (at - self.base, hash), |&(_, h)| table_hash(h));
+        true
+    }
+}
+
+/// Per-group location index partitioned by `Occurrence::page_number`, caching the active
+/// page slot so consecutive same-page findings avoid outer map lookups.
+#[derive(Default)]
+struct GroupListed {
+    hot_page: Option<Option<u32>>,
+    hot: PageListed,
+    pages: FastMap<Option<u32>, PageListed>,
+}
+
+impl GroupListed {
+    #[inline]
+    fn page_mut(&mut self, page: Option<u32>) -> &mut PageListed {
+        if self.hot_page == Some(page) {
+            return &mut self.hot;
+        }
+        if let Some(prev) = self.hot_page {
+            self.pages.insert(prev, std::mem::take(&mut self.hot));
+        }
+        self.hot = self.pages.remove(&page).unwrap_or_default();
+        self.hot_page = Some(page);
+        &mut self.hot
+    }
+
+    #[inline]
+    fn insert_if_new(&mut self, occurrences: &[Occurrence], occurrence: &Occurrence) -> bool {
+        self.page_mut(occurrence.page_number)
+            .insert_if_new(occurrences, occurrence)
+    }
+
+    fn flush_hot(&mut self) {
+        if let Some(prev) = self.hot_page.take() {
+            self.pages.insert(prev, std::mem::take(&mut self.hot));
+        }
+    }
+
+    fn merge_disjoint(&mut self, mut other: GroupListed, base_offset: u32) {
+        other.flush_hot();
+        self.flush_hot();
+        self.pages.reserve(other.pages.len());
+        for (pg, mut pl) in other.pages {
+            pl.base += base_offset;
+            self.pages.insert(pg, pl);
+        }
+    }
 }
 
 /// Accumulates validation findings in PAVE's compact report shape: issues are grouped by
@@ -53,8 +134,8 @@ pub struct IssueCollector {
     content_cutoff: HashMap<String, (u32, usize)>,
     /// `(check, element_index)` callbacks aborted by an unparsable content stream.
     aborted: HashSet<(String, usize)>,
-    /// Per group, distinct locations already listed as `(occurrence_idx, location_hash)`.
-    listed: Vec<hashbrown::HashTable<(u32, u32)>>,
+    /// Per group, distinct locations already listed, partitioned by page number.
+    listed: Vec<GroupListed>,
     /// Messages of unparsable content streams that terminate checks rather than emitting
     /// `PDFParsable-ContentStreamInvalid`.
     pub escaping: HashSet<String>,
@@ -178,20 +259,13 @@ impl IssueCollector {
                 }
                 let dst_listed = &mut self.listed[dst_idx];
                 dst_group.occurrences.reserve(ogroup.occurrences.len());
-                dst_listed.reserve(olisted.len(), |&(_, h)| table_hash(h));
                 if disjoint_pages {
                     let base = dst_group.occurrences.len();
                     let base_u32 =
                         u32::try_from(base).expect("fewer than 2^32 locations in a group");
                     let occ_len = ogroup.occurrences.len();
                     dst_group.occurrences.extend(ogroup.occurrences);
-                    for (i, hash) in olisted {
-                        dst_listed.insert_unique(
-                            table_hash(hash),
-                            (base_u32 + i, hash),
-                            |&(_, h)| table_hash(h),
-                        );
-                    }
+                    dst_listed.merge_disjoint(olisted, base_u32);
                     if !other_images.is_empty() {
                         for o_place in 0..occ_len {
                             if let Some(img_id) = other_images.remove(&(og_idx, o_place)) {
@@ -206,26 +280,7 @@ impl IssueCollector {
                                 .iter()
                                 .any(|v| v.is_nan())
                         });
-                        let is_new = nan || {
-                            let loc_key = location(&occ);
-                            let hash = location_hash(&loc_key);
-                            let fresh = dst_listed
-                                .find(table_hash(hash), |&(i, h)| {
-                                    h == hash
-                                        && location(&dst_group.occurrences[i as usize]) == loc_key
-                                })
-                                .is_none();
-                            if fresh {
-                                let at = u32::try_from(dst_group.occurrences.len())
-                                    .expect("fewer than 2^32 locations in a group");
-                                dst_listed.insert_unique(
-                                    table_hash(hash),
-                                    (at, hash),
-                                    |&(_, h)| table_hash(h),
-                                );
-                            }
-                            fresh
-                        };
+                        let is_new = nan || dst_listed.insert_if_new(&dst_group.occurrences, &occ);
                         if is_new {
                             let new_place = dst_group.occurrences.len();
                             dst_group.occurrences.push(occ);
@@ -690,22 +745,7 @@ impl IssueCollector {
                 .iter()
                 .any(|v| v.is_nan())
         });
-        let new = nan || {
-            let (occurrences, listed) = (&group.occurrences, &mut self.listed[index]);
-            let key = location(&occurrence);
-            let hash = location_hash(&key);
-            let new = listed
-                .find(table_hash(hash), |&(i, h)| {
-                    h == hash && location(&occurrences[i as usize]) == key
-                })
-                .is_none();
-            if new {
-                let at =
-                    u32::try_from(occurrences.len()).expect("fewer than 2^32 locations in a group");
-                listed.insert_unique(table_hash(hash), (at, hash), |&(_, h)| table_hash(h));
-            }
-            new
-        };
+        let new = nan || self.listed[index].insert_if_new(&group.occurrences, &occurrence);
         if new {
             group.occurrences.push(occurrence);
         }
@@ -848,22 +888,7 @@ impl IssueCollector {
                 .iter()
                 .any(|v| v.is_nan())
         });
-        let new = nan || {
-            let (occurrences, listed) = (&group.occurrences, &mut self.listed[index]);
-            let key = location(&occurrence);
-            let hash = location_hash(&key);
-            let new = listed
-                .find(table_hash(hash), |&(i, h)| {
-                    h == hash && location(&occurrences[i as usize]) == key
-                })
-                .is_none();
-            if new {
-                let at =
-                    u32::try_from(occurrences.len()).expect("fewer than 2^32 locations in a group");
-                listed.insert_unique(table_hash(hash), (at, hash), |&(_, h)| table_hash(h));
-            }
-            new
-        };
+        let new = nan || self.listed[index].insert_if_new(&group.occurrences, &occurrence);
         if !new {
             return None;
         }
@@ -888,7 +913,7 @@ impl IssueCollector {
         });
         if self.listed.len() < self.groups.len() {
             self.listed
-                .resize_with(self.groups.len(), hashbrown::HashTable::new);
+                .resize_with(self.groups.len(), GroupListed::default);
             self.page_counts
                 .resize_with(self.groups.len(), FastMap::default);
             self.last_page.resize(self.groups.len(), (u32::MAX, 0));
@@ -975,9 +1000,12 @@ mod tests {
         };
         let values = [0.0, -0.0, 1.5, f64::NAN, 2.0, -3.25, 1e-300, 7.0];
         let ids = ["A-One", "A-Two", "B-One"];
+        type ExpectedGroup = (
+            Vec<String>,
+            crate::fasthash::FastSet<(Option<u32>, BoundsKey)>,
+        );
         let mut collector = IssueCollector::new();
-        let mut expected: Vec<(Vec<String>, crate::fasthash::FastSet<Location>)> =
-            ids.iter().map(|_| Default::default()).collect();
+        let mut expected: Vec<ExpectedGroup> = ids.iter().map(|_| Default::default()).collect();
         for n in 0..300_000 {
             let group = (next() % 3) as usize;
             let page = (next() % 6 != 0).then(|| (next() % 5) as u32);
@@ -999,7 +1027,7 @@ mod tests {
                     .any(|v| v.is_nan())
             });
             let (listed, seen) = &mut expected[group];
-            if nan || seen.insert(location(&occurrence)) {
+            if nan || seen.insert((occurrence.page_number, bounds_key(&occurrence))) {
                 listed.push(n.to_string());
             }
             collector.add_issue(ids[group], "caption", "failed", &["pdfua"], occurrence);

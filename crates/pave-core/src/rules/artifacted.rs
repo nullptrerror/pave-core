@@ -132,33 +132,42 @@ pub fn check_artifacted_body_paragraphs(
             page_box.left.max(page_box.right),
             page_box.bottom.max(page_box.top) - margin,
         );
-        let mut sequences: FastMap<u64, Option<Bounds>> = Default::default();
-        for leaf in &page.leaves {
-            if !leaf.artifact
-                || leaf.kind == LeafKind::Form
-                || (leaf.kind == LeafKind::Path && !leaf.in_form)
-            {
-                continue;
-            }
-            for mark in leaf.marks.iter() {
-                let Some(seq) = mark.seq else { continue };
-                let entry = sequences.entry(seq).or_default();
-                let to_stream = mark
-                    .placement
-                    .and_then(crate::content_model::invert)
-                    .filter(|_| stream_local);
-                for r in leaf.rects.iter().flatten() {
-                    *entry = union(
-                        *entry,
-                        to_stream.map_or(*r, |m| crate::content_model::map_box(m, *r)),
-                    );
-                }
-            }
-        }
         let on_page = figures
             .get(&page.page_number)
             .map(Vec::as_slice)
             .unwrap_or_default();
+        if !page
+            .leaves
+            .iter()
+            .any(|l| l.kind == LeafKind::Text && l.artifact)
+        {
+            continue;
+        }
+        let mut sequences: FastMap<u64, Option<Bounds>> = Default::default();
+        if !on_page.is_empty() {
+            for leaf in &page.leaves {
+                if !leaf.artifact
+                    || leaf.kind == LeafKind::Form
+                    || (leaf.kind == LeafKind::Path && !leaf.in_form)
+                {
+                    continue;
+                }
+                for mark in leaf.marks.iter() {
+                    let Some(seq) = mark.seq else { continue };
+                    let entry = sequences.entry(seq).or_default();
+                    let to_stream = mark
+                        .placement
+                        .and_then(crate::content_model::invert)
+                        .filter(|_| stream_local);
+                    for r in leaf.rects.iter().flatten() {
+                        *entry = union(
+                            *entry,
+                            to_stream.map_or(*r, |m| crate::content_model::map_box(m, *r)),
+                        );
+                    }
+                }
+            }
+        }
         for leaf in page
             .leaves
             .iter()
@@ -238,7 +247,14 @@ pub fn check_artifacts_in_tagged_content(
     collector: &mut IssueCollector,
 ) {
     const STANDARDS: &[&str] = &["pdfua", "wcag"];
+    let cutoff = collector.content_cutoff_for("NoArtifactInTaggedContent");
     for page in pages {
+        if page.marked.is_empty() {
+            continue;
+        }
+        if cutoff.is_some_and(|cut| (page.page_number, 0) >= cut) {
+            continue;
+        }
         let mut by_seq: Option<FastMap<u64, Vec<usize>>> = None;
         let mut bounds = |seq: u64| -> Option<Bounds> {
             let by_seq = by_seq.get_or_insert_with(|| {
@@ -268,19 +284,23 @@ pub fn check_artifacts_in_tagged_content(
                     .map_or(b, |p| crate::content_model::place(p, b)),
             )
         };
-        let reached: Vec<Option<u64>> = page
-            .leaves
-            .iter()
-            .scan(None, |most: &mut Option<u64>, l| {
-                *most = (*most).max(l.marks.iter().filter_map(|m| m.seq).max());
-                Some(*most)
-            })
-            .collect();
+        let reached: Option<Vec<Option<u64>>> = cutoff.map(|_| {
+            page.leaves
+                .iter()
+                .scan(None, |most: &mut Option<u64>, l| {
+                    *most = (*most).max(l.marks.iter().filter_map(|m| m.seq).max());
+                    Some(*most)
+                })
+                .collect()
+        });
+        let mut page_passes: usize = 0;
         for seq in &page.marked {
             let id = seq["seq"].as_u64().unwrap_or(0);
-            let at = reached.partition_point(|&most| most < Some(id));
-            if !collector.content_reaches("NoArtifactInTaggedContent", page.page_number, at) {
-                break;
+            if let (Some(cut), Some(reached)) = (cutoff, reached.as_deref()) {
+                let at = reached.partition_point(|&most| most < Some(id));
+                if (page.page_number, at) >= cut {
+                    break;
+                }
             }
             let attached =
                 |o: &serde_json::Value| o.as_str().is_some_and(|o| model.owner_attached(o));
@@ -299,7 +319,7 @@ pub fn check_artifacts_in_tagged_content(
                         Occurrence::at(Some(page.page_number), bounds(id)),
                     );
                 } else {
-                    collector.record_pass(STANDARDS);
+                    page_passes += 1;
                 }
             }
             if tagged {
@@ -312,9 +332,10 @@ pub fn check_artifacts_in_tagged_content(
                         Occurrence::at(Some(page.page_number), bounds(id)),
                     );
                 } else {
-                    collector.record_pass(STANDARDS);
+                    page_passes += 1;
                 }
             }
         }
+        collector.record_passes(STANDARDS, page_passes);
     }
 }

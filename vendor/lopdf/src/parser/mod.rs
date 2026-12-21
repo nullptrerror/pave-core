@@ -592,7 +592,7 @@ fn dictionary_with(
 }
 
 fn inner_dictionary_with(
-    mut rest: ParserInput,
+    rest: ParserInput,
     depth: usize,
     custom_real: Option<RealParser>,
     shrink: bool,
@@ -603,6 +603,19 @@ fn inner_dictionary_with(
     } else {
         Dictionary::new()
     };
+    let (rest, ()) = inner_dictionary_into_with(rest, depth, custom_real, shrink, &mut dict)?;
+    Ok((rest, dict))
+}
+
+/// PAVE: parses dictionary key-value pairs directly into an existing `Dictionary`
+/// (reusing its backing table across streaming inline-image operations).
+fn inner_dictionary_into_with<'a>(
+    mut rest: ParserInput<'a>,
+    depth: usize,
+    custom_real: Option<RealParser>,
+    shrink: bool,
+    dict: &mut Dictionary,
+) -> NomResult<'a, ()> {
     loop {
         if rest.first() != Some(&b'/') {
             break;
@@ -623,7 +636,7 @@ fn inner_dictionary_with(
     if shrink {
         dict.shrink_to_fit();
     }
-    Ok((rest, dict))
+    Ok((rest, ()))
 }
 
 pub(crate) fn dict_dup(input: ParserInput) -> NomResult<Dictionary> {
@@ -1464,16 +1477,18 @@ fn operand_with(input: ParserInput, custom_real: Option<RealParser>) -> NomResul
 /// vector of their number, in place of a vector of room for four (`many0`) per operation.
 fn operation<'a>(input: ParserInput<'a>, scratch: &mut Vec<Object>, custom_real: Option<RealParser>) -> NomResult<'a, Operation> {
     scratch.clear();
-    let (rest, operator) = operation_into_with(input, scratch, custom_real)?;
+    let (rest, operator) = operation_into_with(input, scratch, custom_real, None)?;
     Ok((rest, Operation { operator, operands: scratch.drain(..).collect() }))
 }
 
 /// PAVE: `operation`, its operands pushed onto `operands` (on an error, those read stay
-/// there).
+/// there). When `reusable_stream` is supplied, inline images reuse that `Box<Stream>` and
+/// its inner `Dictionary` / `Vec<u8>` buffers instead of allocating per `BI` operation.
 fn operation_into_with<'a>(
     mut input: ParserInput<'a>,
     operands: &mut Vec<Object>,
     custom_real: Option<RealParser>,
+    reusable_stream: Option<&mut Option<Box<Stream>>>,
 ) -> NomResult<'a, std::borrow::Cow<'static, str>> {
     // A comment consumes its end-of-line marker, so also skip any
     // white space that follows it (e.g. an indented next line).
@@ -1482,7 +1497,7 @@ fn operation_into_with<'a>(
         input = skip_content_space(next);
     }
     if input.starts_with(b"BI") {
-        match inline_image_single_with(input, custom_real) {
+        match inline_image_single_with(input, custom_real, reusable_stream) {
             Ok((input, (image, operator))) => {
                 operands.push(image);
                 return Ok((input, operator));
@@ -1561,7 +1576,7 @@ fn operations_into_with<'a>(
         let list = flat.chunks.len() - 1;
         let operands = &mut flat.chunks[list];
         let start = operands.len();
-        match operation_into_with(input, operands, custom_real) {
+        match operation_into_with(input, operands, custom_real, None) {
             Ok((rest, operator)) => {
                 if rest.len() == input.len() {
                     return Err(nom::Err::Error(NomError::from_error_kind(input, ErrorKind::Many0)));
@@ -1602,19 +1617,20 @@ fn operations<'a>(mut input: ParserInput<'a>, mut rests: Option<&mut Vec<usize>>
 
 #[cfg(test)]
 fn inline_image(input: ParserInput) -> NomResult<(Vec<Object>, std::borrow::Cow<'static, str>)> {
-    let (rest, (obj, op)) = inline_image_single_with(input, real_parser())?;
+    let (rest, (obj, op)) = inline_image_single_with(input, real_parser(), None)?;
     Ok((rest, (vec![obj], op)))
 }
 
-fn inline_image_single_with(
-    input: ParserInput,
+fn inline_image_single_with<'a>(
+    input: ParserInput<'a>,
     custom_real: Option<RealParser>,
-) -> NomResult<(Object, std::borrow::Cow<'static, str>)> {
+    reusable_stream: Option<&mut Option<Box<Stream>>>,
+) -> NomResult<'a, (Object, std::borrow::Cow<'static, str>)> {
     let Some(rest) = input.strip_prefix(b"BI") else {
         return Err(nom::Err::Error(NomError::from_error_kind(input, ErrorKind::Tag)));
     };
     let rest = skip_content_space(rest);
-    match inline_image_impl_with(rest, custom_real) {
+    match inline_image_impl_with(rest, custom_real, reusable_stream) {
         Ok(res) => Ok(res),
         Err(nom::Err::Error(e)) => Err(nom::Err::Failure(e)),
         Err(e) => Err(e),
@@ -1662,12 +1678,22 @@ fn find_inline_image_ei(bytes: &[u8]) -> Option<usize> {
     None
 }
 
-fn inline_image_impl_with(
-    input: ParserInput,
+fn inline_image_impl_with<'a>(
+    input: ParserInput<'a>,
     custom_real: Option<RealParser>,
-) -> NomResult<(Object, std::borrow::Cow<'static, str>)> {
-    let (input, stream_dict) =
-        inner_dictionary_with(input, crate::reader::MAX_NESTING_DEPTH, custom_real, false, 6)?;
+    reusable_stream: Option<&mut Option<Box<Stream>>>,
+) -> NomResult<'a, (Object, std::borrow::Cow<'static, str>)> {
+    let mut stream = reusable_stream
+        .and_then(Option::take)
+        .unwrap_or_else(|| Box::new(Stream::new(Dictionary::with_capacity(6), Vec::new())));
+    stream.dict.clear();
+    stream.content.clear();
+    stream.allows_compression = true;
+    stream.start_position = None;
+    stream.lone_cr_eol = false;
+    stream.inline_rest = None;
+    let (input, ()) =
+        inner_dictionary_into_with(input, crate::reader::MAX_NESTING_DEPTH, custom_real, false, &mut stream.dict)?;
     // PAVE: ID is followed by a single white-space character; the image data may itself
     // start with bytes that look like white space (e.g. pixel values 0x20).
     let Some(input) = input.strip_prefix(b"ID") else {
@@ -1679,14 +1705,14 @@ fn inline_image_impl_with(
         _ => input,
     };
     // PAVE: fast-path filtered inline images directly to EI scanning without constructing
-    // and returning an intermediate Error::Unimplemented on every filtered image slice.
+    // and returning an intermediate Error::Unimplemented or Error::DictKey on every slice.
     let is_filtered = matches!(
-        stream_dict.get(b"F").or_else(|_| stream_dict.get(b"Filter")),
-        Ok(Object::Name(_)) | Ok(Object::Array(_))
+        stream.dict.get_opt(b"F").or_else(|| stream.dict.get_opt(b"Filter")),
+        Some(Object::Name(_)) | Some(Object::Array(_))
     );
     if !is_filtered {
-        if let Ok((mut input, data)) = image_data_stream(input, &stream_dict) {
-            let mut stream = Stream::new(stream_dict, data);
+        if let Ok((mut input, data)) = image_data_slice(input, &stream.dict) {
+            stream.content.extend_from_slice(data);
             stream.inline_rest = Some(rest);
             // PAVE: ISO 32000-1 Table 1 defines NUL (0x00) and FF (0x0C) as white-space
             // characters; accept any Table 1 white-space padding between pixel data and EI.
@@ -1699,7 +1725,7 @@ fn inline_image_impl_with(
                 return Err(nom::Err::Error(NomError::from_error_kind(input, ErrorKind::Tag)));
             };
             let input = skip_content_space(after_ei);
-            return Ok((input, (Object::from(stream), std::borrow::Cow::Borrowed("BI"))));
+            return Ok((input, (Object::Stream(stream), std::borrow::Cow::Borrowed("BI"))));
         }
     }
     // Filtered or unparseable inline image: locate the EI marker and preserve raw data.
@@ -1707,45 +1733,53 @@ fn inline_image_impl_with(
         let err: NomError = nom::error::Error::from_error_kind(input, ErrorKind::Fail);
         nom::Err::Failure(err)
     })?;
-    let data = input[..ei_pos].to_vec();
+    stream.content.extend_from_slice(&input[..ei_pos]);
     let input = skip_content_space(&input[ei_pos + 3..]);
-    let mut stream = Stream::new(stream_dict, data);
     stream.inline_rest = Some(rest);
-    Ok((input, (Object::from(stream), std::borrow::Cow::Borrowed("BI"))))
+    Ok((input, (Object::Stream(stream), std::borrow::Cow::Borrowed("BI"))))
 }
 
-fn image_data_stream<'a>(input: ParserInput<'a>, stream_dict: &Dictionary) -> crate::Result<(ParserInput<'a>, Vec<u8>)> {
-    let get_abbr = |key_abbr: &[u8], key: &[u8]| stream_dict.get(key_abbr).or_else(|_| stream_dict.get(key));
+fn image_data_slice<'a>(input: ParserInput<'a>, stream_dict: &Dictionary) -> crate::Result<(ParserInput<'a>, &'a [u8])> {
+    let get_abbr = |key_abbr: &[u8], key: &[u8]| stream_dict.get_opt(key_abbr).or_else(|| stream_dict.get_opt(key));
+    let req_abbr = |key_abbr: &[u8], key: &'static str| {
+        get_abbr(key_abbr, key.as_bytes()).ok_or_else(|| Error::DictKey(key.to_string()))
+    };
     // PAVE: check /F (/Filter) first so filtered inline images avoid redundant width/height/
     // colorspace lookups before falling back to EI scanning.
     match get_abbr(b"F", b"Filter") {
-        Err(_) => {}
-        Ok(Object::Name(_)) | Ok(Object::Array(_)) => {
+        None => {}
+        Some(Object::Name(_)) | Some(Object::Array(_)) => {
             if log::log_enabled!(log::Level::Warn) {
                 log::warn!("Filters for inline images are not yet implemented");
             }
             return Err(Error::Unimplemented("filters for inline images"));
         }
-        Ok(obj) => {
+        Some(obj) => {
             return Err(Error::ObjectType {
                 expected: "Name or Array",
                 found: obj.enum_variant(),
             });
         }
     }
-    let width = get_abbr(b"W", b"Width")?.as_i64()? as usize;
-    let height = get_abbr(b"H", b"Height")?.as_i64()? as usize;
-    let bpc = get_abbr(b"BPC", b"BitsPerComponent")?.as_i64()? as usize;
-    let im = get_abbr(b"IM", b"ImageMask").and_then(|x| x.as_bool());
+    let width = req_abbr(b"W", "Width")?.as_i64()? as usize;
+    let height = req_abbr(b"H", "Height")?.as_i64()? as usize;
+    let bpc = req_abbr(b"BPC", "BitsPerComponent")?.as_i64()? as usize;
+    let im = get_abbr(b"IM", b"ImageMask").and_then(|x| x.as_bool().ok());
     let num_colors = match im {
         // If we have an image mask then we don't have a colorspace
-        Ok(true) => 1,
+        Some(true) => 1,
         // PAVE: an inline Indexed colour space ([/I base hival lookup]) has one component
         // per sample (8.9.7, Table 91).
-        _ if get_abbr(b"CS", b"ColorSpace").ok().and_then(|cs| cs.as_array().ok()).and_then(|a| a.first()).and_then(|f| f.as_name().ok())
-            .is_some_and(|n| n == b"I" || n == b"Indexed") => 1,
+        _ if get_abbr(b"CS", b"ColorSpace")
+            .and_then(|cs| cs.as_array().ok())
+            .and_then(|a| a.first())
+            .and_then(|f| f.as_name().ok())
+            .is_some_and(|n| n == b"I" || n == b"Indexed") =>
+        {
+            1
+        }
         _ => {
-            let colorspace = get_abbr(b"CS", b"ColorSpace")?.as_name()?;
+            let colorspace = req_abbr(b"CS", "ColorSpace")?.as_name()?;
             match colorspace {
                 // PAVE: G is the abbreviation of DeviceGray (8.9.7, Table 91).
                 b"DeviceGray" | b"Gray" | b"G" => 1,
@@ -1775,7 +1809,7 @@ fn image_data_stream<'a>(input: ParserInput<'a>, stream_dict: &Dictionary) -> cr
     if input.len() < length {
         return Err(crate::error::ParseError::EndOfInput.into());
     }
-    Ok((&input[length..], input[..length].to_vec()))
+    Ok((&input[length..], &input[..length]))
 }
 
 fn _content(input: ParserInput) -> NomResult<Content<Vec<Operation>>> {
@@ -1814,9 +1848,16 @@ pub fn content_strict_each<'a, E>(
     let custom_real = real_parser();
     let mut input = skip_content_space(input);
     let mut scratch: Vec<Object> = Vec::with_capacity(64);
+    let mut reusable_stream: Option<Box<Stream>> = None;
     loop {
-        scratch.clear();
-        match operation_into_with(input, &mut scratch, custom_real) {
+        if scratch.len() == 1 && matches!(scratch[0], Object::Stream(_)) {
+            if let Some(Object::Stream(s)) = scratch.pop() {
+                reusable_stream = Some(s);
+            }
+        } else {
+            scratch.clear();
+        }
+        match operation_into_with(input, &mut scratch, custom_real, Some(&mut reusable_stream)) {
             Ok((rest, operator)) => {
                 if rest.len() == input.len() {
                     return Err(ContentEachError::Parse(
