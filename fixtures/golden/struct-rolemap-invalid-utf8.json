@@ -1,0 +1,68 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "struct-rolemap-invalid-utf8.pdf",
+    "pages": 1,
+    "sizeBytes": 7761
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 35,
+        "warned": 0,
+        "failed": 2
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 36,
+        "warned": 0,
+        "failed": 2
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 4,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "NonStandardStructureTypeIsRemapped-NotMapped",
+      "caption": "Non-standard structure type \"PDFDocument\" is neither mapped to a standard structure type nor to another non-standard structure type",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 1
+      },
+      "documentOccurrences": 1,
+      "occurrences": [
+        {},
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 617.6,
+            "right": 108.0,
+            "top": 629.6
+          }
+        }
+      ]
+    }
+  ]
+}

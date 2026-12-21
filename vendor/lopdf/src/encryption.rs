@@ -993,6 +993,36 @@ mod tests {
     }
 
     #[test]
+    fn decrypt_v4_direct_encrypt_dictionary() {
+        let mut document = create_document();
+        let crypt_filter: Arc<dyn CryptFilter> = Arc::new(Aes128CryptFilter);
+        let version = EncryptionVersion::V4 {
+            document: &document,
+            encrypt_metadata: true,
+            crypt_filters: BTreeMap::from([(b"StdCF".to_vec(), crypt_filter)]),
+            stream_filter: b"StdCF".to_vec(),
+            string_filter: b"StdCF".to_vec(),
+            owner_password: "owner",
+            user_password: "",
+            permissions: Permissions::all(),
+        };
+
+        let state = EncryptionState::try_from(version).unwrap();
+        document.encrypt(&state).unwrap();
+
+        // ISO 32000-1 Table 15 allows /Encrypt to be a direct dictionary in the trailer.
+        let encrypt_id = document.trailer.get(b"Encrypt").unwrap().as_reference().unwrap();
+        let direct_dict = document.objects.remove(&encrypt_id).unwrap();
+        document.trailer.set(b"Encrypt", direct_dict);
+
+        let mut saved = Vec::new();
+        document.save_to(&mut saved).unwrap();
+        let reloaded = crate::Document::load_mem(&saved).unwrap();
+        assert!(reloaded.catalog().is_ok());
+        assert!(!reloaded.is_encrypted());
+    }
+
+    #[test]
     fn encrypt_r5() {
         let mut document = create_document();
 

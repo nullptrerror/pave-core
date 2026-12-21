@@ -979,15 +979,15 @@ impl Reader<'_> {
             .collect();
         let normal_offsets = &self.normal_offsets;
 
-        let entries_filter_map = |(_, entry): (&_, &_)| -> Result<Option<(ObjectId, Object)>> {
-            if let XrefEntry::Normal { offset, .. } = *entry {
+        let entries_filter_map = |(&xref_id, entry): (&u32, &_)| -> Result<Option<(ObjectId, Object)>> {
+            if let XrefEntry::Normal { offset, generation } = *entry {
                 // read_object now handles decryption internally
                 let offset = offset as usize;
                 let next_index = normal_offsets.partition_point(|&next| next <= offset);
                 let next_object = normal_offsets.get(next_index).copied();
                 let end = self.object_end(offset, next_object);
                 let result = self.read_object_to(offset, end, None, &mut HashSet::new());
-                let (object_id, mut object) = match result {
+                let (mut object_id, mut object) = match result {
                     Ok(obj) => obj,
                     Err(e) => {
                         if is_encrypted {
@@ -1002,6 +1002,16 @@ impl Reader<'_> {
                         return if self.strict { Err(e) } else { Ok(None) };
                     }
                 };
+                // PAVE: in lenient mode, if a mis-numbered indirect object header disagrees
+                // with its xref entry and another xref entry legitimately owns the header's
+                // object number, key the object under its xref entry so it cannot clobber
+                // the real object (e.g. overwriting /Catalog).
+                if !self.strict
+                    && object_id.0 != xref_id
+                    && self.document.reference_table.entries.contains_key(&object_id.0)
+                {
+                    object_id = (xref_id, generation);
+                }
                 if let Some(filter_func) = filter_func
                     && filter_func(object_id, &mut object).is_none()
                 {

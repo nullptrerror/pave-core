@@ -297,7 +297,12 @@ impl FontWidths {
         }
         let mut i = 0;
         while i < bytes.len() {
-            let length = self.cmap.code_length(&bytes[i..]).min(bytes.len() - i);
+            let length = self.cmap.code_length(&bytes[i..]);
+            // ISO 32000-1, 9.7.6.2: a trailing byte shorter than the minimum codespace
+            // code length cannot form a valid composite character code; stop decoding cleanly.
+            if bytes.len() - i < length {
+                break;
+            }
             codes.push((
                 bytes[i..i + length]
                     .iter()
@@ -1065,7 +1070,7 @@ fn glyph_cells(font: &FontWidths, show: &Object, state: &State) -> GlyphCellsRes
         let start = *tm;
         let (mut widths, mut t, mut count, mut spaces) = (0., 0., 0., 0.);
         let mut wide_spaces = 0.;
-        if codes.is_empty() && !bytes.is_empty() && font.custom_cmap.is_some() {
+        if codes.is_empty() && !bytes.is_empty() && (font.two_byte || font.custom_cmap.is_some()) {
             let w = -state.char_space * scale;
             cells.push([*x, bottom, *x + w, top]);
             let corners = [
@@ -5076,6 +5081,7 @@ fn inventory_with(
     let media = numbers::<4>(doc, attrs.get(b"MediaBox").map_err(error)?)?;
     let crop = attrs
         .get_opt(b"CropBox")
+        .filter(|o| !matches!(resolve(doc, o), Ok(Object::Null)))
         .map(|o| numbers::<4>(doc, o))
         .transpose()?
         .unwrap_or(media);
@@ -5085,6 +5091,7 @@ fn inventory_with(
         .unwrap_or(0);
     let user_unit = page_dict
         .get_opt(b"UserUnit")
+        .filter(|o| !matches!(resolve(doc, o), Ok(Object::Null)))
         .map(|o| number(doc, o))
         .transpose()?
         .unwrap_or(1.);
@@ -5100,48 +5107,58 @@ fn inventory_with(
     };
     let mut structure_error = None;
     if let Ok(root) = doc.catalog().and_then(|c| c.get(b"StructTreeRoot")) {
-        let root = dict(doc, root)?;
-        let logical = if !strict_parent_tree {
-            Ok(())
-        } else {
-            (|structure: &mut Structure| -> Result<(), String> {
-                if let Ok(map) = root.get(b"RoleMap") {
-                    for (k, v) in dict(doc, map)?.iter() {
-                        let target = resolve(doc, v)?.as_name().map_err(error)?;
-                        structure.role_map.insert(
-                            String::from_utf8_lossy(k).into_owned(),
-                            String::from_utf8_lossy(target).into_owned(),
-                        );
-                    }
-                }
-                if let Ok(k) = root.get(b"K") {
-                    structure.kids(k, None, None, "root/K", 0)?;
-                }
+        // ISO 32000-1, 7.3.9: specifying null as a dictionary entry's value is equivalent
+        // to omitting the entry.
+        if !matches!(resolve(doc, root), Ok(Object::Null)) {
+            let root = dict(doc, root)?;
+            let logical = if !strict_parent_tree {
                 Ok(())
-            })(&mut structure)
-        };
-        if let Err(e) = logical {
-            if strict_parent_tree {
-                return Err(e);
-            }
-            structure.nodes.clear();
-            structure.references.clear();
-            structure_error = Some(e);
-        }
-        if let Ok(parent_tree) = root.get(b"ParentTree") {
-            if strict_parent_tree {
-                let mut parents = HashMap::new();
-                tree(doc, parent_tree, &mut parents, &mut HashSet::new(), 0)?;
-                read_here = Some((parents, None));
             } else {
-                let ns = hooks.walker_policy().cache_namespace;
-                let (mode, read) = reading
-                    .parent_tree
-                    .get_or_init(|| (ns, lenient_parent_tree(doc, parent_tree, hooks)));
-                if *mode == ns {
-                    read_before = Some(read);
-                } else {
-                    read_here = Some(lenient_parent_tree(doc, parent_tree, hooks));
+                (|structure: &mut Structure| -> Result<(), String> {
+                    if let Ok(map) = root.get(b"RoleMap") {
+                        if !matches!(resolve(doc, map), Ok(Object::Null)) {
+                            for (k, v) in dict(doc, map)?.iter() {
+                                let target = resolve(doc, v)?.as_name().map_err(error)?;
+                                structure.role_map.insert(
+                                    String::from_utf8_lossy(k).into_owned(),
+                                    String::from_utf8_lossy(target).into_owned(),
+                                );
+                            }
+                        }
+                    }
+                    if let Ok(k) = root.get(b"K") {
+                        if !matches!(resolve(doc, k), Ok(Object::Null)) {
+                            structure.kids(k, None, None, "root/K", 0)?;
+                        }
+                    }
+                    Ok(())
+                })(&mut structure)
+            };
+            if let Err(e) = logical {
+                if strict_parent_tree {
+                    return Err(e);
+                }
+                structure.nodes.clear();
+                structure.references.clear();
+                structure_error = Some(e);
+            }
+            if let Ok(parent_tree) = root.get(b"ParentTree") {
+                if !matches!(resolve(doc, parent_tree), Ok(Object::Null)) {
+                    if strict_parent_tree {
+                        let mut parents = HashMap::new();
+                        tree(doc, parent_tree, &mut parents, &mut HashSet::new(), 0)?;
+                        read_here = Some((parents, None));
+                    } else {
+                        let ns = hooks.walker_policy().cache_namespace;
+                        let (mode, read) = reading
+                            .parent_tree
+                            .get_or_init(|| (ns, lenient_parent_tree(doc, parent_tree, hooks)));
+                        if *mode == ns {
+                            read_before = Some(read);
+                        } else {
+                            read_here = Some(lenient_parent_tree(doc, parent_tree, hooks));
+                        }
+                    }
                 }
             }
         }
@@ -5153,6 +5170,7 @@ fn inventory_with(
     };
     let resources = attrs
         .get_opt(b"Resources")
+        .filter(|o| !matches!(resolve(doc, o), Ok(Object::Null)))
         .map(|o| dict(doc, o))
         .transpose()?
         .cloned()
