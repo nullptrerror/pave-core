@@ -4356,6 +4356,9 @@ impl Walker<'_> {
         let mut path_box: Option<[f64; 4]> = None;
         // The path in user space (points, rectangles' corners, curves' extrema): its box.
         let mut upath_box: Option<[f64; 4]> = None;
+        // ISO 32000-1 Table 59: consecutive `m` overrides the previous `m` leaving no vestige.
+        // Defer extending `path_box`/`upath_box` until a segment, close, or paint commits it.
+        let mut pending_move: Option<([f64; 2], [f64; 2])> = None;
         let mut ucur: [f64; 2] = [0., 0.];
         // Device-space subpaths with flattened curves, for filled-area hit tests.
         let mut shape: Vec<Vec<[f64; 2]>> = Vec::new();
@@ -4601,6 +4604,12 @@ impl Walker<'_> {
                     "l" => {
                         if objects.0 & 8 != 0 {
                             if let Some((x, y)) = num2(fast_nums, general_ops) {
+                                if let Some((mp, mu)) = pending_move.take() {
+                                    extend_bbox(&mut path_box, mp);
+                                    if track_user_path {
+                                        extend_bbox(&mut upath_box, mu);
+                                    }
+                                }
                                 let p = point(state.ctm, x, y);
                                 extend_bbox(&mut path_box, p);
                                 if track_user_path {
@@ -4653,26 +4662,48 @@ impl Walker<'_> {
                             if let Some((x, y)) = num2(fast_nums, general_ops) {
                                 objects.0 = 8;
                                 let p = point(state.ctm, x, y);
-                                extend_bbox(&mut path_box, p);
                                 if track_user_path {
-                                    extend_bbox(&mut upath_box, [x, y]);
                                     ucur = [x, y];
                                 }
-                                if retain_path_details {
-                                    uops.push(PathOp::Move([x, y]));
+                                if pending_move.is_some() {
+                                    if let Some(last) = shape.last_mut() {
+                                        last[0] = p;
+                                    }
+                                    if retain_path_details {
+                                        if let Some(u) = user.last_mut() {
+                                            u[0] = [x, y];
+                                        }
+                                        if let Some(g) = segments.last_mut() {
+                                            g[0] = Segment::Point(p);
+                                        }
+                                        if let Some(last_op) = uops.last_mut() {
+                                            *last_op = PathOp::Move([x, y]);
+                                        }
+                                    }
+                                } else {
+                                    if retain_path_details {
+                                        uops.push(PathOp::Move([x, y]));
+                                    }
+                                    shape.push(self.subpaths.points(p));
+                                    closed.push(false);
+                                    if retain_path_details {
+                                        user.push(self.subpaths.points([x, y]));
+                                        segments.push(self.subpaths.segments(Segment::Point(p)));
+                                    }
                                 }
-                                shape.push(self.subpaths.points(p));
-                                closed.push(false);
-                                if retain_path_details {
-                                    user.push(self.subpaths.points([x, y]));
-                                    segments.push(self.subpaths.segments(Segment::Point(p)));
-                                }
+                                pending_move = Some((p, [x, y]));
                                 return Ok(());
                             }
                         }
                     }
                     "h" => {
                         if num0(fast_nums, general_ops) {
+                            if let Some((mp, mu)) = pending_move.take() {
+                                extend_bbox(&mut path_box, mp);
+                                if track_user_path {
+                                    extend_bbox(&mut upath_box, mu);
+                                }
+                            }
                             if retain_path_details {
                                 uops.push(PathOp::Close);
                             }
@@ -4686,6 +4717,12 @@ impl Walker<'_> {
                         if objects.0 & 9 != 0 {
                             if let Some((x, y, w, h)) = num4(fast_nums, general_ops) {
                                 objects.0 = 8;
+                                if let Some((mp, mu)) = pending_move.take() {
+                                    extend_bbox(&mut path_box, mp);
+                                    if track_user_path {
+                                        extend_bbox(&mut upath_box, mu);
+                                    }
+                                }
                                 if retain_path_details {
                                     uops.extend([
                                         PathOp::Move([x, y]),
@@ -4733,6 +4770,12 @@ impl Walker<'_> {
                     "c" => {
                         if objects.0 & 8 != 0 {
                             if let Some([x1, y1, x2, y2, x3, y3]) = num6(fast_nums, general_ops) {
+                                if let Some((mp, mu)) = pending_move.take() {
+                                    extend_bbox(&mut path_box, mp);
+                                    if track_user_path {
+                                        extend_bbox(&mut upath_box, mu);
+                                    }
+                                }
                                 curves = true;
                                 let p0 = point(state.ctm, x1, y1);
                                 let p1 = point(state.ctm, x2, y2);
@@ -5171,53 +5214,95 @@ impl Walker<'_> {
                             return Err(error("invalid path point"));
                         };
                         let p = point(state.ctm, n[0], n[1]);
-                        extend_bbox(&mut path_box, p);
-                        if track_user_path {
-                            extend_bbox(&mut upath_box, [n[0], n[1]]);
-                            ucur = [n[0], n[1]];
-                        }
-                        if retain_path_details {
-                            uops.push(if op.operator == "m" {
-                                PathOp::Move([n[0], n[1]])
-                            } else {
-                                PathOp::Line([n[0], n[1]])
-                            });
-                        }
-                        // After h, a segment starts a new subpath at the closed one's start (8.5.2.1).
-                        if op.operator == "l" && closed.last() == Some(&true) {
-                            let start = shape.last().and_then(|s| s.first()).copied().unwrap_or(p);
-                            shape.push(self.subpaths.points(start));
-                            closed.push(false);
-                            if retain_path_details {
-                                let u = user
-                                    .last()
-                                    .and_then(|s| s.first())
-                                    .copied()
-                                    .unwrap_or([n[0], n[1]]);
-                                user.push(self.subpaths.points(u));
-                                segments.push(self.subpaths.segments(Segment::Point(start)));
+                        if op.operator == "m" {
+                            if track_user_path {
+                                ucur = [n[0], n[1]];
                             }
-                        }
-                        if op.operator == "m" || shape.is_empty() {
-                            shape.push(self.subpaths.points(p));
-                            closed.push(false);
-                            if retain_path_details {
-                                user.push(self.subpaths.points([n[0], n[1]]));
-                                segments.push(self.subpaths.segments(Segment::Point(p)));
-                            }
-                        } else {
-                            shape.last_mut().unwrap().push(p);
-                            if retain_path_details {
-                                if let Some(u) = user.last_mut() {
-                                    u.push([n[0], n[1]]);
+                            if pending_move.is_some() {
+                                if let Some(last) = shape.last_mut() {
+                                    last[0] = p;
                                 }
-                                if let Some(g) = segments.last_mut() {
-                                    g.push(Segment::Point(p));
+                                if retain_path_details {
+                                    if let Some(u) = user.last_mut() {
+                                        u[0] = [n[0], n[1]];
+                                    }
+                                    if let Some(g) = segments.last_mut() {
+                                        g[0] = Segment::Point(p);
+                                    }
+                                    if let Some(last_op) = uops.last_mut() {
+                                        *last_op = PathOp::Move([n[0], n[1]]);
+                                    }
+                                }
+                            } else {
+                                if retain_path_details {
+                                    uops.push(PathOp::Move([n[0], n[1]]));
+                                }
+                                shape.push(self.subpaths.points(p));
+                                closed.push(false);
+                                if retain_path_details {
+                                    user.push(self.subpaths.points([n[0], n[1]]));
+                                    segments.push(self.subpaths.segments(Segment::Point(p)));
+                                }
+                            }
+                            pending_move = Some((p, [n[0], n[1]]));
+                        } else {
+                            if let Some((mp, mu)) = pending_move.take() {
+                                extend_bbox(&mut path_box, mp);
+                                if track_user_path {
+                                    extend_bbox(&mut upath_box, mu);
+                                }
+                            }
+                            extend_bbox(&mut path_box, p);
+                            if track_user_path {
+                                extend_bbox(&mut upath_box, [n[0], n[1]]);
+                                ucur = [n[0], n[1]];
+                            }
+                            if retain_path_details {
+                                uops.push(PathOp::Line([n[0], n[1]]));
+                            }
+                            // After h, a segment starts a new subpath at the closed one's start (8.5.2.1).
+                            if closed.last() == Some(&true) {
+                                let start =
+                                    shape.last().and_then(|s| s.first()).copied().unwrap_or(p);
+                                shape.push(self.subpaths.points(start));
+                                closed.push(false);
+                                if retain_path_details {
+                                    let u = user
+                                        .last()
+                                        .and_then(|s| s.first())
+                                        .copied()
+                                        .unwrap_or([n[0], n[1]]);
+                                    user.push(self.subpaths.points(u));
+                                    segments.push(self.subpaths.segments(Segment::Point(start)));
+                                }
+                            }
+                            if shape.is_empty() {
+                                shape.push(self.subpaths.points(p));
+                                closed.push(false);
+                                if retain_path_details {
+                                    user.push(self.subpaths.points([n[0], n[1]]));
+                                    segments.push(self.subpaths.segments(Segment::Point(p)));
+                                }
+                            } else {
+                                shape.last_mut().unwrap().push(p);
+                                if retain_path_details {
+                                    if let Some(u) = user.last_mut() {
+                                        u.push([n[0], n[1]]);
+                                    }
+                                    if let Some(g) = segments.last_mut() {
+                                        g.push(Segment::Point(p));
+                                    }
                                 }
                             }
                         }
                     }
                     "h" => {
+                        if let Some((mp, mu)) = pending_move.take() {
+                            extend_bbox(&mut path_box, mp);
+                            if track_user_path {
+                                extend_bbox(&mut upath_box, mu);
+                            }
+                        }
                         if retain_path_details {
                             uops.push(PathOp::Close);
                         }
@@ -5226,6 +5311,12 @@ impl Walker<'_> {
                         }
                     }
                     "c" | "v" | "y" => {
+                        if let Some((mp, mu)) = pending_move.take() {
+                            extend_bbox(&mut path_box, mp);
+                            if track_user_path {
+                                extend_bbox(&mut upath_box, mu);
+                            }
+                        }
                         // (A curve's six numbers at most, and its three points, in arrays: lists only
                         // for more operands.)
                         let (mut numbers, listed) = ([0.; 6], op.operands.len() > 6);
@@ -5326,6 +5417,12 @@ impl Walker<'_> {
                         let Some(n) = operand_numbers::<4>(self.doc, op.operands)? else {
                             return Err(error("invalid re"));
                         };
+                        if let Some((mp, mu)) = pending_move.take() {
+                            extend_bbox(&mut path_box, mp);
+                            if track_user_path {
+                                extend_bbox(&mut upath_box, mu);
+                            }
+                        }
                         if retain_path_details {
                             uops.extend([
                                 PathOp::Move([n[0], n[1]]),
@@ -6054,6 +6151,14 @@ impl Walker<'_> {
                         }
                     }
                     "S" | "s" | "f" | "F" | "f*" | "B" | "B*" | "b" | "b*" | "n" => {
+                        if op.operator != "n" || clip_pending {
+                            if let Some((mp, mu)) = pending_move.take() {
+                                extend_bbox(&mut path_box, mp);
+                                if track_user_path {
+                                    extend_bbox(&mut upath_box, mu);
+                                }
+                            }
+                        }
                         if op.operator != "n" {
                             let stroke = matches!(op.operator, "S" | "s" | "B" | "B*" | "b" | "b*");
                             let cap = self.outline_cap();
@@ -6338,6 +6443,7 @@ impl Walker<'_> {
                         }
                         path_box = None;
                         upath_box = None;
+                        pending_move = None;
                         self.subpaths.keep(&mut shape, &mut user, &mut segments);
                         closed.clear();
                         uops.clear();
@@ -7653,13 +7759,28 @@ fn inventory_with(
     let page_id = format!("{}:{}", page.0, page.1);
     let page_dict = doc.get_dictionary(page).map_err(error)?;
     let attrs = inherited(doc, page)?;
-    let media = numbers::<4>(doc, attrs.get(b"MediaBox").map_err(error)?)?;
-    let crop = attrs
-        .get_opt(b"CropBox")
-        .filter(|o| !matches!(resolve(doc, o), Ok(Object::Null)))
-        .map(|o| numbers::<4>(doc, o))
-        .transpose()?
-        .unwrap_or(media);
+    let box_attr = |dict: &Dictionary, key: &[u8]| -> Result<Option<[f64; 4]>, String> {
+        dict.get_opt(key)
+            .filter(|o| !matches!(resolve(doc, o), Ok(Object::Null)))
+            .map(|o| numbers::<4>(doc, o))
+            .transpose()
+    };
+    let crop_raw = box_attr(&attrs, b"CropBox")?;
+    let media = match box_attr(&attrs, b"MediaBox")? {
+        Some(m) => Some(m),
+        None if !strict_parent_tree => match crop_raw {
+            Some(c) => Some(c),
+            None => match box_attr(page_dict, b"TrimBox")? {
+                Some(t) => Some(t),
+                None => match box_attr(page_dict, b"BleedBox")? {
+                    Some(b) => Some(b),
+                    None => box_attr(page_dict, b"ArtBox")?,
+                },
+            },
+        },
+        None => return Err(error("missing MediaBox")),
+    };
+    let crop = crop_raw.or(media);
     let rotation = attrs
         .get_opt(b"Rotate")
         .and_then(|o| o.as_i64().ok())

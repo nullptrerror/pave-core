@@ -1,0 +1,90 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "page-missing-mediabox-cropbox-fallback.pdf",
+    "pages": 1,
+    "sizeBytes": 7618
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 31,
+        "warned": 0,
+        "failed": 1
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 31,
+        "warned": 0,
+        "failed": 2
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 4,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "ContentIsTaggedOrArtifacted-TextNotTagged",
+      "caption": "Text object not tagged",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 597.6,
+            "right": 223.2,
+            "top": 609.6
+          }
+        }
+      ]
+    },
+    {
+      "id": "TextContentHasValidContrast-NotEnoughContrast",
+      "caption": "Text does not have sufficient contrast",
+      "status": "failed",
+      "standards": [
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 597.6,
+            "right": 223.2,
+            "top": 609.6
+          },
+          "context": "Contrast ratio 1.41:1 (minimum 4.5:1 for normal text, 12.0 pt)"
+        }
+      ]
+    }
+  ]
+}

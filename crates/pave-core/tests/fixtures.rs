@@ -789,4 +789,42 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
             .any(|i| i.id == "OCConfDictHasName-NoName"),
         "OCProperties with /Configs and omitted /D must fail OCConfDictHasName-NoName"
     );
+
+    // ISO 32000-1 8.5.2.1 Table 59: Consecutive `m` overrides the previous `m` with zero vestige.
+    let moveto = scan("path-consecutive-moveto-override");
+    let path_issue = moveto
+        .issues
+        .iter()
+        .find(|i| i.id == "ContentIsTaggedOrArtifacted-PathNotTagged")
+        .expect("untagged Form path must fail PathNotTagged");
+    let b = path_issue
+        .occurrences
+        .first()
+        .and_then(|o| o.bounds)
+        .expect("Form path occurrence must carry bounds");
+    assert!(
+        (b.left - 10.0).abs() < 1e-3
+            && (b.bottom - 10.0).abs() < 1e-3
+            && (b.right - 30.0).abs() < 1e-3
+            && (b.top - 30.0).abs() < 1e-3,
+        "overridden initial moveto (200, 200) must not inflate path bounds: {b:?}"
+    );
+
+    // ISO 32000-1 Table 30: Page omitting /MediaBox while providing /CropBox must still walk
+    // content and report untagged text and contrast failures rather than silently dropping the page.
+    let no_mb = scan("page-missing-mediabox-cropbox-fallback");
+    assert!(
+        no_mb
+            .issues
+            .iter()
+            .any(|i| i.id == "ContentIsTaggedOrArtifacted-TextNotTagged"),
+        "page omitting /MediaBox with /CropBox must still report untagged text"
+    );
+    assert!(
+        no_mb
+            .issues
+            .iter()
+            .any(|i| i.id == "TextContentHasValidContrast-NotEnoughContrast"),
+        "page omitting /MediaBox with /CropBox must still evaluate WCAG contrast"
+    );
 }
