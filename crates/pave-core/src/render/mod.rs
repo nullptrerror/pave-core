@@ -410,6 +410,45 @@ impl<'a> BackdropScene<'a> {
             .uniform_backdrop_for_box(self.page, before_leaf, rect)
     }
 
+    /// Collects all backdrop entry indices strictly before `before_leaf` whose bounds overlap
+    /// `rect`, in ascending paint order without duplicates, so per-glyph queries across a text
+    /// run scan only overlapping backdrop objects instead of the full page Y-band.
+    pub fn collect_run_entries(&self, before_leaf: usize, rect: Bounds, out: &mut Vec<usize>) {
+        self.index.collect_run_entries(before_leaf, rect, out);
+    }
+
+    /// Evaluates whether the backdrop strictly before `before_leaf` is uniformly a single
+    /// opaque solid colour across `rect` using a pre-collected overlapping entry slice.
+    pub fn uniform_backdrop_in_entries(
+        &self,
+        entries: &[usize],
+        style: &TextPaintStyle,
+        rect: Bounds,
+    ) -> Option<[f64; 3]> {
+        if !style.is_plain_uniform_eligible() {
+            return None;
+        }
+        self.index
+            .uniform_backdrop_in_entries(self.page, entries, rect)
+    }
+
+    /// Evaluates the composited sRGB page backdrop and rendered text colour at `(x, y)` using
+    /// a pre-collected slice of overlapping backdrop entries in ascending paint order.
+    #[allow(clippy::too_many_arguments)]
+    pub fn sample_backdrop_and_text_in_entries(
+        &self,
+        entries: &[usize],
+        style: &TextPaintStyle,
+        fg_rgb: [f64; 3],
+        fg_alpha: f64,
+        x: f64,
+        y: f64,
+    ) -> ([f64; 3], [f64; 3]) {
+        self.index.sample_backdrop_and_text_from_slice(
+            self.doc, self.page, entries, style, fg_rgb, fg_alpha, x, y,
+        )
+    }
+
     /// Evaluates the composited sRGB page backdrop at `(x, y)` before `before_leaf`,
     /// and the rendered text sRGB colour obtained by compositing `fg_rgb` with `fg_alpha`
     /// under `style`.
@@ -508,12 +547,14 @@ impl SceneIndex {
             ) {
                 continue;
             }
-            // Fast pre-cull for images outside the text ROI before touching packed leaf fields.
-            if leaf.kind == LeafKind::Image {
-                if let (Some(r), Some(b)) = (roi, leaf.rects.first().copied().flatten()) {
-                    if !rects_overlap(bounds_arr(b), r) {
-                        continue;
-                    }
+            // Fast pre-cull for images and non-stroked paths outside the text ROI before
+            // touching packed leaf fields.
+            if let (Some(r), Some(b)) = (roi, leaf.rects.first().copied().flatten()) {
+                if !rects_overlap(bounds_arr(b), r)
+                    && (leaf.kind == LeafKind::Image
+                        || (leaf.kind == LeafKind::Path && !slots.is_true(&leaf.raw, STROKED)))
+                {
+                    continue;
                 }
             }
             if slots.is_true(&leaf.raw, OC_HIDDEN)
@@ -677,6 +718,75 @@ impl SceneIndex {
         None
     }
 
+    fn collect_run_entries(&self, before_leaf: usize, rect: Bounds, out: &mut Vec<usize>) {
+        out.clear();
+        if self.entries.is_empty() {
+            return;
+        }
+        let r = bounds_arr(rect);
+        let b0 = band_index(self.y_min, self.band_height, r[1]);
+        let b1 = band_index(self.y_min, self.band_height, r[3]);
+        if b0 == b1 {
+            let band = &self.bands[b0];
+            let limit = band.partition_point(|&e| self.entries[e].leaf_idx < before_leaf);
+            for &entry_idx in &band[..limit] {
+                if rects_overlap(self.entries[entry_idx].bounds, r) {
+                    out.push(entry_idx);
+                }
+            }
+            return;
+        }
+        for band in &self.bands[b0..=b1] {
+            let limit = band.partition_point(|&e| self.entries[e].leaf_idx < before_leaf);
+            for &entry_idx in &band[..limit] {
+                if rects_overlap(self.entries[entry_idx].bounds, r) {
+                    out.push(entry_idx);
+                }
+            }
+        }
+        out.sort_unstable();
+        out.dedup();
+    }
+
+    fn uniform_backdrop_in_entries(
+        &self,
+        page: &PageContent,
+        entries: &[usize],
+        rect: Bounds,
+    ) -> Option<[f64; 3]> {
+        if entries.is_empty() {
+            return Some([1.0, 1.0, 1.0]);
+        }
+        let r = bounds_arr(rect);
+        let mut topmost: Option<usize> = None;
+        for &entry_idx in entries.iter().rev() {
+            if rects_overlap(self.entries[entry_idx].bounds, r) {
+                topmost = Some(entry_idx);
+                break;
+            }
+        }
+        let Some(top_idx) = topmost else {
+            return Some([1.0, 1.0, 1.0]);
+        };
+        let entry = &self.entries[top_idx];
+        if entry.has_groups {
+            return None;
+        }
+        let parsed = self.parsed_entry(page, top_idx);
+        if let LeafPayload::Path(p) = &parsed.payload {
+            if let Some((rect_bounds, rgb)) = p.solid_axis_rect {
+                if rect_bounds[0] <= r[0]
+                    && rect_bounds[1] <= r[1]
+                    && rect_bounds[2] >= r[2]
+                    && rect_bounds[3] >= r[3]
+                {
+                    return Some(rgb);
+                }
+            }
+        }
+        None
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn sample_backdrop_and_text(
         &self,
@@ -689,14 +799,38 @@ impl SceneIndex {
         x: f64,
         y: f64,
     ) -> ([f64; 3], [f64; 3]) {
+        let band = &self.bands[band_index(self.y_min, self.band_height, y)];
+        let limit = band.partition_point(|&e| self.entries[e].leaf_idx < before_leaf);
+        self.sample_backdrop_and_text_from_slice(
+            doc,
+            page,
+            &band[..limit],
+            style,
+            fg_rgb,
+            fg_alpha,
+            x,
+            y,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn sample_backdrop_and_text_from_slice(
+        &self,
+        doc: &Document,
+        page: &PageContent,
+        slice: &[usize],
+        style: &TextPaintStyle,
+        fg_rgb: [f64; 3],
+        fg_alpha: f64,
+        x: f64,
+        y: f64,
+    ) -> ([f64; 3], [f64; 3]) {
         let text_mask_alpha = match &style.own_soft_mask {
             Some(spec) => self.eval_soft_mask(doc, spec, x, y),
             None => 1.0,
         };
         let eff_fg_alpha = (fg_alpha * text_mask_alpha).clamp(0.0, 1.0);
-
-        let band = &self.bands[band_index(self.y_min, self.band_height, y)];
-        let limit = band.partition_point(|&e| self.entries[e].leaf_idx < before_leaf);
+        let limit = slice.len();
 
         // Fast path: no enclosing transparency groups on the text leaf.
         if style.groups.is_empty() {
@@ -716,7 +850,7 @@ impl SceneIndex {
             let mut above: Vec<AboveStep> = Vec::new();
 
             for pos in (0..limit).rev() {
-                let entry_idx = band[pos];
+                let entry_idx = slice[pos];
                 let entry = &self.entries[entry_idx];
                 if !point_in_rect(entry.bounds, x, y) {
                     continue;
@@ -741,8 +875,18 @@ impl SceneIndex {
             }
 
             let bg = if any_groups_above {
-                self.composite_backdrop(doc, page, band, 0..limit, [1.0, 1.0, 1.0], 1.0, x, y, None)
-                    .0
+                self.composite_backdrop(
+                    doc,
+                    page,
+                    slice,
+                    0..limit,
+                    [1.0, 1.0, 1.0],
+                    1.0,
+                    x,
+                    y,
+                    None,
+                )
+                .0
             } else {
                 let mut cur = base_rgb;
                 let mut dummy_stack = Vec::new();
@@ -791,7 +935,7 @@ impl SceneIndex {
         let mut cur_rgb = [1.0, 1.0, 1.0];
         let mut cur_alpha = 1.0;
 
-        for &entry_idx in &band[0..limit] {
+        for &entry_idx in slice {
             let entry = &self.entries[entry_idx];
             if !point_in_rect(entry.bounds, x, y) {
                 continue;
