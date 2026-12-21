@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **231**
+Total fixtures: **235**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -35,6 +35,7 @@ Total fixtures: **231**
 | `pdfs/content-inline-flate-nul-ei.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a FlateDecode inline image whose valid compressed payload contains NUL-EI-NUL bytes before the real EI operator (ISO 32000-1, 8.9.7) |
 | `pdfs/content-path-not-tagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a filled rectangle outside any marked content |
 | `pdfs/content-text-not-tagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a line of text outside any marked content |
+| `pdfs/content-tj-invalid-element.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | TJ array containing a non-string/non-number element reports InvalidContentStream while continuing to walk valid text runs (ISO 32000-1, Table 109) |
 | `pdfs/contrast-aa-fail-white.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | normal 12 pt light-gray text (#999999, ~2.85:1) on a white page fails WCAG 1.4.3 AA |
 | `pdfs/contrast-aaa-warning.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | normal 12 pt medium-gray text (#666666, ~5.74:1) on a white page passes WCAG 1.4.3 AA and warns on WCAG 1.4.6 AAA |
 | `pdfs/contrast-alpha-text.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | black 12 pt text with 0.25 fill opacity (rendered light gray ~1.84:1 on white) fails WCAG 1.4.3 AA |
@@ -116,6 +117,7 @@ Total fixtures: **231**
 | `pdfs/meta-pdfuaid-dual-prefix-wrong.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | XMP declares both pdfuaid and pdfuadd for the PDF/UA namespace URI but writes pdfuadd:part instead of pdfuaid:part (ISO 14289-1, Clause 5) |
 | `pdfs/parse-empty-indirect-object.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Empty indirect object (n g obj endobj) is parsed leniently as null rather than dropped (ISO 32000-1, 7.3.10) |
 | `pdfs/parse-page-contents-non-stream.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page /Contents array containing a non-stream dictionary alongside streams and a missing reference reports InvalidContentStream (ISO 32000-1, Table 30) |
+| `pdfs/parse-stream-indirect-filter.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | FlateDecode page content stream referencing /Filter via an indirect array resolves cleanly and decodes page content (ISO 32000-1, 7.3.10 and Table 5) |
 | `pdfs/parse-stream-space-before-endstream.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page content stream with a horizontal space between payload bytes and endstream is recovered leniently without dropping page content (ISO 32000-1, 7.3.8.1) |
 | `pdfs/parse-xref-misnumbered-header.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Cross-reference entry whose indirect object header mis-declares the catalog object number does not overwrite the catalog (ISO 32000-1, 7.5.4) |
 | `pdfs/parse-xref-shifted-by-one.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Shifted cross-reference table numbered from 1 preserves every object's declared header ID without losing pages (ISO 32000-1, 7.5.4) |
@@ -135,6 +137,7 @@ Total fixtures: **231**
 | `pdfs/struct-li-two-bodies.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a list item with two LBody elements |
 | `pdfs/struct-link-under-document.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Link element directly under Document |
 | `pdfs/struct-list-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a list: L, LI with Lbl and LBody |
+| `pdfs/struct-missing-parent-tree.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Tagged document whose StructTreeRoot omits /ParentTree while structure elements contain MCIDs reports StructuralParentTree-NoParentTree (ISO 32000-1, Table 322) |
 | `pdfs/struct-no-parent.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a paragraph element without /P |
 | `pdfs/struct-nonstandard-mapped.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an element of type Custom mapped to P |
 | `pdfs/struct-nonstandard-unmapped.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an element of type Custom without a RoleMap entry |
@@ -182,6 +185,7 @@ Total fixtures: **231**
 | `pdfs/text-color-operands.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | rg with two operands |
 | `pdfs/text-content-reference.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an indirect reference (1 0 R) appearing as an operand in a page content stream (ISO 32000-1, 7.8.2) |
 | `pdfs/text-content-syntax-error.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a content stream with an unterminated string |
+| `pdfs/text-extgstate-font.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | ExtGState /Font [font_ref size] overrides active font and font size when applied by gs (ISO 32000-1, Table 58) |
 | `pdfs/text-font-hhea-descender-zero.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no /Lang; embedded TrueType font whose hhea ascender is 900 and descender is 0 (FontDescriptor 800/-200) |
 | `pdfs/text-font-hhea-differs.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no /Lang, the box font's program with hhea ascender 900 and descender -100 (descriptor 800/-200) |
 | `pdfs/text-font-hhea-no-cmap.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no /Lang, the box font's program with hhea 900/-100 and no cmap table (descriptor 800/-200) |
