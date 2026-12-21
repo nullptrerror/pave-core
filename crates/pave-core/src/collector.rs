@@ -42,6 +42,8 @@ pub struct IssueCollector {
     last: Option<usize>,
     /// Per group, finding counts per page (serialized as string keys in `IssueGroup::pages`).
     page_counts: Vec<FastMap<u32, usize>>,
+    /// Per group, cached `(page_number, pending_count)` avoiding `FastMap` probes on page runs.
+    last_page: Vec<(u32, usize)>,
     /// Per profile (`PROFILES` order), passed, warned, and failed counts.
     counts: [SummaryCounts; 3],
     /// Checks terminated by an unrecoverable structure error, mapped to the cutoff element index.
@@ -75,6 +77,7 @@ impl IssueCollector {
             index: HashMap::new(),
             last: None,
             page_counts: Vec::new(),
+            last_page: Vec::new(),
             counts: Default::default(),
             terminated: HashMap::new(),
             terminated_profiles: Vec::new(),
@@ -87,16 +90,154 @@ impl IssueCollector {
         }
     }
 
+    /// Returns whether any check has terminated, installed a content cutoff, or recorded
+    /// escaping stream errors.
+    #[inline]
+    pub fn has_terminations(&self) -> bool {
+        !self.terminated.is_empty() || !self.content_cutoff.is_empty() || !self.escaping.is_empty()
+    }
+
+    #[inline]
+    fn add_page_count(&mut self, index: usize, page: u32, delta: usize) {
+        let lp = &mut self.last_page[index];
+        if lp.0 == page {
+            lp.1 += delta;
+        } else {
+            if lp.1 != 0 {
+                *self.page_counts[index].entry(lp.0).or_insert(0) += lp.1;
+            }
+            *lp = (page, delta);
+        }
+    }
+
+    fn flush_page_counts(&mut self) {
+        for (index, lp) in self.last_page.iter_mut().enumerate() {
+            if lp.1 != 0 {
+                *self.page_counts[index].entry(lp.0).or_insert(0) += lp.1;
+                lp.1 = 0;
+            }
+        }
+    }
+
+    /// Merges `other` into `self` in exact sequential order, preserving first-seen group order,
+    /// location deduplication, deferred image preview slots, and all summary counts.
+    pub fn merge_from(&mut self, mut other: IssueCollector) {
+        self.flush_page_counts();
+        other.flush_page_counts();
+
+        for i in 0..3 {
+            self.counts[i].passed += other.counts[i].passed;
+            self.counts[i].warned += other.counts[i].warned;
+            self.counts[i].failed += other.counts[i].failed;
+        }
+        for (k, v) in other.terminated {
+            self.terminated.entry(k).or_insert(v);
+        }
+        for p in other.terminated_profiles {
+            if !self.terminated_profiles.contains(&p) {
+                self.terminated_profiles.push(p);
+            }
+        }
+        for (k, v) in other.content_cutoff {
+            self.content_cutoff.entry(k).or_insert(v);
+        }
+        self.aborted.extend(other.aborted);
+        self.escaping.extend(other.escaping);
+        if self.ext.structure_failure.is_none() {
+            self.ext.structure_failure = other.ext.structure_failure;
+        }
+        self.ext.extra.extend(other.ext.extra);
+
+        // Index any deferred image preview slots from `other` so remapping is O(1).
+        let mut other_images: FastMap<(usize, usize), lopdf::ObjectId> = Default::default();
+        for ((g, p), id) in other.images {
+            other_images.insert((g, p), id);
+        }
+
+        for (og_idx, ((ogroup, opages), olisted)) in other
+            .groups
+            .into_iter()
+            .zip(other.page_counts)
+            .zip(other.listed)
+            .enumerate()
+        {
+            let key = (
+                ogroup.id.clone(),
+                ogroup.caption.clone(),
+                ogroup.status.clone(),
+            );
+            if let Some(&dst_idx) = self.index.get(&key) {
+                let dst_group = &mut self.groups[dst_idx];
+                dst_group.occurrence_count += ogroup.occurrence_count;
+                dst_group.document_occurrences += ogroup.document_occurrences;
+                let dst_pages = &mut self.page_counts[dst_idx];
+                for (pg, cnt) in opages {
+                    *dst_pages.entry(pg).or_insert(0) += cnt;
+                }
+                let dst_listed = &mut self.listed[dst_idx];
+                for (o_place, occ) in ogroup.occurrences.into_iter().enumerate() {
+                    let nan = occ.bounds.is_some_and(|b| {
+                        [b.left, b.bottom, b.right, b.top]
+                            .iter()
+                            .any(|v| v.is_nan())
+                    });
+                    let is_new = nan || {
+                        let loc_key = location(&occ);
+                        let hash = location_hash(&loc_key);
+                        let fresh = dst_listed
+                            .find(table_hash(hash), |&(i, h)| {
+                                h == hash && location(&dst_group.occurrences[i as usize]) == loc_key
+                            })
+                            .is_none();
+                        if fresh {
+                            let at = u32::try_from(dst_group.occurrences.len())
+                                .expect("fewer than 2^32 locations in a group");
+                            dst_listed.insert_unique(table_hash(hash), (at, hash), |&(_, h)| {
+                                table_hash(h)
+                            });
+                        }
+                        fresh
+                    };
+                    if is_new {
+                        let new_place = dst_group.occurrences.len();
+                        dst_group.occurrences.push(occ);
+                        if let Some(img_id) = other_images.remove(&(og_idx, o_place)) {
+                            self.images.push(((dst_idx, new_place), img_id));
+                        }
+                    }
+                }
+            } else {
+                let new_idx = self.groups.len();
+                let occ_len = ogroup.occurrences.len();
+                self.index.insert(key, new_idx);
+                self.groups.push(ogroup);
+                self.page_counts.push(opages);
+                self.last_page.push((u32::MAX, 0));
+                self.listed.push(olisted);
+                if !other_images.is_empty() {
+                    for o_place in 0..occ_len {
+                        if let Some(img_id) = other_images.remove(&(og_idx, o_place)) {
+                            self.images.push(((new_idx, o_place), img_id));
+                        }
+                    }
+                }
+            }
+        }
+        self.last = None;
+    }
+
     /// Returns whether `check` (the prefix before the first `-`) has been terminated.
     pub fn is_terminated(&self, check: &str) -> bool {
-        self.terminated.contains_key(check)
+        !self.terminated.is_empty() && self.terminated.contains_key(check)
     }
 
     /// Returns whether `check` still runs at structure element `index` (pre-order).
     pub fn reaches(&self, check: &str, index: usize) -> bool {
-        self.terminated
-            .get(check)
-            .is_none_or(|&from| from != usize::MAX && index < from)
+        self.terminated.is_empty()
+            || self
+                .terminated
+                .get(check)
+                .is_none_or(|&from| from != usize::MAX && index < from)
     }
 
     /// Terminates a check, keeping findings collected so far, emitting one `<check>-Unknown`
@@ -397,11 +538,14 @@ impl IssueCollector {
         );
     }
 
+    #[inline]
     fn profile_counts(&mut self, std: &str) -> Option<&mut SummaryCounts> {
-        PROFILES
-            .iter()
-            .position(|p| *p == std)
-            .map(|i| &mut self.counts[i])
+        match std {
+            "pdfua" => Some(&mut self.counts[0]),
+            "wcag" => Some(&mut self.counts[1]),
+            "quality" => Some(&mut self.counts[2]),
+            _ => None,
+        }
     }
 
     /// Records a passing check assertion. With `PAVE_PASS_TRACE` set, logs caller location to stderr.
@@ -479,7 +623,9 @@ impl IssueCollector {
         if count == 0 {
             return;
         }
-        if self.terminated.get(id.split('-').next().unwrap_or(id)) == Some(&usize::MAX) {
+        if !self.terminated.is_empty()
+            && self.terminated.get(id.split('-').next().unwrap_or(id)) == Some(&usize::MAX)
+        {
             return;
         }
         for std in standards {
@@ -502,11 +648,13 @@ impl IssueCollector {
             _ => self.group(id, caption, status, standards),
         };
         self.last = Some(index);
+        if let Some(page) = occurrence.page_number {
+            self.add_page_count(index, page, count);
+        }
         let group = &mut self.groups[index];
         group.occurrence_count += count;
-        match occurrence.page_number {
-            Some(page) => *self.page_counts[index].entry(page).or_insert(0) += count,
-            None => group.document_occurrences += count,
+        if occurrence.page_number.is_none() {
+            group.document_occurrences += count;
         }
         let nan = occurrence.bounds.is_some_and(|b| {
             [b.left, b.bottom, b.right, b.top]
@@ -622,7 +770,9 @@ impl IssueCollector {
         standards: &[&str],
         occurrence: Occurrence,
     ) -> Option<(usize, usize)> {
-        if self.terminated.get(id.split('-').next().unwrap_or(id)) == Some(&usize::MAX) {
+        if !self.terminated.is_empty()
+            && self.terminated.get(id.split('-').next().unwrap_or(id)) == Some(&usize::MAX)
+        {
             return None;
         }
         for std in standards {
@@ -656,11 +806,13 @@ impl IssueCollector {
             _ => self.group(id, caption, status, standards),
         };
         self.last = Some(index);
+        if let Some(page) = occurrence.page_number {
+            self.add_page_count(index, page, 1);
+        }
         let group = &mut self.groups[index];
         group.occurrence_count += 1;
-        match occurrence.page_number {
-            Some(page) => *self.page_counts[index].entry(page).or_insert(0) += 1,
-            None => group.document_occurrences += 1,
+        if occurrence.page_number.is_none() {
+            group.document_occurrences += 1;
         }
         let nan = occurrence.bounds.is_some_and(|b| {
             [b.left, b.bottom, b.right, b.top]
@@ -710,6 +862,7 @@ impl IssueCollector {
                 .resize_with(self.groups.len(), hashbrown::HashTable::new);
             self.page_counts
                 .resize_with(self.groups.len(), FastMap::default);
+            self.last_page.resize(self.groups.len(), (u32::MAX, 0));
         }
         index
     }
@@ -719,10 +872,11 @@ impl IssueCollector {
     }
 
     pub fn into_report_with_ext(
-        self,
+        mut self,
         doc_info: DocumentInfo,
         duration_seconds: f64,
     ) -> (ScanReport, CollectorExtensionData) {
+        self.flush_page_counts();
         let summary = |profile: &str| {
             let c = &self.counts[PROFILES
                 .iter()
@@ -844,5 +998,61 @@ mod tests {
             );
             assert_eq!(&got, listed, "{id}");
         }
+    }
+
+    #[test]
+    fn merge_from_matches_sequential_order_and_dedup() {
+        let mut seq = IssueCollector::new();
+        let mut a = IssueCollector::new();
+        let mut b = IssueCollector::new();
+        let mut c = IssueCollector::new();
+
+        for col in [&mut seq, &mut a] {
+            col.record_passes(&["pdfua", "wcag"], 3);
+            col.add_issue("G1-A", "cap1", "failed", &["pdfua"], Occurrence::page(1));
+            col.add_issue("G1-A", "cap1", "failed", &["pdfua"], Occurrence::page(1));
+            col.add_image_issue(
+                "IMG-1",
+                "img",
+                "failed",
+                &["pdfua", "wcag"],
+                Occurrence::at(Some(1), Some(Bounds::new(0.0, 0.0, 10.0, 10.0))),
+                Some((5, 0)),
+            );
+        }
+        for col in [&mut seq, &mut b] {
+            col.record_passes(&["wcag"], 2);
+            col.add_issue("G2-B", "cap2", "warning", &["quality"], Occurrence::page(2));
+            col.add_issue("G1-A", "cap1", "failed", &["pdfua"], Occurrence::page(1));
+            col.add_issue("G1-A", "cap1", "failed", &["pdfua"], Occurrence::page(2));
+        }
+        for col in [&mut seq, &mut c] {
+            col.add_image_issue(
+                "IMG-1",
+                "img",
+                "failed",
+                &["pdfua", "wcag"],
+                Occurrence::at(Some(2), Some(Bounds::new(1.0, 1.0, 5.0, 5.0))),
+                Some((6, 0)),
+            );
+            col.add_issue("G3-C", "cap3", "failed", &["wcag"], Occurrence::document());
+        }
+
+        a.merge_from(b);
+        a.merge_from(c);
+
+        let fake_img = |id: lopdf::ObjectId| Some(format!("img-{}:{}", id.0, id.1));
+        seq.write_image_data(fake_img);
+        a.write_image_data(fake_img);
+
+        let info = DocumentInfo {
+            path: None,
+            file_name: "t.pdf".to_string(),
+            pages: 2,
+            size_bytes: None,
+        };
+        let r_seq = serde_json::to_string(&seq.into_report(info.clone(), 0.0)).unwrap();
+        let r_merged = serde_json::to_string(&a.into_report(info, 0.0)).unwrap();
+        assert_eq!(r_merged, r_seq);
     }
 }

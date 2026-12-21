@@ -87,18 +87,37 @@ pub fn check_file_specifications(
         }
     }
     #[inline]
+    #[allow(clippy::too_many_arguments)]
     fn push_child<'a>(
+        doc: &'a lopdf::Document,
         next: &mut Vec<(Option<lopdf::ObjectId>, &'a Object)>,
         owner: Option<lopdf::ObjectId>,
         obj: &'a Object,
         skip_streams: bool,
+        strict_abort: bool,
         seen_gen0: &mut [bool],
         seen_other: &mut crate::fasthash::FastSet<lopdf::ObjectId>,
     ) {
         match obj {
             Object::Reference(id) => {
-                if mark_seen(*id, seen_gen0, seen_other) {
+                if !mark_seen(*id, seen_gen0, seen_other) {
+                    return;
+                }
+                if strict_abort {
                     next.push((owner, obj));
+                } else if let Ok(target) = doc.get_object(*id) {
+                    match target {
+                        Object::Dictionary(_) | Object::Array(_) => {
+                            next.push((Some(*id), target));
+                        }
+                        Object::Stream(_) if !skip_streams => {
+                            next.push((Some(*id), target));
+                        }
+                        Object::Reference(inner) if mark_seen(*inner, seen_gen0, seen_other) => {
+                            next.push((Some(*id), target));
+                        }
+                        _ => {}
+                    }
                 }
             }
             Object::Dictionary(_) | Object::Array(_) => {
@@ -120,10 +139,12 @@ pub fn check_file_specifications(
                 Object::Array(items) => {
                     for o in items {
                         push_child(
+                            doc,
                             &mut next,
                             owner,
                             o,
                             skip_streams,
+                            strict_abort,
                             &mut seen_gen0,
                             &mut seen_other,
                         );
@@ -137,10 +158,14 @@ pub fn check_file_specifications(
                         _ => unreachable!("matched above"),
                     };
                     if let Ok(kind) = dict.get(b"Type") {
-                        let Ok(kind) = doc.dereference(kind).map(|(_, k)| k) else {
-                            continue;
+                        let resolved = match kind {
+                            Object::Reference(_) => match doc.dereference(kind) {
+                                Ok((_, k)) => k,
+                                Err(_) => continue,
+                            },
+                            other => other,
                         };
-                        let Ok(name) = kind.as_name() else {
+                        let Ok(name) = resolved.as_name() else {
                             if strict_abort {
                                 return collector.terminate(
                                     CHECK,
@@ -165,10 +190,12 @@ pub fn check_file_specifications(
                             }
                             for (_, v) in dict.iter() {
                                 push_child(
+                                    doc,
                                     &mut next,
                                     owner,
                                     v,
                                     skip_streams,
+                                    strict_abort,
                                     &mut seen_gen0,
                                     &mut seen_other,
                                 );
@@ -191,10 +218,12 @@ pub fn check_file_specifications(
                     }
                     for (_, v) in dict.iter() {
                         push_child(
+                            doc,
                             &mut next,
                             owner,
                             v,
                             skip_streams,
+                            strict_abort,
                             &mut seen_gen0,
                             &mut seen_other,
                         );
