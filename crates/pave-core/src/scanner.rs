@@ -159,6 +159,8 @@ impl Scanner {
         phase("drop_content");
         collector.write_image_data(|image| crate::rules::untagged::image_data(&doc, image));
         phase("write_image_data");
+        drop_document(doc);
+        phase("drop_doc");
 
         #[cfg(not(target_arch = "wasm32"))]
         let duration = start.elapsed().as_secs_f64();
@@ -424,4 +426,32 @@ impl Scanner {
         }
         collector
     }
+}
+
+/// Releases a parsed `lopdf::Document`, splitting large object tables across worker threads
+/// on native targets so nested dictionaries, arrays, and streams deallocate in parallel.
+fn drop_document(#[allow(unused_mut)] mut doc: Document) {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        if doc.objects.len() >= 8_192 {
+            let threads = std::thread::available_parallelism()
+                .map_or(1, usize::from)
+                .min(8);
+            if threads >= 2 {
+                let mut objs: Vec<lopdf::Object> =
+                    std::mem::take(&mut doc.objects).into_values().collect();
+                let chunk = objs.len().div_ceil(threads);
+                std::thread::scope(|scope| {
+                    while !objs.is_empty() {
+                        let split = objs.len().saturating_sub(chunk);
+                        let tail = objs.split_off(split);
+                        scope.spawn(move || drop(tail));
+                    }
+                    drop(doc);
+                });
+                return;
+            }
+        }
+    }
+    drop(doc);
 }

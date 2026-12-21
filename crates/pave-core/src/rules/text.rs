@@ -86,7 +86,9 @@ pub fn check_text(
     };
     let cut_mappable = collector.content_cutoff_for("CharactersUnicodeMappable");
     let cut_lang = collector.content_cutoff_for("TextContentHasLanguage");
+    let mut last_marks: Option<(usize, bool, bool, bool)> = None;
     for page in pages {
+        let mut page_passes: usize = 0;
         for (index, leaf) in page
             .leaves
             .iter()
@@ -96,16 +98,26 @@ pub fn check_text(
             let mappable = cut_mappable.is_none_or(|cut| (page.page_number, index) < cut);
             let language = cut_lang.is_none_or(|cut| (page.page_number, index) < cut);
             if !mappable && !language {
+                collector.record_passes(UA_WCAG, page_passes);
                 return;
             }
-            let language = language && !mark_scope_of(&leaf.marks, b"ActualText", &mut scope);
-            let has_lang =
-                document_lang.is_some() || mark_scope_of(&leaf.marks, b"Lang", &mut scope);
-            let actual_text = leaf.marks.iter().any(|m| m.actual_text.is_some())
-                || leaf
-                    .mcid_mark()
-                    .and_then(|m| m.owner.as_deref())
-                    .is_some_and(|owner| scope(owner).element_actual_text);
+            let ptr = std::sync::Arc::as_ptr(&leaf.marks) as *const () as usize;
+            let (no_actual_scope, has_lang, actual_text) = match last_marks {
+                Some((cached_ptr, a, b, c)) if cached_ptr == ptr => (a, b, c),
+                _ => {
+                    let no_actual_scope = !mark_scope_of(&leaf.marks, b"ActualText", &mut scope);
+                    let has_lang =
+                        document_lang.is_some() || mark_scope_of(&leaf.marks, b"Lang", &mut scope);
+                    let actual_text = leaf.marks.iter().any(|m| m.actual_text.is_some())
+                        || leaf
+                            .mcid_mark()
+                            .and_then(|m| m.owner.as_deref())
+                            .is_some_and(|owner| scope(owner).element_actual_text);
+                    last_marks = Some((ptr, no_actual_scope, has_lang, actual_text));
+                    (no_actual_scope, has_lang, actual_text)
+                }
+            };
+            let language = language && no_actual_scope;
             for i in 0..leaf.rects.len() {
                 let glyphs = leaf.strings.get(i);
                 if let Some(glyphs) = glyphs.as_ref().filter(|_| mappable) {
@@ -116,7 +128,7 @@ pub fn check_text(
                     };
                     if glyphs.is_empty() && leaf.font["subtype"].as_str() != Some("Type0") {
                     } else if actual_text || !unmapped {
-                        collector.record_pass(UA_WCAG);
+                        page_passes += 1;
                     } else {
                         collector.add_issue(
                             "CharactersUnicodeMappable-CannotBeMappedToUnicode",
@@ -131,7 +143,7 @@ pub fn check_text(
                     continue;
                 }
                 if has_lang {
-                    collector.record_pass(UA_WCAG);
+                    page_passes += 1;
                 } else {
                     collector.add_issue(
                         "TextContentHasLanguage-UnknownLanguage",
@@ -143,6 +155,7 @@ pub fn check_text(
                 }
             }
         }
+        collector.record_passes(UA_WCAG, page_passes);
     }
 }
 

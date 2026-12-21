@@ -422,6 +422,26 @@ impl IssueCollector {
         }
     }
 
+    /// Records `count` passing check assertions in one step.
+    #[track_caller]
+    pub fn record_passes(&mut self, standards: &[&str], count: usize) {
+        if count == 0 {
+            return;
+        }
+        static TRACE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if *TRACE.get_or_init(|| std::env::var_os("PAVE_PASS_TRACE").is_some()) {
+            for _ in 0..count {
+                self.record_pass(standards);
+            }
+            return;
+        }
+        for std in standards {
+            if let Some(c) = self.profile_counts(std) {
+                c.passed += count;
+            }
+        }
+    }
+
     /// Increments failed/warned counts for a finding whose reporting call aborted.
     pub fn count_lost(&mut self, status: &str, standards: &[&str]) {
         for std in standards {
@@ -444,6 +464,74 @@ impl IssueCollector {
         occurrence: Occurrence,
     ) {
         self.add_issue_listed(id, caption, status, standards, occurrence);
+    }
+
+    /// Records `count` identical findings sharing one `occurrence` location in a single lookup.
+    pub fn add_issue_n(
+        &mut self,
+        id: &str,
+        caption: &str,
+        status: &str,
+        standards: &[&str],
+        occurrence: Occurrence,
+        count: usize,
+    ) {
+        if count == 0 {
+            return;
+        }
+        if self.terminated.get(id.split('-').next().unwrap_or(id)) == Some(&usize::MAX) {
+            return;
+        }
+        for std in standards {
+            if let Some(c) = self.profile_counts(std) {
+                if status == "failed" {
+                    c.failed += count;
+                } else {
+                    c.warned += count;
+                }
+            }
+        }
+        let index = match self.last {
+            Some(i)
+                if self.groups[i].id == id
+                    && self.groups[i].caption == caption
+                    && self.groups[i].status == status =>
+            {
+                i
+            }
+            _ => self.group(id, caption, status, standards),
+        };
+        self.last = Some(index);
+        let group = &mut self.groups[index];
+        group.occurrence_count += count;
+        match occurrence.page_number {
+            Some(page) => *self.page_counts[index].entry(page).or_insert(0) += count,
+            None => group.document_occurrences += count,
+        }
+        let nan = occurrence.bounds.is_some_and(|b| {
+            [b.left, b.bottom, b.right, b.top]
+                .iter()
+                .any(|v| v.is_nan())
+        });
+        let new = nan || {
+            let (occurrences, listed) = (&group.occurrences, &mut self.listed[index]);
+            let key = location(&occurrence);
+            let hash = location_hash(&key);
+            let new = listed
+                .find(table_hash(hash), |&(i, h)| {
+                    h == hash && location(&occurrences[i as usize]) == key
+                })
+                .is_none();
+            if new {
+                let at =
+                    u32::try_from(occurrences.len()).expect("fewer than 2^32 locations in a group");
+                listed.insert_unique(table_hash(hash), (at, hash), |&(_, h)| table_hash(h));
+            }
+            new
+        };
+        if new {
+            group.occurrences.push(occurrence);
+        }
     }
 
     /// Records a finding whose snippet will later carry base64 image data from XObject `image`.

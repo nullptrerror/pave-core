@@ -3425,6 +3425,7 @@ impl Walker<'_> {
         let doc = self.doc;
         let hooks = self.hooks;
         let inventory_fields = self.inventory_fields;
+        let full_fields = inventory_fields || hooks.retain_path_details();
         let stream_unpainted = self.stream_unpainted;
         let leaf_index = self.leaves.len() as u64;
         let fill_c = state.resolved_fill(doc, hooks);
@@ -3434,7 +3435,9 @@ impl Walker<'_> {
         let clip_ids = &mut self.clip_ids;
         let clip_table = &mut self.clip_table;
         self.leaves.push_with(|r| {
-            r.set_bool("ocHidden", oc_hidden);
+            if full_fields || oc_hidden {
+                r.set_bool("ocHidden", oc_hidden);
+            }
             if inventory_fields {
                 r.set_u64("index", leaf_index);
             }
@@ -3453,7 +3456,9 @@ impl Walker<'_> {
             if inventory_fields {
                 r.set_str("geometryKind", geometry);
             }
-            r.set_bool("clippingPresent", state.clipped);
+            if full_fields {
+                r.set_bool("clippingPresent", state.clipped);
+            }
             if inventory_fields || fill_c.rgb.is_some() {
                 r.set_opt_f64_slice("fillColor", fill_c.rgb.as_ref().map(|c| c.as_slice()));
             }
@@ -3463,10 +3468,12 @@ impl Walker<'_> {
             if let Some(alt) = &stroke_c.alt {
                 r.set_f64_slice("strokeColorAlt", alt);
             }
-            r.set_bool("fillSampledTint", fill_c.sampled_tint);
-            r.set_bool("fillFromCmyk", fill_c.from_cmyk);
-            r.set_bool("fillGray", fill_c.gray);
-            r.set_bool("strokeGray", stroke_c.gray);
+            if full_fields {
+                r.set_bool("fillSampledTint", fill_c.sampled_tint);
+                r.set_bool("fillFromCmyk", fill_c.from_cmyk);
+                r.set_bool("fillGray", fill_c.gray);
+                r.set_bool("strokeGray", stroke_c.gray);
+            }
             if inventory_fields || stroke_c.rgb.is_some() {
                 r.set_opt_f64_slice("strokeColor", stroke_c.rgb.as_ref().map(|c| c.as_slice()));
             }
@@ -3486,11 +3493,21 @@ impl Walker<'_> {
             if inventory_fields || stroke_pat.is_some() {
                 r.set_option("strokePattern", stroke_pat);
             }
-            r.set_f64("fillAlpha", state.fill_alpha * state.group_alpha);
-            r.set_f64("strokeAlpha", state.stroke_alpha * state.group_alpha);
+            let eff_fill_alpha = state.fill_alpha * state.group_alpha;
+            let eff_stroke_alpha = state.stroke_alpha * state.group_alpha;
+            if full_fields || eff_fill_alpha != 1.0 {
+                r.set_f64("fillAlpha", eff_fill_alpha);
+            }
+            if full_fields || eff_stroke_alpha != 1.0 {
+                r.set_f64("strokeAlpha", eff_stroke_alpha);
+            }
             let has_group_masks = state.group_masks.as_deref().is_some_and(|v| !v.is_empty());
-            r.set_bool("softMask", state.soft_mask || has_group_masks);
-            r.set_bool("ownSoftMask", state.soft_mask);
+            if full_fields {
+                r.set_bool("softMask", state.soft_mask || has_group_masks);
+            }
+            if full_fields || state.soft_mask {
+                r.set_bool("ownSoftMask", state.soft_mask);
+            }
             let smask_grp = if state.soft_mask {
                 state.soft_mask_group.as_deref()
             } else {
@@ -3504,7 +3521,9 @@ impl Walker<'_> {
             } else if inventory_fields {
                 r.set_values("groupMasks", &[]);
             }
-            r.set_bool("blendMode", state.blend || state.group_blend);
+            if full_fields {
+                r.set_bool("blendMode", state.blend || state.group_blend);
+            }
             if inventory_fields || state.blend_mode.is_some() {
                 r.set_opt_str("blendModeName", state.blend_mode.as_deref());
             }
@@ -3522,10 +3541,18 @@ impl Walker<'_> {
             } else if inventory_fields {
                 r.set_values("groups", &[]);
             }
-            r.set_u64("clipId", state.clip_id);
-            r.set_bool("clipNull", state.clip_null);
-            r.set_f64("ownFillAlpha", state.fill_alpha);
-            r.set_f64("ownStrokeAlpha", state.stroke_alpha);
+            if full_fields {
+                r.set_u64("clipId", state.clip_id);
+            }
+            if full_fields || state.clip_null {
+                r.set_bool("clipNull", state.clip_null);
+            }
+            if full_fields || state.fill_alpha != 1.0 {
+                r.set_f64("ownFillAlpha", state.fill_alpha);
+            }
+            if full_fields || state.stroke_alpha != 1.0 {
+                r.set_f64("ownStrokeAlpha", state.stroke_alpha);
+            }
             if let Some(byte) = fill_alpha_byte {
                 r.set_u64("fillAlphaByte", byte as u64);
             }
@@ -3624,15 +3651,10 @@ impl Walker<'_> {
         if depth >= MAX_DEPTH {
             return Err(error("Form nesting limit"));
         }
-        // (The operations' operands in one list: none per operation.)
-        let content = Operations::decode_strict(&nul_as_whitespace(bytes)).map_err(error)?;
+        let cleaned = nul_as_whitespace(bytes);
         let defect_key = stream.as_deref().unwrap_or("");
         let mut check_syntax = !self.stream_syntax_defects.contains_key(defect_key);
         let mut compatibility = 0usize;
-        self.operations += content.len();
-        if self.operations > MAX_ITEMS {
-            return Err(error("content operation limit"));
-        }
         let mut state = initial;
         let inventory_fields = self.inventory_fields;
         let retain_path_details = inventory_fields || self.hooks.retain_path_details();
@@ -3663,528 +3685,551 @@ impl Walker<'_> {
         let mut clip_even_odd = false;
         let mut objects = ObjectState::PAGE;
         let (mut stream_stopped, mut stream_stop_pending) = (false, false);
-        for (op_index, op) in content.iter().enumerate() {
-            if check_syntax {
-                match op.operator {
-                    "BX" => compatibility += 1,
-                    "EX" => compatibility = compatibility.saturating_sub(1),
-                    "R" if compatibility == 0 => {
-                        self.stream_syntax_defects.insert(
-                            defect_key.to_string(),
-                            "Indirect reference in a content stream (ISO 32000-1, 7.8.2)"
-                                .to_string(),
-                        );
-                        check_syntax = false;
-                    }
-                    operator
-                        if compatibility == 0
-                            && !crate::content_model::is_known_pdf_operator(operator) =>
-                    {
-                        self.stream_syntax_defects.insert(
+        let stream_mode = self.state_violation.is_none();
+        let predecoded = if !stream_mode {
+            let content = Operations::decode_strict(&cleaned).map_err(error)?;
+            self.operations += content.len();
+            if self.operations > MAX_ITEMS {
+                return Err(error("content operation limit"));
+            }
+            Some(content)
+        } else {
+            None
+        };
+        enum StepErr {
+            Limit,
+            Walk(String),
+        }
+        let mut step = |op_index: usize, op: lopdf::content::Op<'_>| -> Result<(), StepErr> {
+            if stream_mode {
+                self.operations += 1;
+                if self.operations > MAX_ITEMS {
+                    return Err(StepErr::Limit);
+                }
+            }
+            let res: Result<(), String> = (|| {
+                if check_syntax {
+                    match op.operator {
+                        "BX" => compatibility += 1,
+                        "EX" => compatibility = compatibility.saturating_sub(1),
+                        "R" if compatibility == 0 => {
+                            self.stream_syntax_defects.insert(
+                                defect_key.to_string(),
+                                "Indirect reference in a content stream (ISO 32000-1, 7.8.2)"
+                                    .to_string(),
+                            );
+                            check_syntax = false;
+                        }
+                        operator
+                            if compatibility == 0
+                                && !crate::content_model::is_known_pdf_operator(operator) =>
+                        {
+                            self.stream_syntax_defects.insert(
                             defect_key.to_string(),
                             format!(
                                 "Unknown operator '{operator}' outside a BX/EX section (ISO 32000-1, 7.8.2 and Annex A)"
                             ),
                         );
-                        check_syntax = false;
-                    }
-                    _ => {}
-                }
-            }
-            if let Err(operator) = objects.next(op.operator) {
-                self.state_violation.get_or_insert_with(||format!("Operator '{operator}' not allowed in this current state. See ISO 32000-2 Figure 9 for an overview of allowed operator states."));
-            }
-            if self.state_violation.is_none() {
-                self.state_violation = operand_violation(op.operator, op.operands, self.hooks);
-            }
-            if op.operator == "BI" && self.hooks.walker_policy().check_inline_ei_state {
-                if let Some(Object::Stream(image)) = op.operands.first() {
-                    let d = &image.content;
-                    let n = d.len();
-                    let white = |b: u8| matches!(b, b' ' | b'\n' | b'\r' | b'\t' | b'\x0c' | 0);
-                    if n >= 2
-                        && (n.saturating_sub(3)..=n - 2).any(|i| {
-                            d[i] == b'E' && d[i + 1] == b'I' && (i + 2 == n || white(d[i + 2]))
-                        })
-                    {
-                        self.state_violation.get_or_insert_with(||"Operator 'EI' not allowed in this current state. See ISO 32000-2 Figure 9 for an overview of allowed operator states.".to_string());
+                            check_syntax = false;
+                        }
+                        _ => {}
                     }
                 }
-            }
-            let numeric = || {
-                op.operands
-                    .iter()
-                    .map(|o| number(self.doc, o))
-                    .collect::<Result<Vec<_>, _>>()
-            };
-            match op.operator {
-                "q" => {
-                    if stack.len() >= MAX_NESTING {
-                        return Err(error("graphics state nesting limit"));
-                    }
-                    stack.push(state.clone());
+                if let Err(operator) = objects.next(op.operator) {
+                    self.state_violation.get_or_insert_with(||format!("Operator '{operator}' not allowed in this current state. See ISO 32000-2 Figure 9 for an overview of allowed operator states."));
                 }
-                "Q" => state = stack.pop().ok_or_else(|| error("unmatched Q"))?,
-                "cm" => {
-                    let Some(n) = operand_numbers::<6>(self.doc, op.operands)? else {
-                        return Err(error("invalid cm"));
-                    };
-                    state.ctm = multiply(state.ctm, n);
-                    state.local_ctm = multiply(state.local_ctm, n);
+                if self.state_violation.is_none() {
+                    self.state_violation = operand_violation(op.operator, op.operands, self.hooks);
                 }
-                "BMC" | "BDC" => {
-                    if marks.len() >= MAX_NESTING {
-                        return Err(error("marked content nesting limit"));
+                if op.operator == "BI" && self.hooks.walker_policy().check_inline_ei_state {
+                    if let Some(Object::Stream(image)) = op.operands.first() {
+                        let d = &image.content;
+                        let n = d.len();
+                        let white = |b: u8| matches!(b, b' ' | b'\n' | b'\r' | b'\t' | b'\x0c' | 0);
+                        if n >= 2
+                            && (n.saturating_sub(3)..=n - 2).any(|i| {
+                                d[i] == b'E' && d[i + 1] == b'I' && (i + 2 == n || white(d[i + 2]))
+                            })
+                        {
+                            self.state_violation.get_or_insert_with(||"Operator 'EI' not allowed in this current state. See ISO 32000-2 Figure 9 for an overview of allowed operator states.".to_string());
+                        }
                     }
-                    let tag = op
-                        .operands
-                        .first()
-                        .and_then(|o| o.as_name().ok())
-                        .ok_or_else(|| error("missing marked tag"))?;
-                    let mut properties = op.operands.get(1);
-                    if let Some(Object::Name(key)) = properties {
-                        properties = resources
-                            .get_opt(b"Properties")
-                            .and_then(|o| dict(self.doc, o).ok())
-                            .and_then(|d| d.get(key).ok());
+                }
+                let numeric = || {
+                    op.operands
+                        .iter()
+                        .map(|o| number(self.doc, o))
+                        .collect::<Result<Vec<_>, _>>()
+                };
+                match op.operator {
+                    "q" => {
+                        if stack.len() >= MAX_NESTING {
+                            return Err(error("graphics state nesting limit"));
+                        }
+                        stack.push(state.clone());
                     }
-                    let mcid = properties
-                        .and_then(|o| dict(self.doc, o).ok())
-                        .and_then(|d| d.get_opt(b"MCID"))
-                        .and_then(|o| o.as_i64().ok());
-                    let owner = match mcid {
-                        Some(m) => self.owner(key, m)?,
-                        None => None,
-                    };
-                    // Language and replacement texts carried by the sequence's property list.
-                    let property = |key: &[u8]| {
-                        properties
-                            .and_then(|o| dict(self.doc, o).ok())
-                            .and_then(|d| d.get(key).ok())
-                            .and_then(|o| resolve(self.doc, o).ok())
-                            .and_then(|o| lopdf::decode_text_string(o).ok())
-                    };
-                    // Artifact kind (/Type Pagination, Layout, Page, Background; /Subtype Header, Footer, Watermark...).
-                    let name_property = |key: &[u8]| {
-                        properties
-                            .and_then(|o| dict(self.doc, o).ok())
-                            .and_then(|d| d.get(key).ok())
-                            .and_then(|o| resolve(self.doc, o).ok())
+                    "Q" => state = stack.pop().ok_or_else(|| error("unmatched Q"))?,
+                    "cm" => {
+                        let Some(n) = operand_numbers::<6>(self.doc, op.operands)? else {
+                            return Err(error("invalid cm"));
+                        };
+                        state.ctm = multiply(state.ctm, n);
+                        state.local_ctm = multiply(state.local_ctm, n);
+                    }
+                    "BMC" | "BDC" => {
+                        if marks.len() >= MAX_NESTING {
+                            return Err(error("marked content nesting limit"));
+                        }
+                        let tag = op
+                            .operands
+                            .first()
                             .and_then(|o| o.as_name().ok())
-                            .map(|n| String::from_utf8_lossy(n).into_owned())
-                    };
-                    // Optional content off in the default configuration (ISO 32000-1, 8.11).
-                    let oc_hidden =
-                        tag == b"OC" && properties.is_some_and(|p| self.oc.hidden(self.doc, p));
-                    let mark = json!({"seq":self.sequence_count+1,"ocHidden":oc_hidden,"tag":String::from_utf8_lossy(tag),"mcid":mcid,"ownerId":owner,"streamObjectId":stream,"lang":property(b"Lang"),"actualText":property(b"ActualText"),"alt":property(b"Alt"),"expansionText":property(b"E"),"type":name_property(b"Type"),"subtype":name_property(b"Subtype"),"placement":(state.base_ctm!=IDENTITY).then_some(state.base_ctm)});
-                    // A sequence with replacement texts keeps its mark stack (enclosing marks, then its
-                    // own): the validator evaluates those of sequences that paint nothing too.
-                    let stack = || {
-                        (!mark["alt"].is_null()
-                            || !mark["actualText"].is_null()
-                            || !mark["expansionText"].is_null())
-                        .then(|| {
-                            marks
-                                .iter()
-                                .cloned()
-                                .chain(std::iter::once(mark.clone()))
-                                .collect::<Vec<_>>()
-                        })
-                    };
-                    if let Some(m) = mcid {
-                        self.sequences.push(json!({"mcid":m,"tag":String::from_utf8_lossy(tag),"streamObjectId":stream,"ownerId":owner,"seq":self.sequence_count+1,
+                            .ok_or_else(|| error("missing marked tag"))?;
+                        let mut properties = op.operands.get(1);
+                        if let Some(Object::Name(key)) = properties {
+                            properties = resources
+                                .get_opt(b"Properties")
+                                .and_then(|o| dict(self.doc, o).ok())
+                                .and_then(|d| d.get(key).ok());
+                        }
+                        let mcid = properties
+                            .and_then(|o| dict(self.doc, o).ok())
+                            .and_then(|d| d.get_opt(b"MCID"))
+                            .and_then(|o| o.as_i64().ok());
+                        let owner = match mcid {
+                            Some(m) => self.owner(key, m)?,
+                            None => None,
+                        };
+                        // Language and replacement texts carried by the sequence's property list.
+                        let property = |key: &[u8]| {
+                            properties
+                                .and_then(|o| dict(self.doc, o).ok())
+                                .and_then(|d| d.get(key).ok())
+                                .and_then(|o| resolve(self.doc, o).ok())
+                                .and_then(|o| lopdf::decode_text_string(o).ok())
+                        };
+                        // Artifact kind (/Type Pagination, Layout, Page, Background; /Subtype Header, Footer, Watermark...).
+                        let name_property = |key: &[u8]| {
+                            properties
+                                .and_then(|o| dict(self.doc, o).ok())
+                                .and_then(|d| d.get(key).ok())
+                                .and_then(|o| resolve(self.doc, o).ok())
+                                .and_then(|o| o.as_name().ok())
+                                .map(|n| String::from_utf8_lossy(n).into_owned())
+                        };
+                        // Optional content off in the default configuration (ISO 32000-1, 8.11).
+                        let oc_hidden =
+                            tag == b"OC" && properties.is_some_and(|p| self.oc.hidden(self.doc, p));
+                        let mark = json!({"seq":self.sequence_count+1,"ocHidden":oc_hidden,"tag":String::from_utf8_lossy(tag),"mcid":mcid,"ownerId":owner,"streamObjectId":stream,"lang":property(b"Lang"),"actualText":property(b"ActualText"),"alt":property(b"Alt"),"expansionText":property(b"E"),"type":name_property(b"Type"),"subtype":name_property(b"Subtype"),"placement":(state.base_ctm!=IDENTITY).then_some(state.base_ctm)});
+                        // A sequence with replacement texts keeps its mark stack (enclosing marks, then its
+                        // own): the validator evaluates those of sequences that paint nothing too.
+                        let stack = || {
+                            (!mark["alt"].is_null()
+                                || !mark["actualText"].is_null()
+                                || !mark["expansionText"].is_null())
+                            .then(|| {
+                                marks
+                                    .iter()
+                                    .cloned()
+                                    .chain(std::iter::once(mark.clone()))
+                                    .collect::<Vec<_>>()
+                            })
+                        };
+                        if let Some(m) = mcid {
+                            self.sequences.push(json!({"mcid":m,"tag":String::from_utf8_lossy(tag),"streamObjectId":stream,"ownerId":owner,"seq":self.sequence_count+1,
                         "inArtifact":tag==b"Artifact" || marks.iter().any(|m|m["tag"]=="Artifact"),"alt":property(b"Alt"),"actualText":property(b"ActualText"),"marks":stack()}));
-                    }
-                    // The validator also needs sequences without an MCID (artifact nesting), empty ones included.
-                    else if self.lenient {
-                        self.sequences.push(json!({"mcid":null,"tag":String::from_utf8_lossy(tag),"streamObjectId":stream,"seq":self.sequence_count+1,
+                        }
+                        // The validator also needs sequences without an MCID (artifact nesting), empty ones included.
+                        else if self.lenient {
+                            self.sequences.push(json!({"mcid":null,"tag":String::from_utf8_lossy(tag),"streamObjectId":stream,"seq":self.sequence_count+1,
                         "taggedOwners":marks.iter().filter(|m|!m["mcid"].is_null()).map(|m|m["ownerId"].clone()).collect::<Vec<_>>(),"marks":stack()}));
+                        }
+                        self.sequence_count += 1;
+                        marks.push(mark);
+                        marks_cache.refresh(&marks);
                     }
-                    self.sequence_count += 1;
-                    marks.push(mark);
-                    marks_cache.refresh(&marks);
-                }
-                "EMC" => {
-                    if marks.len() <= inherited_marks.len() {
-                        return Err(error("unmatched EMC"));
+                    "EMC" => {
+                        if marks.len() <= inherited_marks.len() {
+                            return Err(error("unmatched EMC"));
+                        }
+                        marks.pop();
+                        marks_cache.refresh(&marks);
                     }
-                    marks.pop();
-                    marks_cache.refresh(&marks);
-                }
-                "m" | "l" => {
-                    let Some(n) = operand_numbers::<2>(self.doc, op.operands)? else {
-                        return Err(error("invalid path point"));
-                    };
-                    let p = point(state.ctm, n[0], n[1]);
-                    extend_bbox(&mut path_box, p);
-                    if track_user_path {
-                        extend_bbox(&mut upath_box, [n[0], n[1]]);
-                        ucur = [n[0], n[1]];
-                    }
-                    if retain_path_details {
-                        uops.push(if op.operator == "m" {
-                            PathOp::Move([n[0], n[1]])
+                    "m" | "l" => {
+                        let Some(n) = operand_numbers::<2>(self.doc, op.operands)? else {
+                            return Err(error("invalid path point"));
+                        };
+                        let p = point(state.ctm, n[0], n[1]);
+                        extend_bbox(&mut path_box, p);
+                        if track_user_path {
+                            extend_bbox(&mut upath_box, [n[0], n[1]]);
+                            ucur = [n[0], n[1]];
+                        }
+                        if retain_path_details {
+                            uops.push(if op.operator == "m" {
+                                PathOp::Move([n[0], n[1]])
+                            } else {
+                                PathOp::Line([n[0], n[1]])
+                            });
+                        }
+                        // After h, a segment starts a new subpath at the closed one's start (8.5.2.1).
+                        if op.operator == "l" && closed.last() == Some(&true) {
+                            let start = shape.last().and_then(|s| s.first()).copied().unwrap_or(p);
+                            shape.push(self.subpaths.points(start));
+                            closed.push(false);
+                            if retain_path_details {
+                                let u = user
+                                    .last()
+                                    .and_then(|s| s.first())
+                                    .copied()
+                                    .unwrap_or([n[0], n[1]]);
+                                user.push(self.subpaths.points(u));
+                                segments.push(self.subpaths.segments(Segment::Point(start)));
+                            }
+                        }
+                        if op.operator == "m" || shape.is_empty() {
+                            shape.push(self.subpaths.points(p));
+                            closed.push(false);
+                            if retain_path_details {
+                                user.push(self.subpaths.points([n[0], n[1]]));
+                                segments.push(self.subpaths.segments(Segment::Point(p)));
+                            }
                         } else {
-                            PathOp::Line([n[0], n[1]])
-                        });
-                    }
-                    // After h, a segment starts a new subpath at the closed one's start (8.5.2.1).
-                    if op.operator == "l" && closed.last() == Some(&true) {
-                        let start = shape.last().and_then(|s| s.first()).copied().unwrap_or(p);
-                        shape.push(self.subpaths.points(start));
-                        closed.push(false);
-                        if retain_path_details {
-                            let u = user
-                                .last()
-                                .and_then(|s| s.first())
-                                .copied()
-                                .unwrap_or([n[0], n[1]]);
-                            user.push(self.subpaths.points(u));
-                            segments.push(self.subpaths.segments(Segment::Point(start)));
-                        }
-                    }
-                    if op.operator == "m" || shape.is_empty() {
-                        shape.push(self.subpaths.points(p));
-                        closed.push(false);
-                        if retain_path_details {
-                            user.push(self.subpaths.points([n[0], n[1]]));
-                            segments.push(self.subpaths.segments(Segment::Point(p)));
-                        }
-                    } else {
-                        shape.last_mut().unwrap().push(p);
-                        if retain_path_details {
-                            if let Some(u) = user.last_mut() {
-                                u.push([n[0], n[1]]);
-                            }
-                            if let Some(g) = segments.last_mut() {
-                                g.push(Segment::Point(p));
-                            }
-                        }
-                    }
-                }
-                "h" => {
-                    if retain_path_details {
-                        uops.push(PathOp::Close);
-                    }
-                    if let Some(c) = closed.last_mut() {
-                        *c = true;
-                    }
-                }
-                "c" | "v" | "y" => {
-                    // (A curve's six numbers at most, and its three points, in arrays: lists only
-                    // for more operands.)
-                    let (mut numbers, listed) = ([0.; 6], op.operands.len() > 6);
-                    let all;
-                    let n: &[f64] = if listed {
-                        all = numeric()?;
-                        &all
-                    } else {
-                        for (k, o) in op.operands.iter().enumerate() {
-                            numbers[k] = number(self.doc, o)?;
-                        }
-                        &numbers[..op.operands.len()]
-                    };
-                    if !n.len().is_multiple_of(2) {
-                        return Err(error("invalid curve"));
-                    }
-                    curves = true;
-                    let (mut device, mut own) = ([[0.; 2]; 3], [[0.; 2]; 3]);
-                    let (all_points, all_own);
-                    let (points, u): (&[[f64; 2]], &[[f64; 2]]) = if listed {
-                        all_points = n
-                            .as_chunks::<2>()
-                            .0
-                            .iter()
-                            .map(|n| point(state.ctm, n[0], n[1]))
-                            .collect::<Vec<_>>();
-                        all_own = n
-                            .as_chunks::<2>()
-                            .0
-                            .iter()
-                            .map(|n| [n[0], n[1]])
-                            .collect::<Vec<_>>();
-                        (&all_points, &all_own)
-                    } else {
-                        for (k, n) in n.as_chunks::<2>().0.iter().enumerate() {
-                            device[k] = point(state.ctm, n[0], n[1]);
-                            own[k] = [n[0], n[1]];
-                        }
-                        (&device[..n.len() / 2], &own[..n.len() / 2])
-                    };
-                    if track_user_path {
-                        if let Some(&end) = u.last() {
-                            let (c1, c2) = match (op.operator, u.len()) {
-                                ("c", 3) => (u[0], u[1]),
-                                ("v", 2) => (ucur, u[0]),
-                                ("y", 2) => (u[0], end),
-                                _ => (ucur, end),
-                            };
+                            shape.last_mut().unwrap().push(p);
                             if retain_path_details {
-                                uops.push(PathOp::Curve([
-                                    c1[0], c1[1], c2[0], c2[1], end[0], end[1],
-                                ]));
-                            }
-                            extend_bbox(&mut upath_box, end);
-                            let (ext, elen) = cubic_extrema(ucur, c1, c2, end);
-                            for &ep in &ext[..elen] {
-                                extend_bbox(&mut upath_box, ep);
-                            }
-                            ucur = end;
-                        }
-                    }
-                    // Without a current point the control points stand in for the curve.
-                    if shape.last().and_then(|s| s.last()).is_none() {
-                        for &pt in points {
-                            extend_bbox(&mut path_box, pt);
-                        }
-                    }
-                    if let (Some(sub), Some(&end)) = (shape.last_mut(), points.last()) {
-                        if let Some(&start) = sub.last() {
-                            let (c1, c2) = match (op.operator, points.len()) {
-                                ("c", 3) => (points[0], points[1]),
-                                ("v", 2) => (start, points[0]),
-                                ("y", 2) => (points[0], end),
-                                _ => (start, end),
-                            };
-                            // Curve geometric bounds from axis extrema rather than control points.
-                            extend_bbox(&mut path_box, end);
-                            let (gext, glen) = geometric_cubic_extrema(start, c1, c2, end);
-                            for &gp in &gext[..glen] {
-                                extend_bbox(&mut path_box, gp);
-                            }
-                            if retain_path_details {
+                                if let Some(u) = user.last_mut() {
+                                    u.push([n[0], n[1]]);
+                                }
                                 if let Some(g) = segments.last_mut() {
-                                    g.push(Segment::Cubic([c1, c2, end]));
+                                    g.push(Segment::Point(p));
                                 }
                             }
-                            for i in 1..=8 {
-                                let t = i as f64 / 8.;
-                                let u = 1. - t;
-                                sub.push([
-                                    u * u * u * start[0]
-                                        + 3. * u * u * t * c1[0]
-                                        + 3. * u * t * t * c2[0]
-                                        + t * t * t * end[0],
-                                    u * u * u * start[1]
-                                        + 3. * u * u * t * c1[1]
-                                        + 3. * u * t * t * c2[1]
-                                        + t * t * t * end[1],
-                                ]);
+                        }
+                    }
+                    "h" => {
+                        if retain_path_details {
+                            uops.push(PathOp::Close);
+                        }
+                        if let Some(c) = closed.last_mut() {
+                            *c = true;
+                        }
+                    }
+                    "c" | "v" | "y" => {
+                        // (A curve's six numbers at most, and its three points, in arrays: lists only
+                        // for more operands.)
+                        let (mut numbers, listed) = ([0.; 6], op.operands.len() > 6);
+                        let all;
+                        let n: &[f64] = if listed {
+                            all = numeric()?;
+                            &all
+                        } else {
+                            for (k, o) in op.operands.iter().enumerate() {
+                                numbers[k] = number(self.doc, o)?;
+                            }
+                            &numbers[..op.operands.len()]
+                        };
+                        if !n.len().is_multiple_of(2) {
+                            return Err(error("invalid curve"));
+                        }
+                        curves = true;
+                        let (mut device, mut own) = ([[0.; 2]; 3], [[0.; 2]; 3]);
+                        let (all_points, all_own);
+                        let (points, u): (&[[f64; 2]], &[[f64; 2]]) = if listed {
+                            all_points = n
+                                .as_chunks::<2>()
+                                .0
+                                .iter()
+                                .map(|n| point(state.ctm, n[0], n[1]))
+                                .collect::<Vec<_>>();
+                            all_own = n
+                                .as_chunks::<2>()
+                                .0
+                                .iter()
+                                .map(|n| [n[0], n[1]])
+                                .collect::<Vec<_>>();
+                            (&all_points, &all_own)
+                        } else {
+                            for (k, n) in n.as_chunks::<2>().0.iter().enumerate() {
+                                device[k] = point(state.ctm, n[0], n[1]);
+                                own[k] = [n[0], n[1]];
+                            }
+                            (&device[..n.len() / 2], &own[..n.len() / 2])
+                        };
+                        if track_user_path {
+                            if let Some(&end) = u.last() {
+                                let (c1, c2) = match (op.operator, u.len()) {
+                                    ("c", 3) => (u[0], u[1]),
+                                    ("v", 2) => (ucur, u[0]),
+                                    ("y", 2) => (u[0], end),
+                                    _ => (ucur, end),
+                                };
+                                if retain_path_details {
+                                    uops.push(PathOp::Curve([
+                                        c1[0], c1[1], c2[0], c2[1], end[0], end[1],
+                                    ]));
+                                }
+                                extend_bbox(&mut upath_box, end);
+                                let (ext, elen) = cubic_extrema(ucur, c1, c2, end);
+                                for &ep in &ext[..elen] {
+                                    extend_bbox(&mut upath_box, ep);
+                                }
+                                ucur = end;
+                            }
+                        }
+                        // Without a current point the control points stand in for the curve.
+                        if shape.last().and_then(|s| s.last()).is_none() {
+                            for &pt in points {
+                                extend_bbox(&mut path_box, pt);
+                            }
+                        }
+                        if let (Some(sub), Some(&end)) = (shape.last_mut(), points.last()) {
+                            if let Some(&start) = sub.last() {
+                                let (c1, c2) = match (op.operator, points.len()) {
+                                    ("c", 3) => (points[0], points[1]),
+                                    ("v", 2) => (start, points[0]),
+                                    ("y", 2) => (points[0], end),
+                                    _ => (start, end),
+                                };
+                                // Curve geometric bounds from axis extrema rather than control points.
+                                extend_bbox(&mut path_box, end);
+                                let (gext, glen) = geometric_cubic_extrema(start, c1, c2, end);
+                                for &gp in &gext[..glen] {
+                                    extend_bbox(&mut path_box, gp);
+                                }
+                                if retain_path_details {
+                                    if let Some(g) = segments.last_mut() {
+                                        g.push(Segment::Cubic([c1, c2, end]));
+                                    }
+                                }
+                                for i in 1..=8 {
+                                    let t = i as f64 / 8.;
+                                    let u = 1. - t;
+                                    sub.push([
+                                        u * u * u * start[0]
+                                            + 3. * u * u * t * c1[0]
+                                            + 3. * u * t * t * c2[0]
+                                            + t * t * t * end[0],
+                                        u * u * u * start[1]
+                                            + 3. * u * u * t * c1[1]
+                                            + 3. * u * t * t * c2[1]
+                                            + t * t * t * end[1],
+                                    ]);
+                                }
                             }
                         }
                     }
-                }
-                "re" => {
-                    let Some(n) = operand_numbers::<4>(self.doc, op.operands)? else {
-                        return Err(error("invalid re"));
-                    };
-                    if retain_path_details {
-                        uops.extend([
-                            PathOp::Move([n[0], n[1]]),
-                            PathOp::Line([n[0] + n[2], n[1]]),
-                            PathOp::Line([n[0] + n[2], n[1] + n[3]]),
-                            PathOp::Line([n[0], n[1] + n[3]]),
-                            PathOp::Close,
-                        ]);
-                    }
-                    if track_user_path {
-                        extend_bbox(&mut upath_box, [n[0], n[1]]);
-                        extend_bbox(&mut upath_box, [n[0] + n[2], n[1] + n[3]]);
-                        ucur = [n[0], n[1]];
-                    }
-                    let corners = [
-                        (n[0], n[1]),
-                        (n[0] + n[2], n[1]),
-                        (n[0] + n[2], n[1] + n[3]),
-                        (n[0], n[1] + n[3]),
-                    ]
-                    .map(|(x, y)| point(state.ctm, x, y));
-                    for &c in &corners {
-                        extend_bbox(&mut path_box, c);
-                    }
-                    let mut sub = self.subpaths.points(corners[0]);
-                    sub.extend_from_slice(&corners[1..]);
-                    shape.push(sub);
-                    closed.push(true);
-                    if retain_path_details {
-                        let mut segs = self.subpaths.segments(Segment::Point(corners[0]));
-                        segs.extend(corners[1..].iter().map(|&p| Segment::Point(p)));
-                        segments.push(segs);
-                        let mut own = self.subpaths.points([n[0], n[1]]);
-                        own.extend_from_slice(&[
-                            [n[0] + n[2], n[1]],
-                            [n[0] + n[2], n[1] + n[3]],
-                            [n[0], n[1] + n[3]],
-                        ]);
-                        user.push(own);
-                    }
-                }
-                "W" | "W*" => {
-                    clip_pending = true;
-                    clip_even_odd = op.operator == "W*";
-                }
-                "w" => {
-                    if let Some(first) = op.operands.first() {
-                        let w = number(self.doc, first)?;
-                        state.line_width = w;
-                        state.raster_line_width = w;
-                    }
-                }
-                "J" => {
-                    if let Some(first) = op.operands.first() {
-                        let c = number(self.doc, first)? as i64;
-                        state.line_cap = c;
-                        state.raster_line_cap = c;
-                    }
-                }
-                // Join, miter limit, and dash operators (ISO 32000-1, Table 57).
-                "j" => {
-                    if let Some(first) = op.operands.first() {
-                        state.line_join = number(self.doc, first)? as i64;
-                    }
-                }
-                "M" => {
-                    if let Some(first) = op.operands.first() {
-                        state.miter_limit = number(self.doc, first)?;
-                    }
-                }
-                "d" => {
-                    let array: Vec<f64> = op
-                        .operands
-                        .first()
-                        .and_then(|o| resolve(self.doc, o).ok())
-                        .and_then(|o| o.as_array().ok())
-                        .map(|a| a.iter().filter_map(|v| number(self.doc, v).ok()).collect())
-                        .unwrap_or_default();
-                    state.dashed = !array.is_empty();
-                    state.dash = if state.dashed {
-                        Some(std::rc::Rc::from(array))
-                    } else {
-                        None
-                    };
-                    state.dash_phase = op
-                        .operands
-                        .get(1)
-                        .and_then(|o| number(self.doc, o).ok())
-                        .unwrap_or(0.);
-                }
-                // Colours (ISO 32000-1, 8.6.8) and ExtGState constant alpha.
-                "g" | "rg" | "k" | "G" | "RG" | "K" => {
-                    let (space, dev_name) = match op.operator {
-                        "g" | "G" => (Space::Gray, b"DeviceGray".as_slice()),
-                        "rg" | "RG" => (Space::Rgb, b"DeviceRGB".as_slice()),
-                        _ => (Space::Cmyk, b"DeviceCMYK".as_slice()),
-                    };
-                    let need = space.components();
-                    let tag = self.hooks.color_alpha_tag_device(dev_name);
-                    let mut buf = [0.0; 4];
-                    if op.operands.len() == need {
-                        for (i, o) in op.operands.iter().enumerate() {
-                            buf[i] = number(self.doc, o)?;
+                    "re" => {
+                        let Some(n) = operand_numbers::<4>(self.doc, op.operands)? else {
+                            return Err(error("invalid re"));
+                        };
+                        if retain_path_details {
+                            uops.extend([
+                                PathOp::Move([n[0], n[1]]),
+                                PathOp::Line([n[0] + n[2], n[1]]),
+                                PathOp::Line([n[0] + n[2], n[1] + n[3]]),
+                                PathOp::Line([n[0], n[1] + n[3]]),
+                                PathOp::Close,
+                            ]);
                         }
-                        let col = ColorValues::Inline(buf, need as u8);
-                        if op.operator.as_bytes()[0].is_ascii_lowercase() {
-                            state.fill_space = space;
+                        if track_user_path {
+                            extend_bbox(&mut upath_box, [n[0], n[1]]);
+                            extend_bbox(&mut upath_box, [n[0] + n[2], n[1] + n[3]]);
+                            ucur = [n[0], n[1]];
+                        }
+                        let corners = [
+                            (n[0], n[1]),
+                            (n[0] + n[2], n[1]),
+                            (n[0] + n[2], n[1] + n[3]),
+                            (n[0], n[1] + n[3]),
+                        ]
+                        .map(|(x, y)| point(state.ctm, x, y));
+                        for &c in &corners {
+                            extend_bbox(&mut path_box, c);
+                        }
+                        let mut sub = self.subpaths.points(corners[0]);
+                        sub.extend_from_slice(&corners[1..]);
+                        shape.push(sub);
+                        closed.push(true);
+                        if retain_path_details {
+                            let mut segs = self.subpaths.segments(Segment::Point(corners[0]));
+                            segs.extend(corners[1..].iter().map(|&p| Segment::Point(p)));
+                            segments.push(segs);
+                            let mut own = self.subpaths.points([n[0], n[1]]);
+                            own.extend_from_slice(&[
+                                [n[0] + n[2], n[1]],
+                                [n[0] + n[2], n[1] + n[3]],
+                                [n[0], n[1] + n[3]],
+                            ]);
+                            user.push(own);
+                        }
+                    }
+                    "W" | "W*" => {
+                        clip_pending = true;
+                        clip_even_odd = op.operator == "W*";
+                    }
+                    "w" => {
+                        if let Some(first) = op.operands.first() {
+                            let w = number(self.doc, first)?;
+                            state.line_width = w;
+                            state.raster_line_width = w;
+                        }
+                    }
+                    "J" => {
+                        if let Some(first) = op.operands.first() {
+                            let c = number(self.doc, first)? as i64;
+                            state.line_cap = c;
+                            state.raster_line_cap = c;
+                        }
+                    }
+                    // Join, miter limit, and dash operators (ISO 32000-1, Table 57).
+                    "j" => {
+                        if let Some(first) = op.operands.first() {
+                            state.line_join = number(self.doc, first)? as i64;
+                        }
+                    }
+                    "M" => {
+                        if let Some(first) = op.operands.first() {
+                            state.miter_limit = number(self.doc, first)?;
+                        }
+                    }
+                    "d" => {
+                        let array: Vec<f64> = op
+                            .operands
+                            .first()
+                            .and_then(|o| resolve(self.doc, o).ok())
+                            .and_then(|o| o.as_array().ok())
+                            .map(|a| a.iter().filter_map(|v| number(self.doc, v).ok()).collect())
+                            .unwrap_or_default();
+                        state.dashed = !array.is_empty();
+                        state.dash = if state.dashed {
+                            Some(std::rc::Rc::from(array))
+                        } else {
+                            None
+                        };
+                        state.dash_phase = op
+                            .operands
+                            .get(1)
+                            .and_then(|o| number(self.doc, o).ok())
+                            .unwrap_or(0.);
+                    }
+                    // Colours (ISO 32000-1, 8.6.8) and ExtGState constant alpha.
+                    "g" | "rg" | "k" | "G" | "RG" | "K" => {
+                        let (space, dev_name) = match op.operator {
+                            "g" | "G" => (Space::Gray, b"DeviceGray".as_slice()),
+                            "rg" | "RG" => (Space::Rgb, b"DeviceRGB".as_slice()),
+                            _ => (Space::Cmyk, b"DeviceCMYK".as_slice()),
+                        };
+                        let need = space.components();
+                        let tag = self.hooks.color_alpha_tag_device(dev_name);
+                        let mut buf = [0.0; 4];
+                        if op.operands.len() == need {
+                            for (i, o) in op.operands.iter().enumerate() {
+                                buf[i] = number(self.doc, o)?;
+                            }
+                            let col = ColorValues::Inline(buf, need as u8);
+                            if op.operator.as_bytes()[0].is_ascii_lowercase() {
+                                state.fill_space = space;
+                                state.fill = col;
+                                state.fill_cache.set(None);
+                                state.fill_alpha_tag = tag;
+                            } else {
+                                state.stroke_space = space;
+                                state.stroke = col;
+                                state.stroke_cache.set(None);
+                                state.stroke_alpha_tag = tag;
+                            }
+                        } else {
+                            let n = numeric()?;
+                            self.invalid_colour(op.operator, n.len(), &space);
+                        }
+                    }
+                    "cs" | "CS" => {
+                        if let Some(name) = op.operands.first().and_then(|o| o.as_name().ok()) {
+                            let space = space_from_resource_with_hooks(
+                                self.doc, resources, name, self.hooks,
+                            );
+                            let initial = ColorValues::from_vec(space.initial());
+                            let tag = self
+                                .hooks
+                                .color_alpha_tag_resource(self.doc, resources, name);
+                            if op.operator == "cs" {
+                                state.fill_space = space;
+                                state.fill = initial;
+                                state.fill_cache.set(None);
+                                state.fill_pattern = None;
+                                state.fill_alpha_tag = tag;
+                            } else {
+                                state.stroke_space = space;
+                                state.stroke = initial;
+                                state.stroke_cache.set(None);
+                                state.stroke_pattern = None;
+                                state.stroke_alpha_tag = tag;
+                            }
+                        }
+                    }
+                    "sc" | "scn" | "SC" | "SCN" => {
+                        let mut inline = [0.0; 4];
+                        let mut ilen = 0usize;
+                        let mut overflow: Option<Vec<f64>> = None;
+                        for o in op.operands {
+                            if let Some(f) = resolve(self.doc, o)
+                                .ok()
+                                .and_then(|o| o.as_float().ok())
+                                .map(decimal)
+                            {
+                                if let Some(v) = &mut overflow {
+                                    v.push(f);
+                                } else if ilen < 4 {
+                                    inline[ilen] = f;
+                                    ilen += 1;
+                                } else {
+                                    let mut v = Vec::with_capacity(op.operands.len());
+                                    v.extend_from_slice(&inline);
+                                    v.push(f);
+                                    overflow = Some(v);
+                                }
+                            }
+                        }
+                        let col = match overflow {
+                            Some(v) => ColorValues::from_vec(v),
+                            None => ColorValues::Inline(inline, ilen as u8),
+                        };
+                        let is_fill = op.operator.starts_with('s');
+                        let target = if is_fill {
+                            &state.fill_space
+                        } else {
+                            &state.stroke_space
+                        };
+                        if !matches!(target, Space::Pattern(_) | Space::Unknown(_))
+                            && op.operands.len() != target.components()
+                        {
+                            let target = target.clone();
+                            self.invalid_colour(op.operator, op.operands.len(), &target);
+                        }
+                        if is_fill {
                             state.fill = col;
                             state.fill_cache.set(None);
-                            state.fill_alpha_tag = tag;
                         } else {
-                            state.stroke_space = space;
                             state.stroke = col;
                             state.stroke_cache.set(None);
-                            state.stroke_alpha_tag = tag;
                         }
-                    } else {
-                        let n = numeric()?;
-                        self.invalid_colour(op.operator, n.len(), &space);
-                    }
-                }
-                "cs" | "CS" => {
-                    if let Some(name) = op.operands.first().and_then(|o| o.as_name().ok()) {
-                        let space =
-                            space_from_resource_with_hooks(self.doc, resources, name, self.hooks);
-                        let initial = ColorValues::from_vec(space.initial());
-                        let tag = self
-                            .hooks
-                            .color_alpha_tag_resource(self.doc, resources, name);
-                        if op.operator == "cs" {
-                            state.fill_space = space;
-                            state.fill = initial;
-                            state.fill_cache.set(None);
-                            state.fill_pattern = None;
-                            state.fill_alpha_tag = tag;
-                        } else {
-                            state.stroke_space = space;
-                            state.stroke = initial;
-                            state.stroke_cache.set(None);
-                            state.stroke_pattern = None;
-                            state.stroke_alpha_tag = tag;
-                        }
-                    }
-                }
-                "sc" | "scn" | "SC" | "SCN" => {
-                    let mut inline = [0.0; 4];
-                    let mut ilen = 0usize;
-                    let mut overflow: Option<Vec<f64>> = None;
-                    for o in op.operands {
-                        if let Some(f) = resolve(self.doc, o)
-                            .ok()
-                            .and_then(|o| o.as_float().ok())
-                            .map(decimal)
+                        // A pattern fill or stroke: its object and matrix (pattern space to device space).
+                        let filling = op.operator == "scn";
+                        if (filling && matches!(state.fill_space, Space::Pattern(_)))
+                            || (op.operator == "SCN"
+                                && matches!(state.stroke_space, Space::Pattern(_)))
                         {
-                            if let Some(v) = &mut overflow {
-                                v.push(f);
-                            } else if ilen < 4 {
-                                inline[ilen] = f;
-                                ilen += 1;
-                            } else {
-                                let mut v = Vec::with_capacity(op.operands.len());
-                                v.extend_from_slice(&inline);
-                                v.push(f);
-                                overflow = Some(v);
-                            }
-                        }
-                    }
-                    let col = match overflow {
-                        Some(v) => ColorValues::from_vec(v),
-                        None => ColorValues::Inline(inline, ilen as u8),
-                    };
-                    let is_fill = op.operator.starts_with('s');
-                    let target = if is_fill {
-                        &state.fill_space
-                    } else {
-                        &state.stroke_space
-                    };
-                    if !matches!(target, Space::Pattern(_) | Space::Unknown(_))
-                        && op.operands.len() != target.components()
-                    {
-                        let target = target.clone();
-                        self.invalid_colour(op.operator, op.operands.len(), &target);
-                    }
-                    if is_fill {
-                        state.fill = col;
-                        state.fill_cache.set(None);
-                    } else {
-                        state.stroke = col;
-                        state.stroke_cache.set(None);
-                    }
-                    // A pattern fill or stroke: its object and matrix (pattern space to device space).
-                    let filling = op.operator == "scn";
-                    if (filling && matches!(state.fill_space, Space::Pattern(_)))
-                        || (op.operator == "SCN" && matches!(state.stroke_space, Space::Pattern(_)))
-                    {
-                        let pattern =
-                            op.operands
-                                .last()
-                                .and_then(|o| o.as_name().ok())
-                                .and_then(|name| {
-                                    resources
-                                        .get_opt(b"Pattern")
-                                        .and_then(|o| dict(self.doc, o).ok())?
-                                        .get(name)
-                                        .ok()
-                                });
-                        let pattern=pattern.and_then(|value|{
+                            let pattern =
+                                op.operands.last().and_then(|o| o.as_name().ok()).and_then(
+                                    |name| {
+                                        resources
+                                            .get_opt(b"Pattern")
+                                            .and_then(|o| dict(self.doc, o).ok())?
+                                            .get(name)
+                                            .ok()
+                                    },
+                                );
+                            let pattern=pattern.and_then(|value|{
                             let id=object_id(value)?;
                             let matrix=resolve(self.doc,value).ok()?.as_dict().ok().or_else(||resolve(self.doc,value).ok()?.as_stream().ok().map(|s|&s.dict))?
                                 .get_opt(b"Matrix").map(|m|numbers::<6>(self.doc,m)).transpose().ok()?.unwrap_or(IDENTITY);
@@ -4198,868 +4243,904 @@ impl Walker<'_> {
                             let color=match space { Space::Pattern(Some(base)) if col_vals.len()==base.components() => to_rgb_with_hooks(self.doc,base,col_vals,self.hooks), _ => None };
                             Some(std::rc::Rc::new(json!({"objectId":id,"matrix":multiply(state.base_ctm,matrix),"color":color})))
                         });
-                        if filling {
-                            state.fill_pattern = pattern;
-                        } else {
-                            state.stroke_pattern = pattern;
+                            if filling {
+                                state.fill_pattern = pattern;
+                            } else {
+                                state.stroke_pattern = pattern;
+                            }
                         }
                     }
-                }
-                "gs" => {
-                    if let Some(name) = op.operands.first().and_then(|o| o.as_name().ok()) {
-                        let entry = resources
-                            .get_opt(b"ExtGState")
-                            .and_then(|o| dict(self.doc, o).ok())
-                            .and_then(|d| d.get(name).ok());
-                        let strict_gs = self.reading.is_some()
-                            && self
-                                .hooks
-                                .walker_policy()
-                                .strict_xobject_and_extgstate_errors;
-                        if strict_gs
-                            && matches!(
-                                entry.map(|o| resolve(self.doc, o)),
-                                Some(Ok(Object::Stream(_)))
-                            )
-                        {
-                            return Err(error(format!(
-                                "{EXTGSTATE_STREAM} /{}",
-                                String::from_utf8_lossy(name)
-                            )));
-                        }
-                        let gs = entry.and_then(|o| dict(self.doc, o).ok());
-                        if let (Some(gs), true) = (gs, strict_gs) {
-                            if let Some(key) = self.hooks.check_extgstate_function(self.doc, gs) {
+                    "gs" => {
+                        if let Some(name) = op.operands.first().and_then(|o| o.as_name().ok()) {
+                            let entry = resources
+                                .get_opt(b"ExtGState")
+                                .and_then(|o| dict(self.doc, o).ok())
+                                .and_then(|d| d.get(name).ok());
+                            let strict_gs = self.reading.is_some()
+                                && self
+                                    .hooks
+                                    .walker_policy()
+                                    .strict_xobject_and_extgstate_errors;
+                            if strict_gs
+                                && matches!(
+                                    entry.map(|o| resolve(self.doc, o)),
+                                    Some(Ok(Object::Stream(_)))
+                                )
+                            {
                                 return Err(error(format!(
-                                    "{EXTGSTATE_FUNCTION} /{} /{key}",
+                                    "{EXTGSTATE_STREAM} /{}",
                                     String::from_utf8_lossy(name)
                                 )));
                             }
-                        }
-                        if let Some(gs) = gs {
-                            // ISO 32000-1, Table 58: ExtGState /Font is `[font size]` where
-                            // `font` is an indirect reference to a font dictionary.
-                            if let Some(font_arr) = gs
-                                .get_opt(b"Font")
-                                .and_then(|o| resolve(self.doc, o).ok())
-                                .and_then(|o| o.as_array().ok())
-                            {
-                                if let (Some(font_ref), Some(size)) = (
-                                    font_arr.first().and_then(|o| o.as_reference().ok()),
-                                    font_arr.get(1).and_then(|o| number(self.doc, o).ok()),
-                                ) {
-                                    state.font_object = Some(font_ref);
-                                    state.font = None;
-                                    state.font_size = size;
-                                }
-                            }
-                            if let Some(a) = gs.get_opt(b"ca").and_then(|o| o.as_float().ok()) {
-                                state.fill_alpha = decimal(a);
-                            }
-                            if let Some(a) = gs.get_opt(b"CA").and_then(|o| o.as_float().ok()) {
-                                state.stroke_alpha = decimal(a);
-                            }
-                            if let Some(w) = gs.get_opt(b"LW").and_then(|o| o.as_float().ok()) {
-                                state.line_width = decimal(w);
-                            }
-                            if let Some(c) = gs.get_opt(b"LC").and_then(|o| o.as_i64().ok()) {
-                                state.line_cap = c;
-                            }
-                            if self.hooks.walker_policy().apply_extgstate_line_state {
-                                state.raster_line_width = state.line_width;
-                                state.raster_line_cap = state.line_cap;
-                                if let Some(j) = gs.get_opt(b"LJ").and_then(|o| o.as_i64().ok()) {
-                                    state.line_join = j;
-                                }
-                                if let Some(m) =
-                                    gs.get_opt(b"ML").and_then(|o| number(self.doc, o).ok())
+                            let gs = entry.and_then(|o| dict(self.doc, o).ok());
+                            if let (Some(gs), true) = (gs, strict_gs) {
+                                if let Some(key) = self.hooks.check_extgstate_function(self.doc, gs)
                                 {
-                                    state.miter_limit = m;
+                                    return Err(error(format!(
+                                        "{EXTGSTATE_FUNCTION} /{} /{key}",
+                                        String::from_utf8_lossy(name)
+                                    )));
                                 }
-                                if let Some(dash) = gs
-                                    .get_opt(b"D")
+                            }
+                            if let Some(gs) = gs {
+                                // ISO 32000-1, Table 58: ExtGState /Font is `[font size]` where
+                                // `font` is an indirect reference to a font dictionary.
+                                if let Some(font_arr) = gs
+                                    .get_opt(b"Font")
                                     .and_then(|o| resolve(self.doc, o).ok())
                                     .and_then(|o| o.as_array().ok())
                                 {
-                                    let array: Vec<f64> = dash
-                                        .first()
+                                    if let (Some(font_ref), Some(size)) = (
+                                        font_arr.first().and_then(|o| o.as_reference().ok()),
+                                        font_arr.get(1).and_then(|o| number(self.doc, o).ok()),
+                                    ) {
+                                        state.font_object = Some(font_ref);
+                                        state.font = None;
+                                        state.font_size = size;
+                                    }
+                                }
+                                if let Some(a) = gs.get_opt(b"ca").and_then(|o| o.as_float().ok()) {
+                                    state.fill_alpha = decimal(a);
+                                }
+                                if let Some(a) = gs.get_opt(b"CA").and_then(|o| o.as_float().ok()) {
+                                    state.stroke_alpha = decimal(a);
+                                }
+                                if let Some(w) = gs.get_opt(b"LW").and_then(|o| o.as_float().ok()) {
+                                    state.line_width = decimal(w);
+                                }
+                                if let Some(c) = gs.get_opt(b"LC").and_then(|o| o.as_i64().ok()) {
+                                    state.line_cap = c;
+                                }
+                                if self.hooks.walker_policy().apply_extgstate_line_state {
+                                    state.raster_line_width = state.line_width;
+                                    state.raster_line_cap = state.line_cap;
+                                    if let Some(j) = gs.get_opt(b"LJ").and_then(|o| o.as_i64().ok())
+                                    {
+                                        state.line_join = j;
+                                    }
+                                    if let Some(m) =
+                                        gs.get_opt(b"ML").and_then(|o| number(self.doc, o).ok())
+                                    {
+                                        state.miter_limit = m;
+                                    }
+                                    if let Some(dash) = gs
+                                        .get_opt(b"D")
                                         .and_then(|o| resolve(self.doc, o).ok())
                                         .and_then(|o| o.as_array().ok())
-                                        .map(|a| {
-                                            a.iter()
-                                                .filter_map(|v| number(self.doc, v).ok())
-                                                .collect()
-                                        })
-                                        .unwrap_or_default();
-                                    state.dashed = !array.is_empty();
-                                    state.dash = if state.dashed {
-                                        Some(std::rc::Rc::from(array))
-                                    } else {
-                                        None
-                                    };
-                                    state.dash_phase = dash
-                                        .get(1)
-                                        .and_then(|o| number(self.doc, o).ok())
-                                        .unwrap_or(0.);
+                                    {
+                                        let array: Vec<f64> = dash
+                                            .first()
+                                            .and_then(|o| resolve(self.doc, o).ok())
+                                            .and_then(|o| o.as_array().ok())
+                                            .map(|a| {
+                                                a.iter()
+                                                    .filter_map(|v| number(self.doc, v).ok())
+                                                    .collect()
+                                            })
+                                            .unwrap_or_default();
+                                        state.dashed = !array.is_empty();
+                                        state.dash = if state.dashed {
+                                            Some(std::rc::Rc::from(array))
+                                        } else {
+                                            None
+                                        };
+                                        state.dash_phase = dash
+                                            .get(1)
+                                            .and_then(|o| number(self.doc, o).ok())
+                                            .unwrap_or(0.);
+                                    }
                                 }
-                            }
-                            if let Ok(mask) = gs.get(b"SMask") {
-                                state.soft_mask = mask.as_name().ok() != Some(b"None");
-                                // The mask's coordinate system is the CTM when the ExtGState is set (11.6.5.2).
-                                state.soft_mask_group = if state.soft_mask {
-                                    dict(self.doc,mask).ok().and_then(|m|{
+                                if let Ok(mask) = gs.get(b"SMask") {
+                                    state.soft_mask = mask.as_name().ok() != Some(b"None");
+                                    // The mask's coordinate system is the CTM when the ExtGState is set (11.6.5.2).
+                                    state.soft_mask_group = if state.soft_mask {
+                                        dict(self.doc,mask).ok().and_then(|m|{
                                 let backdrop:Option<Vec<f64>>=m.get_opt(b"BC").and_then(|o|resolve(self.doc,o).ok()).and_then(|o|o.as_array().ok()).map(|a|a.iter().filter_map(|v|number(self.doc,v).ok()).collect());
                                 Some(std::rc::Rc::new(json!({"group":object_id(m.get_opt(b"G")?)?,"subtype":resolved_name(self.doc,m,b"S"),"matrix":state.ctm,"backdrop":backdrop,
                                     "transfer":m.get_opt(b"TR").is_some_and(|t|t.as_name().ok()!=Some(b"Identity")),
                                     // (An indirect transfer function; a direct one stays unmodelled.)
                                     "transferFunction":m.get_opt(b"TR").and_then(object_id)})))
                             })
-                                } else {
-                                    None
-                                };
-                            }
-                            if let Ok(bm) = gs.get(b"BM") {
-                                let first = match bm {
-                                    Object::Array(a) => a.first().and_then(|o| o.as_name().ok()),
-                                    o => o.as_name().ok(),
-                                };
-                                state.blend =
-                                    !matches!(first, Some(b"Normal") | Some(b"Compatible") | None);
-                                state.blend_mode = if state.blend {
-                                    first.map(|n| {
-                                        std::rc::Rc::from(String::from_utf8_lossy(n).as_ref())
-                                    })
-                                } else {
-                                    None
-                                };
+                                    } else {
+                                        None
+                                    };
+                                }
+                                if let Ok(bm) = gs.get(b"BM") {
+                                    let first = match bm {
+                                        Object::Array(a) => {
+                                            a.first().and_then(|o| o.as_name().ok())
+                                        }
+                                        o => o.as_name().ok(),
+                                    };
+                                    state.blend = !matches!(
+                                        first,
+                                        Some(b"Normal") | Some(b"Compatible") | None
+                                    );
+                                    state.blend_mode = if state.blend {
+                                        first.map(|n| {
+                                            std::rc::Rc::from(String::from_utf8_lossy(n).as_ref())
+                                        })
+                                    } else {
+                                        None
+                                    };
+                                }
                             }
                         }
                     }
-                }
-                "S" | "s" | "f" | "F" | "f*" | "B" | "B*" | "b" | "b*" | "n" => {
-                    if op.operator != "n" {
-                        let stroke = matches!(op.operator, "S" | "s" | "B" | "B*" | "b" | "b*");
-                        let cap = self.outline_cap();
-                        let points = shape.iter().map(Vec::len).sum::<usize>();
-                        let scale = (state.ctm[0] * state.ctm[3] - state.ctm[1] * state.ctm[2])
-                            .abs()
-                            .sqrt();
-                        let fills = !matches!(op.operator, "S" | "s");
-                        self.leaf(
-                            "path",
-                            stream.as_deref(),
-                            &marks_cache,
-                            &state,
-                            path_box,
-                            if curves {
-                                "path-curve-extrema"
-                            } else {
-                                "path-centerline-or-fill"
-                            },
-                            |r| {
-                                r.set_str("operator", op.operator);
-                                if inventory_fields {
-                                    r.set_u64("operationIndex", op_index as u64);
-                                }
-                                if track_user_path {
-                                    if inventory_fields || upath_box.is_some() {
-                                        r.set_opt_f64_slice(
-                                            "userBounds",
-                                            upath_box.as_ref().map(|b| b.as_slice()),
-                                        );
-                                    }
-                                } else if inventory_fields {
-                                    r.set_null("userBounds");
-                                }
-                                r.set_bool("stroked", stroke);
-                                if state.base_ctm != IDENTITY {
-                                    r.set_f64_slice("localCtm", &state.local_ctm);
-                                }
-                                if stroke {
-                                    r.set_f64("userLineWidth", state.line_width);
-                                    r.set_f64("lineWidth", state.line_width * scale);
-                                    if state.raster_line_width != state.line_width {
-                                        r.set_f64(
-                                            "rasterLineWidth",
-                                            state.raster_line_width * scale,
-                                        );
-                                    } else if inventory_fields {
-                                        r.set_null("rasterLineWidth");
-                                    }
-                                    if state.raster_line_cap != state.line_cap {
-                                        r.set_i64("rasterLineCap", state.raster_line_cap);
-                                    } else if inventory_fields {
-                                        r.set_null("rasterLineCap");
-                                    }
-                                    r.set_i64("lineCap", state.line_cap);
-                                    r.set_i64("rasterLineJoin", state.line_join);
-                                    r.set_f64("rasterUserLineWidth", state.raster_line_width);
-                                    r.set_f64("rasterMiterLimit", state.miter_limit);
-                                    r.set_bool("rasterDash", state.dashed);
-                                    if state.dashed {
-                                        r.set_f64_slice(
-                                            "rasterDashArray",
-                                            state.dash.as_deref().unwrap_or(&[]),
-                                        );
-                                        r.set_f64("rasterDashPhase", state.dash_phase);
-                                    } else if inventory_fields {
-                                        r.set_null("rasterDashArray");
-                                        r.set_null("rasterDashPhase");
-                                    }
-                                } else if inventory_fields {
-                                    r.set_null("userLineWidth");
-                                    r.set_null("lineWidth");
-                                    r.set_null("rasterLineWidth");
-                                    r.set_null("rasterLineCap");
-                                    r.set_null("lineCap");
-                                    r.set_null("rasterLineJoin");
-                                    r.set_null("rasterUserLineWidth");
-                                    r.set_null("rasterMiterLimit");
-                                    r.set_null("rasterDash");
-                                    r.set_null("rasterDashArray");
-                                    r.set_null("rasterDashPhase");
-                                }
-                                if fills && points <= cap {
-                                    r.set_written("subpaths", |out| encode_subpaths(&shape, out));
-                                } else if inventory_fields {
-                                    r.set_null("subpaths");
-                                }
-                                // Stroked outlines (centre lines, flattened) and which are closed.
-                                if stroke && points <= cap {
-                                    r.set_written("strokeSubpaths", |out| {
-                                        encode_subpaths(&shape, out)
-                                    });
-                                } else if inventory_fields {
-                                    r.set_null("strokeSubpaths");
-                                }
-                                // The stroked subpaths with their curves (renderers subdivide them their own way).
-                                if retain_path_details && stroke && curves && points <= cap {
-                                    r.set_written("strokeCurves", |out| {
-                                        encode_stroke_curves(&segments, out)
-                                    });
-                                } else if inventory_fields {
-                                    r.set_null("strokeCurves");
-                                }
-                                // Small line-only fills in user space, with their closed flags (renderers adjust thin rectangles).
-                                if retain_path_details
-                                    && fills
-                                    && !curves
-                                    && (4..=10).contains(&user.iter().map(Vec::len).sum::<usize>())
-                                {
-                                    let close_last = matches!(op.operator, "b" | "b*");
-                                    r.set_written("fillShape", |out| {
-                                        encode_fill_shape(&user, &closed, close_last, out)
-                                    });
-                                } else if inventory_fields {
-                                    r.set_null("fillShape");
-                                }
-                                if retain_path_details && uops.len() <= cap {
-                                    r.set_written("rasterPath", |out| encode_path_ops(&uops, out));
-                                } else if inventory_fields {
-                                    r.set_null("rasterPath");
-                                }
-                                if stroke {
-                                    let close_last = matches!(op.operator, "s" | "b" | "b*");
-                                    r.set_written("strokeClosed", |out| {
-                                        encode_bools(&closed, close_last, out)
-                                    });
-                                } else if inventory_fields {
-                                    r.set_null("strokeClosed");
-                                }
-                            },
-                        );
-                        if stroke {
-                            self.limitation(
-                                "Stroke bounds exclude cap, join and line-width expansion.",
-                            );
-                        }
-                    }
-                    if clip_pending {
-                        state.clip_id = next_clip_id();
-                        if state.clip.is_some_and(|c| !(c[2] > c[0] && c[3] > c[1])) {
-                            state.clip_null = true;
-                        }
-                        // Subpaths with fewer than 3 vertices enclose zero area; ignore stray move/line subpaths.
-                        let areas: Vec<&Vec<[f64; 2]>> =
-                            shape.iter().filter(|s| s.len() > 2).collect();
-                        let bounds = if areas.len() == shape.len() || areas.is_empty() {
-                            path_box
-                        } else {
-                            bbox(
-                                &areas
-                                    .iter()
-                                    .flat_map(|s| s.iter().copied())
-                                    .collect::<Vec<_>>(),
-                            )
-                        };
-                        state.clip = intersect(state.clip, bounds);
-                        // Collapse collinear/degenerate clip paths (zero area on a 1/64-unit grid) to an empty clip.
-                        let grid =
-                            |p: &[f64; 2]| ((p[0] * 64. + 0.5) as i64, (p[1] * 64. + 0.5) as i64);
-                        let flat = |s: &Vec<[f64; 2]>| {
-                            let pts: Vec<(i64, i64)> = s.iter().map(grid).collect();
-                            let p0 = pts[0];
-                            match pts.iter().find(|&&p| p != p0) {
-                                None => true,
-                                Some(&p1) => pts.iter().all(|&p| {
-                                    (p1.0 - p0.0) as i128 * (p.1 - p0.1) as i128
-                                        == (p1.1 - p0.1) as i128 * (p.0 - p0.0) as i128
-                                }),
-                            }
-                        };
-                        if !shape.is_empty() && shape.iter().filter(|s| !s.is_empty()).all(flat) {
-                            if let Some(c) = state.clip {
-                                state.clip = Some([c[0], c[1], c[0], c[1]]);
-                            }
-                        }
-                        let narrow = |s: &Vec<[f64; 2]>| {
-                            let (mut x0, mut y0, mut x1, mut y1) = (
-                                f64::INFINITY,
-                                f64::INFINITY,
-                                f64::NEG_INFINITY,
-                                f64::NEG_INFINITY,
-                            );
-                            for p in s {
-                                x0 = x0.min(p[0]);
-                                y0 = y0.min(p[1]);
-                                x1 = x1.max(p[0]);
-                                y1 = y1.max(p[1]);
-                            }
-                            !clip_rect_rounds_out([x0, y0, x1, y1])
-                        };
-                        let rectangle =
-                            areas.len() == 1 && is_axis_rectangle(areas[0]) && !narrow(areas[0]);
-                        if !rectangle
-                            && !shape.is_empty()
-                            && shape.iter().map(Vec::len).sum::<usize>() <= self.outline_cap()
-                        {
-                            let list = state
-                                .clip_shapes
-                                .get_or_insert_with(|| std::rc::Rc::new(Vec::new()));
-                            std::rc::Rc::make_mut(list).push(std::rc::Rc::new(json!({"evenOdd":clip_even_odd,"subpaths":&shape,"path":if retain_path_details && uops.len()<=self.outline_cap() {Some(&uops)} else {None},"ctm":state.ctm})));
-                        }
-                    }
-                    path_box = None;
-                    upath_box = None;
-                    self.subpaths.keep(&mut shape, &mut user, &mut segments);
-                    closed.clear();
-                    uops.clear();
-                    curves = false;
-                    if clip_pending {
-                        state.clipped = true;
-                        clip_pending = false;
-                    }
-                }
-                "Do" => {
-                    let x_name = op
-                        .operands
-                        .first()
-                        .and_then(|o| o.as_name().ok())
-                        .ok_or_else(|| error("Do without name"))?;
-                    let missing = || {
-                        error(format!(
-                            "{XOBJECT_MISSING} /{}",
-                            String::from_utf8_lossy(x_name)
-                        ))
-                    };
-                    let xobjects = resources
-                        .get(b"XObject")
-                        .map_err(|_| missing())
-                        .and_then(|o| dict(self.doc, o))?;
-                    let value = xobjects.get(x_name).map_err(|_| missing())?;
-                    let dangling = matches!(value,Object::Reference(id) if self.doc.get_object(*id).is_err())
-                        || matches!(value, Object::Null);
-                    if dangling {
-                        return Err(missing());
-                    }
-                    let x = match resolve(self.doc, value)? {
-                        Object::Stream(s) => s,
-                        other => {
-                            return Err(error(format!(
-                                "{XOBJECT_NOT_STREAM} /{} {}",
-                                String::from_utf8_lossy(x_name),
-                                other.enum_variant()
-                            )))
-                        }
-                    };
-                    let x_id = object_id(value);
-                    match name(&x.dict, b"Subtype").as_deref() {
-                        Some("Image") => {
-                            let stencil =
-                                x.dict.get_opt(b"ImageMask").and_then(|v| v.as_bool().ok())
-                                    == Some(true);
-                            let suppress_smask =
-                                !self.hooks.walker_policy().apply_soft_mask_to_masked_images
-                                    && state.soft_mask
-                                    && (stencil
-                                        || x.dict.has(b"SMask")
-                                        || x.dict
-                                            .get_opt(b"Mask")
-                                            .and_then(|m| resolve(self.doc, m).ok())
-                                            .is_some_and(|m| m.as_stream().is_ok()));
+                    "S" | "s" | "f" | "F" | "f*" | "B" | "B*" | "b" | "b*" | "n" => {
+                        if op.operator != "n" {
+                            let stroke = matches!(op.operator, "S" | "s" | "B" | "B*" | "b" | "b*");
+                            let cap = self.outline_cap();
+                            let points = shape.iter().map(Vec::len).sum::<usize>();
+                            let scale = (state.ctm[0] * state.ctm[3] - state.ctm[1] * state.ctm[2])
+                                .abs()
+                                .sqrt();
+                            let fills = !matches!(op.operator, "S" | "s");
                             self.leaf(
-                                "image",
+                                "path",
                                 stream.as_deref(),
                                 &marks_cache,
                                 &state,
-                                Some(rectangle(state.ctm, [0., 0., 1., 1.])),
-                                "transformed-image-unit-square",
+                                path_box,
+                                if curves {
+                                    "path-curve-extrema"
+                                } else {
+                                    "path-centerline-or-fill"
+                                },
                                 |r| {
-                                    r.set_opt_str("objectId", x_id.as_deref());
+                                    r.set_str("operator", op.operator);
                                     if inventory_fields {
                                         r.set_u64("operationIndex", op_index as u64);
                                     }
-                                    if stencil {
-                                        r.set_bool("stencil", true);
+                                    if track_user_path {
+                                        if inventory_fields || upath_box.is_some() {
+                                            r.set_opt_f64_slice(
+                                                "userBounds",
+                                                upath_box.as_ref().map(|b| b.as_slice()),
+                                            );
+                                        }
+                                    } else if inventory_fields {
+                                        r.set_null("userBounds");
                                     }
-                                    if suppress_smask {
-                                        r.set_bool("ownSoftMask", false);
-                                        r.set_bool(
-                                            "softMask",
-                                            state
-                                                .group_masks
-                                                .as_deref()
-                                                .is_some_and(|v| !v.is_empty()),
-                                        );
-                                        r.set_null("softMaskGroup");
+                                    r.set_bool("stroked", stroke);
+                                    if state.base_ctm != IDENTITY {
+                                        r.set_f64_slice("localCtm", &state.local_ctm);
+                                    }
+                                    if stroke {
+                                        r.set_f64("userLineWidth", state.line_width);
+                                        r.set_f64("lineWidth", state.line_width * scale);
+                                        if state.raster_line_width != state.line_width {
+                                            r.set_f64(
+                                                "rasterLineWidth",
+                                                state.raster_line_width * scale,
+                                            );
+                                        } else if inventory_fields {
+                                            r.set_null("rasterLineWidth");
+                                        }
+                                        if state.raster_line_cap != state.line_cap {
+                                            r.set_i64("rasterLineCap", state.raster_line_cap);
+                                        } else if inventory_fields {
+                                            r.set_null("rasterLineCap");
+                                        }
+                                        if retain_path_details || state.line_cap != 0 {
+                                            r.set_i64("lineCap", state.line_cap);
+                                        }
+                                        if retain_path_details {
+                                            r.set_i64("rasterLineJoin", state.line_join);
+                                        }
+                                        r.set_f64("rasterUserLineWidth", state.raster_line_width);
+                                        if retain_path_details {
+                                            r.set_f64("rasterMiterLimit", state.miter_limit);
+                                        }
+                                        if retain_path_details || state.dashed {
+                                            r.set_bool("rasterDash", state.dashed);
+                                        }
+                                        if state.dashed {
+                                            r.set_f64_slice(
+                                                "rasterDashArray",
+                                                state.dash.as_deref().unwrap_or(&[]),
+                                            );
+                                            r.set_f64("rasterDashPhase", state.dash_phase);
+                                        } else if inventory_fields {
+                                            r.set_null("rasterDashArray");
+                                            r.set_null("rasterDashPhase");
+                                        }
+                                    } else if inventory_fields {
+                                        r.set_null("userLineWidth");
+                                        r.set_null("lineWidth");
+                                        r.set_null("rasterLineWidth");
+                                        r.set_null("rasterLineCap");
+                                        r.set_null("lineCap");
+                                        r.set_null("rasterLineJoin");
+                                        r.set_null("rasterUserLineWidth");
+                                        r.set_null("rasterMiterLimit");
+                                        r.set_null("rasterDash");
+                                        r.set_null("rasterDashArray");
+                                        r.set_null("rasterDashPhase");
+                                    }
+                                    if fills && points <= cap {
+                                        r.set_written("subpaths", |out| {
+                                            encode_subpaths(&shape, out)
+                                        });
+                                    } else if inventory_fields {
+                                        r.set_null("subpaths");
+                                    }
+                                    // Stroked outlines (centre lines, flattened) and which are closed.
+                                    if stroke && points <= cap {
+                                        r.set_written("strokeSubpaths", |out| {
+                                            encode_subpaths(&shape, out)
+                                        });
+                                    } else if inventory_fields {
+                                        r.set_null("strokeSubpaths");
+                                    }
+                                    // The stroked subpaths with their curves (renderers subdivide them their own way).
+                                    if retain_path_details && stroke && curves && points <= cap {
+                                        r.set_written("strokeCurves", |out| {
+                                            encode_stroke_curves(&segments, out)
+                                        });
+                                    } else if inventory_fields {
+                                        r.set_null("strokeCurves");
+                                    }
+                                    // Small line-only fills in user space, with their closed flags (renderers adjust thin rectangles).
+                                    if retain_path_details
+                                        && fills
+                                        && !curves
+                                        && (4..=10)
+                                            .contains(&user.iter().map(Vec::len).sum::<usize>())
+                                    {
+                                        let close_last = matches!(op.operator, "b" | "b*");
+                                        r.set_written("fillShape", |out| {
+                                            encode_fill_shape(&user, &closed, close_last, out)
+                                        });
+                                    } else if inventory_fields {
+                                        r.set_null("fillShape");
+                                    }
+                                    if retain_path_details && uops.len() <= cap {
+                                        r.set_written("rasterPath", |out| {
+                                            encode_path_ops(&uops, out)
+                                        });
+                                    } else if inventory_fields {
+                                        r.set_null("rasterPath");
+                                    }
+                                    if stroke {
+                                        let close_last = matches!(op.operator, "s" | "b" | "b*");
+                                        r.set_written("strokeClosed", |out| {
+                                            encode_bools(&closed, close_last, out)
+                                        });
+                                    } else if inventory_fields {
+                                        r.set_null("strokeClosed");
                                     }
                                 },
-                            )
-                        }
-                        Some("Form") => {
-                            let mut child = state.clone();
-                            if let Ok(matrix) = x.dict.get(b"Matrix") {
-                                child.ctm = multiply(state.ctm, numbers::<6>(self.doc, matrix)?);
+                            );
+                            if stroke {
+                                self.limitation(
+                                    "Stroke bounds exclude cap, join and line-width expansion.",
+                                );
                             }
-                            // A transparency group's content starts with no soft mask, alpha 1 and the
-                            // Normal blend mode; the current ones apply to the group as a whole.
-                            let group_dict = x
-                                .dict
-                                .get_opt(b"Group")
-                                .and_then(|g| dict(self.doc, g).ok())
-                                .filter(|g| name(g, b"S").as_deref() == Some("Transparency"));
-                            let group = group_dict.is_some();
-                            if let Some(g) = group_dict {
-                                let isolated = g
-                                    .get_opt(b"I")
-                                    .and_then(|o| resolve(self.doc, o).ok())
-                                    .and_then(|o| o.as_bool().ok())
-                                    .unwrap_or(false);
-                                let parent = state
-                                    .groups
-                                    .as_deref()
-                                    .and_then(|g| g.last())
-                                    .and_then(|g| g["id"].as_str())
-                                    .unwrap_or("")
-                                    .to_string();
-                                let device = x
+                        }
+                        if clip_pending {
+                            state.clip_id = next_clip_id();
+                            if state.clip.is_some_and(|c| !(c[2] > c[0] && c[3] > c[1])) {
+                                state.clip_null = true;
+                            }
+                            // Subpaths with fewer than 3 vertices enclose zero area; ignore stray move/line subpaths.
+                            let areas: Vec<&Vec<[f64; 2]>> =
+                                shape.iter().filter(|s| s.len() > 2).collect();
+                            let bounds = if areas.len() == shape.len() || areas.is_empty() {
+                                path_box
+                            } else {
+                                bbox(
+                                    &areas
+                                        .iter()
+                                        .flat_map(|s| s.iter().copied())
+                                        .collect::<Vec<_>>(),
+                                )
+                            };
+                            state.clip = intersect(state.clip, bounds);
+                            // Collapse collinear/degenerate clip paths (zero area on a 1/64-unit grid) to an empty clip.
+                            let grid = |p: &[f64; 2]| {
+                                ((p[0] * 64. + 0.5) as i64, (p[1] * 64. + 0.5) as i64)
+                            };
+                            let flat = |s: &Vec<[f64; 2]>| {
+                                let pts: Vec<(i64, i64)> = s.iter().map(grid).collect();
+                                let p0 = pts[0];
+                                match pts.iter().find(|&&p| p != p0) {
+                                    None => true,
+                                    Some(&p1) => pts.iter().all(|&p| {
+                                        (p1.0 - p0.0) as i128 * (p.1 - p0.1) as i128
+                                            == (p1.1 - p0.1) as i128 * (p.0 - p0.0) as i128
+                                    }),
+                                }
+                            };
+                            if !shape.is_empty() && shape.iter().filter(|s| !s.is_empty()).all(flat)
+                            {
+                                if let Some(c) = state.clip {
+                                    state.clip = Some([c[0], c[1], c[0], c[1]]);
+                                }
+                            }
+                            let narrow = |s: &Vec<[f64; 2]>| {
+                                let (mut x0, mut y0, mut x1, mut y1) = (
+                                    f64::INFINITY,
+                                    f64::INFINITY,
+                                    f64::NEG_INFINITY,
+                                    f64::NEG_INFINITY,
+                                );
+                                for p in s {
+                                    x0 = x0.min(p[0]);
+                                    y0 = y0.min(p[1]);
+                                    x1 = x1.max(p[0]);
+                                    y1 = y1.max(p[1]);
+                                }
+                                !clip_rect_rounds_out([x0, y0, x1, y1])
+                            };
+                            let rectangle = areas.len() == 1
+                                && is_axis_rectangle(areas[0])
+                                && !narrow(areas[0]);
+                            if !rectangle
+                                && !shape.is_empty()
+                                && shape.iter().map(Vec::len).sum::<usize>() <= self.outline_cap()
+                            {
+                                let list = state
+                                    .clip_shapes
+                                    .get_or_insert_with(|| std::rc::Rc::new(Vec::new()));
+                                std::rc::Rc::make_mut(list).push(std::rc::Rc::new(json!({"evenOdd":clip_even_odd,"subpaths":&shape,"path":if retain_path_details && uops.len()<=self.outline_cap() {Some(&uops)} else {None},"ctm":state.ctm})));
+                            }
+                        }
+                        path_box = None;
+                        upath_box = None;
+                        self.subpaths.keep(&mut shape, &mut user, &mut segments);
+                        closed.clear();
+                        uops.clear();
+                        curves = false;
+                        if clip_pending {
+                            state.clipped = true;
+                            clip_pending = false;
+                        }
+                    }
+                    "Do" => {
+                        let x_name = op
+                            .operands
+                            .first()
+                            .and_then(|o| o.as_name().ok())
+                            .ok_or_else(|| error("Do without name"))?;
+                        let missing = || {
+                            error(format!(
+                                "{XOBJECT_MISSING} /{}",
+                                String::from_utf8_lossy(x_name)
+                            ))
+                        };
+                        let xobjects = resources
+                            .get(b"XObject")
+                            .map_err(|_| missing())
+                            .and_then(|o| dict(self.doc, o))?;
+                        let value = xobjects.get(x_name).map_err(|_| missing())?;
+                        let dangling = matches!(value,Object::Reference(id) if self.doc.get_object(*id).is_err())
+                            || matches!(value, Object::Null);
+                        if dangling {
+                            return Err(missing());
+                        }
+                        let x = match resolve(self.doc, value)? {
+                            Object::Stream(s) => s,
+                            other => {
+                                return Err(error(format!(
+                                    "{XOBJECT_NOT_STREAM} /{} {}",
+                                    String::from_utf8_lossy(x_name),
+                                    other.enum_variant()
+                                )))
+                            }
+                        };
+                        let x_id = object_id(value);
+                        match name(&x.dict, b"Subtype").as_deref() {
+                            Some("Image") => {
+                                let stencil =
+                                    x.dict.get_opt(b"ImageMask").and_then(|v| v.as_bool().ok())
+                                        == Some(true);
+                                let suppress_smask =
+                                    !self.hooks.walker_policy().apply_soft_mask_to_masked_images
+                                        && state.soft_mask
+                                        && (stencil
+                                            || x.dict.has(b"SMask")
+                                            || x.dict
+                                                .get_opt(b"Mask")
+                                                .and_then(|m| resolve(self.doc, m).ok())
+                                                .is_some_and(|m| m.as_stream().is_ok()));
+                                self.leaf(
+                                    "image",
+                                    stream.as_deref(),
+                                    &marks_cache,
+                                    &state,
+                                    Some(rectangle(state.ctm, [0., 0., 1., 1.])),
+                                    "transformed-image-unit-square",
+                                    |r| {
+                                        r.set_opt_str("objectId", x_id.as_deref());
+                                        if inventory_fields {
+                                            r.set_u64("operationIndex", op_index as u64);
+                                        }
+                                        if stencil {
+                                            r.set_bool("stencil", true);
+                                        }
+                                        if suppress_smask {
+                                            r.set_bool("ownSoftMask", false);
+                                            r.set_bool(
+                                                "softMask",
+                                                state
+                                                    .group_masks
+                                                    .as_deref()
+                                                    .is_some_and(|v| !v.is_empty()),
+                                            );
+                                            r.set_null("softMaskGroup");
+                                        }
+                                    },
+                                )
+                            }
+                            Some("Form") => {
+                                let mut child = state.clone();
+                                if let Ok(matrix) = x.dict.get(b"Matrix") {
+                                    child.ctm =
+                                        multiply(state.ctm, numbers::<6>(self.doc, matrix)?);
+                                }
+                                // A transparency group's content starts with no soft mask, alpha 1 and the
+                                // Normal blend mode; the current ones apply to the group as a whole.
+                                let group_dict = x
+                                    .dict
+                                    .get_opt(b"Group")
+                                    .and_then(|g| dict(self.doc, g).ok())
+                                    .filter(|g| name(g, b"S").as_deref() == Some("Transparency"));
+                                let group = group_dict.is_some();
+                                if let Some(g) = group_dict {
+                                    let isolated = g
+                                        .get_opt(b"I")
+                                        .and_then(|o| resolve(self.doc, o).ok())
+                                        .and_then(|o| o.as_bool().ok())
+                                        .unwrap_or(false);
+                                    let parent = state
+                                        .groups
+                                        .as_deref()
+                                        .and_then(|g| g.last())
+                                        .and_then(|g| g["id"].as_str())
+                                        .unwrap_or("")
+                                        .to_string();
+                                    let device = x
+                                        .dict
+                                        .get_opt(b"BBox")
+                                        .map(|o| numbers::<4>(self.doc, o))
+                                        .transpose()?
+                                        .map(|b| rectangle(child.ctm, b));
+                                    let groups_rc = child
+                                        .groups
+                                        .get_or_insert_with(|| std::rc::Rc::new(Vec::new()));
+                                    std::rc::Rc::make_mut(groups_rc).push(json!({"id":format!("{parent}/{:?}:{op_index}",stream),"blend":state.blend_mode.as_deref(),"alpha":state.fill_alpha,"isolated":isolated,
+                                    "mask":if state.soft_mask {state.soft_mask_group.as_deref().cloned()} else {None},"bbox":device}));
+                                }
+                                if group {
+                                    if state.soft_mask {
+                                        let masks_rc = child
+                                            .group_masks
+                                            .get_or_insert_with(|| std::rc::Rc::new(Vec::new()));
+                                        std::rc::Rc::make_mut(masks_rc).push(
+                                            state
+                                                .soft_mask_group
+                                                .as_deref()
+                                                .cloned()
+                                                .unwrap_or(Value::Null),
+                                        );
+                                    }
+                                    child.group_alpha *= state.fill_alpha;
+                                    child.group_blend |= state.blend;
+                                    if let Some(mode) = &state.blend_mode {
+                                        if inventory_fields {
+                                            let modes_rc =
+                                                child.group_blend_modes.get_or_insert_with(|| {
+                                                    std::rc::Rc::new(Vec::new())
+                                                });
+                                            std::rc::Rc::make_mut(modes_rc).push(mode.to_string());
+                                        }
+                                    }
+                                    child.blend_mode = None;
+                                    child.soft_mask = false;
+                                    child.soft_mask_group = None;
+                                    child.fill_alpha = 1.;
+                                    child.stroke_alpha = 1.;
+                                    child.blend = false;
+                                }
+                                let bounds = x
                                     .dict
                                     .get_opt(b"BBox")
                                     .map(|o| numbers::<4>(self.doc, o))
                                     .transpose()?
                                     .map(|b| rectangle(child.ctm, b));
-                                let groups_rc = child
-                                    .groups
-                                    .get_or_insert_with(|| std::rc::Rc::new(Vec::new()));
-                                std::rc::Rc::make_mut(groups_rc).push(json!({"id":format!("{parent}/{:?}:{op_index}",stream),"blend":state.blend_mode.as_deref(),"alpha":state.fill_alpha,"isolated":isolated,
-                                    "mask":if state.soft_mask {state.soft_mask_group.as_deref().cloned()} else {None},"bbox":device}));
-                            }
-                            if group {
-                                if state.soft_mask {
-                                    let masks_rc = child
-                                        .group_masks
-                                        .get_or_insert_with(|| std::rc::Rc::new(Vec::new()));
-                                    std::rc::Rc::make_mut(masks_rc).push(
-                                        state
-                                            .soft_mask_group
-                                            .as_deref()
-                                            .cloned()
-                                            .unwrap_or(Value::Null),
-                                    );
-                                }
-                                child.group_alpha *= state.fill_alpha;
-                                child.group_blend |= state.blend;
-                                if let Some(mode) = &state.blend_mode {
-                                    if inventory_fields {
-                                        let modes_rc = child
-                                            .group_blend_modes
-                                            .get_or_insert_with(|| std::rc::Rc::new(Vec::new()));
-                                        std::rc::Rc::make_mut(modes_rc).push(mode.to_string());
+                                self.leaf(
+                                    "form",
+                                    stream.as_deref(),
+                                    &marks_cache,
+                                    &child,
+                                    bounds,
+                                    "declared-form-bbox",
+                                    |r| {
+                                        r.set("objectId", &x_id);
+                                        if inventory_fields {
+                                            r.set("operationIndex", &op_index);
+                                        }
+                                    },
+                                );
+                                if let Ok(id) = value.as_reference() {
+                                    if !self.active_forms.insert(id) {
+                                        return Err(error("cyclic Form XObject"));
                                     }
                                 }
-                                child.blend_mode = None;
-                                child.soft_mask = false;
-                                child.soft_mask_group = None;
-                                child.fill_alpha = 1.;
-                                child.stroke_alpha = 1.;
-                                child.blend = false;
-                            }
-                            let bounds = x
-                                .dict
-                                .get_opt(b"BBox")
-                                .map(|o| numbers::<4>(self.doc, o))
-                                .transpose()?
-                                .map(|b| rectangle(child.ctm, b));
-                            self.leaf(
-                                "form",
-                                stream.as_deref(),
-                                &marks_cache,
-                                &child,
-                                bounds,
-                                "declared-form-bbox",
-                                |r| {
-                                    r.set("objectId", &x_id);
-                                    if inventory_fields {
-                                        r.set("operationIndex", &op_index);
-                                    }
-                                },
-                            );
-                            if let Ok(id) = value.as_reference() {
-                                if !self.active_forms.insert(id) {
-                                    return Err(error("cyclic Form XObject"));
+                                let child_resources = x
+                                    .dict
+                                    .get_opt(b"Resources")
+                                    .map(|o| dict(self.doc, o))
+                                    .transpose()?
+                                    .unwrap_or(resources);
+                                let child_key = x
+                                    .dict
+                                    .get_opt(b"StructParents")
+                                    .and_then(|o| o.as_i64().ok());
+                                let remaining = MAX_BYTES
+                                    .checked_sub(self.decoded_bytes)
+                                    .ok_or_else(|| error("decoded content byte limit"))?;
+                                let child_bytes =
+                                    x.get_plain_content_with_limit(remaining).map_err(error)?;
+                                self.decoded_bytes += child_bytes.len();
+                                child.clip_id = next_clip_id();
+                                if child.clip.is_some_and(|c| !(c[2] > c[0] && c[3] > c[1])) {
+                                    child.clip_null = true;
+                                }
+                                child.clipped = true; // Form BBox is an implicit clipping boundary.
+                                child.clip = intersect(child.clip, bounds);
+                                self.walk(
+                                    &child_bytes,
+                                    child_resources,
+                                    child_key,
+                                    x_id,
+                                    child,
+                                    &marks,
+                                    depth + 1,
+                                )?;
+                                if let Ok(id) = value.as_reference() {
+                                    self.active_forms.remove(&id);
                                 }
                             }
-                            let child_resources = x
-                                .dict
-                                .get_opt(b"Resources")
-                                .map(|o| dict(self.doc, o))
-                                .transpose()?
-                                .unwrap_or(resources);
-                            let child_key = x
-                                .dict
-                                .get_opt(b"StructParents")
-                                .and_then(|o| o.as_i64().ok());
-                            let remaining = MAX_BYTES
-                                .checked_sub(self.decoded_bytes)
-                                .ok_or_else(|| error("decoded content byte limit"))?;
-                            let child_bytes =
-                                x.get_plain_content_with_limit(remaining).map_err(error)?;
-                            self.decoded_bytes += child_bytes.len();
-                            child.clip_id = next_clip_id();
-                            if child.clip.is_some_and(|c| !(c[2] > c[0] && c[3] > c[1])) {
-                                child.clip_null = true;
-                            }
-                            child.clipped = true; // Form BBox is an implicit clipping boundary.
-                            child.clip = intersect(child.clip, bounds);
-                            self.walk(
-                                &child_bytes,
-                                child_resources,
-                                child_key,
-                                x_id,
-                                child,
-                                &marks,
-                                depth + 1,
-                            )?;
-                            if let Ok(id) = value.as_reference() {
-                                self.active_forms.remove(&id);
+                            _ => {
+                                self.limitation("Unknown XObject subtype was not classified.");
                             }
                         }
-                        _ => {
-                            self.limitation("Unknown XObject subtype was not classified.");
-                        }
                     }
-                }
-                "BT" => {
-                    state.text_matrix = IDENTITY;
-                    state.text_line = IDENTITY;
-                    state.text_known = true;
-                }
-                "Tf" => {
-                    state.font = op
-                        .operands
-                        .first()
-                        .and_then(|o| o.as_name().ok())
-                        .map(|n| std::rc::Rc::from(String::from_utf8_lossy(n).as_ref()));
-                    state.font_object = None;
-                    state.font_size = number(
-                        self.doc,
-                        op.operands.get(1).ok_or_else(|| error("invalid Tf"))?,
-                    )?;
-                }
-                "Tm" => {
-                    let Some(n) = operand_numbers::<6>(self.doc, op.operands)? else {
-                        return Err(error("invalid Tm"));
-                    };
-                    state.text_matrix = n;
-                    state.text_line = state.text_matrix;
-                    state.text_known = true;
-                }
-                "Td" | "TD" => {
-                    let Some(n) = operand_numbers::<2>(self.doc, op.operands)? else {
-                        return Err(error("invalid Td"));
-                    };
-                    if op.operator == "TD" {
-                        state.leading = -n[1];
+                    "BT" => {
+                        state.text_matrix = IDENTITY;
+                        state.text_line = IDENTITY;
+                        state.text_known = true;
                     }
-                    state.text_line = multiply(state.text_line, [1., 0., 0., 1., n[0], n[1]]);
-                    state.text_matrix = state.text_line;
-                    state.text_known = true;
-                }
-                "T*" => {
-                    state.text_line =
-                        multiply(state.text_line, [1., 0., 0., 1., 0., -state.leading]);
-                    state.text_matrix = state.text_line;
-                    state.text_known = true;
-                }
-                "Tc" | "Tw" | "Tz" | "TL" | "Ts" | "Tr" => {
-                    let n = number(
-                        self.doc,
-                        op.operands
+                    "Tf" => {
+                        state.font = op
+                            .operands
                             .first()
-                            .ok_or_else(|| error("missing text state operand"))?,
-                    )?;
-                    match op.operator {
-                        "Tc" => state.char_space = n,
-                        "Tw" => state.word_space = n,
-                        "Tz" => {
-                            state.horizontal_scale = n / 100.;
-                            state.tz = n;
+                            .and_then(|o| o.as_name().ok())
+                            .map(|n| std::rc::Rc::from(String::from_utf8_lossy(n).as_ref()));
+                        state.font_object = None;
+                        state.font_size = number(
+                            self.doc,
+                            op.operands.get(1).ok_or_else(|| error("invalid Tf"))?,
+                        )?;
+                    }
+                    "Tm" => {
+                        let Some(n) = operand_numbers::<6>(self.doc, op.operands)? else {
+                            return Err(error("invalid Tm"));
+                        };
+                        state.text_matrix = n;
+                        state.text_line = state.text_matrix;
+                        state.text_known = true;
+                    }
+                    "Td" | "TD" => {
+                        let Some(n) = operand_numbers::<2>(self.doc, op.operands)? else {
+                            return Err(error("invalid Td"));
+                        };
+                        if op.operator == "TD" {
+                            state.leading = -n[1];
                         }
-                        "TL" => state.leading = n,
-                        "Ts" => state.rise = n,
-                        "Tr" => state.render_mode = n as i64,
-                        _ => (),
+                        state.text_line = multiply(state.text_line, [1., 0., 0., 1., n[0], n[1]]);
+                        state.text_matrix = state.text_line;
+                        state.text_known = true;
                     }
-                }
-                "Tj" | "TJ" | "'" | "\"" => {
-                    let show = op
-                        .operands
-                        .last()
-                        .ok_or_else(|| error("text show without string"))?;
-                    if op.operator == "TJ" {
-                        let array = show.as_array().map_err(error)?;
-                        if array.iter().any(|o| {
-                            !matches!(
-                                o,
-                                Object::String(_, _) | Object::Integer(_) | Object::Real(_)
-                            )
-                        }) {
-                            if !self.lenient {
-                                return Err(error("invalid TJ element"));
-                            }
-                            let stream_key = stream.as_deref().unwrap_or("");
-                            self.stream_syntax_defects
-                                .entry(stream_key.to_string())
-                                .or_insert_with(|| {
-                                    "Operator 'TJ' array elements must be strings or numbers (ISO 32000-1, Table 109)"
-                                        .to_string()
-                                });
-                        }
-                    } else if !matches!(show, Object::String(_, _)) {
-                        return Err(error("invalid text show string"));
-                    }
-                    if op.operator != "\"" && op.operands.len() != 1 {
-                        return Err(error("invalid text show operands"));
-                    }
-                    if op.operator == "'" || op.operator == "\"" {
+                    "T*" => {
                         state.text_line =
                             multiply(state.text_line, [1., 0., 0., 1., 0., -state.leading]);
                         state.text_matrix = state.text_line;
                         state.text_known = true;
                     }
-                    if op.operator == "\"" {
-                        if op.operands.len() != 3 {
-                            return Err(error("invalid double quote text show"));
+                    "Tc" | "Tw" | "Tz" | "TL" | "Ts" | "Tr" => {
+                        let n = number(
+                            self.doc,
+                            op.operands
+                                .first()
+                                .ok_or_else(|| error("missing text state operand"))?,
+                        )?;
+                        match op.operator {
+                            "Tc" => state.char_space = n,
+                            "Tw" => state.word_space = n,
+                            "Tz" => {
+                                state.horizontal_scale = n / 100.;
+                                state.tz = n;
+                            }
+                            "TL" => state.leading = n,
+                            "Ts" => state.rise = n,
+                            "Tr" => state.render_mode = n as i64,
+                            _ => (),
                         }
-                        state.word_space = number(self.doc, &op.operands[0])?;
-                        state.char_space = number(self.doc, &op.operands[1])?;
                     }
-                    let font_entry = if let Some(font_id) = state.font_object {
-                        if !self.fonts_by_id.contains_key(&font_id) {
-                            let font_obj = Object::Reference(font_id);
-                            let metadata = font_object_metadata(self.doc, &font_obj, None)?;
-                            let widths = self.font_widths_for_object(&font_obj)?;
-                            self.fonts_by_id.insert(
-                                font_id,
-                                (widths, std::rc::Rc::new(FontFields::new(&metadata))),
-                            );
-                        }
-                        self.fonts_by_id[&font_id].clone()
-                    } else {
-                        let res_ptr = resources as *const Dictionary as usize;
-                        match &self.last_font {
-                            Some((ptr, last_name, entry))
-                                if *ptr == res_ptr
-                                    && match (last_name, &state.font) {
-                                        (Some(a), Some(b)) => std::rc::Rc::ptr_eq(a, b),
-                                        (None, None) => true,
-                                        _ => false,
-                                    } =>
-                            {
-                                entry.clone()
-                            }
-                            _ => {
-                                let font_key =
-                                    (res_ptr, state.font.as_deref().unwrap_or("").to_string());
-                                if !self.fonts.contains_key(&font_key) {
-                                    let metadata =
-                                        font_metadata(self.doc, resources, state.font.as_deref())?;
-                                    let widths =
-                                        self.font_widths(resources, state.font.as_deref())?;
-                                    self.fonts.insert(
-                                        font_key.clone(),
-                                        (widths, std::rc::Rc::new(FontFields::new(&metadata))),
-                                    );
-                                }
-                                let entry = self.fonts[&font_key].clone();
-                                self.last_font = Some((res_ptr, state.font.clone(), entry.clone()));
-                                entry
-                            }
-                        }
-                    };
-                    let (font_widths_opt, metadata) = font_entry;
-                    // Declared-width glyph cells (advance x Ascent/Descent), including spaces.
-                    // Each string of a TJ array produces its own run; textBounds is their union.
-                    let mut end_matrix: Option<Matrix> = None;
-                    let (text_bounds, text_runs, advance) =
-                        match (&font_widths_opt, state.text_known) {
-                            (Some(font), true)
-                                if !inventory_fields
-                                    && state.base_ctm == IDENTITY
-                                    && font.writing.is_none() =>
-                            {
-                                let (run_rects, glyph_rects, kept_opt, after) =
-                                    glyph_cells_fast(font, show, &state, &mut self.codes_scratch)?;
-                                end_matrix = Some(after);
-                                (
-                                    None,
-                                    Some((
-                                        run_rects,
-                                        Vec::new(),
-                                        None,
-                                        glyph_rects,
-                                        kept_opt,
-                                        None,
-                                    )),
-                                    Some(0.0),
+                    "Tj" | "TJ" | "'" | "\"" => {
+                        let show = op
+                            .operands
+                            .last()
+                            .ok_or_else(|| error("text show without string"))?;
+                        if op.operator == "TJ" {
+                            let array = show.as_array().map_err(error)?;
+                            if array.iter().any(|o| {
+                                !matches!(
+                                    o,
+                                    Object::String(_, _) | Object::Integer(_) | Object::Real(_)
                                 )
-                            }
-                            (Some(font), true) => {
-                                let (runs, mut devices, advance, after, spans) =
-                                    glyph_cells(font, show, &state, &mut self.codes_scratch)?;
-                                end_matrix = Some(after);
-                                let union = |rects: &[[f64; 4]]| {
-                                    bbox(
-                                        &rects
-                                            .iter()
-                                            .flat_map(|r| [[r[0], r[1]], [r[2], r[3]]])
-                                            .collect::<Vec<_>>(),
-                                    )
-                                };
-                                // Map each run's text-space span through its stream-local CTM and Form placement.
-                                let placement = state.base_ctm;
-                                let identity_placement = placement == IDENTITY;
-                                let local = if identity_placement {
-                                    state.ctm
-                                } else {
-                                    invert(placement)
-                                        .map_or(state.ctm, |inverse| multiply(inverse, state.ctm))
-                                };
-                                let oblique = !identity_placement
-                                    && ((placement[0].abs() > 1e-9 && placement[1].abs() > 1e-9)
-                                        || (placement[2].abs() > 1e-9
-                                            && placement[3].abs() > 1e-9));
-                                let extent = |k: usize, n: usize| -> Option<(f64, f64)> {
-                                    let c = &runs[k][..n];
-                                    Some((c.first()?[0], c.last()?[2]))
-                                };
-                                let device = |k: usize, n: usize| -> Option<[f64; 4]> {
-                                    extent(k, n)?;
-                                    let (b, t) = (runs[k][0][1], runs[k][0][3]);
-                                    if oblique {
-                                        let (start, span) = &spans[k];
-                                        let (t0, t1) = (span[0][0], span[n - 1][1]);
-                                        let m = multiply(local, *start);
-                                        let own = bbox(
-                                            &[[t0, b], [t1, b], [t1, t], [t0, t]]
-                                                .map(|p| point(m, p[0], p[1])),
-                                        )?;
-                                        return bbox(&[
-                                            point(placement, own[0], own[1]),
-                                            point(placement, own[2], own[3]),
-                                        ]);
-                                    }
-                                    let (start, span) = &spans[k];
-                                    let (t0, t1) = (span[0][0], span[n - 1][1]);
-                                    let m = multiply(state.ctm, *start);
-                                    bbox(
-                                        &[[t0, b], [t1, b], [t1, t], [t0, t]]
-                                            .map(|p| point(m, p[0], p[1])),
-                                    )
-                                };
-                                let orig_run_count = runs.len();
-                                let mut kept = Vec::with_capacity(orig_run_count);
-                                let mut run_rects = Vec::with_capacity(orig_run_count);
-                                for (k, run) in runs.iter().enumerate() {
-                                    if let Some(rect) = device(k, run.len()) {
-                                        kept.push(k);
-                                        run_rects.push(rect);
-                                    }
+                            }) {
+                                if !self.lenient {
+                                    return Err(error("invalid TJ element"));
                                 }
-                                // Under an oblique Form placement, preserve each run's box in form-local space.
-                                let owns: Option<Vec<[f64; 4]>> = oblique.then(|| {
-                                    kept.iter()
-                                        .filter_map(|&k| {
-                                            let n = runs[k].len();
-                                            let (b, t) = (runs[k][0][1], runs[k][0][3]);
+                                let stream_key = stream.as_deref().unwrap_or("");
+                                self.stream_syntax_defects
+                                .entry(stream_key.to_string())
+                                .or_insert_with(|| {
+                                    "Operator 'TJ' array elements must be strings or numbers (ISO 32000-1, Table 109)"
+                                        .to_string()
+                                });
+                            }
+                        } else if !matches!(show, Object::String(_, _)) {
+                            return Err(error("invalid text show string"));
+                        }
+                        if op.operator != "\"" && op.operands.len() != 1 {
+                            return Err(error("invalid text show operands"));
+                        }
+                        if op.operator == "'" || op.operator == "\"" {
+                            state.text_line =
+                                multiply(state.text_line, [1., 0., 0., 1., 0., -state.leading]);
+                            state.text_matrix = state.text_line;
+                            state.text_known = true;
+                        }
+                        if op.operator == "\"" {
+                            if op.operands.len() != 3 {
+                                return Err(error("invalid double quote text show"));
+                            }
+                            state.word_space = number(self.doc, &op.operands[0])?;
+                            state.char_space = number(self.doc, &op.operands[1])?;
+                        }
+                        let font_entry = if let Some(font_id) = state.font_object {
+                            if !self.fonts_by_id.contains_key(&font_id) {
+                                let font_obj = Object::Reference(font_id);
+                                let metadata = font_object_metadata(self.doc, &font_obj, None)?;
+                                let widths = self.font_widths_for_object(&font_obj)?;
+                                self.fonts_by_id.insert(
+                                    font_id,
+                                    (widths, std::rc::Rc::new(FontFields::new(&metadata))),
+                                );
+                            }
+                            self.fonts_by_id[&font_id].clone()
+                        } else {
+                            let res_ptr = resources as *const Dictionary as usize;
+                            match &self.last_font {
+                                Some((ptr, last_name, entry))
+                                    if *ptr == res_ptr
+                                        && match (last_name, &state.font) {
+                                            (Some(a), Some(b)) => std::rc::Rc::ptr_eq(a, b),
+                                            (None, None) => true,
+                                            _ => false,
+                                        } =>
+                                {
+                                    entry.clone()
+                                }
+                                _ => {
+                                    let font_key =
+                                        (res_ptr, state.font.as_deref().unwrap_or("").to_string());
+                                    if !self.fonts.contains_key(&font_key) {
+                                        let metadata = font_metadata(
+                                            self.doc,
+                                            resources,
+                                            state.font.as_deref(),
+                                        )?;
+                                        let widths =
+                                            self.font_widths(resources, state.font.as_deref())?;
+                                        self.fonts.insert(
+                                            font_key.clone(),
+                                            (widths, std::rc::Rc::new(FontFields::new(&metadata))),
+                                        );
+                                    }
+                                    let entry = self.fonts[&font_key].clone();
+                                    self.last_font =
+                                        Some((res_ptr, state.font.clone(), entry.clone()));
+                                    entry
+                                }
+                            }
+                        };
+                        let (font_widths_opt, metadata) = font_entry;
+                        // Declared-width glyph cells (advance x Ascent/Descent), including spaces.
+                        // Each string of a TJ array produces its own run; textBounds is their union.
+                        let mut end_matrix: Option<Matrix> = None;
+                        let (text_bounds, text_runs, advance) =
+                            match (&font_widths_opt, state.text_known) {
+                                (Some(font), true)
+                                    if !inventory_fields
+                                        && state.base_ctm == IDENTITY
+                                        && font.writing.is_none() =>
+                                {
+                                    let (run_rects, glyph_rects, kept_opt, after) =
+                                        glyph_cells_fast(
+                                            font,
+                                            show,
+                                            &state,
+                                            &mut self.codes_scratch,
+                                        )?;
+                                    end_matrix = Some(after);
+                                    (
+                                        None,
+                                        Some((
+                                            run_rects,
+                                            Vec::new(),
+                                            None,
+                                            glyph_rects,
+                                            kept_opt,
+                                            None,
+                                        )),
+                                        Some(0.0),
+                                    )
+                                }
+                                (Some(font), true) => {
+                                    let (runs, mut devices, advance, after, spans) =
+                                        glyph_cells(font, show, &state, &mut self.codes_scratch)?;
+                                    end_matrix = Some(after);
+                                    let union = |rects: &[[f64; 4]]| {
+                                        bbox(
+                                            &rects
+                                                .iter()
+                                                .flat_map(|r| [[r[0], r[1]], [r[2], r[3]]])
+                                                .collect::<Vec<_>>(),
+                                        )
+                                    };
+                                    // Map each run's text-space span through its stream-local CTM and Form placement.
+                                    let placement = state.base_ctm;
+                                    let identity_placement = placement == IDENTITY;
+                                    let local = if identity_placement {
+                                        state.ctm
+                                    } else {
+                                        invert(placement).map_or(state.ctm, |inverse| {
+                                            multiply(inverse, state.ctm)
+                                        })
+                                    };
+                                    let oblique = !identity_placement
+                                        && ((placement[0].abs() > 1e-9
+                                            && placement[1].abs() > 1e-9)
+                                            || (placement[2].abs() > 1e-9
+                                                && placement[3].abs() > 1e-9));
+                                    let extent = |k: usize, n: usize| -> Option<(f64, f64)> {
+                                        let c = &runs[k][..n];
+                                        Some((c.first()?[0], c.last()?[2]))
+                                    };
+                                    let device = |k: usize, n: usize| -> Option<[f64; 4]> {
+                                        extent(k, n)?;
+                                        let (b, t) = (runs[k][0][1], runs[k][0][3]);
+                                        if oblique {
                                             let (start, span) = &spans[k];
                                             let (t0, t1) = (span[0][0], span[n - 1][1]);
                                             let m = multiply(local, *start);
-                                            bbox(
+                                            let own = bbox(
                                                 &[[t0, b], [t1, b], [t1, t], [t0, t]]
                                                     .map(|p| point(m, p[0], p[1])),
-                                            )
-                                        })
-                                        .collect()
-                                });
-                                // Glyph origins along the text line (text space, from the operator's start).
-                                let origins: Vec<Vec<f64>> = if inventory_fields {
-                                    kept.iter()
-                                        .map(|&k| runs[k].iter().map(|c| c[0]).collect())
-                                        .collect()
-                                } else {
-                                    Vec::new()
-                                };
-                                // Per-glyph cells in device space, mapping form-local bounds under oblique placements.
-                                let glyph_rects: Vec<Vec<[f64; 4]>> = kept
-                                    .iter()
-                                    .map(|&k| {
-                                        if oblique {
-                                            let (start, span) = &spans[k];
-                                            let m = multiply(local, *start);
-                                            runs[k]
-                                                .iter()
-                                                .zip(span)
-                                                .zip(&devices[k])
-                                                .map(|((cell, s), device)| {
-                                                    let (t0, t1, b, t) = (
-                                                        s[0],
-                                                        s[0] + cell[2] - cell[0],
-                                                        cell[1],
-                                                        cell[3],
-                                                    );
-                                                    bbox(
-                                                        &[[t0, b], [t1, b], [t1, t], [t0, t]]
-                                                            .map(|p| point(m, p[0], p[1])),
-                                                    )
-                                                    .and_then(|own| {
-                                                        bbox(&[
-                                                            point(placement, own[0], own[1]),
-                                                            point(placement, own[2], own[3]),
-                                                        ])
-                                                    })
-                                                    .unwrap_or(*device)
-                                                })
-                                                .collect()
-                                        } else {
-                                            std::mem::take(&mut devices[k])
+                                            )?;
+                                            return bbox(&[
+                                                point(placement, own[0], own[1]),
+                                                point(placement, own[2], own[3]),
+                                            ]);
                                         }
-                                    })
-                                    .collect();
-                                // Track per-run axis flips introduced by Form placement rotation or mirroring.
-                                // Under identity placement (page-level text), flips are always `[false, false]`.
-                                let flips: Option<Vec<[bool; 2]>> =
-                                    if identity_placement && !inventory_fields {
+                                        let (start, span) = &spans[k];
+                                        let (t0, t1) = (span[0][0], span[n - 1][1]);
+                                        let m = multiply(state.ctm, *start);
+                                        bbox(
+                                            &[[t0, b], [t1, b], [t1, t], [t0, t]]
+                                                .map(|p| point(m, p[0], p[1])),
+                                        )
+                                    };
+                                    let orig_run_count = runs.len();
+                                    let mut kept = Vec::with_capacity(orig_run_count);
+                                    let mut run_rects = Vec::with_capacity(orig_run_count);
+                                    for (k, run) in runs.iter().enumerate() {
+                                        if let Some(rect) = device(k, run.len()) {
+                                            kept.push(k);
+                                            run_rects.push(rect);
+                                        }
+                                    }
+                                    // Under an oblique Form placement, preserve each run's box in form-local space.
+                                    let owns: Option<Vec<[f64; 4]>> = oblique.then(|| {
+                                        kept.iter()
+                                            .filter_map(|&k| {
+                                                let n = runs[k].len();
+                                                let (b, t) = (runs[k][0][1], runs[k][0][3]);
+                                                let (start, span) = &spans[k];
+                                                let (t0, t1) = (span[0][0], span[n - 1][1]);
+                                                let m = multiply(local, *start);
+                                                bbox(
+                                                    &[[t0, b], [t1, b], [t1, t], [t0, t]]
+                                                        .map(|p| point(m, p[0], p[1])),
+                                                )
+                                            })
+                                            .collect()
+                                    });
+                                    // Glyph origins along the text line (text space, from the operator's start).
+                                    let origins: Vec<Vec<f64>> = if inventory_fields {
+                                        kept.iter()
+                                            .map(|&k| runs[k].iter().map(|c| c[0]).collect())
+                                            .collect()
+                                    } else {
+                                        Vec::new()
+                                    };
+                                    // Per-glyph cells in device space, mapping form-local bounds under oblique placements.
+                                    let glyph_rects: Vec<Vec<[f64; 4]>> = kept
+                                        .iter()
+                                        .map(|&k| {
+                                            if oblique {
+                                                let (start, span) = &spans[k];
+                                                let m = multiply(local, *start);
+                                                runs[k]
+                                                    .iter()
+                                                    .zip(span)
+                                                    .zip(&devices[k])
+                                                    .map(|((cell, s), device)| {
+                                                        let (t0, t1, b, t) = (
+                                                            s[0],
+                                                            s[0] + cell[2] - cell[0],
+                                                            cell[1],
+                                                            cell[3],
+                                                        );
+                                                        bbox(
+                                                            &[[t0, b], [t1, b], [t1, t], [t0, t]]
+                                                                .map(|p| point(m, p[0], p[1])),
+                                                        )
+                                                        .and_then(|own| {
+                                                            bbox(&[
+                                                                point(placement, own[0], own[1]),
+                                                                point(placement, own[2], own[3]),
+                                                            ])
+                                                        })
+                                                        .unwrap_or(*device)
+                                                    })
+                                                    .collect()
+                                            } else {
+                                                std::mem::take(&mut devices[k])
+                                            }
+                                        })
+                                        .collect();
+                                    // Track per-run axis flips introduced by Form placement rotation or mirroring.
+                                    // Under identity placement (page-level text), flips are always `[false, false]`.
+                                    let flips: Option<Vec<[bool; 2]>> = if identity_placement
+                                        && !inventory_fields
+                                    {
                                         None
                                     } else if identity_placement || font.writing.is_some() {
                                         Some(vec![[false, false]; kept.len()])
@@ -5092,248 +5173,296 @@ impl Walker<'_> {
                                                 .collect(),
                                         )
                                     };
-                                let kept_opt = if !inventory_fields && kept.len() == orig_run_count
-                                {
-                                    None
-                                } else {
-                                    Some(kept)
-                                };
-                                // (The text's bounds only for the inventory read as JSON: not in the validator's records.)
-                                (
-                                    if inventory_fields {
-                                        union(&run_rects)
-                                    } else {
-                                        None
-                                    },
-                                    Some((run_rects, origins, flips, glyph_rects, kept_opt, owns)),
-                                    Some(advance),
-                                )
-                            }
-                            _ => (None, None, None),
+                                    let kept_opt =
+                                        if !inventory_fields && kept.len() == orig_run_count {
+                                            None
+                                        } else {
+                                            Some(kept)
+                                        };
+                                    // (The text's bounds only for the inventory read as JSON: not in the validator's records.)
+                                    (
+                                        if inventory_fields {
+                                            union(&run_rects)
+                                        } else {
+                                            None
+                                        },
+                                        Some((
+                                            run_rects,
+                                            origins,
+                                            flips,
+                                            glyph_rects,
+                                            kept_opt,
+                                            owns,
+                                        )),
+                                        Some(advance),
+                                    )
+                                }
+                                _ => (None, None, None),
+                            };
+                        // Which of the operator's strings each run is (strings without glyphs make none).
+                        let (
+                            text_runs,
+                            glyph_origins,
+                            text_run_flips,
+                            glyph_rects,
+                            text_run_strings,
+                            text_runs_own,
+                        ) = match text_runs {
+                            Some((r, o, f, g, k, w)) => (Some(r), Some(o), f, Some(g), k, w),
+                            None => (None, None, None, None, None, None),
                         };
-                    // Which of the operator's strings each run is (strings without glyphs make none).
-                    let (
-                        text_runs,
-                        glyph_origins,
-                        text_run_flips,
-                        glyph_rects,
-                        text_run_strings,
-                        text_runs_own,
-                    ) = match text_runs {
-                        Some((r, o, f, g, k, w)) => (Some(r), Some(o), f, Some(g), k, w),
-                        None => (None, None, None, None, None, None),
-                    };
-                    let sidecar_operands = self.sidecar_operands;
-                    if sidecar_operands {
-                        let leaf_idx = self.leaves.len();
-                        self.text_operands.push_show(leaf_idx, show);
-                    }
-                    self.leaf(
-                        "text",
-                        stream.as_deref(),
-                        &marks_cache,
-                        &state,
-                        None,
-                        "requires-glyph-decoder",
-                        |r| {
-                            if inventory_fields {
-                                r.set_u64("operationIndex", op_index as u64);
-                            }
-                            r.set_str("operator", op.operator);
-                            if !sidecar_operands {
-                                r.set_written("operands", |out| encode_objects(op.operands, out));
-                            }
-                            if inventory_fields || state.font.is_some() {
-                                r.set_opt_str("fontName", state.font.as_deref());
-                            }
-                            metadata.write(r);
-                            r.set_f64("fontSize", state.font_size);
-                            if inventory_fields || state.text_known {
-                                r.set_opt_f64_slice(
-                                    "textMatrix",
-                                    state.text_known.then_some(state.text_matrix.as_slice()),
-                                );
-                            }
-                            if inventory_fields {
-                                r.set_f64_slice("textLineMatrix", &state.text_line);
-                                r.set_f64("charSpacing", state.char_space);
-                                r.set_f64("wordSpacing", state.word_space);
-                            }
-                            r.set_f64("horizontalScale", state.horizontal_scale);
-                            r.set_f64("textRise", state.rise);
-                            r.set_i64("renderMode", state.render_mode);
-                            if inventory_fields {
-                                r.set_opt_f64_slice(
-                                    "textBounds",
-                                    text_bounds.as_ref().map(|b| b.as_slice()),
-                                );
-                            }
-                            if inventory_fields || text_runs.is_some() {
-                                r.set_written("textRuns", |out| {
-                                    encode_opt_rects(text_runs.as_deref(), out)
-                                });
-                            }
-                            if inventory_fields || text_runs_own.is_some() {
-                                r.set_written("textRunsOwn", |out| {
-                                    encode_opt_rects(text_runs_own.as_deref(), out)
-                                });
-                            }
-                            if inventory_fields || text_run_strings.is_some() {
-                                r.set_written("textRunStrings", |out| {
-                                    encode_opt_usizes(text_run_strings.as_deref(), out)
-                                });
-                            }
-                            if inventory_fields || text_run_flips.is_some() {
-                                r.set_written("textRunFlips", |out| {
-                                    encode_opt_flips(text_run_flips.as_deref(), out)
-                                });
-                            }
-                            if inventory_fields {
-                                r.set_written("glyphOrigins", |out| {
-                                    encode_opt_f64_runs(glyph_origins.as_deref(), out)
-                                });
-                            }
-                            if inventory_fields || glyph_rects.is_some() {
-                                r.set_written("glyphRects", |out| {
-                                    encode_opt_rect_runs(glyph_rects.as_deref(), out)
-                                });
-                            }
-                            if inventory_fields {
-                                r.set_opt_str(
-                                    "textBoundsSource",
-                                    text_bounds.map(|_| "declared-widths"),
-                                );
-                            }
-                        },
-                    );
-                    match (advance, end_matrix) {
-                        (Some(_), Some(after)) => state.text_matrix = after,
-                        _ => state.text_known = false,
-                    }
-                    self.limitation("Text bounds and Unicode require font/glyph decoding; raw PDF strings are not Unicode text.");
-                }
-                "sh" => {
-                    let object =
-                        op.operands
-                            .first()
-                            .and_then(|o| o.as_name().ok())
-                            .and_then(|name| {
-                                resources
-                                    .get_opt(b"Shading")
-                                    .and_then(|o| dict(self.doc, o).ok())?
-                                    .get(name)
-                                    .ok()
-                            });
-                    let shading = object.and_then(object_id);
-                    // A shading with a /BBox is bounded by it (shading space, under the CTM).
-                    let bbox = object
-                        .and_then(|o| resolve(self.doc, o).ok())
-                        .and_then(|o| match o {
-                            Object::Dictionary(d) => Some(d),
-                            Object::Stream(s) => Some(&s.dict),
-                            _ => None,
-                        })
-                        .and_then(|d| d.get_opt(b"BBox"))
-                        .and_then(|b| numbers::<4>(self.doc, b).ok())
-                        .map(|b| rectangle(state.ctm, b));
-                    self.leaf(
-                        "shading",
-                        stream.as_deref(),
-                        &marks_cache,
-                        &state,
-                        bbox,
-                        if bbox.is_some() {
-                            "shading-bbox"
-                        } else {
-                            "requires-shading-bounds"
-                        },
-                        |r| {
-                            if inventory_fields {
-                                r.set("operationIndex", &op_index);
-                            }
-                            r.set("shadingId", &shading);
-                        },
-                    );
-                    if bbox.is_none() {
-                        self.limitation(
-                            "Shading bounds require the shading domain and clipping geometry.",
-                        );
-                    }
-                }
-                // lopdf decodes BI...ID...EI into one operation; like an image XObject it paints the unit square.
-                // The validator's renderer also gets the image itself (when lopdf kept its data).
-                "BI" => {
-                    let inline_stream = op
-                        .operands
-                        .first()
-                        .and_then(|o| o.as_stream().ok())
-                        .filter(|_| self.lenient);
-                    let mut stencil = false;
-                    let mut suppress_smask = false;
-                    let mut inline_data_len = 0usize;
-                    if let Some(s) = inline_stream {
-                        stencil = s
-                            .dict
-                            .get_opt(b"IM")
-                            .or_else(|| s.dict.get_opt(b"ImageMask"))
-                            .and_then(|v| v.as_bool().ok())
-                            == Some(true);
-                        if !self.hooks.walker_policy().apply_soft_mask_to_masked_images
-                            && state.soft_mask
-                            && stencil
-                        {
-                            suppress_smask = true;
+                        let sidecar_operands = self.sidecar_operands;
+                        if sidecar_operands {
+                            let leaf_idx = self.leaves.len();
+                            self.text_operands.push_show(leaf_idx, show);
                         }
-                        let early = self.hooks.custom_inline_image_end(&s.content);
-                        inline_data_len = early.map_or(s.content.len(), |t| t.0);
-                        if early.is_some_and(|t| t.1) && !stream_stopped {
-                            stream_stopped = true;
-                            stream_stop_pending = true;
-                        }
-                    }
-                    let doc_ref = self.doc;
-                    self.leaf(
-                        "image",
-                        stream.as_deref(),
-                        &marks_cache,
-                        &state,
-                        Some(rectangle(state.ctm, [0., 0., 1., 1.])),
-                        "transformed-image-unit-square",
-                        |r| {
-                            r.set_bool("inline", true);
-                            if inventory_fields {
-                                r.set_u64("operationIndex", op_index as u64);
-                            }
-                            if stencil {
-                                r.set_bool("stencil", true);
-                            }
-                            if suppress_smask {
-                                r.set_bool("ownSoftMask", false);
-                                r.set_bool(
-                                    "softMask",
-                                    state.group_masks.as_deref().is_some_and(|v| !v.is_empty()),
-                                );
-                                r.set_null("softMaskGroup");
-                            }
-                            if let Some(s) = inline_stream {
-                                r.set_written("inlineImage", |out| {
-                                    encode_inline_image(
-                                        &s.dict,
-                                        resources,
-                                        doc_ref,
-                                        &s.content[..inline_data_len],
-                                        out,
+                        self.leaf(
+                            "text",
+                            stream.as_deref(),
+                            &marks_cache,
+                            &state,
+                            None,
+                            "requires-glyph-decoder",
+                            |r| {
+                                if inventory_fields {
+                                    r.set_u64("operationIndex", op_index as u64);
+                                }
+                                r.set_str("operator", op.operator);
+                                if !sidecar_operands {
+                                    r.set_written("operands", |out| {
+                                        encode_objects(op.operands, out)
+                                    });
+                                }
+                                if inventory_fields || state.font.is_some() {
+                                    r.set_opt_str("fontName", state.font.as_deref());
+                                }
+                                metadata.write(r);
+                                r.set_f64("fontSize", state.font_size);
+                                if inventory_fields || state.text_known {
+                                    r.set_opt_f64_slice(
+                                        "textMatrix",
+                                        state.text_known.then_some(state.text_matrix.as_slice()),
                                     );
-                                });
-                            }
-                        },
-                    );
-                    if stream_stop_pending {
-                        stream_stop_pending = false;
-                        self.stream_unpainted += 1;
+                                }
+                                if inventory_fields {
+                                    r.set_f64_slice("textLineMatrix", &state.text_line);
+                                    r.set_f64("charSpacing", state.char_space);
+                                    r.set_f64("wordSpacing", state.word_space);
+                                }
+                                r.set_f64("horizontalScale", state.horizontal_scale);
+                                r.set_f64("textRise", state.rise);
+                                r.set_i64("renderMode", state.render_mode);
+                                if inventory_fields {
+                                    r.set_opt_f64_slice(
+                                        "textBounds",
+                                        text_bounds.as_ref().map(|b| b.as_slice()),
+                                    );
+                                }
+                                if inventory_fields || text_runs.is_some() {
+                                    r.set_written("textRuns", |out| {
+                                        encode_opt_rects(text_runs.as_deref(), out)
+                                    });
+                                }
+                                if inventory_fields || text_runs_own.is_some() {
+                                    r.set_written("textRunsOwn", |out| {
+                                        encode_opt_rects(text_runs_own.as_deref(), out)
+                                    });
+                                }
+                                if inventory_fields || text_run_strings.is_some() {
+                                    r.set_written("textRunStrings", |out| {
+                                        encode_opt_usizes(text_run_strings.as_deref(), out)
+                                    });
+                                }
+                                if inventory_fields || text_run_flips.is_some() {
+                                    r.set_written("textRunFlips", |out| {
+                                        encode_opt_flips(text_run_flips.as_deref(), out)
+                                    });
+                                }
+                                if inventory_fields {
+                                    r.set_written("glyphOrigins", |out| {
+                                        encode_opt_f64_runs(glyph_origins.as_deref(), out)
+                                    });
+                                }
+                                if inventory_fields || glyph_rects.is_some() {
+                                    r.set_written("glyphRects", |out| {
+                                        encode_opt_rect_runs(glyph_rects.as_deref(), out)
+                                    });
+                                }
+                                if inventory_fields {
+                                    r.set_opt_str(
+                                        "textBoundsSource",
+                                        text_bounds.map(|_| "declared-widths"),
+                                    );
+                                }
+                            },
+                        );
+                        match (advance, end_matrix) {
+                            (Some(_), Some(after)) => state.text_matrix = after,
+                            _ => state.text_known = false,
+                        }
+                        self.limitation("Text bounds and Unicode require font/glyph decoding; raw PDF strings are not Unicode text.");
                     }
+                    "sh" => {
+                        let object =
+                            op.operands
+                                .first()
+                                .and_then(|o| o.as_name().ok())
+                                .and_then(|name| {
+                                    resources
+                                        .get_opt(b"Shading")
+                                        .and_then(|o| dict(self.doc, o).ok())?
+                                        .get(name)
+                                        .ok()
+                                });
+                        let shading = object.and_then(object_id);
+                        // A shading with a /BBox is bounded by it (shading space, under the CTM).
+                        let bbox = object
+                            .and_then(|o| resolve(self.doc, o).ok())
+                            .and_then(|o| match o {
+                                Object::Dictionary(d) => Some(d),
+                                Object::Stream(s) => Some(&s.dict),
+                                _ => None,
+                            })
+                            .and_then(|d| d.get_opt(b"BBox"))
+                            .and_then(|b| numbers::<4>(self.doc, b).ok())
+                            .map(|b| rectangle(state.ctm, b));
+                        self.leaf(
+                            "shading",
+                            stream.as_deref(),
+                            &marks_cache,
+                            &state,
+                            bbox,
+                            if bbox.is_some() {
+                                "shading-bbox"
+                            } else {
+                                "requires-shading-bounds"
+                            },
+                            |r| {
+                                if inventory_fields {
+                                    r.set("operationIndex", &op_index);
+                                }
+                                r.set("shadingId", &shading);
+                            },
+                        );
+                        if bbox.is_none() {
+                            self.limitation(
+                                "Shading bounds require the shading domain and clipping geometry.",
+                            );
+                        }
+                    }
+                    // lopdf decodes BI...ID...EI into one operation; like an image XObject it paints the unit square.
+                    // The validator's renderer also gets the image itself (when lopdf kept its data).
+                    "BI" => {
+                        let inline_stream = op
+                            .operands
+                            .first()
+                            .and_then(|o| o.as_stream().ok())
+                            .filter(|_| self.lenient);
+                        let mut stencil = false;
+                        let mut suppress_smask = false;
+                        let mut inline_data_len = 0usize;
+                        if let Some(s) = inline_stream {
+                            stencil = s
+                                .dict
+                                .get_opt(b"IM")
+                                .or_else(|| s.dict.get_opt(b"ImageMask"))
+                                .and_then(|v| v.as_bool().ok())
+                                == Some(true);
+                            if !self.hooks.walker_policy().apply_soft_mask_to_masked_images
+                                && state.soft_mask
+                                && stencil
+                            {
+                                suppress_smask = true;
+                            }
+                            let early = self.hooks.custom_inline_image_end(&s.content);
+                            inline_data_len = early.map_or(s.content.len(), |t| t.0);
+                            if early.is_some_and(|t| t.1) && !stream_stopped {
+                                stream_stopped = true;
+                                stream_stop_pending = true;
+                            }
+                        }
+                        let doc_ref = self.doc;
+                        self.leaf(
+                            "image",
+                            stream.as_deref(),
+                            &marks_cache,
+                            &state,
+                            Some(rectangle(state.ctm, [0., 0., 1., 1.])),
+                            "transformed-image-unit-square",
+                            |r| {
+                                r.set_bool("inline", true);
+                                if inventory_fields {
+                                    r.set_u64("operationIndex", op_index as u64);
+                                }
+                                if stencil {
+                                    r.set_bool("stencil", true);
+                                }
+                                if suppress_smask {
+                                    r.set_bool("ownSoftMask", false);
+                                    r.set_bool(
+                                        "softMask",
+                                        state.group_masks.as_deref().is_some_and(|v| !v.is_empty()),
+                                    );
+                                    r.set_null("softMaskGroup");
+                                }
+                                if let Some(s) = inline_stream {
+                                    r.set_written("inlineImage", |out| {
+                                        encode_inline_image(
+                                            &s.dict,
+                                            resources,
+                                            doc_ref,
+                                            &s.content[..inline_data_len],
+                                            out,
+                                        );
+                                    });
+                                }
+                            },
+                        );
+                        if stream_stop_pending {
+                            stream_stop_pending = false;
+                            self.stream_unpainted += 1;
+                        }
+                    }
+                    _ => (),
                 }
-                _ => (),
+                Ok(())
+            })();
+            res.map_err(StepErr::Walk)
+        };
+        if stream_mode {
+            let mut op_index = 0usize;
+            match Operations::for_each_strict(&cleaned, |op| {
+                let r = step(op_index, op);
+                op_index += 1;
+                r
+            }) {
+                Ok(()) => {}
+                Err(lopdf::content::ContentEachError::Parse(e)) => {
+                    drop(step);
+                    self.state_violation = None;
+                    return Err(error(e));
+                }
+                Err(lopdf::content::ContentEachError::Callback(StepErr::Limit, _)) => {
+                    drop(step);
+                    self.state_violation = None;
+                    return Err(error("content operation limit"));
+                }
+                Err(lopdf::content::ContentEachError::Callback(StepErr::Walk(err), rest)) => {
+                    drop(step);
+                    if self.state_violation.is_some() {
+                        if let Err(parse_err) = Operations::validate_strict_tail(rest) {
+                            self.state_violation = None;
+                            return Err(error(parse_err));
+                        }
+                    }
+                    return Err(err);
+                }
+            }
+        } else if let Some(content) = predecoded {
+            for (op_index, op) in content.iter().enumerate() {
+                if let Err(StepErr::Walk(err)) = step(op_index, op) {
+                    return Err(err);
+                }
             }
         }
         if stream_stopped {
