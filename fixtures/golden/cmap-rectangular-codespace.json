@@ -1,0 +1,114 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "cmap-rectangular-codespace.pdf",
+    "pages": 1,
+    "sizeBytes": 8696
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 31,
+        "warned": 0,
+        "failed": 3
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 32,
+        "warned": 0,
+        "failed": 3
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 4,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "ContentIsTaggedOrArtifacted-TextNotTagged",
+      "caption": "Text object not tagged",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 648.0,
+            "right": 97.0,
+            "top": 658.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "FontsAreEmbedded-FontNotEmbedded",
+      "caption": "Font not embedded",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 648.0,
+            "right": 97.0,
+            "top": 658.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "CharactersUnicodeMappable-CannotBeMappedToUnicode",
+      "caption": "Characters in a text object cannot be mapped to Unicode",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 648.0,
+            "right": 97.0,
+            "top": 658.0
+          }
+        }
+      ]
+    }
+  ]
+}

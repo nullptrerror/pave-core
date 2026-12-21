@@ -378,18 +378,38 @@ impl Decoder {
                     (((bytes[i] as u32) << 8) | bytes[i + 1] as u32, 2)
                 }
                 None => {
-                    let length = self.code_length(&bytes[i..]);
-                    // ISO 32000-1, 9.7.6.2: trailing bytes shorter than the shortest
+                    let (length, matched_codespace) = match_codespace(&self.codespace, &bytes[i..]);
+                    // ISO 32000-1, 9.7.6.2: trailing bytes shorter than the matched/partial
                     // composite codespace range cannot form a valid character code.
                     if bytes.len() - i < length {
                         break;
                     }
-                    (
-                        bytes[i..i + length]
-                            .iter()
-                            .fold(0u32, |acc, b| (acc << 8) | *b as u32),
-                        length,
-                    )
+                    let code = bytes[i..i + length]
+                        .iter()
+                        .fold(0u32, |acc, b| (acc << 8) | *b as u32);
+                    i += length;
+                    let mapped = if matched_codespace {
+                        self.to_unicode
+                            .as_ref()
+                            .and_then(|map| map.get(&code).cloned())
+                            .or_else(|| {
+                                let (cmap, ordering) = self.collection.as_ref()?;
+                                crate::cjk::unicode(
+                                    ordering,
+                                    cmap.as_ref().map_or(Some(code), |c| c.cid(code))?,
+                                )
+                                .map(GlyphText::from)
+                            })
+                    } else {
+                        None
+                    };
+                    let nul = mapped.is_none() && self.to_unicode_stream;
+                    glyphs.push(Glyph {
+                        code,
+                        text: mapped,
+                        nul,
+                    });
+                    continue;
                 }
             };
             i += length;
@@ -429,25 +449,58 @@ impl Decoder {
             .filter_map(|g| g.text.as_deref())
             .collect()
     }
+}
 
-    fn code_length(&self, bytes: &[u8]) -> usize {
-        for length in 1..=4 {
-            if length > bytes.len() {
-                break;
-            }
-            let code = bytes[..length]
-                .iter()
-                .fold(0u32, |acc, b| (acc << 8) | *b as u32);
-            if self
-                .codespace
-                .iter()
-                .any(|&(l, lo, hi)| l == length && code >= lo && code <= hi)
-            {
-                return length;
+/// Matches the leading bytes of a composite text string against a CMap's codespace ranges
+/// per ISO 32000-1, 9.7.6.2: each byte of a candidate code must lie within the corresponding
+/// byte bounds of a codespace range (rectangular bounds). When no range matches completely,
+/// applies the longest-prefix partial-match fallback and returns `(fallback_len, false)`.
+pub(crate) fn match_codespace(codespace: &[(usize, u32, u32)], bytes: &[u8]) -> (usize, bool) {
+    #[inline]
+    fn prefix_in_range(range_len: usize, lo: u32, hi: u32, bytes: &[u8], prefix: usize) -> bool {
+        for (k, &b) in bytes.iter().take(prefix).enumerate() {
+            let shift = (range_len - 1 - k) * 8;
+            let l = ((lo >> shift) & 0xFF) as u8;
+            let h = ((hi >> shift) & 0xFF) as u8;
+            if b < l || b > h {
+                return false;
             }
         }
-        self.codespace.iter().map(|c| c.0).min().unwrap_or(2)
+        true
     }
+
+    let max_len = 4.min(bytes.len());
+    for length in 1..=max_len {
+        if codespace
+            .iter()
+            .any(|&(l, lo, hi)| l == length && prefix_in_range(l, lo, hi, bytes, length))
+        {
+            return (length, true);
+        }
+    }
+
+    let mut best_prefix = 0usize;
+    let mut best_len = usize::MAX;
+    for &(l, lo, hi) in codespace {
+        let mut matched = 0usize;
+        let check = l.min(bytes.len());
+        while matched < check {
+            let shift = (l - 1 - matched) * 8;
+            let b = bytes[matched];
+            let lo_b = ((lo >> shift) & 0xFF) as u8;
+            let hi_b = ((hi >> shift) & 0xFF) as u8;
+            if b < lo_b || b > hi_b {
+                break;
+            }
+            matched += 1;
+        }
+        if matched > best_prefix || (matched == best_prefix && l < best_len) {
+            best_prefix = matched;
+            best_len = l;
+        }
+    }
+    let fallback = if best_len == usize::MAX { 2 } else { best_len };
+    (fallback, false)
 }
 
 fn two_byte() -> Vec<(usize, u32, u32)> {
@@ -766,6 +819,19 @@ pub fn parse_cmap(bytes: &[u8]) -> CMapTables {
                     }
                 }
             }
+            Token::Word(w) if w == "usecmap" => {
+                if codespace.is_empty() {
+                    if let Some(Token::Word(prev)) = i.checked_sub(1).and_then(|j| tokens.get(j)) {
+                        let base_name = prev.trim_start_matches('/');
+                        if matches!(base_name, "Identity-H" | "Identity-V") {
+                            codespace.push((2, 0, 0xFFFF));
+                        } else if let Some(base) = crate::cjk::predefined(base_name) {
+                            codespace.extend_from_slice(&base.codespace);
+                        }
+                    }
+                }
+                i += 1;
+            }
             _ => i += 1,
         }
     }
@@ -1062,6 +1128,37 @@ mod tests {
             "Zapf Dingbats names only in a Dingbats font"
         );
         assert_eq!(agl_unicode("a204", true).as_deref(), Some("\u{2752}"));
+    }
+
+    #[test]
+    fn codespace_matching_is_per_byte_rectangular_with_partial_match() {
+        // ISO 32000-1, 9.7.6.2: rectangular per-byte Shift-JIS codespace ranges.
+        let sjis = vec![(1, 0x00, 0x7F), (2, 0x8140, 0x9FFC)];
+        assert_eq!(match_codespace(&sjis, &[0x41, 0x42]), (1, true));
+        assert_eq!(match_codespace(&sjis, &[0x81, 0x40]), (2, true));
+        assert_eq!(match_codespace(&sjis, &[0x82, 0x9F]), (2, true));
+        // 0x8220 lies numerically between 0x8140 and 0x9FFC, but byte 1 (0x20) is outside
+        // 0x40..=0xFC: must not match and must partial-match the 2-byte range starting at 0x82.
+        assert_eq!(match_codespace(&sjis, &[0x82, 0x20, 0x41]), (2, false));
+        // Byte 0 (0xFF) matches no prefix -> shortest codespace length (1), unmatched.
+        assert_eq!(match_codespace(&sjis, &[0xFF, 0x41]), (1, false));
+
+        // UTF-8 style 1..4-byte codespace ranges (e.g. UniJIS-UTF8-H).
+        let utf8 = vec![
+            (1, 0x00, 0x7F),
+            (2, 0xC080, 0xDFBF),
+            (3, 0xE08080, 0xEFBFBF),
+            (4, 0xF0808080, 0xF7BFBFBF),
+        ];
+        assert_eq!(match_codespace(&utf8, &[0xE3, 0x81, 0x82]), (3, true));
+        // 0xE0E0E0 fails byte 1 (0xE0 not in 0x80..=0xBF), partial-matches 3-byte range.
+        assert_eq!(
+            match_codespace(&utf8, &[0xE0, 0xE0, 0xE0, 0x63, 0x6D]),
+            (3, false)
+        );
+        // usecmap inherits Identity-V 2-byte codespace when none is declared.
+        let (inherited, _) = parse_cmap(b"/Identity-V usecmap");
+        assert_eq!(inherited, vec![(2, 0, 0xFFFF)]);
     }
 
     #[test]

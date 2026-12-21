@@ -1968,4 +1968,131 @@ fixtures! { contrast;
         d.contents[0].extend_from_slice(b"BT /F2 12 Tf 72 700 Td (ABC) Tj ET\n");
         d.finish()
     };
+    "cmap-rectangular-codespace" => "Type 0 font with rectangular multi-byte codespace ranges (<00><7F>, <8140><9FFC>) rejects out-of-range trailing bytes (<8220>) per ISO 32000-1 9.7.6.2 instead of matching flat integer bounds", || {
+        let mut d = basic();
+        let fd = d.d.add_object(dictionary! {
+            "Type" => "FontDescriptor",
+            "FontName" => "RectCMapTest",
+            "Flags" => 4,
+            "FontBBox" => vec![0.into(), (-200).into(), 1000.into(), 800.into()],
+            "Ascent" => 800,
+            "Descent" => -200,
+            "CapHeight" => 700,
+            "ItalicAngle" => 0,
+            "StemV" => 80,
+        });
+        let cid_sys = dictionary! {
+            "Registry" => Object::string_literal("Adobe"),
+            "Ordering" => Object::string_literal("Identity"),
+            "Supplement" => 0,
+        };
+        let cid_font = d.d.add_object(dictionary! {
+            "Type" => "Font",
+            "Subtype" => "CIDFontType2",
+            "BaseFont" => "RectCMapTest",
+            "CIDSystemInfo" => cid_sys.clone(),
+            "FontDescriptor" => Object::Reference(fd),
+            "DW" => 500,
+            "W" => vec![
+                1.into(),
+                vec![1000.into()].into(),
+                2.into(),
+                vec![1000.into()].into(),
+            ],
+            "CIDToGIDMap" => "Identity",
+        });
+        let cmap_stream = d.d.add_object(lopdf::Stream::new(
+            dictionary! {
+                "Type" => "CMap",
+                "CMapName" => "RectCMap",
+                "WMode" => 0,
+                "CIDSystemInfo" => cid_sys,
+            },
+            b"/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n2 begincodespacerange\n<00> <7F>\n<8140> <9FFC>\nendcodespacerange\n2 begincidchar\n<41> 1\n<8220> 2\nendcidchar\nendcmap\nend\nend\n".to_vec(),
+        ));
+        let to_unicode = d.d.add_object(lopdf::Stream::new(
+            dictionary! {},
+            b"/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n2 begincodespacerange\n<00> <7F>\n<8140> <9FFC>\nendcodespacerange\n2 beginbfchar\n<41> <0041>\n<8220> <0058>\nendbfchar\nendcmap\nend\nend\n".to_vec(),
+        ));
+        let type0 = d.d.add_object(dictionary! {
+            "Type" => "Font",
+            "Subtype" => "Type0",
+            "BaseFont" => "RectCMapTest",
+            "Encoding" => Object::Reference(cmap_stream),
+            "DescendantFonts" => vec![Object::Reference(cid_font)],
+            "ToUnicode" => Object::Reference(to_unicode),
+        });
+        d.resources[0].set(
+            "Font",
+            dictionary! {
+                "F1" => Object::Reference(d.font),
+                "F2" => Object::Reference(type0),
+            },
+        );
+        // <41> (valid 1-byte, width 1000 -> 10 pt), <8220> (invalid byte 1 0x20 < 0x40 -> partial
+        // match 2 bytes as .notdef CID 0 width DW 500 -> 5 pt + unmapped Unicode), <41> (10 pt).
+        d.contents[0].extend_from_slice(b"BT /F2 10 Tf 72 650 Td <41822041> Tj ET\n");
+        d.finish()
+    };
+    "cmap-usecmap-identity-v" => "Type 0 font with embedded CMap inheriting /Identity-V via usecmap and overriding a child cidchar uses child CID widths and inherited 2-byte codespace (ISO 32000-1, 9.7.5.3)", || {
+        let mut d = basic();
+        let fd = d.d.add_object(dictionary! {
+            "Type" => "FontDescriptor",
+            "FontName" => "UseCMapVert",
+            "Flags" => 4,
+            "FontBBox" => vec![0.into(), (-200).into(), 1000.into(), 800.into()],
+            "Ascent" => 800,
+            "Descent" => -200,
+            "CapHeight" => 700,
+            "ItalicAngle" => 0,
+            "StemV" => 80,
+        });
+        let cid_sys = dictionary! {
+            "Registry" => Object::string_literal("Adobe"),
+            "Ordering" => Object::string_literal("Identity"),
+            "Supplement" => 0,
+        };
+        let cid_font = d.d.add_object(dictionary! {
+            "Type" => "Font",
+            "Subtype" => "CIDFontType2",
+            "BaseFont" => "UseCMapVert",
+            "CIDSystemInfo" => cid_sys.clone(),
+            "FontDescriptor" => Object::Reference(fd),
+            "DW" => 1000,
+            "W" => vec![5.into(), vec![400.into()].into()],
+            "CIDToGIDMap" => "Identity",
+        });
+        let cmap_stream = d.d.add_object(lopdf::Stream::new(
+            dictionary! {
+                "Type" => "CMap",
+                "CMapName" => "CustomVert",
+                "WMode" => 0,
+                "UseCMap" => "Identity-V",
+                "CIDSystemInfo" => cid_sys,
+            },
+            b"/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/Identity-V usecmap\n1 begincidchar\n<0001> 5\nendcidchar\nendcmap\nend\nend\n".to_vec(),
+        ));
+        let to_unicode = d.d.add_object(lopdf::Stream::new(
+            dictionary! {},
+            b"/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n2 beginbfchar\n<0001> <0041>\n<0002> <0042>\nendbfchar\nendcmap\nend\nend\n".to_vec(),
+        ));
+        let type0 = d.d.add_object(dictionary! {
+            "Type" => "Font",
+            "Subtype" => "Type0",
+            "BaseFont" => "UseCMapVert",
+            "Encoding" => Object::Reference(cmap_stream),
+            "DescendantFonts" => vec![Object::Reference(cid_font)],
+            "ToUnicode" => Object::Reference(to_unicode),
+        });
+        d.resources[0].set(
+            "Font",
+            dictionary! {
+                "F1" => Object::Reference(d.font),
+                "F2" => Object::Reference(type0),
+            },
+        );
+        // <0001> overrides to CID 5 (width 400 -> 4 pt); <0002> inherits identity CID 2 (DW 1000 -> 10 pt).
+        d.contents[0].extend_from_slice(b"BT /F2 10 Tf 72 650 Td <00010002> Tj ET\n");
+        d.finish()
+    };
 }
