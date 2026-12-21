@@ -885,6 +885,7 @@ struct BatchEntry {
     byte_start: usize,
     end_start: usize,
     strip_text_runs: bool,
+    drop_geometry: bool,
     kept: bool,
 }
 
@@ -1118,6 +1119,7 @@ impl RecordBatch {
             byte_start,
             end_start,
             strip_text_runs: false,
+            drop_geometry: false,
             kept: true,
         });
     }
@@ -1166,6 +1168,7 @@ impl RecordBatch {
             byte_start,
             end_start,
             strip_text_runs: false,
+            drop_geometry: false,
             kept: true,
         });
         scratch.clear();
@@ -1184,6 +1187,13 @@ impl RecordBatch {
     #[inline]
     pub fn mark_strip_text_runs(&mut self, index: usize) {
         self.entries[index].strip_text_runs = true;
+    }
+
+    /// Marks record `index` so contrast-only path geometry fields (`subpaths`,
+    /// `strokeSubpaths`, `strokeClosed`) are omitted during packing.
+    #[inline]
+    pub fn mark_drop_geometry(&mut self, index: usize) {
+        self.entries[index].drop_geometry = true;
     }
 
     /// Marks record `index` as skipped so packing omits it.
@@ -1229,6 +1239,11 @@ impl<'a> RecordRef<'a> {
     #[inline]
     pub fn strip_text_runs(self) -> bool {
         self.batch.entries[self.index].strip_text_runs
+    }
+
+    #[inline]
+    pub fn drop_geometry(self) -> bool {
+        self.batch.entries[self.index].drop_geometry
     }
 
     #[inline]

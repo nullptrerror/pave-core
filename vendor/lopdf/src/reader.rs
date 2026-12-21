@@ -7,7 +7,6 @@ use std::fs::File;
 #[cfg(not(feature = "async"))]
 use std::io::Read;
 use std::path::Path;
-use std::sync::Mutex;
 
 #[cfg(feature = "rayon")]
 use rayon::prelude::*;
@@ -1034,8 +1033,8 @@ impl Reader<'_> {
 
     fn load_objects_raw(&mut self, filter_func: Option<FilterFunc>) -> Result<()> {
         let is_encrypted = self.document.trailer.get(b"Encrypt").is_ok();
-        let zero_length_streams = Mutex::new(vec![]);
-        let object_streams = Mutex::new(vec![]);
+        let mut zero_length_streams: Vec<ObjectId> = Vec::new();
+        let mut object_streams: Vec<(ObjectId, Object)> = Vec::new();
 
         // Build a map of which container each compressed object belongs to
         // according to the xref. This prevents stale ObjStm copies (e.g., from
@@ -1054,105 +1053,194 @@ impl Reader<'_> {
             })
             .collect();
         let normal_offsets = &self.normal_offsets;
+        type LoadedEntry = (u32, u16, ObjectId, Object, bool);
 
-        let entries_filter_map =
-            |(&xref_id, entry): (&u32, &_)| -> Result<Option<(u32, u16, ObjectId, Object, bool)>> {
-                if let XrefEntry::Normal { offset, generation } = *entry {
-                    // read_object now handles decryption internally
-                    let offset = offset as usize;
-                    let next_index = normal_offsets.partition_point(|&next| next <= offset);
-                    let next_object = normal_offsets.get(next_index).copied();
-                    let end = self.object_end(offset, next_object);
-                    let result = self.read_object_to(offset, end, None, &mut HashSet::new());
-                    let (object_id, mut object) = match result {
-                        Ok(obj) => obj,
+        let load_one = |xref_id: u32,
+                        offset: u32,
+                        generation: u16,
+                        already_seen: &mut HashSet<ObjectId>,
+                        local_obj_streams: &mut Vec<(ObjectId, Object)>,
+                        local_zero_len: &mut Vec<ObjectId>|
+         -> Result<Option<LoadedEntry>> {
+            already_seen.clear();
+            let offset = offset as usize;
+            let next_index = normal_offsets.partition_point(|&next| next <= offset);
+            let next_object = normal_offsets.get(next_index).copied();
+            let end = self.object_end(offset, next_object);
+            let result = self.read_object_to(offset, end, None, already_seen);
+            let (object_id, mut object) = match result {
+                Ok(obj) => obj,
+                Err(e) => {
+                    if is_encrypted {
+                        warn!("Skipping encrypted object at offset {}: {:?}", offset, e);
+                        return Ok(None);
+                    }
+                    error!("Object load error at offset {}: {e:?}", offset);
+                    return if self.strict { Err(e) } else { Ok(None) };
+                }
+            };
+            // PAVE: in lenient mode, defer entries whose indirect object header disagrees
+            // with their xref entry number until all matching entries are collected so
+            // collisions and stray headers can be disambiguated from shifted xref tables.
+            if !self.strict && object_id.0 != xref_id {
+                return Ok(Some((xref_id, generation, object_id, object, false)));
+            }
+            if let Some(filter_func) = filter_func
+                && filter_func(object_id, &mut object).is_none()
+            {
+                return Ok(None);
+            }
+
+            if let Ok(stream) = object.as_stream() {
+                if stream.dict.has_type(b"ObjStm") && !is_encrypted {
+                    let obj_stream = match ObjectStream::new_with_limit(stream, self.max_decompressed_size) {
+                        Ok(obj_stream) => obj_stream,
                         Err(e) => {
-                            if is_encrypted {
-                                // Expected for some encrypted objects - but log which
-                                // ones. These failures stay non-fatal even in strict
-                                // mode because they do not indicate a malformed file.
-                                warn!("Skipping encrypted object at offset {}: {:?}", offset, e);
-                                return Ok(None);
-                            }
-                            // Lenient loading logs and skips malformed objects; strict loading fails.
-                            error!("Object load error at offset {}: {e:?}", offset);
+                            error!("Object stream load error for {object_id:?}: {e:?}");
                             return if self.strict { Err(e) } else { Ok(None) };
                         }
                     };
-                    // PAVE: in lenient mode, defer entries whose indirect object header disagrees
-                    // with their xref entry number until all matching entries are collected so
-                    // collisions and stray headers can be disambiguated from shifted xref tables.
-                    if !self.strict && object_id.0 != xref_id {
-                        return Ok(Some((xref_id, generation, object_id, object, false)));
-                    }
-                    if let Some(filter_func) = filter_func
-                        && filter_func(object_id, &mut object).is_none()
-                    {
-                        return Ok(None);
-                    }
-
-                    if let Ok(stream) = object.as_stream() {
-                        if stream.dict.has_type(b"ObjStm") && !is_encrypted {
-                            let obj_stream = match ObjectStream::new_with_limit(stream, self.max_decompressed_size) {
-                                Ok(obj_stream) => obj_stream,
-                                // Not an encryption-related loss, so it obeys the same
-                                // strict-mode policy as any other load error.
-                                Err(e) => {
-                                    error!("Object stream load error for {object_id:?}: {e:?}");
-                                    return if self.strict { Err(e) } else { Ok(None) };
-                                }
-                            };
-                            let container_id = object_id.0;
-                            let mut object_streams = object_streams.lock().unwrap();
-                            if let Some(filter_func) = filter_func {
-                                let objects: BTreeMap<(u32, u16), Object> = obj_stream
-                                    .objects
-                                    .into_iter()
-                                    .filter(|((obj_num, _), _)| {
-                                        compressed_obj_containers
-                                            .get(obj_num)
-                                            .is_none_or(|&c| c == container_id)
-                                    })
-                                    .filter_map(|(object_id, mut object)| filter_func(object_id, &mut object))
-                                    .collect();
-                                object_streams.extend(objects);
-                            } else {
-                                object_streams.extend(obj_stream.objects.into_iter().filter(|((obj_num, _), _)| {
+                    let container_id = object_id.0;
+                    if let Some(filter_func) = filter_func {
+                        local_obj_streams.extend(
+                            obj_stream
+                                .objects
+                                .into_iter()
+                                .filter(|((obj_num, _), _)| {
                                     compressed_obj_containers
                                         .get(obj_num)
                                         .is_none_or(|&c| c == container_id)
-                                }));
-                            }
-                        } else if stream.content.is_empty() {
-                            let mut zero_length_streams = zero_length_streams.lock().unwrap();
-                            zero_length_streams.push(object_id);
-                        }
+                                })
+                                .filter_map(|(id, mut obj)| filter_func(id, &mut obj)),
+                        );
+                    } else {
+                        local_obj_streams.extend(obj_stream.objects.into_iter().filter(|((obj_num, _), _)| {
+                            compressed_obj_containers
+                                .get(obj_num)
+                                .is_none_or(|&c| c == container_id)
+                        }));
                     }
-
-                    Ok(Some((xref_id, generation, object_id, object, true)))
-                } else {
-                    Ok(None)
+                } else if stream.content.is_empty() {
+                    local_zero_len.push(object_id);
                 }
-            };
+            }
 
-        #[cfg(feature = "rayon")]
-        let loaded = self
-            .document
-            .reference_table
-            .entries
-            .par_iter()
-            .map(entries_filter_map)
-            .filter_map(Result::transpose)
-            .collect::<Result<Vec<_>>>()?;
-        #[cfg(not(feature = "rayon"))]
-        let loaded = self
+            Ok(Some((xref_id, generation, object_id, object, true)))
+        };
+
+        let normal_entries: Vec<(u32, u32, u16)> = self
             .document
             .reference_table
             .entries
             .iter()
-            .map(entries_filter_map)
-            .filter_map(Result::transpose)
-            .collect::<Result<Vec<_>>>()?;
+            .filter_map(|(&xref_id, entry)| match *entry {
+                XrefEntry::Normal { offset, generation } => Some((xref_id, offset, generation)),
+                _ => None,
+            })
+            .collect();
+
+        // PAVE: parse indirect objects and object streams in parallel across worker threads on
+        // native targets (without requiring the rayon feature) while preserving deterministic
+        // entry merge order and propagating any thread-local real parser hook.
+        let loaded: Vec<LoadedEntry> = {
+            #[cfg(not(target_arch = "wasm32"))]
+            let threads = if normal_entries.len() >= 1_024 {
+                std::thread::available_parallelism()
+                    .map_or(1, usize::from)
+                    .min(8)
+                    .min(normal_entries.len() / 256)
+            } else {
+                1
+            };
+            #[cfg(target_arch = "wasm32")]
+            let threads = 1usize;
+
+            if threads >= 2 {
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    use std::sync::atomic::{AtomicUsize, Ordering};
+                    const BATCH: usize = 64;
+                    let real_parser = crate::parser::real_parser();
+                    let next_batch = AtomicUsize::new(0);
+                    let total_batches = normal_entries.len().div_ceil(BATCH);
+                    let worker_results: Vec<
+                        Result<Vec<(usize, Vec<LoadedEntry>, Vec<(ObjectId, Object)>, Vec<ObjectId>)>>,
+                    > = std::thread::scope(|scope| {
+                        let handles: Vec<_> = (0..threads)
+                            .map(|_| {
+                                let load_one = &load_one;
+                                let normal_entries = &normal_entries;
+                                let next_batch = &next_batch;
+                                scope.spawn(move || {
+                                    crate::parser::set_real_parser(real_parser);
+                                    let mut seen = HashSet::new();
+                                    let mut out = Vec::new();
+                                    loop {
+                                        let batch_idx = next_batch.fetch_add(1, Ordering::Relaxed);
+                                        if batch_idx >= total_batches {
+                                            break;
+                                        }
+                                        let start = batch_idx * BATCH;
+                                        let end = (start + BATCH).min(normal_entries.len());
+                                        let mut local_loaded = Vec::with_capacity(end - start);
+                                        let mut local_os = Vec::new();
+                                        let mut local_zl = Vec::new();
+                                        for &(xref_id, offset, generation) in &normal_entries[start..end] {
+                                            if let Some(item) = load_one(
+                                                xref_id,
+                                                offset,
+                                                generation,
+                                                &mut seen,
+                                                &mut local_os,
+                                                &mut local_zl,
+                                            )? {
+                                                local_loaded.push(item);
+                                            }
+                                        }
+                                        out.push((batch_idx, local_loaded, local_os, local_zl));
+                                    }
+                                    Ok(out)
+                                })
+                            })
+                            .collect();
+                        handles
+                            .into_iter()
+                            .map(|h| h.join().expect("object loader thread panicked"))
+                            .collect()
+                    });
+                    let mut batches = Vec::with_capacity(total_batches);
+                    for res in worker_results {
+                        batches.extend(res?);
+                    }
+                    batches.sort_unstable_by_key(|(idx, _, _, _)| *idx);
+                    let mut all_loaded = Vec::with_capacity(normal_entries.len());
+                    for (_, l, os, zl) in batches {
+                        all_loaded.extend(l);
+                        object_streams.extend(os);
+                        zero_length_streams.extend(zl);
+                    }
+                    all_loaded
+                }
+                #[cfg(target_arch = "wasm32")]
+                unreachable!()
+            } else {
+                let mut seen = HashSet::new();
+                let mut all_loaded = Vec::with_capacity(normal_entries.len());
+                for &(xref_id, offset, generation) in &normal_entries {
+                    if let Some(item) = load_one(
+                        xref_id,
+                        offset,
+                        generation,
+                        &mut seen,
+                        &mut object_streams,
+                        &mut zero_length_streams,
+                    )? {
+                        all_loaded.push(item);
+                    }
+                }
+                all_loaded
+            }
+        };
 
         let mut objects = BTreeMap::new();
         let mut mismatched = Vec::new();
@@ -1188,7 +1276,6 @@ impl Reader<'_> {
                         match ObjectStream::new_with_limit(stream, self.max_decompressed_size) {
                             Ok(obj_stream) => {
                                 let container_id = object_id.0;
-                                let mut object_streams = object_streams.lock().unwrap();
                                 if let Some(filter_func) = filter_func {
                                     let objs: BTreeMap<(u32, u16), Object> = obj_stream
                                         .objects
@@ -1217,7 +1304,7 @@ impl Reader<'_> {
                             }
                         }
                     } else if stream.content.is_empty() {
-                        zero_length_streams.lock().unwrap().push(object_id);
+                        zero_length_streams.push(object_id);
                     }
                 }
                 objects.entry(object_id).or_insert(object);
@@ -1227,11 +1314,11 @@ impl Reader<'_> {
         self.document.objects = objects;
 
         // Only add entries, but never replace entries
-        for (id, entry) in object_streams.into_inner().unwrap() {
+        for (id, entry) in object_streams {
             self.document.objects.entry(id).or_insert(entry);
         }
 
-        for object_id in zero_length_streams.into_inner().unwrap() {
+        for object_id in zero_length_streams {
             let _ = self.read_stream_content(object_id);
         }
 
@@ -2297,4 +2384,61 @@ fn indirect_stream_filter_resolves_for_decompression() {
     let doc = Document::load_mem(&buf).expect("indirect /Filter stream loads");
     let stream = doc.get_object((4, 0)).unwrap().as_stream().unwrap();
     assert_eq!(stream.decompressed_content().unwrap(), plain);
+}
+
+#[cfg(all(test, not(feature = "async")))]
+#[test]
+fn parallel_object_loading_matches_expected_objects() {
+    // Build a valid PDF exceeding the 1,024-object parallel threshold (1,200 objects)
+    // including an ObjStm container and normal indirect objects.
+    let mut buf: Vec<u8> = Vec::new();
+    buf.extend_from_slice(b"%PDF-1.7\n");
+    let mut offsets: Vec<(u32, usize)> = Vec::new();
+    offsets.push((1, buf.len()));
+    buf.extend_from_slice(b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+    offsets.push((2, buf.len()));
+    buf.extend_from_slice(b"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
+    offsets.push((3, buf.len()));
+    buf.extend_from_slice(b"3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>\nendobj\n");
+    let total: u32 = 1_205;
+    for id in 4..total {
+        offsets.push((id, buf.len()));
+        buf.extend_from_slice(format!("{id} 0 obj\n<< /Index {id} /Label (obj-{id}) >>\nendobj\n").as_bytes());
+    }
+    // ObjStm holding compressed object 1206.
+    offsets.push((total, buf.len()));
+    let os_body = b"1206 0\n<< /Compressed true >>";
+    buf.extend_from_slice(
+        format!(
+            "{total} 0 obj\n<< /Type /ObjStm /N 1 /First 7 /Length {} >>\nstream\n",
+            os_body.len()
+        )
+        .as_bytes(),
+    );
+    buf.extend_from_slice(os_body);
+    buf.extend_from_slice(b"\nendstream\nendobj\n");
+
+    let xref = buf.len();
+    buf.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f \n", total + 1).as_bytes());
+    for &(_, off) in &offsets {
+        buf.extend_from_slice(format!("{off:010} 00000 n \n").as_bytes());
+    }
+    buf.extend_from_slice(
+        format!(
+            "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+            total + 1
+        )
+        .as_bytes(),
+    );
+
+    let doc = Document::load_mem(&buf).expect("parallel >1024-object PDF loads");
+    assert_eq!(doc.get_dictionary((4, 0)).unwrap().get(b"Index").unwrap().as_i64().unwrap(), 4);
+    assert_eq!(
+        doc.get_dictionary((1_204, 0)).unwrap().get(b"Index").unwrap().as_i64().unwrap(),
+        1_204
+    );
+    assert_eq!(
+        doc.get_dictionary((1_206, 0)).unwrap().get(b"Compressed").unwrap().as_bool().unwrap(),
+        true
+    );
 }

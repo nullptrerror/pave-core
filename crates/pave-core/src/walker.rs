@@ -2538,6 +2538,23 @@ impl ColorValues {
     fn from_vec(v: Vec<f64>) -> Self {
         Self::from_slice(&v)
     }
+
+    #[inline]
+    fn initial_for(space: &Space) -> Self {
+        match space {
+            Space::Cmyk | Space::IccCmyk(_) => Self::Inline([0.0, 0.0, 0.0, 1.0], 4),
+            Space::Tint { components, .. } if *components <= 4 => {
+                let mut arr = [0.0; 4];
+                for slot in &mut arr[..*components] {
+                    *slot = 1.0;
+                }
+                Self::Inline(arr, *components as u8)
+            }
+            Space::Lab { .. } => Self::Inline([0.0, 0.0, 0.0, 0.0], 3),
+            other if other.components() <= 4 => Self::Inline([0.0; 4], other.components() as u8),
+            other => Self::from_vec(other.initial()),
+        }
+    }
 }
 
 impl std::ops::Deref for ColorValues {
@@ -2600,9 +2617,9 @@ struct State {
     base_ctm: Matrix,
     /// CTM relative to the current content stream's start (`cm` operators from the identity).
     local_ctm: Matrix,
-    /// Fill pattern (object id, pattern-to-device matrix) while the fill space is Pattern.
-    fill_pattern: Option<std::rc::Rc<Value>>,
-    stroke_pattern: Option<std::rc::Rc<Value>>,
+    /// Fill pattern (pre-encoded leafcode object: objectId, pattern-to-device matrix, color).
+    fill_pattern: Option<std::rc::Rc<[u8]>>,
+    stroke_pattern: Option<std::rc::Rc<[u8]>>,
     /// Soft mask of the graphics state: group form, subtype, CTM when set, backdrop, transfer.
     soft_mask_group: Option<std::rc::Rc<Value>>,
     fill_space: Space,
@@ -3272,6 +3289,8 @@ impl Subpaths {
 
 type FontCacheEntry = (Option<std::sync::Arc<FontWidths>>, std::rc::Rc<FontFields>);
 type DocumentFontsCache = HashMap<(ObjectId, u8), Option<std::sync::Arc<FontWidths>>>;
+type ColorSpaceCacheEntry = (Space, ColorValues, u8);
+type PatternCacheEntry = Option<(String, Matrix, Option<std::rc::Rc<[u8]>>)>;
 
 struct Walker<'a> {
     oc: &'a OcConfig,
@@ -3294,6 +3313,14 @@ struct Walker<'a> {
     fonts_by_id: HashMap<ObjectId, FontCacheEntry>,
     /// Last font resource lookup (`(resources_ptr, font_name)` -> entry) for O(1) text show hits.
     last_font: Option<(usize, Option<std::rc::Rc<str>>, FontCacheEntry)>,
+    /// Per colour-space resource `(resources_ptr, name)`: cached space, initial color, alpha tag.
+    color_spaces: HashMap<(usize, Vec<u8>), ColorSpaceCacheEntry>,
+    /// Last colour-space resource lookup for O(1) repeated `cs`/`CS` hits.
+    last_cs: Option<(usize, Vec<u8>, ColorSpaceCacheEntry)>,
+    /// Per pattern resource `(resources_ptr, name)`: cached `(objectId, matrix, encoded_identity)`.
+    patterns: HashMap<(usize, Vec<u8>), PatternCacheEntry>,
+    /// Last pattern resource lookup for zero-allocation repeated `scn`/`SCN` hits.
+    last_pattern: Option<(usize, Vec<u8>, PatternCacheEntry)>,
     /// True if any emitted leaf had `state.clipped == true`.
     any_clipped: bool,
     /// Pooled subpath vectors reused across path operators.
@@ -3405,6 +3432,7 @@ impl Walker<'_> {
         }
     }
     /// Records a painted object (a leaf): common graphics state fields plus per-kind `extra`.
+    /// `paint_flags`: bit 0 = fill used, bit 1 = stroke used (ignored when `full_fields` is true).
     #[allow(clippy::too_many_arguments)]
     fn leaf(
         &mut self,
@@ -3414,6 +3442,7 @@ impl Walker<'_> {
         state: &State,
         bounds: Option<[f64; 4]>,
         geometry: &str,
+        paint_flags: u8,
         extra: impl FnOnce(&mut RecordWriter<'_>),
     ) {
         let artifact = marks.artifact;
@@ -3426,12 +3455,30 @@ impl Walker<'_> {
         let hooks = self.hooks;
         let inventory_fields = self.inventory_fields;
         let full_fields = inventory_fields || hooks.retain_path_details();
+        let need_fill = full_fields || (paint_flags & 1) != 0;
+        let need_stroke = full_fields || (paint_flags & 2) != 0;
         let stream_unpainted = self.stream_unpainted;
         let leaf_index = self.leaves.len() as u64;
-        let fill_c = state.resolved_fill(doc, hooks);
-        let stroke_c = state.resolved_stroke(doc, hooks);
-        let fill_alpha_byte = hooks.encode_alpha_byte(state.fill_alpha_tag, state.fill_alpha);
-        let stroke_alpha_byte = hooks.encode_alpha_byte(state.stroke_alpha_tag, state.stroke_alpha);
+        let fill_c = if need_fill {
+            Some(state.resolved_fill(doc, hooks))
+        } else {
+            None
+        };
+        let stroke_c = if need_stroke {
+            Some(state.resolved_stroke(doc, hooks))
+        } else {
+            None
+        };
+        let fill_alpha_byte = if need_fill {
+            hooks.encode_alpha_byte(state.fill_alpha_tag, state.fill_alpha)
+        } else {
+            None
+        };
+        let stroke_alpha_byte = if need_stroke {
+            hooks.encode_alpha_byte(state.stroke_alpha_tag, state.stroke_alpha)
+        } else {
+            None
+        };
         let clip_ids = &mut self.clip_ids;
         let clip_table = &mut self.clip_table;
         self.leaves.push_with(|r| {
@@ -3459,46 +3506,58 @@ impl Walker<'_> {
             if full_fields {
                 r.set_bool("clippingPresent", state.clipped);
             }
-            if inventory_fields || fill_c.rgb.is_some() {
-                r.set_opt_f64_slice("fillColor", fill_c.rgb.as_ref().map(|c| c.as_slice()));
+            if let Some(fill_c) = &fill_c {
+                if inventory_fields || fill_c.rgb.is_some() {
+                    r.set_opt_f64_slice("fillColor", fill_c.rgb.as_ref().map(|c| c.as_slice()));
+                }
+                if let Some(alt) = &fill_c.alt {
+                    r.set_f64_slice("fillColorAlt", alt);
+                }
             }
-            if let Some(alt) = &fill_c.alt {
-                r.set_f64_slice("fillColorAlt", alt);
-            }
-            if let Some(alt) = &stroke_c.alt {
-                r.set_f64_slice("strokeColorAlt", alt);
+            if let Some(stroke_c) = &stroke_c {
+                if let Some(alt) = &stroke_c.alt {
+                    r.set_f64_slice("strokeColorAlt", alt);
+                }
             }
             if full_fields {
-                r.set_bool("fillSampledTint", fill_c.sampled_tint);
-                r.set_bool("fillFromCmyk", fill_c.from_cmyk);
-                r.set_bool("fillGray", fill_c.gray);
-                r.set_bool("strokeGray", stroke_c.gray);
+                let fc = fill_c.as_ref().expect("full_fields computes fill");
+                let sc = stroke_c.as_ref().expect("full_fields computes stroke");
+                r.set_bool("fillSampledTint", fc.sampled_tint);
+                r.set_bool("fillFromCmyk", fc.from_cmyk);
+                r.set_bool("fillGray", fc.gray);
+                r.set_bool("strokeGray", sc.gray);
             }
-            if inventory_fields || stroke_c.rgb.is_some() {
-                r.set_opt_f64_slice("strokeColor", stroke_c.rgb.as_ref().map(|c| c.as_slice()));
+            if let Some(stroke_c) = &stroke_c {
+                if inventory_fields || stroke_c.rgb.is_some() {
+                    r.set_opt_f64_slice("strokeColor", stroke_c.rgb.as_ref().map(|c| c.as_slice()));
+                }
             }
-            let fill_pat = if matches!(state.fill_space, Space::Pattern(_)) {
+            let fill_pat = if need_fill && matches!(state.fill_space, Space::Pattern(_)) {
                 state.fill_pattern.as_deref()
             } else {
                 None
             };
-            if inventory_fields || fill_pat.is_some() {
-                r.set_option("fillPattern", fill_pat);
+            if let Some(bytes) = fill_pat {
+                r.set_encoded("fillPattern", bytes);
+            } else if inventory_fields {
+                r.set_null("fillPattern");
             }
-            let stroke_pat = if matches!(state.stroke_space, Space::Pattern(_)) {
+            let stroke_pat = if need_stroke && matches!(state.stroke_space, Space::Pattern(_)) {
                 state.stroke_pattern.as_deref()
             } else {
                 None
             };
-            if inventory_fields || stroke_pat.is_some() {
-                r.set_option("strokePattern", stroke_pat);
+            if let Some(bytes) = stroke_pat {
+                r.set_encoded("strokePattern", bytes);
+            } else if inventory_fields {
+                r.set_null("strokePattern");
             }
             let eff_fill_alpha = state.fill_alpha * state.group_alpha;
             let eff_stroke_alpha = state.stroke_alpha * state.group_alpha;
-            if full_fields || eff_fill_alpha != 1.0 {
+            if full_fields || (need_fill && eff_fill_alpha != 1.0) {
                 r.set_f64("fillAlpha", eff_fill_alpha);
             }
-            if full_fields || eff_stroke_alpha != 1.0 {
+            if full_fields || (need_stroke && eff_stroke_alpha != 1.0) {
                 r.set_f64("strokeAlpha", eff_stroke_alpha);
             }
             let has_group_masks = state.group_masks.as_deref().is_some_and(|v| !v.is_empty());
@@ -3547,10 +3606,10 @@ impl Walker<'_> {
             if full_fields || state.clip_null {
                 r.set_bool("clipNull", state.clip_null);
             }
-            if full_fields || state.fill_alpha != 1.0 {
+            if full_fields || (need_fill && state.fill_alpha != 1.0) {
                 r.set_f64("ownFillAlpha", state.fill_alpha);
             }
-            if full_fields || state.stroke_alpha != 1.0 {
+            if full_fields || (need_stroke && state.stroke_alpha != 1.0) {
                 r.set_f64("ownStrokeAlpha", state.stroke_alpha);
             }
             if let Some(byte) = fill_alpha_byte {
@@ -3568,7 +3627,8 @@ impl Walker<'_> {
             }
             // A colour operand with fewer components than its colour space cannot paint that part
             // of a fill/stroke (or stencil image mask); record the effective operator for renderers.
-            let (fill_short, stroke_short) = (fill_c.short, stroke_c.short);
+            let fill_short = fill_c.as_ref().is_some_and(|c| c.short);
+            let stroke_short = stroke_c.as_ref().is_some_and(|c| c.short);
             if kind == "path" && (fill_short || stroke_short) {
                 let op = r
                     .get("operator")
@@ -4145,13 +4205,35 @@ impl Walker<'_> {
                     }
                     "cs" | "CS" => {
                         if let Some(name) = op.operands.first().and_then(|o| o.as_name().ok()) {
-                            let space = space_from_resource_with_hooks(
-                                self.doc, resources, name, self.hooks,
-                            );
-                            let initial = ColorValues::from_vec(space.initial());
-                            let tag = self
-                                .hooks
-                                .color_alpha_tag_resource(self.doc, resources, name);
+                            let res_ptr = resources as *const Dictionary as usize;
+                            let (space, initial, tag) = match &self.last_cs {
+                                Some((ptr, last_name, entry))
+                                    if *ptr == res_ptr && last_name.as_slice() == name =>
+                                {
+                                    entry.clone()
+                                }
+                                _ => {
+                                    let entry = if let Some(cached) =
+                                        self.color_spaces.get(&(res_ptr, name.to_vec()))
+                                    {
+                                        cached.clone()
+                                    } else {
+                                        let space = space_from_resource_with_hooks(
+                                            self.doc, resources, name, self.hooks,
+                                        );
+                                        let initial = ColorValues::initial_for(&space);
+                                        let tag = self
+                                            .hooks
+                                            .color_alpha_tag_resource(self.doc, resources, name);
+                                        let e = (space, initial, tag);
+                                        self.color_spaces
+                                            .insert((res_ptr, name.to_vec()), e.clone());
+                                        e
+                                    };
+                                    self.last_cs = Some((res_ptr, name.to_vec(), entry.clone()));
+                                    entry
+                                }
+                            };
                             if op.operator == "cs" {
                                 state.fill_space = space;
                                 state.fill = initial;
@@ -4219,30 +4301,94 @@ impl Walker<'_> {
                             || (op.operator == "SCN"
                                 && matches!(state.stroke_space, Space::Pattern(_)))
                         {
-                            let pattern =
+                            let pattern: Option<std::rc::Rc<[u8]>> =
                                 op.operands.last().and_then(|o| o.as_name().ok()).and_then(
                                     |name| {
-                                        resources
-                                            .get_opt(b"Pattern")
-                                            .and_then(|o| dict(self.doc, o).ok())?
-                                            .get(name)
-                                            .ok()
+                                        let res_ptr = resources as *const Dictionary as usize;
+                                        let entry_ref: &PatternCacheEntry = match &self.last_pattern
+                                        {
+                                            Some((ptr, last_name, entry))
+                                                if *ptr == res_ptr
+                                                    && last_name.as_slice() == name =>
+                                            {
+                                                entry
+                                            }
+                                            _ => {
+                                                let key = (res_ptr, name.to_vec());
+                                                let val = self
+                                                    .patterns
+                                                    .entry(key)
+                                                    .or_insert_with(|| {
+                                                        let value = resources
+                                                            .get_opt(b"Pattern")
+                                                            .and_then(|o| dict(self.doc, o).ok())?
+                                                            .get(name)
+                                                            .ok()?;
+                                                        let id = object_id(value)?;
+                                                        let matrix = resolve(self.doc, value)
+                                                            .ok()?
+                                                            .as_dict()
+                                                            .ok()
+                                                            .or_else(|| {
+                                                                resolve(self.doc, value)
+                                                                    .ok()?
+                                                                    .as_stream()
+                                                                    .ok()
+                                                                    .map(|s| &s.dict)
+                                                            })?
+                                                            .get_opt(b"Matrix")
+                                                            .map(|m| numbers::<6>(self.doc, m))
+                                                            .transpose()
+                                                            .ok()?
+                                                            .unwrap_or(IDENTITY);
+                                                        let mut enc = Vec::with_capacity(96);
+                                                        crate::leafcode::encode(
+                                                            &json!({"objectId": &id, "matrix": matrix, "color": Value::Null}),
+                                                            &mut enc,
+                                                        );
+                                                        Some((
+                                                            id,
+                                                            matrix,
+                                                            Some(std::rc::Rc::from(enc)),
+                                                        ))
+                                                    })
+                                                    .clone();
+                                                self.last_pattern =
+                                                    Some((res_ptr, name.to_vec(), val));
+                                                &self.last_pattern.as_ref().unwrap().2
+                                            }
+                                        };
+                                        let (id, matrix, encoded_id) = entry_ref.as_ref()?;
+                                        // An uncoloured pattern (PaintType 2): the colour its cell is painted in,
+                                        // the components before the name in the base space of [/Pattern base].
+                                        let (space, col_vals) = if filling {
+                                            (&state.fill_space, &state.fill)
+                                        } else {
+                                            (&state.stroke_space, &state.stroke)
+                                        };
+                                        let color = match space {
+                                            Space::Pattern(Some(base))
+                                                if col_vals.len() == base.components() =>
+                                            {
+                                                to_rgb_with_hooks(
+                                                    self.doc, base, col_vals, self.hooks,
+                                                )
+                                            }
+                                            _ => None,
+                                        };
+                                        if color.is_none() && state.base_ctm == IDENTITY {
+                                            if let Some(enc) = encoded_id {
+                                                return Some(enc.clone());
+                                            }
+                                        }
+                                        let mut enc = Vec::with_capacity(96);
+                                        crate::leafcode::encode(
+                                            &json!({"objectId": id, "matrix": multiply(state.base_ctm, *matrix), "color": color}),
+                                            &mut enc,
+                                        );
+                                        Some(std::rc::Rc::from(enc))
                                     },
                                 );
-                            let pattern=pattern.and_then(|value|{
-                            let id=object_id(value)?;
-                            let matrix=resolve(self.doc,value).ok()?.as_dict().ok().or_else(||resolve(self.doc,value).ok()?.as_stream().ok().map(|s|&s.dict))?
-                                .get_opt(b"Matrix").map(|m|numbers::<6>(self.doc,m)).transpose().ok()?.unwrap_or(IDENTITY);
-                            // An uncoloured pattern (PaintType 2): the colour its cell is painted in,
-                            // the components before the name in the base space of [/Pattern base].
-                            let (space, col_vals) = if filling {
-                                (&state.fill_space, &state.fill)
-                            } else {
-                                (&state.stroke_space, &state.stroke)
-                            };
-                            let color=match space { Space::Pattern(Some(base)) if col_vals.len()==base.components() => to_rgb_with_hooks(self.doc,base,col_vals,self.hooks), _ => None };
-                            Some(std::rc::Rc::new(json!({"objectId":id,"matrix":multiply(state.base_ctm,matrix),"color":color})))
-                        });
                             if filling {
                                 state.fill_pattern = pattern;
                             } else {
@@ -4407,6 +4553,7 @@ impl Walker<'_> {
                                 } else {
                                     "path-centerline-or-fill"
                                 },
+                                u8::from(fills) | (u8::from(stroke) << 1),
                                 |r| {
                                     r.set_str("operator", op.operator);
                                     if inventory_fields {
@@ -4671,6 +4818,7 @@ impl Walker<'_> {
                                     &state,
                                     Some(rectangle(state.ctm, [0., 0., 1., 1.])),
                                     "transformed-image-unit-square",
+                                    1,
                                     |r| {
                                         r.set_opt_str("objectId", x_id.as_deref());
                                         if inventory_fields {
@@ -4776,6 +4924,7 @@ impl Walker<'_> {
                                     &child,
                                     bounds,
                                     "declared-form-bbox",
+                                    0,
                                     |r| {
                                         r.set("objectId", &x_id);
                                         if inventory_fields {
@@ -5223,6 +5372,7 @@ impl Walker<'_> {
                             &state,
                             None,
                             "requires-glyph-decoder",
+                            3,
                             |r| {
                                 if inventory_fields {
                                     r.set_u64("operationIndex", op_index as u64);
@@ -5337,6 +5487,7 @@ impl Walker<'_> {
                             } else {
                                 "requires-shading-bounds"
                             },
+                            0,
                             |r| {
                                 if inventory_fields {
                                     r.set("operationIndex", &op_index);
@@ -5389,6 +5540,7 @@ impl Walker<'_> {
                             &state,
                             Some(rectangle(state.ctm, [0., 0., 1., 1.])),
                             "transformed-image-unit-square",
+                            1,
                             |r| {
                                 r.set_bool("inline", true);
                                 if inventory_fields {
@@ -5559,6 +5711,10 @@ pub fn content_leaves_with_hooks(
         fonts: HashMap::new(),
         fonts_by_id: HashMap::new(),
         last_font: None,
+        color_spaces: HashMap::new(),
+        last_cs: None,
+        patterns: HashMap::new(),
+        last_pattern: None,
         any_clipped: false,
         subpaths: Default::default(),
         codes_scratch: Vec::new(),
@@ -5642,6 +5798,10 @@ fn stream_leaves(
         fonts: HashMap::new(),
         fonts_by_id: HashMap::new(),
         last_font: None,
+        color_spaces: HashMap::new(),
+        last_cs: None,
+        patterns: HashMap::new(),
+        last_pattern: None,
         any_clipped: false,
         subpaths: Default::default(),
         codes_scratch: Vec::new(),
@@ -5942,6 +6102,10 @@ fn inventory_with(
         fonts: HashMap::new(),
         fonts_by_id: HashMap::new(),
         last_font: None,
+        color_spaces: HashMap::new(),
+        last_cs: None,
+        patterns: HashMap::new(),
+        last_pattern: None,
         any_clipped: false,
         subpaths: Default::default(),
         codes_scratch: Vec::new(),
