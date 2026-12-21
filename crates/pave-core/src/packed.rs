@@ -1099,11 +1099,33 @@ fn encode_batch_data(batch: &RecordBatch, exclude: &[&str]) -> Option<Data> {
             }
         })
         .collect();
-    let est_unique = (kept_entries.len() * 4).clamp(64, 1 << 18);
-    let mut pool: Vec<u8> = Vec::with_capacity(est_unique * 16);
-    let mut starts: Vec<u32> = Vec::with_capacity(est_unique + 1);
+    let shape_skip_dedup: Vec<Box<[bool]>> = lists
+        .iter()
+        .map(|(list, live)| {
+            live.iter()
+                .map(|&i| {
+                    matches!(
+                        list[i as usize].as_str(),
+                        "subpaths"
+                            | "strokeSubpaths"
+                            | "inlineImage"
+                            | "rasterPath"
+                            | "strokeCurves"
+                            | "fillShape"
+                            | "userBounds"
+                    )
+                })
+                .collect()
+        })
+        .collect();
+    let est_pool_entries = kept_entries.len().clamp(64, 1 << 16);
+    let mut pool: Vec<u8> = Vec::with_capacity(est_pool_entries * 16);
+    let mut starts: Vec<u32> = Vec::with_capacity(est_pool_entries + 1);
     starts.push(0);
-    let mut value_ids: hashbrown::HashTable<u32> = hashbrown::HashTable::with_capacity(est_unique);
+    // Keep the deduplication table L1-cache-sized initially; high-cardinality unique geometry
+    // fields bypass `value_ids` (still deduplicating consecutive repeats via `last_by_shape`).
+    let mut value_ids: hashbrown::HashTable<u32> =
+        hashbrown::HashTable::with_capacity(kept_entries.len().clamp(64, 2048));
     let mut scalar_ids: [u32; 3] = [NONE; 3];
     let mut small_u8_ids: [u32; 16] = [NONE; 16];
     let mut empty_array_id: u32 = NONE;
@@ -1130,6 +1152,7 @@ fn encode_batch_data(batch: &RecordBatch, exclude: &[&str]) -> Option<Data> {
             (pb, pe, before_start)
         });
         let start = ids.len();
+        let skip_dedup = &shape_skip_dedup[shape as usize];
         for (place, &i) in lists[shape as usize].1.iter().enumerate() {
             let bytes = field_slice(rec_bytes, rec_ends, i as usize);
             let id = 'id: {
@@ -1169,6 +1192,12 @@ fn encode_batch_data(batch: &RecordBatch, exclude: &[&str]) -> Option<Data> {
                     if field_slice(pb, pe, i as usize) == bytes {
                         break 'id ids[before_start + place];
                     }
+                }
+                if skip_dedup[place] {
+                    let id = starts.len() as u32 - 1;
+                    pool.extend_from_slice(bytes);
+                    starts.push(pool.len() as u32);
+                    break 'id id;
                 }
                 let hash = hash_bytes(bytes);
                 match value_ids.entry(

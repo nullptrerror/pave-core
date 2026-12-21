@@ -4185,103 +4185,179 @@ impl Walker<'_> {
             Limit,
             Walk(String),
         }
-        let mut step = |op_index: usize, op: lopdf::content::Op<'_>| -> Result<(), StepErr> {
+        #[inline(always)]
+        fn num0(nums: Option<&[f64]>, ops: Option<&[Object]>) -> bool {
+            match nums {
+                Some(n) => n.is_empty(),
+                None => ops.is_some_and(<[Object]>::is_empty),
+            }
+        }
+        #[inline(always)]
+        fn num1(nums: Option<&[f64]>, ops: Option<&[Object]>) -> Option<f64> {
+            match nums {
+                Some(&[a]) => Some(a),
+                Some(_) => None,
+                None => match ops? {
+                    [a] => direct_f64(a),
+                    _ => None,
+                },
+            }
+        }
+        #[inline(always)]
+        fn num2(nums: Option<&[f64]>, ops: Option<&[Object]>) -> Option<(f64, f64)> {
+            match nums {
+                Some(&[a, b]) => Some((a, b)),
+                Some(_) => None,
+                None => match ops? {
+                    [a, b] => Some((direct_f64(a)?, direct_f64(b)?)),
+                    _ => None,
+                },
+            }
+        }
+        #[inline(always)]
+        fn num3(nums: Option<&[f64]>, ops: Option<&[Object]>) -> Option<(f64, f64, f64)> {
+            match nums {
+                Some(&[a, b, c]) => Some((a, b, c)),
+                Some(_) => None,
+                None => match ops? {
+                    [a, b, c] => Some((direct_f64(a)?, direct_f64(b)?, direct_f64(c)?)),
+                    _ => None,
+                },
+            }
+        }
+        #[inline(always)]
+        fn num4(nums: Option<&[f64]>, ops: Option<&[Object]>) -> Option<(f64, f64, f64, f64)> {
+            match nums {
+                Some(&[a, b, c, d]) => Some((a, b, c, d)),
+                Some(_) => None,
+                None => match ops? {
+                    [a, b, c, d] => Some((
+                        direct_f64(a)?,
+                        direct_f64(b)?,
+                        direct_f64(c)?,
+                        direct_f64(d)?,
+                    )),
+                    _ => None,
+                },
+            }
+        }
+        #[inline(always)]
+        fn num6(nums: Option<&[f64]>, ops: Option<&[Object]>) -> Option<[f64; 6]> {
+            match nums {
+                Some(&[a, b, c, d, e, f]) => Some([a, b, c, d, e, f]),
+                Some(_) => None,
+                None => match ops? {
+                    [a, b, c, d, e, f] => Some([
+                        direct_f64(a)?,
+                        direct_f64(b)?,
+                        direct_f64(c)?,
+                        direct_f64(d)?,
+                        direct_f64(e)?,
+                        direct_f64(f)?,
+                    ]),
+                    _ => None,
+                },
+            }
+        }
+        let mut step = |op_index: usize,
+                        fast_op: lopdf::content::FastOp<'_>|
+         -> Result<(), StepErr> {
             if stream_mode {
                 self.operations += 1;
                 if self.operations > MAX_ITEMS {
                     return Err(StepErr::Limit);
                 }
             }
+            let (operator, fast_nums, general_ops): (&str, Option<&[f64]>, Option<&[Object]>) =
+                match fast_op {
+                    lopdf::content::FastOp::Numeric {
+                        operator,
+                        ref nums,
+                        len,
+                    } => (operator, Some(&nums[..len as usize]), None),
+                    lopdf::content::FastOp::General(op) => (op.operator, None, Some(op.operands)),
+                };
             let res: Result<(), String> = (|| {
                 // Single-dispatch fast path for the highest-frequency standard PDF operators
                 // (path construction, painting, gstate stack, matrix, line width, device colours):
-                // validates state bitmask and direct operands inline without repeating 4 string matches.
+                // validates state bitmask and direct numeric operands inline without constructing Objects.
                 let mut prevalidated = false;
-                match op.operator {
+                match operator {
                     "l" => {
                         if objects.0 & 8 != 0 {
-                            if let [a, b] = op.operands {
-                                if let (Some(x), Some(y)) = (direct_f64(a), direct_f64(b)) {
-                                    let p = point(state.ctm, x, y);
-                                    extend_bbox(&mut path_box, p);
-                                    if track_user_path {
-                                        extend_bbox(&mut upath_box, [x, y]);
-                                        ucur = [x, y];
-                                    }
+                            if let Some((x, y)) = num2(fast_nums, general_ops) {
+                                let p = point(state.ctm, x, y);
+                                extend_bbox(&mut path_box, p);
+                                if track_user_path {
+                                    extend_bbox(&mut upath_box, [x, y]);
+                                    ucur = [x, y];
+                                }
+                                if retain_path_details {
+                                    uops.push(PathOp::Line([x, y]));
+                                }
+                                if closed.last() == Some(&true) {
+                                    let start =
+                                        shape.last().and_then(|s| s.first()).copied().unwrap_or(p);
+                                    shape.push(self.subpaths.points(start));
+                                    closed.push(false);
                                     if retain_path_details {
-                                        uops.push(PathOp::Line([x, y]));
-                                    }
-                                    if closed.last() == Some(&true) {
-                                        let start = shape
+                                        let u = user
                                             .last()
                                             .and_then(|s| s.first())
                                             .copied()
-                                            .unwrap_or(p);
-                                        shape.push(self.subpaths.points(start));
-                                        closed.push(false);
-                                        if retain_path_details {
-                                            let u = user
-                                                .last()
-                                                .and_then(|s| s.first())
-                                                .copied()
-                                                .unwrap_or([x, y]);
-                                            user.push(self.subpaths.points(u));
-                                            segments.push(
-                                                self.subpaths.segments(Segment::Point(start)),
-                                            );
-                                        }
+                                            .unwrap_or([x, y]);
+                                        user.push(self.subpaths.points(u));
+                                        segments
+                                            .push(self.subpaths.segments(Segment::Point(start)));
                                     }
-                                    if shape.is_empty() {
-                                        shape.push(self.subpaths.points(p));
-                                        closed.push(false);
-                                        if retain_path_details {
-                                            user.push(self.subpaths.points([x, y]));
-                                            segments
-                                                .push(self.subpaths.segments(Segment::Point(p)));
-                                        }
-                                    } else {
-                                        shape.last_mut().unwrap().push(p);
-                                        if retain_path_details {
-                                            if let Some(u) = user.last_mut() {
-                                                u.push([x, y]);
-                                            }
-                                            if let Some(g) = segments.last_mut() {
-                                                g.push(Segment::Point(p));
-                                            }
-                                        }
-                                    }
-                                    return Ok(());
                                 }
-                            }
-                        }
-                    }
-                    "m" => {
-                        if objects.0 & 9 != 0 {
-                            if let [a, b] = op.operands {
-                                if let (Some(x), Some(y)) = (direct_f64(a), direct_f64(b)) {
-                                    objects.0 = 8;
-                                    let p = point(state.ctm, x, y);
-                                    extend_bbox(&mut path_box, p);
-                                    if track_user_path {
-                                        extend_bbox(&mut upath_box, [x, y]);
-                                        ucur = [x, y];
-                                    }
-                                    if retain_path_details {
-                                        uops.push(PathOp::Move([x, y]));
-                                    }
+                                if shape.is_empty() {
                                     shape.push(self.subpaths.points(p));
                                     closed.push(false);
                                     if retain_path_details {
                                         user.push(self.subpaths.points([x, y]));
                                         segments.push(self.subpaths.segments(Segment::Point(p)));
                                     }
-                                    return Ok(());
+                                } else {
+                                    shape.last_mut().unwrap().push(p);
+                                    if retain_path_details {
+                                        if let Some(u) = user.last_mut() {
+                                            u.push([x, y]);
+                                        }
+                                        if let Some(g) = segments.last_mut() {
+                                            g.push(Segment::Point(p));
+                                        }
+                                    }
                                 }
+                                return Ok(());
+                            }
+                        }
+                    }
+                    "m" => {
+                        if objects.0 & 9 != 0 {
+                            if let Some((x, y)) = num2(fast_nums, general_ops) {
+                                objects.0 = 8;
+                                let p = point(state.ctm, x, y);
+                                extend_bbox(&mut path_box, p);
+                                if track_user_path {
+                                    extend_bbox(&mut upath_box, [x, y]);
+                                    ucur = [x, y];
+                                }
+                                if retain_path_details {
+                                    uops.push(PathOp::Move([x, y]));
+                                }
+                                shape.push(self.subpaths.points(p));
+                                closed.push(false);
+                                if retain_path_details {
+                                    user.push(self.subpaths.points([x, y]));
+                                    segments.push(self.subpaths.segments(Segment::Point(p)));
+                                }
+                                return Ok(());
                             }
                         }
                     }
                     "h" => {
-                        if op.operands.is_empty() {
+                        if num0(fast_nums, general_ops) {
                             if retain_path_details {
                                 uops.push(PathOp::Close);
                             }
@@ -4293,149 +4369,129 @@ impl Walker<'_> {
                     }
                     "re" => {
                         if objects.0 & 9 != 0 {
-                            if let [a, b, c, d] = op.operands {
-                                if let (Some(x), Some(y), Some(w), Some(h)) =
-                                    (direct_f64(a), direct_f64(b), direct_f64(c), direct_f64(d))
-                                {
-                                    objects.0 = 8;
-                                    if retain_path_details {
-                                        uops.extend([
-                                            PathOp::Move([x, y]),
-                                            PathOp::Line([x + w, y]),
-                                            PathOp::Line([x + w, y + h]),
-                                            PathOp::Line([x, y + h]),
-                                            PathOp::Close,
-                                        ]);
-                                    }
-                                    if track_user_path {
-                                        extend_bbox(&mut upath_box, [x, y]);
-                                        extend_bbox(&mut upath_box, [x + w, y + h]);
-                                        ucur = [x, y];
-                                    }
-                                    let corners = [
-                                        point(state.ctm, x, y),
-                                        point(state.ctm, x + w, y),
-                                        point(state.ctm, x + w, y + h),
-                                        point(state.ctm, x, y + h),
-                                    ];
-                                    for &corner in &corners {
-                                        extend_bbox(&mut path_box, corner);
-                                    }
-                                    let mut sub = self.subpaths.points(corners[0]);
-                                    sub.extend_from_slice(&corners[1..]);
-                                    shape.push(sub);
-                                    closed.push(true);
-                                    if retain_path_details {
-                                        let mut segs =
-                                            self.subpaths.segments(Segment::Point(corners[0]));
-                                        segs.extend(
-                                            corners[1..].iter().map(|&p| Segment::Point(p)),
-                                        );
-                                        segments.push(segs);
-                                        let mut own = self.subpaths.points([x, y]);
-                                        own.extend_from_slice(&[
-                                            [x + w, y],
-                                            [x + w, y + h],
-                                            [x, y + h],
-                                        ]);
-                                        user.push(own);
-                                    }
-                                    return Ok(());
+                            if let Some((x, y, w, h)) = num4(fast_nums, general_ops) {
+                                objects.0 = 8;
+                                if retain_path_details {
+                                    uops.extend([
+                                        PathOp::Move([x, y]),
+                                        PathOp::Line([x + w, y]),
+                                        PathOp::Line([x + w, y + h]),
+                                        PathOp::Line([x, y + h]),
+                                        PathOp::Close,
+                                    ]);
                                 }
+                                if track_user_path {
+                                    extend_bbox(&mut upath_box, [x, y]);
+                                    extend_bbox(&mut upath_box, [x + w, y + h]);
+                                    ucur = [x, y];
+                                }
+                                let corners = [
+                                    point(state.ctm, x, y),
+                                    point(state.ctm, x + w, y),
+                                    point(state.ctm, x + w, y + h),
+                                    point(state.ctm, x, y + h),
+                                ];
+                                for &corner in &corners {
+                                    extend_bbox(&mut path_box, corner);
+                                }
+                                let mut sub = self.subpaths.points(corners[0]);
+                                sub.extend_from_slice(&corners[1..]);
+                                shape.push(sub);
+                                closed.push(true);
+                                if retain_path_details {
+                                    let mut segs =
+                                        self.subpaths.segments(Segment::Point(corners[0]));
+                                    segs.extend(corners[1..].iter().map(|&p| Segment::Point(p)));
+                                    segments.push(segs);
+                                    let mut own = self.subpaths.points([x, y]);
+                                    own.extend_from_slice(&[
+                                        [x + w, y],
+                                        [x + w, y + h],
+                                        [x, y + h],
+                                    ]);
+                                    user.push(own);
+                                }
+                                return Ok(());
                             }
                         }
                     }
                     "c" => {
                         if objects.0 & 8 != 0 {
-                            if let [a, b, c, d, e, f] = op.operands {
-                                if let (
-                                    Some(x1),
-                                    Some(y1),
-                                    Some(x2),
-                                    Some(y2),
-                                    Some(x3),
-                                    Some(y3),
-                                ) = (
-                                    direct_f64(a),
-                                    direct_f64(b),
-                                    direct_f64(c),
-                                    direct_f64(d),
-                                    direct_f64(e),
-                                    direct_f64(f),
-                                ) {
-                                    curves = true;
-                                    let p0 = point(state.ctm, x1, y1);
-                                    let p1 = point(state.ctm, x2, y2);
-                                    let end = point(state.ctm, x3, y3);
-                                    if track_user_path {
-                                        let u0 = [x1, y1];
-                                        let u1 = [x2, y2];
-                                        let uend = [x3, y3];
-                                        if retain_path_details {
-                                            uops.push(PathOp::Curve([x1, y1, x2, y2, x3, y3]));
-                                        }
-                                        extend_bbox(&mut upath_box, uend);
-                                        let (ext, elen) = cubic_extrema(ucur, u0, u1, uend);
-                                        for &ep in &ext[..elen] {
-                                            extend_bbox(&mut upath_box, ep);
-                                        }
-                                        ucur = uend;
+                            if let Some([x1, y1, x2, y2, x3, y3]) = num6(fast_nums, general_ops) {
+                                curves = true;
+                                let p0 = point(state.ctm, x1, y1);
+                                let p1 = point(state.ctm, x2, y2);
+                                let end = point(state.ctm, x3, y3);
+                                if track_user_path {
+                                    let u0 = [x1, y1];
+                                    let u1 = [x2, y2];
+                                    let uend = [x3, y3];
+                                    if retain_path_details {
+                                        uops.push(PathOp::Curve([x1, y1, x2, y2, x3, y3]));
                                     }
-                                    if shape.last().and_then(|s| s.last()).is_none() {
-                                        extend_bbox(&mut path_box, p0);
-                                        extend_bbox(&mut path_box, p1);
-                                        extend_bbox(&mut path_box, end);
+                                    extend_bbox(&mut upath_box, uend);
+                                    let (ext, elen) = cubic_extrema(ucur, u0, u1, uend);
+                                    for &ep in &ext[..elen] {
+                                        extend_bbox(&mut upath_box, ep);
                                     }
-                                    if let Some(sub) = shape.last_mut() {
-                                        if let Some(&start) = sub.last() {
-                                            extend_bbox(&mut path_box, end);
-                                            let (gext, glen) =
-                                                geometric_cubic_extrema(start, p0, p1, end);
-                                            for &gp in &gext[..glen] {
-                                                extend_bbox(&mut path_box, gp);
-                                            }
-                                            if retain_path_details {
-                                                if let Some(g) = segments.last_mut() {
-                                                    g.push(Segment::Cubic([p0, p1, end]));
-                                                }
-                                            }
-                                            sub.reserve(8);
-                                            for i in 1..=8 {
-                                                let t = i as f64 / 8.;
-                                                let u = 1. - t;
-                                                let u2 = u * u;
-                                                let t2 = t * t;
-                                                let w0 = u2 * u;
-                                                let w1 = 3. * u2 * t;
-                                                let w2 = 3. * u * t2;
-                                                let w3 = t2 * t;
-                                                sub.push([
-                                                    w0 * start[0]
-                                                        + w1 * p0[0]
-                                                        + w2 * p1[0]
-                                                        + w3 * end[0],
-                                                    w0 * start[1]
-                                                        + w1 * p0[1]
-                                                        + w2 * p1[1]
-                                                        + w3 * end[1],
-                                                ]);
-                                            }
-                                        }
-                                    }
-                                    return Ok(());
+                                    ucur = uend;
                                 }
+                                if shape.last().and_then(|s| s.last()).is_none() {
+                                    extend_bbox(&mut path_box, p0);
+                                    extend_bbox(&mut path_box, p1);
+                                    extend_bbox(&mut path_box, end);
+                                }
+                                if let Some(sub) = shape.last_mut() {
+                                    if let Some(&start) = sub.last() {
+                                        extend_bbox(&mut path_box, end);
+                                        let (gext, glen) =
+                                            geometric_cubic_extrema(start, p0, p1, end);
+                                        for &gp in &gext[..glen] {
+                                            extend_bbox(&mut path_box, gp);
+                                        }
+                                        if retain_path_details {
+                                            if let Some(g) = segments.last_mut() {
+                                                g.push(Segment::Cubic([p0, p1, end]));
+                                            }
+                                        }
+                                        sub.reserve(8);
+                                        for i in 1..=8 {
+                                            let t = i as f64 / 8.;
+                                            let u = 1. - t;
+                                            let u2 = u * u;
+                                            let t2 = t * t;
+                                            let w0 = u2 * u;
+                                            let w1 = 3. * u2 * t;
+                                            let w2 = 3. * u * t2;
+                                            let w3 = t2 * t;
+                                            sub.push([
+                                                w0 * start[0]
+                                                    + w1 * p0[0]
+                                                    + w2 * p1[0]
+                                                    + w3 * end[0],
+                                                w0 * start[1]
+                                                    + w1 * p0[1]
+                                                    + w2 * p1[1]
+                                                    + w3 * end[1],
+                                            ]);
+                                        }
+                                    }
+                                }
+                                return Ok(());
                             }
                         }
                     }
                     "q" => {
-                        if objects.0 & 9 != 0 && op.operands.is_empty() && stack.len() < MAX_NESTING
+                        if objects.0 & 9 != 0
+                            && num0(fast_nums, general_ops)
+                            && stack.len() < MAX_NESTING
                         {
                             stack.push(state.clone());
                             return Ok(());
                         }
                     }
                     "Q" => {
-                        if objects.0 & 1 != 0 && op.operands.is_empty() {
+                        if objects.0 & 1 != 0 && num0(fast_nums, general_ops) {
                             if let Some(prev) = stack.pop() {
                                 state = prev;
                                 return Ok(());
@@ -4444,133 +4500,104 @@ impl Walker<'_> {
                     }
                     "cm" => {
                         if objects.0 & 1 != 0 {
-                            if let [a, b, c, d, e, f] = op.operands {
-                                if let (
-                                    Some(n0),
-                                    Some(n1),
-                                    Some(n2),
-                                    Some(n3),
-                                    Some(n4),
-                                    Some(n5),
-                                ) = (
-                                    direct_f64(a),
-                                    direct_f64(b),
-                                    direct_f64(c),
-                                    direct_f64(d),
-                                    direct_f64(e),
-                                    direct_f64(f),
-                                ) {
-                                    let n = [n0, n1, n2, n3, n4, n5];
-                                    state.ctm = multiply(state.ctm, n);
-                                    state.local_ctm = multiply(state.local_ctm, n);
-                                    return Ok(());
-                                }
+                            if let Some(n) = num6(fast_nums, general_ops) {
+                                state.ctm = multiply(state.ctm, n);
+                                state.local_ctm = multiply(state.local_ctm, n);
+                                return Ok(());
                             }
                         }
                     }
                     "w" => {
                         if objects.0 & 11 != 0 {
-                            if let [a] = op.operands {
-                                if let Some(w) = direct_f64(a) {
-                                    state.line_width = w;
-                                    state.raster_line_width = w;
-                                    return Ok(());
-                                }
+                            if let Some(w) = num1(fast_nums, general_ops) {
+                                state.line_width = w;
+                                state.raster_line_width = w;
+                                return Ok(());
                             }
                         }
                     }
                     "g" | "G" => {
                         if objects.0 & 3 != 0 {
-                            if let [a] = op.operands {
-                                if let Some(v) = direct_f64(a) {
-                                    let tag = self.hooks.color_alpha_tag_device(b"DeviceGray");
-                                    let col = ColorValues::Inline([v, 0.0, 0.0, 0.0], 1);
-                                    if op.operator == "g" {
-                                        state.fill_space = StateSpace::Gray;
-                                        state.fill = col;
-                                        state.fill_cache.set(None);
-                                        state.fill_alpha_tag = tag;
-                                    } else {
-                                        state.stroke_space = StateSpace::Gray;
-                                        state.stroke = col;
-                                        state.stroke_cache.set(None);
-                                        state.stroke_alpha_tag = tag;
-                                    }
-                                    return Ok(());
+                            if let Some(v) = num1(fast_nums, general_ops) {
+                                let tag = self.hooks.color_alpha_tag_device(b"DeviceGray");
+                                let col = ColorValues::Inline([v, 0.0, 0.0, 0.0], 1);
+                                if operator == "g" {
+                                    state.fill_space = StateSpace::Gray;
+                                    state.fill = col;
+                                    state.fill_cache.set(None);
+                                    state.fill_alpha_tag = tag;
+                                } else {
+                                    state.stroke_space = StateSpace::Gray;
+                                    state.stroke = col;
+                                    state.stroke_cache.set(None);
+                                    state.stroke_alpha_tag = tag;
                                 }
+                                return Ok(());
                             }
                         }
                     }
                     "rg" | "RG" => {
                         if objects.0 & 3 != 0 {
-                            if let [a, b, c] = op.operands {
-                                if let (Some(r), Some(g), Some(bl)) =
-                                    (direct_f64(a), direct_f64(b), direct_f64(c))
-                                {
-                                    let tag = self.hooks.color_alpha_tag_device(b"DeviceRGB");
-                                    let col = ColorValues::Inline([r, g, bl, 0.0], 3);
-                                    if op.operator == "rg" {
-                                        state.fill_space = StateSpace::Rgb;
-                                        state.fill = col;
-                                        state.fill_cache.set(None);
-                                        state.fill_alpha_tag = tag;
-                                    } else {
-                                        state.stroke_space = StateSpace::Rgb;
-                                        state.stroke = col;
-                                        state.stroke_cache.set(None);
-                                        state.stroke_alpha_tag = tag;
-                                    }
-                                    return Ok(());
+                            if let Some((r, g, bl)) = num3(fast_nums, general_ops) {
+                                let tag = self.hooks.color_alpha_tag_device(b"DeviceRGB");
+                                let col = ColorValues::Inline([r, g, bl, 0.0], 3);
+                                if operator == "rg" {
+                                    state.fill_space = StateSpace::Rgb;
+                                    state.fill = col;
+                                    state.fill_cache.set(None);
+                                    state.fill_alpha_tag = tag;
+                                } else {
+                                    state.stroke_space = StateSpace::Rgb;
+                                    state.stroke = col;
+                                    state.stroke_cache.set(None);
+                                    state.stroke_alpha_tag = tag;
                                 }
+                                return Ok(());
                             }
                         }
                     }
                     "k" | "K" => {
                         if objects.0 & 3 != 0 {
-                            if let [a, b, c, d] = op.operands {
-                                if let (Some(c0), Some(c1), Some(c2), Some(c3)) =
-                                    (direct_f64(a), direct_f64(b), direct_f64(c), direct_f64(d))
-                                {
-                                    let tag = self.hooks.color_alpha_tag_device(b"DeviceCMYK");
-                                    let col = ColorValues::Inline([c0, c1, c2, c3], 4);
-                                    if op.operator == "k" {
-                                        state.fill_space = StateSpace::Cmyk;
-                                        state.fill = col;
-                                        state.fill_cache.set(None);
-                                        state.fill_alpha_tag = tag;
-                                    } else {
-                                        state.stroke_space = StateSpace::Cmyk;
-                                        state.stroke = col;
-                                        state.stroke_cache.set(None);
-                                        state.stroke_alpha_tag = tag;
-                                    }
-                                    return Ok(());
+                            if let Some((c0, c1, c2, c3)) = num4(fast_nums, general_ops) {
+                                let tag = self.hooks.color_alpha_tag_device(b"DeviceCMYK");
+                                let col = ColorValues::Inline([c0, c1, c2, c3], 4);
+                                if operator == "k" {
+                                    state.fill_space = StateSpace::Cmyk;
+                                    state.fill = col;
+                                    state.fill_cache.set(None);
+                                    state.fill_alpha_tag = tag;
+                                } else {
+                                    state.stroke_space = StateSpace::Cmyk;
+                                    state.stroke = col;
+                                    state.stroke_cache.set(None);
+                                    state.stroke_alpha_tag = tag;
                                 }
+                                return Ok(());
                             }
                         }
                     }
                     "f" | "F" | "f*" | "S" | "s" | "B" | "B*" | "b" | "b*" => {
-                        if objects.0 & 24 != 0 && op.operands.is_empty() {
+                        if objects.0 & 24 != 0 && num0(fast_nums, general_ops) {
                             objects.0 = 1;
                             prevalidated = true;
                         }
                     }
                     "n" => {
-                        if op.operands.is_empty() {
+                        if num0(fast_nums, general_ops) {
                             objects = ObjectState::PAGE;
                             prevalidated = true;
                         }
                     }
                     "W" | "W*" => {
-                        if objects.0 & 8 != 0 && op.operands.is_empty() {
+                        if objects.0 & 8 != 0 && num0(fast_nums, general_ops) {
                             objects.0 = 16;
                             clip_pending = true;
-                            clip_even_odd = op.operator == "W*";
+                            clip_even_odd = operator == "W*";
                             return Ok(());
                         }
                     }
                     "BT" => {
-                        if objects.0 & 1 != 0 && op.operands.is_empty() {
+                        if objects.0 & 1 != 0 && num0(fast_nums, general_ops) {
                             objects.0 = 2;
                             state.text_matrix = IDENTITY;
                             state.text_line = IDENTITY;
@@ -4579,85 +4606,67 @@ impl Walker<'_> {
                         }
                     }
                     "ET" => {
-                        if objects.0 & 2 != 0 && op.operands.is_empty() {
+                        if objects.0 & 2 != 0 && num0(fast_nums, general_ops) {
                             objects.0 = 1;
                             return Ok(());
                         }
                     }
                     "Td" | "TD" => {
                         if objects.0 & 2 != 0 {
-                            if let [a, b] = op.operands {
-                                if let (Some(tx), Some(ty)) = (direct_f64(a), direct_f64(b)) {
-                                    if op.operator == "TD" {
-                                        state.leading = -ty;
-                                    }
-                                    state.text_line =
-                                        multiply(state.text_line, [1., 0., 0., 1., tx, ty]);
-                                    state.text_matrix = state.text_line;
-                                    state.text_known = true;
-                                    return Ok(());
+                            if let Some((tx, ty)) = num2(fast_nums, general_ops) {
+                                if operator == "TD" {
+                                    state.leading = -ty;
                                 }
+                                state.text_line =
+                                    multiply(state.text_line, [1., 0., 0., 1., tx, ty]);
+                                state.text_matrix = state.text_line;
+                                state.text_known = true;
+                                return Ok(());
                             }
                         }
                     }
                     "Tm" => {
                         if objects.0 & 2 != 0 {
-                            if let [a, b, c, d, e, f] = op.operands {
-                                if let (
-                                    Some(n0),
-                                    Some(n1),
-                                    Some(n2),
-                                    Some(n3),
-                                    Some(n4),
-                                    Some(n5),
-                                ) = (
-                                    direct_f64(a),
-                                    direct_f64(b),
-                                    direct_f64(c),
-                                    direct_f64(d),
-                                    direct_f64(e),
-                                    direct_f64(f),
-                                ) {
-                                    state.text_matrix = [n0, n1, n2, n3, n4, n5];
-                                    state.text_line = state.text_matrix;
-                                    state.text_known = true;
-                                    return Ok(());
-                                }
+                            if let Some(m) = num6(fast_nums, general_ops) {
+                                state.text_matrix = m;
+                                state.text_line = state.text_matrix;
+                                state.text_known = true;
+                                return Ok(());
                             }
                         }
                     }
                     "Tj" => {
-                        if objects.0 & 2 != 0 && matches!(op.operands, [Object::String(..)]) {
+                        if objects.0 & 2 != 0 && matches!(general_ops, Some([Object::String(..)])) {
                             prevalidated = true;
                         }
                     }
                     "TJ" => {
-                        if objects.0 & 2 != 0 && matches!(op.operands, [Object::Array(_)]) {
+                        if objects.0 & 2 != 0 && matches!(general_ops, Some([Object::Array(_)])) {
                             prevalidated = true;
                         }
                     }
                     "Tf" => {
                         if objects.0 & 3 != 0
                             && matches!(
-                                op.operands,
-                                [Object::Name(_), Object::Integer(_) | Object::Real(_)]
+                                general_ops,
+                                Some([Object::Name(_), Object::Integer(_) | Object::Real(_)])
                             )
                         {
                             prevalidated = true;
                         }
                     }
                     "cs" | "CS" | "gs" | "BMC" => {
-                        if objects.0 & 3 != 0 && matches!(op.operands, [Object::Name(_)]) {
+                        if objects.0 & 3 != 0 && matches!(general_ops, Some([Object::Name(_)])) {
                             prevalidated = true;
                         }
                     }
                     "BDC" => {
-                        if objects.0 & 3 != 0 && matches!(op.operands, [Object::Name(_), _]) {
+                        if objects.0 & 3 != 0 && matches!(general_ops, Some([Object::Name(_), _])) {
                             prevalidated = true;
                         }
                     }
                     "EMC" => {
-                        if objects.0 & 3 != 0 && op.operands.is_empty() {
+                        if objects.0 & 3 != 0 && num0(fast_nums, general_ops) {
                             prevalidated = true;
                         }
                     }
@@ -4666,6 +4675,30 @@ impl Walker<'_> {
                     }
                     _ => {}
                 }
+                let mut fallback_objs: Option<[Object; 6]> = None;
+                let operands: &[Object] = match general_ops {
+                    Some(ops) => ops,
+                    None => {
+                        let ns = fast_nums.unwrap();
+                        if ns.is_empty() {
+                            &[]
+                        } else {
+                            let arr = fallback_objs.insert([
+                                Object::Null,
+                                Object::Null,
+                                Object::Null,
+                                Object::Null,
+                                Object::Null,
+                                Object::Null,
+                            ]);
+                            for (dst, &v) in arr.iter_mut().zip(ns.iter()) {
+                                *dst = Object::Real(v);
+                            }
+                            &arr[..ns.len()]
+                        }
+                    }
+                };
+                let op = lopdf::content::Op { operator, operands };
                 if !prevalidated {
                     if check_syntax {
                         match op.operator {
@@ -5073,23 +5106,63 @@ impl Walker<'_> {
                         }
                     }
                     "d" => {
-                        let array: Vec<f64> = op
+                        let phase = op
+                            .operands
+                            .get(1)
+                            .and_then(|o| direct_f64(o).or_else(|| number(self.doc, o).ok()))
+                            .unwrap_or(0.);
+                        let mut stack_dash = [0.0f64; 8];
+                        let mut stack_len = 0usize;
+                        let mut heap_dash: Option<Vec<f64>> = None;
+                        if let Some(arr) = op
                             .operands
                             .first()
                             .and_then(|o| resolve(self.doc, o).ok())
                             .and_then(|o| o.as_array().ok())
-                            .map(|a| a.iter().filter_map(|v| number(self.doc, v).ok()).collect())
-                            .unwrap_or_default();
-                        let phase = op
-                            .operands
-                            .get(1)
-                            .and_then(|o| number(self.doc, o).ok())
-                            .unwrap_or(0.);
-                        if !array.is_empty() || phase != 0. || state.rare.is_some() {
+                        {
+                            if arr.len() <= stack_dash.len() {
+                                for v in arr {
+                                    if let Some(n) =
+                                        direct_f64(v).or_else(|| number(self.doc, v).ok())
+                                    {
+                                        stack_dash[stack_len] = n;
+                                        stack_len += 1;
+                                    }
+                                }
+                            } else {
+                                heap_dash = Some(
+                                    arr.iter()
+                                        .filter_map(|v| {
+                                            direct_f64(v).or_else(|| number(self.doc, v).ok())
+                                        })
+                                        .collect(),
+                                );
+                            }
+                        }
+                        let dash_slice: &[f64] = match &heap_dash {
+                            Some(v) => v.as_slice(),
+                            None => &stack_dash[..stack_len],
+                        };
+                        let dashed = !dash_slice.is_empty();
+                        let unchanged = match state.rare.as_deref() {
+                            None => !dashed && phase == 0.0,
+                            Some(rare) => {
+                                rare.dashed == dashed
+                                    && rare.dash_phase.to_bits() == phase.to_bits()
+                                    && match &rare.dash {
+                                        None => !dashed,
+                                        Some(cur) => cur.as_ref() == dash_slice,
+                                    }
+                            }
+                        };
+                        if !unchanged {
                             let rare = state.rare_mut();
-                            rare.dashed = !array.is_empty();
-                            rare.dash = if rare.dashed {
-                                Some(std::rc::Rc::from(array))
+                            rare.dashed = dashed;
+                            rare.dash = if dashed {
+                                Some(match heap_dash {
+                                    Some(v) => std::rc::Rc::from(v),
+                                    None => std::rc::Rc::from(dash_slice),
+                                })
                             } else {
                                 None
                             };
@@ -5857,7 +5930,9 @@ impl Walker<'_> {
                             }
                         }
                         if clip_pending {
-                            state.clip_id = next_clip_id();
+                            if retain_path_details {
+                                state.clip_id = next_clip_id();
+                            }
                             if state.clip.is_some_and(|c| !(c[2] > c[0] && c[3] > c[1])) {
                                 state.clip_null = true;
                             }
@@ -6188,7 +6263,9 @@ impl Walker<'_> {
                                 let child_bytes =
                                     x.get_plain_content_with_limit(remaining).map_err(error)?;
                                 self.decoded_bytes += child_bytes.len();
-                                child.clip_id = next_clip_id();
+                                if retain_path_details {
+                                    child.clip_id = next_clip_id();
+                                }
                                 if child.clip.is_some_and(|c| !(c[2] > c[0] && c[3] > c[1])) {
                                     child.clip_null = true;
                                 }
@@ -6842,7 +6919,7 @@ impl Walker<'_> {
         };
         if stream_mode {
             let mut op_index = 0usize;
-            match Operations::for_each_strict(&cleaned, |op| {
+            match Operations::for_each_strict_fast(&cleaned, |op| {
                 let r = step(op_index, op);
                 op_index += 1;
                 r
@@ -6871,7 +6948,8 @@ impl Walker<'_> {
             }
         } else if let Some(content) = predecoded {
             for (op_index, op) in content.iter().enumerate() {
-                if let Err(StepErr::Walk(err)) = step(op_index, op) {
+                if let Err(StepErr::Walk(err)) = step(op_index, lopdf::content::FastOp::General(op))
+                {
                     return Err(err);
                 }
             }
@@ -8584,5 +8662,70 @@ mod tests {
             .filter(|v| v["kind"] == "path")
             .collect();
         assert_eq!(paths.len(), 3);
+    }
+
+    #[test]
+    fn fast_content_stream_matches_decode_strict_bit_for_bit() {
+        let streams: &[&[u8]] = &[
+            b"",
+            b"   % trailing comment",
+            b"q 1 0 0 1 10 20 cm 0 0 m 100.5 -20.25 l -0 -0.0 l 1 2 3 4 5 6 c h f* S Q\n% end",
+            b"1234567890123456789 0.1234567890123456789 m 1 2 3 4 5 6 7 l null f true S false Q",
+            b"1 J 0 j 2 Tr 10 M [] 0 d [3 2] 0.5 d /CS1 cs 0.5 scn BT /F1 12 Tf [(Hi) -20 (There)] TJ ET",
+            b"BI /W 2 /H 2 /CS /G /BPC 8 ID \x00\xFF\xFF\x00 EI q 1 0 0 rg 0 0 10 10 re W* n Q",
+        ];
+        for &stream in streams {
+            let flat = Operations::decode_strict(stream).expect("decode_strict");
+            let expected: Vec<(String, Vec<f64>)> = flat
+                .iter()
+                .map(|op| {
+                    (
+                        op.operator.to_string(),
+                        op.operands
+                            .iter()
+                            .map(|o| match o {
+                                Object::Integer(i) => *i as f64,
+                                Object::Real(r) => *r,
+                                _ => f64::NAN,
+                            })
+                            .collect(),
+                    )
+                })
+                .collect();
+            let mut got = Vec::new();
+            Operations::for_each_strict_fast(stream, |fast_op| {
+                match fast_op {
+                    lopdf::content::FastOp::Numeric {
+                        operator,
+                        nums,
+                        len,
+                    } => got.push((operator.to_string(), nums[..len as usize].to_vec())),
+                    lopdf::content::FastOp::General(op) => got.push((
+                        op.operator.to_string(),
+                        op.operands
+                            .iter()
+                            .map(|o| match o {
+                                Object::Integer(i) => *i as f64,
+                                Object::Real(r) => *r,
+                                _ => f64::NAN,
+                            })
+                            .collect(),
+                    )),
+                }
+                Ok::<(), ()>(())
+            })
+            .expect("for_each_strict_fast");
+            assert_eq!(got.len(), expected.len());
+            for ((gop, gv), (eop, ev)) in got.iter().zip(expected.iter()) {
+                assert_eq!(gop, eop);
+                assert_eq!(gv.len(), ev.len());
+                for (a, b) in gv.iter().zip(ev.iter()) {
+                    if a.is_nan() && b.is_nan() {
+                        continue;
+                    }
+                    assert_eq!(a.to_bits(), b.to_bits(), "mismatch on {gop}: {a} vs {b}");
+                }
+            }
+        }
     }
 }

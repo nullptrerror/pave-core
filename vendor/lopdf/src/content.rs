@@ -52,6 +52,19 @@ pub struct Op<'a> {
     pub operands: &'a [Object],
 }
 
+/// PAVE: streamed PDF content operation returned by [`Operations::for_each_strict_fast`].
+/// High-frequency numeric-only standard operators are delivered without constructing `Object`
+/// values or clearing a `Vec<Object>`, while all other operations fall back identically to [`Op`].
+#[derive(Debug, Clone, Copy)]
+pub enum FastOp<'a> {
+    Numeric {
+        operator: &'static str,
+        nums: [f64; 6],
+        len: u8,
+    },
+    General(Op<'a>),
+}
+
 /// Outcome error from [`Operations::for_each_strict`]: either a PDF content-stream syntax error
 /// or an early exit from the caller's callback alongside the unparsed remainder of the stream.
 #[derive(Debug)]
@@ -76,6 +89,15 @@ impl Operations {
         f: impl FnMut(Op<'_>) -> std::result::Result<(), E>,
     ) -> std::result::Result<(), ContentEachError<'a, E>> {
         crate::parser::content_strict_each(data, f)
+    }
+
+    /// PAVE: streams the exact operations `Operations::decode_strict` reads, using a zero-alloc
+    /// numeric fast path (`FastOp::Numeric`) for standard pure-numeric PDF operators.
+    pub fn for_each_strict_fast<'a, E>(
+        data: &'a [u8],
+        f: impl FnMut(FastOp<'_>) -> std::result::Result<(), E>,
+    ) -> std::result::Result<(), ContentEachError<'a, E>> {
+        crate::parser::content_strict_each_fast(data, f)
     }
 
     /// PAVE: validates the unparsed suffix of a content stream under strict syntax rules
