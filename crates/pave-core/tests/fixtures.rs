@@ -548,4 +548,40 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
     assert!((zh_bounds.right - 90.0).abs() < 0.05);
     assert!((zh_bounds.bottom - 700.0).abs() < 0.05);
     assert!((zh_bounds.top - 700.0).abs() < 0.05);
+
+    // ISO 32000-1 9.7.6.2: rectangular per-byte codespace rejects <8220> under <8140><9FFC>
+    // (partial-matches 2 bytes as .notdef CID 0, width DW 500 -> 25 pt total + unmapped Unicode).
+    let rect_cmap = scan("cmap-rectangular-codespace");
+    let rect_bounds = rect_cmap
+        .issues
+        .iter()
+        .find(|i| i.id == "ContentIsTaggedOrArtifacted-TextNotTagged")
+        .and_then(|i| i.occurrences.first())
+        .and_then(|o| o.bounds)
+        .expect("cmap-rectangular-codespace reports untagged text bounds");
+    assert!(
+        ((rect_bounds.right - rect_bounds.left) - 25.0).abs() < 0.05,
+        "expected 25 pt advance (10 + 5 + 10), got {}",
+        rect_bounds.right - rect_bounds.left
+    );
+    assert!(rect_cmap
+        .issues
+        .iter()
+        .any(|i| i.id == "CharactersUnicodeMappable-CannotBeMappedToUnicode"));
+
+    // ISO 32000-1 9.7.5.3: /Identity-V usecmap inherits 2-byte codespace and identity mapping
+    // while child cidchar overrides <0001> -> CID 5 (4 pt + 10 pt = 14 pt total).
+    let uc_report = scan("cmap-usecmap-identity-v");
+    let uc_bounds = uc_report
+        .issues
+        .iter()
+        .find(|i| i.id == "ContentIsTaggedOrArtifacted-TextNotTagged")
+        .and_then(|i| i.occurrences.first())
+        .and_then(|o| o.bounds)
+        .expect("cmap-usecmap-identity-v reports untagged text bounds");
+    assert!(
+        ((uc_bounds.right - uc_bounds.left) - 14.0).abs() < 0.05,
+        "expected 14 pt advance (4 + 10), got {}",
+        uc_bounds.right - uc_bounds.left
+    );
 }

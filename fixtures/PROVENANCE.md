@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **246**
+Total fixtures: **248**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -27,6 +27,8 @@ Total fixtures: **246**
 | `pdfs/annot-type-wrong.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an annotation whose /Type is /Annotation |
 | `pdfs/annot-url-text-no-link.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a URL written as text with no link annotation |
 | `pdfs/clean.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a conforming tagged PDF/UA-1 document: heading, paragraph, embedded font, title, language |
+| `pdfs/cmap-rectangular-codespace.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Type 0 font with rectangular multi-byte codespace ranges (<00><7F>, <8140><9FFC>) rejects out-of-range trailing bytes (<8220>) per ISO 32000-1 9.7.6.2 instead of matching flat integer bounds |
+| `pdfs/cmap-usecmap-identity-v.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Type 0 font with embedded CMap inheriting /Identity-V via usecmap and overriding a child cidchar uses child CID widths and inherited 2-byte codespace (ISO 32000-1, 9.7.5.3) |
 | `pdfs/color-ps-function-deep-nesting.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Separation colour space using a deeply nested Type 4 PostScript calculator function rejects excessive brace nesting cleanly without overflowing the stack (ISO 32000-1, 7.10.5) |
 | `pdfs/content-actualtext-images-no-lang.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no /Lang anywhere; marked-content sequences with /ActualText or /Alt: an image alone, a path alone with /Alt, a path beside an image |
 | `pdfs/content-actualtext-paths-no-lang.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no /Lang anywhere; marked-content sequences with /ActualText on a path alone, text alone, and a path beside text |

@@ -319,18 +319,18 @@ impl FontWidths {
         }
         let mut i = 0;
         while i < bytes.len() {
-            let length = self.cmap.code_length(&bytes[i..]);
-            // ISO 32000-1, 9.7.6.2: a trailing byte shorter than the minimum codespace
+            let (length, matched) = crate::text::match_codespace(&self.cmap.codespace, &bytes[i..]);
+            // ISO 32000-1, 9.7.6.2: a trailing byte shorter than the matched/partial codespace
             // code length cannot form a valid composite character code; stop decoding cleanly.
             if bytes.len() - i < length {
                 break;
             }
-            codes.push((
-                bytes[i..i + length]
-                    .iter()
-                    .fold(0u32, |acc, b| (acc << 8) | *b as u32),
-                length,
-            ));
+            let code = bytes[i..i + length]
+                .iter()
+                .fold(0u32, |acc, b| (acc << 8) | *b as u32);
+            // Unmatched codespace sequences use length 0 so `cid()` yields `.notdef` (CID 0)
+            // without accidentally hitting out-of-codespace `cidchar` entries or `Tw` spacing.
+            codes.push((code, if matched { length } else { 0 }));
             i += length;
         }
     }
@@ -361,26 +361,12 @@ impl CidCMap {
             ..Default::default()
         }
     }
-    /// Byte length of the code starting a string: shortest matching codespace range, else shortest range length.
-    fn code_length(&self, bytes: &[u8]) -> usize {
-        for length in 1..=4.min(bytes.len()) {
-            let code = bytes[..length]
-                .iter()
-                .fold(0u32, |acc, b| (acc << 8) | *b as u32);
-            if self
-                .codespace
-                .iter()
-                .any(|&(l, lo, hi)| l == length && code >= lo && code <= hi)
-            {
-                return length;
-            }
-        }
-        self.codespace.iter().map(|c| c.0).min().unwrap_or(2)
-    }
     fn cid(&self, code: u32, length: usize) -> u32 {
-        if let Some(cmap) = &self.predefined {
-            return cmap.cid(code).unwrap_or(0);
+        if length == 0 {
+            return 0;
         }
+        // Child CMap cidchar/cidrange mappings override any inherited `usecmap` base
+        // (ISO 32000-1, 9.7.5.3).
         if let Some(&cid) = self.chars.get(&(length, code)) {
             return cid;
         }
@@ -391,6 +377,9 @@ impl CidCMap {
             .find(|&&(l, lo, hi, _)| l == length && code >= lo && code <= hi)
         {
             return cid + (code - lo);
+        }
+        if let Some(cmap) = &self.predefined {
+            return cmap.cid(code).unwrap_or(0);
         }
         if self.identity && length == 2 {
             code
@@ -510,10 +499,18 @@ impl CidCMap {
                     }
                 }
                 Some("usecmap") => {
-                    if matches!(word(k.wrapping_sub(1)), Some("/Identity-H")) {
-                        cmap.identity = true;
-                        if cmap.codespace.is_empty() {
-                            cmap.codespace.push((2, 0, 0xFFFF));
+                    if let Some(prev) = word(k.wrapping_sub(1)) {
+                        let base_name = prev.trim_start_matches('/');
+                        if matches!(base_name, "Identity-H" | "Identity-V") {
+                            cmap.identity = true;
+                            if cmap.codespace.is_empty() {
+                                cmap.codespace.push((2, 0, 0xFFFF));
+                            }
+                        } else if let Some(base) = crate::cjk::predefined(base_name) {
+                            if cmap.codespace.is_empty() {
+                                cmap.codespace = base.codespace.clone();
+                            }
+                            cmap.predefined = Some(base);
                         }
                     }
                     k += 1;
