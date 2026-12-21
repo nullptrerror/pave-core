@@ -1,0 +1,90 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "font-type0-predefined-cmap-csi.pdf",
+    "pages": 1,
+    "sizeBytes": 24933
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 56,
+        "warned": 0,
+        "failed": 2
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 59,
+        "warned": 0,
+        "failed": 2
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 7,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "FontType0SupplementIsNotLess-CMapSupplementIncompatible",
+      "caption": "CMap \"Supplement\" entries are incompatible",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 647.6,
+            "right": 79.2,
+            "top": 659.6
+          }
+        }
+      ]
+    },
+    {
+      "id": "FontType0OrderingIsIdentical-OrderingNotIdentical",
+      "caption": "Type 0 font with encoding other than \"Identity-H\" or \"Identity-V\" has differing values for \"Ordering\" entries",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 617.6,
+            "right": 79.2,
+            "top": 629.6
+          }
+        }
+      ]
+    }
+  ]
+}

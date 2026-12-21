@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **257**
+Total fixtures: **258**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -112,6 +112,7 @@ Total fixtures: **257**
 | `pdfs/font-direct-inline-not-embedded.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | unembedded Type 1 font stored directly inline in page /Resources /Font dictionary (ISO 32000-1, Table 33 & 9.6; ISO 14289-1, 7.21.4.1) |
 | `pdfs/font-nonsymbolic-tt-non-agl.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | non-symbolic TrueType font whose /Encoding /Differences contains non-AGL glyph names /.notdef and /g5167 (ISO 14289-1, 7.21.6) |
 | `pdfs/font-not-embedded.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | text in Helvetica, not embedded |
+| `pdfs/font-type0-predefined-cmap-csi.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Type 0 fonts using predefined Table 118 CJK CMap names validate CIDSystemInfo Registry, Ordering, and Supplement compatibility against the descendant CIDFont (ISO 14289-1, 7.21.3.1) |
 | `pdfs/font-type0-unembedded-non-table118-cmap.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Type 0 font using an unembedded non-Table-118 CMap name /CustomNonStandardCMap (ISO 14289-1, 7.21.3.3) |
 | `pdfs/font-type0-usecmap-custom-stream.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Type 0 font with embedded CMap whose /UseCMap references another custom CMap stream instead of an ISO 32000-1 Table 118 predefined CMap (ISO 14289-1, 7.21.3.3) |
 | `pdfs/font-type0-usecmap-predefined-valid.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Type 0 font with embedded CMap whose /UseCMap references ISO 32000-1 Table 118 predefined CMap /H (ISO 14289-1, 7.21.3.3) |

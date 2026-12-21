@@ -55,6 +55,43 @@ bundled! {
         "UniKS-UCS2-H", "UniKS-UCS2-V", "UniKS-UTF16-H", "UniKS-UTF16-V"]
 }
 
+/// Returns the predefined `(Registry, Ordering, Supplement)` character collection
+/// (`CIDSystemInfo`) defined by ISO 32000-1:2008, Section 9.7.5.2 (Tables 117 & 118)
+/// for a Table 118 CJK CMap name. Returns `None` for `Identity-H`, `Identity-V`, and
+/// non-Table-118 names.
+pub fn predefined_cid_system_info(cmap: &str) -> Option<(&'static str, &'static str, i64)> {
+    let ordering = collection(cmap)?;
+    let supplement = match cmap {
+        // Adobe-GB1 (ISO 32000-1 Table 117/118)
+        "GB-EUC-H" | "GB-EUC-V" | "GBpc-EUC-H" | "GBpc-EUC-V" => 0,
+        "GBK-EUC-H" | "GBK-EUC-V" | "GBKp-EUC-H" | "GBKp-EUC-V" => 2,
+        "GBK2K-H" | "GBK2K-V" | "UniGB-UCS2-H" | "UniGB-UCS2-V" | "UniGB-UTF16-H"
+        | "UniGB-UTF16-V" => 4,
+
+        // Adobe-CNS1 (ISO 32000-1 Table 117/118)
+        "B5pc-H" | "B5pc-V" | "ETen-B5-H" | "ETen-B5-V" | "ETenms-B5-H" | "ETenms-B5-V"
+        | "CNS-EUC-H" | "CNS-EUC-V" => 0,
+        "HKscs-B5-H" | "HKscs-B5-V" | "UniCNS-UCS2-H" | "UniCNS-UCS2-V" => 3,
+        "UniCNS-UTF16-H" | "UniCNS-UTF16-V" => 4,
+
+        // Adobe-Japan1 (ISO 32000-1 Table 117/118)
+        "83pv-RKSJ-H" | "90pv-RKSJ-H" | "Add-RKSJ-H" | "Add-RKSJ-V" | "EUC-H" | "EUC-V" | "H"
+        | "V" => 1,
+        "90ms-RKSJ-H" | "90ms-RKSJ-V" | "90msp-RKSJ-H" | "90msp-RKSJ-V" | "Ext-RKSJ-H"
+        | "Ext-RKSJ-V" => 2,
+        "UniJIS-UCS2-H" | "UniJIS-UCS2-V" | "UniJIS-UCS2-HW-H" | "UniJIS-UCS2-HW-V" => 4,
+        "UniJIS-UTF16-H" | "UniJIS-UTF16-V" => 5,
+
+        // Adobe-Korea1 (ISO 32000-1 Table 117/118)
+        "KSC-EUC-H" | "KSC-EUC-V" | "KSCpc-EUC-H" => 0,
+        "KSCms-UHC-H" | "KSCms-UHC-V" | "KSCms-UHC-HW-H" | "KSCms-UHC-HW-V" | "UniKS-UCS2-H"
+        | "UniKS-UCS2-V" | "UniKS-UTF16-H" | "UniKS-UTF16-V" => 1,
+
+        _ => return None,
+    };
+    Some(("Adobe", ordering, supplement))
+}
+
 /// The character collection a CIDFont's /CIDSystemInfo names, when it is one of Adobe's four
 /// CJK collections.
 pub fn adobe_collection(registry: &[u8], ordering: &[u8]) -> Option<&'static str> {
@@ -496,6 +533,29 @@ mod tests {
                 "{ordering}"
             );
         }
+    }
+
+    #[test]
+    fn predefined_cid_system_info_covers_table118_cjk_cmaps() {
+        assert_eq!(
+            predefined_cid_system_info("UniJIS-UCS2-H"),
+            Some(("Adobe", "Japan1", 4))
+        );
+        assert_eq!(
+            predefined_cid_system_info("GBK-EUC-H"),
+            Some(("Adobe", "GB1", 2))
+        );
+        assert_eq!(
+            predefined_cid_system_info("ETen-B5-H"),
+            Some(("Adobe", "CNS1", 0))
+        );
+        assert_eq!(
+            predefined_cid_system_info("KSCms-UHC-H"),
+            Some(("Adobe", "Korea1", 1))
+        );
+        assert_eq!(predefined_cid_system_info("Identity-H"), None);
+        assert_eq!(predefined_cid_system_info("Identity-V"), None);
+        assert_eq!(predefined_cid_system_info("Custom-CMap-H"), None);
     }
 
     #[test]

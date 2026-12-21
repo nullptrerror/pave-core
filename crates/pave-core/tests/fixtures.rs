@@ -672,4 +672,20 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
         .find(|i| i.id == "TextContentHasValidContrast-NotEnoughContrast")
         .expect("0.15-alpha black tiling pattern on white must fail AA contrast");
     assert_eq!(pat_alpha_fail.occurrence_count, 1);
+
+    // ISO 14289-1 7.21.3.1 & ISO 32000-1 Table 118: Predefined CJK CMap names validate
+    // CIDSystemInfo compatibility (Supplement >= CMap supplement, matching Registry & Ordering).
+    let cmap_csi_report = scan("font-type0-predefined-cmap-csi");
+    let sup_issue = cmap_csi_report
+        .issues
+        .iter()
+        .find(|i| i.id == "FontType0SupplementIsNotLess-CMapSupplementIncompatible")
+        .expect("UniJIS-UCS2-H with CIDFont Supplement 2 < 4 must fail");
+    assert_eq!(sup_issue.occurrence_count, 1);
+    let ord_issue = cmap_csi_report
+        .issues
+        .iter()
+        .find(|i| i.id == "FontType0OrderingIsIdentical-OrderingNotIdentical")
+        .expect("GBK-EUC-H (GB1) with CIDFont Ordering Japan1 must fail");
+    assert_eq!(ord_issue.occurrence_count, 1);
 }
