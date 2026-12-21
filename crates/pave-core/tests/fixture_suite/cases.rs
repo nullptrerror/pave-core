@@ -1705,4 +1705,169 @@ fixtures! { contrast;
         );
         d.finish()
     };
+    "xobject-shared-resources-dag" => "Multiple Form XObjects sharing a single /Resources dictionary with their page terminate in linear time without exponential traversal blowup (ISO 32000-1, 8.10)", || {
+        let mut d = Doc::new();
+        d.tagged = false;
+        d.meta.marked = Some(false);
+        let shared_res = d.d.new_object_id();
+        let mut xobjects = lopdf::Dictionary::new();
+        for i in 0..12 {
+            let form_id = d.d.add_object(lopdf::Stream::new(
+                dictionary! {
+                    "Type" => "XObject",
+                    "Subtype" => "Form",
+                    "BBox" => vec![0.into(), 0.into(), 20.into(), 20.into()],
+                    "Resources" => Object::Reference(shared_res),
+                },
+                b"0 0 0 rg 0 0 10 10 re f".to_vec(),
+            ));
+            xobjects.set(format!("Fm{i}"), Object::Reference(form_id));
+        }
+        d.d.objects.insert(
+            shared_res,
+            Object::Dictionary(dictionary! {
+                "Font" => dictionary! { "F1" => Object::Reference(d.font) },
+                "XObject" => xobjects,
+            }),
+        );
+        let page_id = d.pages[0];
+        d.contents[0].extend_from_slice(b"q /Fm0 Do Q\nBT /F1 12 Tf 72 650 Td (Hello) Tj ET\n");
+        d.patches.push(Box::new(move |doc| {
+            if let Ok(page) = doc.get_object_mut(page_id).and_then(Object::as_dict_mut) {
+                page.set("Resources", Object::Reference(shared_res));
+            }
+        }));
+        d.finish()
+    };
+    "parse-encrypt-indirect-o" => "Empty-password encrypted PDF whose /Encrypt /O entry is an indirect string reference decrypts and scans cleanly (ISO 32000-1, 7.3.10 and 7.6.1)", || {
+        let mut d = Doc::new();
+        d.tagged = false;
+        d.meta.marked = Some(false);
+        d.contents[0].extend_from_slice(b"q 0 0 0 rg 72 600 100 20 re f Q\n");
+        let bytes = d.finish();
+        let mut doc = lopdf::Document::load_mem(&bytes).unwrap();
+        doc.trailer.set(
+            b"ID",
+            Object::Array(vec![
+                Object::string_literal(b"0123456789abcdef".to_vec()),
+                Object::string_literal(b"0123456789abcdef".to_vec()),
+            ]),
+        );
+        let state = lopdf::EncryptionState::try_from(lopdf::EncryptionVersion::V1 {
+            document: &doc,
+            owner_password: "owner",
+            user_password: "",
+            permissions: lopdf::Permissions::all(),
+        })
+        .unwrap();
+        doc.encrypt(&state).unwrap();
+        let enc_id = doc.trailer.get(b"Encrypt").unwrap().as_reference().unwrap();
+        let owner_obj = doc
+            .get_object_mut(enc_id)
+            .unwrap()
+            .as_dict_mut()
+            .unwrap()
+            .remove(b"O")
+            .unwrap();
+        let owner_id = doc.add_object(owner_obj);
+        doc.get_object_mut(enc_id)
+            .unwrap()
+            .as_dict_mut()
+            .unwrap()
+            .set(b"O", Object::Reference(owner_id));
+        let mut out = Vec::new();
+        doc.save_to(&mut out).unwrap();
+        out
+    };
+    "parse-objstm-comments" => "PDF 1.5 object stream with comments between the offset table and /First and before embedded objects parses all compressed objects (ISO 32000-1, 7.2.3 and 7.5.7)", || {
+        let obj2 = "<< /Type /Catalog /Pages 3 0 R >>\n";
+        let obj3 = "%% comment before Pages\n<< /Type /Pages /Kids [4 0 R] /Count 1 >>\n";
+        let obj4 = "%% comment before Page\n<< /Type /Page /Parent 3 0 R /MediaBox [0 0 612 792] /Contents 5 0 R >>\n";
+        let off2 = 0usize;
+        let off3 = obj2.len();
+        let off4 = off3 + obj3.len();
+        let header_tbl = format!("2 {off2}\n3 {off3}\n4 {off4}\n%% trailing header comment\n");
+        let first = header_tbl.len();
+        let objstm_data = format!("{header_tbl}{obj2}{obj3}{obj4}");
+        let page_content = "q 0 0 0 rg 72 600 100 20 re f Q";
+
+        let mut buf: Vec<u8> = Vec::new();
+        buf.extend_from_slice(b"%PDF-1.5\n");
+        let p1 = buf.len();
+        buf.extend_from_slice(
+            format!(
+                "1 0 obj\n<< /Type /ObjStm /N 3 /First {first} /Length {} >>\nstream\n{objstm_data}endstream\nendobj\n",
+                objstm_data.len()
+            )
+            .as_bytes(),
+        );
+        let p5 = buf.len();
+        buf.extend_from_slice(
+            format!(
+                "5 0 obj\n<< /Length {} >>\nstream\n{page_content}\nendstream\nendobj\n",
+                page_content.len()
+            )
+            .as_bytes(),
+        );
+        let p6 = buf.len();
+        // Cross-reference stream with /W [1 2 1] for objects 0..7.
+        let mut xref_data: Vec<u8> = Vec::new();
+        let mut push_entry = |t: u8, f2: u16, f3: u8| {
+            xref_data.push(t);
+            xref_data.extend_from_slice(&f2.to_be_bytes());
+            xref_data.push(f3);
+        };
+        push_entry(0, 0, 255); // obj 0: free
+        push_entry(1, p1 as u16, 0); // obj 1: ObjStm
+        push_entry(2, 1, 0); // obj 2: Catalog in ObjStm 1
+        push_entry(2, 1, 1); // obj 3: Pages in ObjStm 1
+        push_entry(2, 1, 2); // obj 4: Page in ObjStm 1
+        push_entry(1, p5 as u16, 0); // obj 5: page content
+        push_entry(1, p6 as u16, 0); // obj 6: XRef stream
+        buf.extend_from_slice(
+            format!(
+                "6 0 obj\n<< /Type /XRef /Size 7 /W [1 2 1] /Root 2 0 R /Length {} >>\nstream\n",
+                xref_data.len()
+            )
+            .as_bytes(),
+        );
+        buf.extend_from_slice(&xref_data);
+        buf.extend_from_slice(format!("\nendstream\nendobj\nstartxref\n{p6}\n%%EOF\n").as_bytes());
+        buf
+    };
+    "struct-non-utf8-rolemap-name" => "Non-UTF-8 structure type name /Box#c2 mapped to /Figure in /RoleMap resolves cleanly to Figure instead of reporting unmapped (ISO 32000-1, 7.3.5)", || {
+        let mut d = Doc::new();
+        let non_utf8 = b"Box\xc2".to_vec();
+        d.role_map.set(non_utf8.clone(), Object::Name(b"Figure".to_vec()));
+        let doc_el = d.document_elem;
+        let fig = d.d.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => Object::Name(non_utf8),
+            "P" => Object::Reference(doc_el),
+            "Pg" => Object::Reference(d.pages[0]),
+            "K" => Object::Integer(0),
+        });
+        d.kids.entry(doc_el).or_default().push(Object::Reference(fig));
+        d.mcids[0].push(Object::Reference(fig));
+        d.contents[0].extend_from_slice(b"/Figure << /MCID 0 >> BDC 0 0 0 rg 50 700 50 50 re f EMC\n");
+        d.finish()
+    };
+    "struct-orphan-page-pg" => "Structure element with MCID kid referencing an orphaned /Page dictionary via /Pg does not emit PDFParsable-StructurePageMissing (ISO 32000-1, 14.7.4.2)", || {
+        let mut d = basic();
+        let doc_el = d.document_elem;
+        let orphan_page = d.d.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => Object::Reference(d.pages_id),
+            "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+        });
+        let orphan_p = d.d.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "P",
+            "P" => Object::Reference(doc_el),
+            "Pg" => Object::Reference(orphan_page),
+            "K" => Object::Integer(0),
+        });
+        d.kids.entry(doc_el).or_default().push(Object::Reference(orphan_p));
+        d.finish()
+    };
 }

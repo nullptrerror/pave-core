@@ -1,0 +1,111 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "struct-non-utf8-rolemap-name.pdf",
+    "pages": 1,
+    "sizeBytes": 7338
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 17,
+        "warned": 1,
+        "failed": 2
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 16,
+        "warned": 1,
+        "failed": 2
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 1,
+        "warned": 1,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "DocumentHasHeadings-NoHeadings",
+      "caption": "Document does not contain headings",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {
+          "context": "Document does not contain headings"
+        }
+      ]
+    },
+    {
+      "id": "FigureTag-PossibleInappropriateUseParagraph",
+      "caption": "Possibly inappropriate use of a \"Figure\" structure element",
+      "status": "warning",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1
+        }
+      ]
+    },
+    {
+      "id": "FigureHasBBox-NoBoundingBox",
+      "caption": "\"Figure\" element on a single page with no bounding box",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1
+        }
+      ]
+    },
+    {
+      "id": "FigureHasAltText-AltTextMissing",
+      "caption": "Alternative text missing for \"Figure\" structure element",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1
+        }
+      ]
+    }
+  ]
+}

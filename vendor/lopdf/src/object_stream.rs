@@ -376,3 +376,30 @@ impl ObjectStreamBuilder {
         self.compression_level
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dictionary;
+
+    #[test]
+    fn object_stream_skips_pdf_comments_in_index_and_objects() {
+        let obj2 = "<< /Type /Catalog /Pages 3 0 R >>\n";
+        let obj3 = "%% comment before Pages\n<< /Type /Pages /Count 0 >>\n";
+        let header = format!("2 0\n3 {}\n%% trailing comment before /First\n", obj2.len());
+        let first = header.len() as i64;
+        let data = format!("{header}{obj2}{obj3}").into_bytes();
+        let stream = Stream::new(
+            dictionary! {
+                "Type" => "ObjStm",
+                "N" => 2,
+                "First" => first,
+            },
+            data,
+        );
+        let parsed = ObjectStream::new(&stream).unwrap();
+        assert_eq!(parsed.objects.len(), 2);
+        assert!(parsed.objects.contains_key(&(2, 0)));
+        assert!(parsed.objects.contains_key(&(3, 0)));
+    }
+}

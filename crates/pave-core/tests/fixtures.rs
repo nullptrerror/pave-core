@@ -488,4 +488,40 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
         "content-tj-invalid-element",
         "ContentIsTaggedOrArtifacted-TextNotTagged"
     ));
+
+    // ISO 32000-1 8.10: shared /Resources dictionary across Form XObjects terminates in O(N).
+    assert!(has_issue(
+        "xobject-shared-resources-dag",
+        "ContentIsTaggedOrArtifacted-TextNotTagged"
+    ));
+
+    // ISO 32000-1 7.3.10 & 7.6.1: indirect /O inside /Encrypt decrypts and scans cleanly.
+    assert!(has_issue(
+        "parse-encrypt-indirect-o",
+        "ContentIsTaggedOrArtifacted-PathNotTagged"
+    ));
+
+    // ISO 32000-1 7.2.3 & 7.5.7: PDF comments in ObjStm header and before objects parse cleanly.
+    let objstm_report = scan("parse-objstm-comments");
+    assert_eq!(objstm_report.document.pages, 1);
+    assert!(objstm_report
+        .issues
+        .iter()
+        .any(|i| i.id == "ContentIsTaggedOrArtifacted-PathNotTagged"));
+
+    // ISO 32000-1 7.3.5: non-UTF-8 Name /Box#c2 mapped to /Figure in /RoleMap resolves cleanly.
+    assert!(has_issue(
+        "struct-non-utf8-rolemap-name",
+        "FigureHasAltText-AltTextMissing"
+    ));
+    assert!(!has_issue(
+        "struct-non-utf8-rolemap-name",
+        "NonStandardStructureTypeIsRemapped-NotMapped"
+    ));
+
+    // ISO 32000-1 14.7.4.2: orphaned /Page dictionary in /Pg does not report StructurePageMissing.
+    assert!(!has_issue(
+        "struct-orphan-page-pg",
+        "PDFParsable-StructurePageMissing"
+    ));
 }

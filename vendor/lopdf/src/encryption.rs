@@ -1026,6 +1026,49 @@ mod tests {
     }
 
     #[test]
+    fn decrypt_v1_indirect_owner_entry() {
+        let mut document = create_document();
+        document.trailer.set(
+            b"ID",
+            crate::Object::Array(vec![
+                crate::Object::string_literal(b"0123456789abcdef".to_vec()),
+                crate::Object::string_literal(b"0123456789abcdef".to_vec()),
+            ]),
+        );
+        let version = EncryptionVersion::V1 {
+            document: &document,
+            owner_password: "owner",
+            user_password: "",
+            permissions: Permissions::all(),
+        };
+        let state = EncryptionState::try_from(version).unwrap();
+        document.encrypt(&state).unwrap();
+
+        // ISO 32000-1 §7.3.10 & §7.6.1: /O inside /Encrypt may be an indirect string object.
+        let encrypt_id = document.trailer.get(b"Encrypt").unwrap().as_reference().unwrap();
+        let owner_obj = document
+            .get_object_mut(encrypt_id)
+            .unwrap()
+            .as_dict_mut()
+            .unwrap()
+            .remove(b"O")
+            .unwrap();
+        let owner_id = document.add_object(owner_obj);
+        document
+            .get_object_mut(encrypt_id)
+            .unwrap()
+            .as_dict_mut()
+            .unwrap()
+            .set(b"O", crate::Object::Reference(owner_id));
+
+        let mut saved = Vec::new();
+        document.save_to(&mut saved).unwrap();
+        let reloaded = crate::Document::load_mem(&saved).unwrap();
+        assert!(reloaded.catalog().is_ok());
+        assert!(!reloaded.is_encrypted());
+    }
+
+    #[test]
     fn encrypt_r5() {
         let mut document = create_document();
 

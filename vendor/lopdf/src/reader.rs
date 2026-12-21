@@ -1355,7 +1355,7 @@ impl Reader<'_> {
         // Pre-load the /Encrypt dictionary and any indirect objects it references before auth.
         let mut encrypt_ids: Vec<ObjectId> = Vec::new();
         let mut pending: Vec<ObjectId> = Vec::new();
-        let mut collect_refs = |obj: &Object, queue: &mut Vec<ObjectId>| {
+        let collect_refs = |obj: &Object, queue: &mut Vec<ObjectId>| {
             let mut stack: Vec<&Object> = vec![obj];
             while let Some(cur) = stack.pop() {
                 match cur {
