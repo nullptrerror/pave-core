@@ -1,0 +1,97 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "text-extgstate-font.pdf",
+    "pages": 1,
+    "sizeBytes": 7053
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 11,
+        "warned": 0,
+        "failed": 2
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 11,
+        "warned": 0,
+        "failed": 2
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 1,
+        "warned": 1,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "MarkedIsTrue-NotMarked",
+      "caption": "Document is not marked as tagged",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {
+          "context": "Catalog /MarkInfo /Marked is missing or false"
+        }
+      ]
+    },
+    {
+      "id": "DocumentHasHeadings-NoHeadings",
+      "caption": "Document does not contain headings",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {
+          "context": "Document does not contain headings"
+        }
+      ]
+    },
+    {
+      "id": "ContentIsTaggedOrArtifacted-TextNotTagged",
+      "caption": "Text object not tagged",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 596.0,
+            "right": 132.0,
+            "top": 616.0
+          }
+        }
+      ]
+    }
+  ]
+}

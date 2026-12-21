@@ -412,7 +412,8 @@ pub fn check_parent_tree(
     let has_tree = ctx
         .struct_tree_root
         .and_then(|r| get_dict_entry(doc, r, b"ParentTree"))
-        .is_some();
+        .is_some_and(|v| !matches!(v, Object::Null));
+    let mut reported_no_tree = false;
     let mut pages_without = HashSet::new();
     let mut keys_without = HashSet::new();
     let trace = std::env::var_os("PAVE_TRACE_SPT").is_some();
@@ -489,6 +490,18 @@ pub fn check_parent_tree(
                     stream,
                     mcid,
                 } => {
+                    // ISO 32000-1, Table 322: /ParentTree is required when any structure element
+                    // contains content items.
+                    if !has_tree && !reported_no_tree {
+                        reported_no_tree = true;
+                        collector.add_issue(
+                            &format!("{CHECK}-NoParentTree"),
+                            "Structural parent tree not found",
+                            "failed",
+                            UA_WCAG,
+                            crate::models::Occurrence::document(),
+                        );
+                    }
                     let holder = match stream {
                         Some(id) => doc
                             .get_object(id)
@@ -588,6 +601,16 @@ pub fn check_parent_tree(
                         || (annotation.has(b"Subtype") && annotation.has(b"Rect"));
                     if !is_annotation || !model.is_page_annotation(object) {
                         continue;
+                    }
+                    if !has_tree && !reported_no_tree {
+                        reported_no_tree = true;
+                        collector.add_issue(
+                            &format!("{CHECK}-NoParentTree"),
+                            "Structural parent tree not found",
+                            "failed",
+                            UA_WCAG,
+                            crate::models::Occurrence::document(),
+                        );
                     }
                     let Some(key) = annotation
                         .get_opt(b"StructParent")

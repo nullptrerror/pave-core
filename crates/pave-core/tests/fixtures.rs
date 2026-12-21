@@ -450,4 +450,42 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
         "parse-page-contents-non-stream",
         "PDFParsable-InvalidContentStream"
     ));
+
+    // ISO 32000-1 7.3.10 & Table 5: indirect /Filter stream resolves cleanly for decompression.
+    assert!(has_issue(
+        "parse-stream-indirect-filter",
+        "ContentIsTaggedOrArtifacted-PathNotTagged"
+    ));
+
+    // ISO 32000-1 Table 58: ExtGState /Font [font_ref size] updates active font size.
+    let gs_font_report = scan("text-extgstate-font");
+    let gs_occ = gs_font_report
+        .issues
+        .iter()
+        .find(|i| i.id == "ContentIsTaggedOrArtifacted-TextNotTagged")
+        .and_then(|i| i.occurrences.first())
+        .and_then(|o| o.bounds)
+        .expect("text-extgstate-font reports untagged text bounds");
+    // 0.01 CTM * 2000 pt font size = 20 pt effective height (would be ~0.12 pt if /Font were ignored).
+    assert!(
+        (gs_occ.top - gs_occ.bottom) > 15.0,
+        "expected ~20 pt text height from ExtGState /Font, got {}",
+        gs_occ.top - gs_occ.bottom
+    );
+
+    // ISO 32000-1 Table 322: missing /ParentTree when structure elements hold MCIDs.
+    assert!(has_issue(
+        "struct-missing-parent-tree",
+        "StructuralParentTree-NoParentTree"
+    ));
+
+    // ISO 32000-1 Table 109: invalid TJ element reports InvalidContentStream while keeping valid text.
+    assert!(has_issue(
+        "content-tj-invalid-element",
+        "PDFParsable-InvalidContentStream"
+    ));
+    assert!(has_issue(
+        "content-tj-invalid-element",
+        "ContentIsTaggedOrArtifacted-TextNotTagged"
+    ));
 }

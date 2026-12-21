@@ -195,6 +195,14 @@ fn font_metadata(
     else {
         return Ok(Value::Null);
     };
+    font_object_metadata(doc, font_object, Some(resource_name))
+}
+
+fn font_object_metadata(
+    doc: &Document,
+    font_object: &Object,
+    resource_name: Option<&str>,
+) -> Result<Value, String> {
     let font = dict(doc, font_object)?;
     let subtype = resolved_name(doc, font, b"Subtype");
     let descendant_object = if subtype.as_deref() == Some("Type0") {
@@ -1179,8 +1187,8 @@ fn glyph_cells(font: &FontWidths, show: &Object, state: &State) -> GlyphCellsRes
                         devices.push(d);
                         spans.push(g);
                     }
-                    other => {
-                        let n = decimal(other.as_float().map_err(error)?);
+                    Object::Integer(_) | Object::Real(_) => {
+                        let n = decimal(item.as_float().map_err(error)?);
                         x -= n / 1000. * size * scale;
                         if !after_string(k)
                             && !(k > 0
@@ -1201,6 +1209,7 @@ fn glyph_cells(font: &FontWidths, show: &Object, state: &State) -> GlyphCellsRes
                             ];
                         }
                     }
+                    _ => {}
                 }
             }
         }
@@ -1306,7 +1315,10 @@ fn vertical_glyph_cells(
                         devices.push(d);
                         spans.push(g);
                     }
-                    other => number(decimal(other.as_float().map_err(error)?), &mut u, &mut tm),
+                    Object::Integer(_) | Object::Real(_) => {
+                        number(decimal(item.as_float().map_err(error)?), &mut u, &mut tm)
+                    }
+                    _ => {}
                 }
             }
         }
@@ -2291,6 +2303,8 @@ struct CachedStroke {
 struct State {
     ctm: Matrix,
     font: Option<std::rc::Rc<str>>,
+    /// Direct indirect font reference selected via `ExtGState` `/Font` (ISO 32000-1, Table 58).
+    font_object: Option<ObjectId>,
     font_size: f64,
     text_matrix: Matrix,
     text_line: Matrix,
@@ -2408,6 +2422,7 @@ impl Default for State {
         Self {
             ctm: IDENTITY,
             font: None,
+            font_object: None,
             font_size: 0.,
             text_matrix: IDENTITY,
             text_line: IDENTITY,
@@ -2922,6 +2937,8 @@ struct Walker<'a> {
     decoded_bytes: usize,
     /// Per font resource (resources pointer, name): cached widths and metadata record fields.
     fonts: HashMap<(usize, String), FontCacheEntry>,
+    /// Per indirect font object selected via `ExtGState` `/Font`: cached widths and metadata.
+    fonts_by_id: HashMap<ObjectId, FontCacheEntry>,
     /// Last font resource lookup (`(resources_ptr, font_name)` -> entry) for O(1) text show hits.
     last_font: Option<(usize, Option<std::rc::Rc<str>>, FontCacheEntry)>,
     /// True if any emitted leaf had `state.clipped == true`.
@@ -2958,6 +2975,13 @@ impl Walker<'_> {
         let Some(font_object) = font_resource(self.doc, resources, resource_name)? else {
             return Ok(None);
         };
+        self.font_widths_for_object(font_object)
+    }
+
+    fn font_widths_for_object(
+        &self,
+        font_object: &Object,
+    ) -> Result<Option<std::sync::Arc<FontWidths>>, String> {
         let (Some(reading), Object::Reference(id)) = (self.reading, font_object) else {
             return Ok(
                 font_object_widths(self.doc, font_object, self.hooks)?.map(std::sync::Arc::new)
@@ -3805,6 +3829,22 @@ impl Walker<'_> {
                             }
                         }
                         if let Some(gs) = gs {
+                            // ISO 32000-1, Table 58: ExtGState /Font is `[font size]` where
+                            // `font` is an indirect reference to a font dictionary.
+                            if let Some(font_arr) = gs
+                                .get_opt(b"Font")
+                                .and_then(|o| resolve(self.doc, o).ok())
+                                .and_then(|o| o.as_array().ok())
+                            {
+                                if let (Some(font_ref), Some(size)) = (
+                                    font_arr.first().and_then(|o| o.as_reference().ok()),
+                                    font_arr.get(1).and_then(|o| number(self.doc, o).ok()),
+                                ) {
+                                    state.font_object = Some(font_ref);
+                                    state.font = None;
+                                    state.font_size = size;
+                                }
+                            }
                             if let Some(a) = gs.get_opt(b"ca").and_then(|o| o.as_float().ok()) {
                                 state.fill_alpha = decimal(a);
                             }
@@ -4289,6 +4329,7 @@ impl Walker<'_> {
                         .first()
                         .and_then(|o| o.as_name().ok())
                         .map(|n| std::rc::Rc::from(String::from_utf8_lossy(n).as_ref()));
+                    state.font_object = None;
                     state.font_size = number(
                         self.doc,
                         op.operands.get(1).ok_or_else(|| error("invalid Tf"))?,
@@ -4352,7 +4393,16 @@ impl Walker<'_> {
                                 Object::String(_, _) | Object::Integer(_) | Object::Real(_)
                             )
                         }) {
-                            return Err(error("invalid TJ element"));
+                            if !self.lenient {
+                                return Err(error("invalid TJ element"));
+                            }
+                            let stream_key = stream.as_deref().unwrap_or("");
+                            self.stream_syntax_defects
+                                .entry(stream_key.to_string())
+                                .or_insert_with(|| {
+                                    "Operator 'TJ' array elements must be strings or numbers (ISO 32000-1, Table 109)"
+                                        .to_string()
+                                });
                         }
                     } else if !matches!(show, Object::String(_, _)) {
                         return Err(error("invalid text show string"));
@@ -4373,33 +4423,47 @@ impl Walker<'_> {
                         state.word_space = number(self.doc, &op.operands[0])?;
                         state.char_space = number(self.doc, &op.operands[1])?;
                     }
-                    let res_ptr = resources as *const Dictionary as usize;
-                    let font_entry = match &self.last_font {
-                        Some((ptr, last_name, entry))
-                            if *ptr == res_ptr
-                                && match (last_name, &state.font) {
-                                    (Some(a), Some(b)) => std::rc::Rc::ptr_eq(a, b),
-                                    (None, None) => true,
-                                    _ => false,
-                                } =>
-                        {
-                            entry.clone()
+                    let font_entry = if let Some(font_id) = state.font_object {
+                        if !self.fonts_by_id.contains_key(&font_id) {
+                            let font_obj = Object::Reference(font_id);
+                            let metadata = font_object_metadata(self.doc, &font_obj, None)?;
+                            let widths = self.font_widths_for_object(&font_obj)?;
+                            self.fonts_by_id.insert(
+                                font_id,
+                                (widths, std::rc::Rc::new(FontFields::new(&metadata))),
+                            );
                         }
-                        _ => {
-                            let font_key =
-                                (res_ptr, state.font.as_deref().unwrap_or("").to_string());
-                            if !self.fonts.contains_key(&font_key) {
-                                let metadata =
-                                    font_metadata(self.doc, resources, state.font.as_deref())?;
-                                let widths = self.font_widths(resources, state.font.as_deref())?;
-                                self.fonts.insert(
-                                    font_key.clone(),
-                                    (widths, std::rc::Rc::new(FontFields::new(&metadata))),
-                                );
+                        self.fonts_by_id[&font_id].clone()
+                    } else {
+                        let res_ptr = resources as *const Dictionary as usize;
+                        match &self.last_font {
+                            Some((ptr, last_name, entry))
+                                if *ptr == res_ptr
+                                    && match (last_name, &state.font) {
+                                        (Some(a), Some(b)) => std::rc::Rc::ptr_eq(a, b),
+                                        (None, None) => true,
+                                        _ => false,
+                                    } =>
+                            {
+                                entry.clone()
                             }
-                            let entry = self.fonts[&font_key].clone();
-                            self.last_font = Some((res_ptr, state.font.clone(), entry.clone()));
-                            entry
+                            _ => {
+                                let font_key =
+                                    (res_ptr, state.font.as_deref().unwrap_or("").to_string());
+                                if !self.fonts.contains_key(&font_key) {
+                                    let metadata =
+                                        font_metadata(self.doc, resources, state.font.as_deref())?;
+                                    let widths =
+                                        self.font_widths(resources, state.font.as_deref())?;
+                                    self.fonts.insert(
+                                        font_key.clone(),
+                                        (widths, std::rc::Rc::new(FontFields::new(&metadata))),
+                                    );
+                                }
+                                let entry = self.fonts[&font_key].clone();
+                                self.last_font = Some((res_ptr, state.font.clone(), entry.clone()));
+                                entry
+                            }
                         }
                     };
                     let (font_widths_opt, metadata) = font_entry;
@@ -4859,6 +4923,7 @@ pub fn content_leaves_with_hooks(
         operations: 0,
         decoded_bytes: bytes.len(),
         fonts: HashMap::new(),
+        fonts_by_id: HashMap::new(),
         last_font: None,
         any_clipped: false,
         subpaths: Default::default(),
@@ -4938,6 +5003,7 @@ fn stream_leaves(
         operations: 0,
         decoded_bytes: bytes.len(),
         fonts: HashMap::new(),
+        fonts_by_id: HashMap::new(),
         last_font: None,
         any_clipped: false,
         subpaths: Default::default(),
@@ -5229,6 +5295,7 @@ fn inventory_with(
         operations: 0,
         decoded_bytes: bytes.len(),
         fonts: HashMap::new(),
+        fonts_by_id: HashMap::new(),
         last_font: None,
         any_clipped: false,
         subpaths: Default::default(),

@@ -831,7 +831,85 @@ impl Reader<'_> {
             self.document.max_id = self.document.max_id.max(max_loaded_id.0);
         }
 
+        self.resolve_indirect_stream_filters();
+
         Ok(self.document)
+    }
+
+    /// Resolves indirect `/Filter` and `/DecodeParms` entries (and indirect elements inside
+    /// filter or parameter arrays) on stream dictionaries so `Stream::filters()` and
+    /// decompression work whether those entries are direct or indirect (ISO 32000-1, 7.3.10
+    /// and Table 5).
+    fn resolve_indirect_stream_filters(&mut self) {
+        fn needs_resolve(obj: &Object) -> bool {
+            match obj {
+                Object::Reference(_) => true,
+                Object::Array(items) => items.iter().any(|item| matches!(item, Object::Reference(_))),
+                _ => false,
+            }
+        }
+        fn resolve_entry(doc: &Document, obj: &Object) -> Option<Object> {
+            match obj {
+                Object::Reference(id) => {
+                    let mut cur = *id;
+                    let mut seen = HashSet::new();
+                    for _ in 0..MAX_NESTING_DEPTH {
+                        if !seen.insert(cur) {
+                            return None;
+                        }
+                        match doc.objects.get(&cur)? {
+                            Object::Reference(next) => cur = *next,
+                            Object::Array(items) => {
+                                let resolved = items
+                                    .iter()
+                                    .map(|item| resolve_entry(doc, item).unwrap_or_else(|| item.clone()))
+                                    .collect();
+                                return Some(Object::Array(resolved));
+                            }
+                            other => return Some(other.clone()),
+                        }
+                    }
+                    None
+                }
+                Object::Array(items) => {
+                    let resolved = items
+                        .iter()
+                        .map(|item| resolve_entry(doc, item).unwrap_or_else(|| item.clone()))
+                        .collect();
+                    Some(Object::Array(resolved))
+                }
+                _ => None,
+            }
+        }
+
+        let mut updates: Vec<(ObjectId, Option<Object>, Option<Object>)> = Vec::new();
+        for (&id, obj) in &self.document.objects {
+            if let Object::Stream(stream) = obj {
+                let filter = stream
+                    .dict
+                    .get_opt(b"Filter")
+                    .filter(|o| needs_resolve(o))
+                    .and_then(|o| resolve_entry(&self.document, o));
+                let parms = stream
+                    .dict
+                    .get_opt(b"DecodeParms")
+                    .filter(|o| needs_resolve(o))
+                    .and_then(|o| resolve_entry(&self.document, o));
+                if filter.is_some() || parms.is_some() {
+                    updates.push((id, filter, parms));
+                }
+            }
+        }
+        for (id, filter, parms) in updates {
+            if let Some(Object::Stream(stream)) = self.document.objects.get_mut(&id) {
+                if let Some(f) = filter {
+                    stream.dict.set(b"Filter", f);
+                }
+                if let Some(p) = parms {
+                    stream.dict.set(b"DecodeParms", p);
+                }
+            }
+        }
     }
 
     fn load_encrypted_document(&mut self, _filter_func: Option<FilterFunc>) -> Result<()> {
@@ -2149,4 +2227,43 @@ fn stray_misnumbered_header_uses_xref_id() {
     );
     let doc = Document::load_mem(pdf.as_bytes()).expect("stray header loads");
     assert!(doc.get_object((4, 0)).unwrap().as_stream().is_ok());
+}
+
+#[cfg(all(test, not(feature = "async")))]
+#[test]
+fn indirect_stream_filter_resolves_for_decompression() {
+    use flate2::write::ZlibEncoder;
+    use flate2::Compression;
+    use std::io::Write;
+
+    let plain = b"q 0 0 0 rg 10 10 20 20 re f Q";
+    let mut enc = ZlibEncoder::new(Vec::new(), Compression::default());
+    enc.write_all(plain).unwrap();
+    let compressed = enc.finish().unwrap();
+
+    let mut buf: Vec<u8> = Vec::new();
+    buf.extend_from_slice(b"%PDF-1.7\n");
+    let p1 = buf.len();
+    buf.extend_from_slice(b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+    let p2 = buf.len();
+    buf.extend_from_slice(b"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
+    let p3 = buf.len();
+    buf.extend_from_slice(b"3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R >>\nendobj\n");
+    let p4 = buf.len();
+    buf.extend_from_slice(format!("4 0 obj\n<< /Filter 5 0 R /Length {} >>\nstream\n", compressed.len()).as_bytes());
+    buf.extend_from_slice(&compressed);
+    buf.extend_from_slice(b"\nendstream\nendobj\n");
+    let p5 = buf.len();
+    buf.extend_from_slice(b"5 0 obj\n[/FlateDecode]\nendobj\n");
+    let xref = buf.len();
+    buf.extend_from_slice(
+        format!(
+            "xref\n0 6\n0000000000 65535 f \n{p1:010} 00000 n \n{p2:010} 00000 n \n{p3:010} 00000 n \n{p4:010} 00000 n \n{p5:010} 00000 n \ntrailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n"
+        )
+        .as_bytes(),
+    );
+
+    let doc = Document::load_mem(&buf).expect("indirect /Filter stream loads");
+    let stream = doc.get_object((4, 0)).unwrap().as_stream().unwrap();
+    assert_eq!(stream.decompressed_content().unwrap(), plain);
 }

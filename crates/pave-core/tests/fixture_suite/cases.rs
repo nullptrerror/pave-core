@@ -1634,4 +1634,75 @@ fixtures! { contrast;
         )
         .into_bytes()
     };
+    "parse-stream-indirect-filter" => "FlateDecode page content stream referencing /Filter via an indirect array resolves cleanly and decodes page content (ISO 32000-1, 7.3.10 and Table 5)", || {
+        use flate2::write::ZlibEncoder;
+        use flate2::Compression;
+        use std::io::Write;
+        let plain = b"q 0 0 0 rg 72 600 100 20 re f Q";
+        let mut enc = ZlibEncoder::new(Vec::new(), Compression::default());
+        enc.write_all(plain).unwrap();
+        let compressed = enc.finish().unwrap();
+        let mut buf: Vec<u8> = Vec::new();
+        buf.extend_from_slice(b"%PDF-1.7\n");
+        let p1 = buf.len();
+        buf.extend_from_slice(b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+        let p2 = buf.len();
+        buf.extend_from_slice(b"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
+        let p3 = buf.len();
+        buf.extend_from_slice(b"3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R >>\nendobj\n");
+        let p4 = buf.len();
+        buf.extend_from_slice(
+            format!(
+                "4 0 obj\n<< /Filter 5 0 R /Length {} >>\nstream\n",
+                compressed.len()
+            )
+            .as_bytes(),
+        );
+        buf.extend_from_slice(&compressed);
+        buf.extend_from_slice(b"\nendstream\nendobj\n");
+        let p5 = buf.len();
+        buf.extend_from_slice(b"5 0 obj\n[/FlateDecode]\nendobj\n");
+        let xref = buf.len();
+        buf.extend_from_slice(
+            format!(
+                "xref\n0 6\n0000000000 65535 f \n{p1:010} 00000 n \n{p2:010} 00000 n \n{p3:010} 00000 n \n{p4:010} 00000 n \n{p5:010} 00000 n \ntrailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n"
+            )
+            .as_bytes(),
+        );
+        buf
+    };
+    "text-extgstate-font" => "ExtGState /Font [font_ref size] overrides active font and font size when applied by gs (ISO 32000-1, Table 58)", || {
+        let mut d = Doc::new();
+        d.tagged = false;
+        d.meta.marked = Some(false);
+        let f1 = d.font;
+        let gs = d.d.add_object(dictionary! {
+            "Type" => "ExtGState",
+            "Font" => vec![Object::Reference(f1), Object::Integer(2000)],
+        });
+        d.resources[0].set("ExtGState", dictionary! { "GS0" => gs });
+        d.contents[0].extend_from_slice(
+            b"0.01 0 0 0.01 72 600 cm\nBT /F1 12 Tf /GS0 gs (Hello) Tj ET\n",
+        );
+        d.finish()
+    };
+    "struct-missing-parent-tree" => "Tagged document whose StructTreeRoot omits /ParentTree while structure elements contain MCIDs reports StructuralParentTree-NoParentTree (ISO 32000-1, Table 322)", || {
+        let mut d = basic();
+        let root_id = d.root;
+        d.patches.push(Box::new(move |doc| {
+            if let Ok(root) = doc.get_object_mut(root_id).and_then(Object::as_dict_mut) {
+                root.remove(b"ParentTree");
+            }
+        }));
+        d.finish()
+    };
+    "content-tj-invalid-element" => "TJ array containing a non-string/non-number element reports InvalidContentStream while continuing to walk valid text runs (ISO 32000-1, Table 109)", || {
+        let mut d = Doc::new();
+        d.tagged = false;
+        d.meta.marked = Some(false);
+        d.contents[0].extend_from_slice(
+            b"BT /F1 12 Tf 72 650 Td [/BadName (Hello)] TJ ET\n",
+        );
+        d.finish()
+    };
 }
