@@ -891,14 +891,28 @@ pub fn leaves_with_clips(values: Vec<Value>, table: Vec<Value>) -> Vec<Leaf> {
 type SharedFont = (std::sync::Arc<Value>, Option<std::sync::Arc<str>>);
 type SharedFonts = std::sync::Arc<std::sync::Mutex<HashMap<Vec<u8>, SharedFont>>>;
 
-#[derive(Default)]
 struct FontShare {
     last: Option<(Vec<u8>, SharedFont)>,
     all: SharedFonts,
     none: Option<SharedFont>,
     marks: Option<(Vec<u8>, std::sync::Arc<[Mark]>)>,
+    empty_marks: std::sync::Arc<[Mark]>,
     key_lists: crate::leafcode::KeyLists,
     leaf_pos: crate::packed::FieldPositionsCache<17>,
+}
+
+impl Default for FontShare {
+    fn default() -> Self {
+        Self {
+            last: None,
+            all: SharedFonts::default(),
+            none: None,
+            marks: None,
+            empty_marks: std::sync::Arc::from(Vec::<Mark>::new()),
+            key_lists: crate::leafcode::KeyLists::default(),
+            leaf_pos: crate::packed::FieldPositionsCache::default(),
+        }
+    }
 }
 
 impl FontShare {
@@ -911,8 +925,11 @@ impl FontShare {
 
     fn marks_encoded(&mut self, encoded: Option<&[u8]>) -> std::sync::Arc<[Mark]> {
         let Some(bytes) = encoded else {
-            return std::sync::Arc::from(Vec::<Mark>::new());
+            return self.empty_marks.clone();
         };
+        if bytes == [8, 0, 0, 0, 0] {
+            return self.empty_marks.clone();
+        }
         if let Some((last, marks)) = &self.marks {
             if last.as_slice() == bytes {
                 return marks.clone();
@@ -991,6 +1008,7 @@ fn leaf_from_record_ref(
     positions: &[Option<usize>; 17],
     table: &[std::sync::Arc<Value>],
     fonts: &mut FontShare,
+    sidecar_string_count: Option<usize>,
 ) -> Option<Leaf> {
     use leaf_key::*;
     let field = |k: usize| -> Option<&[u8]> { positions[k].map(|i| rec.value_bytes(i)) };
@@ -1011,8 +1029,11 @@ fn leaf_from_record_ref(
                 Some(rects) => rects,
                 None => vec![
                     None;
-                    field(OPERANDS)
-                        .map_or(0, |b| string_count(crate::leafcode::View::new(b)))
+                    sidecar_string_count
+                        .unwrap_or_else(|| {
+                            field(OPERANDS)
+                                .map_or(0, |b| string_count(crate::leafcode::View::new(b)))
+                        })
                         .max(1)
                 ],
             }
@@ -1107,37 +1128,13 @@ fn decode_strings_from_ref(
     leaf: &mut Leaf,
     page: ObjectId,
     hooks: &dyn ScanHooks,
+    text_ops: Option<(&crate::walker::TextOperands, usize, usize)>,
 ) {
     if leaf.kind != LeafKind::Text {
         return;
     }
     use string_key::*;
     let field = |k: usize| -> Option<&[u8]> { positions[k].map(|i| rec.value_bytes(i)) };
-    let mut strings = field(OPERANDS)
-        .map(|b| string_bytes(crate::leafcode::View::new(b)))
-        .unwrap_or_default();
-    let mut groups = field(OPERANDS)
-        .map(|b| string_groups(crate::leafcode::View::new(b)))
-        .unwrap_or_else(|| vec![0]);
-    if let Some(kept) =
-        field(TEXT_RUN_STRINGS).and_then(|b| indices_of(crate::leafcode::View::new(b)))
-    {
-        strings = kept
-            .iter()
-            .filter_map(|&k| strings.get(k).cloned())
-            .collect();
-        let mut dense = Vec::new();
-        for &k in &kept {
-            let Some(&g) = groups.get(k) else { break };
-            let next = match dense.last() {
-                Some(&(last, n)) if last == g => n,
-                Some(&(_, n)) => n + 1,
-                None => 0,
-            };
-            dense.push((g, next));
-        }
-        groups = dense.into_iter().map(|(_, n)| n).collect();
-    }
     let decoder = match (
         leaf.font_object.as_deref(),
         field(FONT_NAME).and_then(|b| str_of(crate::leafcode::View::new(b))),
@@ -1170,6 +1167,89 @@ fn decode_strings_from_ref(
         }
         _ => None,
     };
+
+    // Zero-allocation fast path when raw text operands were captured into the sidecar.
+    if let Some((ops, start, end)) = text_ops {
+        let kept = field(TEXT_RUN_STRINGS).and_then(|b| indices_of(crate::leafcode::View::new(b)));
+        let total = end - start;
+        let run_count = leaf.rects.len();
+        leaf.strings = Runs::collect_in(0..run_count, glyphs, |i, out| {
+            let entry_idx = match &kept {
+                Some(k) => match k.get(i) {
+                    Some(&idx) if idx < total => start + idx,
+                    _ => return false,
+                },
+                None if i < total => start + i,
+                None => return false,
+            };
+            match decoder {
+                Some(decoder) => {
+                    decoder.decode_into(ops.entry_bytes(entry_idx), out);
+                    true
+                }
+                None => false,
+            }
+        });
+        leaf.to_unicode = decoder.is_some_and(|d| d.has_to_unicode_stream());
+        // Only build dense group mapping when multiple strings collapse into fewer groups.
+        let need_merge = match &kept {
+            None => {
+                total == run_count && total > 1 && (ops.entry_group(end - 1) as usize) + 1 < total
+            }
+            Some(k) => k.len() == run_count && k.len() > 1,
+        };
+        if need_merge {
+            let groups: Vec<usize> = match &kept {
+                None => (start..end)
+                    .map(|idx| ops.entry_group(idx) as usize)
+                    .collect(),
+                Some(k) => {
+                    let mut dense: Vec<(u32, usize)> = Vec::with_capacity(k.len());
+                    for &idx in k {
+                        if idx >= total {
+                            break;
+                        }
+                        let g = ops.entry_group(start + idx);
+                        let next = match dense.last() {
+                            Some(&(last, n)) if last == g => n,
+                            Some(&(_, n)) => n + 1,
+                            None => 0,
+                        };
+                        dense.push((g, next));
+                    }
+                    dense.into_iter().map(|(_, n)| n).collect()
+                }
+            };
+            merge_leaf_groups(leaf, &groups);
+        }
+        return;
+    }
+
+    let mut strings = field(OPERANDS)
+        .map(|b| string_bytes(crate::leafcode::View::new(b)))
+        .unwrap_or_default();
+    let mut groups = field(OPERANDS)
+        .map(|b| string_groups(crate::leafcode::View::new(b)))
+        .unwrap_or_else(|| vec![0]);
+    if let Some(kept) =
+        field(TEXT_RUN_STRINGS).and_then(|b| indices_of(crate::leafcode::View::new(b)))
+    {
+        strings = kept
+            .iter()
+            .filter_map(|&k| strings.get(k).cloned())
+            .collect();
+        let mut dense = Vec::new();
+        for &k in &kept {
+            let Some(&g) = groups.get(k) else { break };
+            let next = match dense.last() {
+                Some(&(last, n)) if last == g => n,
+                Some(&(_, n)) => n + 1,
+                None => 0,
+            };
+            dense.push((g, next));
+        }
+        groups = dense.into_iter().map(|(_, n)| n).collect();
+    }
     leaf.strings = Runs::collect_in(0..leaf.rects.len(), glyphs, |i, out| {
         match (decoder, strings.get(i)) {
             (Some(decoder), Some(bytes)) => {
@@ -1180,6 +1260,10 @@ fn decode_strings_from_ref(
         }
     });
     leaf.to_unicode = decoder.is_some_and(|d| d.has_to_unicode_stream());
+    merge_leaf_groups(leaf, &groups);
+}
+
+fn merge_leaf_groups(leaf: &mut Leaf, groups: &[usize]) {
     if groups.len() == leaf.rects.len() && groups.last().is_some_and(|&g| g + 1 < groups.len()) {
         let count = groups.last().map_or(0, |&g| g + 1);
         let mut rects = vec![None; count];
@@ -2021,7 +2105,7 @@ impl PageBuilder {
         let page_number = index as u32 + 1;
         let drop_unparsable = hooks.rule_policy().drop_unparsable_pages;
         match walked {
-            Ok((mut inventory, mut batch)) => {
+            Ok((mut inventory, mut batch, text_ops)) => {
                 let clips = match inventory["clipShapes"].take() {
                     Value::Array(c) => c,
                     _ => Vec::new(),
@@ -2033,15 +2117,21 @@ impl PageBuilder {
                 let mut str_pos_table: Vec<Option<[Option<usize>; 4]>> = vec![None; kl_count];
                 let mut last_marks: Option<std::sync::Arc<[Mark]>> = None;
                 let mut leaves: Vec<Leaf> = Vec::with_capacity(batch.len());
+                let mut ops_cursor = 0usize;
                 for i in 0..batch.len() {
+                    let sidecar_range = text_ops.next_for_leaf(i, &mut ops_cursor);
                     let rec = batch.get(i);
                     let kl = rec.key_list_id();
                     let lpos = *leaf_pos_table[kl].get_or_insert_with(|| {
                         crate::leafcode::key_positions(rec.keys(), &leaf_key::KEYS)
                     });
-                    let Some(mut l) =
-                        leaf_from_record_ref(rec, &lpos, &clip_table, &mut self.fonts)
-                    else {
+                    let Some(mut l) = leaf_from_record_ref(
+                        rec,
+                        &lpos,
+                        &clip_table,
+                        &mut self.fonts,
+                        sidecar_range.map(|(s, e)| e - s),
+                    ) else {
                         batch.mark_dropped(i);
                         continue;
                     };
@@ -2066,6 +2156,7 @@ impl PageBuilder {
                             &mut l,
                             pages[index],
                             hooks,
+                            sidecar_range.map(|(s, e)| (&text_ops, s, e)),
                         );
                         if let Some(font) = l.font_object.as_deref() {
                             l.decode_throws = match self.throws.get(font) {
@@ -2385,7 +2476,14 @@ impl PageBuilder {
     }
 }
 
-type Walked = Result<(Value, crate::leafcode::RecordBatch), String>;
+type Walked = Result<
+    (
+        Value,
+        crate::leafcode::RecordBatch,
+        crate::walker::TextOperands,
+    ),
+    String,
+>;
 
 #[cfg(not(target_arch = "wasm32"))]
 fn page_weight(doc: &Document, page: ObjectId) -> usize {
@@ -2432,18 +2530,18 @@ fn page_weight(doc: &Document, page: ObjectId) -> usize {
     contents + forms
 }
 
-/// Memory budget for pages walked ahead concurrently (`PAVE_WALK_BUDGET_MB`, default 0.5 MB).
+/// Memory budget for pages walked ahead concurrently (`PAVE_WALK_BUDGET_MB`, default 4 MB).
 fn walk_budget() -> usize {
     static BUDGET: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
     *BUDGET.get_or_init(|| {
         std::env::var("PAVE_WALK_BUDGET_MB")
             .ok()
             .and_then(|v| v.trim().parse::<f64>().ok())
-            .map_or(1 << 19, |mb| (mb.max(0.) * 1048576.) as usize)
+            .map_or(4 << 20, |mb| (mb.max(0.) * 1048576.) as usize)
     })
 }
 
-/// Worker thread count for page walking and stream checking (`PAVE_WALK_THREADS`, default up to 3).
+/// Worker thread count for page walking and stream checking (`PAVE_WALK_THREADS`, default up to 8).
 pub fn walk_threads(pages: usize) -> usize {
     #[cfg(target_arch = "wasm32")]
     {
@@ -2461,7 +2559,7 @@ pub fn walk_threads(pages: usize) -> usize {
                     std::thread::available_parallelism()
                         .map_or(1, |n| n.get())
                         .saturating_sub(1)
-                        .min(3)
+                        .min(8)
                 })
         });
         if pages < 2 {

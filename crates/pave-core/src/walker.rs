@@ -1062,6 +1062,244 @@ type GlyphCellsResult = Result<
 >;
 
 /// Text-space glyph cells of one show operator (`[x0, bottom, x1, top]`), grouped per string
+type FastGlyphCellsResult = Result<
+    (
+        Vec<[f64; 4]>,
+        Vec<Vec<[f64; 4]>>,
+        Option<Vec<usize>>,
+        Matrix,
+    ),
+    String,
+>;
+
+/// Single-pass 4-point bounding box matching `bbox(&[c0, c1, c2, c3]).unwrap()` bit-for-bit.
+#[inline]
+fn bbox4(c0: [f64; 2], c1: [f64; 2], c2: [f64; 2], c3: [f64; 2]) -> [f64; 4] {
+    [
+        c0[0].min(c1[0]).min(c2[0]).min(c3[0]),
+        c0[1].min(c1[1]).min(c2[1]).min(c3[1]),
+        c0[0].max(c1[0]).max(c2[0]).max(c3[0]),
+        c0[1].max(c1[1]).max(c2[1]).max(c3[1]),
+    ]
+}
+
+/// Extends an optional running bounding box with a single point, bit-identical to `bbox()`.
+#[inline]
+fn extend_bbox(box_opt: &mut Option<[f64; 4]>, p: [f64; 2]) {
+    *box_opt = Some(match *box_opt {
+        Some(b) => [
+            b[0].min(p[0]),
+            b[1].min(p[1]),
+            b[2].max(p[0]),
+            b[3].max(p[1]),
+        ],
+        None => [p[0], p[1], p[0], p[1]],
+    });
+}
+
+/// Fast path for horizontal text under identity Form placement when inventory-only fields
+/// (`glyphOrigins`, `textBounds`, `textRunFlips`) are not requested: computes `run_rects`
+/// and device-space `glyph_rects` in one pass without allocating intermediate `runs` or
+/// `spans` nested vectors.
+fn glyph_cells_fast(
+    font: &FontWidths,
+    show: &Object,
+    state: &State,
+    codes: &mut Vec<(u32, usize)>,
+) -> FastGlyphCellsResult {
+    let (size, scale) = (state.font_size, state.horizontal_scale);
+    let (bottom, top) = (
+        state.rise + font.descent / 1000. * size,
+        state.rise + font.ascent / 1000. * size,
+    );
+    let mut tm = state.text_matrix;
+    let init_runs = match show {
+        Object::Array(items) => items.len(),
+        _ => 1,
+    };
+    let mut run_rects: Vec<[f64; 4]> = Vec::with_capacity(init_runs);
+    let mut glyph_rects: Vec<Vec<[f64; 4]>> = Vec::with_capacity(init_runs);
+    let mut kept: Vec<usize> = Vec::with_capacity(init_runs);
+    let mut orig_run_count = 0usize;
+
+    let mut run_string = |bytes: &[u8], tm: &mut Matrix, fold: Option<f64>| {
+        let run_idx = orig_run_count;
+        orig_run_count += 1;
+        font.codes_into(bytes, codes);
+        let start = *tm;
+        let (mut widths, mut t, mut count, mut spaces) = (0., 0., 0., 0.);
+        let mut wide_spaces = 0.;
+        let bm2 = start[2] * bottom;
+        let bm3 = start[3] * bottom;
+        let tm2 = start[2] * top;
+        let tm3 = start[3] * top;
+
+        let mut device: Vec<[f64; 4]> = Vec::with_capacity(codes.len().max(1));
+        let mut has_glyph = false;
+        let mut first_t0 = 0.0;
+        let mut last_t1 = 0.0;
+
+        if codes.is_empty() && !bytes.is_empty() && (font.two_byte || font.custom_cmap.is_some()) {
+            let w = -state.char_space * scale;
+            let p0 = point(start, 0., bottom);
+            let p1 = point(start, w, bottom);
+            let p2 = point(start, w, top);
+            let p3 = point(start, 0., top);
+            device.push(bbox4(
+                point(state.ctm, p0[0], p0[1]),
+                point(state.ctm, p1[0], p1[1]),
+                point(state.ctm, p2[0], p2[1]),
+                point(state.ctm, p3[0], p3[1]),
+            ));
+            has_glyph = true;
+            first_t0 = 0.0;
+            last_t1 = w;
+        }
+        for &(code, length) in codes.iter() {
+            let w_units = font.width(code, length);
+            let w_em = w_units / 1000.;
+            let w_scaled = w_em * size;
+            let advance = w_scaled * scale;
+            let t0 = t;
+            let t1 = t + advance;
+            let p0 = [
+                start[0] * t0 + bm2 + start[4],
+                start[1] * t0 + bm3 + start[5],
+            ];
+            let p1 = [
+                start[0] * t1 + bm2 + start[4],
+                start[1] * t1 + bm3 + start[5],
+            ];
+            let p2 = [
+                start[0] * t1 + tm2 + start[4],
+                start[1] * t1 + tm3 + start[5],
+            ];
+            let p3 = [
+                start[0] * t0 + tm2 + start[4],
+                start[1] * t0 + tm3 + start[5],
+            ];
+            device.push(bbox4(
+                point(state.ctm, p0[0], p0[1]),
+                point(state.ctm, p1[0], p1[1]),
+                point(state.ctm, p2[0], p2[1]),
+                point(state.ctm, p3[0], p3[1]),
+            ));
+            if !has_glyph {
+                first_t0 = t;
+                has_glyph = true;
+            }
+            last_t1 = t + advance + wide_spaces * state.word_space * scale;
+            if font.custom_cmap.is_some() {
+                wide_spaces += (font.cid(code, length) == 32) as u8 as f64
+                    - (length == 1 && code == 32) as u8 as f64;
+            } else if length != 1 && code == 32 {
+                wide_spaces += 1.;
+            }
+            let word = if length == 1 && code == 32 {
+                state.word_space
+            } else {
+                0.
+            };
+            t += (w_scaled + state.char_space + word) * scale;
+            widths += w_em;
+            count += 1.;
+            if length == 1 && code == 32 {
+                spaces += 1.;
+            }
+        }
+        let tx = ((widths - fold.unwrap_or(0.) / 1000.) * size
+            + count * state.char_space
+            + spaces * state.word_space)
+            * state.tz
+            / 100.;
+        *tm = [
+            start[0],
+            start[1],
+            start[2],
+            start[3],
+            tx * start[0] + start[4],
+            tx * start[1] + start[5],
+        ];
+        if has_glyph {
+            let m = multiply(state.ctm, start);
+            run_rects.push(bbox4(
+                point(m, first_t0, bottom),
+                point(m, last_t1, bottom),
+                point(m, last_t1, top),
+                point(m, first_t0, top),
+            ));
+            glyph_rects.push(device);
+            kept.push(run_idx);
+        }
+    };
+
+    match show {
+        Object::String(bytes, _) => {
+            run_string(bytes, &mut tm, None);
+        }
+        Object::Array(items) => {
+            let number = |o: &Object| o.as_float().ok().map(decimal);
+            let numbers = |from: usize| -> f64 {
+                let mut sum = 0.;
+                for o in &items[from..] {
+                    if matches!(o, Object::String(..)) {
+                        break;
+                    }
+                    sum += number(o).unwrap_or(0.);
+                }
+                sum
+            };
+            let after_string =
+                |k: usize| k > 0 && matches!(&items[k - 1], Object::String(b, _) if !b.is_empty());
+            for (k, item) in items.iter().enumerate() {
+                match item {
+                    Object::String(bytes, _) => {
+                        let fold = if bytes.is_empty()
+                            || !matches!(
+                                items.get(k + 1),
+                                Some(Object::Integer(_) | Object::Real(_))
+                            ) {
+                            None
+                        } else {
+                            Some(numbers(k + 1))
+                        };
+                        run_string(bytes, &mut tm, fold);
+                    }
+                    Object::Integer(_) | Object::Real(_) => {
+                        let _ = decimal(item.as_float().map_err(error)?);
+                        if !after_string(k)
+                            && !(k > 0
+                                && matches!(&items[k - 1], Object::Integer(_) | Object::Real(_)))
+                        {
+                            let tx = ((0. - numbers(k) / 1000.) * size
+                                + 0. * state.char_space
+                                + 0. * state.word_space)
+                                * state.tz
+                                / 100.;
+                            tm = [
+                                tm[0],
+                                tm[1],
+                                tm[2],
+                                tm[3],
+                                tx * tm[0] + tm[4],
+                                tx * tm[1] + tm[5],
+                            ];
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        _ => return Err(error("invalid text show string")),
+    }
+    let kept_opt = if kept.len() == orig_run_count {
+        None
+    } else {
+        Some(kept)
+    };
+    Ok((run_rects, glyph_rects, kept_opt, tm))
+}
+
 /// (a `TJ` array yields one group per string element), plus device-space cells, total advance,
 /// resulting text matrix, and per-run start matrices and glyph spans.
 fn glyph_cells(
@@ -2356,7 +2594,7 @@ struct State {
     line_join: i64,
     miter_limit: f64,
     dashed: bool,
-    dash: std::rc::Rc<[f64]>,
+    dash: Option<std::rc::Rc<[f64]>>,
     dash_phase: f64,
     /// CTM at the start of the content stream: pattern space maps into this space.
     base_ctm: Matrix,
@@ -2391,19 +2629,19 @@ struct State {
     clip: Option<[f64; 4]>,
     /// The clip paths that are not axis-aligned rectangles (those `clip` bounds exactly):
     /// device-space subpaths, flattened, and whether the even-odd rule applies.
-    clip_shapes: std::rc::Rc<Vec<std::rc::Rc<Value>>>,
+    clip_shapes: Option<std::rc::Rc<Vec<std::rc::Rc<Value>>>>,
     /// Enclosing transparency groups (11.6.6): the soft masks, product of constant fill
     /// alphas and whether a blend mode was current when each was painted. They apply to
     /// the group's result, while its content starts without them.
-    group_masks: std::rc::Rc<Vec<Value>>,
+    group_masks: Option<std::rc::Rc<Vec<Value>>>,
     group_alpha: f64,
     group_blend: bool,
     /// The current non-Normal blend mode, and those of enclosing transparency groups.
     blend_mode: Option<std::rc::Rc<str>>,
-    group_blend_modes: std::rc::Rc<Vec<String>>,
+    group_blend_modes: Option<std::rc::Rc<Vec<String>>>,
     /// Enclosing transparency groups, outermost first, as the rasterizer composites them:
     /// id, blend mode, constant alpha, isolation, soft mask and device bounds.
-    groups: std::rc::Rc<Vec<Value>>,
+    groups: Option<std::rc::Rc<Vec<Value>>>,
 }
 impl State {
     fn new(hooks: &dyn ScanHooks) -> Self {
@@ -2474,7 +2712,7 @@ impl Default for State {
             line_join: 0,
             miter_limit: 10.,
             dashed: false,
-            dash: std::rc::Rc::from([] as [f64; 0]),
+            dash: None,
             dash_phase: 0.,
             base_ctm: IDENTITY,
             local_ctm: IDENTITY,
@@ -2496,13 +2734,13 @@ impl Default for State {
             soft_mask: false,
             blend: false,
             clip: None,
-            clip_shapes: std::rc::Rc::new(Vec::new()),
-            group_masks: std::rc::Rc::new(Vec::new()),
+            clip_shapes: None,
+            group_masks: None,
             group_alpha: 1.,
             group_blend: false,
             blend_mode: None,
-            group_blend_modes: std::rc::Rc::new(Vec::new()),
-            groups: std::rc::Rc::new(Vec::new()),
+            group_blend_modes: None,
+            groups: None,
         }
     }
 }
@@ -2817,6 +3055,7 @@ fn encode_opt_f64_runs(runs: Option<&[Vec<f64>]>, out: &mut Vec<u8>) {
 /// refreshed only when `BMC`/`BDC`/`EMC` mutates `marks`.
 struct MarksCache {
     encoded: Vec<u8>,
+    is_empty: bool,
     artifact: bool,
     oc_hidden: bool,
 }
@@ -2825,6 +3064,7 @@ impl MarksCache {
     fn from_marks(marks: &[Value]) -> Self {
         let mut cache = Self {
             encoded: Vec::with_capacity(64),
+            is_empty: true,
             artifact: false,
             oc_hidden: false,
         };
@@ -2833,6 +3073,7 @@ impl MarksCache {
     }
 
     fn refresh(&mut self, marks: &[Value]) {
+        self.is_empty = marks.is_empty();
         self.encoded.clear();
         self.encoded.push(8);
         crate::leafcode::length(marks.len(), &mut self.encoded);
@@ -2847,6 +3088,86 @@ impl MarksCache {
             }
             crate::leafcode::encode(m, &mut self.encoded);
         }
+    }
+}
+
+/// Flat sidecar buffer holding raw PDF text-show string operands and group indices for
+/// validator batch mode, avoiding `leafcode` per-byte encoding and per-leaf heap allocations.
+#[derive(Default)]
+pub(crate) struct TextOperands {
+    bytes: Vec<u8>,
+    /// `(byte_start, byte_len, group_index)` for each string operand of a text operator.
+    entries: Vec<(u32, u32, u32)>,
+    /// `(leaf_batch_index, entry_start, entry_end)` in ascending leaf index order.
+    leaves: Vec<(u32, u32, u32)>,
+}
+
+impl TextOperands {
+    fn push_show(&mut self, leaf_index: usize, show: &Object) {
+        let entry_start = self.entries.len() as u32;
+        match show {
+            Object::String(b, _) => {
+                let b_start = self.bytes.len() as u32;
+                self.bytes.extend_from_slice(b);
+                self.entries.push((b_start, b.len() as u32, 0));
+            }
+            Object::Array(items) => {
+                let mut group = 0u32;
+                let mut pending_split = false;
+                let mut seen_any = false;
+                for item in items {
+                    match item {
+                        Object::String(b, _) => {
+                            if pending_split && seen_any {
+                                group += 1;
+                            }
+                            pending_split = false;
+                            seen_any = true;
+                            let b_start = self.bytes.len() as u32;
+                            self.bytes.extend_from_slice(b);
+                            self.entries.push((b_start, b.len() as u32, group));
+                        }
+                        Object::Integer(_) | Object::Real(_) => {
+                            pending_split = true;
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            _ => {}
+        }
+        let entry_end = self.entries.len() as u32;
+        self.leaves
+            .push((leaf_index as u32, entry_start, entry_end));
+    }
+
+    #[inline]
+    pub(crate) fn next_for_leaf(
+        &self,
+        leaf_index: usize,
+        cursor: &mut usize,
+    ) -> Option<(usize, usize)> {
+        while *cursor < self.leaves.len() && (self.leaves[*cursor].0 as usize) < leaf_index {
+            *cursor += 1;
+        }
+        if *cursor < self.leaves.len() && self.leaves[*cursor].0 as usize == leaf_index {
+            let (_, s, e) = self.leaves[*cursor];
+            *cursor += 1;
+            Some((s as usize, e as usize))
+        } else {
+            None
+        }
+    }
+
+    #[inline]
+    pub(crate) fn entry_bytes(&self, entry_idx: usize) -> &[u8] {
+        let (start, len, _) = self.entries[entry_idx];
+        &self.bytes[start as usize..(start + len) as usize]
+    }
+
+    #[inline]
+    pub(crate) fn entry_group(&self, entry_idx: usize) -> u32 {
+        self.entries[entry_idx].2
     }
 }
 
@@ -2981,6 +3302,11 @@ struct Walker<'a> {
     codes_scratch: Vec<(u32, usize)>,
     /// Whether leaves include JSON inventory-only fields (index, operationIndex, glyphOrigins, etc.).
     inventory_fields: bool,
+    /// When true, capture raw text-show string operands into `text_operands` instead of
+    /// leafcode-encoding `"operands"` onto each text leaf record.
+    sidecar_operands: bool,
+    /// Flat sidecar buffer of raw text-show operands for validator batch mode.
+    text_operands: TextOperands,
     /// Document-level cached readings shared across pages (`DocumentReading`).
     reading: Option<&'a DocumentReading>,
     /// Every marked-content sequence with an MCID, painted or not: `(stream, mcid)`.
@@ -3069,7 +3395,11 @@ impl Walker<'_> {
         self.clip_table.iter().map(|s| (**s).clone()).collect()
     }
     /// Notes a limitation of the inventory (deduplicated).
+    #[inline]
     fn limitation(&mut self, note: &'static str) {
+        if !self.inventory_fields {
+            return;
+        }
         if !self.limitations.contains(note) {
             self.limitations.insert(note.to_owned());
         }
@@ -3112,7 +3442,9 @@ impl Walker<'_> {
             if inventory_fields || stream.is_some() {
                 r.set_opt_str("streamObjectId", stream);
             }
-            r.set_encoded("markedContent", &marks.encoded);
+            if inventory_fields || !marks.is_empty {
+                r.set_encoded("markedContent", &marks.encoded);
+            }
             r.set_bool("artifact", artifact);
             r.set_f64_slice("ctm", &state.ctm);
             if inventory_fields || bounds.is_some() {
@@ -3156,7 +3488,8 @@ impl Walker<'_> {
             }
             r.set_f64("fillAlpha", state.fill_alpha * state.group_alpha);
             r.set_f64("strokeAlpha", state.stroke_alpha * state.group_alpha);
-            r.set_bool("softMask", state.soft_mask || !state.group_masks.is_empty());
+            let has_group_masks = state.group_masks.as_deref().is_some_and(|v| !v.is_empty());
+            r.set_bool("softMask", state.soft_mask || has_group_masks);
             r.set_bool("ownSoftMask", state.soft_mask);
             let smask_grp = if state.soft_mask {
                 state.soft_mask_group.as_deref()
@@ -3166,15 +3499,29 @@ impl Walker<'_> {
             if inventory_fields || smask_grp.is_some() {
                 r.set_option("softMaskGroup", smask_grp);
             }
-            r.set_values("groupMasks", &state.group_masks);
+            if let Some(gm) = state.group_masks.as_deref().filter(|v| !v.is_empty()) {
+                r.set_values("groupMasks", gm);
+            } else if inventory_fields {
+                r.set_values("groupMasks", &[]);
+            }
             r.set_bool("blendMode", state.blend || state.group_blend);
             if inventory_fields || state.blend_mode.is_some() {
                 r.set_opt_str("blendModeName", state.blend_mode.as_deref());
             }
             if inventory_fields {
-                r.set("groupBlendModes", state.group_blend_modes.as_slice());
+                r.set(
+                    "groupBlendModes",
+                    state
+                        .group_blend_modes
+                        .as_deref()
+                        .map_or(&[][..], Vec::as_slice),
+                );
             }
-            r.set_values("groups", &state.groups);
+            if let Some(grps) = state.groups.as_deref().filter(|v| !v.is_empty()) {
+                r.set_values("groups", grps);
+            } else if inventory_fields {
+                r.set_values("groups", &[]);
+            }
             r.set_u64("clipId", state.clip_id);
             r.set_bool("clipNull", state.clip_null);
             r.set_f64("ownFillAlpha", state.fill_alpha);
@@ -3219,19 +3566,21 @@ impl Walker<'_> {
             if kind == "image" && fill_short && r.get("stencil") == Some(Value::Bool(true)) {
                 r.set_bool("streamUnpainted", true);
             }
-            if kind != "text" && !state.clip_shapes.is_empty() {
-                r.set_written("clipShapeIds", |out| {
-                    out.push(8);
-                    crate::leafcode::length(state.clip_shapes.len(), out);
-                    for s in state.clip_shapes.iter() {
-                        let key = std::rc::Rc::as_ptr(s) as usize;
-                        let id = *clip_ids.entry(key).or_insert_with(|| {
-                            clip_table.push(s.clone());
-                            clip_table.len() - 1
-                        });
-                        crate::leafcode::unsigned(id as u64, out);
-                    }
-                });
+            if kind != "text" {
+                if let Some(cs) = state.clip_shapes.as_deref().filter(|v| !v.is_empty()) {
+                    r.set_written("clipShapeIds", |out| {
+                        out.push(8);
+                        crate::leafcode::length(cs.len(), out);
+                        for s in cs.iter() {
+                            let key = std::rc::Rc::as_ptr(s) as usize;
+                            let id = *clip_ids.entry(key).or_insert_with(|| {
+                                clip_table.push(s.clone());
+                                clip_table.len() - 1
+                            });
+                            crate::leafcode::unsigned(id as u64, out);
+                        }
+                    });
+                }
             }
             // A Form XObject's content: the matrix from its space to the page (Matrix x CTM at Do).
             if state.base_ctm != IDENTITY {
@@ -3293,9 +3642,9 @@ impl Walker<'_> {
         let mut stack = Vec::new();
         let mut marks = inherited_marks.to_vec();
         let mut marks_cache = MarksCache::from_marks(&marks);
-        let mut path = Vec::new();
+        let mut path_box: Option<[f64; 4]> = None;
         // The path in user space (points, rectangles' corners, curves' extrema): its box.
-        let mut upath: Vec<[f64; 2]> = Vec::new();
+        let mut upath_box: Option<[f64; 4]> = None;
         let mut ucur: [f64; 2] = [0., 0.];
         // Device-space subpaths with flattened curves, for filled-area hit tests.
         let mut shape: Vec<Vec<[f64; 2]>> = Vec::new();
@@ -3467,9 +3816,9 @@ impl Walker<'_> {
                         return Err(error("invalid path point"));
                     };
                     let p = point(state.ctm, n[0], n[1]);
-                    path.push(p);
+                    extend_bbox(&mut path_box, p);
                     if track_user_path {
-                        upath.push([n[0], n[1]]);
+                        extend_bbox(&mut upath_box, [n[0], n[1]]);
                         ucur = [n[0], n[1]];
                     }
                     if retain_path_details {
@@ -3575,15 +3924,19 @@ impl Walker<'_> {
                                     c1[0], c1[1], c2[0], c2[1], end[0], end[1],
                                 ]));
                             }
-                            upath.push(end);
+                            extend_bbox(&mut upath_box, end);
                             let (ext, elen) = cubic_extrema(ucur, c1, c2, end);
-                            upath.extend_from_slice(&ext[..elen]);
+                            for &ep in &ext[..elen] {
+                                extend_bbox(&mut upath_box, ep);
+                            }
                             ucur = end;
                         }
                     }
                     // Without a current point the control points stand in for the curve.
                     if shape.last().and_then(|s| s.last()).is_none() {
-                        path.extend(points.iter().copied());
+                        for &pt in points {
+                            extend_bbox(&mut path_box, pt);
+                        }
                     }
                     if let (Some(sub), Some(&end)) = (shape.last_mut(), points.last()) {
                         if let Some(&start) = sub.last() {
@@ -3594,9 +3947,11 @@ impl Walker<'_> {
                                 _ => (start, end),
                             };
                             // Curve geometric bounds from axis extrema rather than control points.
-                            path.push(end);
+                            extend_bbox(&mut path_box, end);
                             let (gext, glen) = geometric_cubic_extrema(start, c1, c2, end);
-                            path.extend_from_slice(&gext[..glen]);
+                            for &gp in &gext[..glen] {
+                                extend_bbox(&mut path_box, gp);
+                            }
                             if retain_path_details {
                                 if let Some(g) = segments.last_mut() {
                                     g.push(Segment::Cubic([c1, c2, end]));
@@ -3633,7 +3988,8 @@ impl Walker<'_> {
                         ]);
                     }
                     if track_user_path {
-                        upath.extend([[n[0], n[1]], [n[0] + n[2], n[1] + n[3]]]);
+                        extend_bbox(&mut upath_box, [n[0], n[1]]);
+                        extend_bbox(&mut upath_box, [n[0] + n[2], n[1] + n[3]]);
                         ucur = [n[0], n[1]];
                     }
                     let corners = [
@@ -3643,7 +3999,9 @@ impl Walker<'_> {
                         (n[0], n[1] + n[3]),
                     ]
                     .map(|(x, y)| point(state.ctm, x, y));
-                    path.extend_from_slice(&corners);
+                    for &c in &corners {
+                        extend_bbox(&mut path_box, c);
+                    }
                     let mut sub = self.subpaths.points(corners[0]);
                     sub.extend_from_slice(&corners[1..]);
                     shape.push(sub);
@@ -3699,7 +4057,11 @@ impl Walker<'_> {
                         .map(|a| a.iter().filter_map(|v| number(self.doc, v).ok()).collect())
                         .unwrap_or_default();
                     state.dashed = !array.is_empty();
-                    state.dash = std::rc::Rc::from(array);
+                    state.dash = if state.dashed {
+                        Some(std::rc::Rc::from(array))
+                    } else {
+                        None
+                    };
                     state.dash_phase = op
                         .operands
                         .get(1)
@@ -3930,7 +4292,11 @@ impl Walker<'_> {
                                         })
                                         .unwrap_or_default();
                                     state.dashed = !array.is_empty();
-                                    state.dash = std::rc::Rc::from(array);
+                                    state.dash = if state.dashed {
+                                        Some(std::rc::Rc::from(array))
+                                    } else {
+                                        None
+                                    };
                                     state.dash_phase = dash
                                         .get(1)
                                         .and_then(|o| number(self.doc, o).ok())
@@ -3984,7 +4350,7 @@ impl Walker<'_> {
                             stream.as_deref(),
                             &marks_cache,
                             &state,
-                            bbox(&path),
+                            path_box,
                             if curves {
                                 "path-curve-extrema"
                             } else {
@@ -3996,11 +4362,10 @@ impl Walker<'_> {
                                     r.set_u64("operationIndex", op_index as u64);
                                 }
                                 if track_user_path {
-                                    let ub = bbox(&upath);
-                                    if inventory_fields || ub.is_some() {
+                                    if inventory_fields || upath_box.is_some() {
                                         r.set_opt_f64_slice(
                                             "userBounds",
-                                            ub.as_ref().map(|b| b.as_slice()),
+                                            upath_box.as_ref().map(|b| b.as_slice()),
                                         );
                                     }
                                 } else if inventory_fields {
@@ -4032,7 +4397,10 @@ impl Walker<'_> {
                                     r.set_f64("rasterMiterLimit", state.miter_limit);
                                     r.set_bool("rasterDash", state.dashed);
                                     if state.dashed {
-                                        r.set_f64_slice("rasterDashArray", state.dash.as_ref());
+                                        r.set_f64_slice(
+                                            "rasterDashArray",
+                                            state.dash.as_deref().unwrap_or(&[]),
+                                        );
                                         r.set_f64("rasterDashPhase", state.dash_phase);
                                     } else if inventory_fields {
                                         r.set_null("rasterDashArray");
@@ -4115,7 +4483,7 @@ impl Walker<'_> {
                         let areas: Vec<&Vec<[f64; 2]>> =
                             shape.iter().filter(|s| s.len() > 2).collect();
                         let bounds = if areas.len() == shape.len() || areas.is_empty() {
-                            bbox(&path)
+                            path_box
                         } else {
                             bbox(
                                 &areas
@@ -4165,11 +4533,14 @@ impl Walker<'_> {
                             && !shape.is_empty()
                             && shape.iter().map(Vec::len).sum::<usize>() <= self.outline_cap()
                         {
-                            std::rc::Rc::make_mut(&mut state.clip_shapes).push(std::rc::Rc::new(json!({"evenOdd":clip_even_odd,"subpaths":&shape,"path":if retain_path_details && uops.len()<=self.outline_cap() {Some(&uops)} else {None},"ctm":state.ctm})));
+                            let list = state
+                                .clip_shapes
+                                .get_or_insert_with(|| std::rc::Rc::new(Vec::new()));
+                            std::rc::Rc::make_mut(list).push(std::rc::Rc::new(json!({"evenOdd":clip_even_odd,"subpaths":&shape,"path":if retain_path_details && uops.len()<=self.outline_cap() {Some(&uops)} else {None},"ctm":state.ctm})));
                         }
                     }
-                    path.clear();
-                    upath.clear();
+                    path_box = None;
+                    upath_box = None;
                     self.subpaths.keep(&mut shape, &mut user, &mut segments);
                     closed.clear();
                     uops.clear();
@@ -4243,7 +4614,13 @@ impl Walker<'_> {
                                     }
                                     if suppress_smask {
                                         r.set_bool("ownSoftMask", false);
-                                        r.set_bool("softMask", !state.group_masks.is_empty());
+                                        r.set_bool(
+                                            "softMask",
+                                            state
+                                                .group_masks
+                                                .as_deref()
+                                                .is_some_and(|v| !v.is_empty()),
+                                        );
                                         r.set_null("softMaskGroup");
                                     }
                                 },
@@ -4270,7 +4647,8 @@ impl Walker<'_> {
                                     .unwrap_or(false);
                                 let parent = state
                                     .groups
-                                    .last()
+                                    .as_deref()
+                                    .and_then(|g| g.last())
                                     .and_then(|g| g["id"].as_str())
                                     .unwrap_or("")
                                     .to_string();
@@ -4280,12 +4658,18 @@ impl Walker<'_> {
                                     .map(|o| numbers::<4>(self.doc, o))
                                     .transpose()?
                                     .map(|b| rectangle(child.ctm, b));
-                                std::rc::Rc::make_mut(&mut child.groups).push(json!({"id":format!("{parent}/{:?}:{op_index}",stream),"blend":state.blend_mode.as_deref(),"alpha":state.fill_alpha,"isolated":isolated,
+                                let groups_rc = child
+                                    .groups
+                                    .get_or_insert_with(|| std::rc::Rc::new(Vec::new()));
+                                std::rc::Rc::make_mut(groups_rc).push(json!({"id":format!("{parent}/{:?}:{op_index}",stream),"blend":state.blend_mode.as_deref(),"alpha":state.fill_alpha,"isolated":isolated,
                                     "mask":if state.soft_mask {state.soft_mask_group.as_deref().cloned()} else {None},"bbox":device}));
                             }
                             if group {
                                 if state.soft_mask {
-                                    std::rc::Rc::make_mut(&mut child.group_masks).push(
+                                    let masks_rc = child
+                                        .group_masks
+                                        .get_or_insert_with(|| std::rc::Rc::new(Vec::new()));
+                                    std::rc::Rc::make_mut(masks_rc).push(
                                         state
                                             .soft_mask_group
                                             .as_deref()
@@ -4296,8 +4680,12 @@ impl Walker<'_> {
                                 child.group_alpha *= state.fill_alpha;
                                 child.group_blend |= state.blend;
                                 if let Some(mode) = &state.blend_mode {
-                                    std::rc::Rc::make_mut(&mut child.group_blend_modes)
-                                        .push(mode.to_string());
+                                    if inventory_fields {
+                                        let modes_rc = child
+                                            .group_blend_modes
+                                            .get_or_insert_with(|| std::rc::Rc::new(Vec::new()));
+                                        std::rc::Rc::make_mut(modes_rc).push(mode.to_string());
+                                    }
                                 }
                                 child.blend_mode = None;
                                 child.soft_mask = false;
@@ -4525,6 +4913,27 @@ impl Walker<'_> {
                     let mut end_matrix: Option<Matrix> = None;
                     let (text_bounds, text_runs, advance) =
                         match (&font_widths_opt, state.text_known) {
+                            (Some(font), true)
+                                if !inventory_fields
+                                    && state.base_ctm == IDENTITY
+                                    && font.writing.is_none() =>
+                            {
+                                let (run_rects, glyph_rects, kept_opt, after) =
+                                    glyph_cells_fast(font, show, &state, &mut self.codes_scratch)?;
+                                end_matrix = Some(after);
+                                (
+                                    None,
+                                    Some((
+                                        run_rects,
+                                        Vec::new(),
+                                        None,
+                                        glyph_rects,
+                                        kept_opt,
+                                        None,
+                                    )),
+                                    Some(0.0),
+                                )
+                            }
                             (Some(font), true) => {
                                 let (runs, mut devices, advance, after, spans) =
                                     glyph_cells(font, show, &state, &mut self.codes_scratch)?;
@@ -4714,6 +5123,11 @@ impl Walker<'_> {
                         Some((r, o, f, g, k, w)) => (Some(r), Some(o), f, Some(g), k, w),
                         None => (None, None, None, None, None, None),
                     };
+                    let sidecar_operands = self.sidecar_operands;
+                    if sidecar_operands {
+                        let leaf_idx = self.leaves.len();
+                        self.text_operands.push_show(leaf_idx, show);
+                    }
                     self.leaf(
                         "text",
                         stream.as_deref(),
@@ -4726,7 +5140,9 @@ impl Walker<'_> {
                                 r.set_u64("operationIndex", op_index as u64);
                             }
                             r.set_str("operator", op.operator);
-                            r.set_written("operands", |out| encode_objects(op.operands, out));
+                            if !sidecar_operands {
+                                r.set_written("operands", |out| encode_objects(op.operands, out));
+                            }
                             if inventory_fields || state.font.is_some() {
                                 r.set_opt_str("fontName", state.font.as_deref());
                             }
@@ -4893,7 +5309,10 @@ impl Walker<'_> {
                             }
                             if suppress_smask {
                                 r.set_bool("ownSoftMask", false);
-                                r.set_bool("softMask", !state.group_masks.is_empty());
+                                r.set_bool(
+                                    "softMask",
+                                    state.group_masks.as_deref().is_some_and(|v| !v.is_empty()),
+                                );
                                 r.set_null("softMaskGroup");
                             }
                             if let Some(s) = inline_stream {
@@ -5015,6 +5434,8 @@ pub fn content_leaves_with_hooks(
         subpaths: Default::default(),
         codes_scratch: Vec::new(),
         inventory_fields: true,
+        sidecar_operands: false,
+        text_operands: TextOperands::default(),
         sequences: Vec::new(),
         state_violation: None,
         stream_syntax_defects: HashMap::new(),
@@ -5096,6 +5517,8 @@ fn stream_leaves(
         subpaths: Default::default(),
         codes_scratch: Vec::new(),
         inventory_fields: true,
+        sidecar_operands: false,
+        text_operands: TextOperands::default(),
         sequences: Vec::new(),
         state_violation: None,
         stream_syntax_defects: HashMap::new(),
@@ -5125,10 +5548,11 @@ pub fn inventory(doc: &Document, pages: &[ObjectId], page_index: u32) -> Result<
         page_index,
         true,
         false,
+        false,
         &DocumentReading::default(),
         &DEFAULT_HOOKS,
     )
-    .map(|(inventory, _)| inventory)
+    .map(|(inventory, _, _)| inventory)
 }
 
 pub fn inventory_with_hooks(
@@ -5143,10 +5567,11 @@ pub fn inventory_with_hooks(
         page_index,
         true,
         false,
+        false,
         &DocumentReading::default(),
         hooks,
     )
-    .map(|(inventory, _)| inventory)
+    .map(|(inventory, _, _)| inventory)
 }
 
 /// `inventory` for document-wide validation: an unreadable ParentTree leaves MCIDs unowned
@@ -5162,10 +5587,11 @@ pub fn validator_inventory(
         page_index,
         false,
         false,
+        false,
         &DocumentReading::default(),
         &DEFAULT_HOOKS,
     )
-    .map(|(inventory, _)| inventory)
+    .map(|(inventory, _, _)| inventory)
 }
 
 /// `validator_inventory` returning content leaves as packed `leafcode::Record` values alongside
@@ -5202,8 +5628,8 @@ pub fn validator_inventory_records_with_hooks(
     reading: &DocumentReading,
     hooks: &dyn ScanHooks,
 ) -> Result<(Value, Vec<Record>), String> {
-    inventory_with(doc, pages, page_index, false, true, reading, hooks)
-        .map(|(inventory, batch)| (inventory, batch.into_records()))
+    inventory_with(doc, pages, page_index, false, true, false, reading, hooks)
+        .map(|(inventory, batch, _)| (inventory, batch.into_records()))
 }
 
 /// Internal batch variant avoiding per-leaf `Record` allocations when packing immediately.
@@ -5213,8 +5639,8 @@ pub(crate) fn validator_inventory_batch_with_hooks(
     page_index: u32,
     reading: &DocumentReading,
     hooks: &dyn ScanHooks,
-) -> Result<(Value, RecordBatch), String> {
-    inventory_with(doc, pages, page_index, false, true, reading, hooks)
+) -> Result<(Value, RecordBatch, TextOperands), String> {
+    inventory_with(doc, pages, page_index, false, true, true, reading, hooks)
 }
 
 /// Document-wide cached readings shared across threads walking pages of the same document:
@@ -5253,15 +5679,17 @@ fn lenient_parent_tree(doc: &Document, parent_tree: &Object, hooks: &dyn ScanHoo
     (parents, Some(e))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn inventory_with(
     doc: &Document,
     pages: &[ObjectId],
     page_index: u32,
     strict_parent_tree: bool,
     records: bool,
+    sidecar_operands: bool,
     reading: &DocumentReading,
     hooks: &dyn ScanHooks,
-) -> Result<(Value, RecordBatch), String> {
+) -> Result<(Value, RecordBatch, TextOperands), String> {
     let page = *pages
         .get(page_index as usize)
         .ok_or("MASK_PAGE_INVALID: page index out of range")?;
@@ -5389,6 +5817,8 @@ fn inventory_with(
         subpaths: Default::default(),
         codes_scratch: Vec::new(),
         inventory_fields: !records,
+        sidecar_operands,
+        text_operands: TextOperands::default(),
         sequences: Vec::new(),
         state_violation: None,
         stream_syntax_defects: HashMap::new(),
@@ -5504,7 +5934,7 @@ fn inventory_with(
     ] {
         object.insert(key.to_string(), Value::Array(values));
     }
-    Ok((inventory, records))
+    Ok((inventory, records, walker.text_operands))
 }
 
 fn checked_page_content(doc: &Document, page: ObjectId) -> Result<Vec<u8>, String> {

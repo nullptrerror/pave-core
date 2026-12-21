@@ -147,20 +147,32 @@ pub fn check_contrast(doc: &Document, pages: &[PageContent], collector: &mut Iss
     #[cfg(target_arch = "wasm32")]
     let threads = 1usize;
 
-    let shared_images = Arc::new(SharedImageCache::new());
-    let weights = vec![1usize; active_pages.len()];
-    let results = each_parallel(
-        active_pages.len(),
-        threads,
-        &weights,
-        threads.max(1),
-        &|idx| {
-            let page = &pages[active_pages[idx]];
-            evaluate_page_contrast(doc, page, cutoff, Arc::clone(&shared_images))
-        },
-    );
+    // Schedule heaviest pages first (LPT) so large vector/text pages do not tail-stall workers,
+    // then restore original page order for deterministic report output.
+    let mut order: Vec<usize> = (0..active_pages.len()).collect();
+    if threads > 1 {
+        order.sort_by(|&a, &b| {
+            pages[active_pages[b]]
+                .leaves
+                .len()
+                .cmp(&pages[active_pages[a]].leaves.len())
+                .then_with(|| a.cmp(&b))
+        });
+    }
 
-    for res in results {
+    let shared_images = Arc::new(SharedImageCache::new());
+    let weights = vec![1usize; order.len()];
+    let scheduled = each_parallel(order.len(), threads, &weights, threads.max(1), &|pos| {
+        let page = &pages[active_pages[order[pos]]];
+        evaluate_page_contrast(doc, page, cutoff, Arc::clone(&shared_images))
+    });
+    let mut results: Vec<Option<PageContrastOutput>> =
+        (0..active_pages.len()).map(|_| None).collect();
+    for (pos, res) in scheduled.into_iter().enumerate() {
+        results[order[pos]] = Some(res);
+    }
+
+    for res in results.into_iter().flatten() {
         for _ in 0..res.passes {
             collector.record_pass(WCAG);
         }
