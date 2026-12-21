@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **244**
+Total fixtures: **246**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -15,6 +15,7 @@ Total fixtures: **244**
 | `pdfs/annot-field-no-tu.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a text field without TU in a Form element |
 | `pdfs/annot-field-not-tagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a text field with TU, not in the structure tree |
 | `pdfs/annot-field-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a text field with TU in a Form element |
+| `pdfs/annot-inverted-rect.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Untagged Highlight annotation whose /Rect specifies upper-right before lower-left corners is normalized against page /CropBox and checked for tagging and alternative text (ISO 32000-1, 7.9.5) |
 | `pdfs/annot-link-contents-space.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a link annotation whose Contents is a space |
 | `pdfs/annot-link-in-p.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a link annotation whose OBJR is in a P, not a Link |
 | `pdfs/annot-missing-rect-preserves-page-text.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | page with untagged text and an Ink annotation lacking /Rect must still walk and validate page text (ISO 32000-1, 12.5.2) |
@@ -105,6 +106,7 @@ Total fixtures: **244**
 | `pdfs/font-type0-unembedded-non-table118-cmap.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Type 0 font using an unembedded non-Table-118 CMap name /CustomNonStandardCMap (ISO 14289-1, 7.21.3.3) |
 | `pdfs/font-type0-usecmap-custom-stream.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Type 0 font with embedded CMap whose /UseCMap references another custom CMap stream instead of an ISO 32000-1 Table 118 predefined CMap (ISO 14289-1, 7.21.3.3) |
 | `pdfs/font-type0-usecmap-predefined-valid.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Type 0 font with embedded CMap whose /UseCMap references ISO 32000-1 Table 118 predefined CMap /H (ISO 14289-1, 7.21.3.3) |
+| `pdfs/font-zero-ascent-descent.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Type 1 font with /Widths and a zero-height FontDescriptor (/Ascent 0 /Descent 0 /FontBBox [0 0 0 0]) preserves horizontal text bounds along the baseline (ISO 32000-1, Table 122 and 9.4.4) |
 | `pdfs/headings-first-h2.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | the first heading is H2 |
 | `pdfs/headings-h-and-hn.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an H element beside numbered headings |
 | `pdfs/headings-h7-mapped-to-h2.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | H1 followed by an element of type H7 whose RoleMap maps to H2 (no skipped level) |
