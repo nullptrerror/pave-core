@@ -69,18 +69,6 @@ pub fn check_file_specifications(
         level.push((None, root_owned.as_ref().unwrap()));
     }
     #[inline]
-    fn is_seen(
-        id: lopdf::ObjectId,
-        seen_gen0: &[bool],
-        seen_other: &crate::fasthash::FastSet<lopdf::ObjectId>,
-    ) -> bool {
-        if id.1 == 0 && (id.0 as usize) < seen_gen0.len() {
-            seen_gen0[id.0 as usize]
-        } else {
-            seen_other.contains(&id)
-        }
-    }
-    #[inline]
     fn mark_seen(
         id: lopdf::ObjectId,
         seen_gen0: &mut [bool],
@@ -104,12 +92,12 @@ pub fn check_file_specifications(
         owner: Option<lopdf::ObjectId>,
         obj: &'a Object,
         skip_streams: bool,
-        seen_gen0: &[bool],
-        seen_other: &crate::fasthash::FastSet<lopdf::ObjectId>,
+        seen_gen0: &mut [bool],
+        seen_other: &mut crate::fasthash::FastSet<lopdf::ObjectId>,
     ) {
         match obj {
             Object::Reference(id) => {
-                if !is_seen(*id, seen_gen0, seen_other) {
+                if mark_seen(*id, seen_gen0, seen_other) {
                     next.push((owner, obj));
                 }
             }
@@ -122,13 +110,23 @@ pub fn check_file_specifications(
             _ => {}
         }
     }
+    if let Some(Object::Reference(id)) = level.first().map(|(_, o)| *o) {
+        mark_seen(*id, &mut seen_gen0, &mut seen_other);
+    }
     while !level.is_empty() {
         next.clear();
         for &(owner, item) in &level {
             match item {
                 Object::Array(items) => {
                     for o in items {
-                        push_child(&mut next, owner, o, skip_streams, &seen_gen0, &seen_other);
+                        push_child(
+                            &mut next,
+                            owner,
+                            o,
+                            skip_streams,
+                            &mut seen_gen0,
+                            &mut seen_other,
+                        );
                     }
                 }
                 Object::Stream(_) if skip_streams => {}
@@ -171,8 +169,8 @@ pub fn check_file_specifications(
                                     owner,
                                     v,
                                     skip_streams,
-                                    &seen_gen0,
-                                    &seen_other,
+                                    &mut seen_gen0,
+                                    &mut seen_other,
                                 );
                             }
                             continue;
@@ -192,10 +190,17 @@ pub fn check_file_specifications(
                         }
                     }
                     for (_, v) in dict.iter() {
-                        push_child(&mut next, owner, v, skip_streams, &seen_gen0, &seen_other);
+                        push_child(
+                            &mut next,
+                            owner,
+                            v,
+                            skip_streams,
+                            &mut seen_gen0,
+                            &mut seen_other,
+                        );
                     }
                 }
-                Object::Reference(id) if mark_seen(*id, &mut seen_gen0, &mut seen_other) => {
+                Object::Reference(id) => {
                     if let Some(message) = unparsable.get(id).filter(|_| strict_abort) {
                         return collector.terminate(
                             CHECK,
@@ -215,7 +220,20 @@ pub fn check_file_specifications(
                                 usize::MAX,
                             );
                         }
-                        next.push((Some(*id), target));
+                        match target {
+                            Object::Dictionary(_) | Object::Array(_) => {
+                                next.push((Some(*id), target));
+                            }
+                            Object::Stream(_) if !skip_streams => {
+                                next.push((Some(*id), target));
+                            }
+                            Object::Reference(inner)
+                                if mark_seen(*inner, &mut seen_gen0, &mut seen_other) =>
+                            {
+                                next.push((Some(*id), target));
+                            }
+                            _ => {}
+                        }
                     }
                 }
                 _ => {}

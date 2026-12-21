@@ -16,12 +16,161 @@ use std::sync::Arc;
 
 static DEFAULT_HOOKS: DefaultHooks = DefaultHooks;
 
-/// One character code of a string and its Unicode text, if it can be determined (shared
-/// with the font's decoder: a document's millions of glyphs hold no text of their own).
+#[derive(Clone, Copy)]
+#[repr(u8)]
+enum InlineLen {
+    L0 = 0,
+    L1 = 1,
+    L2 = 2,
+    L3 = 3,
+    L4 = 4,
+    L5 = 5,
+    L6 = 6,
+    L7 = 7,
+    L8 = 8,
+    L9 = 9,
+    L10 = 10,
+    L11 = 11,
+    L12 = 12,
+    L13 = 13,
+    L14 = 14,
+}
+
+impl InlineLen {
+    #[inline]
+    fn from_len(n: usize) -> Option<Self> {
+        match n {
+            0 => Some(Self::L0),
+            1 => Some(Self::L1),
+            2 => Some(Self::L2),
+            3 => Some(Self::L3),
+            4 => Some(Self::L4),
+            5 => Some(Self::L5),
+            6 => Some(Self::L6),
+            7 => Some(Self::L7),
+            8 => Some(Self::L8),
+            9 => Some(Self::L9),
+            10 => Some(Self::L10),
+            11 => Some(Self::L11),
+            12 => Some(Self::L12),
+            13 => Some(Self::L13),
+            14 => Some(Self::L14),
+            _ => None,
+        }
+    }
+}
+
+/// Compact Unicode text for a decoded glyph: stores up to 14 UTF-8 bytes inline with zero
+/// heap allocation and zero atomic refcount traffic on clone or drop, falling back to a thin
+/// `Arc<Box<str>>` for longer multi-character ligatures so `Option<GlyphText>` stays 16 bytes.
+#[derive(Clone)]
+pub struct GlyphText(GlyphTextRepr);
+
+#[derive(Clone)]
+enum GlyphTextRepr {
+    Inline { buf: [u8; 14], len: InlineLen },
+    Shared(Arc<Box<str>>),
+}
+
+const _: () = {
+    assert!(std::mem::size_of::<Option<GlyphText>>() == 16);
+    assert!(std::mem::size_of::<Glyph>() == 24);
+};
+
+impl GlyphText {
+    #[inline]
+    pub fn as_str(&self) -> &str {
+        match &self.0 {
+            GlyphTextRepr::Inline { buf, len } => {
+                std::str::from_utf8(&buf[..*len as usize]).unwrap_or("")
+            }
+            GlyphTextRepr::Shared(s) => s,
+        }
+    }
+}
+
+impl std::ops::Deref for GlyphText {
+    type Target = str;
+
+    #[inline]
+    fn deref(&self) -> &str {
+        self.as_str()
+    }
+}
+
+impl AsRef<str> for GlyphText {
+    #[inline]
+    fn as_ref(&self) -> &str {
+        self.as_str()
+    }
+}
+
+impl From<&str> for GlyphText {
+    #[inline]
+    fn from(s: &str) -> Self {
+        if let Some(len) = InlineLen::from_len(s.len()) {
+            let mut buf = [0u8; 14];
+            buf[..s.len()].copy_from_slice(s.as_bytes());
+            GlyphText(GlyphTextRepr::Inline { buf, len })
+        } else {
+            GlyphText(GlyphTextRepr::Shared(Arc::new(s.into())))
+        }
+    }
+}
+
+impl From<String> for GlyphText {
+    #[inline]
+    fn from(s: String) -> Self {
+        if let Some(len) = InlineLen::from_len(s.len()) {
+            let mut buf = [0u8; 14];
+            buf[..s.len()].copy_from_slice(s.as_bytes());
+            GlyphText(GlyphTextRepr::Inline { buf, len })
+        } else {
+            GlyphText(GlyphTextRepr::Shared(Arc::new(s.into_boxed_str())))
+        }
+    }
+}
+
+impl std::fmt::Debug for GlyphText {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.as_str().fmt(f)
+    }
+}
+
+impl std::fmt::Display for GlyphText {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.as_str().fmt(f)
+    }
+}
+
+impl PartialEq for GlyphText {
+    #[inline]
+    fn eq(&self, other: &Self) -> bool {
+        self.as_str() == other.as_str()
+    }
+}
+
+impl Eq for GlyphText {}
+
+impl PartialEq<str> for GlyphText {
+    #[inline]
+    fn eq(&self, other: &str) -> bool {
+        self.as_str() == other
+    }
+}
+
+impl PartialEq<&str> for GlyphText {
+    #[inline]
+    fn eq(&self, other: &&str) -> bool {
+        self.as_str() == *other
+    }
+}
+
+/// One character code of a string and its Unicode text, if it can be determined.
 #[derive(Debug, Clone)]
 pub struct Glyph {
     pub code: u32,
-    pub text: Option<Arc<str>>,
+    pub text: Option<GlyphText>,
     /// True when an unmapped code behaves like NUL (omitted from concatenated text) rather
     /// than U+FFFD: a Type0 font with a `/ToUnicode` stream, or a simple font with neither
     /// `/Differences` nor an encoding table covering the code.
@@ -36,9 +185,9 @@ pub struct Decoder {
     /// `(byte length, low, high)` codespace ranges of a composite font's Encoding CMap.
     codespace: Vec<(usize, u32, u32)>,
     /// Shared by decoders whose ToUnicode CMaps read identically (see `ToUnicodeMaps`).
-    to_unicode: Option<Arc<crate::fasthash::FastMap<u32, Arc<str>>>>,
+    to_unicode: Option<Arc<crate::fasthash::FastMap<u32, GlyphText>>>,
     /// Simple fonts: Unicode per code from the encoding.
-    encoding: Vec<Option<Arc<str>>>,
+    encoding: Vec<Option<GlyphText>>,
     /// Whether `/ToUnicode` is a CMap stream.
     to_unicode_stream: bool,
     /// Simple fonts: codes neither named by `/Differences` nor covered by an encoding table.
@@ -65,20 +214,20 @@ impl std::fmt::Debug for Decoder {
 /// ToUnicode CMap streams parse once.
 #[derive(Default)]
 pub struct ToUnicodeMaps {
-    by_bytes: HashMap<Vec<u8>, Arc<crate::fasthash::FastMap<u32, Arc<str>>>>,
-    identity: Option<Arc<crate::fasthash::FastMap<u32, Arc<str>>>>,
+    by_bytes: HashMap<Vec<u8>, Arc<crate::fasthash::FastMap<u32, GlyphText>>>,
+    identity: Option<Arc<crate::fasthash::FastMap<u32, GlyphText>>>,
 }
 
 impl ToUnicodeMaps {
-    fn shared(map: HashMap<u32, String>) -> Arc<crate::fasthash::FastMap<u32, Arc<str>>> {
+    fn shared(map: HashMap<u32, String>) -> Arc<crate::fasthash::FastMap<u32, GlyphText>> {
         Arc::new(
             map.into_iter()
-                .map(|(code, text)| (code, Arc::from(text)))
+                .map(|(code, text)| (code, GlyphText::from(text)))
                 .collect(),
         )
     }
 
-    fn cmap(&mut self, bytes: Vec<u8>) -> Arc<crate::fasthash::FastMap<u32, Arc<str>>> {
+    fn cmap(&mut self, bytes: Vec<u8>) -> Arc<crate::fasthash::FastMap<u32, GlyphText>> {
         if let Some(map) = self.by_bytes.get(&bytes) {
             return map.clone();
         }
@@ -87,7 +236,7 @@ impl ToUnicodeMaps {
         map
     }
 
-    fn identity(&mut self) -> Arc<crate::fasthash::FastMap<u32, Arc<str>>> {
+    fn identity(&mut self) -> Arc<crate::fasthash::FastMap<u32, GlyphText>> {
         self.identity
             .get_or_insert_with(|| Self::shared(identity_map()))
             .clone()
@@ -162,7 +311,7 @@ impl Decoder {
         };
         let encoding = encoding
             .into_iter()
-            .map(|text| text.map(Arc::from))
+            .map(|text| text.map(GlyphText::from))
             .collect();
         let to_unicode_stream = matches!(
             get_dict_entry(doc, font, b"ToUnicode"),
@@ -252,7 +401,7 @@ impl Decoder {
                         ordering,
                         cmap.as_ref().map_or(Some(code), |c| c.cid(code))?,
                     )
-                    .map(Arc::from)
+                    .map(GlyphText::from)
                 });
             let nul = mapped.is_none()
                 && if self.composite {

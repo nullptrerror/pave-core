@@ -867,39 +867,96 @@ fn _direct_object_with(
     Ok((skip_space_bytes(rest), obj))
 }
 
-/// PAVE: a real, or else an integer (`alt((real, integer))`), read in one pass: the same
-/// number or error, using a pre-fetched `custom_real` hook and fast ASCII integer loop.
+/// PAVE: a real, or else an integer (`alt((real, integer))`), read in a single byte pass:
+/// accumulates both integer values (<= 18 digits) and exact IEEE-754 decimals (<= 15
+/// significant digits and <= 15 fractional digits, when `custom_real` is `None`) inline
+/// without rescanning the input bytes.
 #[inline]
 fn number_with(input: ParserInput, custom_real: Option<RealParser>) -> NomResult<Object> {
-    let sign = usize::from(matches!(input.first(), Some(b'+' | b'-')));
+    const POW10: [f64; 16] = [
+        1.0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15,
+    ];
+    let first = input.first().copied();
+    let neg = first == Some(b'-');
+    let sign = usize::from(matches!(first, Some(b'+' | b'-')));
     let mut end = sign;
-    while end < input.len() && input[end].is_ascii_digit() {
+    let mut int_val: u64 = 0;
+    let mut sig_digits: usize = 0;
+    while end < input.len() {
+        let b = input[end];
+        if !b.is_ascii_digit() {
+            break;
+        }
+        let d = (b - b'0') as u64;
+        if int_val != 0 || d != 0 {
+            sig_digits += 1;
+            if sig_digits <= 18 {
+                int_val = int_val * 10 + d;
+            }
+        }
         end += 1;
     }
     let whole = end - sign;
     if input.get(end) == Some(&b'.') {
         let mut frac_end = end + 1;
-        while frac_end < input.len() && input[frac_end].is_ascii_digit() {
-            frac_end += 1;
-        }
-        let fraction = frac_end - (end + 1);
-        if whole > 0 || fraction > 0 {
-            return Ok((
-                &input[frac_end..],
-                Object::Real(parse_real_with(&input[..frac_end], custom_real)),
-            ));
+        if custom_real.is_some() {
+            while frac_end < input.len() && input[frac_end].is_ascii_digit() {
+                frac_end += 1;
+            }
+            let fraction = frac_end - (end + 1);
+            if whole > 0 || fraction > 0 {
+                return Ok((
+                    &input[frac_end..],
+                    Object::Real(parse_real_with(&input[..frac_end], custom_real)),
+                ));
+            }
+        } else {
+            let mut mantissa = int_val;
+            let mut digits = sig_digits;
+            let mut simple = digits <= 15;
+            while frac_end < input.len() {
+                let b = input[frac_end];
+                if !b.is_ascii_digit() {
+                    break;
+                }
+                if simple {
+                    let d = (b - b'0') as u64;
+                    if mantissa != 0 || d != 0 {
+                        digits += 1;
+                        if digits > 15 {
+                            simple = false;
+                        } else {
+                            mantissa = mantissa * 10 + d;
+                        }
+                    }
+                }
+                frac_end += 1;
+            }
+            let fraction = frac_end - (end + 1);
+            if whole > 0 || fraction > 0 {
+                let val = if simple && fraction <= 15 {
+                    let v = if mantissa == 0 {
+                        0.0
+                    } else if fraction == 0 {
+                        mantissa as f64
+                    } else {
+                        (mantissa as f64) / POW10[fraction]
+                    };
+                    if neg { -v } else { v }
+                } else {
+                    str::from_utf8(&input[..frac_end])
+                        .ok()
+                        .and_then(|s| s.parse::<f64>().ok())
+                        .unwrap_or(0.0)
+                };
+                return Ok((&input[frac_end..], Object::Real(val)));
+            }
         }
     }
     if whole > 0 {
-        if whole <= 18 {
-            let mut val: i64 = 0;
-            for &b in &input[sign..end] {
-                val = val * 10 + (b - b'0') as i64;
-            }
-            if sign == 1 && input[0] == b'-' {
-                val = -val;
-            }
-            return Ok((&input[end..], Object::Integer(val)));
+        if sig_digits <= 18 {
+            let v = int_val as i64;
+            return Ok((&input[end..], Object::Integer(if neg { -v } else { v })));
         }
         if let Ok(integer) = i64::from_str(str::from_utf8(&input[..end]).unwrap()) {
             return Ok((&input[end..], Object::Integer(integer)));
@@ -2514,6 +2571,55 @@ EI";
             assert_eq!(got.is_ok(), want.is_ok(), "case {:?}", String::from_utf8_lossy(c));
             if let (Ok((gr, gv)), Ok((wr, wv))) = (got, want) {
                 assert_eq!((gr, gv), (wr, wv), "case {:?}", String::from_utf8_lossy(c));
+            }
+        }
+    }
+
+    #[test]
+    fn single_pass_number_matches_reference_real_and_int() {
+        let cases: &[&[u8]] = &[
+            b"0 ",
+            b"-0 ",
+            b"+0 ",
+            b"42 ",
+            b"-123456789012345678 ",
+            b"0000000000000000000042 ",
+            b"-9223372036854775808 ",
+            b"9223372036854775807 ",
+            b"999999999999999999999 ",
+            b"0.0 ",
+            b"-0.0 ",
+            b"+0.0 ",
+            b".0 ",
+            b"0. ",
+            b"-0. ",
+            b"-.0 ",
+            b".5 ",
+            b"-.25 ",
+            b"123.456 ",
+            b"0.000000000000001 ",
+            b"0.0000000000000001 ",
+            b"00000000000000001.5 ",
+            b"1.5000000000000000 ",
+            b"123456789012345.0 ",
+            b"1234567890123456.5 ",
+            b". ",
+            b"-. ",
+            b"+ ",
+        ];
+        for &c in cases {
+            let got = number_with(c, None);
+            let want_real = real(c).map(|(r, v)| (r, Object::Real(v)));
+            let want = want_real.or_else(|_| integer(c).map(|(r, v)| (r, Object::Integer(v))));
+            assert_eq!(got.is_ok(), want.is_ok(), "case {:?}", String::from_utf8_lossy(c));
+            if let (Ok((gr, gv)), Ok((wr, wv))) = (got, want) {
+                assert_eq!(gr, wr, "rest {:?}", String::from_utf8_lossy(c));
+                match (gv, wv) {
+                    (Object::Real(a), Object::Real(b)) => {
+                        assert_eq!(a.to_bits(), b.to_bits(), "real bits {:?}", String::from_utf8_lossy(c));
+                    }
+                    (a, b) => assert_eq!(a, b, "val {:?}", String::from_utf8_lossy(c)),
+                }
             }
         }
     }

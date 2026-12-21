@@ -90,64 +90,80 @@ pub fn enumerate_structure(
         }
         Ok(false) => {}
     }
-    const PARENT_CHECKS: [&str; 2] = [
-        "StructureElementHasParentKey",
-        "StructureHasCorruptElements",
+    const PARENT_CHECKS: [(&str, &str, &str); 2] = [
+        (
+            "StructureElementHasParentKey",
+            "StructureElementHasParentKey-NoParent",
+            "StructureElementHasParentKey-WrongParent",
+        ),
+        (
+            "StructureHasCorruptElements",
+            "StructureHasCorruptElements-NoParent",
+            "StructureHasCorruptElements-WrongParent",
+        ),
     ];
     if let Some(root) = root {
-        for check in PARENT_CHECKS {
+        for &(check, _, wrong_id) in &PARENT_CHECKS {
             model.before_traversal(check);
-            wrong_parents(model, collector, check, None, &model.roots, Some(root));
+            wrong_parents(
+                model,
+                collector,
+                check,
+                wrong_id,
+                None,
+                model.roots.iter().copied(),
+                Some(root),
+            );
         }
     }
     for index in 0..model.elements.len() {
         if model.visits(index) == 0 {
             continue;
         }
-        for check in [
-            "StructureElementHasParentKey",
-            "StructureHasCorruptElements",
-            "StructuralParentTree",
-        ] {
+        let parented = !matches!(
+            model.declared_parent(index),
+            DeclaredParent::Missing | DeclaredParent::Unresolved
+        );
+        for &(check, no_parent_id, wrong_id) in &PARENT_CHECKS {
             if collector.is_terminated(check) {
                 continue;
             }
             model.at(index, check);
-            let parented = !matches!(
-                model.declared_parent(index),
-                DeclaredParent::Missing | DeclaredParent::Unresolved
-            );
-            if PARENT_CHECKS.contains(&check) && !parented {
+            if !parented {
                 collector.add_element_issue(
                     model,
                     index,
-                    &format!("{check}-NoParent"),
+                    no_parent_id,
                     "Structure element has no parent",
                     "failed",
                     UA_WCAG,
                 );
-                if collector.is_terminated(check) {
+                if collector.is_terminated(check) || check == "StructureElementHasParentKey" {
                     continue;
                 }
-            }
-            if check == "StructureElementHasParentKey" && !parented {
-                continue;
             }
             if let Err(message) = model.materialize(index) {
                 let occurrence = model.failure_location(index);
                 collector.terminate(check, message, UA_WCAG, occurrence, index);
                 continue;
             }
-            if PARENT_CHECKS.contains(&check) && parented {
-                let kids: Vec<usize> = model.kid_elements(index).collect();
+            if parented {
                 wrong_parents(
                     model,
                     collector,
                     check,
+                    wrong_id,
                     Some(index),
-                    &kids,
+                    model.kid_elements(index),
                     model.elements[index].id,
                 );
+            }
+        }
+        if !collector.is_terminated("StructuralParentTree") {
+            model.at(index, "StructuralParentTree");
+            if let Err(message) = model.materialize(index) {
+                let occurrence = model.failure_location(index);
+                collector.terminate("StructuralParentTree", message, UA_WCAG, occurrence, index);
             }
         }
         locate_destination(model, index, collector);
@@ -158,12 +174,12 @@ fn wrong_parents(
     model: &StructureModel,
     collector: &mut IssueCollector,
     check: &str,
+    id: &str,
     parent: Option<usize>,
-    kids: &[usize],
+    kids: impl IntoIterator<Item = usize>,
     expected: Option<ObjectId>,
 ) {
-    let id = format!("{check}-WrongParent");
-    for &kid in kids {
+    for kid in kids {
         let DeclaredParent::Object(actual) = model.declared_parent(kid) else {
             continue;
         };
@@ -171,14 +187,14 @@ fn wrong_parents(
             continue;
         }
         if let Some(message) = model.unparsable_content(kid) {
-            collector.content_stream_invalid(&id, message, UA_WCAG);
+            collector.content_stream_invalid(id, message, UA_WCAG);
             return;
         }
         match model.checked_location(kid) {
             Ok(location) => {
                 for _ in 0..parent.map_or(1, |p| model.visits(p)) {
                     collector.add_issue(
-                        &id,
+                        id,
                         "Structure element refers to a different parent than the actual parent",
                         "failed",
                         UA_WCAG,
