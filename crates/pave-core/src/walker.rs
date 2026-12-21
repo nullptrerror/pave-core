@@ -117,20 +117,24 @@ pub(crate) fn nul_as_whitespace(bytes: &[u8]) -> std::borrow::Cow<'_, [u8]> {
                 && (i == 0 || delimiter(bytes[i - 1]))
                 && bytes.get(i + 2).is_none_or(|&b| delimiter(b)) =>
             {
-                // Inline image data runs to the first "EI" between white space.
+                // Inline image data runs to the first "EI" bounded by white space or an
+                // explicit filter end-of-data marker (`0xFF 0xD9` for DCT, `~>` for A85).
                 i += 3;
-                let limit = len.saturating_sub(2);
+                let swar_limit = len.saturating_sub(2);
                 let mut found = false;
-                while i + 8 <= limit {
+                let is_ei_at = |pos: usize| -> bool {
+                    bytes.get(pos + 1) == Some(&b'I')
+                        && bytes.get(pos + 2).is_none_or(|&b| delimiter(b))
+                        && (bytes[pos - 1].is_ascii_whitespace()
+                            || (pos >= 2 && matches!(&bytes[pos - 2..pos], b"\xFF\xD9" | b"~>")))
+                };
+                while i + 8 <= swar_limit {
                     let w = u64::from_le_bytes(bytes[i..i + 8].try_into().unwrap());
                     let x = w ^ CAP_E;
                     let mut mask = x.wrapping_sub(LO) & !x & HI;
                     while mask != 0 {
                         let pos = i + (mask.trailing_zeros() as usize >> 3);
-                        if bytes[pos - 1].is_ascii_whitespace()
-                            && bytes[pos + 1] == b'I'
-                            && delimiter(bytes[pos + 2])
-                        {
+                        if is_ei_at(pos) {
                             i = pos;
                             found = true;
                             break;
@@ -143,11 +147,8 @@ pub(crate) fn nul_as_whitespace(bytes: &[u8]) -> std::borrow::Cow<'_, [u8]> {
                     i += 8;
                 }
                 if !found {
-                    while i < limit
-                        && !(bytes[i - 1].is_ascii_whitespace()
-                            && &bytes[i..i + 2] == b"EI"
-                            && delimiter(bytes[i + 2]))
-                    {
+                    let tail_limit = len.saturating_sub(1);
+                    while i < tail_limit && !(bytes[i] == b'E' && is_ei_at(i)) {
                         i += 1;
                     }
                 }
@@ -7759,24 +7760,31 @@ fn inventory_with(
     let page_id = format!("{}:{}", page.0, page.1);
     let page_dict = doc.get_dictionary(page).map_err(error)?;
     let attrs = inherited(doc, page)?;
-    let box_attr = |dict: &Dictionary, key: &[u8]| -> Result<Option<[f64; 4]>, String> {
-        dict.get_opt(key)
-            .filter(|o| !matches!(resolve(doc, o), Ok(Object::Null)))
-            .map(|o| numbers::<4>(doc, o))
-            .transpose()
-    };
-    let crop_raw = box_attr(&attrs, b"CropBox")?;
-    let media = match box_attr(&attrs, b"MediaBox")? {
+    let box_attr =
+        |dict: &Dictionary, key: &[u8], label: &str| -> Result<Option<[f64; 4]>, String> {
+            dict.get_opt(key)
+                .filter(|o| !matches!(resolve(doc, o), Ok(Object::Null)))
+                .map(|o| numbers::<4>(doc, o).map_err(|_| error(label)))
+                .transpose()
+        };
+    let crop_raw = box_attr(&attrs, b"CropBox", "invalid page CropBox")?;
+    let media = match box_attr(&attrs, b"MediaBox", "invalid page MediaBox")? {
         Some(m) => Some(m),
         None if !strict_parent_tree => match crop_raw {
             Some(c) => Some(c),
-            None => match box_attr(page_dict, b"TrimBox")? {
-                Some(t) => Some(t),
-                None => match box_attr(page_dict, b"BleedBox")? {
-                    Some(b) => Some(b),
-                    None => box_attr(page_dict, b"ArtBox")?,
-                },
-            },
+            None => box_attr(page_dict, b"TrimBox", "invalid page TrimBox")
+                .ok()
+                .flatten()
+                .or_else(|| {
+                    box_attr(page_dict, b"BleedBox", "invalid page BleedBox")
+                        .ok()
+                        .flatten()
+                })
+                .or_else(|| {
+                    box_attr(page_dict, b"ArtBox", "invalid page ArtBox")
+                        .ok()
+                        .flatten()
+                }),
         },
         None => return Err(error("missing MediaBox")),
     };
@@ -8048,12 +8056,29 @@ pub(crate) struct ContentStreamJoiner {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
+enum InlineEod {
+    None,
+    Dct,
+    A85,
+    Ahx,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum ContentJoinLex {
-    Normal { in_bi: bool },
+    Normal {
+        in_bi: bool,
+        bi_expect_filter: bool,
+        bi_eod: InlineEod,
+    },
     Comment,
-    LiteralString { depth: usize, escaped: bool },
+    LiteralString {
+        depth: usize,
+        escaped: bool,
+    },
     HexString,
-    InlineImage,
+    InlineImage {
+        eod: InlineEod,
+    },
 }
 
 impl ContentStreamJoiner {
@@ -8062,7 +8087,11 @@ impl ContentStreamJoiner {
             out: Vec::new(),
             parts: 0,
             scanned: 0,
-            state: ContentJoinLex::Normal { in_bi: false },
+            state: ContentJoinLex::Normal {
+                in_bi: false,
+                bi_expect_filter: false,
+                bi_eod: InlineEod::None,
+            },
         }
     }
 
@@ -8078,7 +8107,11 @@ impl ContentStreamJoiner {
         let is_ws = |b: u8| b.is_ascii_whitespace() || b == 0 || b == 0x0c;
         while i < len {
             match self.state {
-                ContentJoinLex::Normal { in_bi } => match bytes[i] {
+                ContentJoinLex::Normal {
+                    in_bi,
+                    bi_expect_filter,
+                    bi_eod,
+                } => match bytes[i] {
                     b'%' => {
                         self.state = ContentJoinLex::Comment;
                         i += 1;
@@ -8099,9 +8132,32 @@ impl ContentStreamJoiner {
                     }
                     b'/' => {
                         // Skip PDF name token so `/BI` or `/ID` never triggers inline-image state.
+                        let start = i + 1;
                         i += 1;
                         while i < len && !is_delim(bytes[i]) {
                             i += 1;
+                        }
+                        if in_bi {
+                            let name = &bytes[start..i];
+                            if bi_expect_filter {
+                                let eod = match name {
+                                    b"DCTDecode" | b"DCT" => InlineEod::Dct,
+                                    b"ASCII85Decode" | b"A85" => InlineEod::A85,
+                                    b"ASCIIHexDecode" | b"AHx" => InlineEod::Ahx,
+                                    _ => InlineEod::None,
+                                };
+                                self.state = ContentJoinLex::Normal {
+                                    in_bi: true,
+                                    bi_expect_filter: false,
+                                    bi_eod: eod,
+                                };
+                            } else if name == b"F" || name == b"Filter" {
+                                self.state = ContentJoinLex::Normal {
+                                    in_bi: true,
+                                    bi_expect_filter: true,
+                                    bi_eod,
+                                };
+                            }
                         }
                     }
                     b'B' if !in_bi
@@ -8109,7 +8165,11 @@ impl ContentStreamJoiner {
                         && (i == 0 || (is_delim(bytes[i - 1]) && bytes[i - 1] != b'/'))
                         && bytes.get(i + 2).is_none_or(|&b| is_delim(b)) =>
                     {
-                        self.state = ContentJoinLex::Normal { in_bi: true };
+                        self.state = ContentJoinLex::Normal {
+                            in_bi: true,
+                            bi_expect_filter: false,
+                            bi_eod: InlineEod::None,
+                        };
                         i += 2;
                     }
                     b'I' if in_bi
@@ -8117,7 +8177,7 @@ impl ContentStreamJoiner {
                         && (i == 0 || (is_delim(bytes[i - 1]) && bytes[i - 1] != b'/'))
                         && bytes.get(i + 2).is_none_or(|&b| is_delim(b)) =>
                     {
-                        self.state = ContentJoinLex::InlineImage;
+                        self.state = ContentJoinLex::InlineImage { eod: bi_eod };
                         // Skip `ID` plus the single required whitespace byte if present.
                         i += if i + 2 < len && is_ws(bytes[i + 2]) {
                             3
@@ -8129,7 +8189,11 @@ impl ContentStreamJoiner {
                 },
                 ContentJoinLex::Comment => {
                     if bytes[i] == b'\n' || bytes[i] == b'\r' {
-                        self.state = ContentJoinLex::Normal { in_bi: false };
+                        self.state = ContentJoinLex::Normal {
+                            in_bi: false,
+                            bi_expect_filter: false,
+                            bi_eod: InlineEod::None,
+                        };
                     }
                     i += 1;
                 }
@@ -8155,7 +8219,11 @@ impl ContentStreamJoiner {
                             }
                             b')' => {
                                 if depth <= 1 {
-                                    self.state = ContentJoinLex::Normal { in_bi: false };
+                                    self.state = ContentJoinLex::Normal {
+                                        in_bi: false,
+                                        bi_expect_filter: false,
+                                        bi_eod: InlineEod::None,
+                                    };
                                 } else {
                                     self.state = ContentJoinLex::LiteralString {
                                         depth: depth - 1,
@@ -8170,18 +8238,31 @@ impl ContentStreamJoiner {
                 }
                 ContentJoinLex::HexString => {
                     if bytes[i] == b'>' {
-                        self.state = ContentJoinLex::Normal { in_bi: false };
+                        self.state = ContentJoinLex::Normal {
+                            in_bi: false,
+                            bi_expect_filter: false,
+                            bi_eod: InlineEod::None,
+                        };
                     }
                     i += 1;
                 }
-                ContentJoinLex::InlineImage => {
+                ContentJoinLex::InlineImage { eod } => {
+                    let eod_match = match eod {
+                        InlineEod::None => false,
+                        InlineEod::Dct => i >= 2 && &bytes[i - 2..i] == b"\xFF\xD9",
+                        InlineEod::A85 => i >= 2 && &bytes[i - 2..i] == b"~>",
+                        InlineEod::Ahx => i >= 1 && bytes[i - 1] == b'>',
+                    };
                     if bytes[i] == b'E'
                         && bytes.get(i + 1) == Some(&b'I')
-                        && i > 0
-                        && is_ws(bytes[i - 1])
+                        && ((i > 0 && is_ws(bytes[i - 1])) || eod_match)
                         && bytes.get(i + 2).is_none_or(|&b| is_delim(b))
                     {
-                        self.state = ContentJoinLex::Normal { in_bi: false };
+                        self.state = ContentJoinLex::Normal {
+                            in_bi: false,
+                            bi_expect_filter: false,
+                            bi_eod: InlineEod::None,
+                        };
                         i += 2;
                     } else {
                         i += 1;
@@ -8210,7 +8291,7 @@ impl ContentStreamJoiner {
                 }
                 ContentJoinLex::LiteralString { .. }
                 | ContentJoinLex::HexString
-                | ContentJoinLex::InlineImage => {}
+                | ContentJoinLex::InlineImage { .. } => {}
             }
         }
         self.out.extend_from_slice(part);

@@ -1637,41 +1637,78 @@ fn inline_image_single_with<'a>(
     }
 }
 
-/// PAVE: scans inline image bytes for `EI` bounded by SP/LF/CR using an 8-byte SWAR search
-/// for `b'E'` so filtered inline images skip non-matching bytes 8 at a time.
+/// PAVE: returns the explicit end-of-data byte sequence for self-delimiting inline-image
+/// filters (`ISO 32000-1`, 7.4.2, 7.4.3 & 7.4.8) so `EI` immediately following EOD without
+/// intervening white space is still recognized.
 #[inline]
-fn find_inline_image_ei(bytes: &[u8]) -> Option<usize> {
-    if bytes.len() < 4 {
+fn inline_image_filter_eod(filter: Option<&[u8]>) -> Option<&'static [u8]> {
+    match filter {
+        Some(b"DCTDecode" | b"DCT") => Some(b"\xFF\xD9"),
+        Some(b"ASCII85Decode" | b"A85") => Some(b"~>"),
+        Some(b"ASCIIHexDecode" | b"AHx") => Some(b">"),
+        _ => None,
+    }
+}
+
+/// PAVE: scans inline image bytes for `EI` bounded by SP/LF/CR (or immediately preceded by an
+/// explicit filter EOD marker such as JPEG EOI `0xFF 0xD9`, ASCII85 `~>`, or ASCIIHex `>`)
+/// using an 8-byte SWAR search for `b'E'` so filtered inline images skip non-matching bytes
+/// 8 at a time. Returns `(data_end, after_ei)`.
+#[inline]
+fn find_inline_image_ei(bytes: &[u8], filter: Option<&[u8]>) -> Option<(usize, usize)> {
+    let eod = inline_image_filter_eod(filter);
+    let min_len = if eod.is_some() { 3 } else { 4 };
+    if bytes.len() < min_len {
         return None;
     }
     const E_BROADCAST: u64 = 0x4545_4545_4545_4545;
     const LO_BITS: u64 = 0x0101_0101_0101_0101;
     const HI_BITS: u64 = 0x8080_8080_8080_8080;
-    let limit = bytes.len() - 2;
+    let swar_limit = bytes.len().saturating_sub(2);
     let mut i = 1usize;
-    while i + 8 <= limit {
+    while i + 8 <= swar_limit {
         let word = u64::from_le_bytes(bytes[i..i + 8].try_into().unwrap());
         let xor = word ^ E_BROADCAST;
         let mut mask = xor.wrapping_sub(LO_BITS) & !xor & HI_BITS;
         while mask != 0 {
             let pos = i + (mask.trailing_zeros() as usize >> 3);
-            if bytes[pos + 1] == b'I'
-                && matches!(bytes[pos - 1], b' ' | b'\n' | b'\r')
-                && matches!(bytes[pos + 2], b' ' | b'\n' | b'\r')
-            {
-                return Some(pos - 1);
+            if bytes[pos + 1] == b'I' {
+                if matches!(bytes[pos - 1], b' ' | b'\n' | b'\r')
+                    && matches!(bytes[pos + 2], b' ' | b'\n' | b'\r')
+                {
+                    return Some((pos - 1, pos + 2));
+                }
+                if let Some(marker) = eod
+                    && pos >= marker.len()
+                    && &bytes[pos - marker.len()..pos] == marker
+                    && (is_whitespace(bytes[pos + 2]) || is_delimiter(bytes[pos + 2]))
+                {
+                    return Some((pos, pos + 2));
+                }
             }
             mask &= mask - 1;
         }
         i += 8;
     }
-    while i < limit {
-        if bytes[i] == b'E'
-            && bytes[i + 1] == b'I'
-            && matches!(bytes[i - 1], b' ' | b'\n' | b'\r')
-            && matches!(bytes[i + 2], b' ' | b'\n' | b'\r')
-        {
-            return Some(i - 1);
+    let tail_limit = if eod.is_some() {
+        bytes.len().saturating_sub(1)
+    } else {
+        swar_limit
+    };
+    while i < tail_limit {
+        if bytes[i] == b'E' && bytes[i + 1] == b'I' {
+            if matches!(bytes[i - 1], b' ' | b'\n' | b'\r')
+                && bytes.get(i + 2).is_some_and(|&b| matches!(b, b' ' | b'\n' | b'\r'))
+            {
+                return Some((i - 1, i + 2));
+            }
+            if let Some(marker) = eod
+                && i >= marker.len()
+                && &bytes[i - marker.len()..i] == marker
+                && bytes.get(i + 2).is_none_or(|&b| is_whitespace(b) || is_delimiter(b))
+            {
+                return Some((i, i + 2));
+            }
         }
         i += 1;
     }
@@ -1706,10 +1743,13 @@ fn inline_image_impl_with<'a>(
     };
     // PAVE: fast-path filtered inline images directly to EI scanning without constructing
     // and returning an intermediate Error::Unimplemented or Error::DictKey on every slice.
-    let is_filtered = matches!(
-        stream.dict.get_opt(b"F").or_else(|| stream.dict.get_opt(b"Filter")),
-        Some(Object::Name(_)) | Some(Object::Array(_))
-    );
+    let filter_obj = stream.dict.get_opt(b"F").or_else(|| stream.dict.get_opt(b"Filter"));
+    let is_filtered = matches!(filter_obj, Some(Object::Name(_)) | Some(Object::Array(_)));
+    let filter_name = filter_obj.and_then(|obj| match obj {
+        Object::Name(n) => Some(n.as_slice()),
+        Object::Array(arr) => arr.first().and_then(|first| first.as_name().ok()),
+        _ => None,
+    });
     if !is_filtered {
         if let Ok((mut input, data)) = image_data_slice(input, &stream.dict) {
             stream.content.extend_from_slice(data);
@@ -1729,12 +1769,12 @@ fn inline_image_impl_with<'a>(
         }
     }
     // Filtered or unparseable inline image: locate the EI marker and preserve raw data.
-    let ei_pos = find_inline_image_ei(input).ok_or_else(|| {
+    let (data_end, after_ei) = find_inline_image_ei(input, filter_name).ok_or_else(|| {
         let err: NomError = nom::error::Error::from_error_kind(input, ErrorKind::Fail);
         nom::Err::Failure(err)
     })?;
-    stream.content.extend_from_slice(&input[..ei_pos]);
-    let input = skip_content_space(&input[ei_pos + 3..]);
+    stream.content.extend_from_slice(&input[..data_end]);
+    let input = skip_content_space(&input[after_ei..]);
     stream.inline_rest = Some(rest);
     Ok((input, (Object::Stream(stream), std::borrow::Cow::Borrowed("BI"))))
 }
@@ -2173,12 +2213,12 @@ fn parse_fast_inline_image<'a>(
             .map(|(_, v)| *v)
     };
     let filter_entry = find_entry(b"F", b"Filter");
-    let is_filtered = match filter_entry {
-        None => false,
-        Some(InlineValue::Atom(InlineAtom::Name(_))) => true,
+    let filter_name = match filter_entry {
+        None => None,
+        Some(InlineValue::Atom(InlineAtom::Name(name))) => Some(name),
         Some(_) => return None,
     };
-    if !is_filtered {
+    if filter_name.is_none() {
         let w = match find_entry(b"W", b"Width") {
             Some(InlineValue::Atom(InlineAtom::Int(v))) if v >= 0 => v as usize,
             _ => return None,
@@ -2224,9 +2264,9 @@ fn parse_fast_inline_image<'a>(
         }
         return None;
     }
-    let ei_pos = find_inline_image_ei(data_start)?;
-    let data = &data_start[..ei_pos];
-    let next = skip_content_space(&data_start[ei_pos + 3..]);
+    let (data_end, after_ei) = find_inline_image_ei(data_start, filter_name)?;
+    let data = &data_start[..data_end];
+    let next = skip_content_space(&data_start[after_ei..]);
     Some((next, InlineImageFast { entries, len: len as u8, sub_entries, raw_dict, data }))
 }
 
@@ -3431,5 +3471,58 @@ EI";
                 }
             }
         }
+    }
+
+    #[test]
+    fn inline_image_accepts_ei_immediately_after_filter_eod() {
+        // DCTDecode ending with JPEG EOI (0xFF 0xD9) directly followed by EI\n and another image.
+        let mut stream = Vec::new();
+        stream.extend_from_slice(b"q BI /W 1 /H 1 /BPC 8 /CS /G /F /DCTDecode ID ");
+        stream.extend_from_slice(&[0xFF, 0xD8, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0xFF, 0xD9]);
+        stream.extend_from_slice(b"EI\nQ q BI /W 1 /H 1 /BPC 8 /CS /G /F /A85 ID 87cURD]j7BEbo80~>EI\nQ ");
+        stream.extend_from_slice(b"BI /W 1 /H 1 /BPC 8 /CS /G /F [/AHx] ID 80>EI");
+
+        let ops = crate::content::Operations::decode_strict(&stream).expect("strict decode");
+        let bi_payloads: Vec<&[u8]> = ops
+            .iter()
+            .filter(|op| op.operator == "BI")
+            .map(|op| op.operands[0].as_stream().unwrap().content.as_slice())
+            .collect();
+        assert_eq!(bi_payloads.len(), 3);
+        assert_eq!(
+            bi_payloads[0],
+            &[0xFF, 0xD8, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0xFF, 0xD9]
+        );
+        assert_eq!(bi_payloads[1], b"87cURD]j7BEbo80~>");
+        assert_eq!(bi_payloads[2], b"80>");
+
+        // Fast streaming parser must produce identical payloads and operator sequence.
+        let mut fast_ops: Vec<&str> = Vec::new();
+        let mut fast_payloads: Vec<Vec<u8>> = Vec::new();
+        content_strict_each_fast(&stream, |op| -> Result<(), ()> {
+            match op {
+                crate::content::FastOp::InlineImage(img) => {
+                    fast_ops.push("BI");
+                    fast_payloads.push(img.data.to_vec());
+                }
+                crate::content::FastOp::General(g) if g.operator == "BI" => {
+                    fast_ops.push("BI");
+                    fast_payloads.push(g.operands[0].as_stream().unwrap().content.clone());
+                }
+                crate::content::FastOp::General(g) => fast_ops.push(match g.operator.as_ref() {
+                    "q" => "q",
+                    "Q" => "Q",
+                    _ => "?",
+                }),
+                crate::content::FastOp::Numeric { operator, .. } => fast_ops.push(operator),
+            }
+            Ok(())
+        })
+        .expect("fast streaming decode");
+        assert_eq!(fast_ops, vec!["q", "BI", "Q", "q", "BI", "Q", "BI"]);
+        assert_eq!(fast_payloads.len(), 3);
+        assert_eq!(fast_payloads[0], bi_payloads[0]);
+        assert_eq!(fast_payloads[1], bi_payloads[1]);
+        assert_eq!(fast_payloads[2], bi_payloads[2]);
     }
 }

@@ -3177,6 +3177,22 @@ impl PageBuilder {
                                 .to_string(),
                         ],
                     ),
+                    None if !drop_unparsable && error.ends_with("invalid page MediaBox") => (
+                        None,
+                        false,
+                        vec![
+                            "Page /MediaBox entry must be an array of four numbers (ISO 32000-1, 7.9.5 & Table 30)"
+                                .to_string(),
+                        ],
+                    ),
+                    None if !drop_unparsable && error.ends_with("invalid page CropBox") => (
+                        None,
+                        false,
+                        vec![
+                            "Page /CropBox entry must be an array of four numbers (ISO 32000-1, 7.9.5 & Table 30)"
+                                .to_string(),
+                        ],
+                    ),
                     None if !drop_unparsable
                         && (error.contains("memory limit")
                             || error.contains("byte limit")
