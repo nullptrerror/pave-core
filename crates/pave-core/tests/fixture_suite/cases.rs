@@ -2888,4 +2888,32 @@ fixtures! { contrast;
         });
         d.finish()
     };
+    "path-consecutive-moveto-override" => "Form XObject path with consecutive m operators overrides the first m with no vestige in reported bounds (ISO 32000-1, 8.5.2.1 Table 59)", || {
+        let mut d = basic();
+        let form = d.d.add_object(lopdf::Stream::new(
+            dictionary! {
+                "Type" => "XObject",
+                "Subtype" => "Form",
+                "BBox" => vec![0.into(), 0.into(), 300.into(), 300.into()],
+            },
+            b"0 0 1 rg 200 200 m 10 10 m 30 10 l 30 30 l 10 30 l h f".to_vec(),
+        ));
+        d.resources[0].set("XObject", dictionary! { "Fm1" => Object::Reference(form) });
+        d.contents[0].extend_from_slice(b" q /Fm1 Do Q");
+        d.finish()
+    };
+    "page-missing-mediabox-cropbox-fallback" => "Page omitting /MediaBox while providing /CropBox still walks content and reports accessibility defects (ISO 32000-1, Table 30)", || {
+        let mut d = basic();
+        d.contents[0].extend_from_slice(b" q BT /F1 12 Tf 72 600 Td 0.85 0.85 0.85 rg (Untagged low contrast) Tj ET Q");
+        let page_id = d.pages[0];
+        d.patches.push(Box::new(move |doc| {
+            if let Ok(p) = doc.get_dictionary_mut(page_id) {
+                let mb = p.remove(b"MediaBox").unwrap_or_else(|| {
+                    Object::Array(vec![0.into(), 0.into(), 595.into(), 842.into()])
+                });
+                p.set("CropBox", mb);
+            }
+        }));
+        d.finish()
+    };
 }
