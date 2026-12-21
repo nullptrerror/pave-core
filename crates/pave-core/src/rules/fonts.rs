@@ -323,6 +323,17 @@ fn check_type0_cmap_consistency(
                     UA_WCAG,
                     location.clone(),
                 );
+            } else if let Some((reg, ord, sup)) = crate::cjk::predefined_cid_system_info(&cmap_name)
+            {
+                check_cid_system_info_compatibility(
+                    doc,
+                    font,
+                    Some(reg.as_bytes()),
+                    Some(ord.as_bytes()),
+                    Some(sup),
+                    location,
+                    collector,
+                );
             }
             return;
         }
@@ -383,6 +394,25 @@ fn check_type0_cmap_consistency(
     else {
         return;
     };
+    let cmap_reg = get_dict_entry(doc, cmap_csi, b"Registry").and_then(|o| o.as_str().ok());
+    let cmap_ord = get_dict_entry(doc, cmap_csi, b"Ordering").and_then(|o| o.as_str().ok());
+    let cmap_sup = get_dict_entry(doc, cmap_csi, b"Supplement").and_then(|o| o.as_i64().ok());
+    check_cid_system_info_compatibility(
+        doc, font, cmap_reg, cmap_ord, cmap_sup, location, collector,
+    );
+}
+
+/// Compares a CMap's `(Registry, Ordering, Supplement)` against the descendant CIDFont's
+/// `/CIDSystemInfo` dictionary per ISO 14289-1, 7.21.3.1.
+fn check_cid_system_info_compatibility(
+    doc: &Document,
+    font: &lopdf::Dictionary,
+    cmap_reg: Option<&[u8]>,
+    cmap_ord: Option<&[u8]>,
+    cmap_sup: Option<i64>,
+    location: &Occurrence,
+    collector: &mut IssueCollector,
+) {
     let Some(cid_csi) = get_dict_entry(doc, font, b"DescendantFonts")
         .and_then(|d| get_array(doc, d))
         .and_then(|a| a.first())
@@ -393,13 +423,7 @@ fn check_type0_cmap_consistency(
         return;
     };
 
-    let str_field = |d: &lopdf::Dictionary, key: &[u8]| {
-        get_dict_entry(doc, d, key)
-            .and_then(|o| o.as_str().ok())
-            .map(|b| b.to_vec())
-    };
-    let cmap_reg = str_field(cmap_csi, b"Registry");
-    let cid_reg = str_field(cid_csi, b"Registry");
+    let cid_reg = get_dict_entry(doc, cid_csi, b"Registry").and_then(|o| o.as_str().ok());
     if cmap_reg.is_some() && cid_reg.is_some() && cmap_reg != cid_reg {
         collector.add_issue(
             "FontType0RegistryIsIdentical-RegistryNotIdentical",
@@ -409,8 +433,7 @@ fn check_type0_cmap_consistency(
             location.clone(),
         );
     }
-    let cmap_ord = str_field(cmap_csi, b"Ordering");
-    let cid_ord = str_field(cid_csi, b"Ordering");
+    let cid_ord = get_dict_entry(doc, cid_csi, b"Ordering").and_then(|o| o.as_str().ok());
     if cmap_ord.is_some() && cid_ord.is_some() && cmap_ord != cid_ord {
         collector.add_issue(
             "FontType0OrderingIsIdentical-OrderingNotIdentical",
@@ -420,7 +443,6 @@ fn check_type0_cmap_consistency(
             location.clone(),
         );
     }
-    let cmap_sup = get_dict_entry(doc, cmap_csi, b"Supplement").and_then(|o| o.as_i64().ok());
     let cid_sup = get_dict_entry(doc, cid_csi, b"Supplement").and_then(|o| o.as_i64().ok());
     if let (Some(cs), Some(fs)) = (cmap_sup, cid_sup) {
         if fs < cs {

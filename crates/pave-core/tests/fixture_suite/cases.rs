@@ -2576,4 +2576,34 @@ fixtures! { contrast;
         );
         d.finish()
     };
+    "font-type0-predefined-cmap-csi" => "Type 0 fonts using predefined Table 118 CJK CMap names validate CIDSystemInfo Registry, Ordering, and Supplement compatibility against the descendant CIDFont (ISO 14289-1, 7.21.3.1)", || {
+        let mut d = basic();
+        let make_font = |d: &mut Doc, enc: &str, reg: &str, ord: &str, sup: i64| {
+            let f = d.type0_font(Some(name("Identity")));
+            let desc_id = d.d.get_dictionary(f).unwrap().get(b"DescendantFonts").unwrap().as_array().unwrap()[0].as_reference().unwrap();
+            d.d.get_dictionary_mut(f).unwrap().set("Encoding", name(enc));
+            d.d.get_dictionary_mut(desc_id).unwrap().set(
+                "CIDSystemInfo",
+                dictionary! {
+                    "Registry" => text_string(reg),
+                    "Ordering" => text_string(ord),
+                    "Supplement" => sup,
+                },
+            );
+            f
+        };
+        let f_bad_sup = make_font(&mut d, "UniJIS-UCS2-H", "Adobe", "Japan1", 2);
+        let f_bad_ord = make_font(&mut d, "GBK-EUC-H", "Adobe", "Japan1", 6);
+        let f_ok = make_font(&mut d, "UniJIS-UCS2-H", "Adobe", "Japan1", 4);
+        d.add_font(0, "C1", f_bad_sup);
+        d.add_font(0, "C2", f_bad_ord);
+        d.add_font(0, "C3", f_ok);
+        let p1 = d.elem(None, "P");
+        d.text_in(p1, 0, "C1", 72.0, 650.0, 12.0, "<0041>");
+        let p2 = d.elem(None, "P");
+        d.text_in(p2, 0, "C2", 72.0, 620.0, 12.0, "<41>");
+        let p3 = d.elem(None, "P");
+        d.text_in(p3, 0, "C3", 72.0, 590.0, 12.0, "<0041>");
+        d.finish()
+    };
 }
