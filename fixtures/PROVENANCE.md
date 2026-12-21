@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **254**
+Total fixtures: **257**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -54,6 +54,9 @@ Total fixtures: **254**
 | `pdfs/contrast-large-14pt-bold.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | large 14 pt bold text (FontWeight 700, #888888, ~3.54:1) on white passes WCAG 1.4.3 AA (3:1 threshold) |
 | `pdfs/contrast-large-18pt-pass.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | large 18 pt gray text (#888888, ~3.54:1) on white passes WCAG 1.4.3 AA (3:1 threshold) and warns on WCAG 1.4.6 AAA |
 | `pdfs/contrast-low-on-fill.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | dark gray 12 pt text over a dark gray filled rectangle (~1.25:1) fails WCAG 1.4.3 AA |
+| `pdfs/contrast-smask-text.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Luminosity /SMask Form XObjects containing painted text modulate masked text opacity: white mask text preserves 21:1 contrast while 0.2 gray mask text fails AA contrast (ISO 32000-1, 11.6.5.2) |
+| `pdfs/contrast-tiling-pattern-alpha.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Semi-transparent colored PatternType 1 tiling pattern filling text preserves pattern alpha during foreground compositing and fails AA contrast (ISO 32000-1, 8.7.3 and 11.3.4) |
+| `pdfs/contrast-tiling-pattern-text.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Colored PatternType 1 tiling patterns whose cell paints text contribute to both backdrop fills and pattern-filled text contrast evaluation (ISO 32000-1, 8.7.3) |
 | `pdfs/contrast-white-on-dark-fill.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | white 12 pt text over a dark navy filled rectangle (~17.5:1) passes WCAG 1.4.3 AA and 1.4.6 AAA |
 | `pdfs/contrast-xobject-oc-hidden.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Form XObjects hidden by /OC (indirect OCMD referencing an /OFF OCG, or direct OCMD with /VE [/Not ...]) are excluded from the visible contrast backdrop behind black text on white paper (ISO 32000-1, 8.11.2.2 and 8.11.3.3) |
 | `pdfs/doc-annotation-unparsable.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a page whose first annotation has a malformed name (/#cu...) and then a link, no /Tabs |

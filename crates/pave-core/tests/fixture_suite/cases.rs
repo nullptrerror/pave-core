@@ -2398,4 +2398,182 @@ fixtures! { contrast;
         );
         d.finish()
     };
+    "contrast-smask-text" => "Luminosity /SMask Form XObjects containing painted text modulate masked text opacity: white mask text preserves 21:1 contrast while 0.2 gray mask text fails AA contrast (ISO 32000-1, 11.6.5.2)", || {
+        let mut d = basic();
+        let font_res = dictionary! { "Font" => dictionary! { "F1" => Object::Reference(d.font) } };
+        let smask_white = d.d.add_object(lopdf::Stream::new(
+            dictionary! {
+                "Type" => "XObject",
+                "Subtype" => "Form",
+                "FormType" => 1,
+                "BBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+                "Group" => dictionary! { "S" => "Transparency", "CS" => "DeviceGray" },
+                "Resources" => font_res.clone(),
+            },
+            format!(
+                "BT /F1 12 Tf 72 650 Td 1 1 1 rg {} Tj ET\n",
+                pdf_str("Opaque Mask Text")
+            )
+            .into_bytes(),
+        ));
+        let smask_dim = d.d.add_object(lopdf::Stream::new(
+            dictionary! {
+                "Type" => "XObject",
+                "Subtype" => "Form",
+                "FormType" => 1,
+                "BBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+                "Group" => dictionary! { "S" => "Transparency", "CS" => "DeviceGray" },
+                "Resources" => font_res,
+            },
+            format!(
+                "BT /F1 12 Tf 72 600 Td 0.2 0.2 0.2 rg {} Tj ET\n",
+                pdf_str("Dim Mask Text")
+            )
+            .into_bytes(),
+        ));
+        let gs_white = d.d.add_object(dictionary! {
+            "Type" => "ExtGState",
+            "SMask" => dictionary! {
+                "Type" => "Mask",
+                "S" => "Luminosity",
+                "G" => Object::Reference(smask_white),
+            },
+        });
+        let gs_dim = d.d.add_object(dictionary! {
+            "Type" => "ExtGState",
+            "SMask" => dictionary! {
+                "Type" => "Mask",
+                "S" => "Luminosity",
+                "G" => Object::Reference(smask_dim),
+            },
+        });
+        d.resources[0].set(
+            "ExtGState",
+            dictionary! {
+                "GsWhite" => Object::Reference(gs_white),
+                "GsDim" => Object::Reference(gs_dim),
+            },
+        );
+        let p1 = d.elem(None, "P");
+        let m1 = d.mcid(p1, 0);
+        d.draw(
+            0,
+            &format!(
+                "/P <</MCID {m1}>> BDC q /GsWhite gs 0 0 0 rg BT /F1 12 Tf 72 650 Td {} Tj ET Q EMC",
+                pdf_str("Opaque Mask Text")
+            ),
+        );
+        let p2 = d.elem(None, "P");
+        let m2 = d.mcid(p2, 0);
+        d.draw(
+            0,
+            &format!(
+                "/P <</MCID {m2}>> BDC q /GsDim gs 0 0 0 rg BT /F1 12 Tf 72 600 Td {} Tj ET Q EMC",
+                pdf_str("Dim Mask Text")
+            ),
+        );
+        d.finish()
+    };
+    "contrast-tiling-pattern-text" => "Colored PatternType 1 tiling patterns whose cell paints text contribute to both backdrop fills and pattern-filled text contrast evaluation (ISO 32000-1, 8.7.3)", || {
+        let mut d = basic();
+        let font_res = dictionary! { "Font" => dictionary! { "F1" => Object::Reference(d.font) } };
+        let pat_blue = d.d.add_object(lopdf::Stream::new(
+            dictionary! {
+                "Type" => "Pattern",
+                "PatternType" => 1,
+                "PaintType" => 1,
+                "TilingType" => 1,
+                "BBox" => vec![0.into(), (-4).into(), 100.into(), 16.into()],
+                "XStep" => 100,
+                "YStep" => 14,
+                "Resources" => font_res.clone(),
+            },
+            b"BT /F1 18 Tf 0 0 Td 0 0 1 rg (MMMMMMMMMM) Tj ET\n".to_vec(),
+        ));
+        let pat_yellow = d.d.add_object(lopdf::Stream::new(
+            dictionary! {
+                "Type" => "Pattern",
+                "PatternType" => 1,
+                "PaintType" => 1,
+                "TilingType" => 1,
+                "BBox" => vec![0.into(), (-4).into(), 100.into(), 16.into()],
+                "XStep" => 100,
+                "YStep" => 14,
+                "Resources" => font_res,
+            },
+            b"BT /F1 18 Tf 0 0 Td 1 1 0 rg (MMMMMMMMMM) Tj ET\n".to_vec(),
+        ));
+        d.resources[0].set(
+            "Pattern",
+            dictionary! {
+                "PBlue" => Object::Reference(pat_blue),
+                "PYellow" => Object::Reference(pat_yellow),
+            },
+        );
+        d.draw(0, "/Artifact BMC q /Pattern cs /PBlue scn 64 630 260 40 re f Q EMC");
+        let p1 = d.elem(None, "P");
+        let m1 = d.mcid(p1, 0);
+        d.draw(
+            0,
+            &format!(
+                "/P <</MCID {m1}>> BDC q 1 1 1 rg BT /F1 12 Tf 72 645 Td {} Tj ET Q EMC",
+                pdf_str("White on blue tiled text")
+            ),
+        );
+        let p2 = d.elem(None, "P");
+        let m2 = d.mcid(p2, 0);
+        d.draw(
+            0,
+            &format!(
+                "/P <</MCID {m2}>> BDC q /Pattern cs /PBlue scn BT /F1 18 Tf 72 580 Td {} Tj ET Q EMC",
+                pdf_str("Blue pattern text")
+            ),
+        );
+        let p3 = d.elem(None, "P");
+        let m3 = d.mcid(p3, 0);
+        d.draw(
+            0,
+            &format!(
+                "/P <</MCID {m3}>> BDC q /Pattern cs /PYellow scn BT /F1 12 Tf 72 530 Td {} Tj ET Q EMC",
+                pdf_str("Yellow pattern text")
+            ),
+        );
+        d.finish()
+    };
+    "contrast-tiling-pattern-alpha" => "Semi-transparent colored PatternType 1 tiling pattern filling text preserves pattern alpha during foreground compositing and fails AA contrast (ISO 32000-1, 8.7.3 and 11.3.4)", || {
+        let mut d = basic();
+        let gs_alpha = d.d.add_object(dictionary! {
+            "Type" => "ExtGState",
+            "ca" => 0.15,
+        });
+        let pat_fade = d.d.add_object(lopdf::Stream::new(
+            dictionary! {
+                "Type" => "Pattern",
+                "PatternType" => 1,
+                "PaintType" => 1,
+                "TilingType" => 1,
+                "BBox" => vec![0.into(), 0.into(), 20.into(), 20.into()],
+                "XStep" => 20,
+                "YStep" => 20,
+                "Resources" => dictionary! {
+                    "ExtGState" => dictionary! { "GsA" => Object::Reference(gs_alpha) },
+                },
+            },
+            b"q /GsA gs 0 0 0 rg 0 0 20 20 re f Q\n".to_vec(),
+        ));
+        d.resources[0].set(
+            "Pattern",
+            dictionary! { "PFade" => Object::Reference(pat_fade) },
+        );
+        let p1 = d.elem(None, "P");
+        let m1 = d.mcid(p1, 0);
+        d.draw(
+            0,
+            &format!(
+                "/P <</MCID {m1}>> BDC q /Pattern cs /PFade scn BT /F1 12 Tf 72 650 Td {} Tj ET Q EMC",
+                pdf_str("Translucent pattern text")
+            ),
+        );
+        d.finish()
+    };
 }
