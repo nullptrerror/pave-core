@@ -98,8 +98,9 @@ fn main() {
             report.issues.len(),
         );
     }
-    // Single-file process exits immediately; let the OS reclaim large report allocations at once.
+    // Single-file process exits immediately; let the OS reclaim large buffers at once.
     std::mem::forget(report);
+    std::mem::forget(bytes);
 }
 
 /// Scans multiple PDFs in one long-lived process: reads `"<input.pdf>\t<output.json>"` lines

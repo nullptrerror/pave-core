@@ -260,12 +260,24 @@ fn oct_char(input: ParserInput) -> NomResult<u8> {
 }
 
 /// PAVE: a name read byte by byte (as `many0` of a `#` and two hexadecimal digits, or a
-/// regular character other than `#`, read it).
+/// regular character other than `#`, read it), with a single-allocation fast path when no
+/// `#XX` escape appears.
 pub(crate) fn name(input: ParserInput) -> NomResult<Vec<u8>> {
     let Some(rest) = input.strip_prefix(b"/") else {
         return Err(nom::Err::Error(NomError::from_error_kind(input, ErrorKind::Tag)));
     };
-    let (mut out, mut i) = (Vec::new(), 0);
+    let mut i = 0;
+    while i < rest.len() {
+        let c = rest[i];
+        if c == b'#' || !is_regular(c) {
+            break;
+        }
+        i += 1;
+    }
+    if rest.get(i) != Some(&b'#') {
+        return Ok((&rest[i..], rest[..i].to_vec()));
+    }
+    let mut out = rest[..i].to_vec();
     loop {
         match rest.get(i) {
             Some(b'#') => match rest.get(i + 1..i + 3) {
@@ -572,7 +584,7 @@ fn dictionary_with(
         return Err(nom::Err::Error(NomError::from_error_kind(input, ErrorKind::Tag)));
     };
     let rest = skip_space_bytes(rest);
-    let (rest, dict) = inner_dictionary_with(rest, depth, custom_real, shrink)?;
+    let (rest, dict) = inner_dictionary_with(rest, depth, custom_real, shrink, 0)?;
     match rest.strip_prefix(b">>") {
         Some(after) => Ok((after, dict)),
         None => Err(nom::Err::Error(NomError::from_error_kind(rest, ErrorKind::Tag))),
@@ -584,8 +596,13 @@ fn inner_dictionary_with(
     depth: usize,
     custom_real: Option<RealParser>,
     shrink: bool,
+    initial_capacity: usize,
 ) -> NomResult<Dictionary> {
-    let mut dict = Dictionary::new();
+    let mut dict = if initial_capacity > 0 {
+        Dictionary::with_capacity(initial_capacity)
+    } else {
+        Dictionary::new()
+    };
     loop {
         if rest.first() != Some(&b'/') {
             break;
@@ -1646,7 +1663,7 @@ fn inline_image_impl_with(
     custom_real: Option<RealParser>,
 ) -> NomResult<(Object, std::borrow::Cow<'static, str>)> {
     let (input, stream_dict) =
-        inner_dictionary_with(input, crate::reader::MAX_NESTING_DEPTH, custom_real, false)?;
+        inner_dictionary_with(input, crate::reader::MAX_NESTING_DEPTH, custom_real, false, 6)?;
     // PAVE: ID is followed by a single white-space character; the image data may itself
     // start with bytes that look like white space (e.g. pixel values 0x20).
     let Some(input) = input.strip_prefix(b"ID") else {

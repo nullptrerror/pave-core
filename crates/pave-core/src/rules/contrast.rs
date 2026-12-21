@@ -224,7 +224,13 @@ fn page_text_roi(
         });
     };
     for (idx, leaf) in page.leaves.iter().enumerate() {
-        if leaf.kind != LeafKind::Text || leaf.artifact {
+        if leaf.kind != LeafKind::Text
+            || leaf.artifact
+            || leaf.raw.is_true("ocHidden")
+            || leaf.raw.is_true("streamUnpainted")
+            || leaf.raw.is_true("clipNull")
+            || matches!(leaf.raw.get_i64("renderMode"), Some(3 | 7))
+        {
             continue;
         }
         if cutoff.is_some_and(|cut| (page.page_number, idx) >= cut) {

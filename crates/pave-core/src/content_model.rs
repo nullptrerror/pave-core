@@ -2214,66 +2214,203 @@ impl PageBuilder {
                 let clip_table: Vec<std::sync::Arc<Value>> =
                     clips.into_iter().map(std::sync::Arc::new).collect();
                 let kl_count = batch.key_lists().len();
-                let mut leaf_pos_table: Vec<Option<[Option<usize>; 17]>> = vec![None; kl_count];
+                let leaf_pos_table: Vec<[Option<usize>; 17]> = batch
+                    .key_lists()
+                    .iter()
+                    .map(|kl| crate::leafcode::key_positions(kl, &leaf_key::KEYS))
+                    .collect();
                 let mut str_pos_table: Vec<Option<[Option<usize>; 4]>> = vec![None; kl_count];
                 let mut last_marks: Option<std::sync::Arc<[Mark]>> = None;
-                let mut leaves: Vec<Leaf> = Vec::with_capacity(batch.len());
-                let mut leaf_rec_indices: Vec<usize> = Vec::with_capacity(batch.len());
-                let mut ops_cursor = 0usize;
-                for i in 0..batch.len() {
-                    let sidecar_range = text_ops.next_for_leaf(i, &mut ops_cursor);
-                    let rec = batch.get(i);
-                    let kl = rec.key_list_id();
-                    let lpos = *leaf_pos_table[kl].get_or_insert_with(|| {
-                        crate::leafcode::key_positions(rec.keys(), &leaf_key::KEYS)
-                    });
-                    let Some(mut l) = leaf_from_record_ref(
-                        rec,
-                        &lpos,
-                        &clip_table,
-                        &mut self.fonts,
-                        sidecar_range.map(|(s, e)| e - s),
-                    ) else {
-                        batch.mark_dropped(i);
-                        continue;
-                    };
-                    match &last_marks {
-                        Some(marks)
-                            if std::sync::Arc::ptr_eq(marks, &l.marks) || **marks == *l.marks =>
-                        {
-                            l.marks = marks.clone();
+                let batch_len = batch.len();
+                let mut leaves: Vec<Leaf> = Vec::with_capacity(batch_len);
+                let mut leaf_rec_indices: Vec<usize> = Vec::with_capacity(batch_len);
+                #[cfg(not(target_arch = "wasm32"))]
+                let par_workers = if batch_len >= 65_536 {
+                    std::thread::available_parallelism()
+                        .map_or(1, usize::from)
+                        .min(8)
+                        .min(batch_len / 16_384)
+                } else {
+                    1
+                };
+                #[cfg(target_arch = "wasm32")]
+                let par_workers = 1usize;
+
+                if par_workers >= 2 {
+                    #[cfg(not(target_arch = "wasm32"))]
+                    {
+                        let chunk_size = batch_len.div_ceil(par_workers);
+                        let batch_ref = &batch;
+                        let pos_ref = &leaf_pos_table;
+                        let clip_ref = &clip_table;
+                        let ops_ref = &text_ops;
+                        let all_fonts = &self.fonts.all;
+                        let chunks: Vec<(Vec<Leaf>, Vec<usize>, Vec<usize>)> =
+                            std::thread::scope(|scope| {
+                                let mut handles = Vec::with_capacity(par_workers);
+                                for w in 0..par_workers {
+                                    let start = w * chunk_size;
+                                    if start >= batch_len {
+                                        break;
+                                    }
+                                    let end = (start + chunk_size).min(batch_len);
+                                    handles.push(scope.spawn(move || {
+                                        let mut local_fonts = FontShare::sharing(all_fonts);
+                                        let mut ops_cursor = ops_ref.cursor_at(start);
+                                        let mut local_leaves = Vec::with_capacity(end - start);
+                                        let mut local_indices = Vec::with_capacity(end - start);
+                                        let mut local_dropped = Vec::new();
+                                        for i in start..end {
+                                            let sidecar_range =
+                                                ops_ref.next_for_leaf(i, &mut ops_cursor);
+                                            let rec = batch_ref.get(i);
+                                            let lpos = &pos_ref[rec.key_list_id()];
+                                            let Some(mut l) = leaf_from_record_ref(
+                                                rec,
+                                                lpos,
+                                                clip_ref,
+                                                &mut local_fonts,
+                                                sidecar_range.map(|(s, e)| e - s),
+                                            ) else {
+                                                local_dropped.push(i);
+                                                continue;
+                                            };
+                                            if !l.clip_shapes.is_empty() {
+                                                l.compact();
+                                            }
+                                            local_leaves.push(l);
+                                            local_indices.push(i);
+                                        }
+                                        (local_leaves, local_indices, local_dropped)
+                                    }));
+                                }
+                                handles
+                                    .into_iter()
+                                    .map(|h| {
+                                        h.join().unwrap_or_else(|p| std::panic::resume_unwind(p))
+                                    })
+                                    .collect()
+                            });
+                        let mut ops_cursor = 0usize;
+                        let mut last_mapped_ptr: Option<usize> = None;
+                        for (mut chunk_leaves, chunk_indices, chunk_dropped) in chunks {
+                            for idx in chunk_dropped {
+                                batch.mark_dropped(idx);
+                            }
+                            for (l, &i) in chunk_leaves.iter_mut().zip(&chunk_indices) {
+                                if !l.marks.is_empty() {
+                                    let ptr =
+                                        std::sync::Arc::as_ptr(&l.marks) as *const () as usize;
+                                    match &last_marks {
+                                        Some(marks) if std::sync::Arc::ptr_eq(marks, &l.marks) => {}
+                                        Some(marks) if last_mapped_ptr == Some(ptr) => {
+                                            l.marks = marks.clone();
+                                        }
+                                        Some(marks) if **marks == *l.marks => {
+                                            last_mapped_ptr = Some(ptr);
+                                            l.marks = marks.clone();
+                                        }
+                                        _ => {
+                                            last_mapped_ptr = None;
+                                            last_marks = Some(l.marks.clone());
+                                        }
+                                    }
+                                }
+                                if l.kind == LeafKind::Text {
+                                    let sidecar_range = text_ops.next_for_leaf(i, &mut ops_cursor);
+                                    let rec = batch.get(i);
+                                    let kl = rec.key_list_id();
+                                    let spos = *str_pos_table[kl].get_or_insert_with(|| {
+                                        crate::leafcode::key_positions(
+                                            rec.keys(),
+                                            &string_key::KEYS,
+                                        )
+                                    });
+                                    decode_strings_from_ref(
+                                        doc,
+                                        &mut self.decoders,
+                                        &mut self.glyphs,
+                                        rec,
+                                        &spos,
+                                        l,
+                                        pages[index],
+                                        hooks,
+                                        sidecar_range.map(|(s, e)| (&text_ops, s, e)),
+                                    );
+                                    if let Some(font) = l.font_object.as_deref() {
+                                        l.decode_throws = match self.throws.get(font) {
+                                            Some(&known) => known,
+                                            None => {
+                                                *self.throws.entry(font.to_string()).or_insert_with(
+                                                    || hooks.text_decoding_throws(doc, font),
+                                                )
+                                            }
+                                        };
+                                    }
+                                    l.compact();
+                                    batch.mark_strip_text_runs(i);
+                                }
+                            }
+                            leaves.append(&mut chunk_leaves);
+                            leaf_rec_indices.extend_from_slice(&chunk_indices);
                         }
-                        _ => last_marks = Some(l.marks.clone()),
                     }
-                    if l.kind == LeafKind::Text {
-                        let spos = *str_pos_table[kl].get_or_insert_with(|| {
-                            crate::leafcode::key_positions(rec.keys(), &string_key::KEYS)
-                        });
-                        decode_strings_from_ref(
-                            doc,
-                            &mut self.decoders,
-                            &mut self.glyphs,
+                } else {
+                    let mut ops_cursor = 0usize;
+                    for i in 0..batch_len {
+                        let sidecar_range = text_ops.next_for_leaf(i, &mut ops_cursor);
+                        let rec = batch.get(i);
+                        let kl = rec.key_list_id();
+                        let lpos = &leaf_pos_table[kl];
+                        let Some(mut l) = leaf_from_record_ref(
                             rec,
-                            &spos,
-                            &mut l,
-                            pages[index],
-                            hooks,
-                            sidecar_range.map(|(s, e)| (&text_ops, s, e)),
-                        );
-                        if let Some(font) = l.font_object.as_deref() {
-                            l.decode_throws = match self.throws.get(font) {
-                                Some(&known) => known,
-                                None => *self
-                                    .throws
-                                    .entry(font.to_string())
-                                    .or_insert_with(|| hooks.text_decoding_throws(doc, font)),
-                            };
+                            lpos,
+                            &clip_table,
+                            &mut self.fonts,
+                            sidecar_range.map(|(s, e)| e - s),
+                        ) else {
+                            batch.mark_dropped(i);
+                            continue;
+                        };
+                        match &last_marks {
+                            Some(marks) if std::sync::Arc::ptr_eq(marks, &l.marks) => {}
+                            Some(marks) if **marks == *l.marks => {
+                                l.marks = marks.clone();
+                            }
+                            _ => last_marks = Some(l.marks.clone()),
                         }
-                        batch.mark_strip_text_runs(i);
+                        if l.kind == LeafKind::Text {
+                            let spos = *str_pos_table[kl].get_or_insert_with(|| {
+                                crate::leafcode::key_positions(rec.keys(), &string_key::KEYS)
+                            });
+                            decode_strings_from_ref(
+                                doc,
+                                &mut self.decoders,
+                                &mut self.glyphs,
+                                rec,
+                                &spos,
+                                &mut l,
+                                pages[index],
+                                hooks,
+                                sidecar_range.map(|(s, e)| (&text_ops, s, e)),
+                            );
+                            if let Some(font) = l.font_object.as_deref() {
+                                l.decode_throws = match self.throws.get(font) {
+                                    Some(&known) => known,
+                                    None => *self
+                                        .throws
+                                        .entry(font.to_string())
+                                        .or_insert_with(|| hooks.text_decoding_throws(doc, font)),
+                                };
+                            }
+                            batch.mark_strip_text_runs(i);
+                            l.compact();
+                        } else if !l.clip_shapes.is_empty() {
+                            l.compact();
+                        }
+                        leaves.push(l);
+                        leaf_rec_indices.push(i);
                     }
-                    l.compact();
-                    leaves.push(l);
-                    leaf_rec_indices.push(i);
                 }
                 let mut sequences: HashMap<(Option<String>, i64), Vec<usize>> = HashMap::new();
                 for seq in inventory["markedSequences"]
