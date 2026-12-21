@@ -973,12 +973,30 @@ fn encode_records(records: &[Record]) -> Option<Data> {
 /// Packs kept records from a contiguous [`RecordBatch`] directly into [`Data`].
 fn encode_batch_data(batch: &RecordBatch, exclude: &[&str]) -> Option<Data> {
     const STRIP: [&str; 4] = ["textRuns", "textRunFlips", "glyphOrigins", "glyphRects"];
-    const GEOM: [&str; 5] = [
+    const GEOM: [&str; 23] = [
         "subpaths",
         "strokeSubpaths",
         "strokeClosed",
         "inlineImage",
         "clipBounds",
+        "lineWidth",
+        "rasterLineWidth",
+        "rasterLineCap",
+        "lineCap",
+        "rasterDash",
+        "rasterDashArray",
+        "rasterDashPhase",
+        "fillAlpha",
+        "strokeAlpha",
+        "ownFillAlpha",
+        "ownStrokeAlpha",
+        "blendModeName",
+        "groups",
+        "groupMasks",
+        "softMaskGroup",
+        "ownSoftMask",
+        "fillPattern",
+        "strokePattern",
     ];
     let key_lists = batch.key_lists();
     // Map `(key_list_id, strip_text_runs, drop_geometry, drop_ctm)` directly to shape id in O(1).
@@ -1012,6 +1030,9 @@ fn encode_batch_data(batch: &RecordBatch, exclude: &[&str]) -> Option<Data> {
                         && !(strip && STRIP.contains(&k))
                         && !(drop_geom && GEOM.contains(&k))
                         && !(drop_ctm && k == "ctm")
+                        && !(drop_geom
+                            && drop_ctm
+                            && matches!(k, "userLineWidth" | "rasterUserLineWidth"))
                         && !list[i + 1..].iter().any(|later| later.as_str() == k)
                 })
                 .map(|i| i as u16)

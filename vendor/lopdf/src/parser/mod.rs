@@ -675,13 +675,48 @@ fn recover_stream_length(input: ParserInput) -> Option<(ParserInput, ParserInput
     recovered
 }
 
-fn stream<'a>(
-    input: ParserInput<'a>, reader: &Reader, already_seen: &mut HashSet<ObjectId>, recover_length: bool,
+/// PAVE: matches the `stream` keyword and EOL after a dictionary without moving the
+/// dictionary unless a stream actually follows.
+#[inline]
+fn stream_keyword_eol(after_dict: ParserInput) -> Option<(ParserInput, bool)> {
+    let after_sp = skip_space_bytes(after_dict);
+    let after_kw = after_sp.strip_prefix(b"stream")?;
+    let mut j = 0;
+    while j < after_kw.len() && matches!(after_kw[j], b' ' | b'\t') {
+        j += 1;
+    }
+    let after_hsp = &after_kw[j..];
+    if let Some(rest) = after_hsp.strip_prefix(b"\r\n") {
+        Some((rest, false))
+    } else if let Some(rest) = after_hsp.strip_prefix(b"\n") {
+        Some((rest, false))
+    } else if let Some(rest) = after_hsp.strip_prefix(b"\r") {
+        Some((rest, true))
+    } else {
+        None
+    }
+}
+
+/// PAVE: parses the stream body after its dictionary (`<<...>>`) and `stream` EOL have
+/// already been parsed, avoiding double-parsing every non-stream dictionary in `object()`.
+#[allow(clippy::too_many_arguments)]
+fn stream_from_dict<'a>(
+    i: ParserInput<'a>,
+    lone_cr: bool,
+    dict: Dictionary,
+    start_len: usize,
+    reader: &Reader,
+    already_seen: &mut HashSet<ObjectId>,
+    recover_length: bool,
     recovery_bound: Option<usize>,
 ) -> NomResult<'a, Object> {
-    let (i, (dict, (_, _, _, line_end))) = (dictionary, (space, tag(&b"stream"[..]), space0, eol)).parse(input)?;
-    let lone_cr = line_end == &[b'\r'][..];
-    let flag = |object: Object| match object { Object::Stream(mut stream) => { stream.lone_cr_eol = lone_cr; Object::Stream(stream) } other => other };
+    let flag = |object: Object| match object {
+        Object::Stream(mut stream) => {
+            stream.lone_cr_eol = lone_cr;
+            Object::Stream(stream)
+        }
+        other => other,
+    };
 
     if let Ok(length) = dict.get(b"Length").and_then(|value| {
         if let Ok(id) = value.as_reference() {
@@ -706,7 +741,7 @@ fn stream<'a>(
                 map((space0, opt(eol), space0, tag(&b"endstream"[..])), |_| ()).parse(rest)
             }
         };
-        match terminated(take(length), end_marker).parse(i) {
+        return match terminated(take(length), end_marker).parse(i) {
             Ok((remaining, data)) => Ok((remaining, flag(Object::from(Stream::new(dict, data.to_vec()))))),
             Err(_) if recover_length && !reader.strict => {
                 // The scan must not cross into a neighbouring indirect object,
@@ -725,11 +760,10 @@ fn stream<'a>(
                 Ok((remaining, flag(Object::from(Stream::new(dict, data.to_vec())))))
             }
             Err(_) => Err(nom::Err::Failure(NomError::from_error_kind(i, ErrorKind::LengthValue))),
-        }
-    } else {
-        // Return position relative to the start of the stream dictionary.
-        Ok((i, flag(Object::from(Stream::with_position(dict, input.len() - i.len())))))
+        };
     }
+    // Return position relative to the start of the stream dictionary.
+    Ok((i, flag(Object::from(Stream::with_position(dict, start_len - i.len())))))
 }
 
 fn unsigned_int<I: FromStr>(input: ParserInput) -> NomResult<I> {
@@ -739,6 +773,7 @@ fn unsigned_int<I: FromStr>(input: ParserInput) -> NomResult<I> {
     .parse(input)
 }
 
+#[cfg(test)]
 fn object_id(input: ParserInput) -> NomResult<ObjectId> {
     pair(terminated(unsigned_int, space), terminated(unsigned_int, space)).parse(input)
 }
@@ -974,22 +1009,80 @@ fn _direct_object(depth: usize) -> impl Fn(ParserInput) -> NomResult<Object> {
     }
 }
 
+pub(crate) fn direct_object_with_real(
+    input: ParserInput,
+    custom_real: Option<RealParser>,
+) -> Option<Object> {
+    strip_nom(_direct_object_with(input, crate::reader::MAX_NESTING_DEPTH, custom_real, true))
+}
+
+#[allow(dead_code)]
 pub fn direct_object(input: ParserInput) -> Option<Object> {
-    strip_nom(_direct_object(crate::reader::MAX_NESTING_DEPTH)(input))
+    direct_object_with_real(input, real_parser())
 }
 
 fn object<'a>(
     input: ParserInput<'a>, reader: &Reader, already_seen: &mut HashSet<ObjectId>, recover_stream_length: bool,
     recovery_bound: Option<usize>,
 ) -> NomResult<'a, Object> {
-    terminated(
-        alt((
-            |input| stream(input, reader, already_seen, recover_stream_length, recovery_bound),
-            _direct_objects(crate::reader::MAX_NESTING_DEPTH),
-        )),
-        space,
-    )
-    .parse(input)
+    let custom_real = real_parser();
+    if input.starts_with(b"<<") {
+        let (after_dict, dict) = dictionary_with(input, crate::reader::MAX_NESTING_DEPTH, custom_real, true)?;
+        let (rest, obj) = match stream_keyword_eol(after_dict) {
+            Some((body_start, lone_cr)) => stream_from_dict(
+                body_start,
+                lone_cr,
+                dict,
+                input.len(),
+                reader,
+                already_seen,
+                recover_stream_length,
+                recovery_bound,
+            )?,
+            None => (after_dict, Object::Dictionary(dict)),
+        };
+        return Ok((skip_space_bytes(rest), obj));
+    }
+    let (rest, obj) = _direct_objects_with(input, crate::reader::MAX_NESTING_DEPTH, custom_real, true)?;
+    Ok((skip_space_bytes(rest), obj))
+}
+
+/// PAVE: fast byte-level parser for `<u32> <u16> obj` indirect object headers.
+#[inline]
+fn parse_indirect_header(input: ParserInput) -> Option<(ParserInput, ObjectId)> {
+    let rest = skip_space_bytes(input);
+    let mut i = 0;
+    let mut num: u64 = 0;
+    while i < rest.len() && rest[i].is_ascii_digit() {
+        num = num.checked_mul(10)?.checked_add((rest[i] - b'0') as u64)?;
+        i += 1;
+    }
+    if i == 0 {
+        return None;
+    }
+    let num = u32::try_from(num).ok()?;
+    let after_num = &rest[i..];
+    let after_sp1 = skip_space_bytes(after_num);
+    if after_sp1.len() == after_num.len() {
+        return None;
+    }
+    let mut j = 0;
+    let mut gen_num: u32 = 0;
+    while j < after_sp1.len() && after_sp1[j].is_ascii_digit() {
+        gen_num = gen_num.checked_mul(10)?.checked_add((after_sp1[j] - b'0') as u32)?;
+        j += 1;
+    }
+    if j == 0 {
+        return None;
+    }
+    let gen_num = u16::try_from(gen_num).ok()?;
+    let after_gen = &after_sp1[j..];
+    let after_sp2 = skip_space_bytes(after_gen);
+    if after_sp2.len() == after_gen.len() {
+        return None;
+    }
+    let after_obj = after_sp2.strip_prefix(b"obj")?;
+    Some((skip_space_bytes(after_obj), (num, gen_num)))
 }
 
 pub fn indirect_object(
@@ -1018,9 +1111,7 @@ fn _indirect_object<'a>(
     input: ParserInput<'a>, offset: usize, expected_id: Option<ObjectId>, reader: &Reader,
     already_seen: &mut HashSet<ObjectId>, recover_stream_length: bool, recovery_bound: Option<usize>,
 ) -> crate::Result<(ObjectId, Object)> {
-    let (i, (_, object_id)) = terminated((space, object_id), pair(tag(&b"obj"[..]), space))
-        .parse(input)
-        .map_err(|_| Error::IndirectObject { offset })?;
+    let (i, object_id) = parse_indirect_header(input).ok_or(Error::IndirectObject { offset })?;
     if let Some(expected_id) = expected_id
         && object_id != expected_id
     {
@@ -1036,12 +1127,9 @@ fn _indirect_object<'a>(
     {
         return Ok((object_id, Object::Null));
     }
-    let (_, mut object) = terminated(
-        |i: ParserInput<'a>| object(i, reader, already_seen, recover_stream_length, recovery_bound),
-        (space, opt(tag(&b"endobj"[..])), space),
-    )
-    .parse(i)
-    .map_err(|_| Error::IndirectObject { offset })?;
+    let (_, mut object) =
+        object(i, reader, already_seen, recover_stream_length, recovery_bound)
+            .map_err(|_| Error::IndirectObject { offset })?;
 
     offset_stream(&mut object, object_offset);
 

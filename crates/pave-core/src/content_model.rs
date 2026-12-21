@@ -1059,6 +1059,13 @@ impl FontShare {
         self.marks_encoded(Some(bytes))
     }
 
+    #[inline]
+    fn none_font(&mut self) -> SharedFont {
+        self.none
+            .get_or_insert_with(|| (std::sync::Arc::new(Value::Null), None))
+            .clone()
+    }
+
     fn get(&mut self, value: &Raw, encoded: Option<&[u8]>) -> SharedFont {
         let shared = |font: Value| {
             let id = font["objectId"].as_str().map(std::sync::Arc::from);
@@ -1156,7 +1163,11 @@ fn leaf_from_record_ref(
         Vec::new()
     };
     let marks = fonts.marks_encoded(field(MARKED_CONTENT));
-    let (font, font_object) = fonts.get_encoded(field(FONT_METADATA));
+    let (font, font_object) = if kind == LeafKind::Text {
+        fonts.get_encoded(field(FONT_METADATA))
+    } else {
+        fonts.none_font()
+    };
     let (glyph_rects, flips) = if kind == LeafKind::Text {
         (
             field(GLYPH_RECTS)
@@ -2431,7 +2442,7 @@ impl PageBuilder {
                         "glyphOrigins",
                         "glyphRects",
                     ];
-                    const EXTRACTED_NO_TEXT_KEYS: [&str; 18] = [
+                    const EXTRACTED_DEFAULT_KEYS: [&str; 15] = [
                         "kind",
                         "bounds",
                         "markedContent",
@@ -2445,6 +2456,25 @@ impl PageBuilder {
                         "textRunFlips",
                         "glyphOrigins",
                         "glyphRects",
+                        "operator",
+                        "rasterOperator",
+                    ];
+                    const EXTRACTED_NO_TEXT_KEYS: [&str; 20] = [
+                        "kind",
+                        "bounds",
+                        "markedContent",
+                        "artifact",
+                        "fontMetadata",
+                        "clipShapeIds",
+                        "placement",
+                        "operands",
+                        "textRunStrings",
+                        "textRuns",
+                        "textRunFlips",
+                        "glyphOrigins",
+                        "glyphRects",
+                        "operator",
+                        "rasterOperator",
                         "subpaths",
                         "strokeSubpaths",
                         "strokeClosed",
@@ -2584,8 +2614,12 @@ impl PageBuilder {
                             }
                         }
                     }
-                    let excluded: &[&str] = if !hooks.retain_path_details() && !has_text {
-                        &EXTRACTED_NO_TEXT_KEYS
+                    let excluded: &[&str] = if !hooks.retain_path_details() {
+                        if !has_text {
+                            &EXTRACTED_NO_TEXT_KEYS
+                        } else {
+                            &EXTRACTED_DEFAULT_KEYS
+                        }
                     } else {
                         &EXTRACTED_KEYS
                     };
@@ -2817,18 +2851,18 @@ fn page_weight(doc: &Document, page: ObjectId) -> usize {
     contents + forms
 }
 
-/// Memory budget for pages walked ahead concurrently (`PAVE_WALK_BUDGET_MB`, default 4 MB).
+/// Memory budget for pages walked ahead concurrently (`PAVE_WALK_BUDGET_MB`, default 16 MB).
 fn walk_budget() -> usize {
     static BUDGET: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
     *BUDGET.get_or_init(|| {
         std::env::var("PAVE_WALK_BUDGET_MB")
             .ok()
             .and_then(|v| v.trim().parse::<f64>().ok())
-            .map_or(4 << 20, |mb| (mb.max(0.) * 1048576.) as usize)
+            .map_or(16 << 20, |mb| (mb.max(0.) * 1048576.) as usize)
     })
 }
 
-/// Worker thread count for page walking and stream checking (`PAVE_WALK_THREADS`, default up to 8).
+/// Worker thread count for page walking and stream checking (`PAVE_WALK_THREADS`, default up to 16).
 pub fn walk_threads(pages: usize) -> usize {
     #[cfg(target_arch = "wasm32")]
     {
@@ -2846,7 +2880,7 @@ pub fn walk_threads(pages: usize) -> usize {
                     std::thread::available_parallelism()
                         .map_or(1, |n| n.get())
                         .saturating_sub(1)
-                        .min(8)
+                        .min(16)
                 })
         });
         if pages < 2 {

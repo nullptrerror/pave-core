@@ -1039,7 +1039,7 @@ impl Reader<'_> {
         // Build a map of which container each compressed object belongs to
         // according to the xref. This prevents stale ObjStm copies (e.g., from
         // linearization first-page sections) from overriding the correct version.
-        let compressed_obj_containers: BTreeMap<u32, u32> = self
+        let compressed_obj_containers: HashMap<u32, u32> = self
             .document
             .reference_table
             .entries
@@ -1058,6 +1058,7 @@ impl Reader<'_> {
         let load_one = |xref_id: u32,
                         offset: u32,
                         generation: u16,
+                        custom_real: Option<parser::RealParser>,
                         already_seen: &mut HashSet<ObjectId>,
                         local_obj_streams: &mut Vec<(ObjectId, Object)>,
                         local_zero_len: &mut Vec<ObjectId>|
@@ -1093,32 +1094,36 @@ impl Reader<'_> {
 
             if let Ok(stream) = object.as_stream() {
                 if stream.dict.has_type(b"ObjStm") && !is_encrypted {
-                    let obj_stream = match ObjectStream::new_with_limit(stream, self.max_decompressed_size) {
-                        Ok(obj_stream) => obj_stream,
-                        Err(e) => {
-                            error!("Object stream load error for {object_id:?}: {e:?}");
-                            return if self.strict { Err(e) } else { Ok(None) };
-                        }
-                    };
                     let container_id = object_id.0;
-                    if let Some(filter_func) = filter_func {
-                        local_obj_streams.extend(
-                            obj_stream
-                                .objects
-                                .into_iter()
-                                .filter(|((obj_num, _), _)| {
-                                    compressed_obj_containers
-                                        .get(obj_num)
-                                        .is_none_or(|&c| c == container_id)
-                                })
-                                .filter_map(|(id, mut obj)| filter_func(id, &mut obj)),
-                        );
-                    } else {
-                        local_obj_streams.extend(obj_stream.objects.into_iter().filter(|((obj_num, _), _)| {
+                    let start_len = local_obj_streams.len();
+                    if let Err(e) = ObjectStream::parse_into_with_limit(
+                        stream,
+                        self.max_decompressed_size,
+                        custom_real,
+                        |obj_num| {
                             compressed_obj_containers
-                                .get(obj_num)
+                                .get(&obj_num)
                                 .is_none_or(|&c| c == container_id)
-                        }));
+                        },
+                        local_obj_streams,
+                    ) {
+                        local_obj_streams.truncate(start_len);
+                        error!("Object stream load error for {object_id:?}: {e:?}");
+                        return if self.strict { Err(e) } else { Ok(None) };
+                    }
+                    if let Some(filter_func) = filter_func {
+                        let mut write = start_len;
+                        for read in start_len..local_obj_streams.len() {
+                            let (id, mut obj) = std::mem::replace(
+                                &mut local_obj_streams[read],
+                                ((0, 0), Object::Null),
+                            );
+                            if let Some(kept) = filter_func(id, &mut obj) {
+                                local_obj_streams[write] = kept;
+                                write += 1;
+                            }
+                        }
+                        local_obj_streams.truncate(write);
                     }
                 } else if stream.content.is_empty() {
                     local_zero_len.push(object_id);
@@ -1144,13 +1149,16 @@ impl Reader<'_> {
         // entry merge order and propagating any thread-local real parser hook.
         let loaded: Vec<LoadedEntry> = {
             #[cfg(not(target_arch = "wasm32"))]
-            let threads = if normal_entries.len() >= 1_024 {
-                std::thread::available_parallelism()
-                    .map_or(1, usize::from)
-                    .min(8)
-                    .min(normal_entries.len() / 256)
-            } else {
-                1
+            let threads = {
+                let total_entries = normal_entries.len() + compressed_obj_containers.len();
+                if normal_entries.len() >= 64 && total_entries >= 1_024 {
+                    std::thread::available_parallelism()
+                        .map_or(1, usize::from)
+                        .min(16)
+                        .min((normal_entries.len() / 32).max(1))
+                } else {
+                    1
+                }
             };
             #[cfg(target_arch = "wasm32")]
             let threads = 1usize;
@@ -1159,7 +1167,7 @@ impl Reader<'_> {
                 #[cfg(not(target_arch = "wasm32"))]
                 {
                     use std::sync::atomic::{AtomicUsize, Ordering};
-                    const BATCH: usize = 64;
+                    const BATCH: usize = 32;
                     let real_parser = crate::parser::real_parser();
                     let next_batch = AtomicUsize::new(0);
                     let total_batches = normal_entries.len().div_ceil(BATCH);
@@ -1190,6 +1198,7 @@ impl Reader<'_> {
                                                 xref_id,
                                                 offset,
                                                 generation,
+                                                real_parser,
                                                 &mut seen,
                                                 &mut local_os,
                                                 &mut local_zl,
@@ -1224,6 +1233,7 @@ impl Reader<'_> {
                 #[cfg(target_arch = "wasm32")]
                 unreachable!()
             } else {
+                let real_parser = crate::parser::real_parser();
                 let mut seen = HashSet::new();
                 let mut all_loaded = Vec::with_capacity(normal_entries.len());
                 for &(xref_id, offset, generation) in &normal_entries {
@@ -1231,6 +1241,7 @@ impl Reader<'_> {
                         xref_id,
                         offset,
                         generation,
+                        real_parser,
                         &mut seen,
                         &mut object_streams,
                         &mut zero_length_streams,

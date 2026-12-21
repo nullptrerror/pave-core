@@ -5072,6 +5072,11 @@ impl Walker<'_> {
                                 .abs()
                                 .sqrt();
                             let fills = !matches!(op.operator, "S" | "s");
+                            let skip_unpainted_geom = !inventory_fields
+                                && !retain_path_details
+                                && (state.clip_null
+                                    || self.stream_unpainted > 0
+                                    || marks_cache.oc_hidden);
                             self.leaf(
                                 "path",
                                 stream.as_deref(),
@@ -5155,7 +5160,7 @@ impl Walker<'_> {
                                         r.set_null("rasterDashArray");
                                         r.set_null("rasterDashPhase");
                                     }
-                                    if fills && points <= cap {
+                                    if fills && points <= cap && !skip_unpainted_geom {
                                         r.set_written("subpaths", |out| {
                                             encode_subpaths(&shape, out)
                                         });
@@ -5163,7 +5168,7 @@ impl Walker<'_> {
                                         r.set_null("subpaths");
                                     }
                                     // Stroked outlines (centre lines, flattened) and which are closed.
-                                    if stroke && points <= cap {
+                                    if stroke && points <= cap && !skip_unpainted_geom {
                                         r.set_written("strokeSubpaths", |out| {
                                             encode_subpaths(&shape, out)
                                         });
