@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **258**
+Total fixtures: **260**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -56,6 +56,7 @@ Total fixtures: **258**
 | `pdfs/contrast-low-on-fill.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | dark gray 12 pt text over a dark gray filled rectangle (~1.25:1) fails WCAG 1.4.3 AA |
 | `pdfs/contrast-smask-text.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Luminosity /SMask Form XObjects containing painted text modulate masked text opacity: white mask text preserves 21:1 contrast while 0.2 gray mask text fails AA contrast (ISO 32000-1, 11.6.5.2) |
 | `pdfs/contrast-tiling-pattern-alpha.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Semi-transparent colored PatternType 1 tiling pattern filling text preserves pattern alpha during foreground compositing and fails AA contrast (ISO 32000-1, 8.7.3 and 11.3.4) |
+| `pdfs/contrast-tiling-pattern-smask-shading.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Non-recursive PatternType 2 shading patterns inside a depth-2 Luminosity /SMask within a PatternType 1 tiling pattern evaluate accurately for WCAG contrast (ISO 32000-1, 8.7.4 and 11.6.5.2) |
 | `pdfs/contrast-tiling-pattern-text.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Colored PatternType 1 tiling patterns whose cell paints text contribute to both backdrop fills and pattern-filled text contrast evaluation (ISO 32000-1, 8.7.3) |
 | `pdfs/contrast-white-on-dark-fill.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | white 12 pt text over a dark navy filled rectangle (~17.5:1) passes WCAG 1.4.3 AA and 1.4.6 AAA |
 | `pdfs/contrast-xobject-oc-hidden.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Form XObjects hidden by /OC (indirect OCMD referencing an /OFF OCG, or direct OCMD with /VE [/Not ...]) are excluded from the visible contrast backdrop behind black text on white paper (ISO 32000-1, 8.11.2.2 and 8.11.3.3) |
@@ -130,6 +131,7 @@ Total fixtures: **258**
 | `pdfs/meta-lang-unknown-primary-2letter.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Catalog /Lang set to an unassigned two-letter subtag (JP) reports unknown primary language subtag (ISO 14289-1, 7.2 / BCP 47) |
 | `pdfs/meta-pdfua-wrong-prefix.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | XMP metadata declaring pdfua:part with wrong XML prefix pdfuaia instead of pdfuaid (ISO 14289-1, Clause 5) |
 | `pdfs/meta-pdfuaid-dual-prefix-wrong.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | XMP declares both pdfuaid and pdfuadd for the PDF/UA namespace URI but writes pdfuadd:part instead of pdfuaid:part (ISO 14289-1, Clause 5) |
+| `pdfs/parent-tree-orphan-pg.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Structure elements referencing an orphaned /Page object with /Parent and /StructParents validate ParentTree consistency and missing MCID entries (ISO 32000-1, 14.7.4.4) |
 | `pdfs/parse-empty-indirect-object.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Empty indirect object (n g obj endobj) is parsed leniently as null rather than dropped (ISO 32000-1, 7.3.10) |
 | `pdfs/parse-encrypt-indirect-o.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Empty-password encrypted PDF whose /Encrypt /O entry is an indirect string reference decrypts and scans cleanly (ISO 32000-1, 7.3.10 and 7.6.1) |
 | `pdfs/parse-objstm-comments.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | PDF 1.5 object stream with comments between the offset table and /First and before embedded objects parses all compressed objects (ISO 32000-1, 7.2.3 and 7.5.7) |

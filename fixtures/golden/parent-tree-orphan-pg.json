@@ -1,0 +1,70 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "parent-tree-orphan-pg.pdf",
+    "pages": 1,
+    "sizeBytes": 7829
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 33,
+        "warned": 0,
+        "failed": 2
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 33,
+        "warned": 0,
+        "failed": 2
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 6,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "StructuralParentTree-InconsistentEntry",
+      "caption": "Inconsistent entry found",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {}
+      ]
+    },
+    {
+      "id": "StructuralParentTree-MCIDEntryMissing",
+      "caption": "Entry for given \"MCID\" missing",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {}
+      ]
+    }
+  ]
+}

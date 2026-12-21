@@ -26,9 +26,11 @@ pub const NULL_REFERENCE: &str = "Missing required PDF object reference.";
 
 #[derive(Debug, Clone)]
 pub enum ContentRef {
-    /// Marked-content sequence: page, optional Form XObject stream (`None` = page content), MCID.
+    /// Marked-content sequence: resolved page number (when listed in `/Pages`), raw `/Pg`
+    /// indirect object ID, optional Form XObject stream (`None` = page content), and MCID.
     Mcid {
         page: Option<u32>,
+        page_obj: Option<ObjectId>,
         stream: Option<ObjectId>,
         mcid: i64,
     },
@@ -472,7 +474,7 @@ impl<'a> StructureModel<'a> {
         if let Some(root) = root {
             let mut visited = HashSet::new();
             for kid in kids(doc, root) {
-                if let Some(index) = model.add(kid, None, None, 0, &mut visited) {
+                if let Some(index) = model.add(kid, None, None, None, 0, &mut visited) {
                     model.roots.push(index);
                 }
             }
@@ -977,11 +979,19 @@ impl<'a> StructureModel<'a> {
         }
     }
 
+    fn page_object_of(dict: &Dictionary) -> Option<ObjectId> {
+        match dict.get_opt(b"Pg")? {
+            Object::Reference(id) => Some(*id),
+            _ => None,
+        }
+    }
+
     fn add(
         &mut self,
         object: &'a Object,
         parent: Option<usize>,
         inherited_page: Option<u32>,
+        inherited_page_obj: Option<ObjectId>,
         depth: usize,
         visited: &mut HashSet<ObjectId>,
     ) -> Option<usize> {
@@ -1028,6 +1038,7 @@ impl<'a> StructureModel<'a> {
             .and_then(get_name_string)
             .unwrap_or_default();
         let page = self.page_of(dict).or(inherited_page);
+        let page_obj = Self::page_object_of(dict).or(inherited_page_obj);
         let index = self.elements.len();
         if let Some(id) = id {
             self.index_of.insert(id, index);
@@ -1067,6 +1078,7 @@ impl<'a> StructureModel<'a> {
                         index,
                         ContentRef::Mcid {
                             page,
+                            page_obj,
                             stream: None,
                             mcid: *mcid,
                         },
@@ -1108,6 +1120,7 @@ impl<'a> StructureModel<'a> {
                             index,
                             ContentRef::Mcid {
                                 page: self.page_of(kd).or(page),
+                                page_obj: Self::page_object_of(kd).or(page_obj),
                                 stream,
                                 mcid,
                             },
@@ -1140,7 +1153,8 @@ impl<'a> StructureModel<'a> {
                                 },
                             );
                         }
-                    } else if let Some(child) = self.add(kid, Some(index), page, depth + 1, visited)
+                    } else if let Some(child) =
+                        self.add(kid, Some(index), page, page_obj, depth + 1, visited)
                     {
                         self.elements[index].children.push(child);
                         self.elements[index].kids.push(Kid::Element(child));
@@ -1171,6 +1185,7 @@ impl<'a> StructureModel<'a> {
                         page: Some(page),
                         stream,
                         mcid,
+                        ..
                     } => {
                         let Some(pc) = by_page.get(page) else {
                             continue;

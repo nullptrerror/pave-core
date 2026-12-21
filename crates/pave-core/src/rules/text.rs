@@ -353,6 +353,7 @@ pub fn own_text(
             page: Some(page),
             stream,
             mcid,
+            ..
         } = content
         else {
             continue;
@@ -612,6 +613,7 @@ fn blank_element(
                     page: Some(p),
                     stream,
                     mcid,
+                    ..
                 }) if *p == page => match page_index_by_number(pages, page).and_then(|pi| {
                     let pc = &pages[pi];
                     let stream_id = stream.map(|(n, g)| format!("{n}:{g}"));
@@ -837,6 +839,7 @@ fn element_text_with(
                     page: Some(page),
                     stream,
                     mcid,
+                    ..
                 }) = element.content.get(k)
                 {
                     if let Some(pc) = page_by_number(pages, *page) {
@@ -1557,6 +1560,7 @@ pub fn check_marked_content_position(
                 page: Some(page),
                 stream,
                 mcid,
+                ..
             } = content
             else {
                 continue;

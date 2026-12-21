@@ -414,7 +414,7 @@ pub fn check_parent_tree(
         .and_then(|r| get_dict_entry(doc, r, b"ParentTree"))
         .is_some_and(|v| !matches!(v, Object::Null));
     let mut reported_no_tree = false;
-    let mut pages_without = HashSet::new();
+    let mut pages_without: HashSet<(Option<u32>, Option<lopdf::ObjectId>)> = HashSet::new();
     let mut keys_without = HashSet::new();
     let trace = std::env::var_os("PAVE_TRACE_SPT").is_some();
     if let Some(defect) = &ctx.parent_tree_defect {
@@ -486,10 +486,40 @@ pub fn check_parent_tree(
             };
             match *content {
                 ContentRef::Mcid {
-                    page: Some(page),
+                    page,
+                    page_obj,
                     stream,
                     mcid,
-                } => {
+                } if page.is_some() || page_obj.is_some() => {
+                    let holder = match stream {
+                        Some(id) => doc
+                            .get_object(id)
+                            .ok()
+                            .and_then(|o| o.as_stream().ok())
+                            .map(|s| &s.dict),
+                        None => page_obj
+                            .and_then(|id| doc.get_dictionary(id).ok())
+                            .or_else(|| {
+                                page.and_then(|p| {
+                                    ctx.pages
+                                        .get(&p)
+                                        .and_then(|&id| doc.get_dictionary(id).ok())
+                                })
+                            }),
+                    };
+                    // When `/Pg` is not listed in `/Pages /Kids`, only validate if `/Pg`
+                    // resolves to a page dictionary linked to a `/Pages` node (`/Parent /Kids`),
+                    // matching `StructureModel::page_ref_state` (ISO 32000-1, 14.7.4.4).
+                    if page.is_none()
+                        && stream.is_none()
+                        && !holder.is_some_and(|d| {
+                            get_dict_entry(doc, d, b"Parent")
+                                .and_then(|p| crate::pdf_utils::get_dict(doc, p))
+                                .is_some_and(|parent| parent.has(b"Kids"))
+                        })
+                    {
+                        continue;
+                    }
                     // ISO 32000-1, Table 322: /ParentTree is required when any structure element
                     // contains content items.
                     if !has_tree && !reported_no_tree {
@@ -502,22 +532,16 @@ pub fn check_parent_tree(
                             crate::models::Occurrence::document(),
                         );
                     }
-                    let holder = match stream {
-                        Some(id) => doc
-                            .get_object(id)
-                            .ok()
-                            .and_then(|o| o.as_stream().ok())
-                            .map(|s| &s.dict),
-                        None => ctx
-                            .pages
-                            .get(&page)
-                            .and_then(|&p| doc.get_dictionary(p).ok()),
-                    };
                     let Some(key) = holder
                         .and_then(|d| d.get_opt(b"StructParents"))
                         .and_then(|v| v.as_i64().ok())
                     else {
-                        if pages_without.insert(page) {
+                        let page_key = if page.is_some() {
+                            (page, None)
+                        } else {
+                            (None, page_obj)
+                        };
+                        if pages_without.insert(page_key) {
                             report(
                                 collector,
                                 index,
