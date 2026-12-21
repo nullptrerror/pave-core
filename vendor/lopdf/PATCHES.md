@@ -21,6 +21,7 @@
 3. **Hybrid-reference and padded-EOF loading (`src/reader.rs`):**
    - Support loading hybrid-reference PDFs with `/XRefStm` behind `/Prev`.
    - Search backwards past 512 bytes for the last `%%EOF` / `startxref` in files padded with trailing whitespace or null bytes, avoiding destructive object-header fallback that drops object streams.
+   - Parallelize `load_objects_raw` across worker threads via `std::thread::scope` on native targets (>= 1,024 normal xref entries) with per-thread scratch sets and lock-free result merging, preserving deterministic order and propagating `real_parser()`.
 4. **Strict flat content-stream parsing & fast lexical dispatch (`src/content.rs`, `src/parser/mod.rs`):**
    - Borrowed static `Cow<'static, str>` operator names for standard ISO 32000-2 PDF operators.
    - Added `Operations::decode_strict` storing operands in fixed 4,096-element chunks to avoid reallocation spikes on large content streams, and `Operations::for_each_strict` / `Operations::validate_strict_tail` for streaming single-buffer traversal on large streams.

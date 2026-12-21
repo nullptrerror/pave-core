@@ -973,9 +973,10 @@ fn encode_records(records: &[Record]) -> Option<Data> {
 /// Packs kept records from a contiguous [`RecordBatch`] directly into [`Data`].
 fn encode_batch_data(batch: &RecordBatch, exclude: &[&str]) -> Option<Data> {
     const STRIP: [&str; 4] = ["textRuns", "textRunFlips", "glyphOrigins", "glyphRects"];
+    const GEOM: [&str; 3] = ["subpaths", "strokeSubpaths", "strokeClosed"];
     let key_lists = batch.key_lists();
-    // Map `(key_list_id, strip_text_runs)` directly to shape id in O(1).
-    let mut pair_to_shape: Vec<u32> = vec![NONE; key_lists.len() * 2];
+    // Map `(key_list_id, strip_text_runs, drop_geometry)` directly to shape id in O(1).
+    let mut pair_to_shape: Vec<u32> = vec![NONE; key_lists.len() * 4];
     let mut lists: Vec<(&[Key], Vec<u16>)> = Vec::new();
     let mut kept_entries: Vec<(usize, u32)> = Vec::with_capacity(batch.len());
     for idx in 0..batch.len() {
@@ -985,7 +986,8 @@ fn encode_batch_data(batch: &RecordBatch, exclude: &[&str]) -> Option<Data> {
         }
         let kl = rec.key_list_id();
         let strip = rec.strip_text_runs();
-        let pair_idx = kl * 2 + usize::from(strip);
+        let drop_geom = rec.drop_geometry();
+        let pair_idx = kl * 4 + usize::from(strip) + (usize::from(drop_geom) << 1);
         let shape = if pair_to_shape[pair_idx] != NONE {
             pair_to_shape[pair_idx]
         } else {
@@ -998,6 +1000,7 @@ fn encode_batch_data(batch: &RecordBatch, exclude: &[&str]) -> Option<Data> {
                     let k = list[i].as_str();
                     !exclude.contains(&k)
                         && !(strip && STRIP.contains(&k))
+                        && !(drop_geom && GEOM.contains(&k))
                         && !list[i + 1..].iter().any(|later| later.as_str() == k)
                 })
                 .map(|i| i as u16)

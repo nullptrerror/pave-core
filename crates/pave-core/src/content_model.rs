@@ -2202,6 +2202,7 @@ impl PageBuilder {
                 let mut str_pos_table: Vec<Option<[Option<usize>; 4]>> = vec![None; kl_count];
                 let mut last_marks: Option<std::sync::Arc<[Mark]>> = None;
                 let mut leaves: Vec<Leaf> = Vec::with_capacity(batch.len());
+                let mut leaf_rec_indices: Vec<usize> = Vec::with_capacity(batch.len());
                 let mut ops_cursor = 0usize;
                 for i in 0..batch.len() {
                     let sidecar_range = text_ops.next_for_leaf(i, &mut ops_cursor);
@@ -2256,6 +2257,7 @@ impl PageBuilder {
                     }
                     l.compact();
                     leaves.push(l);
+                    leaf_rec_indices.push(i);
                 }
                 let mut sequences: HashMap<(Option<String>, i64), Vec<usize>> = HashMap::new();
                 for seq in inventory["markedSequences"]
@@ -2443,6 +2445,69 @@ impl PageBuilder {
                         "strokeClosed",
                     ];
                     let has_text = leaves.iter().any(|l| l.kind == LeafKind::Text);
+                    if !hooks.retain_path_details() && has_text {
+                        // Prune contrast-only path geometry (`subpaths`, `strokeSubpaths`,
+                        // `strokeClosed`) on paths painted after the last visible text leaf or
+                        // strictly outside the conservatively padded text ROI of this page.
+                        let mut last_visible_text: Option<usize> = None;
+                        let mut roi: Option<[f64; 4]> = None;
+                        let mut add_roi = |b: Bounds| {
+                            let x0 = b.left.min(b.right);
+                            let y0 = b.bottom.min(b.top);
+                            let x1 = b.left.max(b.right);
+                            let y1 = b.bottom.max(b.top);
+                            if !(x1 > x0 && y1 > y0) {
+                                return;
+                            }
+                            roi = Some(match roi {
+                                None => [x0, y0, x1, y1],
+                                Some(cur) => [
+                                    cur[0].min(x0),
+                                    cur[1].min(y0),
+                                    cur[2].max(x1),
+                                    cur[3].max(y1),
+                                ],
+                            });
+                        };
+                        for (leaf_idx, l) in leaves.iter().enumerate() {
+                            if l.kind != LeafKind::Text || l.artifact {
+                                continue;
+                            }
+                            last_visible_text = Some(leaf_idx);
+                            for r in l.rects.iter().flatten() {
+                                add_roi(*r);
+                            }
+                            for g in l.glyph_rects.items() {
+                                add_roi(*g);
+                            }
+                        }
+                        let padded_roi =
+                            roi.map(|r| [r[0] - 4.0, r[1] - 4.0, r[2] + 4.0, r[3] + 4.0]);
+                        for (leaf_idx, l) in leaves.iter().enumerate() {
+                            if l.kind != LeafKind::Path {
+                                continue;
+                            }
+                            let drop_it = match (last_visible_text, padded_roi) {
+                                (None, _) | (_, None) => true,
+                                (Some(last_t), Some(r)) => {
+                                    if leaf_idx > last_t {
+                                        true
+                                    } else if let Some(b) = l.rects.first().copied().flatten() {
+                                        let bx0 = b.left.min(b.right) - 4.0;
+                                        let by0 = b.bottom.min(b.top) - 4.0;
+                                        let bx1 = b.left.max(b.right) + 4.0;
+                                        let by1 = b.bottom.max(b.top) + 4.0;
+                                        bx1 <= r[0] || bx0 >= r[2] || by1 <= r[1] || by0 >= r[3]
+                                    } else {
+                                        false
+                                    }
+                                }
+                            };
+                            if drop_it {
+                                batch.mark_drop_geometry(leaf_rec_indices[leaf_idx]);
+                            }
+                        }
+                    }
                     let excluded: &[&str] = if !hooks.retain_path_details() && !has_text {
                         &EXTRACTED_NO_TEXT_KEYS
                     } else {
