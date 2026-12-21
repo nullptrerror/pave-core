@@ -35,3 +35,5 @@
    - In lenient mode, parse empty indirect objects (`n g obj endobj`) as `Object::Null` (`ISO 32000-1`, 7.3.10).
    - In lenient mode, resolve mis-numbered indirect object headers in two passes (`ISO 32000-1`, 7.5.4): matching entries are inserted first, then mismatched entries fall back to their cross-reference entry number on collision or when their own xref slot is unclaimed and their header number is outside the xref table, while preserving non-colliding shifted cross-reference tables.
    - Resolve indirect `/Filter` and `/DecodeParms` stream dictionary entries (including indirect references inside arrays) during document loading so `Stream::filters()` and decompression work for indirect filter objects (`ISO 32000-1`, 7.3.10 & Table 5).
+   - Resolve indirect entries inside `/Encrypt` dictionaries (such as indirect `/O`, `/U`, `/OE`, `/UE`, `/Perms`, `/CF`, `/StmF`, `/StrF`) and skip decrypting indirect objects owned by `/Encrypt` (`ISO 32000-1`, 7.3.10 & 7.6.1).
+   - Skip PDF `%` comments alongside white space in `ObjectStream` offset headers and before embedded objects (`ISO 32000-1`, 7.2.3 & 7.5.7).

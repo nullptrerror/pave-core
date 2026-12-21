@@ -2,12 +2,16 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use lopdf::{Dictionary, Document, Object};
+use std::collections::HashSet;
 
-pub fn resolve<'a>(doc: &'a Document, obj: &'a Object) -> Option<&'a Object> {
-    match obj {
-        Object::Reference(id) => doc.get_object(*id).ok().and_then(|o| resolve(doc, o)),
-        other => Some(other),
+pub fn resolve<'a>(doc: &'a Document, mut obj: &'a Object) -> Option<&'a Object> {
+    for _ in 0..32 {
+        match obj {
+            Object::Reference(id) => obj = doc.get_object(*id).ok()?,
+            other => return Some(other),
+        }
     }
+    None
 }
 
 pub fn get_dict<'a>(doc: &'a Document, obj: &'a Object) -> Option<&'a Dictionary> {
@@ -35,7 +39,7 @@ pub fn get_array<'a>(doc: &'a Document, obj: &'a Object) -> Option<&'a Vec<Objec
 
 pub fn get_name_string(obj: &Object) -> Option<String> {
     match obj {
-        Object::Name(name) => String::from_utf8(name.clone()).ok(),
+        Object::Name(name) => Some(String::from_utf8_lossy(name).into_owned()),
         _ => None,
     }
 }
@@ -188,7 +192,7 @@ pub fn link_destination<'a>(doc: &'a Document, annot: &'a Dictionary) -> Option<
                     .and_then(|n| get_dict(doc, n))
                     .and_then(|n| get_dict_entry(doc, n, b"Dests"))
                     .and_then(|t| get_dict(doc, t))?;
-                name_tree_lookup(doc, tree, key, 0)?
+                name_tree_lookup(doc, tree, key, &mut HashSet::new(), 0)?
             }
         };
         match get_dict(doc, found) {
@@ -208,9 +212,10 @@ fn name_tree_lookup<'a>(
     doc: &'a Document,
     node: &'a Dictionary,
     key: &[u8],
+    visited: &mut HashSet<usize>,
     depth: usize,
 ) -> Option<&'a Object> {
-    if depth > 32 {
+    if depth > 32 || !visited.insert(node as *const Dictionary as usize) {
         return None;
     }
     if let Some(names) = get_dict_entry(doc, node, b"Names").and_then(|n| get_array(doc, n)) {
@@ -228,7 +233,7 @@ fn name_tree_lookup<'a>(
         .flatten()
     {
         if let Some(found) =
-            get_dict(doc, kid).and_then(|k| name_tree_lookup(doc, k, key, depth + 1))
+            get_dict(doc, kid).and_then(|k| name_tree_lookup(doc, k, key, visited, depth + 1))
         {
             return Some(found);
         }

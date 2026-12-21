@@ -1562,11 +1562,20 @@ fn tree(
 }
 
 /// Every /Nums pair of a number tree (any depth) with an integer key, the first for each key.
-fn lenient_tree(doc: &Document, value: &Object, output: &mut HashMap<i64, Object>, depth: usize) {
+fn lenient_tree(
+    doc: &Document,
+    value: &Object,
+    output: &mut HashMap<i64, Object>,
+    visited: &mut HashSet<usize>,
+    depth: usize,
+) {
     if depth > 32 || output.len() >= MAX_ITEMS {
         return;
     }
     let Ok(node) = dict(doc, value) else { return };
+    if !visited.insert(node as *const Dictionary as usize) {
+        return;
+    }
     if let Some(nums) = node
         .get_opt(b"Nums")
         .and_then(|n| resolve(doc, n).ok())
@@ -1584,7 +1593,7 @@ fn lenient_tree(doc: &Document, value: &Object, output: &mut HashMap<i64, Object
         .and_then(|k| k.as_array().ok())
     {
         for kid in kids {
-            lenient_tree(doc, kid, output, depth + 1);
+            lenient_tree(doc, kid, output, visited, depth + 1);
         }
     }
 }
@@ -5240,7 +5249,7 @@ fn lenient_parent_tree(doc: &Document, parent_tree: &Object, hooks: &dyn ScanHoo
             return (custom, Some(e));
         }
     }
-    lenient_tree(doc, parent_tree, &mut parents, 0);
+    lenient_tree(doc, parent_tree, &mut parents, &mut HashSet::new(), 0);
     (parents, Some(e))
 }
 
@@ -5499,7 +5508,13 @@ fn inventory_with(
 }
 
 fn checked_page_content(doc: &Document, page: ObjectId) -> Result<Vec<u8>, String> {
-    fn collect(doc: &Document, o: &Object, out: &mut Vec<u8>, depth: usize) -> Result<(), String> {
+    fn collect(
+        doc: &Document,
+        o: &Object,
+        out: &mut Vec<u8>,
+        active: &mut HashSet<ObjectId>,
+        depth: usize,
+    ) -> Result<(), String> {
         if depth >= MAX_DEPTH {
             return Err(error("page Contents depth limit"));
         }
@@ -5521,8 +5536,17 @@ fn checked_page_content(doc: &Document, page: ObjectId) -> Result<Vec<u8>, Strin
                 out.push(b'\n');
             }
             Object::Array(a) => {
+                let id = o.as_reference().ok();
+                if let Some(id) = id {
+                    if !active.insert(id) {
+                        return Err(error("cyclic page Contents"));
+                    }
+                }
                 for v in a {
-                    collect(doc, v, out, depth + 1)?;
+                    collect(doc, v, out, active, depth + 1)?;
+                }
+                if let Some(id) = id {
+                    active.remove(&id);
                 }
             }
             Object::Null => (),
@@ -5532,7 +5556,7 @@ fn checked_page_content(doc: &Document, page: ObjectId) -> Result<Vec<u8>, Strin
     }
     let mut out = Vec::new();
     if let Ok(contents) = doc.get_dictionary(page).map_err(error)?.get(b"Contents") {
-        collect(doc, contents, &mut out, 0)?;
+        collect(doc, contents, &mut out, &mut HashSet::new(), 0)?;
     }
     Ok(out)
 }
@@ -5578,7 +5602,7 @@ mod tests {
             parent_tree: &Object,
         ) -> Option<HashMap<i64, Object>> {
             let mut map = HashMap::new();
-            lenient_tree(doc, parent_tree, &mut map, 0);
+            lenient_tree(doc, parent_tree, &mut map, &mut HashSet::new(), 0);
             Some(map)
         }
     }

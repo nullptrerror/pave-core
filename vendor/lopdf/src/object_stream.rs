@@ -74,11 +74,44 @@ impl ObjectStream {
             .map_err(|e: TryFromIntError| Error::NumericCast(e.to_string()))?;
         let index_block = content.get(..first_offset).ok_or(Error::InvalidOffset(first_offset))?;
 
-        let numbers_str = std::str::from_utf8(index_block).map_err(|e| Error::InvalidObjectStream(e.to_string()))?;
-        let numbers: Vec<_> = numbers_str
-            .split_whitespace()
-            .map(|number| u32::from_str(number).ok())
-            .collect();
+        // PAVE: ISO 32000-1 §7.2.3 & §7.5.7 allow PDF comments (%...\r?\n) anywhere outside
+        // strings/streams, including between the ObjStm offset table and /First or before an
+        // embedded object's token. Skip comments alongside ASCII whitespace.
+        let skip_ws_and_comments = |bytes: &[u8], mut i: usize| -> usize {
+            while i < bytes.len() {
+                if bytes[i].is_ascii_whitespace() || bytes[i] == 0 {
+                    i += 1;
+                } else if bytes[i] == b'%' {
+                    i += 1;
+                    while i < bytes.len() && bytes[i] != b'\n' && bytes[i] != b'\r' {
+                        i += 1;
+                    }
+                } else {
+                    break;
+                }
+            }
+            i
+        };
+
+        let mut numbers: Vec<Option<u32>> = Vec::new();
+        let mut idx_pos = 0usize;
+        while idx_pos < index_block.len() {
+            idx_pos = skip_ws_and_comments(index_block, idx_pos);
+            if idx_pos >= index_block.len() {
+                break;
+            }
+            let tok_start = idx_pos;
+            while idx_pos < index_block.len()
+                && !index_block[idx_pos].is_ascii_whitespace()
+                && index_block[idx_pos] != 0
+                && index_block[idx_pos] != b'%'
+            {
+                idx_pos += 1;
+            }
+            let token = std::str::from_utf8(&index_block[tok_start..idx_pos])
+                .map_err(|e| Error::InvalidObjectStream(e.to_string()))?;
+            numbers.push(u32::from_str(token).ok());
+        }
         let len = numbers.len() / 2 * 2; // Ensure only pairs.
 
         let n = stream.dict.get(b"N").and_then(Object::as_i64)?;
@@ -94,11 +127,8 @@ impl ObjectStream {
                 warn!("out-of-bounds offset in object stream");
                 return None;
             }
-            // Skip leading whitespace — some PDFs emit newlines before objects in ObjStm
-            let mut start = offset;
-            while start < content.len() && content[start].is_ascii_whitespace() {
-                start += 1;
-            }
+            // Skip leading whitespace and PDF comments before objects in ObjStm
+            let start = skip_ws_and_comments(&content, offset);
             if start >= content.len() {
                 warn!("only whitespace after offset in object stream");
                 return None;
@@ -344,5 +374,32 @@ impl ObjectStreamBuilder {
     /// Get the current compression_level setting
     pub fn get_compression_level(&self) -> u32 {
         self.compression_level
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dictionary;
+
+    #[test]
+    fn object_stream_skips_pdf_comments_in_index_and_objects() {
+        let obj2 = "<< /Type /Catalog /Pages 3 0 R >>\n";
+        let obj3 = "%% comment before Pages\n<< /Type /Pages /Count 0 >>\n";
+        let header = format!("2 0\n3 {}\n%% trailing comment before /First\n", obj2.len());
+        let first = header.len() as i64;
+        let data = format!("{header}{obj2}{obj3}").into_bytes();
+        let stream = Stream::new(
+            dictionary! {
+                "Type" => "ObjStm",
+                "N" => 2,
+                "First" => first,
+            },
+            data,
+        );
+        let parsed = ObjectStream::new(&stream).unwrap();
+        assert_eq!(parsed.objects.len(), 2);
+        assert!(parsed.objects.contains_key(&(2, 0)));
+        assert!(parsed.objects.contains_key(&(3, 0)));
     }
 }

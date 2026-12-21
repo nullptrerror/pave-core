@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **235**
+Total fixtures: **240**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -116,6 +116,8 @@ Total fixtures: **235**
 | `pdfs/meta-pdfua-wrong-prefix.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | XMP metadata declaring pdfua:part with wrong XML prefix pdfuaia instead of pdfuaid (ISO 14289-1, Clause 5) |
 | `pdfs/meta-pdfuaid-dual-prefix-wrong.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | XMP declares both pdfuaid and pdfuadd for the PDF/UA namespace URI but writes pdfuadd:part instead of pdfuaid:part (ISO 14289-1, Clause 5) |
 | `pdfs/parse-empty-indirect-object.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Empty indirect object (n g obj endobj) is parsed leniently as null rather than dropped (ISO 32000-1, 7.3.10) |
+| `pdfs/parse-encrypt-indirect-o.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Empty-password encrypted PDF whose /Encrypt /O entry is an indirect string reference decrypts and scans cleanly (ISO 32000-1, 7.3.10 and 7.6.1) |
+| `pdfs/parse-objstm-comments.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | PDF 1.5 object stream with comments between the offset table and /First and before embedded objects parses all compressed objects (ISO 32000-1, 7.2.3 and 7.5.7) |
 | `pdfs/parse-page-contents-non-stream.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page /Contents array containing a non-stream dictionary alongside streams and a missing reference reports InvalidContentStream (ISO 32000-1, Table 30) |
 | `pdfs/parse-stream-indirect-filter.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | FlateDecode page content stream referencing /Filter via an indirect array resolves cleanly and decodes page content (ISO 32000-1, 7.3.10 and Table 5) |
 | `pdfs/parse-stream-space-before-endstream.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page content stream with a horizontal space between payload bytes and endstream is recovered leniently without dropping page content (ISO 32000-1, 7.3.8.1) |
@@ -139,11 +141,13 @@ Total fixtures: **235**
 | `pdfs/struct-list-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a list: L, LI with Lbl and LBody |
 | `pdfs/struct-missing-parent-tree.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Tagged document whose StructTreeRoot omits /ParentTree while structure elements contain MCIDs reports StructuralParentTree-NoParentTree (ISO 32000-1, Table 322) |
 | `pdfs/struct-no-parent.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a paragraph element without /P |
+| `pdfs/struct-non-utf8-rolemap-name.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Non-UTF-8 structure type name /Box#c2 mapped to /Figure in /RoleMap resolves cleanly to Figure instead of reporting unmapped (ISO 32000-1, 7.3.5) |
 | `pdfs/struct-nonstandard-mapped.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an element of type Custom mapped to P |
 | `pdfs/struct-nonstandard-unmapped.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an element of type Custom without a RoleMap entry |
 | `pdfs/struct-note-duplicate-id.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two Note structure elements sharing the same /ID entry (ISO 14289-1, 7.9) |
 | `pdfs/struct-note-in-p.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Note inside a paragraph, with /ID |
 | `pdfs/struct-note-no-id.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Note (footnote) without /ID, label or referring link |
+| `pdfs/struct-orphan-page-pg.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Structure element with MCID kid referencing an orphaned /Page dictionary via /Pg does not emit PDFParsable-StructurePageMissing (ISO 32000-1, 14.7.4.2) |
 | `pdfs/struct-p-in-table.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a paragraph directly in a Table |
 | `pdfs/struct-p-with-alt.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a paragraph with alternate text |
 | `pdfs/struct-rolemap-chain-unmapped.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | RoleMap chain /CustomOuter -> /CustomInner -> /NotStandard with used elements verifies doc-level finding only on dangling entry and element-level on both (ISO 14289-1, 7.1) |
@@ -246,3 +250,4 @@ Total fixtures: **235**
 | `pdfs/tree-widget-in-p.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a text field whose widget's OBJR is in a paragraph, not a Form element |
 | `pdfs/tree-widget-objr-no-pg.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a text field without /TU whose OBJR in a Form element has no /Pg and whose Form has no /Pg (ISO 32000-1, Table 325) |
 | `pdfs/xobject-reference-ref.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Form XObject carrying a /Ref external document reference dictionary (ISO 14289-1, 7.20) |
+| `pdfs/xobject-shared-resources-dag.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Multiple Form XObjects sharing a single /Resources dictionary with their page terminate in linear time without exponential traversal blowup (ISO 32000-1, 8.10) |

@@ -376,10 +376,11 @@ impl Document {
         if let Ok(filters) = self
             .get_encrypted()
             .and_then(|dict| dict.get(b"CF"))
+            .and_then(|object| self.dereference(object).map(|(_, o)| o))
             .and_then(|object| object.as_dict())
         {
             for (name, filter) in filters {
-                let Ok(filter) = filter.as_dict() else {
+                let Ok(filter) = self.dereference(filter).and_then(|(_, o)| o.as_dict()) else {
                     continue;
                 };
 
@@ -388,7 +389,11 @@ impl Document {
                 }
 
                 // Get the Crypt Filter Method (CFM) used, if any, by the PDF reader to decrypt data.
-                let cfm = filter.get(b"CFM").and_then(|object| object.as_name()).ok();
+                let cfm = filter
+                    .get(b"CFM")
+                    .and_then(|object| self.dereference(object).map(|(_, o)| o))
+                    .and_then(|object| object.as_name())
+                    .ok();
 
                 let crypt_filter: Arc<dyn CryptFilter> = match cfm {
                     // The application shall ask the security handler for the file encryption key
@@ -462,14 +467,36 @@ impl Document {
 
         self.authenticate_raw_password(&password)?;
 
-        // Find the ID of the encryption dict (if indirect); we'll want to skip it when decrypting
-        let encryption_obj_id = self.trailer.get(b"Encrypt").ok().and_then(|o| o.as_reference().ok());
+        // PAVE: ISO 32000-1 §7.6.1 specifies that strings/objects inside the /Encrypt
+        // dictionary are never encrypted, including indirect entries referenced from it (e.g. /O).
+        let mut encrypt_obj_ids: Vec<ObjectId> = Vec::new();
+        if let Ok(id) = self.trailer.get(b"Encrypt").and_then(Object::as_reference) {
+            encrypt_obj_ids.push(id);
+        }
+        if let Ok(enc_dict) = self.get_encrypted() {
+            let mut stack: Vec<&Object> = enc_dict.iter().map(|(_, v)| v).collect();
+            while let Some(obj) = stack.pop() {
+                match obj {
+                    Object::Reference(id) => {
+                        if !encrypt_obj_ids.contains(id) {
+                            encrypt_obj_ids.push(*id);
+                            if let Ok(target) = self.get_object(*id) {
+                                stack.push(target);
+                            }
+                        }
+                    }
+                    Object::Dictionary(d) => stack.extend(d.iter().map(|(_, v)| v)),
+                    Object::Array(a) => stack.extend(a.iter()),
+                    _ => {}
+                }
+            }
+        }
 
         let mut state = EncryptionState::decode(&*self, password)?;
 
         for (&id, obj) in self.objects.iter_mut() {
-            // The encryption dictionary is not encrypted, leave it alone
-            if encryption_obj_id == Some(id) {
+            // The encryption dictionary and any indirect objects it references are not encrypted.
+            if encrypt_obj_ids.contains(&id) {
                 continue;
             }
 

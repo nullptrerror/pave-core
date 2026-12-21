@@ -559,6 +559,7 @@ impl EncryptionState {
         let filter = document
             .get_encrypted()
             .and_then(|dict| dict.get(b"Filter"))
+            .and_then(|object| document.dereference(object).map(|(_, o)| o))
             .and_then(|object| object.as_name())
             .map_err(|_| Error::DictKey("Filter".to_string()))?;
 
@@ -597,6 +598,7 @@ impl EncryptionState {
             if let Ok(stream_filter) = document
                 .get_encrypted()
                 .and_then(|dict| dict.get(b"StmF"))
+                .and_then(|object| document.dereference(object).map(|(_, o)| o))
                 .and_then(|object| object.as_name())
             {
                 state.stream_filter = stream_filter.to_vec();
@@ -605,6 +607,7 @@ impl EncryptionState {
             if let Ok(string_filter) = document
                 .get_encrypted()
                 .and_then(|dict| dict.get(b"StrF"))
+                .and_then(|object| document.dereference(object).map(|(_, o)| o))
                 .and_then(|object| object.as_name())
             {
                 state.string_filter = string_filter.to_vec();
@@ -1014,6 +1017,49 @@ mod tests {
         let encrypt_id = document.trailer.get(b"Encrypt").unwrap().as_reference().unwrap();
         let direct_dict = document.objects.remove(&encrypt_id).unwrap();
         document.trailer.set(b"Encrypt", direct_dict);
+
+        let mut saved = Vec::new();
+        document.save_to(&mut saved).unwrap();
+        let reloaded = crate::Document::load_mem(&saved).unwrap();
+        assert!(reloaded.catalog().is_ok());
+        assert!(!reloaded.is_encrypted());
+    }
+
+    #[test]
+    fn decrypt_v1_indirect_owner_entry() {
+        let mut document = create_document();
+        document.trailer.set(
+            b"ID",
+            crate::Object::Array(vec![
+                crate::Object::string_literal(b"0123456789abcdef".to_vec()),
+                crate::Object::string_literal(b"0123456789abcdef".to_vec()),
+            ]),
+        );
+        let version = EncryptionVersion::V1 {
+            document: &document,
+            owner_password: "owner",
+            user_password: "",
+            permissions: Permissions::all(),
+        };
+        let state = EncryptionState::try_from(version).unwrap();
+        document.encrypt(&state).unwrap();
+
+        // ISO 32000-1 §7.3.10 & §7.6.1: /O inside /Encrypt may be an indirect string object.
+        let encrypt_id = document.trailer.get(b"Encrypt").unwrap().as_reference().unwrap();
+        let owner_obj = document
+            .get_object_mut(encrypt_id)
+            .unwrap()
+            .as_dict_mut()
+            .unwrap()
+            .remove(b"O")
+            .unwrap();
+        let owner_id = document.add_object(owner_obj);
+        document
+            .get_object_mut(encrypt_id)
+            .unwrap()
+            .as_dict_mut()
+            .unwrap()
+            .set(b"O", crate::Object::Reference(owner_id));
 
         let mut saved = Vec::new();
         document.save_to(&mut saved).unwrap();

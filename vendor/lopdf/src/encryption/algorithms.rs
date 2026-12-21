@@ -50,25 +50,37 @@ impl TryFrom<&Document> for PasswordAlgorithm {
             .get_encrypted()
             .map_err(|_| DecryptionError::MissingEncryptDictionary)?;
 
+        // PAVE: ISO 32000-1 §7.3.10 permits /Encrypt dictionary entries (such as /O or /U) to be
+        // indirect references; resolve them before reading their values.
+        let deref_entry = |key: &[u8]| -> Option<&Object> {
+            encrypted
+                .get(key)
+                .ok()
+                .and_then(|obj| value.dereference(obj).ok().map(|(_, o)| o))
+        };
+
         // Get the EncryptMetadata field.
-        let encrypt_metadata = encrypted
-            .get(b"EncryptMetadata")
-            .unwrap_or(&Object::Boolean(true))
-            .as_bool()
-            .map_err(|_| DecryptionError::InvalidType)?;
+        let encrypt_metadata = match encrypted.get(b"EncryptMetadata") {
+            Ok(obj) => value
+                .dereference(obj)
+                .map_err(|_| DecryptionError::InvalidType)?
+                .1
+                .as_bool()
+                .map_err(|_| DecryptionError::InvalidType)?,
+            Err(_) => true,
+        };
 
         // Get the Length field if any. Make sure that if it is present that it is a 64-bit integer and
         // that it can be converted to an unsigned size.
-        let length: Option<usize> = if encrypted.get(b"Length").is_ok() {
-            Some(encrypted.get(b"Length")?.as_i64()?.try_into()?)
+        let length: Option<usize> = if let Ok(obj) = encrypted.get(b"Length") {
+            Some(value.dereference(obj)?.1.as_i64()?.try_into()?)
         } else {
             None
         };
 
         // Get the V field.
-        let version = encrypted
-            .get(b"V")
-            .map_err(|_| DecryptionError::MissingVersion)?
+        let version = deref_entry(b"V")
+            .ok_or(DecryptionError::MissingVersion)?
             .as_i64()
             .map_err(|_| DecryptionError::InvalidType)?;
 
@@ -149,16 +161,14 @@ impl TryFrom<&Document> for PasswordAlgorithm {
         }
 
         // Get the R field.
-        let revision = encrypted
-            .get(b"R")
-            .map_err(|_| DecryptionError::MissingRevision)?
+        let revision = deref_entry(b"R")
+            .ok_or(DecryptionError::MissingRevision)?
             .as_i64()
             .map_err(|_| DecryptionError::InvalidType)?;
 
         // Get the owner value and owner encrypted blobs.
-        let mut owner_value = encrypted
-            .get(b"O")
-            .map_err(|_| DecryptionError::MissingOwnerPassword)?
+        let mut owner_value = deref_entry(b"O")
+            .ok_or(DecryptionError::MissingOwnerPassword)?
             .as_str()
             .map_err(|_| DecryptionError::InvalidType)?
             .to_vec();
@@ -178,11 +188,9 @@ impl TryFrom<&Document> for PasswordAlgorithm {
             owner_value.truncate(48);
         }
 
-        let owner_encrypted = encrypted
-            .get(b"OE")
-            .and_then(Object::as_str)
+        let owner_encrypted = deref_entry(b"OE")
+            .and_then(|o| o.as_str().ok())
             .map(|s| s.to_vec())
-            .ok()
             .unwrap_or_default();
 
         // The owner encrypted blob is required if R is 5 or greater and the blob shall be 32 bytes
@@ -192,9 +200,8 @@ impl TryFrom<&Document> for PasswordAlgorithm {
         }
 
         // Get the user value and user encrypted blobs.
-        let mut user_value = encrypted
-            .get(b"U")
-            .map_err(|_| DecryptionError::MissingUserPassword)?
+        let mut user_value = deref_entry(b"U")
+            .ok_or(DecryptionError::MissingUserPassword)?
             .as_str()
             .map_err(|_| DecryptionError::InvalidType)?
             .to_vec();
@@ -214,11 +221,9 @@ impl TryFrom<&Document> for PasswordAlgorithm {
             user_value.truncate(48);
         }
 
-        let user_encrypted = encrypted
-            .get(b"UE")
-            .and_then(Object::as_str)
+        let user_encrypted = deref_entry(b"UE")
+            .and_then(|o| o.as_str().ok())
             .map(|s| s.to_vec())
-            .ok()
             .unwrap_or_default();
 
         // The user encrypted blob is required if R is 5 or greater and the blob shall be 32 bytes
@@ -228,19 +233,16 @@ impl TryFrom<&Document> for PasswordAlgorithm {
         }
 
         // Get the permission value and permission encrypted blobs.
-        let permission_value = encrypted
-            .get(b"P")
-            .map_err(|_| DecryptionError::MissingPermissions)?
+        let permission_value = deref_entry(b"P")
+            .ok_or(DecryptionError::MissingPermissions)?
             .as_i64()
             .map_err(|_| DecryptionError::InvalidType)? as u64;
 
         let permissions = Permissions::from_bits_retain(permission_value);
 
-        let permission_encrypted = encrypted
-            .get(b"Perms")
-            .and_then(Object::as_str)
+        let permission_encrypted = deref_entry(b"Perms")
+            .and_then(|o| o.as_str().ok())
             .map(|s| s.to_vec())
-            .ok()
             .unwrap_or_default();
 
         // The permission encrypted blob is required if R is 65 or greater and the blob shall be
