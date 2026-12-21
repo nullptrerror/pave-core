@@ -777,6 +777,12 @@ impl IssueCollector {
         }
     }
 
+    /// Whether any untagged image occurrences await `write_image_data`.
+    #[inline]
+    pub fn has_pending_images(&self) -> bool {
+        !self.images.is_empty()
+    }
+
     /// Populates deferred image preview data into snippets listed via `add_image_issue`,
     /// deduplicating repeated image XObject IDs and encoding unique images in parallel.
     pub fn write_image_data(&mut self, data: impl Fn(lopdf::ObjectId) -> Option<String> + Sync) {

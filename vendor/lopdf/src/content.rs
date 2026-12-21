@@ -52,9 +52,36 @@ pub struct Op<'a> {
     pub operands: &'a [Object],
 }
 
+/// PAVE: borrowed scalar value inside a fast-path inline-image dictionary (`BI ... ID ... EI`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InlineAtom<'a> {
+    Int(i64),
+    Bool(bool),
+    Name(&'a [u8]),
+}
+
+/// PAVE: borrowed value inside a fast-path inline-image dictionary (scalar or the inline
+/// `/DP` sub-dictionary stored in [`InlineImageFast::sub_entries`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InlineValue<'a> {
+    Atom(InlineAtom<'a>),
+    SubDict(u8),
+}
+
+/// PAVE: zero-allocation borrowed inline image (`BI ... ID ... EI`) yielded by
+/// [`Operations::for_each_strict_fast`] for common unescaped inline-image dictionaries.
+#[derive(Debug, Clone, Copy)]
+pub struct InlineImageFast<'a> {
+    pub entries: [(&'a [u8], InlineValue<'a>); 12],
+    pub len: u8,
+    pub sub_entries: [(&'a [u8], InlineAtom<'a>); 8],
+    pub data: &'a [u8],
+}
+
 /// PAVE: streamed PDF content operation returned by [`Operations::for_each_strict_fast`].
-/// High-frequency numeric-only standard operators are delivered without constructing `Object`
-/// values or clearing a `Vec<Object>`, while all other operations fall back identically to [`Op`].
+/// High-frequency numeric-only standard operators and simple inline images are delivered
+/// without heap allocation or `Object` drop overhead, while all other operations fall back
+/// identically to [`Op`].
 #[derive(Debug, Clone, Copy)]
 pub enum FastOp<'a> {
     Numeric {
@@ -62,6 +89,7 @@ pub enum FastOp<'a> {
         nums: [f64; 6],
         len: u8,
     },
+    InlineImage(&'a InlineImageFast<'a>),
     General(Op<'a>),
 }
 

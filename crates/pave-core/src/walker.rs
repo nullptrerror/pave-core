@@ -2112,6 +2112,154 @@ fn encode_object_inline(value: &Object, expand_names: bool, out: &mut Vec<u8>) {
     }
 }
 
+/// Encodes a zero-alloc borrowed [`lopdf::content::InlineImageFast`] directly into `leafcode`
+/// bytes matching [`encode_inline_image`] bit-for-bit without heap-allocating any `Dictionary`,
+/// `Vec<u8>` keys, `Value`, or hex `String`.
+fn encode_inline_image_fast(
+    img: &lopdf::content::InlineImageFast<'_>,
+    resources: &Dictionary,
+    doc: &Document,
+    data: &[u8],
+    out: &mut Vec<u8>,
+) {
+    use crate::leafcode::{length, signed, string};
+    use lopdf::content::{InlineAtom, InlineValue};
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
+    const HEX_PAIRS: [[u8; 2]; 256] = {
+        let mut table = [[0u8; 2]; 256];
+        let mut i = 0usize;
+        while i < 256 {
+            table[i] = [DIGITS[i >> 4], DIGITS[i & 15]];
+            i += 1;
+        }
+        table
+    };
+
+    #[derive(Clone, Copy)]
+    enum FastVal<'a> {
+        Inline(&'a InlineValue<'a>),
+        Resolved(&'a Object),
+    }
+
+    static DUMMY_VAL: InlineValue<'static> = InlineValue::Atom(InlineAtom::Int(0));
+    let mut stack_entries: [(&[u8], FastVal<'_>, bool); 12] =
+        [(&[], FastVal::Inline(&DUMMY_VAL), false); 12];
+    let mut stack_len = 0usize;
+    for (k, v) in &img.entries[..img.len as usize] {
+        let full = inline_key_name(k);
+        let is_abbr = full != *k;
+        if let Some(pos) = stack_entries[..stack_len]
+            .iter()
+            .position(|(ek, _, _)| *ek == full)
+        {
+            if is_abbr {
+                stack_entries[pos] = (full, FastVal::Inline(v), true);
+            }
+        } else {
+            stack_entries[stack_len] = (full, FastVal::Inline(v), true);
+            stack_len += 1;
+        }
+    }
+    let slice = &mut stack_entries[..stack_len];
+    if let Some(cs_entry) = slice.iter_mut().find(|(k, _, _)| *k == b"ColorSpace") {
+        if let FastVal::Inline(InlineValue::Atom(InlineAtom::Name(n))) = cs_entry.1 {
+            let expanded = inline_val_name(n);
+            if !matches!(
+                expanded,
+                b"DeviceGray" | b"DeviceRGB" | b"DeviceCMYK" | b"Pattern"
+            ) {
+                if let Some(resolved) = resources
+                    .get_opt(b"ColorSpace")
+                    .and_then(|o| dict(doc, o).ok())
+                    .and_then(|r| r.get(expanded).ok())
+                {
+                    cs_entry.1 = FastVal::Resolved(resolved);
+                    cs_entry.2 = false;
+                }
+            }
+        }
+    }
+    let all_ascii = slice.iter().all(|(k, _, _)| k.is_ascii());
+    if all_ascii {
+        slice.sort_unstable_by(|a, b| a.0.cmp(b.0));
+    } else {
+        slice.sort_by(|a, b| String::from_utf8_lossy(a.0).cmp(&String::from_utf8_lossy(b.0)));
+    }
+
+    let encode_atom = |atom: InlineAtom<'_>, expand_names: bool, out: &mut Vec<u8>| match atom {
+        InlineAtom::Int(v) => signed(v, out),
+        InlineAtom::Bool(v) => out.push(if v { 2 } else { 1 }),
+        InlineAtom::Name(v) => {
+            let raw = if expand_names { inline_val_name(v) } else { v };
+            out.push(9);
+            length(1, out);
+            length(4, out);
+            out.extend_from_slice(b"name");
+            if raw.is_ascii() {
+                out.push(7);
+                length(raw.len(), out);
+                out.extend_from_slice(raw);
+            } else {
+                string(&String::from_utf8_lossy(raw), out);
+            }
+        }
+    };
+
+    out.push(9);
+    length(2, out);
+    length(4, out);
+    out.extend_from_slice(b"data");
+    out.push(7);
+    length(2 * data.len(), out);
+    out.reserve(2 * data.len());
+    for &b in data {
+        out.extend_from_slice(&HEX_PAIRS[b as usize]);
+    }
+    length(4, out);
+    out.extend_from_slice(b"dict");
+    out.push(9);
+    length(slice.len(), out);
+    for &(k, v, expand) in slice.iter() {
+        if all_ascii {
+            length(k.len(), out);
+            out.extend_from_slice(k);
+        } else {
+            let ks = String::from_utf8_lossy(k);
+            length(ks.len(), out);
+            out.extend_from_slice(ks.as_bytes());
+        }
+        match v {
+            FastVal::Resolved(obj) => encode_object_inline(obj, expand, out),
+            FastVal::Inline(InlineValue::Atom(atom)) => encode_atom(*atom, expand, out),
+            FastVal::Inline(InlineValue::SubDict(len)) => {
+                let mut sub_buf = img.sub_entries;
+                let sub = &mut sub_buf[..*len as usize];
+                let sub_ascii = sub.iter().all(|(sk, _)| sk.is_ascii());
+                if sub_ascii {
+                    sub.sort_unstable_by(|a, b| a.0.cmp(b.0));
+                } else {
+                    sub.sort_by(|a, b| {
+                        String::from_utf8_lossy(a.0).cmp(&String::from_utf8_lossy(b.0))
+                    });
+                }
+                out.push(9);
+                length(sub.len(), out);
+                for &(sk, sa) in sub.iter() {
+                    if sub_ascii {
+                        length(sk.len(), out);
+                        out.extend_from_slice(sk);
+                    } else {
+                        let ks = String::from_utf8_lossy(sk);
+                        length(ks.len(), out);
+                        out.extend_from_slice(ks.as_bytes());
+                    }
+                    encode_atom(sa, false, out);
+                }
+            }
+        }
+    }
+}
+
 /// Encodes `{"data": hex(data), "dict": object_json(inline_image_dict(dict))}` directly
 /// into `leafcode` bytes without allocating any `Dictionary`, `Value`, or hex `String`.
 fn encode_inline_image(
@@ -4275,6 +4423,114 @@ impl Walker<'_> {
                         ref nums,
                         len,
                     } => (operator, Some(&nums[..len as usize]), None),
+                    lopdf::content::FastOp::InlineImage(img) => {
+                        if objects.0 & 1 == 0 {
+                            if let Err(operator) = objects.next("BI") {
+                                self.state_violation.get_or_insert_with(||format!("Operator '{operator}' not allowed in this current state. See ISO 32000-2 Figure 9 for an overview of allowed operator states."));
+                            }
+                        }
+                        if self.hooks.walker_policy().check_inline_ei_state {
+                            let d = img.data;
+                            let n = d.len();
+                            let white =
+                                |b: u8| matches!(b, b' ' | b'\n' | b'\r' | b'\t' | b'\x0c' | 0);
+                            if n >= 2
+                                && (n.saturating_sub(3)..=n - 2).any(|i| {
+                                    d[i] == b'E'
+                                        && d[i + 1] == b'I'
+                                        && (i + 2 == n || white(d[i + 2]))
+                                })
+                            {
+                                self.state_violation.get_or_insert_with(||"Operator 'EI' not allowed in this current state. See ISO 32000-2 Figure 9 for an overview of allowed operator states.".to_string());
+                            }
+                        }
+                        let mut stencil = false;
+                        let mut suppress_smask = false;
+                        let mut inline_data_len = 0usize;
+                        if self.lenient {
+                            let im_val = img.entries[..img.len as usize]
+                                .iter()
+                                .find(|(k, _)| *k == b"IM")
+                                .or_else(|| {
+                                    img.entries[..img.len as usize]
+                                        .iter()
+                                        .find(|(k, _)| *k == b"ImageMask")
+                                })
+                                .map(|(_, v)| *v);
+                            stencil = matches!(
+                                im_val,
+                                Some(lopdf::content::InlineValue::Atom(
+                                    lopdf::content::InlineAtom::Bool(true)
+                                ))
+                            );
+                            if !self.hooks.walker_policy().apply_soft_mask_to_masked_images
+                                && state.rare.as_deref().is_some_and(|r| r.soft_mask)
+                                && stencil
+                            {
+                                suppress_smask = true;
+                            }
+                            let early = self.hooks.custom_inline_image_end(img.data);
+                            inline_data_len = early.map_or(img.data.len(), |t| t.0);
+                            if early.is_some_and(|t| t.1) && !stream_stopped {
+                                stream_stopped = true;
+                                stream_stop_pending = true;
+                            }
+                        }
+                        let doc_ref = self.doc;
+                        let skip_inline_payload = !inventory_fields
+                            && !self.hooks.retain_path_details()
+                            && (state.clip_null
+                                || self.stream_unpainted > 0
+                                || marks_cache.oc_hidden
+                                || self.xobject_oc_hidden > 0);
+                        let emit_payload = self.lenient && !skip_inline_payload;
+                        self.leaf(
+                            "image",
+                            stream.as_deref(),
+                            &marks_cache,
+                            &state,
+                            Some(rectangle(state.ctm, [0., 0., 1., 1.])),
+                            "transformed-image-unit-square",
+                            1,
+                            |r| {
+                                r.set_bool("inline", true);
+                                if inventory_fields {
+                                    r.set_u64("operationIndex", op_index as u64);
+                                }
+                                if stencil {
+                                    r.set_bool("stencil", true);
+                                }
+                                if suppress_smask {
+                                    r.set_bool("ownSoftMask", false);
+                                    r.set_bool(
+                                        "softMask",
+                                        state
+                                            .rare
+                                            .as_deref()
+                                            .and_then(|r| r.group_masks.as_deref())
+                                            .is_some_and(|v| !v.is_empty()),
+                                    );
+                                    r.set_null("softMaskGroup");
+                                }
+                                if emit_payload {
+                                    r.set_written("inlineImage", |out| {
+                                        encode_inline_image_fast(
+                                            img,
+                                            resources,
+                                            doc_ref,
+                                            &img.data[..inline_data_len],
+                                            out,
+                                        );
+                                    });
+                                }
+                            },
+                        );
+                        if stream_stop_pending {
+                            stream_stop_pending = false;
+                            self.stream_unpainted += 1;
+                        }
+                        return Ok(());
+                    }
                     lopdf::content::FastOp::General(op) => (op.operator, None, Some(op.operands)),
                 };
             let res: Result<(), String> = (|| {
@@ -8822,6 +9078,42 @@ mod tests {
         encode_inline_image(&raw_dict, &resources, &doc, &[0x01, 0xab, 0xff], &mut a);
         crate::leafcode::encode(&expected_val, &mut b);
         assert_eq!(a, b);
+
+        // Verify `encode_inline_image_fast` matches `encode_inline_image` bit-for-bit across
+        // unfiltered device colorspaces, filtered + `/DP <<...>>` sub-dictionaries, stencil masks,
+        // and `/Resources/ColorSpace` resolution.
+        let fast_streams: &[&[u8]] = &[
+            b"BI /W 2 /H 1 /BPC 8 /CS /G ID \x00\xff EI",
+            b"BI /CS/CMYK /W 7 /H 1 /BPC 8 /F/Fl /DP<</Predictor 15 /Columns 7 /Colors 4>> ID \x78\x9c\x01\xab\nEI ",
+            b"BI /W 2 /H 1 /BPC 8 /CS /CS1 /IM false /I true /F /Fl ID \x01\xab\xff EI\n",
+            b"BI /Width 2 /W 4 /H 1 /BPC 1 /IM true ID \xf0 EI",
+        ];
+        for &stream in fast_streams {
+            let flat = Operations::decode_strict(stream).expect("decode_strict inline");
+            let flat_stream = flat.iter().next().expect("inline op").operands[0]
+                .as_stream()
+                .expect("inline stream");
+            let mut expected_bytes = Vec::new();
+            encode_inline_image(
+                &flat_stream.dict,
+                &resources,
+                &doc,
+                &flat_stream.content,
+                &mut expected_bytes,
+            );
+            let mut fast_hits = 0usize;
+            let mut fast_bytes = Vec::new();
+            Operations::for_each_strict_fast(stream, |fast_op| {
+                if let lopdf::content::FastOp::InlineImage(img) = fast_op {
+                    fast_hits += 1;
+                    encode_inline_image_fast(img, &resources, &doc, img.data, &mut fast_bytes);
+                }
+                Ok::<(), ()>(())
+            })
+            .expect("for_each_strict_fast inline");
+            assert_eq!(fast_hits, 1, "expected fast inline image path");
+            assert_eq!(fast_bytes, expected_bytes);
+        }
     }
 
     #[test]
@@ -8886,6 +9178,9 @@ mod tests {
                         nums,
                         len,
                     } => got.push((operator.to_string(), nums[..len as usize].to_vec())),
+                    lopdf::content::FastOp::InlineImage(_) => {
+                        got.push(("BI".to_string(), vec![f64::NAN]));
+                    }
                     lopdf::content::FastOp::General(op) => got.push((
                         op.operator.to_string(),
                         op.operands

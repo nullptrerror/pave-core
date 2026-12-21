@@ -56,7 +56,7 @@ pub fn check_file_specifications(
     let mut level: Vec<(Option<lopdf::ObjectId>, &Object)> = Vec::new();
     let mut next: Vec<(Option<lopdf::ObjectId>, &Object)> = Vec::new();
     let dense_limit = (doc.max_id as usize).min(1 << 22);
-    let mut seen_gen0: Vec<bool> = vec![false; dense_limit + 1];
+    let mut seen_gen0: Vec<u64> = vec![0u64; (dense_limit + 64) >> 6];
     let mut seen_other: crate::fasthash::FastSet<lopdf::ObjectId> = Default::default();
     let root_owned = doc
         .trailer
@@ -71,20 +71,22 @@ pub fn check_file_specifications(
     #[inline]
     fn mark_seen(
         id: lopdf::ObjectId,
-        seen_gen0: &mut [bool],
+        seen_gen0: &mut [u64],
         seen_other: &mut crate::fasthash::FastSet<lopdf::ObjectId>,
     ) -> bool {
-        if id.1 == 0 && (id.0 as usize) < seen_gen0.len() {
-            let slot = &mut seen_gen0[id.0 as usize];
-            if *slot {
-                false
-            } else {
-                *slot = true;
-                true
+        if id.1 == 0 {
+            let word = (id.0 as usize) >> 6;
+            if word < seen_gen0.len() {
+                let bit = 1u64 << (id.0 & 63);
+                let slot = &mut seen_gen0[word];
+                if *slot & bit != 0 {
+                    return false;
+                }
+                *slot |= bit;
+                return true;
             }
-        } else {
-            seen_other.insert(id)
         }
+        seen_other.insert(id)
     }
     enum Pending<'a> {
         Direct(Option<lopdf::ObjectId>, &'a Object),
@@ -103,7 +105,7 @@ pub fn check_file_specifications(
         obj: &'a Object,
         skip_streams: bool,
         strict_abort: bool,
-        seen_gen0: &mut [bool],
+        seen_gen0: &mut [u64],
         seen_other: &mut crate::fasthash::FastSet<lopdf::ObjectId>,
     ) {
         match obj {

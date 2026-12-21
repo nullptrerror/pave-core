@@ -2007,6 +2007,213 @@ fn fast_numeric_operator(op_bytes: &[u8]) -> Option<&'static str> {
     }
 }
 
+/// PAVE: parses an unescaped PDF `/Name` token directly as a borrowed slice (`None` on `#` escape).
+#[inline]
+fn parse_plain_name(input: ParserInput<'_>) -> Option<(ParserInput<'_>, &[u8])> {
+    let rest = input.strip_prefix(b"/")?;
+    let mut i = 0usize;
+    while i < rest.len() {
+        let c = rest[i];
+        if c == b'#' {
+            return None;
+        }
+        if !is_regular(c) {
+            break;
+        }
+        i += 1;
+    }
+    Some((&rest[i..], &rest[..i]))
+}
+
+/// PAVE: parses a simple PDF integer (`<= 18` significant digits, no `.`) directly into `i64`.
+#[inline]
+fn parse_plain_int(input: ParserInput) -> Option<(ParserInput, i64)> {
+    let first = *input.first()?;
+    let neg = first == b'-';
+    let sign = usize::from(matches!(first, b'+' | b'-'));
+    let mut end = sign;
+    let mut val: u64 = 0;
+    let mut sig = 0usize;
+    while end < input.len() {
+        let b = input[end];
+        if !b.is_ascii_digit() {
+            break;
+        }
+        let d = (b - b'0') as u64;
+        if val != 0 || d != 0 {
+            sig += 1;
+            if sig > 18 {
+                return None;
+            }
+            val = val * 10 + d;
+        }
+        end += 1;
+    }
+    if end == sign || input.get(end) == Some(&b'.') {
+        return None;
+    }
+    let v = val as i64;
+    Some((&input[end..], if neg { -v } else { v }))
+}
+
+/// PAVE: parses a simple inline-image scalar value (unescaped Name, integer, or bool).
+#[inline]
+fn parse_inline_atom(
+    input: ParserInput<'_>,
+) -> Option<(ParserInput<'_>, crate::content::InlineAtom<'_>)> {
+    use crate::content::InlineAtom;
+    match input.first()? {
+        b'/' => {
+            let (rest, n) = parse_plain_name(input)?;
+            Some((rest, InlineAtom::Name(n)))
+        }
+        b'0'..=b'9' | b'-' | b'+' => {
+            let (rest, v) = parse_plain_int(input)?;
+            Some((rest, InlineAtom::Int(v)))
+        }
+        b't' => {
+            let rest = input.strip_prefix(b"true")?;
+            if rest.first().is_some_and(|&b| is_regular(b)) {
+                return None;
+            }
+            Some((rest, InlineAtom::Bool(true)))
+        }
+        b'f' => {
+            let rest = input.strip_prefix(b"false")?;
+            if rest.first().is_some_and(|&b| is_regular(b)) {
+                return None;
+            }
+            Some((rest, InlineAtom::Bool(false)))
+        }
+        _ => None,
+    }
+}
+
+/// PAVE: zero-allocation fast path for common inline images (`BI ... ID ... EI`) whose
+/// dictionary contains up to 12 unescaped-name entries with integer/bool/name values or a
+/// 1-level `/DP << ... >>` sub-dictionary. Returns `None` on any complex or malformed case
+/// so callers fall back identically to `inline_image_impl_with`.
+fn parse_fast_inline_image<'a>(
+    input: ParserInput<'a>,
+) -> Option<(ParserInput<'a>, crate::content::InlineImageFast<'a>)> {
+    use crate::content::{InlineAtom, InlineImageFast, InlineValue};
+    let after_bi = input.strip_prefix(b"BI")?;
+    if after_bi.first().is_some_and(|&b| is_regular(b)) {
+        return None;
+    }
+    let mut rest = skip_space_bytes(after_bi);
+    let mut entries: [(&'a [u8], InlineValue<'a>); 12] = [(&[], InlineValue::Atom(InlineAtom::Int(0))); 12];
+    let mut len = 0usize;
+    let mut sub_entries: [(&'a [u8], InlineAtom<'a>); 8] = [(&[], InlineAtom::Int(0)); 8];
+    let mut has_sub_dict = false;
+    while rest.first() == Some(&b'/') {
+        if len >= entries.len() {
+            return None;
+        }
+        let (after_key, key) = parse_plain_name(rest)?;
+        if entries[..len].iter().any(|(k, _)| *k == key) {
+            return None;
+        }
+        let after_sp = skip_space_bytes(after_key);
+        let (after_val, val) = if let Some(mut inner) = after_sp.strip_prefix(b"<<") {
+            if has_sub_dict {
+                return None;
+            }
+            has_sub_dict = true;
+            inner = skip_space_bytes(inner);
+            let mut slen = 0usize;
+            while !inner.starts_with(b">>") {
+                if slen >= sub_entries.len() || inner.first() != Some(&b'/') {
+                    return None;
+                }
+                let (ak, sk) = parse_plain_name(inner)?;
+                if sub_entries[..slen].iter().any(|(k, _)| *k == sk) {
+                    return None;
+                }
+                let (av, sv) = parse_inline_atom(skip_space_bytes(ak))?;
+                sub_entries[slen] = (sk, sv);
+                slen += 1;
+                inner = skip_space_bytes(av);
+            }
+            (inner.strip_prefix(b">>")?, InlineValue::SubDict(slen as u8))
+        } else {
+            let (av, atom) = parse_inline_atom(after_sp)?;
+            (av, InlineValue::Atom(atom))
+        };
+        entries[len] = (key, val);
+        len += 1;
+        rest = skip_space_bytes(after_val);
+    }
+    let after_id = rest.strip_prefix(b"ID")?;
+    let data_start = match after_id.first() {
+        Some(b' ' | b'\t' | b'\n' | b'\r' | b'\x0c' | b'\0') => &after_id[1..],
+        _ => after_id,
+    };
+    let find_entry = |abbr: &[u8], full: &[u8]| -> Option<InlineValue<'a>> {
+        entries[..len]
+            .iter()
+            .find(|(k, _)| *k == abbr)
+            .or_else(|| entries[..len].iter().find(|(k, _)| *k == full))
+            .map(|(_, v)| *v)
+    };
+    let filter_entry = find_entry(b"F", b"Filter");
+    let is_filtered = match filter_entry {
+        None => false,
+        Some(InlineValue::Atom(InlineAtom::Name(_))) => true,
+        Some(_) => return None,
+    };
+    if !is_filtered {
+        let w = match find_entry(b"W", b"Width") {
+            Some(InlineValue::Atom(InlineAtom::Int(v))) if v >= 0 => v as usize,
+            _ => return None,
+        };
+        let h = match find_entry(b"H", b"Height") {
+            Some(InlineValue::Atom(InlineAtom::Int(v))) if v >= 0 => v as usize,
+            _ => return None,
+        };
+        let bpc = match find_entry(b"BPC", b"BitsPerComponent") {
+            Some(InlineValue::Atom(InlineAtom::Int(v))) if v >= 0 => v as usize,
+            _ => return None,
+        };
+        let is_mask = matches!(
+            find_entry(b"IM", b"ImageMask"),
+            Some(InlineValue::Atom(InlineAtom::Bool(true)))
+        );
+        let num_colors = if is_mask {
+            1usize
+        } else {
+            match find_entry(b"CS", b"ColorSpace") {
+                Some(InlineValue::Atom(InlineAtom::Name(b"DeviceGray" | b"Gray" | b"G"))) => 1,
+                Some(InlineValue::Atom(InlineAtom::Name(b"DeviceRGB" | b"RGB"))) => 3,
+                Some(InlineValue::Atom(InlineAtom::Name(b"DeviceRGBA" | b"RGBA" | b"DeviceCMYK" | b"CMYK"))) => 4,
+                _ => return None,
+            }
+        };
+        let stride = w.checked_mul(num_colors.checked_mul(bpc)?)?.div_ceil(8);
+        let byte_len = h.checked_mul(stride)?;
+        if data_start.len() >= byte_len {
+            let data = &data_start[..byte_len];
+            let mut tail = &data_start[byte_len..];
+            let mut ws = 0usize;
+            while ws < tail.len() && is_whitespace(tail[ws]) {
+                ws += 1;
+            }
+            tail = &tail[ws..];
+            if let Some(after_ei) = tail.strip_prefix(b"EI") {
+                return Some((
+                    skip_content_space(after_ei),
+                    InlineImageFast { entries, len: len as u8, sub_entries, data },
+                ));
+            }
+        }
+        return None;
+    }
+    let ei_pos = find_inline_image_ei(data_start)?;
+    let data = &data_start[..ei_pos];
+    let next = skip_content_space(&data_start[ei_pos + 3..]);
+    Some((next, InlineImageFast { entries, len: len as u8, sub_entries, data }))
+}
+
 /// PAVE: streams `content_strict` operations with a zero-alloc numeric fast path for
 /// standard pure-numeric PDF operators (`FastOp::Numeric`), falling back identically to
 /// `operation_into_with` (`FastOp::General`) for all other operations or custom real parsers.
@@ -2023,7 +2230,15 @@ pub fn content_strict_each_fast<'a, E>(
     loop {
         if custom_real.is_none() {
             if let Some(&first) = input.first() {
-                if first != b'%' && !input.starts_with(b"BI") {
+                if first == b'B' && input.starts_with(b"BI") {
+                    if let Some((next, img)) = parse_fast_inline_image(input) {
+                        if let Err(err) = f(FastOp::InlineImage(&img)) {
+                            return Err(ContentEachError::Callback(err, next));
+                        }
+                        input = next;
+                        continue;
+                    }
+                } else if first != b'%' {
                     let mut rest = input;
                     let mut nums = [0.0f64; 6];
                     let mut len = 0usize;
@@ -2689,6 +2904,7 @@ startxref
             b"1234567890123456789 0.1234567890123456789 m 1 2 3 4 5 6 7 l null f true S false Q",
             b"1 J 0 j 2 Tr 10 M [3 2] 0 d /CS1 cs 0.5 scn BT /F1 12 Tf [(Hello) -20 (World)] TJ ET",
             b"BI /W 2 /H 2 /CS /G /BPC 8 ID \x00\xFF\xFF\x00 EI q 1 0 0 rg 0 0 10 10 re W* n Q",
+            b"BI /CS/CMYK /W 7 /H 1 /BPC 8 /F/Fl /DP<</Predictor 15 /Columns 7 /Colors 4>> ID abc\nEI Q",
         ];
         for &case in valid_cases {
             let flat = Operations::decode_strict(case).expect("flat decode");
@@ -2712,6 +2928,9 @@ startxref
                 match op {
                     crate::content::FastOp::Numeric { operator, nums, len } => {
                         got.push((operator.to_string(), nums[..len as usize].to_vec()));
+                    }
+                    crate::content::FastOp::InlineImage(_) => {
+                        got.push(("BI".to_string(), vec![f64::NAN]));
                     }
                     crate::content::FastOp::General(op) => {
                         let vals = op
