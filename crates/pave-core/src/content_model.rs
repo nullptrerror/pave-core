@@ -1966,6 +1966,54 @@ pub fn each_parallel<T: Send>(
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
+        // Lock-free work-stealing fast path when memory budget does not constrain concurrency
+        // (e.g. unit-weight contrast page passes and image-preview encoding).
+        if budget == usize::MAX || (budget >= threads && weights.iter().all(|&w| w <= 1)) {
+            use std::sync::atomic::{AtomicUsize, Ordering};
+            let next = AtomicUsize::new(0);
+            let real_parser = lopdf::real_parser();
+            let active = threads.min(count);
+            let per_worker: Vec<Vec<(usize, std::thread::Result<T>)>> =
+                std::thread::scope(|scope| {
+                    let handles: Vec<_> = (0..active)
+                        .map(|_| {
+                            let next = &next;
+                            scope.spawn(move || {
+                                lopdf::set_real_parser(real_parser);
+                                let mut mine = Vec::new();
+                                loop {
+                                    let index = next.fetch_add(1, Ordering::Relaxed);
+                                    if index >= count {
+                                        break;
+                                    }
+                                    let res = std::panic::catch_unwind(
+                                        std::panic::AssertUnwindSafe(|| work(index)),
+                                    );
+                                    mine.push((index, res));
+                                }
+                                mine
+                            })
+                        })
+                        .collect();
+                    handles
+                        .into_iter()
+                        .map(|h| h.join().unwrap_or_else(|p| std::panic::resume_unwind(p)))
+                        .collect()
+                });
+            let mut slots: Vec<Option<std::thread::Result<T>>> = (0..count).map(|_| None).collect();
+            for chunk in per_worker {
+                for (index, res) in chunk {
+                    slots[index] = Some(res);
+                }
+            }
+            return slots
+                .into_iter()
+                .map(|slot| {
+                    slot.expect("every item evaluated")
+                        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+                })
+                .collect();
+        }
         use std::sync::{Condvar, Mutex};
         let shared = (
             Mutex::new((
@@ -2094,28 +2142,14 @@ fn load_pages(
     let threads = if cfg!(target_arch = "wasm32") || pages.len() < 2 {
         0
     } else {
-        threads
+        threads.min(pages.len())
     };
-    #[cfg(not(target_arch = "wasm32"))]
-    let weights: Vec<usize> = if threads == 0 {
-        Vec::new()
-    } else {
-        pages.iter().map(|&page| page_weight(doc, page)).collect()
-    };
-    #[cfg(target_arch = "wasm32")]
-    let weights: Vec<usize> = Vec::new();
     let all_fonts = SharedFonts::default();
     let reading = crate::walker::DocumentReading::default();
-    let mut loaded = Vec::with_capacity(pages.len());
-    let builds = Builds::default();
-    crate::ordered::in_order(
-        pages.len(),
-        threads,
-        &weights,
-        budget,
-        1,
-        &|| PageBuilder::new(&all_fonts),
-        &|builder, index, release| {
+    if threads == 0 {
+        let mut builder = PageBuilder::new(&all_fonts);
+        let mut loaded = Vec::with_capacity(pages.len());
+        for index in 0..pages.len() {
             let walked = crate::walker::validator_inventory_batch_with_hooks(
                 doc,
                 pages,
@@ -2123,29 +2157,177 @@ fn load_pages(
                 &reading,
                 hooks,
             );
-            let mut page = {
-                let _slot = (threads > 0).then(|| builds.enter(weights[index], budget));
-                release();
-                builder.build(doc, pages, failing, index, walked, hooks)
-            };
+            let mut page = builder.build(doc, pages, failing, index, walked, hooks);
             page.leaves.shrink_to_fit();
-            page
-        },
-        &mut |_, page: PageContent| loaded.push(page),
-    );
-    loaded
+            loaded.push(page);
+        }
+        return loaded;
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = budget;
+        unreachable!()
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        use std::sync::{Condvar, Mutex};
+        let weights: Vec<usize> = pages.iter().map(|&page| page_weight(doc, page)).collect();
+        // Schedule heaviest pages first (LPT) so multi-megabyte vector/inline-image pages start
+        // at t=0 and overlap with all lighter pages instead of creating tail stalls.
+        let mut order: Vec<usize> = (0..pages.len()).collect();
+        order.sort_by(|&a, &b| weights[b].cmp(&weights[a]).then_with(|| a.cmp(&b)));
+        // Two-ended LPT + backfill queue: heavy pages launch from `front` while within `budget`,
+        // and if the next heavy page would exceed `budget`, idle workers backfill small pages
+        // (`<= small_limit`) from `back` so remaining cores never starve behind a giant page.
+        let small_limit = budget / 32;
+        struct Queue {
+            front: usize,
+            back: usize,
+            working: usize,
+            in_flight_weight: usize,
+        }
+        struct WalkGuard<'a> {
+            queue: &'a (Mutex<Queue>, Condvar),
+            weight: usize,
+            released: bool,
+        }
+        impl WalkGuard<'_> {
+            fn release(&mut self) {
+                if self.released {
+                    return;
+                }
+                self.released = true;
+                let (lock, wake) = self.queue;
+                let mut q = lock.lock().unwrap_or_else(|e| e.into_inner());
+                q.working -= 1;
+                q.in_flight_weight -= self.weight;
+                drop(q);
+                wake.notify_all();
+            }
+        }
+        impl Drop for WalkGuard<'_> {
+            fn drop(&mut self) {
+                self.release();
+            }
+        }
+        let queue = (
+            Mutex::new(Queue {
+                front: 0,
+                back: order.len(),
+                working: 0,
+                in_flight_weight: 0,
+            }),
+            Condvar::new(),
+        );
+        let builds = Builds::default();
+        let real_parser = lopdf::real_parser();
+        let order_ref = &order;
+        let weights_ref = &weights;
+        let per_worker: Vec<Vec<(usize, std::thread::Result<PageContent>)>> =
+            std::thread::scope(|scope| {
+                let handles: Vec<_> = (0..threads)
+                    .map(|_| {
+                        let queue = &queue;
+                        let builds = &builds;
+                        let all_fonts = &all_fonts;
+                        let reading = &reading;
+                        scope.spawn(move || {
+                            lopdf::set_real_parser(real_parser);
+                            let mut builder = PageBuilder::new(all_fonts);
+                            let mut mine = Vec::new();
+                            let (lock, wake) = queue;
+                            loop {
+                                let (page_idx, w) = {
+                                    let mut q = lock.lock().unwrap_or_else(|e| e.into_inner());
+                                    loop {
+                                        if q.front >= q.back {
+                                            return mine;
+                                        }
+                                        let front_page = order_ref[q.front];
+                                        let fw = weights_ref[front_page];
+                                        if q.working == 0
+                                            || q.in_flight_weight + fw <= budget
+                                            || (small_limit > 0 && fw <= small_limit)
+                                        {
+                                            q.front += 1;
+                                            q.working += 1;
+                                            q.in_flight_weight += fw;
+                                            break (front_page, fw);
+                                        }
+                                        let back_page = order_ref[q.back - 1];
+                                        let bw = weights_ref[back_page];
+                                        if small_limit > 0 && bw <= small_limit {
+                                            q.back -= 1;
+                                            q.working += 1;
+                                            q.in_flight_weight += bw;
+                                            break (back_page, bw);
+                                        }
+                                        q = wake.wait(q).unwrap_or_else(|e| e.into_inner());
+                                    }
+                                };
+                                let res =
+                                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                                        let mut guard = WalkGuard {
+                                            queue,
+                                            weight: w,
+                                            released: false,
+                                        };
+                                        let walked =
+                                            crate::walker::validator_inventory_batch_with_hooks(
+                                                doc,
+                                                pages,
+                                                page_idx as u32,
+                                                reading,
+                                                hooks,
+                                            );
+                                        let mut page = {
+                                            let _slot = builds.enter(w, budget, small_limit);
+                                            guard.release();
+                                            builder
+                                                .build(doc, pages, failing, page_idx, walked, hooks)
+                                        };
+                                        page.leaves.shrink_to_fit();
+                                        page
+                                    }));
+                                mine.push((page_idx, res));
+                            }
+                        })
+                    })
+                    .collect();
+                handles
+                    .into_iter()
+                    .map(|h| h.join().unwrap_or_else(|p| std::panic::resume_unwind(p)))
+                    .collect()
+            });
+        let mut slots: Vec<Option<std::thread::Result<PageContent>>> =
+            (0..pages.len()).map(|_| None).collect();
+        for chunk in per_worker {
+            for (page_idx, res) in chunk {
+                slots[page_idx] = Some(res);
+            }
+        }
+        slots
+            .into_iter()
+            .map(|slot| {
+                slot.expect("every page walked")
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+            })
+            .collect()
+    }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Default)]
 struct Builds {
     state: std::sync::Mutex<(usize, usize)>,
     changed: std::sync::Condvar,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl Builds {
-    fn enter(&self, weight: usize, budget: usize) -> BuildSlot<'_> {
+    fn enter(&self, weight: usize, budget: usize, small_limit: usize) -> BuildSlot<'_> {
         let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
-        while s.1 > 0 && s.0 + weight > budget {
+        while s.1 > 0 && s.0 + weight > budget && !(small_limit > 0 && weight <= small_limit) {
             s = self.changed.wait(s).unwrap_or_else(|e| e.into_inner());
         }
         s.0 += weight;
@@ -2157,11 +2339,13 @@ impl Builds {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 struct BuildSlot<'b> {
     builds: &'b Builds,
     weight: usize,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl Drop for BuildSlot<'_> {
     fn drop(&mut self) {
         let mut s = self.builds.state.lock().unwrap_or_else(|e| e.into_inner());
@@ -3149,7 +3333,7 @@ pub fn walk_threads(pages: usize) -> usize {
         if pages < 2 {
             0
         } else {
-            threads.min(pages - 1)
+            threads.min(pages)
         }
     }
 }
