@@ -369,6 +369,12 @@ impl Dictionary {
         Dictionary(IndexMap::default())
     }
 
+    /// PAVE: creates a dictionary pre-sized for `capacity` entries to avoid growth
+    /// reallocations on fixed-shape dictionaries such as inline-image headers.
+    pub(crate) fn with_capacity(capacity: usize) -> Dictionary {
+        Dictionary(IndexMap::with_capacity_and_hasher(capacity, DictionaryHasher))
+    }
+
     /// PAVE: drops spare capacity (the parser's dictionaries are held at their length).
     pub fn shrink_to_fit(&mut self) {
         self.0.shrink_to_fit();

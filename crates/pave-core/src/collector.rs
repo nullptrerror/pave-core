@@ -730,7 +730,7 @@ impl IssueCollector {
         let threads = if unique.len() >= 4 {
             std::thread::available_parallelism()
                 .map_or(1, usize::from)
-                .min(8)
+                .min(16)
                 .min(unique.len())
         } else {
             1

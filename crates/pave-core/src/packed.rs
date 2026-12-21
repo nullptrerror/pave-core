@@ -867,11 +867,9 @@ fn encode_records(records: &[Record]) -> Option<Data> {
     let mut pool: Vec<u8> = Vec::with_capacity(est_unique * 16);
     let mut starts: Vec<u32> = Vec::with_capacity(est_unique + 1);
     starts.push(0);
-    // Distinct values by the hash of their encoding: the last value with each hash, and
-    // per value the one before it with its hash (equal hashes: the bytes compared).
-    let mut value_ids: HashMap<u64, u32, std::hash::BuildHasherDefault<Hashed>> =
-        HashMap::with_capacity_and_hasher(est_unique, Default::default());
-    let mut previous: Vec<u32> = Vec::with_capacity(est_unique);
+    // Distinct values by the hash of their encoding, stored in a compact hashbrown
+    // HashTable<u32> referencing slices in `pool` via `starts`.
+    let mut value_ids: hashbrown::HashTable<u32> = hashbrown::HashTable::with_capacity(est_unique);
     // Fast O(1) lookup for the three ubiquitous 1-byte scalars: 0 (null), 1 (false), 2 (true).
     let mut scalar_ids: [u32; 3] = [NONE; 3];
     // (The value numbers of all leaves in one vector of their number; starts are 32 bits.)
@@ -900,8 +898,6 @@ fn encode_records(records: &[Record]) -> Option<Data> {
                     let id = starts.len() as u32 - 1;
                     pool.push(bytes[0]);
                     starts.push(pool.len() as u32);
-                    let hash = hash_bytes(bytes);
-                    previous.push(value_ids.insert(hash, id).unwrap_or(NONE));
                     *slot = id;
                     break 'id id;
                 }
@@ -911,31 +907,25 @@ fn encode_records(records: &[Record]) -> Option<Data> {
                     }
                 }
                 let hash = hash_bytes(bytes);
-                match value_ids.entry(hash) {
-                    std::collections::hash_map::Entry::Vacant(slot) => {
+                match value_ids.entry(
+                    hash,
+                    |&candidate| {
+                        &pool[starts[candidate as usize] as usize
+                            ..starts[candidate as usize + 1] as usize]
+                            == bytes
+                    },
+                    |&existing| {
+                        hash_bytes(
+                            &pool[starts[existing as usize] as usize
+                                ..starts[existing as usize + 1] as usize],
+                        )
+                    },
+                ) {
+                    hashbrown::hash_table::Entry::Occupied(slot) => *slot.get(),
+                    hashbrown::hash_table::Entry::Vacant(slot) => {
                         let id = starts.len() as u32 - 1;
                         pool.extend_from_slice(bytes);
                         starts.push(pool.len() as u32);
-                        previous.push(NONE);
-                        slot.insert(id);
-                        id
-                    }
-                    std::collections::hash_map::Entry::Occupied(mut slot) => {
-                        let head = *slot.get();
-                        let mut candidate = head;
-                        while candidate != NONE {
-                            if pool[starts[candidate as usize] as usize
-                                ..starts[candidate as usize + 1] as usize]
-                                == *bytes
-                            {
-                                break 'id candidate;
-                            }
-                            candidate = previous[candidate as usize];
-                        }
-                        let id = starts.len() as u32 - 1;
-                        pool.extend_from_slice(bytes);
-                        starts.push(pool.len() as u32);
-                        previous.push(head);
                         slot.insert(id);
                         id
                     }
@@ -1077,9 +1067,7 @@ fn encode_batch_data(batch: &RecordBatch, exclude: &[&str]) -> Option<Data> {
     let mut pool: Vec<u8> = Vec::with_capacity(est_unique * 16);
     let mut starts: Vec<u32> = Vec::with_capacity(est_unique + 1);
     starts.push(0);
-    let mut value_ids: HashMap<u64, u32, std::hash::BuildHasherDefault<Hashed>> =
-        HashMap::with_capacity_and_hasher(est_unique, Default::default());
-    let mut previous: Vec<u32> = Vec::with_capacity(est_unique);
+    let mut value_ids: hashbrown::HashTable<u32> = hashbrown::HashTable::with_capacity(est_unique);
     let mut scalar_ids: [u32; 3] = [NONE; 3];
     let mut small_u8_ids: [u32; 16] = [NONE; 16];
     let mut empty_array_id: u32 = NONE;
@@ -1117,8 +1105,6 @@ fn encode_batch_data(batch: &RecordBatch, exclude: &[&str]) -> Option<Data> {
                     let id = starts.len() as u32 - 1;
                     pool.push(bytes[0]);
                     starts.push(pool.len() as u32);
-                    let hash = hash_bytes(bytes);
-                    previous.push(value_ids.insert(hash, id).unwrap_or(NONE));
                     *slot = id;
                     break 'id id;
                 }
@@ -1130,8 +1116,6 @@ fn encode_batch_data(batch: &RecordBatch, exclude: &[&str]) -> Option<Data> {
                     let id = starts.len() as u32 - 1;
                     pool.extend_from_slice(bytes);
                     starts.push(pool.len() as u32);
-                    let hash = hash_bytes(bytes);
-                    previous.push(value_ids.insert(hash, id).unwrap_or(NONE));
                     *slot = id;
                     break 'id id;
                 }
@@ -1142,8 +1126,6 @@ fn encode_batch_data(batch: &RecordBatch, exclude: &[&str]) -> Option<Data> {
                     let id = starts.len() as u32 - 1;
                     pool.extend_from_slice(bytes);
                     starts.push(pool.len() as u32);
-                    let hash = hash_bytes(bytes);
-                    previous.push(value_ids.insert(hash, id).unwrap_or(NONE));
                     empty_array_id = id;
                     break 'id id;
                 }
@@ -1153,31 +1135,25 @@ fn encode_batch_data(batch: &RecordBatch, exclude: &[&str]) -> Option<Data> {
                     }
                 }
                 let hash = hash_bytes(bytes);
-                match value_ids.entry(hash) {
-                    std::collections::hash_map::Entry::Vacant(slot) => {
+                match value_ids.entry(
+                    hash,
+                    |&candidate| {
+                        &pool[starts[candidate as usize] as usize
+                            ..starts[candidate as usize + 1] as usize]
+                            == bytes
+                    },
+                    |&existing| {
+                        hash_bytes(
+                            &pool[starts[existing as usize] as usize
+                                ..starts[existing as usize + 1] as usize],
+                        )
+                    },
+                ) {
+                    hashbrown::hash_table::Entry::Occupied(slot) => *slot.get(),
+                    hashbrown::hash_table::Entry::Vacant(slot) => {
                         let id = starts.len() as u32 - 1;
                         pool.extend_from_slice(bytes);
                         starts.push(pool.len() as u32);
-                        previous.push(NONE);
-                        slot.insert(id);
-                        id
-                    }
-                    std::collections::hash_map::Entry::Occupied(mut slot) => {
-                        let head = *slot.get();
-                        let mut candidate = head;
-                        while candidate != NONE {
-                            if pool[starts[candidate as usize] as usize
-                                ..starts[candidate as usize + 1] as usize]
-                                == *bytes
-                            {
-                                break 'id candidate;
-                            }
-                            candidate = previous[candidate as usize];
-                        }
-                        let id = starts.len() as u32 - 1;
-                        pool.extend_from_slice(bytes);
-                        starts.push(pool.len() as u32);
-                        previous.push(head);
                         slot.insert(id);
                         id
                     }

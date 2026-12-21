@@ -3206,6 +3206,13 @@ impl TextOperands {
             .push((leaf_index as u32, entry_start, entry_end));
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    #[inline]
+    pub(crate) fn cursor_at(&self, start_leaf: usize) -> usize {
+        self.leaves
+            .partition_point(|&(idx, _, _)| (idx as usize) < start_leaf)
+    }
+
     #[inline]
     pub(crate) fn next_for_leaf(
         &self,
@@ -3340,6 +3347,51 @@ type DocumentFontsCache = HashMap<(ObjectId, u8), Option<std::sync::Arc<FontWidt
 type ColorSpaceCacheEntry = (Space, ColorValues, u8);
 type PatternCacheEntry = Option<(String, Matrix, Option<std::rc::Rc<[u8]>>)>;
 
+#[derive(Clone)]
+enum CachedSMask {
+    Unset,
+    None,
+    Active(Option<Box<CachedSMaskMeta>>),
+}
+
+#[derive(Clone)]
+struct CachedSMaskMeta {
+    group: String,
+    subtype: Option<String>,
+    backdrop: Option<Vec<f64>>,
+    transfer: bool,
+    transfer_function: Option<String>,
+}
+
+#[derive(Clone)]
+struct CachedDash {
+    dashed: bool,
+    array: Option<std::rc::Rc<[f64]>>,
+    phase: f64,
+}
+
+#[derive(Clone)]
+struct ParsedExtGState {
+    font: Option<(ObjectId, f64)>,
+    fill_alpha: Option<f64>,
+    stroke_alpha: Option<f64>,
+    line_width: Option<f64>,
+    line_cap: Option<i64>,
+    line_join: Option<i64>,
+    miter_limit: Option<f64>,
+    dash: Option<CachedDash>,
+    smask: CachedSMask,
+    blend: Option<(bool, Option<std::rc::Rc<str>>)>,
+}
+
+#[derive(Clone)]
+enum ExtGStateCacheEntry {
+    Missing,
+    StreamErr,
+    FunctionErr(&'static str),
+    Dict(std::rc::Rc<ParsedExtGState>),
+}
+
 struct Walker<'a> {
     oc: &'a OcConfig,
     doc: &'a Document,
@@ -3369,6 +3421,10 @@ struct Walker<'a> {
     patterns: HashMap<(usize, Vec<u8>), PatternCacheEntry>,
     /// Last pattern resource lookup for zero-allocation repeated `scn`/`SCN` hits.
     last_pattern: Option<(usize, Vec<u8>, PatternCacheEntry)>,
+    /// Per ExtGState resource `(resources_ptr, name)`: cached graphics state attributes.
+    ext_gstates: HashMap<(usize, Vec<u8>), ExtGStateCacheEntry>,
+    /// Last ExtGState resource lookup for O(1) repeated `gs` hits.
+    last_gs: Option<(usize, Vec<u8>, ExtGStateCacheEntry)>,
     /// True if any emitted leaf had `state.clipped == true`.
     any_clipped: bool,
     /// Pooled subpath vectors reused across path operators.
@@ -4788,11 +4844,12 @@ impl Walker<'_> {
                         let mut ilen = 0usize;
                         let mut overflow: Option<Vec<f64>> = None;
                         for o in op.operands {
-                            if let Some(f) = resolve(self.doc, o)
-                                .ok()
-                                .and_then(|o| o.as_float().ok())
-                                .map(decimal)
-                            {
+                            if let Some(f) = direct_f64(o).or_else(|| {
+                                resolve(self.doc, o)
+                                    .ok()
+                                    .and_then(|o| o.as_float().ok())
+                                    .map(decimal)
+                            }) {
                                 if let Some(v) = &mut overflow {
                                     v.push(f);
                                 } else if ilen < 4 {
@@ -4932,137 +4989,306 @@ impl Walker<'_> {
                     }
                     "gs" => {
                         if let Some(name) = op.operands.first().and_then(|o| o.as_name().ok()) {
-                            let entry = resources
-                                .get_opt(b"ExtGState")
-                                .and_then(|o| dict(self.doc, o).ok())
-                                .and_then(|d| d.get(name).ok());
+                            let res_ptr = resources as *const Dictionary as usize;
                             let strict_gs = self.reading.is_some()
                                 && self
                                     .hooks
                                     .walker_policy()
                                     .strict_xobject_and_extgstate_errors;
-                            if strict_gs
-                                && matches!(
-                                    entry.map(|o| resolve(self.doc, o)),
-                                    Some(Ok(Object::Stream(_)))
-                                )
-                            {
-                                return Err(error(format!(
-                                    "{EXTGSTATE_STREAM} /{}",
-                                    String::from_utf8_lossy(name)
-                                )));
-                            }
-                            let gs = entry.and_then(|o| dict(self.doc, o).ok());
-                            if let (Some(gs), true) = (gs, strict_gs) {
-                                if let Some(key) = self.hooks.check_extgstate_function(self.doc, gs)
+                            let apply_line_state =
+                                self.hooks.walker_policy().apply_extgstate_line_state;
+                            let cached = match &self.last_gs {
+                                Some((ptr, last_name, entry))
+                                    if *ptr == res_ptr && last_name.as_slice() == name =>
                                 {
+                                    entry.clone()
+                                }
+                                _ => {
+                                    let entry = if let Some(found) =
+                                        self.ext_gstates.get(&(res_ptr, name.to_vec()))
+                                    {
+                                        found.clone()
+                                    } else {
+                                        let raw_entry = resources
+                                            .get_opt(b"ExtGState")
+                                            .and_then(|o| dict(self.doc, o).ok())
+                                            .and_then(|d| d.get(name).ok());
+                                        let built = if strict_gs
+                                            && matches!(
+                                                raw_entry.map(|o| resolve(self.doc, o)),
+                                                Some(Ok(Object::Stream(_)))
+                                            ) {
+                                            ExtGStateCacheEntry::StreamErr
+                                        } else if let Some(gs) =
+                                            raw_entry.and_then(|o| dict(self.doc, o).ok())
+                                        {
+                                            if let Some(key) = strict_gs
+                                                .then(|| {
+                                                    self.hooks
+                                                        .check_extgstate_function(self.doc, gs)
+                                                })
+                                                .flatten()
+                                            {
+                                                ExtGStateCacheEntry::FunctionErr(key)
+                                            } else {
+                                                let font = gs
+                                                    .get_opt(b"Font")
+                                                    .and_then(|o| resolve(self.doc, o).ok())
+                                                    .and_then(|o| o.as_array().ok())
+                                                    .and_then(|font_arr| {
+                                                        Some((
+                                                            font_arr
+                                                                .first()?
+                                                                .as_reference()
+                                                                .ok()?,
+                                                            number(self.doc, font_arr.get(1)?)
+                                                                .ok()?,
+                                                        ))
+                                                    });
+                                                let fill_alpha = gs
+                                                    .get_opt(b"ca")
+                                                    .and_then(|o| o.as_float().ok())
+                                                    .map(decimal);
+                                                let stroke_alpha = gs
+                                                    .get_opt(b"CA")
+                                                    .and_then(|o| o.as_float().ok())
+                                                    .map(decimal);
+                                                let line_width = gs
+                                                    .get_opt(b"LW")
+                                                    .and_then(|o| o.as_float().ok())
+                                                    .map(decimal);
+                                                let line_cap =
+                                                    gs.get_opt(b"LC").and_then(|o| o.as_i64().ok());
+                                                let (line_join, miter_limit, dash) =
+                                                    if apply_line_state {
+                                                        let lj = gs
+                                                            .get_opt(b"LJ")
+                                                            .and_then(|o| o.as_i64().ok());
+                                                        let ml = gs
+                                                            .get_opt(b"ML")
+                                                            .and_then(|o| number(self.doc, o).ok());
+                                                        let d = gs
+                                                            .get_opt(b"D")
+                                                            .and_then(|o| resolve(self.doc, o).ok())
+                                                            .and_then(|o| o.as_array().ok())
+                                                            .map(|dash| {
+                                                                let array: Vec<f64> = dash
+                                                                    .first()
+                                                                    .and_then(|o| {
+                                                                        resolve(self.doc, o).ok()
+                                                                    })
+                                                                    .and_then(|o| o.as_array().ok())
+                                                                    .map(|a| {
+                                                                        a.iter()
+                                                                            .filter_map(|v| {
+                                                                                number(self.doc, v)
+                                                                                    .ok()
+                                                                            })
+                                                                            .collect()
+                                                                    })
+                                                                    .unwrap_or_default();
+                                                                let dashed = !array.is_empty();
+                                                                let rc = dashed.then(|| {
+                                                                    std::rc::Rc::from(array)
+                                                                });
+                                                                let phase = dash
+                                                                    .get(1)
+                                                                    .and_then(|o| {
+                                                                        number(self.doc, o).ok()
+                                                                    })
+                                                                    .unwrap_or(0.);
+                                                                CachedDash {
+                                                                    dashed,
+                                                                    array: rc,
+                                                                    phase,
+                                                                }
+                                                            });
+                                                        (lj, ml, d)
+                                                    } else {
+                                                        (None, None, None)
+                                                    };
+                                                let smask = match gs.get(b"SMask") {
+                                                    Ok(mask) => {
+                                                        if mask.as_name().ok() == Some(b"None") {
+                                                            CachedSMask::None
+                                                        } else {
+                                                            let meta = dict(self.doc, mask)
+                                                                .ok()
+                                                                .and_then(|m| {
+                                                                    let group = object_id(
+                                                                        m.get_opt(b"G")?,
+                                                                    )?;
+                                                                    let backdrop: Option<Vec<f64>> =
+                                                                        m.get_opt(b"BC")
+                                                                            .and_then(|o| {
+                                                                                resolve(self.doc, o)
+                                                                                    .ok()
+                                                                            })
+                                                                            .and_then(|o| {
+                                                                                o.as_array().ok()
+                                                                            })
+                                                                            .map(|a| {
+                                                                                a.iter()
+                                                                                    .filter_map(
+                                                                                        |v| {
+                                                                                            number(
+                                                                                                self.doc,
+                                                                                                v,
+                                                                                            )
+                                                                                            .ok()
+                                                                                        },
+                                                                                    )
+                                                                                    .collect()
+                                                                            });
+                                                                    Some(Box::new(
+                                                                        CachedSMaskMeta {
+                                                                            group,
+                                                                            subtype: resolved_name(
+                                                                                self.doc, m, b"S",
+                                                                            ),
+                                                                            backdrop,
+                                                                            transfer: m
+                                                                                .get_opt(b"TR")
+                                                                                .is_some_and(|t| {
+                                                                                    t.as_name().ok()
+                                                                                        != Some(
+                                                                                            b"Identity",
+                                                                                        )
+                                                                                }),
+                                                                            transfer_function: m
+                                                                                .get_opt(b"TR")
+                                                                                .and_then(
+                                                                                    object_id,
+                                                                                ),
+                                                                        },
+                                                                    ))
+                                                                });
+                                                            CachedSMask::Active(meta)
+                                                        }
+                                                    }
+                                                    Err(_) => CachedSMask::Unset,
+                                                };
+                                                let blend = gs.get(b"BM").ok().map(|bm| {
+                                                    let first = match bm {
+                                                        Object::Array(a) => {
+                                                            a.first().and_then(|o| o.as_name().ok())
+                                                        }
+                                                        o => o.as_name().ok(),
+                                                    };
+                                                    let is_blend = !matches!(
+                                                        first,
+                                                        Some(b"Normal")
+                                                            | Some(b"Compatible")
+                                                            | None
+                                                    );
+                                                    let mode = if is_blend {
+                                                        first.map(|n| {
+                                                            std::rc::Rc::from(
+                                                                String::from_utf8_lossy(n).as_ref(),
+                                                            )
+                                                        })
+                                                    } else {
+                                                        None
+                                                    };
+                                                    (is_blend, mode)
+                                                });
+                                                ExtGStateCacheEntry::Dict(std::rc::Rc::new(
+                                                    ParsedExtGState {
+                                                        font,
+                                                        fill_alpha,
+                                                        stroke_alpha,
+                                                        line_width,
+                                                        line_cap,
+                                                        line_join,
+                                                        miter_limit,
+                                                        dash,
+                                                        smask,
+                                                        blend,
+                                                    },
+                                                ))
+                                            }
+                                        } else {
+                                            ExtGStateCacheEntry::Missing
+                                        };
+                                        self.ext_gstates
+                                            .insert((res_ptr, name.to_vec()), built.clone());
+                                        built
+                                    };
+                                    self.last_gs = Some((res_ptr, name.to_vec(), entry.clone()));
+                                    entry
+                                }
+                            };
+                            match cached {
+                                ExtGStateCacheEntry::Missing => {}
+                                ExtGStateCacheEntry::StreamErr => {
+                                    return Err(error(format!(
+                                        "{EXTGSTATE_STREAM} /{}",
+                                        String::from_utf8_lossy(name)
+                                    )));
+                                }
+                                ExtGStateCacheEntry::FunctionErr(key) => {
                                     return Err(error(format!(
                                         "{EXTGSTATE_FUNCTION} /{} /{key}",
                                         String::from_utf8_lossy(name)
                                     )));
                                 }
-                            }
-                            if let Some(gs) = gs {
-                                // ISO 32000-1, Table 58: ExtGState /Font is `[font size]` where
-                                // `font` is an indirect reference to a font dictionary.
-                                if let Some(font_arr) = gs
-                                    .get_opt(b"Font")
-                                    .and_then(|o| resolve(self.doc, o).ok())
-                                    .and_then(|o| o.as_array().ok())
-                                {
-                                    if let (Some(font_ref), Some(size)) = (
-                                        font_arr.first().and_then(|o| o.as_reference().ok()),
-                                        font_arr.get(1).and_then(|o| number(self.doc, o).ok()),
-                                    ) {
+                                ExtGStateCacheEntry::Dict(gs) => {
+                                    if let Some((font_ref, size)) = gs.font {
                                         state.font_object = Some(font_ref);
                                         state.font = None;
                                         state.font_size = size;
                                     }
-                                }
-                                if let Some(a) = gs.get_opt(b"ca").and_then(|o| o.as_float().ok()) {
-                                    state.fill_alpha = decimal(a);
-                                }
-                                if let Some(a) = gs.get_opt(b"CA").and_then(|o| o.as_float().ok()) {
-                                    state.stroke_alpha = decimal(a);
-                                }
-                                if let Some(w) = gs.get_opt(b"LW").and_then(|o| o.as_float().ok()) {
-                                    state.line_width = decimal(w);
-                                }
-                                if let Some(c) = gs.get_opt(b"LC").and_then(|o| o.as_i64().ok()) {
-                                    state.line_cap = c;
-                                }
-                                if self.hooks.walker_policy().apply_extgstate_line_state {
-                                    state.raster_line_width = state.line_width;
-                                    state.raster_line_cap = state.line_cap;
-                                    if let Some(j) = gs.get_opt(b"LJ").and_then(|o| o.as_i64().ok())
-                                    {
-                                        state.line_join = j;
+                                    if let Some(a) = gs.fill_alpha {
+                                        state.fill_alpha = a;
                                     }
-                                    if let Some(m) =
-                                        gs.get_opt(b"ML").and_then(|o| number(self.doc, o).ok())
-                                    {
-                                        state.miter_limit = m;
+                                    if let Some(a) = gs.stroke_alpha {
+                                        state.stroke_alpha = a;
                                     }
-                                    if let Some(dash) = gs
-                                        .get_opt(b"D")
-                                        .and_then(|o| resolve(self.doc, o).ok())
-                                        .and_then(|o| o.as_array().ok())
-                                    {
-                                        let array: Vec<f64> = dash
-                                            .first()
-                                            .and_then(|o| resolve(self.doc, o).ok())
-                                            .and_then(|o| o.as_array().ok())
-                                            .map(|a| {
-                                                a.iter()
-                                                    .filter_map(|v| number(self.doc, v).ok())
-                                                    .collect()
-                                            })
-                                            .unwrap_or_default();
-                                        state.dashed = !array.is_empty();
-                                        state.dash = if state.dashed {
-                                            Some(std::rc::Rc::from(array))
-                                        } else {
-                                            None
-                                        };
-                                        state.dash_phase = dash
-                                            .get(1)
-                                            .and_then(|o| number(self.doc, o).ok())
-                                            .unwrap_or(0.);
+                                    if let Some(w) = gs.line_width {
+                                        state.line_width = w;
                                     }
-                                }
-                                if let Ok(mask) = gs.get(b"SMask") {
-                                    state.soft_mask = mask.as_name().ok() != Some(b"None");
-                                    // The mask's coordinate system is the CTM when the ExtGState is set (11.6.5.2).
-                                    state.soft_mask_group = if state.soft_mask {
-                                        dict(self.doc,mask).ok().and_then(|m|{
-                                let backdrop:Option<Vec<f64>>=m.get_opt(b"BC").and_then(|o|resolve(self.doc,o).ok()).and_then(|o|o.as_array().ok()).map(|a|a.iter().filter_map(|v|number(self.doc,v).ok()).collect());
-                                Some(std::rc::Rc::new(json!({"group":object_id(m.get_opt(b"G")?)?,"subtype":resolved_name(self.doc,m,b"S"),"matrix":state.ctm,"backdrop":backdrop,
-                                    "transfer":m.get_opt(b"TR").is_some_and(|t|t.as_name().ok()!=Some(b"Identity")),
-                                    // (An indirect transfer function; a direct one stays unmodelled.)
-                                    "transferFunction":m.get_opt(b"TR").and_then(object_id)})))
-                            })
-                                    } else {
-                                        None
-                                    };
-                                }
-                                if let Ok(bm) = gs.get(b"BM") {
-                                    let first = match bm {
-                                        Object::Array(a) => {
-                                            a.first().and_then(|o| o.as_name().ok())
+                                    if let Some(c) = gs.line_cap {
+                                        state.line_cap = c;
+                                    }
+                                    if apply_line_state {
+                                        state.raster_line_width = state.line_width;
+                                        state.raster_line_cap = state.line_cap;
+                                        if let Some(j) = gs.line_join {
+                                            state.line_join = j;
                                         }
-                                        o => o.as_name().ok(),
-                                    };
-                                    state.blend = !matches!(
-                                        first,
-                                        Some(b"Normal") | Some(b"Compatible") | None
-                                    );
-                                    state.blend_mode = if state.blend {
-                                        first.map(|n| {
-                                            std::rc::Rc::from(String::from_utf8_lossy(n).as_ref())
-                                        })
-                                    } else {
-                                        None
-                                    };
+                                        if let Some(m) = gs.miter_limit {
+                                            state.miter_limit = m;
+                                        }
+                                        if let Some(ref d) = gs.dash {
+                                            state.dashed = d.dashed;
+                                            state.dash = d.array.clone();
+                                            state.dash_phase = d.phase;
+                                        }
+                                    }
+                                    match &gs.smask {
+                                        CachedSMask::Unset => {}
+                                        CachedSMask::None => {
+                                            state.soft_mask = false;
+                                            state.soft_mask_group = None;
+                                        }
+                                        CachedSMask::Active(meta) => {
+                                            state.soft_mask = true;
+                                            state.soft_mask_group = meta.as_deref().map(|m| {
+                                                std::rc::Rc::new(json!({
+                                                    "group": m.group,
+                                                    "subtype": m.subtype,
+                                                    "matrix": state.ctm,
+                                                    "backdrop": m.backdrop,
+                                                    "transfer": m.transfer,
+                                                    "transferFunction": m.transfer_function
+                                                }))
+                                            });
+                                        }
+                                    }
+                                    if let Some((is_blend, ref mode)) = gs.blend {
+                                        state.blend = is_blend;
+                                        state.blend_mode = mode.clone();
+                                    }
                                 }
                             }
                         }
@@ -6279,6 +6505,8 @@ pub fn content_leaves_with_hooks(
         last_cs: None,
         patterns: HashMap::new(),
         last_pattern: None,
+        ext_gstates: HashMap::new(),
+        last_gs: None,
         any_clipped: false,
         subpaths: Default::default(),
         codes_scratch: Vec::new(),
@@ -6366,6 +6594,8 @@ fn stream_leaves(
         last_cs: None,
         patterns: HashMap::new(),
         last_pattern: None,
+        ext_gstates: HashMap::new(),
+        last_gs: None,
         any_clipped: false,
         subpaths: Default::default(),
         codes_scratch: Vec::new(),
@@ -6670,6 +6900,8 @@ fn inventory_with(
         last_cs: None,
         patterns: HashMap::new(),
         last_pattern: None,
+        ext_gstates: HashMap::new(),
+        last_gs: None,
         any_clipped: false,
         subpaths: Default::default(),
         codes_scratch: Vec::new(),

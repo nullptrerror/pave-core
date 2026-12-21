@@ -163,6 +163,52 @@ impl Bounds {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+#[inline]
+fn write_f64_json(buf: &mut Vec<u8>, value: f64, zmij_buf: &mut zmij::Buffer) {
+    if value.is_finite() {
+        buf.extend_from_slice(zmij_buf.format_finite(value).as_bytes());
+    } else {
+        buf.extend_from_slice(b"null");
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[inline]
+fn write_occurrence_minified(
+    buf: &mut Vec<u8>,
+    occ: &Occurrence,
+    itoa_buf: &mut itoa::Buffer,
+    zmij_buf: &mut zmij::Buffer,
+) -> Result<(), serde_json::Error> {
+    if occ.context.is_none() && occ.snippet.is_none() {
+        buf.push(b'{');
+        let mut need_comma = false;
+        if let Some(pg) = occ.page_number {
+            buf.extend_from_slice(b"\"pageNumber\":");
+            buf.extend_from_slice(itoa_buf.format(pg).as_bytes());
+            need_comma = true;
+        }
+        if let Some(b) = occ.bounds {
+            if need_comma {
+                buf.push(b',');
+            }
+            buf.extend_from_slice(b"\"bounds\":{\"left\":");
+            write_f64_json(buf, b.left, zmij_buf);
+            buf.extend_from_slice(b",\"bottom\":");
+            write_f64_json(buf, b.bottom, zmij_buf);
+            buf.extend_from_slice(b",\"right\":");
+            write_f64_json(buf, b.right, zmij_buf);
+            buf.extend_from_slice(b",\"top\":");
+            write_f64_json(buf, b.top, zmij_buf);
+            buf.push(b'}');
+        }
+        buf.push(b'}');
+        return Ok(());
+    }
+    serde_json::to_writer(&mut *buf, occ)
+}
+
 impl ScanReport {
     /// Serializes this report as JSON to `out`, matching `serde_json::to_writer` /
     /// `serde_json::to_writer_pretty` byte-for-byte. For large minified reports on native
@@ -170,7 +216,7 @@ impl ScanReport {
     pub fn write_json<W: std::io::Write>(&self, mut out: W, minify: bool) -> Result<(), String> {
         #[cfg(not(target_arch = "wasm32"))]
         if minify {
-            const PAR_THRESHOLD: usize = 16_384;
+            const PAR_THRESHOLD: usize = 8_192;
             if self
                 .issues
                 .iter()
@@ -178,7 +224,7 @@ impl ScanReport {
             {
                 let threads = std::thread::available_parallelism()
                     .map_or(1, usize::from)
-                    .min(8);
+                    .min(16);
                 if threads >= 2 {
                     self.write_minified_parallel(&mut out, threads, PAR_THRESHOLD)
                         .map_err(|e| e.to_string())?;
@@ -202,7 +248,10 @@ impl ScanReport {
         threads: usize,
         par_threshold: usize,
     ) -> std::io::Result<()> {
-        const CHUNK_OCCS: usize = 4_096;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::{mpsc, Mutex};
+
+        const CHUNK_OCCS: usize = 8_192;
         let map_json = |e: serde_json::Error| std::io::Error::other(e.to_string());
 
         out.write_all(b"{\"schemaVersion\":")?;
@@ -245,42 +294,84 @@ impl ScanReport {
             }
             out.write_all(b",\"occurrences\":[")?;
 
-            // Serialize occurrences in bounded parallel waves to cap scratch RAM while
-            // saturating worker threads on multi-hundred-megabyte reports.
-            let chunks: Vec<&[Occurrence]> = group.occurrences.chunks(CHUNK_OCCS).collect();
-            let mut first_chunk = true;
-            for wave in chunks.chunks(threads) {
-                let encoded: Vec<Result<Vec<u8>, serde_json::Error>> =
-                    std::thread::scope(|scope| {
-                        let handles: Vec<_> = wave
-                            .iter()
-                            .map(|&slice| {
-                                scope.spawn(move || -> Result<Vec<u8>, serde_json::Error> {
-                                    let mut buf = Vec::with_capacity(slice.len() * 128);
-                                    for (idx, occ) in slice.iter().enumerate() {
-                                        if idx > 0 {
-                                            buf.push(b',');
-                                        }
-                                        serde_json::to_writer(&mut buf, occ)?;
-                                    }
-                                    Ok(buf)
-                                })
-                            })
-                            .collect();
-                        handles
-                            .into_iter()
-                            .map(|h| h.join().expect("json worker panicked"))
-                            .collect()
+            // Persistent worker pool overlapped with in-order sequential writes to `out`,
+            // recycling chunk buffers so multi-hundred-megabyte reports avoid wave barriers
+            // and repeated allocation churn.
+            let occs = group.occurrences.as_slice();
+            let total_chunks = occs.len().div_ceil(CHUNK_OCCS);
+            let workers = threads.min(total_chunks);
+            let next_chunk = AtomicUsize::new(0);
+            let (done_tx, done_rx) =
+                mpsc::sync_channel::<(usize, Result<Vec<u8>, serde_json::Error>)>(workers * 2);
+            let (recycle_tx, recycle_rx) = mpsc::sync_channel::<Vec<u8>>(workers * 2);
+            let recycle_rx = Mutex::new(recycle_rx);
+
+            let write_res: std::io::Result<()> = std::thread::scope(|scope| {
+                for _ in 0..workers {
+                    let tx = done_tx.clone();
+                    let next_chunk = &next_chunk;
+                    let recycle_rx = &recycle_rx;
+                    scope.spawn(move || {
+                        let mut itoa_buf = itoa::Buffer::new();
+                        let mut zmij_buf = zmij::Buffer::new();
+                        loop {
+                            let ci = next_chunk.fetch_add(1, Ordering::Relaxed);
+                            if ci >= total_chunks {
+                                break;
+                            }
+                            let start = ci * CHUNK_OCCS;
+                            let end = (start + CHUNK_OCCS).min(occs.len());
+                            let slice = &occs[start..end];
+                            let mut buf = recycle_rx
+                                .lock()
+                                .ok()
+                                .and_then(|rx| rx.try_recv().ok())
+                                .unwrap_or_else(|| Vec::with_capacity(slice.len() * 128));
+                            buf.clear();
+                            let mut err = None;
+                            for (idx, occ) in slice.iter().enumerate() {
+                                if idx > 0 {
+                                    buf.push(b',');
+                                }
+                                if let Err(e) = write_occurrence_minified(
+                                    &mut buf,
+                                    occ,
+                                    &mut itoa_buf,
+                                    &mut zmij_buf,
+                                ) {
+                                    err = Some(e);
+                                    break;
+                                }
+                            }
+                            let payload = match err {
+                                Some(e) => Err(e),
+                                None => Ok(buf),
+                            };
+                            if tx.send((ci, payload)).is_err() {
+                                break;
+                            }
+                        }
                     });
-                for part in encoded {
-                    let buf = part.map_err(map_json)?;
-                    if !first_chunk {
-                        out.write_all(b",")?;
-                    }
-                    first_chunk = false;
-                    out.write_all(&buf)?;
                 }
-            }
+                drop(done_tx);
+
+                let mut pending: BTreeMap<usize, Vec<u8>> = BTreeMap::new();
+                let mut next_write = 0usize;
+                for (ci, res) in done_rx {
+                    let buf = res.map_err(map_json)?;
+                    pending.insert(ci, buf);
+                    while let Some(chunk_buf) = pending.remove(&next_write) {
+                        if next_write > 0 {
+                            out.write_all(b",")?;
+                        }
+                        out.write_all(&chunk_buf)?;
+                        let _ = recycle_tx.try_send(chunk_buf);
+                        next_write += 1;
+                    }
+                }
+                Ok(())
+            });
+            write_res?;
             out.write_all(b"]}")?;
         }
         out.write_all(b"]}")
@@ -299,7 +390,7 @@ mod tests {
         pages.insert("1".to_string(), 10_000);
         pages.insert("2".to_string(), 7_000);
 
-        let occurrences: Vec<Occurrence> = (0..17_000)
+        let mut occurrences: Vec<Occurrence> = (0..17_000)
             .map(|i| Occurrence {
                 page_number: Some((i / 10_000 + 1) as u32),
                 bounds: Some(Bounds::new(
@@ -319,6 +410,45 @@ mod tests {
                 }),
             })
             .collect();
+        // Cover special float and optional-field cases through the fast occurrence writer.
+        occurrences.extend([
+            Occurrence {
+                page_number: Some(1),
+                bounds: Some(Bounds::new(-0.0, 0.0, f64::NAN, f64::INFINITY)),
+                context: None,
+                snippet: None,
+            },
+            Occurrence {
+                page_number: Some(2),
+                bounds: Some(Bounds::new(f64::NEG_INFINITY, 1e-12, 1e20, -123456.789)),
+                context: None,
+                snippet: None,
+            },
+            Occurrence {
+                page_number: Some(2),
+                bounds: None,
+                context: None,
+                snippet: None,
+            },
+            Occurrence {
+                page_number: None,
+                bounds: Some(Bounds::new(1.0, 2.0, 3.0, 4.0)),
+                context: None,
+                snippet: None,
+            },
+            Occurrence {
+                page_number: Some(1),
+                bounds: Some(Bounds::new(0.0, 0.0, 100.0, 100.0)),
+                context: Some("plain-ascii/utf8-\u{00e9}-\u{4e2d}".to_string()),
+                snippet: Some(Box::new(ElementSnippet {
+                    kind: "image".to_string(),
+                    svg: Some("<svg viewBox=\"0 0 1 1\"/>".to_string()),
+                    image_data: Some("data:image/jpeg;base64,AAAA/9j/4AAQSkZJRgABAQ==".repeat(200)),
+                    text: Some("tab\tctrl\x07slash\\quote\"".to_string()),
+                })),
+            },
+            Occurrence::document(),
+        ]);
 
         let report = ScanReport {
             schema_version: "2.0".to_string(),

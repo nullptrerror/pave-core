@@ -433,6 +433,7 @@ dependencies = [
  "hayro-ccitt",
  "hayro-jbig2",
  "hayro-jpeg2000",
+ "itoa",
  "js-sys",
  "pave-lopdf",
  "pave-zune-jpeg",
@@ -440,6 +441,7 @@ dependencies = [
  "serde",
  "serde_json",
  "unicode-normalization",
+ "zmij",
 ]
 
 [[package]]
