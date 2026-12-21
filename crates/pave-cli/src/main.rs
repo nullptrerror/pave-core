@@ -157,10 +157,19 @@ fn batch(flags: &[String]) {
     }
 }
 
-/// Drops very large report occurrence vectors in parallel across worker threads in `--batch` mode.
+/// Drops very large report occurrence vectors (including large image-preview snippet groups)
+/// in parallel across worker threads in `--batch` mode.
 fn drop_report_fast(mut report: pave_core::ScanReport) {
-    let total_occs: usize = report.issues.iter().map(|g| g.occurrences.len()).sum();
-    if total_occs < 32_768 {
+    let has_large_group = report.issues.iter().any(|g| {
+        g.occurrences.len() >= 16_384
+            || (g.occurrences.len() >= 32
+                && g.occurrences.iter().take(8).any(|o| {
+                    o.snippet
+                        .as_ref()
+                        .is_some_and(|s| s.image_data.is_some() || s.svg.is_some())
+                }))
+    });
+    if !has_large_group {
         return;
     }
     let threads = std::thread::available_parallelism()
@@ -169,21 +178,32 @@ fn drop_report_fast(mut report: pave_core::ScanReport) {
     if threads < 2 {
         return;
     }
-    let mut big_vecs: Vec<Vec<pave_core::Occurrence>> = Vec::new();
+    let mut buckets: Vec<Vec<Vec<pave_core::Occurrence>>> =
+        (0..threads).map(|_| Vec::new()).collect();
+    let mut next_bucket = 0usize;
     for group in &mut report.issues {
-        if group.occurrences.len() >= 16_384 {
+        let is_large = group.occurrences.len() >= 16_384
+            || (group.occurrences.len() >= 32
+                && group.occurrences.iter().take(8).any(|o| {
+                    o.snippet
+                        .as_ref()
+                        .is_some_and(|s| s.image_data.is_some() || s.svg.is_some())
+                }));
+        if is_large {
             let mut occs = std::mem::take(&mut group.occurrences);
             let chunk = occs.len().div_ceil(threads);
             while !occs.is_empty() {
                 let split = occs.len().saturating_sub(chunk);
-                big_vecs.push(occs.split_off(split));
+                buckets[next_bucket % threads].push(occs.split_off(split));
+                next_bucket += 1;
             }
         }
     }
-    if big_vecs.len() >= 2 {
+    let non_empty: Vec<_> = buckets.into_iter().filter(|b| !b.is_empty()).collect();
+    if non_empty.len() >= 2 {
         std::thread::scope(|scope| {
-            for v in big_vecs {
-                scope.spawn(move || drop(v));
+            for b in non_empty {
+                scope.spawn(move || drop(b));
             }
         });
     }

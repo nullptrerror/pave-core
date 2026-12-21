@@ -1039,24 +1039,98 @@ impl Reader<'_> {
         // Build a map of which container each compressed object belongs to
         // according to the xref. This prevents stale ObjStm copies (e.g., from
         // linearization first-page sections) from overriding the correct version.
-        let compressed_obj_containers: HashMap<u32, u32> = self
-            .document
-            .reference_table
-            .entries
-            .iter()
-            .filter_map(|(&id, entry)| {
-                if let XrefEntry::Compressed { container, .. } = entry {
-                    Some((id, *container))
-                } else {
-                    None
+        enum CompressedMap {
+            Dense(Vec<u32>),
+            Sparse(HashMap<u32, u32>),
+        }
+        impl CompressedMap {
+            #[inline]
+            fn get(&self, obj_num: u32) -> Option<u32> {
+                match self {
+                    Self::Dense(v) => v
+                        .get(obj_num as usize)
+                        .copied()
+                        .filter(|&c| c != 0)
+                        .map(|c| c - 1),
+                    Self::Sparse(m) => m.get(&obj_num).copied(),
                 }
-            })
-            .collect();
-        let compressed_containers: HashSet<u32> = compressed_obj_containers.values().copied().collect();
+            }
+        }
+        enum ContainerSet {
+            Bits(Vec<u64>),
+            Sparse(HashSet<u32>),
+        }
+        impl ContainerSet {
+            #[inline]
+            fn contains(&self, id: u32) -> bool {
+                match self {
+                    Self::Bits(bits) => bits
+                        .get((id as usize) >> 6)
+                        .is_some_and(|&w| (w & (1u64 << (id & 63))) != 0),
+                    Self::Sparse(s) => s.contains(&id),
+                }
+            }
+        }
+        let mut compressed_count = 0usize;
+        let mut max_compressed_id = 0u32;
+        let mut max_container_id = 0u32;
+        for (&id, entry) in &self.document.reference_table.entries {
+            if let XrefEntry::Compressed { container, .. } = *entry {
+                compressed_count += 1;
+                max_compressed_id = max_compressed_id.max(id);
+                max_container_id = max_container_id.max(container);
+            }
+        }
+        let compressed_obj_containers = if compressed_count == 0 {
+            CompressedMap::Dense(Vec::new())
+        } else if max_compressed_id <= 4_000_000 {
+            let mut v = vec![0u32; max_compressed_id as usize + 1];
+            for (&id, entry) in &self.document.reference_table.entries {
+                if let XrefEntry::Compressed { container, .. } = *entry {
+                    v[id as usize] = container.saturating_add(1);
+                }
+            }
+            CompressedMap::Dense(v)
+        } else {
+            CompressedMap::Sparse(
+                self.document
+                    .reference_table
+                    .entries
+                    .iter()
+                    .filter_map(|(&id, entry)| match *entry {
+                        XrefEntry::Compressed { container, .. } => Some((id, container)),
+                        _ => None,
+                    })
+                    .collect(),
+            )
+        };
+        let compressed_containers = if compressed_count == 0 {
+            ContainerSet::Bits(Vec::new())
+        } else if max_container_id <= 4_000_000 {
+            let mut bits = vec![0u64; ((max_container_id as usize) >> 6) + 1];
+            for entry in self.document.reference_table.entries.values() {
+                if let XrefEntry::Compressed { container, .. } = *entry {
+                    bits[(container as usize) >> 6] |= 1u64 << (container & 63);
+                }
+            }
+            ContainerSet::Bits(bits)
+        } else {
+            ContainerSet::Sparse(
+                self.document
+                    .reference_table
+                    .entries
+                    .values()
+                    .filter_map(|entry| match *entry {
+                        XrefEntry::Compressed { container, .. } => Some(container),
+                        _ => None,
+                    })
+                    .collect(),
+            )
+        };
         let is_obj_stm = |object_id: ObjectId, stream: &crate::Stream| -> bool {
             stream.dict.has_type(b"ObjStm")
                 || (!self.strict
-                    && compressed_containers.contains(&object_id.0)
+                    && compressed_containers.contains(object_id.0)
                     && stream.dict.has(b"N")
                     && stream.dict.has(b"First"))
         };
@@ -1114,8 +1188,8 @@ impl Reader<'_> {
                         custom_real,
                         |obj_num| {
                             compressed_obj_containers
-                                .get(&obj_num)
-                                .is_none_or(|&c| c == container_id)
+                                .get(obj_num)
+                                .is_none_or(|c| c == container_id)
                         },
                         local_obj_streams,
                     ) {
@@ -1161,13 +1235,16 @@ impl Reader<'_> {
         // entry merge order and propagating any thread-local real parser hook.
         let loaded: Vec<LoadedEntry> = {
             #[cfg(not(target_arch = "wasm32"))]
+            let batch_size: usize = if compressed_count > 0 { 8 } else { 32 };
+            #[cfg(not(target_arch = "wasm32"))]
             let threads = {
-                let total_entries = normal_entries.len() + compressed_obj_containers.len();
-                if normal_entries.len() >= 64 && total_entries >= 1_024 {
+                let total_entries = normal_entries.len() + compressed_count;
+                let min_normal = if compressed_count > 0 { 8 } else { 64 };
+                if normal_entries.len() >= min_normal && total_entries >= 1_024 {
                     std::thread::available_parallelism()
                         .map_or(1, usize::from)
                         .min(16)
-                        .min((normal_entries.len() / 32).max(1))
+                        .min(normal_entries.len().div_ceil(batch_size).max(1))
                 } else {
                     1
                 }
@@ -1179,10 +1256,9 @@ impl Reader<'_> {
                 #[cfg(not(target_arch = "wasm32"))]
                 {
                     use std::sync::atomic::{AtomicUsize, Ordering};
-                    const BATCH: usize = 32;
                     let real_parser = crate::parser::real_parser();
                     let next_batch = AtomicUsize::new(0);
-                    let total_batches = normal_entries.len().div_ceil(BATCH);
+                    let total_batches = normal_entries.len().div_ceil(batch_size);
                     let worker_results: Vec<
                         Result<Vec<(usize, Vec<LoadedEntry>, Vec<(ObjectId, Object)>, Vec<ObjectId>)>>,
                     > = std::thread::scope(|scope| {
@@ -1200,8 +1276,8 @@ impl Reader<'_> {
                                         if batch_idx >= total_batches {
                                             break;
                                         }
-                                        let start = batch_idx * BATCH;
-                                        let end = (start + BATCH).min(normal_entries.len());
+                                        let start = batch_idx * batch_size;
+                                        let end = (start + batch_size).min(normal_entries.len());
                                         let mut local_loaded = Vec::with_capacity(end - start);
                                         let mut local_os = Vec::new();
                                         let mut local_zl = Vec::new();
@@ -1265,17 +1341,73 @@ impl Reader<'_> {
             }
         };
 
-        let mut objects = BTreeMap::new();
-        let mut mismatched = Vec::new();
-        for (xref_id, generation, header_id, object, finalized) in loaded {
-            if finalized {
-                objects.insert(header_id, object);
+        let has_mismatched = loaded.iter().any(|(_, _, _, _, finalized)| !*finalized);
+        if !has_mismatched {
+            // PAVE: build `document.objects` via sorted bulk `BTreeMap::from_iter`, avoiding
+            // O(N log N) random tree splits on compressed object streams while preserving exact
+            // precedence (normal entries override compressed entries; last normal wins; first
+            // compressed entry wins).
+            if object_streams.is_empty() {
+                if loaded.windows(2).all(|w| w[0].2 < w[1].2) {
+                    self.document.objects = loaded
+                        .into_iter()
+                        .map(|(_, _, header_id, object, _)| (header_id, object))
+                        .collect();
+                } else {
+                    let mut all: Vec<(ObjectId, u32, Object)> = loaded
+                        .into_iter()
+                        .enumerate()
+                        .map(|(i, (_, _, header_id, object, _))| {
+                            (header_id, u32::MAX - (i as u32), object)
+                        })
+                        .collect();
+                    all.sort_unstable_by_key(|&(id, ord, _)| (id, ord));
+                    all.dedup_by(|later, earlier| later.0 == earlier.0);
+                    self.document.objects = all.into_iter().map(|(id, _, obj)| (id, obj)).collect();
+                }
             } else {
-                mismatched.push((xref_id, generation, header_id, object));
+                // Sort compact 16-byte index keys instead of moving 56-byte `Object`s, then move
+                // each winning `Object` once into bulk-constructed `BTreeMap::from_iter`.
+                let mut loaded_objs: Vec<Object> = Vec::with_capacity(loaded.len());
+                let mut os_objs: Vec<Object> = Vec::with_capacity(object_streams.len());
+                let mut keys: Vec<(ObjectId, u32, u32)> =
+                    Vec::with_capacity(loaded.len() + object_streams.len());
+                for (i, (_, _, header_id, object, _)) in loaded.into_iter().enumerate() {
+                    loaded_objs.push(object);
+                    // High bit 0 = normal entry; inverted order so last normal entry wins.
+                    keys.push((header_id, u32::MAX - (i as u32), i as u32));
+                }
+                for (i, (id, entry)) in object_streams.into_iter().enumerate() {
+                    os_objs.push(entry);
+                    // High bit 1 = compressed entry; forward order so first compressed entry wins.
+                    keys.push((id, i as u32, (i as u32) | 0x8000_0000));
+                }
+                keys.sort_unstable_by_key(|&(id, ord, tag)| (id, tag >> 31, ord));
+                keys.dedup_by(|later, earlier| later.0 == earlier.0);
+                self.document.objects = keys
+                    .into_iter()
+                    .map(|(id, _, tag)| {
+                        let idx = (tag & 0x7fff_ffff) as usize;
+                        let obj = if (tag & 0x8000_0000) == 0 {
+                            std::mem::replace(&mut loaded_objs[idx], Object::Null)
+                        } else {
+                            std::mem::replace(&mut os_objs[idx], Object::Null)
+                        };
+                        (id, obj)
+                    })
+                    .collect();
             }
-        }
+        } else {
+            let mut objects = BTreeMap::new();
+            let mut mismatched = Vec::new();
+            for (xref_id, generation, header_id, object, finalized) in loaded {
+                if finalized {
+                    objects.insert(header_id, object);
+                } else {
+                    mismatched.push((xref_id, generation, header_id, object));
+                }
+            }
 
-        if !mismatched.is_empty() {
             let mut all_header_nums: HashSet<u32> = objects.keys().map(|&(n, _)| n).collect();
             for &(_, _, header_id, _) in &mismatched {
                 all_header_nums.insert(header_id.0);
@@ -1305,8 +1437,8 @@ impl Reader<'_> {
                                         .into_iter()
                                         .filter(|((obj_num, _), _)| {
                                             compressed_obj_containers
-                                                .get(obj_num)
-                                                .is_none_or(|&c| c == container_id)
+                                                .get(*obj_num)
+                                                .is_none_or(|c| c == container_id)
                                         })
                                         .filter_map(|(id, mut obj)| filter_func(id, &mut obj))
                                         .collect();
@@ -1315,8 +1447,8 @@ impl Reader<'_> {
                                     object_streams.extend(obj_stream.objects.into_iter().filter(
                                         |((obj_num, _), _)| {
                                             compressed_obj_containers
-                                                .get(obj_num)
-                                                .is_none_or(|&c| c == container_id)
+                                                .get(*obj_num)
+                                                .is_none_or(|c| c == container_id)
                                         },
                                     ));
                                 }
@@ -1332,13 +1464,13 @@ impl Reader<'_> {
                 }
                 objects.entry(object_id).or_insert(object);
             }
-        }
 
-        self.document.objects = objects;
+            self.document.objects = objects;
 
-        // Only add entries, but never replace entries
-        for (id, entry) in object_streams {
-            self.document.objects.entry(id).or_insert(entry);
+            // Only add entries, but never replace entries
+            for (id, entry) in object_streams {
+                self.document.objects.entry(id).or_insert(entry);
+            }
         }
 
         for object_id in zero_length_streams {

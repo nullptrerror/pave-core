@@ -175,20 +175,24 @@ fn write_f64_json(buf: &mut Vec<u8>, value: f64, zmij_buf: &mut zmij::Buffer) {
 
 #[cfg(not(target_arch = "wasm32"))]
 #[inline(always)]
-fn has_json_escape(w: u64) -> bool {
+fn json_escape_mask(w: u64) -> u64 {
     const LO: u64 = 0x0101_0101_0101_0101;
     const HI: u64 = 0x8080_8080_8080_8080;
     const QUOT: u64 = 0x2222_2222_2222_2222;
     const BSLS: u64 = 0x5C5C_5C5C_5C5C_5C5C;
-    #[inline(always)]
-    fn has_zero_byte(x: u64) -> bool {
-        (x.wrapping_sub(LO) & !x & HI) != 0
-    }
     // For each byte b: if b >= 0x80, (w & HI) has bit 7 = 1; if 0x20 <= b <= 0x7F,
     // (b & 0x7F) + 0x60 is in 0x80..=0xDF (bit 7 = 1, no carry into next lane);
     // only b <= 0x1F leaves bit 7 = 0 in both terms.
-    let has_ctrl = (!(w | ((w & !HI) + 0x6060_6060_6060_6060)) & HI) != 0;
-    has_ctrl || has_zero_byte(w ^ QUOT) || has_zero_byte(w ^ BSLS)
+    let ctrl = !(w | ((w & !HI) + 0x6060_6060_6060_6060)) & HI;
+    let q = w ^ QUOT;
+    let b = w ^ BSLS;
+    ctrl | (q.wrapping_sub(LO) & !q & HI) | (b.wrapping_sub(LO) & !b & HI)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[inline(always)]
+fn has_json_escape(w: u64) -> bool {
+    json_escape_mask(w) != 0
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -224,6 +228,22 @@ fn write_json_str(buf: &mut Vec<u8>, s: &str) {
     let mut start = 0usize;
     let mut i = 0usize;
     while i < len {
+        while i + 32 <= len {
+            let w0 = u64::from_ne_bytes(bytes[i..i + 8].try_into().unwrap());
+            let w1 = u64::from_ne_bytes(bytes[i + 8..i + 16].try_into().unwrap());
+            let w2 = u64::from_ne_bytes(bytes[i + 16..i + 24].try_into().unwrap());
+            let w3 = u64::from_ne_bytes(bytes[i + 24..i + 32].try_into().unwrap());
+            if (json_escape_mask(w0)
+                | json_escape_mask(w1)
+                | json_escape_mask(w2)
+                | json_escape_mask(w3))
+                == 0
+            {
+                i += 32;
+            } else {
+                break;
+            }
+        }
         while i + 8 <= len {
             let w = u64::from_ne_bytes(bytes[i..i + 8].try_into().unwrap());
             if !has_json_escape(w) {
@@ -264,6 +284,22 @@ fn write_json_str_to<W: std::io::Write>(out: &mut W, s: &str) -> std::io::Result
     let mut start = 0usize;
     let mut i = 0usize;
     while i < len {
+        while i + 32 <= len {
+            let w0 = u64::from_ne_bytes(bytes[i..i + 8].try_into().unwrap());
+            let w1 = u64::from_ne_bytes(bytes[i + 8..i + 16].try_into().unwrap());
+            let w2 = u64::from_ne_bytes(bytes[i + 16..i + 24].try_into().unwrap());
+            let w3 = u64::from_ne_bytes(bytes[i + 24..i + 32].try_into().unwrap());
+            if (json_escape_mask(w0)
+                | json_escape_mask(w1)
+                | json_escape_mask(w2)
+                | json_escape_mask(w3))
+                == 0
+            {
+                i += 32;
+            } else {
+                break;
+            }
+        }
         while i + 8 <= len {
             let w = u64::from_ne_bytes(bytes[i..i + 8].try_into().unwrap());
             if !has_json_escape(w) {
@@ -384,40 +420,58 @@ fn write_occurrence_minified(
     itoa_buf: &mut itoa::Buffer,
     zmij_buf: &mut zmij::Buffer,
 ) -> Result<(), serde_json::Error> {
-    if occ.snippet.is_none() {
-        buf.push(b'{');
-        let mut need_comma = false;
-        if let Some(pg) = occ.page_number {
-            buf.extend_from_slice(b"\"pageNumber\":");
-            buf.extend_from_slice(itoa_buf.format(pg).as_bytes());
-            need_comma = true;
+    buf.push(b'{');
+    let mut need_comma = false;
+    if let Some(pg) = occ.page_number {
+        buf.extend_from_slice(b"\"pageNumber\":");
+        buf.extend_from_slice(itoa_buf.format(pg).as_bytes());
+        need_comma = true;
+    }
+    if let Some(b) = occ.bounds {
+        if need_comma {
+            buf.push(b',');
         }
-        if let Some(b) = occ.bounds {
-            if need_comma {
-                buf.push(b',');
-            }
-            buf.extend_from_slice(b"\"bounds\":{\"left\":");
-            write_f64_json(buf, b.left, zmij_buf);
-            buf.extend_from_slice(b",\"bottom\":");
-            write_f64_json(buf, b.bottom, zmij_buf);
-            buf.extend_from_slice(b",\"right\":");
-            write_f64_json(buf, b.right, zmij_buf);
-            buf.extend_from_slice(b",\"top\":");
-            write_f64_json(buf, b.top, zmij_buf);
-            buf.push(b'}');
-            need_comma = true;
+        buf.extend_from_slice(b"\"bounds\":{\"left\":");
+        write_f64_json(buf, b.left, zmij_buf);
+        buf.extend_from_slice(b",\"bottom\":");
+        write_f64_json(buf, b.bottom, zmij_buf);
+        buf.extend_from_slice(b",\"right\":");
+        write_f64_json(buf, b.right, zmij_buf);
+        buf.extend_from_slice(b",\"top\":");
+        write_f64_json(buf, b.top, zmij_buf);
+        buf.push(b'}');
+        need_comma = true;
+    }
+    if let Some(ref ctx) = occ.context {
+        if need_comma {
+            buf.push(b',');
         }
-        if let Some(ref ctx) = occ.context {
-            if need_comma {
-                buf.push(b',');
-            }
-            buf.extend_from_slice(b"\"context\":");
-            write_json_str(buf, ctx);
+        buf.extend_from_slice(b"\"context\":");
+        write_json_str(buf, ctx);
+        need_comma = true;
+    }
+    if let Some(ref snip) = occ.snippet {
+        if need_comma {
+            buf.push(b',');
+        }
+        buf.extend_from_slice(b"\"snippet\":{\"kind\":");
+        write_json_str(buf, &snip.kind);
+        if let Some(ref svg) = snip.svg {
+            buf.extend_from_slice(b",\"svg\":");
+            write_json_str(buf, svg);
+        }
+        if let Some(ref img) = snip.image_data {
+            buf.extend_from_slice(b",\"imageData\":");
+            write_json_str(buf, img);
+        }
+        if let Some(ref text) = snip.text {
+            buf.extend_from_slice(b",\"text\":");
+            write_json_str(buf, text);
         }
         buf.push(b'}');
-        return Ok(());
     }
-    serde_json::to_writer(&mut *buf, occ)
+    buf.push(b'}');
+    Ok(())
 }
 
 impl ScanReport {
@@ -485,12 +539,12 @@ impl ScanReport {
             if gi > 0 {
                 out.write_all(b",")?;
             }
-            let has_snippets = group
-                .occurrences
-                .iter()
-                .take(8)
-                .any(|o| o.snippet.is_some());
-            if group.occurrences.len() < 64 && !has_snippets {
+            let has_large_snippets = group.occurrences.iter().take(8).any(|o| {
+                o.snippet
+                    .as_ref()
+                    .is_some_and(|s| s.image_data.is_some() || s.svg.is_some())
+            });
+            if group.occurrences.len() < 64 && !has_large_snippets {
                 serde_json::to_writer(&mut *out, group).map_err(map_json)?;
                 continue;
             }
@@ -515,7 +569,7 @@ impl ScanReport {
             out.write_all(b",\"occurrences\":[")?;
 
             let occs = group.occurrences.as_slice();
-            if threads < 2 || occs.len() < par_threshold || has_snippets {
+            if threads < 2 || occs.len() < par_threshold || has_large_snippets {
                 seq_buf.clear();
                 for (idx, occ) in occs.iter().enumerate() {
                     if idx > 0 {

@@ -549,7 +549,7 @@ fn array_with(
     let mut items = Vec::new();
     loop {
         if let Some(after) = rest.strip_prefix(b"]") {
-            if shrink {
+            if shrink && items.capacity().saturating_sub(items.len()) >= 4 {
                 items.shrink_to_fit();
             }
             return Ok((after, items));
@@ -633,7 +633,7 @@ fn inner_dictionary_into_with<'a>(
             Err(e) => return Err(e),
         }
     }
-    if shrink {
+    if shrink && dict.capacity().saturating_sub(dict.len()) >= 4 {
         dict.shrink_to_fit();
     }
     Ok((rest, ()))

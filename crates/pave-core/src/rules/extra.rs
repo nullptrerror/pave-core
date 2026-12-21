@@ -168,7 +168,7 @@ pub fn check_file_specifications(
                     _ => 0,
                 })
                 .sum::<usize>()
-                >= 16_384;
+                >= 2_048;
         #[cfg(target_arch = "wasm32")]
         let defer_refs = false;
         for &(owner, item) in &level {
