@@ -32,7 +32,7 @@ const MAX_SCENE_IMAGE_BYTES: usize = 128 * 1024 * 1024;
 /// Maximum total decoded raster bytes retained in a document-level `SharedImageCache`.
 const MAX_SHARED_IMAGE_BYTES: usize = 192 * 1024 * 1024;
 /// Maximum recursion depth for nested tiling patterns and soft-mask forms.
-const MAX_SUBSCENE_DEPTH: usize = 2;
+const MAX_SUBSCENE_DEPTH: usize = 4;
 
 type InFlightSlot = Arc<(Mutex<Option<Option<Arc<DecodedImage>>>>, Condvar)>;
 
@@ -1798,9 +1798,6 @@ impl SceneIndex {
         x: f64,
         y: f64,
     ) -> Option<([f64; 3], f64)> {
-        if self.depth >= MAX_SUBSCENE_DEPTH {
-            return None;
-        }
         let key = PatternKey {
             source: spec.source.clone(),
             matrix: spec.matrix_bits,
@@ -1980,7 +1977,7 @@ fn build_pattern(doc: &Document, spec: &PatternSpec, depth: usize) -> Option<Par
         let sh_dict = get_dict(doc, sh_obj)?;
         return Shading::parse_dict(doc, sh_dict).map(ParsedPattern::Shading);
     }
-    if pattern_type != 1 {
+    if pattern_type != 1 || depth > MAX_SUBSCENE_DEPTH {
         return None;
     }
     let ResourceSource::Object(pattern_id) = spec.source else {

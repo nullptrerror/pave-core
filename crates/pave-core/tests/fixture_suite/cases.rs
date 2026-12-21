@@ -2606,4 +2606,120 @@ fixtures! { contrast;
         d.text_in(p3, 0, "C3", 72.0, 590.0, 12.0, "<0041>");
         d.finish()
     };
+    "contrast-tiling-pattern-smask-shading" => "Non-recursive PatternType 2 shading patterns inside a depth-2 Luminosity /SMask within a PatternType 1 tiling pattern evaluate accurately for WCAG contrast (ISO 32000-1, 8.7.4 and 11.6.5.2)", || {
+        let mut d = basic();
+        let gray_fn = d.d.add_object(dictionary! {
+            "FunctionType" => 2,
+            "Domain" => vec![0.into(), 1.into()],
+            "C0" => vec![0.25.into()],
+            "C1" => vec![0.25.into()],
+            "N" => 1,
+        });
+        let mask_shading = d.d.add_object(dictionary! {
+            "ShadingType" => 2,
+            "ColorSpace" => "DeviceGray",
+            "Coords" => vec![0.into(), 0.into(), 20.into(), 0.into()],
+            "Extend" => vec![true.into(), true.into()],
+            "Function" => Object::Reference(gray_fn),
+        });
+        let mask_pat = d.d.add_object(dictionary! {
+            "Type" => "Pattern",
+            "PatternType" => 2,
+            "Shading" => Object::Reference(mask_shading),
+        });
+        let smask_form = d.d.add_object(lopdf::Stream::new(
+            dictionary! {
+                "Type" => "XObject",
+                "Subtype" => "Form",
+                "BBox" => vec![0.into(), 0.into(), 20.into(), 20.into()],
+                "Group" => dictionary! {
+                    "S" => "Transparency",
+                    "CS" => "DeviceGray",
+                },
+                "Resources" => dictionary! {
+                    "Pattern" => dictionary! { "PM" => Object::Reference(mask_pat) },
+                },
+            },
+            b"/Pattern cs /PM scn 0 0 20 20 re f\n".to_vec(),
+        ));
+        let gs_smask = d.d.add_object(dictionary! {
+            "Type" => "ExtGState",
+            "SMask" => dictionary! {
+                "S" => "Luminosity",
+                "G" => Object::Reference(smask_form),
+            },
+        });
+        let inner_form = d.d.add_object(lopdf::Stream::new(
+            dictionary! {
+                "Type" => "XObject",
+                "Subtype" => "Form",
+                "BBox" => vec![0.into(), 0.into(), 20.into(), 20.into()],
+                "Group" => dictionary! {
+                    "S" => "Transparency",
+                    "I" => true,
+                },
+            },
+            b"0 0 0 rg 0 0 20 20 re f\n".to_vec(),
+        ));
+        let tiling_pat = d.d.add_object(lopdf::Stream::new(
+            dictionary! {
+                "Type" => "Pattern",
+                "PatternType" => 1,
+                "PaintType" => 1,
+                "TilingType" => 1,
+                "BBox" => vec![0.into(), 0.into(), 20.into(), 20.into()],
+                "XStep" => 20,
+                "YStep" => 20,
+                "Resources" => dictionary! {
+                    "ExtGState" => dictionary! { "GsM" => Object::Reference(gs_smask) },
+                    "XObject" => dictionary! { "Fm1" => Object::Reference(inner_form) },
+                },
+            },
+            b"q /GsM gs /Fm1 Do Q\n".to_vec(),
+        ));
+        d.resources[0].set(
+            "Pattern",
+            dictionary! { "PTile" => Object::Reference(tiling_pat) },
+        );
+        let p1 = d.elem(None, "P");
+        let m1 = d.mcid(p1, 0);
+        d.draw(
+            0,
+            &format!(
+                "/P <</MCID {m1}>> BDC q /Pattern cs /PTile scn BT /F1 12 Tf 72 650 Td {} Tj ET Q EMC",
+                pdf_str("Shaded mask pattern text")
+            ),
+        );
+        d.finish()
+    };
+    "parent-tree-orphan-pg" => "Structure elements referencing an orphaned /Page object with /Parent and /StructParents validate ParentTree consistency and missing MCID entries (ISO 32000-1, 14.7.4.4)", || {
+        let mut d = basic();
+        let doc_el = d.document_elem;
+        let orphan_page = d.d.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => Object::Reference(d.pages_id),
+            "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+            "StructParents" => 99,
+        });
+        let orphan_p1 = d.d.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "P",
+            "P" => Object::Reference(doc_el),
+            "Pg" => Object::Reference(orphan_page),
+            "K" => Object::Integer(0),
+        });
+        let orphan_p2 = d.d.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "P",
+            "P" => Object::Reference(doc_el),
+            "Pg" => Object::Reference(orphan_page),
+            "K" => Object::Integer(1),
+        });
+        d.kids.entry(doc_el).or_default().push(Object::Reference(orphan_p1));
+        d.kids.entry(doc_el).or_default().push(Object::Reference(orphan_p2));
+        // Point StructParents 99 -> [doc_el] (wrong owner for MCID 0; missing MCID 1).
+        let orphan_arr = d.d.add_object(Object::Array(vec![Object::Reference(doc_el)]));
+        d.parents.push((99, orphan_arr));
+        d.finish()
+    };
 }

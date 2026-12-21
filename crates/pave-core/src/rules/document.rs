@@ -316,6 +316,7 @@ pub fn check_structure_kids(
                     page: Some(page),
                     stream,
                     mcid,
+                    ..
                 } = c
                 else {
                     return None;

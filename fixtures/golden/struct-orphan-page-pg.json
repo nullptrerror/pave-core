@@ -13,19 +13,19 @@
   },
   "results": {
     "pdfua": {
-      "status": "passed",
+      "status": "failed",
       "counts": {
         "passed": 31,
         "warned": 0,
-        "failed": 0
+        "failed": 1
       }
     },
     "wcag": {
-      "status": "passed",
+      "status": "failed",
       "counts": {
         "passed": 31,
         "warned": 0,
-        "failed": 0
+        "failed": 1
       }
     },
     "quality": {
@@ -37,5 +37,20 @@
       }
     }
   },
-  "issues": []
+  "issues": [
+    {
+      "id": "StructuralParentTree-PageWithNoStructParents",
+      "caption": "\"StructParents\" key missing in page",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {}
+      ]
+    }
+  ]
 }

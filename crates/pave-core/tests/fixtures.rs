@@ -539,10 +539,15 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
         "NonStandardStructureTypeIsRemapped-NotMapped"
     ));
 
-    // ISO 32000-1 14.7.4.2: orphaned /Page dictionary in /Pg does not report StructurePageMissing.
+    // ISO 32000-1 14.7.4.2 & 14.7.4.4: orphaned /Page dictionary with /Parent -> /Kids does not
+    // report StructurePageMissing, and is still checked for /StructParents in ParentTree.
     assert!(!has_issue(
         "struct-orphan-page-pg",
         "PDFParsable-StructurePageMissing"
+    ));
+    assert!(has_issue(
+        "struct-orphan-page-pg",
+        "StructuralParentTree-PageWithNoStructParents"
     ));
 
     // ISO 32000-1 7.9.5: inverted annotation /Rect [150 250 50 200] intersects page CropBox.
@@ -688,4 +693,31 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
         .find(|i| i.id == "FontType0OrderingIsIdentical-OrderingNotIdentical")
         .expect("GBK-EUC-H (GB1) with CIDFont Ordering Japan1 must fail");
     assert_eq!(ord_issue.occurrence_count, 1);
+
+    // ISO 32000-1 8.7.4 & 11.6.5.2: PatternType 2 shading patterns inside a depth-2
+    // Luminosity /SMask within a PatternType 1 tiling pattern evaluate accurately.
+    let smask_sh_report = scan("contrast-tiling-pattern-smask-shading");
+    assert_eq!(smask_sh_report.results.pdfua.status, "passed");
+    let smask_sh_fail = smask_sh_report
+        .issues
+        .iter()
+        .find(|i| i.id == "TextContentHasValidContrast-NotEnoughContrast")
+        .expect("0.25-gray shaded SMask inside tiling pattern must fail AA contrast");
+    assert_eq!(smask_sh_fail.occurrence_count, 1);
+
+    // ISO 32000-1 14.7.4.4: Orphaned /Page dictionaries linked to /Pages still validate
+    // their /ParentTree entries for inconsistent and missing MCIDs.
+    let orphan_pt = scan("parent-tree-orphan-pg");
+    let inc = orphan_pt
+        .issues
+        .iter()
+        .find(|i| i.id == "StructuralParentTree-InconsistentEntry")
+        .expect("orphan page MCID 0 pointing to wrong owner must fail");
+    assert_eq!(inc.occurrence_count, 1);
+    let mis = orphan_pt
+        .issues
+        .iter()
+        .find(|i| i.id == "StructuralParentTree-MCIDEntryMissing")
+        .expect("orphan page MCID 1 past ParentTree array must fail");
+    assert_eq!(mis.occurrence_count, 1);
 }
