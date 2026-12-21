@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **240**
+Total fixtures: **241**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -36,6 +36,7 @@ Total fixtures: **240**
 | `pdfs/content-path-not-tagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a filled rectangle outside any marked content |
 | `pdfs/content-text-not-tagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a line of text outside any marked content |
 | `pdfs/content-tj-invalid-element.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | TJ array containing a non-string/non-number element reports InvalidContentStream while continuing to walk valid text runs (ISO 32000-1, Table 109) |
+| `pdfs/content-unmatched-q-emc.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | stray unmatched Q and EMC operators in a page content stream do not discard painted objects during validation (ISO 32000-1, 8.4.2 and 14.6.1) |
 | `pdfs/contrast-aa-fail-white.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | normal 12 pt light-gray text (#999999, ~2.85:1) on a white page fails WCAG 1.4.3 AA |
 | `pdfs/contrast-aaa-warning.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | normal 12 pt medium-gray text (#666666, ~5.74:1) on a white page passes WCAG 1.4.3 AA and warns on WCAG 1.4.6 AAA |
 | `pdfs/contrast-alpha-text.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | black 12 pt text with 0.25 fill opacity (rendered light gray ~1.84:1 on white) fails WCAG 1.4.3 AA |
