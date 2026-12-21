@@ -345,4 +345,72 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
         "expected ISO FirstChar+MissingWidth advance ~32.24pt, got {}",
         bounds.right - bounds.left
     );
+
+    // ISO 32000-1 9.7.6.2: truncated trailing byte in composite Type 0 CMap has zero advance width.
+    let trunc_bytes = std::fs::read(
+        repo_root()
+            .join("fixtures")
+            .join("pdfs")
+            .join("text-type0-truncated-trailing-byte.pdf"),
+    )
+    .expect("read text-type0-truncated-trailing-byte.pdf");
+    let trunc_doc = lopdf::Document::load_mem(&trunc_bytes).expect("load truncated byte fixture");
+    let trunc_pages: Vec<_> = trunc_doc.get_pages().values().copied().collect();
+    let trunc_content = pave_core::content_model::load(&trunc_doc, &trunc_pages);
+    let text_leaves: Vec<_> = trunc_content[0]
+        .leaves
+        .iter()
+        .filter(|l| l.kind == pave_core::content_model::LeafKind::Text)
+        .collect();
+    assert!(text_leaves.len() >= 2);
+    let last_rect = text_leaves.last().unwrap().rects[0]
+        .expect("truncated trailing byte text run keeps zero-width cell");
+    assert!(
+        (last_rect.right - last_rect.left).abs() < 1e-6,
+        "expected zero advance width on truncated composite byte, got {}",
+        last_rect.right - last_rect.left
+    );
+
+    // ISO 14289-1 7.2 / BCP 47: unassigned two-letter primary language subtag (JP).
+    assert!(has_issue(
+        "meta-lang-unknown-primary-2letter",
+        "ValidLanguageCheck-PrimarySubtagUnknown"
+    ));
+    assert!(has_issue(
+        "meta-lang-unknown-primary-2letter",
+        "WCAG2LanguageOfPageCheckSet-PrimarySubtagUnknown"
+    ));
+
+    // ISO 32000-1 7.3.5 / ISO 14289-1 7.1: invalid UTF-8 RoleMap target preserved & reported.
+    let rm_report = scan("struct-rolemap-invalid-utf8");
+    let rm_issue = rm_report
+        .issues
+        .iter()
+        .find(|i| i.id == "NonStandardStructureTypeIsRemapped-NotMapped")
+        .expect("invalid UTF-8 RoleMap finding");
+    assert_eq!(rm_issue.occurrence_count, 2);
+
+    // ISO 32000-1 7.3.9: /StructTreeRoot null treated as omitted; page content still walked.
+    assert!(has_issue(
+        "doc-struct-tree-root-null",
+        "ContentIsTaggedOrArtifacted-TextNotTagged"
+    ));
+    assert!(has_issue(
+        "doc-struct-tree-root-null",
+        "ContentIsTaggedOrArtifacted-PathNotTagged"
+    ));
+
+    // ISO 32000-1 7.3.8.1: horizontal space before endstream recovered in lenient mode.
+    assert!(has_issue(
+        "parse-stream-space-before-endstream",
+        "ContentIsTaggedOrArtifacted-PathNotTagged"
+    ));
+
+    // ISO 32000-1 7.5.4: mis-numbered object header does not clobber /Catalog.
+    let xref_report = scan("parse-xref-misnumbered-header");
+    assert_eq!(xref_report.document.pages, 1);
+    assert!(xref_report
+        .issues
+        .iter()
+        .any(|i| i.id == "ContentIsTaggedOrArtifacted-PathNotTagged"));
 }

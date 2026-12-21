@@ -256,12 +256,16 @@ impl Document {
         refs
     }
 
-    /// Return dictionary with encryption information
+    /// Return dictionary with encryption information (indirect reference or direct dictionary per ISO 32000-1, Table 15)
     pub fn get_encrypted(&self) -> Result<&Dictionary> {
-        self.trailer
-            .get(b"Encrypt")
-            .and_then(Object::as_reference)
-            .and_then(|id| self.get_dictionary(id))
+        self.trailer.get(b"Encrypt").and_then(|obj| match obj {
+            Object::Reference(id) => self.get_dictionary(*id),
+            Object::Dictionary(dict) => Ok(dict),
+            _ => Err(Error::ObjectType {
+                expected: "Dictionary",
+                found: obj.enum_variant(),
+            }),
+        })
     }
 
     /// Return true if PDF document is currently encrypted
@@ -458,14 +462,14 @@ impl Document {
 
         self.authenticate_raw_password(&password)?;
 
-        // Find the ID of the encryption dict; we'll want to skip it when decrypting
-        let encryption_obj_id = self.trailer.get(b"Encrypt").and_then(Object::as_reference)?;
+        // Find the ID of the encryption dict (if indirect); we'll want to skip it when decrypting
+        let encryption_obj_id = self.trailer.get(b"Encrypt").ok().and_then(|o| o.as_reference().ok());
 
         let mut state = EncryptionState::decode(&*self, password)?;
 
         for (&id, obj) in self.objects.iter_mut() {
             // The encryption dictionary is not encrypted, leave it alone
-            if id == encryption_obj_id {
+            if encryption_obj_id == Some(id) {
                 continue;
             }
 
@@ -498,14 +502,16 @@ impl Document {
             self.objects.entry(id).or_insert(entry);
         }
 
-        let object_id = self.trailer.remove(b"Encrypt").unwrap().as_reference()?;
-        self.objects.remove(&object_id);
+        let object_id = self.trailer.remove(b"Encrypt").and_then(|o| o.as_reference().ok());
+        if let Some(id) = object_id {
+            self.objects.remove(&id);
+        }
 
         // Remember the object id of the original /Encrypt dictionary so that
         // callers doing an incremental save can point the appended trailer's
         // /Encrypt back at the (still-intact) dictionary bytes in the previous
         // revision. See `IncrementalDocument::save_internal`.
-        state.encrypt_object_id = Some(object_id);
+        state.encrypt_object_id = object_id;
 
         self.encryption_state = Some(state);
 

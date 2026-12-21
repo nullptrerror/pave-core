@@ -28,3 +28,7 @@
    - Hoisted the thread-local real-parser lookup out of the per-operand content loop, fast-pathed ASCII integers (<= 18 digits), exact IEEE-754 decimals (<= 15 significant digits and <= 15 fractional digits), direct-byte indirect reference matching, inline whitespace skipping, direct byte-slice operator matching, zero-clone inline image parsing, and comment/inline-image prefix guards in `content_strict_flat`.
 5. **Defensive PNG-predictor decoding (`src/filters/png.rs`):**
    - Stop cleanly at a trailing partial row (`content.len() - pos < bytes_per_row + 1`) instead of failing the whole stream on truncated PNG-predicted image streams.
+6. **Direct `/Encrypt` dictionaries, lenient stream framing, and xref collision safety (`src/document.rs`, `src/parser/mod.rs`, `src/reader.rs`):**
+   - Accept a direct `/Encrypt` dictionary in the file trailer alongside an indirect reference (`ISO 32000-1`, Table 15).
+   - In lenient mode, accept horizontal white space between the end of stream data and `endstream` (`ISO 32000-1`, 7.3.8.1).
+   - In lenient mode, preserve an object's cross-reference entry number when a mis-numbered indirect object header collides with another live cross-reference entry (`ISO 32000-1`, 7.5.4).

@@ -521,7 +521,16 @@ fn stream<'a>(
         let Ok(length) = usize::try_from(length) else {
             return Err(nom::Err::Failure(NomError::from_error_kind(i, ErrorKind::LengthValue)));
         };
-        match terminated(take(length), pair(opt(eol), tag(&b"endstream"[..]))).parse(i) {
+        let end_marker = |rest| {
+            if reader.strict {
+                map(pair(opt(eol), tag(&b"endstream"[..])), |_| ()).parse(rest)
+            } else {
+                // PAVE: accept horizontal white space between the end of stream data and
+                // `endstream` in lenient mode (some producers emit a space instead of EOL).
+                map((space0, opt(eol), space0, tag(&b"endstream"[..])), |_| ()).parse(rest)
+            }
+        };
+        match terminated(take(length), end_marker).parse(i) {
             Ok((remaining, data)) => Ok((remaining, flag(Object::from(Stream::new(dict, data.to_vec()))))),
             Err(_) if recover_length && !reader.strict => {
                 // The scan must not cross into a neighbouring indirect object,

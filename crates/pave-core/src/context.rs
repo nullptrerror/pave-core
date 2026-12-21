@@ -228,10 +228,15 @@ impl<'a> ValidationContext<'a> {
             if let Some(rm_obj) = get_dict_entry(doc, st_dict, b"RoleMap") {
                 if let Some(rm_dict) = get_dict(doc, rm_obj) {
                     for (custom, standard) in rm_dict.iter() {
-                        if let (Ok(c), Some(s)) =
-                            (String::from_utf8(custom.clone()), get_name_string(standard))
-                        {
-                            role_map.insert(c, s);
+                        let resolved = match standard {
+                            lopdf::Object::Reference(id) => doc.get_object(*id).ok(),
+                            other => Some(other),
+                        };
+                        if let Some(lopdf::Object::Name(target)) = resolved {
+                            role_map.insert(
+                                String::from_utf8_lossy(custom).into_owned(),
+                                String::from_utf8_lossy(target).into_owned(),
+                            );
                         }
                     }
                 }

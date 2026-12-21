@@ -1473,4 +1473,73 @@ fixtures! { contrast;
         d.catalog_extra.set("Outlines", outlines);
         d.finish()
     };
+    "meta-lang-unknown-primary-2letter" => "Catalog /Lang set to an unassigned two-letter subtag (JP) reports unknown primary language subtag (ISO 14289-1, 7.2 / BCP 47)", || {
+        let mut d = basic();
+        d.meta.lang = Some("JP".into());
+        d.finish()
+    };
+    "struct-rolemap-invalid-utf8" => "RoleMap mapping a custom structure type to a PDF Name containing invalid UTF-8 bytes reports unmapped structure type on both RoleMap and element (ISO 32000-1, 7.3.5 / ISO 14289-1, 7.1)", || {
+        let mut d = basic();
+        d.role_map.set("PDFDocument", Object::Name(b"Document\xc2".to_vec()));
+        let custom = d.elem(None, "PDFDocument");
+        d.text_in(custom, 0, "F1", 72.0, 620.0, 12.0, "(Hello)");
+        d.finish()
+    };
+    "doc-struct-tree-root-null" => "Catalog /StructTreeRoot set to null is treated as omitted rather than aborting page content walking (ISO 32000-1, 7.3.9)", || {
+        let mut d = Doc::new();
+        d.tagged = false;
+        d.meta.marked = Some(false);
+        d.catalog_extra.set("StructTreeRoot", Object::Null);
+        d.contents[0].extend_from_slice(
+            b"q 0 0 0 rg 72 600 100 20 re f Q\nBT /F1 12 Tf 72 650 Td (Untagged) Tj ET\n",
+        );
+        d.finish()
+    };
+    "parse-stream-space-before-endstream" => "Page content stream with a horizontal space between payload bytes and endstream is recovered leniently without dropping page content (ISO 32000-1, 7.3.8.1)", || {
+        let stream_data = b"q 0 0 0 rg 72 600 100 20 re f Q";
+        let header = "%PDF-1.7\n";
+        let o1 = "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n";
+        let o2 = "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n";
+        let o3 = "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R >>\nendobj\n";
+        let o4 = format!(
+            "4 0 obj\n<< /Length {} >>\nstream\n{} endstream\nendobj\n",
+            stream_data.len(),
+            std::str::from_utf8(stream_data).unwrap()
+        );
+        let p1 = header.len();
+        let p2 = p1 + o1.len();
+        let p3 = p2 + o2.len();
+        let p4 = p3 + o3.len();
+        let body = format!("{header}{o1}{o2}{o3}{o4}");
+        let xref = body.len();
+        format!(
+            "{body}xref\n0 5\n0000000000 65535 f \n{p1:010} 00000 n \n{p2:010} 00000 n \n{p3:010} 00000 n \n{p4:010} 00000 n \ntrailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n"
+        )
+        .into_bytes()
+    };
+    "parse-xref-misnumbered-header" => "Cross-reference entry whose indirect object header mis-declares the catalog object number does not overwrite the catalog (ISO 32000-1, 7.5.4)", || {
+        let stream_data = b"q 0 0 0 rg 72 600 100 20 re f Q";
+        let header = "%PDF-1.7\n";
+        let o1 = "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n";
+        let o2 = "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n";
+        let o3 = "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R >>\nendobj\n";
+        let o4 = format!(
+            "4 0 obj\n<< /Length {} >>\nstream\n{}\nendstream\nendobj\n",
+            stream_data.len(),
+            std::str::from_utf8(stream_data).unwrap()
+        );
+        // Xref entry 5 mistakenly carries header "1 0 obj"; must not overwrite catalog 1 0 obj.
+        let o5 = "1 0 obj\n42\nendobj\n";
+        let p1 = header.len();
+        let p2 = p1 + o1.len();
+        let p3 = p2 + o2.len();
+        let p4 = p3 + o3.len();
+        let p5 = p4 + o4.len();
+        let body = format!("{header}{o1}{o2}{o3}{o4}{o5}");
+        let xref = body.len();
+        format!(
+            "{body}xref\n0 6\n0000000000 65535 f \n{p1:010} 00000 n \n{p2:010} 00000 n \n{p3:010} 00000 n \n{p4:010} 00000 n \n{p5:010} 00000 n \ntrailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n"
+        )
+        .into_bytes()
+    };
 }
