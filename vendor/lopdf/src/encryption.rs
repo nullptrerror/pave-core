@@ -559,6 +559,7 @@ impl EncryptionState {
         let filter = document
             .get_encrypted()
             .and_then(|dict| dict.get(b"Filter"))
+            .and_then(|object| document.dereference(object).map(|(_, o)| o))
             .and_then(|object| object.as_name())
             .map_err(|_| Error::DictKey("Filter".to_string()))?;
 
@@ -597,6 +598,7 @@ impl EncryptionState {
             if let Ok(stream_filter) = document
                 .get_encrypted()
                 .and_then(|dict| dict.get(b"StmF"))
+                .and_then(|object| document.dereference(object).map(|(_, o)| o))
                 .and_then(|object| object.as_name())
             {
                 state.stream_filter = stream_filter.to_vec();
@@ -605,6 +607,7 @@ impl EncryptionState {
             if let Ok(string_filter) = document
                 .get_encrypted()
                 .and_then(|dict| dict.get(b"StrF"))
+                .and_then(|object| document.dereference(object).map(|(_, o)| o))
                 .and_then(|object| object.as_name())
             {
                 state.string_filter = string_filter.to_vec();

@@ -1027,7 +1027,7 @@ impl<'a> StructureModel<'a> {
         self.dicts.push(dict);
         self.kid_error.push(None);
         self.kid_error_prefix.push(0);
-        let own_page = self.page_of(dict);
+        let own_page_state = self.page_ref_state(dict);
         let fail = |model: &mut Self, message: &'static str| {
             if model.kid_error[index].is_none() {
                 model.kid_error[index] = Some(message);
@@ -1041,7 +1041,7 @@ impl<'a> StructureModel<'a> {
             };
             match resolved {
                 Object::Integer(mcid) => {
-                    if own_page.is_none() {
+                    if own_page_state != PageRefState::Page {
                         fail(self, PG_NOT_SET);
                     }
                     self.push_content(
@@ -1076,7 +1076,9 @@ impl<'a> StructureModel<'a> {
                         else {
                             continue;
                         };
-                        if own_page.is_none() && self.page_of(kd).is_none() {
+                        if own_page_state != PageRefState::Page
+                            && self.page_ref_state(kd) != PageRefState::Page
+                        {
                             fail(self, MCR_PG_NULL);
                         }
                         let stream = match kd.get_opt(b"Stm") {

@@ -39,7 +39,7 @@ pub fn get_array<'a>(doc: &'a Document, obj: &'a Object) -> Option<&'a Vec<Objec
 
 pub fn get_name_string(obj: &Object) -> Option<String> {
     match obj {
-        Object::Name(name) => String::from_utf8(name.clone()).ok(),
+        Object::Name(name) => Some(String::from_utf8_lossy(name).into_owned()),
         _ => None,
     }
 }
