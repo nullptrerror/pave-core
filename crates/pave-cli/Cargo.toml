@@ -16,5 +16,5 @@ name = "pave"
 path = "src/main.rs"
 
 [dependencies]
-pave-core = { path = "../pave-core" }
+pave-core = { version = "0.1.1", path = "../pave-core" }
 serde_json = "1.0"

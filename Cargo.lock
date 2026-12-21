@@ -340,31 +340,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
-name = "lopdf"
-version = "0.45.0"
-dependencies = [
- "aes",
- "bitflags",
- "brotli-decompressor",
- "cbc",
- "ecb",
- "encoding_rs",
- "flate2",
- "getrandom",
- "indexmap",
- "itoa",
- "log",
- "md-5",
- "nom",
- "rand",
- "rangemap",
- "sha2",
- "stringprep",
- "thiserror",
- "weezl",
-]
-
-[[package]]
 name = "md-5"
 version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -424,12 +399,37 @@ dependencies = [
  "hayro-jbig2",
  "hayro-jpeg2000",
  "js-sys",
- "lopdf",
+ "pave-lopdf",
+ "pave-zune-jpeg",
  "roxmltree",
  "serde",
  "serde_json",
  "unicode-normalization",
- "zune-jpeg",
+]
+
+[[package]]
+name = "pave-lopdf"
+version = "0.45.0"
+dependencies = [
+ "aes",
+ "bitflags",
+ "brotli-decompressor",
+ "cbc",
+ "ecb",
+ "encoding_rs",
+ "flate2",
+ "getrandom",
+ "indexmap",
+ "itoa",
+ "log",
+ "md-5",
+ "nom",
+ "rand",
+ "rangemap",
+ "sha2",
+ "stringprep",
+ "thiserror",
+ "weezl",
 ]
 
 [[package]]
@@ -444,6 +444,13 @@ dependencies = [
  "serde-wasm-bindgen",
  "serde_json",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "pave-zune-jpeg"
+version = "0.4.21"
+dependencies = [
+ "zune-core",
 ]
 
 [[package]]
@@ -751,10 +758,3 @@ name = "zune-core"
 version = "0.4.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3f423a2c17029964870cfaabb1f13dfab7d092a62a29a89264f4d36990ca414a"
-
-[[package]]
-name = "zune-jpeg"
-version = "0.4.21"
-dependencies = [
- "zune-core",
-]
