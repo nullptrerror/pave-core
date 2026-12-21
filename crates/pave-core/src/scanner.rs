@@ -125,11 +125,14 @@ impl Scanner {
             }
         }
         let mut collector = Self::run_checks(&ctx, &doc, &model, &content, hooks, true);
+        phase("run_checks");
 
         // Release page content before encoding untagged image previews.
         drop(model);
         drop(content);
+        phase("drop_content");
         collector.write_image_data(|image| crate::rules::untagged::image_data(&doc, image));
+        phase("write_image_data");
 
         #[cfg(not(target_arch = "wasm32"))]
         let duration = start.elapsed().as_secs_f64();
@@ -144,6 +147,7 @@ impl Scanner {
         };
 
         let (mut report, ext) = collector.into_report_with_ext(doc_info, duration);
+        phase("into_report");
         hooks.post_report(&mut report, &ext);
         for (k, v) in post_walk.scan_extensions {
             report.scan.extensions.insert(k, v);

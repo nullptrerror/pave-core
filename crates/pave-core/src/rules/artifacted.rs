@@ -93,11 +93,15 @@ pub fn check_artifacted_body_paragraphs(
     for page in pages {
         for (index, leaf) in page.leaves.iter().enumerate().filter(|(_, l)| {
             l.kind == LeafKind::Text
+                && l.artifact
                 && l.decode_throws.is_some()
                 && !l.strings.is_empty()
-                && l.marks.iter().any(|m| m.tag == "Artifact")
         }) {
-            let stream = leaf.raw["streamObjectId"].as_str();
+            let stream = if leaf.in_form {
+                leaf.raw.get_str("streamObjectId")
+            } else {
+                None
+            };
             let own: Vec<&crate::content_model::Mark> = leaf
                 .marks
                 .iter()
@@ -130,9 +134,9 @@ pub fn check_artifacted_body_paragraphs(
         );
         let mut sequences: FastMap<u64, Option<Bounds>> = Default::default();
         for leaf in &page.leaves {
-            if leaf.kind == LeafKind::Form
+            if !leaf.artifact
+                || leaf.kind == LeafKind::Form
                 || (leaf.kind == LeafKind::Path && !leaf.in_form)
-                || !leaf.marks.iter().any(|m| m.tag == "Artifact")
             {
                 continue;
             }
@@ -158,9 +162,13 @@ pub fn check_artifacted_body_paragraphs(
         for leaf in page
             .leaves
             .iter()
-            .filter(|l| l.kind == LeafKind::Text && l.marks.iter().any(|m| m.tag == "Artifact"))
+            .filter(|l| l.kind == LeafKind::Text && l.artifact)
         {
-            let stream = leaf.raw["streamObjectId"].as_str();
+            let stream = if leaf.in_form {
+                leaf.raw.get_str("streamObjectId")
+            } else {
+                None
+            };
             let own: Vec<&crate::content_model::Mark> = leaf
                 .marks
                 .iter()

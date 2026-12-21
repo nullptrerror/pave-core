@@ -457,16 +457,71 @@ impl IssueCollector {
         image: Option<lopdf::ObjectId>,
     ) {
         let listed = self.add_issue_listed(id, caption, status, standards, occurrence);
-        if let (Some(at), Some(image)) = (listed, image) {
-            self.images.push((at, image));
+        if let Some(at @ (group, place)) = listed {
+            if self.groups[group].occurrences[place].snippet.is_none() {
+                self.groups[group].occurrences[place].snippet = Some(Box::new(ElementSnippet {
+                    kind: "image".to_string(),
+                    svg: None,
+                    image_data: None,
+                    text: None,
+                }));
+            }
+            if let Some(image) = image {
+                self.images.push((at, image));
+            }
         }
     }
 
-    /// Populates deferred image preview data into snippets listed via `add_image_issue`.
-    pub fn write_image_data(&mut self, data: impl Fn(lopdf::ObjectId) -> Option<String>) {
-        for ((group, place), image) in std::mem::take(&mut self.images) {
+    /// Populates deferred image preview data into snippets listed via `add_image_issue`,
+    /// deduplicating repeated image XObject IDs and encoding unique images in parallel.
+    pub fn write_image_data(&mut self, data: impl Fn(lopdf::ObjectId) -> Option<String> + Sync) {
+        let pending = std::mem::take(&mut self.images);
+        if pending.is_empty() {
+            return;
+        }
+        let mut id_to_idx: FastMap<lopdf::ObjectId, usize> = FastMap::default();
+        let mut unique: Vec<lopdf::ObjectId> = Vec::new();
+        let mut refs: Vec<((usize, usize), usize)> = Vec::with_capacity(pending.len());
+        for (pos, image) in pending {
+            let idx = *id_to_idx.entry(image).or_insert_with(|| {
+                let i = unique.len();
+                unique.push(image);
+                i
+            });
+            refs.push((pos, idx));
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        let threads = if unique.len() >= 4 {
+            std::thread::available_parallelism()
+                .map_or(1, usize::from)
+                .min(8)
+                .min(unique.len())
+        } else {
+            1
+        };
+        #[cfg(target_arch = "wasm32")]
+        let threads = 1usize;
+        let weights = vec![1usize; unique.len()];
+        let mut encoded = crate::content_model::each_parallel(
+            unique.len(),
+            threads,
+            &weights,
+            threads.max(1),
+            &|i| data(unique[i]),
+        );
+        // Count uses per unique image so single-use strings are moved rather than cloned.
+        let mut uses = vec![0usize; unique.len()];
+        for &(_, idx) in &refs {
+            uses[idx] += 1;
+        }
+        for ((group, place), idx) in refs {
+            uses[idx] -= 1;
             if let Some(snippet) = self.groups[group].occurrences[place].snippet.as_mut() {
-                snippet.image_data = data(image);
+                snippet.image_data = if uses[idx] == 0 {
+                    encoded[idx].take()
+                } else {
+                    encoded[idx].clone()
+                };
             }
         }
     }

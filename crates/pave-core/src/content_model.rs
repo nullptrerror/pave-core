@@ -227,11 +227,9 @@ impl Leaf {
     pub fn reported(&self, i: usize) -> Option<Bounds> {
         let r = self.rects.get(i).copied().flatten()?;
         if self.kind == LeafKind::Image && self.placement.is_some() {
-            if let Some(b) = user_box_oriented(
-                &serde_json::json!([0.0, 0.0, 1.0, 1.0]),
-                &self.raw["ctm"],
-                self.placement,
-            ) {
+            if let Some(b) = self.raw.get_mat("ctm").and_then(|ctm| {
+                user_box_oriented_raw(Bounds::new(0.0, 0.0, 1.0, 1.0), ctm, self.placement)
+            }) {
                 return Some(b);
             }
         }
@@ -534,8 +532,15 @@ pub fn place(m: [f64; 6], local: Bounds) -> Bounds {
 
 /// Maps a user-space box through its stream-local CTM and then places its corners via `placement`.
 pub fn user_box_oriented(user: &Value, ctm: &Value, placement: Option<[f64; 6]>) -> Option<Bounds> {
-    let u = rect(user)?;
-    let m = matrix(ctm)?;
+    user_box_oriented_raw(rect(user)?, matrix(ctm)?, placement)
+}
+
+/// Zero-allocation variant of [`user_box_oriented`] taking decoded `Bounds` and `ctm` directly.
+pub fn user_box_oriented_raw(
+    u: Bounds,
+    m: [f64; 6],
+    placement: Option<[f64; 6]>,
+) -> Option<Bounds> {
     let p = placement.unwrap_or(IDENTITY);
     let i = invert(p)?;
     let inner = [
@@ -550,15 +555,15 @@ pub fn user_box_oriented(user: &Value, ctm: &Value, placement: Option<[f64; 6]>)
 }
 
 pub fn oriented(r: Bounds, ctm: &Value) -> Bounds {
-    let m: Vec<f64> = ctm
-        .as_array()
-        .map(|a| a.iter().filter_map(|v| v.as_f64()).collect())
-        .unwrap_or_default();
-    if m.len() != 6 {
+    let Some(m6) = matrix(ctm) else {
         return r;
-    }
-    let m6 = [m[0], m[1], m[2], m[3], m[4], m[5]];
-    let (w, h) = match invert(m6).map(|inv| map_box(inv, r)) {
+    };
+    oriented_raw(r, m6)
+}
+
+/// Zero-allocation variant of [`oriented`] taking a decoded 6-element `ctm`.
+pub fn oriented_raw(r: Bounds, m: [f64; 6]) -> Bounds {
+    let (w, h) = match invert(m).map(|inv| map_box(inv, r)) {
         Some(u) => (u.right - u.left, u.top - u.bottom),
         None => (1., 1.),
     };
@@ -1553,7 +1558,7 @@ pub fn content_defects(
 
 /// Returns true when `op` is a standard PDF content-stream operator (ISO 32000-1, Annex A).
 #[inline]
-fn is_known_pdf_operator(op: &str) -> bool {
+pub(crate) fn is_known_pdf_operator(op: &str) -> bool {
     matches!(
         op,
         "'" | "\""

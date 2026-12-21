@@ -8,7 +8,7 @@ use crate::collector::IssueCollector;
 use crate::content_model::{LeafKind, PageContent};
 use crate::fasthash::FastMap;
 use crate::hooks::ScanHooks;
-use crate::models::{ElementSnippet, Occurrence};
+use crate::models::Occurrence;
 use crate::structure_model::StructureModel;
 use lopdf::{Document, Object};
 
@@ -57,14 +57,9 @@ pub fn check_untagged_content(
                         collector.record_pass(STANDARDS);
                         continue;
                     }
-                    let snippet = Some(Box::new(ElementSnippet {
-                        kind: "image".to_string(),
-                        svg: None,
-                        image_data: None,
-                        text: None,
-                    }));
-                    let image = leaf.raw["objectId"]
-                        .as_str()
+                    let image = leaf
+                        .raw
+                        .get_str("objectId")
                         .and_then(|id| id.split_once(':'))
                         .and_then(|(n, g)| Some((n.parse().ok()?, g.parse().ok()?)));
                     collector.add_image_issue(
@@ -72,10 +67,7 @@ pub fn check_untagged_content(
                         "Image object not tagged",
                         "failed",
                         STANDARDS,
-                        Occurrence {
-                            snippet,
-                            ..Occurrence::at(Some(page.page_number), leaf.reported(0))
-                        },
+                        Occurrence::at(Some(page.page_number), leaf.reported(0)),
                         image,
                     );
                 }
@@ -92,31 +84,25 @@ pub fn check_untagged_content(
                     } else if let Some(b) = hooks.untagged_path_bounds(leaf) {
                         Some(b)
                     } else {
-                        let pad = leaf.raw["userLineWidth"].as_f64().unwrap_or(0.0) / 2.0;
-                        let user = leaf.raw["userBounds"]
-                            .as_array()
-                            .filter(|b| b.len() == 4)
-                            .and_then(|b| {
-                                let b: Vec<f64> =
-                                    b.iter().filter_map(serde_json::Value::as_f64).collect();
-                                (b.len() == 4).then(|| {
-                                    serde_json::json!([
-                                        b[0] - pad,
-                                        b[1] - pad,
-                                        b[2] + pad,
-                                        b[3] + pad
-                                    ])
-                                })
-                            })
-                            .unwrap_or(serde_json::Value::Null);
-                        crate::content_model::user_box_oriented(
-                            &user,
-                            &leaf.raw["ctm"],
-                            leaf.placement,
-                        )
+                        let pad = leaf.raw.get_f64("userLineWidth").unwrap_or(0.0) / 2.0;
+                        let ctm = leaf.raw.get_mat("ctm");
+                        ctm.and_then(|m| {
+                            let b = leaf.raw.get_rect("userBounds")?;
+                            crate::content_model::user_box_oriented_raw(
+                                crate::models::Bounds::new(
+                                    b[0] - pad,
+                                    b[1] - pad,
+                                    b[2] + pad,
+                                    b[3] + pad,
+                                ),
+                                m,
+                                leaf.placement,
+                            )
+                        })
                         .or_else(|| {
-                            leaf.rects[0]
-                                .map(|r| crate::content_model::oriented(r, &leaf.raw["ctm"]))
+                            leaf.rects[0].map(|r| {
+                                ctm.map_or(r, |m| crate::content_model::oriented_raw(r, m))
+                            })
                         })
                     };
                     collector.add_issue(

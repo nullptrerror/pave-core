@@ -362,6 +362,15 @@ enum Stop {
     Invalid(String),
 }
 
+#[inline]
+fn page_by_number(pages: &[PageContent], page: u32) -> Option<&PageContent> {
+    (page as usize)
+        .checked_sub(1)
+        .and_then(|i| pages.get(i))
+        .filter(|pc| pc.page_number == page)
+        .or_else(|| pages.iter().find(|pc| pc.page_number == page))
+}
+
 fn blank_element(
     model: &StructureModel,
     index: usize,
@@ -378,53 +387,49 @@ fn blank_element(
     let blank_when_no_page = model.hooks.rule_policy().blank_when_no_page;
     let element = &model.elements[index];
     for kid in model.built_kids(index) {
-        let blank =
-            match *kid {
-                Kid::Element(child) => blank_element(model, child, page, pages, build)?,
-                Kid::Content(k)
-                    if matches!(element.content.get(k), Some(ContentRef::Mcid { .. }))
-                        && model.unparsable_page(page).is_some() =>
-                {
-                    return Err(Stop::Invalid(
-                        model.unparsable_page(page).unwrap_or_default().to_string(),
-                    ));
-                }
-                Kid::Content(k) => match element.content.get(k) {
-                    Some(ContentRef::Mcid {
-                        page: Some(p),
-                        stream,
-                        mcid,
-                    }) if *p == page => match pages
-                        .iter()
-                        .find(|pc| pc.page_number == page)
-                        .and_then(|pc| {
-                            Some((
-                                pc,
-                                pc.sequences
-                                    .get(&(stream.map(|(n, g)| format!("{n}:{g}")), *mcid))?,
-                            ))
-                        }) {
-                        Some((pc, leaves)) => {
-                            let mut all = true;
-                            for &l in leaves {
-                                if !blank_leaf(&pc.leaves[l], *mcid).map_err(Stop::Decode)? {
-                                    all = false;
-                                    break;
-                                }
+        let blank = match *kid {
+            Kid::Element(child) => blank_element(model, child, page, pages, build)?,
+            Kid::Content(k)
+                if matches!(element.content.get(k), Some(ContentRef::Mcid { .. }))
+                    && model.unparsable_page(page).is_some() =>
+            {
+                return Err(Stop::Invalid(
+                    model.unparsable_page(page).unwrap_or_default().to_string(),
+                ));
+            }
+            Kid::Content(k) => match element.content.get(k) {
+                Some(ContentRef::Mcid {
+                    page: Some(p),
+                    stream,
+                    mcid,
+                }) if *p == page => match page_by_number(pages, page).and_then(|pc| {
+                    Some((
+                        pc,
+                        pc.sequences
+                            .get(&(stream.map(|(n, g)| format!("{n}:{g}")), *mcid))?,
+                    ))
+                }) {
+                    Some((pc, leaves)) => {
+                        let mut all = true;
+                        for &l in leaves {
+                            if !blank_leaf(&pc.leaves[l], *mcid).map_err(Stop::Decode)? {
+                                all = false;
+                                break;
                             }
-                            all && !replaced_text_in(
-                                pc,
-                                stream.map(|(n, g)| format!("{n}:{g}")).as_deref(),
-                                *mcid,
-                            )
                         }
-                        None => true,
-                    },
-                    Some(ContentRef::Objr { .. }) => false,
-                    Some(ContentRef::Mcid { page: None, .. }) if !blank_when_no_page => false,
-                    _ => true,
+                        all && !replaced_text_in(
+                            pc,
+                            stream.map(|(n, g)| format!("{n}:{g}")).as_deref(),
+                            *mcid,
+                        )
+                    }
+                    None => true,
                 },
-            };
+                Some(ContentRef::Objr { .. }) => false,
+                Some(ContentRef::Mcid { page: None, .. }) if !blank_when_no_page => false,
+                _ => true,
+            },
+        };
         if !blank {
             return Ok(false);
         }
@@ -434,6 +439,9 @@ fn blank_element(
 
 fn replaced_text_in(page: &PageContent, stream: Option<&str>, mcid: i64) -> bool {
     page.marked.iter().any(|record| {
+        if record["marks"].is_null() {
+            return false;
+        }
         let marks = crate::content_model::parse_marks(&record["marks"]);
         let Some(start) = marks
             .iter()
@@ -625,7 +633,7 @@ fn element_text_with(
                     mcid,
                 }) = element.content.get(k)
                 {
-                    if let Some(pc) = pages.iter().find(|p| p.page_number == *page) {
+                    if let Some(pc) = page_by_number(pages, *page) {
                         text.push_str(&sequence_text_with(
                             pc,
                             stream.map(|(n, g)| format!("{n}:{g}")),
@@ -642,6 +650,9 @@ fn element_text_with(
 
 /// Detects URLs (`www.*`, `http://`, `https://`) and e-mail addresses inside text.
 fn contains_link(text: &str) -> bool {
+    if !text.as_bytes().contains(&b'.') {
+        return false;
+    }
     let chars: Vec<char> = text.chars().collect();
     let lower = |i: usize| chars.get(i).map(|c| c.to_ascii_lowercase());
     let host_char = |c: char| c.is_ascii_alphanumeric() || "-@:%._+~#=".contains(c);
@@ -707,6 +718,8 @@ pub fn check_link_text(
     let stream_local = model.hooks.rule_policy().stream_local_geometry;
     let cutoff = collector.content_cutoff_for("MissingLinkTags");
     let mut indices: Vec<usize> = Vec::new();
+    let mut text_buf = String::new();
+    let mut emitted: crate::fasthash::FastSet<Option<u64>> = Default::default();
     for pc in pages {
         if pc.leaves.is_empty() {
             continue;
@@ -715,6 +728,9 @@ pub fn check_link_text(
         let mut order: Vec<u64> = Vec::new();
         let mut sequences: crate::fasthash::FastMap<u64, SequenceLeaves<'_>> = Default::default();
         for (index, leaf) in pc.leaves.iter().enumerate() {
+            if leaf.marks.is_empty() {
+                continue;
+            }
             for (depth, mark) in leaf.marks.iter().enumerate() {
                 let Some(seq) = mark.seq else { continue };
                 sequences
@@ -744,7 +760,11 @@ pub fn check_link_text(
                         leaf.kind == LeafKind::Text
                             && leaf.decode_throws.is_some()
                             && !leaf.strings.is_empty()
-                            && leaf.raw["streamObjectId"].as_str() == mark.stream.as_deref()
+                            && (if leaf.in_form {
+                                leaf.raw.get_str("streamObjectId")
+                            } else {
+                                None
+                            }) == mark.stream.as_deref()
                             && !leaf.marks[depth + 1..]
                                 .iter()
                                 .any(|m| m.alt.is_some() || m.actual_text.is_some())
@@ -790,11 +810,13 @@ pub fn check_link_text(
             if !on_page {
                 continue;
             }
-            let text = match mark.alt.as_ref().or(mark.actual_text.as_ref()) {
-                Some(own) => own.clone(),
+            let text_str: &str = match mark.alt.as_deref().or(mark.actual_text.as_deref()) {
+                Some(own) => own,
                 None => {
-                    let mut text = String::new();
-                    let mut emitted = HashSet::new();
+                    text_buf.clear();
+                    if !emitted.is_empty() {
+                        emitted.clear();
+                    }
                     for &(l, depth) in leaves {
                         let leaf = &pc.leaves[l];
                         match leaf.marks[depth + 1..]
@@ -803,7 +825,7 @@ pub fn check_link_text(
                         {
                             Some(nested) => {
                                 if emitted.insert(nested.seq) {
-                                    text.push_str(
+                                    text_buf.push_str(
                                         nested
                                             .alt
                                             .as_ref()
@@ -813,20 +835,23 @@ pub fn check_link_text(
                                 }
                             }
                             None if leaf.kind == LeafKind::Text
-                                && leaf.raw["streamObjectId"].as_str()
-                                    == mark.stream.as_deref() =>
+                                && (if leaf.in_form {
+                                    leaf.raw.get_str("streamObjectId")
+                                } else {
+                                    None
+                                }) == mark.stream.as_deref() =>
                             {
-                                text.extend(leaf.strings.items().filter_map(|g| {
+                                text_buf.extend(leaf.strings.items().filter_map(|g| {
                                     g.text.as_deref().or((!g.nul).then_some("\u{FFFD}"))
                                 }))
                             }
                             None => {}
                         }
                     }
-                    text
+                    &text_buf
                 }
             };
-            if !contains_link(&text) {
+            if !contains_link(text_str) {
                 continue;
             }
             let in_link = mark
@@ -915,6 +940,9 @@ pub fn check_languages(
         let mut findings: Vec<(u64, &str, &str, Option<Bounds>)> = Vec::new();
         let mut seen: HashSet<(u64, &str)> = HashSet::new();
         for leaf in &page.leaves {
+            if leaf.marks.is_empty() {
+                continue;
+            }
             for (depth, mark) in leaf.marks.iter().enumerate() {
                 let Some(seq) = mark.seq else { continue };
                 for ((id, message), present) in [
@@ -948,6 +976,9 @@ pub fn check_languages(
             }
         }
         for record in &page.marked {
+            if record["marks"].is_null() {
+                continue;
+            }
             let marks = crate::content_model::parse_marks(&record["marks"]);
             let Some((mark, outer)) = marks.split_last() else {
                 continue;
@@ -1104,10 +1135,8 @@ pub fn check_marked_content_position(
                 break;
             }
             let key = (stream.map(|(n, g)| format!("{n}:{g}")), *mcid);
-            let Some((pc, leaves)) = pages
-                .iter()
-                .find(|p| p.page_number == *page)
-                .and_then(|pc| Some((pc, pc.sequences.get(&key)?)))
+            let Some((pc, leaves)) =
+                page_by_number(pages, *page).and_then(|pc| Some((pc, pc.sequences.get(&key)?)))
             else {
                 if strict_missing_mcid {
                     return collector.terminate_at_element(
@@ -1203,9 +1232,11 @@ pub fn check_content_outside_page(
             Option<&'static str>,
         );
         let mut order: Vec<u64> = Vec::new();
-        let mut sequences: std::collections::HashMap<u64, ArtifactSeq> =
-            std::collections::HashMap::new();
+        let mut sequences: crate::fasthash::FastMap<u64, ArtifactSeq> = Default::default();
         for (index, leaf) in pc.leaves.iter().enumerate() {
+            if leaf.marks.is_empty() {
+                continue;
+            }
             let artifact = leaf
                 .marks
                 .iter()
