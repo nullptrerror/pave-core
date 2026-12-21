@@ -26,13 +26,14 @@ pub fn real_parser() -> Option<RealParser> {
 }
 
 use nom::branch::alt;
-use nom::bytes::complete::{tag, take, take_while, take_while_m_n, take_while1};
+use nom::bytes::complete::{tag, take, take_while};
+#[cfg(test)]
+use nom::bytes::complete::{take_while_m_n, take_while1};
 use nom::character::complete::multispace1;
 use nom::character::complete::{digit1, one_of};
 #[cfg(test)]
 use nom::character::complete::digit0;
 use nom::character::complete::{space0, space1};
-use nom::combinator::cut;
 use nom::combinator::{map, map_res, opt, verify};
 #[cfg(test)]
 use nom::combinator::map_opt;
@@ -85,24 +86,54 @@ fn content_comment(input: ParserInput) -> NomResult<()> {
     map((tag(&b"%"[..]), take_while(|c: u8| !b"\r\n".contains(&c)), alt((eol, nom::combinator::eof))), |_| ()).parse(input)
 }
 
+/// PAVE: single-cycle 256-byte character class lookup table (ISO 32000-1 Table 1 & 2).
+/// Bit 0 (1): PDF white-space (` \t\n\r\0\x0C`).
+/// Bit 1 (2): PDF delimiter (`()<>[]{}/%`).
+/// Bit 2 (4): content-stream space (` \t\r\n`).
+/// Bit 3 (8): direct literal-string byte (not `(`, `)`, `\`, `\r`, `\n`).
+const CHAR_CLASS: [u8; 256] = {
+    let mut table = [8u8; 256];
+    // White-space (ISO 32000-1 Table 1)
+    table[b' ' as usize] |= 1 | 4;
+    table[b'\t' as usize] |= 1 | 4;
+    table[b'\n' as usize] = 1 | 4; // not direct literal string
+    table[b'\r' as usize] = 1 | 4; // not direct literal string
+    table[0] |= 1;
+    table[0x0C] |= 1;
+    // Delimiters (ISO 32000-1 Table 2)
+    table[b'(' as usize] = 2; // not direct literal string
+    table[b')' as usize] = 2; // not direct literal string
+    table[b'<' as usize] |= 2;
+    table[b'>' as usize] |= 2;
+    table[b'[' as usize] |= 2;
+    table[b']' as usize] |= 2;
+    table[b'{' as usize] |= 2;
+    table[b'}' as usize] |= 2;
+    table[b'/' as usize] |= 2;
+    table[b'%' as usize] |= 2;
+    // Escape char in literal strings
+    table[b'\\' as usize] &= !8;
+    table
+};
+
 #[inline]
 fn is_whitespace(c: u8) -> bool {
-    b" \t\n\r\0\x0C".contains(&c)
+    CHAR_CLASS[c as usize] & 1 != 0
 }
 
 #[inline]
 fn is_delimiter(c: u8) -> bool {
-    b"()<>[]{}/%".contains(&c)
+    CHAR_CLASS[c as usize] & 2 != 0
 }
 
 #[inline]
 fn is_regular(c: u8) -> bool {
-    !is_whitespace(c) && !is_delimiter(c)
+    CHAR_CLASS[c as usize] & 3 == 0
 }
 
 #[inline]
 fn is_direct_literal_string(c: u8) -> bool {
-    !b"()\\\r\n".contains(&c)
+    CHAR_CLASS[c as usize] & 8 != 0
 }
 
 // (Read by `number` now; the parser as it was, in the tests, uses it.)
@@ -111,13 +142,9 @@ fn white_space(input: ParserInput) -> NomResult<()> {
     map(take_while(is_whitespace), |_| ()).parse(input)
 }
 
+#[inline]
 fn space(input: ParserInput) -> NomResult<()> {
-    fold_many0(
-        alt((map(take_while1(is_whitespace), |_| ()), comment)),
-        || {},
-        |_, _| (),
-    )
-    .parse(input)
+    Ok((skip_space_bytes(input), ()))
 }
 
 fn integer(input: ParserInput) -> NomResult<i64> {
@@ -222,6 +249,7 @@ pub(crate) fn hex_char(input: ParserInput) -> NomResult<u8> {
     .parse(input)
 }
 
+#[cfg(test)]
 fn oct_char(input: ParserInput) -> NomResult<u8> {
     map_res(
         take_while_m_n(1, 3, AsChar::is_oct_digit),
@@ -266,6 +294,7 @@ fn hex_value(c: u8) -> u8 {
     }
 }
 
+#[cfg(test)]
 fn escape_sequence(input: ParserInput) -> NomResult<Option<u8>> {
     preceded(
         tag(&b"\\"[..]),
@@ -283,6 +312,7 @@ fn escape_sequence(input: ParserInput) -> NomResult<Option<u8>> {
     .parse(input)
 }
 
+#[cfg(test)]
 enum InnerLiteralString<'a> {
     Direct(ParserInput<'a>),
     Escape(Option<u8>),
@@ -290,6 +320,7 @@ enum InnerLiteralString<'a> {
     Nested(Vec<u8>),
 }
 
+#[cfg(test)]
 impl InnerLiteralString<'_> {
     fn push(&self, output: &mut Vec<u8>) {
         match self {
@@ -303,6 +334,7 @@ impl InnerLiteralString<'_> {
     }
 }
 
+#[cfg(test)]
 fn inner_literal_string(depth: usize) -> impl Fn(ParserInput) -> NomResult<Vec<u8>> {
     move |input| {
         fold_many0(
@@ -322,6 +354,7 @@ fn inner_literal_string(depth: usize) -> impl Fn(ParserInput) -> NomResult<Vec<u
     }
 }
 
+#[cfg(test)]
 fn nested_literal_string(depth: usize) -> impl Fn(ParserInput) -> NomResult<Vec<u8>> {
     move |input| {
         if depth == 0 {
@@ -340,13 +373,106 @@ fn nested_literal_string(depth: usize) -> impl Fn(ParserInput) -> NomResult<Vec<
     }
 }
 
-fn literal_string(input: ParserInput) -> NomResult<Vec<u8>> {
+#[cfg(test)]
+fn reference_literal_string(input: ParserInput) -> NomResult<Vec<u8>> {
     delimited(
         tag(&b"("[..]),
         inner_literal_string(crate::reader::MAX_BRACKET),
         tag(&b")"[..]),
     )
     .parse(input)
+}
+
+/// PAVE: direct byte-loop PDF literal string parser (ISO 32000-1, 7.3.4.2), fast-pathing
+/// simple unescaped strings with a single slice copy and matching `reference_literal_string`
+/// identically for escapes, octal overflows, EOL normalization, and nested parentheses.
+fn literal_string(input: ParserInput) -> NomResult<Vec<u8>> {
+    let Some(bytes) = input.strip_prefix(b"(") else {
+        return Err(nom::Err::Error(NomError::from_error_kind(input, ErrorKind::Tag)));
+    };
+    let mut i = 0;
+    while i < bytes.len() && is_direct_literal_string(bytes[i]) {
+        i += 1;
+    }
+    if bytes.get(i) == Some(&b')') {
+        return Ok((&bytes[i + 1..], bytes[..i].to_vec()));
+    }
+    let mut out = Vec::with_capacity(i + 16);
+    out.extend_from_slice(&bytes[..i]);
+    let mut depth = 0usize;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if is_direct_literal_string(b) {
+            let start = i;
+            i += 1;
+            while i < bytes.len() && is_direct_literal_string(bytes[i]) {
+                i += 1;
+            }
+            out.extend_from_slice(&bytes[start..i]);
+            continue;
+        }
+        match b {
+            b')' => {
+                if depth == 0 {
+                    return Ok((&bytes[i + 1..], out));
+                }
+                depth -= 1;
+                out.push(b')');
+                i += 1;
+            }
+            b'(' => {
+                if depth >= crate::reader::MAX_BRACKET {
+                    return Err(nom::Err::Error(NomError::from_error_kind(&bytes[i..], ErrorKind::Tag)));
+                }
+                depth += 1;
+                out.push(b'(');
+                i += 1;
+            }
+            b'\r' => {
+                out.push(b'\n');
+                i += if bytes.get(i + 1) == Some(&b'\n') { 2 } else { 1 };
+            }
+            b'\n' => {
+                out.push(b'\n');
+                i += 1;
+            }
+            b'\\' => {
+                i += 1;
+                let Some(&next) = bytes.get(i) else {
+                    return Err(nom::Err::Error(NomError::from_error_kind(&bytes[i..], ErrorKind::Tag)));
+                };
+                match next {
+                    b'0'..=b'7' => {
+                        let mut val = (next - b'0') as u16;
+                        i += 1;
+                        for _ in 0..2 {
+                            if let Some(&d @ b'0'..=b'7') = bytes.get(i) {
+                                val = (val << 3) | (d - b'0') as u16;
+                                i += 1;
+                            } else {
+                                break;
+                            }
+                        }
+                        out.push(val as u8);
+                    }
+                    b'\r' => {
+                        i += if bytes.get(i + 1) == Some(&b'\n') { 2 } else { 1 };
+                    }
+                    b'\n' => {
+                        i += 1;
+                    }
+                    b'n' => { out.push(b'\n'); i += 1; }
+                    b'r' => { out.push(b'\r'); i += 1; }
+                    b't' => { out.push(b'\t'); i += 1; }
+                    b'b' => { out.push(b'\x08'); i += 1; }
+                    b'f' => { out.push(b'\x0C'); i += 1; }
+                    c => { out.push(c); i += 1; }
+                }
+            }
+            _ => unreachable!(),
+        }
+    }
+    Err(nom::Err::Error(NomError::from_error_kind(&bytes[i..], ErrorKind::Tag)))
 }
 
 // (Read by `hexadecimal_string` now; the parser as it was, in the tests, uses it.)
@@ -398,39 +524,89 @@ fn null(input: ParserInput) -> NomResult<Object> {
     map(tag(&b"null"[..]), |_| Object::Null).parse(input)
 }
 
-fn array(depth: usize) -> impl Fn(ParserInput) -> NomResult<Vec<Object>> {
-    move |input| {
-        // PAVE: held at their length (a document of a million objects keeps every one).
-        map(delimited(
-            pair(tag(&b"["[..]), space),
-            many0(_direct_object(depth)),
-            tag(&b"]"[..]),
-        ), |mut items: Vec<Object>| { items.shrink_to_fit(); items })
-        .parse(input)
+fn array_with(
+    input: ParserInput,
+    depth: usize,
+    custom_real: Option<RealParser>,
+    shrink: bool,
+) -> NomResult<Vec<Object>> {
+    let Some(rest) = input.strip_prefix(b"[") else {
+        return Err(nom::Err::Error(NomError::from_error_kind(input, ErrorKind::Tag)));
+    };
+    let mut rest = skip_space_bytes(rest);
+    let mut items = Vec::new();
+    loop {
+        if let Some(after) = rest.strip_prefix(b"]") {
+            if shrink {
+                items.shrink_to_fit();
+            }
+            return Ok((after, items));
+        }
+        match _direct_object_with(rest, depth, custom_real, shrink) {
+            Ok((next, obj)) => {
+                if next.len() == rest.len() {
+                    return Err(nom::Err::Error(NomError::from_error_kind(rest, ErrorKind::Many0)));
+                }
+                items.push(obj);
+                rest = next;
+            }
+            Err(nom::Err::Error(_)) => {
+                return Err(nom::Err::Error(NomError::from_error_kind(rest, ErrorKind::Tag)));
+            }
+            Err(e) => return Err(e),
+        }
     }
 }
 
 pub(crate) fn dictionary(input: ParserInput) -> NomResult<Dictionary> {
-    _dictionary(crate::reader::MAX_NESTING_DEPTH)(input)
+    dictionary_with(input, crate::reader::MAX_NESTING_DEPTH, real_parser(), true)
 }
 
-fn _dictionary(depth: usize) -> impl Fn(ParserInput) -> NomResult<Dictionary> {
-    move |input| delimited(pair(tag(&b"<<"[..]), space), inner_dictionary(depth), tag(&b">>"[..])).parse(input)
-}
-
-fn inner_dictionary(depth: usize) -> impl Fn(ParserInput) -> NomResult<Dictionary> {
-    move |input| {
-        // PAVE: held at their length (an image's nine entries took sixteen slots of 160 bytes).
-        map(fold_many0(
-            pair(terminated(name, space), _direct_object(depth)),
-            Dictionary::new,
-            |mut dict, (key, value)| {
-                dict.set(key, value);
-                dict
-            },
-        ), |mut dict: Dictionary| { dict.shrink_to_fit(); dict })
-        .parse(input)
+fn dictionary_with(
+    input: ParserInput,
+    depth: usize,
+    custom_real: Option<RealParser>,
+    shrink: bool,
+) -> NomResult<Dictionary> {
+    let Some(rest) = input.strip_prefix(b"<<") else {
+        return Err(nom::Err::Error(NomError::from_error_kind(input, ErrorKind::Tag)));
+    };
+    let rest = skip_space_bytes(rest);
+    let (rest, dict) = inner_dictionary_with(rest, depth, custom_real, shrink)?;
+    match rest.strip_prefix(b">>") {
+        Some(after) => Ok((after, dict)),
+        None => Err(nom::Err::Error(NomError::from_error_kind(rest, ErrorKind::Tag))),
     }
+}
+
+fn inner_dictionary_with(
+    mut rest: ParserInput,
+    depth: usize,
+    custom_real: Option<RealParser>,
+    shrink: bool,
+) -> NomResult<Dictionary> {
+    let mut dict = Dictionary::new();
+    loop {
+        if rest.first() != Some(&b'/') {
+            break;
+        }
+        let Ok((after_key, key)) = name(rest) else {
+            break;
+        };
+        let after_sp = skip_space_bytes(after_key);
+        match _direct_object_with(after_sp, depth, custom_real, shrink) {
+            Ok((next, value)) => {
+                dict.set(key, value);
+                rest = next;
+            }
+            Err(nom::Err::Error(_)) => break,
+            Err(e) => return Err(e),
+        }
+    }
+    if shrink {
+        dict.shrink_to_fit();
+    }
+    Ok((rest, dict))
 }
 
 pub(crate) fn dict_dup(input: ParserInput) -> NomResult<Dictionary> {
@@ -645,21 +821,50 @@ fn try_reference(input: ParserInput) -> Option<(ParserInput, Object)> {
 /// tried, in the order they all were (null, boolean, reference, real, integer, name, literal
 /// string, hexadecimal string, array, dictionary): the same object or error, without the
 /// attempts that fail on the first byte.
-fn _direct_objects(depth: usize) -> impl Fn(ParserInput) -> NomResult<Object> {
-    move |input| match input.first() {
+fn _direct_objects_with(
+    input: ParserInput,
+    depth: usize,
+    custom_real: Option<RealParser>,
+    shrink: bool,
+) -> NomResult<Object> {
+    match input.first() {
         Some(b'n') => null(input),
         Some(b't' | b'f') => boolean(input),
         Some(b'0'..=b'9') => match try_reference(input) {
             Some(found) => Ok(found),
-            None => number(input),
+            None => number_with(input, custom_real),
         },
-        Some(b'+' | b'-' | b'.') => number(input),
-        Some(b'/') => map(name, Object::Name).parse(input),
-        Some(b'(') => map(literal_string, Object::string_literal).parse(input),
-        Some(b'<') => alt((hexadecimal_string, map(_dictionary(depth), Object::Dictionary))).parse(input),
-        Some(b'[') => map(array(depth), Object::Array).parse(input),
+        Some(b'+' | b'-' | b'.') => number_with(input, custom_real),
+        Some(b'/') => name(input).map(|(r, n)| (r, Object::Name(n))),
+        Some(b'(') => literal_string(input).map(|(r, s)| (r, Object::string_literal(s))),
+        Some(b'<') => {
+            if input.get(1) == Some(&b'<') {
+                dictionary_with(input, depth, custom_real, shrink)
+                    .map(|(r, d)| (r, Object::Dictionary(d)))
+            } else {
+                hexadecimal_string(input)
+            }
+        }
+        Some(b'[') => array_with(input, depth, custom_real, shrink).map(|(r, a)| (r, Object::Array(a))),
         _ => Err(nom::Err::Error(NomError::from_error_kind(input, ErrorKind::Alt))),
     }
+}
+
+fn _direct_objects(depth: usize) -> impl Fn(ParserInput) -> NomResult<Object> {
+    move |input| _direct_objects_with(input, depth, real_parser(), true)
+}
+
+fn _direct_object_with(
+    input: ParserInput,
+    depth: usize,
+    custom_real: Option<RealParser>,
+    shrink: bool,
+) -> NomResult<Object> {
+    if depth == 0 {
+        return Err(nom::Err::Failure(NomError::from_error_kind(input, ErrorKind::TooLarge)));
+    }
+    let (rest, obj) = _direct_objects_with(input, depth - 1, custom_real, shrink)?;
+    Ok((skip_space_bytes(rest), obj))
 }
 
 /// PAVE: a real, or else an integer (`alt((real, integer))`), read in one pass: the same
@@ -701,10 +906,6 @@ fn number_with(input: ParserInput, custom_real: Option<RealParser>) -> NomResult
         }
     }
     Err(nom::Err::Error(NomError::from_error_kind(input, ErrorKind::Digit)))
-}
-
-fn number(input: ParserInput) -> NomResult<Object> {
-    number_with(input, real_parser())
 }
 
 fn _direct_object(depth: usize) -> impl Fn(ParserInput) -> NomResult<Object> {
@@ -943,7 +1144,7 @@ fn trim_spaces<'a, O>(
 #[inline]
 fn skip_content_space(input: ParserInput) -> ParserInput {
     let mut i = 0;
-    while i < input.len() && matches!(input[i], b' ' | b'\t' | b'\r' | b'\n') {
+    while i < input.len() && CHAR_CLASS[input[i] as usize] & 4 != 0 {
         i += 1;
     }
     &input[i..]
@@ -1050,10 +1251,18 @@ fn operator(input: ParserInput) -> NomResult<std::borrow::Cow<'static, str>> {
 fn operand_with(input: ParserInput, custom_real: Option<RealParser>) -> NomResult<Object> {
     let (input, object) = match input.first() {
         Some(b'0'..=b'9' | b'-' | b'+' | b'.') => number_with(input, custom_real),
-        Some(b'/') => map(name, Object::Name).parse(input),
-        Some(b'(') => map(literal_string, Object::string_literal).parse(input),
-        Some(b'<') => alt((hexadecimal_string, map(dictionary, Object::Dictionary))).parse(input),
-        Some(b'[') => map(array(crate::reader::MAX_NESTING_DEPTH), Object::Array).parse(input),
+        Some(b'/') => name(input).map(|(r, n)| (r, Object::Name(n))),
+        Some(b'(') => literal_string(input).map(|(r, s)| (r, Object::string_literal(s))),
+        Some(b'<') => {
+            if input.get(1) == Some(&b'<') {
+                dictionary_with(input, crate::reader::MAX_NESTING_DEPTH, custom_real, false)
+                    .map(|(r, d)| (r, Object::Dictionary(d)))
+            } else {
+                hexadecimal_string(input)
+            }
+        }
+        Some(b'[') => array_with(input, crate::reader::MAX_NESTING_DEPTH, custom_real, false)
+            .map(|(r, a)| (r, Object::Array(a))),
         Some(b'n') => null(input),
         Some(b't' | b'f') => boolean(input),
         _ => Err(nom::Err::Error(NomError::from_error_kind(input, ErrorKind::Alt))),
@@ -1084,7 +1293,7 @@ fn operation_into_with<'a>(
         input = skip_content_space(next);
     }
     if input.starts_with(b"BI") {
-        match inline_image_single(input) {
+        match inline_image_single_with(input, custom_real) {
             Ok((input, (image, operator))) => {
                 operands.push(image);
                 return Ok((input, operator));
@@ -1169,31 +1378,56 @@ fn operations<'a>(mut input: ParserInput<'a>, mut rests: Option<&mut Vec<usize>>
 
 #[cfg(test)]
 fn inline_image(input: ParserInput) -> NomResult<(Vec<Object>, std::borrow::Cow<'static, str>)> {
-    let (rest, (obj, op)) = inline_image_single(input)?;
+    let (rest, (obj, op)) = inline_image_single_with(input, real_parser())?;
     Ok((rest, (vec![obj], op)))
 }
 
-fn inline_image_single(input: ParserInput) -> NomResult<(Object, std::borrow::Cow<'static, str>)> {
-    preceded(pair(tag(&b"BI"[..]), content_space), cut(inline_image_impl)).parse(input)
+fn inline_image_single_with(
+    input: ParserInput,
+    custom_real: Option<RealParser>,
+) -> NomResult<(Object, std::borrow::Cow<'static, str>)> {
+    let Some(rest) = input.strip_prefix(b"BI") else {
+        return Err(nom::Err::Error(NomError::from_error_kind(input, ErrorKind::Tag)));
+    };
+    let rest = skip_content_space(rest);
+    match inline_image_impl_with(rest, custom_real) {
+        Ok(res) => Ok(res),
+        Err(nom::Err::Error(e)) => Err(nom::Err::Failure(e)),
+        Err(e) => Err(e),
+    }
 }
 
-fn inline_image_impl(input: ParserInput) -> NomResult<(Object, std::borrow::Cow<'static, str>)> {
-    let (input, stream_dict) = inner_dictionary(crate::reader::MAX_NESTING_DEPTH).parse(input)?;
+fn inline_image_impl_with(
+    input: ParserInput,
+    custom_real: Option<RealParser>,
+) -> NomResult<(Object, std::borrow::Cow<'static, str>)> {
+    let (input, stream_dict) =
+        inner_dictionary_with(input, crate::reader::MAX_NESTING_DEPTH, custom_real, false)?;
     // PAVE: ID is followed by a single white-space character; the image data may itself
     // start with bytes that look like white space (e.g. pixel values 0x20).
-    let (input, _) = tag(&b"ID"[..]).parse(input)?;
+    let Some(input) = input.strip_prefix(b"ID") else {
+        return Err(nom::Err::Error(NomError::from_error_kind(input, ErrorKind::Tag)));
+    };
     let rest = input.len();
     let input = match input.first() {
         Some(b' ' | b'\t' | b'\n' | b'\r' | b'\x0c' | b'\0') => &input[1..],
         _ => input,
     };
     match image_data_stream(input, &stream_dict) {
-        Ok((input, data)) => {
+        Ok((mut input, data)) => {
             let mut stream = Stream::new(stream_dict, data);
             stream.inline_rest = Some(rest);
             // PAVE: ISO 32000-1 Table 1 defines NUL (0x00) and FF (0x0C) as white-space
             // characters; accept any Table 1 white-space padding between pixel data and EI.
-            let (input, _) = (take_while(is_whitespace), tag(&b"EI"[..]), content_space).parse(input)?;
+            let mut w = 0;
+            while w < input.len() && is_whitespace(input[w]) {
+                w += 1;
+            }
+            input = &input[w..];
+            let Some(after_ei) = input.strip_prefix(b"EI") else {
+                return Err(nom::Err::Error(NomError::from_error_kind(input, ErrorKind::Tag)));
+            };
+            let input = skip_content_space(after_ei);
             Ok((input, (Object::from(stream), std::borrow::Cow::Borrowed("BI"))))
         }
         Err(e) => {
@@ -1234,6 +1468,23 @@ fn inline_image_impl(input: ParserInput) -> NomResult<(Object, std::borrow::Cow<
 
 fn image_data_stream<'a>(input: ParserInput<'a>, stream_dict: &Dictionary) -> crate::Result<(ParserInput<'a>, Vec<u8>)> {
     let get_abbr = |key_abbr: &[u8], key: &[u8]| stream_dict.get(key_abbr).or_else(|_| stream_dict.get(key));
+    // PAVE: check /F (/Filter) first so filtered inline images avoid redundant width/height/
+    // colorspace lookups before falling back to EI scanning.
+    match get_abbr(b"F", b"Filter") {
+        Err(_) => {}
+        Ok(Object::Name(_)) | Ok(Object::Array(_)) => {
+            if log::log_enabled!(log::Level::Warn) {
+                log::warn!("Filters for inline images are not yet implemented");
+            }
+            return Err(Error::Unimplemented("filters for inline images"));
+        }
+        Ok(obj) => {
+            return Err(Error::ObjectType {
+                expected: "Name or Array",
+                found: obj.enum_variant(),
+            });
+        }
+    }
     let width = get_abbr(b"W", b"Width")?.as_i64()? as usize;
     let height = get_abbr(b"H", b"Height")?.as_i64()? as usize;
     let bpc = get_abbr(b"BPC", b"BitsPerComponent")?.as_i64()? as usize;
@@ -1273,34 +1524,10 @@ fn image_data_stream<'a>(input: ParserInput<'a>, stream_dict: &Dictionary) -> cr
 
     let stride = (width * (num_colors * bpc)).div_ceil(8);
     let length = height * stride;
-
-    let (input, content) = match get_abbr(b"F", b"Filter") {
-        Err(_) => {
-            // no decompression needed as no filter was applied
-            take(length)
-                .parse(input)
-                .map_err(|_: nom::Err<()>| crate::error::ParseError::EndOfInput)?
-        }
-        Ok(Object::Name(_filter)) => {
-            if log::log_enabled!(log::Level::Warn) {
-                log::warn!("Filters for inline images are not yet implemented");
-            }
-            return Err(Error::Unimplemented("filters for inline images"));
-        }
-        Ok(Object::Array(_filters)) => {
-            if log::log_enabled!(log::Level::Warn) {
-                log::warn!("Filters for inline images are not yet implemented");
-            }
-            return Err(Error::Unimplemented("filters for inline images"));
-        }
-        Ok(obj) => {
-            return Err(Error::ObjectType {
-                expected: "Name or Array",
-                found: obj.enum_variant(),
-            });
-        }
-    };
-    Ok((input, content.to_vec()))
+    if input.len() < length {
+        return Err(crate::error::ParseError::EndOfInput.into());
+    }
+    Ok((&input[length..], input[..length].to_vec()))
 }
 
 fn _content(input: ParserInput) -> NomResult<Content<Vec<Operation>>> {
@@ -2185,5 +2412,29 @@ EI";
             },
         );
         assert!(strict.is_err());
+    }
+
+    #[test]
+    fn fast_literal_string_matches_reference() {
+        let cases: &[&[u8]] = &[
+            b"()",
+            b"(Hello world)",
+            b"(nested (a (b) c) parens)",
+            b"(escapes \\n\\r\\t\\b\\f\\\\\\(\\)\\x)",
+            b"(octal \\0 \\7 \\77 \\101 \\401 \\3778)",
+            b"(line\\\ncont\\\r\ncont2\\\rcont3)",
+            b"(eols \r\n and \r and \n)",
+            b"(unclosed",
+            b"(trailing \\",
+            b"not a string",
+        ];
+        for &c in cases {
+            let got = literal_string(c);
+            let want = reference_literal_string(c);
+            assert_eq!(got.is_ok(), want.is_ok(), "case {:?}", String::from_utf8_lossy(c));
+            if let (Ok((gr, gv)), Ok((wr, wv))) = (got, want) {
+                assert_eq!((gr, gv), (wr, wv), "case {:?}", String::from_utf8_lossy(c));
+            }
+        }
     }
 }

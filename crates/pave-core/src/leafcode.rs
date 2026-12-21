@@ -897,6 +897,173 @@ pub struct RecordBatch {
     bytes: Vec<u8>,
     ends: Vec<u32>,
     entries: Vec<BatchEntry>,
+    scratch_keys: Vec<Key>,
+}
+
+/// Direct writer appending one record's encoded fields straight into a [`RecordBatch`]
+/// without intermediate `bytes`/`ends` copies.
+pub struct RecordWriter<'a> {
+    keys: &'a mut Vec<Key>,
+    ends: &'a mut Vec<u32>,
+    bytes: &'a mut Vec<u8>,
+    byte_start: usize,
+    end_start: usize,
+}
+
+impl RecordWriter<'_> {
+    #[inline]
+    fn field(&mut self, key: Key) {
+        self.keys.push(key);
+        self.ends.push((self.bytes.len() - self.byte_start) as u32);
+    }
+
+    pub fn set<T: Serialize + ?Sized>(&mut self, key: &'static str, value: &T) {
+        encode_serialize(value, self.bytes);
+        self.field(Key::Static(key));
+    }
+
+    #[inline]
+    pub fn set_bool(&mut self, key: &'static str, value: bool) {
+        self.bytes.push(if value { 2 } else { 1 });
+        self.field(Key::Static(key));
+    }
+
+    #[inline]
+    pub fn set_null(&mut self, key: &'static str) {
+        self.bytes.push(0);
+        self.field(Key::Static(key));
+    }
+
+    #[inline]
+    pub fn set_f64(&mut self, key: &'static str, value: f64) {
+        float(value, self.bytes);
+        self.field(Key::Static(key));
+    }
+
+    #[inline]
+    pub fn set_opt_f64(&mut self, key: &'static str, value: Option<f64>) {
+        match value {
+            Some(v) => float(v, self.bytes),
+            None => self.bytes.push(0),
+        }
+        self.field(Key::Static(key));
+    }
+
+    #[inline]
+    pub fn set_opt_bool(&mut self, key: &'static str, value: Option<bool>) {
+        match value {
+            Some(v) => self.bytes.push(if v { 2 } else { 1 }),
+            None => self.bytes.push(0),
+        }
+        self.field(Key::Static(key));
+    }
+
+    #[inline]
+    pub fn set_i64(&mut self, key: &'static str, value: i64) {
+        signed(value, self.bytes);
+        self.field(Key::Static(key));
+    }
+
+    #[inline]
+    pub fn set_opt_i64(&mut self, key: &'static str, value: Option<i64>) {
+        match value {
+            Some(v) => signed(v, self.bytes),
+            None => self.bytes.push(0),
+        }
+        self.field(Key::Static(key));
+    }
+
+    #[inline]
+    pub fn set_u64(&mut self, key: &'static str, value: u64) {
+        unsigned(value, self.bytes);
+        self.field(Key::Static(key));
+    }
+
+    #[inline]
+    pub fn set_str(&mut self, key: &'static str, value: &str) {
+        string(value, self.bytes);
+        self.field(Key::Static(key));
+    }
+
+    #[inline]
+    pub fn set_opt_str(&mut self, key: &'static str, value: Option<&str>) {
+        match value {
+            Some(s) => string(s, self.bytes),
+            None => self.bytes.push(0),
+        }
+        self.field(Key::Static(key));
+    }
+
+    #[inline]
+    pub fn set_f64_slice(&mut self, key: &'static str, values: &[f64]) {
+        self.bytes.reserve(5 + values.len() * 9);
+        self.bytes.push(8);
+        length(values.len(), self.bytes);
+        for &v in values {
+            float(v, self.bytes);
+        }
+        self.field(Key::Static(key));
+    }
+
+    #[inline]
+    pub fn set_opt_f64_slice(&mut self, key: &'static str, values: Option<&[f64]>) {
+        match values {
+            Some(vs) => {
+                self.bytes.reserve(5 + vs.len() * 9);
+                self.bytes.push(8);
+                length(vs.len(), self.bytes);
+                for &v in vs {
+                    float(v, self.bytes);
+                }
+            }
+            None => self.bytes.push(0),
+        }
+        self.field(Key::Static(key));
+    }
+
+    pub fn set_values(&mut self, key: &'static str, values: &[Value]) {
+        if values.is_empty() {
+            self.bytes.extend_from_slice(&[8, 0, 0, 0, 0]);
+        } else {
+            self.bytes.push(8);
+            length(values.len(), self.bytes);
+            for value in values {
+                encode(value, self.bytes);
+            }
+        }
+        self.field(Key::Static(key));
+    }
+
+    #[inline]
+    pub fn set_encoded(&mut self, key: &'static str, bytes: &[u8]) {
+        self.bytes.extend_from_slice(bytes);
+        self.field(Key::Static(key));
+    }
+
+    #[inline]
+    pub fn set_written(&mut self, key: &'static str, write: impl FnOnce(&mut Vec<u8>)) {
+        write(self.bytes);
+        self.field(Key::Static(key));
+    }
+
+    #[inline]
+    pub fn set_option(&mut self, key: &'static str, value: Option<&Value>) {
+        match value {
+            Some(value) => encode(value, self.bytes),
+            None => self.bytes.push(0),
+        }
+        self.field(Key::Static(key));
+    }
+
+    /// Decodes the last written value for `key` in the current record (rare edge-case paths).
+    pub fn get(&self, key: &str) -> Option<Value> {
+        let i = self.keys.iter().rposition(|k| k.as_str() == key)?;
+        let ends = &self.ends[self.end_start..];
+        let start = if i == 0 { 0 } else { ends[i - 1] as usize };
+        let end = ends[i] as usize;
+        let mut slice = &self.bytes[self.byte_start + start..self.byte_start + end];
+        Some(decode(&mut slice))
+    }
 }
 
 impl RecordBatch {
@@ -910,6 +1077,63 @@ impl RecordBatch {
 
     pub fn key_lists(&self) -> &[std::sync::Arc<[Key]>] {
         &self.key_lists
+    }
+
+    /// Writes a new record directly into the batch's contiguous buffers without copying.
+    pub fn push_with(&mut self, write: impl FnOnce(&mut RecordWriter<'_>)) {
+        self.scratch_keys.clear();
+        let byte_start = self.bytes.len();
+        let end_start = self.ends.len();
+        {
+            let mut writer = RecordWriter {
+                keys: &mut self.scratch_keys,
+                ends: &mut self.ends,
+                bytes: &mut self.bytes,
+                byte_start,
+                end_start,
+            };
+            write(&mut writer);
+        }
+        let keys = &self.scratch_keys;
+        let same = |list: &[Key]| {
+            list.len() == keys.len() && list.iter().zip(keys).all(|(a, b)| a.same(b))
+        };
+        let key_list = if self
+            .key_lists
+            .get(self.last_key_list)
+            .is_some_and(|list| same(list))
+        {
+            self.last_key_list as u32
+        } else if let Some(i) = self.key_lists.iter().position(|list| same(list)) {
+            self.last_key_list = i;
+            i as u32
+        } else {
+            let i = self.key_lists.len();
+            self.key_lists.push(keys.iter().cloned().collect());
+            self.last_key_list = i;
+            i as u32
+        };
+        self.entries.push(BatchEntry {
+            key_list,
+            byte_start,
+            end_start,
+            strip_text_runs: false,
+            kept: true,
+        });
+    }
+
+    /// Returns `(record_bytes, field_ends)` for record `index` so callers can index many
+    /// fields in a tight loop without reloading the `BatchEntry`.
+    #[inline]
+    pub fn record_parts(&self, index: usize) -> (&[u8], &[u32]) {
+        let entry = self.entries[index];
+        let len = self.key_lists[entry.key_list as usize].len();
+        let ends = &self.ends[entry.end_start..entry.end_start + len];
+        let byte_len = ends.last().copied().unwrap_or(0) as usize;
+        (
+            &self.bytes[entry.byte_start..entry.byte_start + byte_len],
+            ends,
+        )
     }
 
     /// Appends `scratch`'s encoded fields into the batch and clears `scratch` for reuse.

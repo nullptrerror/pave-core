@@ -5,8 +5,9 @@
 //! Form XObjects, marked-content stacks, and geometry from PDF pages.
 
 use crate::color::{is_cmyk_based, space_from_resource_with_hooks, to_rgb_with_hooks, Space};
+use crate::fasthash::FastMap;
 use crate::hooks::{CustomCMap, DefaultHooks, OperandKind, ScanHooks};
-use crate::leafcode::{Record, RecordBatch};
+use crate::leafcode::{Record, RecordBatch, RecordWriter};
 use crate::standard_fonts::*;
 use lopdf::{content::Operations, dictionary, Dictionary, Document, Object, ObjectId};
 use serde_json::{json, Value};
@@ -169,7 +170,7 @@ impl FontFields {
             matrix: encoded(&metadata["fontMatrix"]),
         }
     }
-    fn write(&self, r: &mut Record) {
+    fn write(&self, r: &mut RecordWriter<'_>) {
         r.set_encoded("fontMetadata", &self.metadata);
         r.set_encoded("baseFontName", &self.base_font_name);
         r.set_encoded("fontBBox", &self.bbox);
@@ -239,7 +240,7 @@ struct FontWidths {
     custom_cmap: Option<&'static dyn CustomCMap>,
     first_char: i64,
     widths: Vec<f64>,
-    cid_widths: HashMap<u32, f64>,
+    cid_widths: crate::fasthash::FastMap<u32, f64>,
     missing: f64,
     ascent: f64,
     descent: f64,
@@ -294,6 +295,15 @@ impl FontWidths {
         codes.clear();
         if !self.two_byte {
             return codes.extend(bytes.iter().map(|&b| (b as u32, 1)));
+        }
+        if self.cmap.identity && self.cmap.codespace.as_slice() == [(2, 0, 0xFFFF)] {
+            codes.reserve(bytes.len() / 2);
+            let mut i = 0;
+            while i + 1 < bytes.len() {
+                codes.push((((bytes[i] as u32) << 8) | bytes[i + 1] as u32, 2));
+                i += 2;
+            }
+            return;
         }
         let mut i = 0;
         while i < bytes.len() {
@@ -595,7 +605,7 @@ fn font_object_widths(
             custom_cmap: None,
             first_char,
             widths,
-            cid_widths: HashMap::new(),
+            cid_widths: FastMap::default(),
             missing,
             ascent,
             descent,
@@ -715,7 +725,7 @@ fn font_object_widths(
         custom_cmap,
         first_char: 0,
         widths: Vec::new(),
-        cid_widths: HashMap::new(),
+        cid_widths: Default::default(),
         missing: 0.,
         ascent,
         descent,
@@ -2586,6 +2596,8 @@ fn encode_point_2d(p: [f64; 2], out: &mut Vec<u8>) {
 }
 
 fn encode_subpaths(subpaths: &[Vec<[f64; 2]>], out: &mut Vec<u8>) {
+    let total_pts: usize = subpaths.iter().map(Vec::len).sum();
+    out.reserve(5 + subpaths.len() * 5 + total_pts * 23);
     out.push(8);
     crate::leafcode::length(subpaths.len(), out);
     for sub in subpaths {
@@ -2598,6 +2610,8 @@ fn encode_subpaths(subpaths: &[Vec<[f64; 2]>], out: &mut Vec<u8>) {
 }
 
 fn encode_stroke_curves(segments: &[Vec<Segment>], out: &mut Vec<u8>) {
+    let total_segs: usize = segments.iter().map(Vec::len).sum();
+    out.reserve(5 + segments.len() * 5 + total_segs * 23);
     out.push(8);
     crate::leafcode::length(segments.len(), out);
     for sub in segments {
@@ -2619,6 +2633,7 @@ fn encode_stroke_curves(segments: &[Vec<Segment>], out: &mut Vec<u8>) {
 }
 
 fn encode_path_ops(uops: &[PathOp], out: &mut Vec<u8>) {
+    out.reserve(5 + uops.len() * 29);
     out.push(8);
     crate::leafcode::length(uops.len(), out);
     for &op in uops {
@@ -2638,6 +2653,7 @@ fn encode_path_ops(uops: &[PathOp], out: &mut Vec<u8>) {
 }
 
 fn encode_bools(bools: &[bool], force_last_true: bool, out: &mut Vec<u8>) {
+    out.reserve(5 + bools.len());
     out.push(8);
     crate::leafcode::length(bools.len(), out);
     if force_last_true && !bools.is_empty() {
@@ -2910,8 +2926,6 @@ struct Walker<'a> {
     last_font: Option<(usize, Option<std::rc::Rc<str>>, FontCacheEntry)>,
     /// True if any emitted leaf had `state.clipped == true`.
     any_clipped: bool,
-    /// Reusable scratch record for constructing leaves.
-    scratch: Record,
     /// Pooled subpath vectors reused across path operators.
     subpaths: Subpaths,
     /// Whether leaves include JSON inventory-only fields (index, operationIndex, glyphOrigins, etc.).
@@ -3004,7 +3018,6 @@ impl Walker<'_> {
     }
     /// Records a painted object (a leaf): common graphics state fields plus per-kind `extra`.
     #[allow(clippy::too_many_arguments)]
-    #[allow(clippy::too_many_arguments)]
     fn leaf(
         &mut self,
         kind: &str,
@@ -3013,146 +3026,148 @@ impl Walker<'_> {
         state: &State,
         bounds: Option<[f64; 4]>,
         geometry: &str,
-        extra: impl FnOnce(&mut Record),
+        extra: impl FnOnce(&mut RecordWriter<'_>),
     ) {
         let artifact = marks.artifact;
         let oc_hidden = (kind != "shading" || self.hooks.walker_policy().hide_shadings_in_off_oc)
             && marks.oc_hidden;
-        let mut r = std::mem::take(&mut self.scratch);
-        r.set_bool("ocHidden", oc_hidden);
-        if self.inventory_fields {
-            r.set_u64("index", self.leaves.len() as u64);
-        }
-        r.set_str("kind", kind);
-        r.set_opt_str("streamObjectId", stream);
-        r.set_encoded("markedContent", &marks.encoded);
-        r.set_bool("artifact", artifact);
-        r.set_f64_slice("ctm", &state.ctm);
-        r.set_opt_f64_slice("bounds", bounds.as_ref().map(|b| b.as_slice()));
-        if self.inventory_fields {
-            r.set_str("geometryKind", geometry);
-        }
         if state.clipped {
             self.any_clipped = true;
         }
-        r.set_bool("clippingPresent", state.clipped);
-        let fill_c = state.resolved_fill(self.doc, self.hooks);
-        let stroke_c = state.resolved_stroke(self.doc, self.hooks);
-        r.set_opt_f64_slice("fillColor", fill_c.rgb.as_ref().map(|c| c.as_slice()));
-        if let Some(alt) = &fill_c.alt {
-            r.set_f64_slice("fillColorAlt", alt);
-        }
-        if let Some(alt) = &stroke_c.alt {
-            r.set_f64_slice("strokeColorAlt", alt);
-        }
-        r.set_bool("fillSampledTint", fill_c.sampled_tint);
-        r.set_bool("fillFromCmyk", fill_c.from_cmyk);
-        r.set_bool("fillGray", fill_c.gray);
-        r.set_bool("strokeGray", stroke_c.gray);
-        r.set_opt_f64_slice("strokeColor", stroke_c.rgb.as_ref().map(|c| c.as_slice()));
-        r.set_option(
-            "fillPattern",
-            if matches!(state.fill_space, Space::Pattern(_)) {
-                state.fill_pattern.as_deref()
-            } else {
-                None
-            },
-        );
-        r.set_option(
-            "strokePattern",
-            if matches!(state.stroke_space, Space::Pattern(_)) {
-                state.stroke_pattern.as_deref()
-            } else {
-                None
-            },
-        );
-        r.set_f64("fillAlpha", state.fill_alpha * state.group_alpha);
-        r.set_f64("strokeAlpha", state.stroke_alpha * state.group_alpha);
-        r.set_bool("softMask", state.soft_mask || !state.group_masks.is_empty());
-        r.set_bool("ownSoftMask", state.soft_mask);
-        r.set_option(
-            "softMaskGroup",
-            if state.soft_mask {
-                state.soft_mask_group.as_deref()
-            } else {
-                None
-            },
-        );
-        r.set_values("groupMasks", &state.group_masks);
-        r.set_bool("blendMode", state.blend || state.group_blend);
-        r.set_opt_str("blendModeName", state.blend_mode.as_deref());
-        if self.inventory_fields {
-            r.set("groupBlendModes", state.group_blend_modes.as_slice());
-        }
-        r.set_values("groups", &state.groups);
-        r.set_u64("clipId", state.clip_id);
-        r.set_bool("clipNull", state.clip_null);
-        r.set_f64("ownFillAlpha", state.fill_alpha);
-        r.set_f64("ownStrokeAlpha", state.stroke_alpha);
-        if let Some(byte) = self
-            .hooks
-            .encode_alpha_byte(state.fill_alpha_tag, state.fill_alpha)
-        {
-            r.set_u64("fillAlphaByte", byte as u64);
-        }
-        if let Some(byte) = self
-            .hooks
-            .encode_alpha_byte(state.stroke_alpha_tag, state.stroke_alpha)
-        {
-            r.set_u64("strokeAlphaByte", byte as u64);
-        }
-        r.set_opt_f64_slice("clipBounds", state.clip.as_ref().map(|c| c.as_slice()));
-        extra(&mut r);
-        if self.stream_unpainted > 0 {
-            r.set_bool("streamUnpainted", true);
-        }
-        // A colour operand with fewer components than its colour space cannot paint that part
-        // of a fill/stroke (or stencil image mask); record the effective operator for renderers.
-        let (fill_short, stroke_short) = (fill_c.short, stroke_c.short);
-        if kind == "path" && (fill_short || stroke_short) {
-            let op = r
-                .get("operator")
-                .and_then(|o| o.as_str().map(str::to_string))
-                .unwrap_or_default();
-            let fills = matches!(op.as_str(), "f" | "F" | "f*" | "B" | "B*" | "b" | "b*");
-            let strokes = matches!(op.as_str(), "S" | "s" | "B" | "B*" | "b" | "b*");
-            let (fills, strokes) = (fills && !fill_short, strokes && !stroke_short);
-            let raster = match (fills, strokes) {
-                (true, true) => None,
-                (true, false) => Some(if op.ends_with('*') { "f*" } else { "f" }),
-                (false, true) => Some(if op.starts_with(['b', 's']) { "s" } else { "S" }),
-                (false, false) => {
-                    r.set_bool("streamUnpainted", true);
-                    None
-                }
-            };
-            if let Some(raster) = raster.filter(|raster| *raster != op) {
-                r.set_str("rasterOperator", raster);
+        let doc = self.doc;
+        let hooks = self.hooks;
+        let inventory_fields = self.inventory_fields;
+        let stream_unpainted = self.stream_unpainted;
+        let leaf_index = self.leaves.len() as u64;
+        let fill_c = state.resolved_fill(doc, hooks);
+        let stroke_c = state.resolved_stroke(doc, hooks);
+        let fill_alpha_byte = hooks.encode_alpha_byte(state.fill_alpha_tag, state.fill_alpha);
+        let stroke_alpha_byte = hooks.encode_alpha_byte(state.stroke_alpha_tag, state.stroke_alpha);
+        let clip_ids = &mut self.clip_ids;
+        let clip_table = &mut self.clip_table;
+        self.leaves.push_with(|r| {
+            r.set_bool("ocHidden", oc_hidden);
+            if inventory_fields {
+                r.set_u64("index", leaf_index);
             }
-        }
-        if kind == "image" && fill_short && r.get("stencil") == Some(Value::Bool(true)) {
-            r.set_bool("streamUnpainted", true);
-        }
-        if kind != "text" && !state.clip_shapes.is_empty() {
-            r.set_written("clipShapeIds", |out| {
-                out.push(8);
-                crate::leafcode::length(state.clip_shapes.len(), out);
-                for s in state.clip_shapes.iter() {
-                    let key = std::rc::Rc::as_ptr(s) as usize;
-                    let id = *self.clip_ids.entry(key).or_insert_with(|| {
-                        self.clip_table.push(s.clone());
-                        self.clip_table.len() - 1
-                    });
-                    crate::leafcode::unsigned(id as u64, out);
+            r.set_str("kind", kind);
+            r.set_opt_str("streamObjectId", stream);
+            r.set_encoded("markedContent", &marks.encoded);
+            r.set_bool("artifact", artifact);
+            r.set_f64_slice("ctm", &state.ctm);
+            r.set_opt_f64_slice("bounds", bounds.as_ref().map(|b| b.as_slice()));
+            if inventory_fields {
+                r.set_str("geometryKind", geometry);
+            }
+            r.set_bool("clippingPresent", state.clipped);
+            r.set_opt_f64_slice("fillColor", fill_c.rgb.as_ref().map(|c| c.as_slice()));
+            if let Some(alt) = &fill_c.alt {
+                r.set_f64_slice("fillColorAlt", alt);
+            }
+            if let Some(alt) = &stroke_c.alt {
+                r.set_f64_slice("strokeColorAlt", alt);
+            }
+            r.set_bool("fillSampledTint", fill_c.sampled_tint);
+            r.set_bool("fillFromCmyk", fill_c.from_cmyk);
+            r.set_bool("fillGray", fill_c.gray);
+            r.set_bool("strokeGray", stroke_c.gray);
+            r.set_opt_f64_slice("strokeColor", stroke_c.rgb.as_ref().map(|c| c.as_slice()));
+            r.set_option(
+                "fillPattern",
+                if matches!(state.fill_space, Space::Pattern(_)) {
+                    state.fill_pattern.as_deref()
+                } else {
+                    None
+                },
+            );
+            r.set_option(
+                "strokePattern",
+                if matches!(state.stroke_space, Space::Pattern(_)) {
+                    state.stroke_pattern.as_deref()
+                } else {
+                    None
+                },
+            );
+            r.set_f64("fillAlpha", state.fill_alpha * state.group_alpha);
+            r.set_f64("strokeAlpha", state.stroke_alpha * state.group_alpha);
+            r.set_bool("softMask", state.soft_mask || !state.group_masks.is_empty());
+            r.set_bool("ownSoftMask", state.soft_mask);
+            r.set_option(
+                "softMaskGroup",
+                if state.soft_mask {
+                    state.soft_mask_group.as_deref()
+                } else {
+                    None
+                },
+            );
+            r.set_values("groupMasks", &state.group_masks);
+            r.set_bool("blendMode", state.blend || state.group_blend);
+            r.set_opt_str("blendModeName", state.blend_mode.as_deref());
+            if inventory_fields {
+                r.set("groupBlendModes", state.group_blend_modes.as_slice());
+            }
+            r.set_values("groups", &state.groups);
+            r.set_u64("clipId", state.clip_id);
+            r.set_bool("clipNull", state.clip_null);
+            r.set_f64("ownFillAlpha", state.fill_alpha);
+            r.set_f64("ownStrokeAlpha", state.stroke_alpha);
+            if let Some(byte) = fill_alpha_byte {
+                r.set_u64("fillAlphaByte", byte as u64);
+            }
+            if let Some(byte) = stroke_alpha_byte {
+                r.set_u64("strokeAlphaByte", byte as u64);
+            }
+            r.set_opt_f64_slice("clipBounds", state.clip.as_ref().map(|c| c.as_slice()));
+            extra(r);
+            if stream_unpainted > 0 {
+                r.set_bool("streamUnpainted", true);
+            }
+            // A colour operand with fewer components than its colour space cannot paint that part
+            // of a fill/stroke (or stencil image mask); record the effective operator for renderers.
+            let (fill_short, stroke_short) = (fill_c.short, stroke_c.short);
+            if kind == "path" && (fill_short || stroke_short) {
+                let op = r
+                    .get("operator")
+                    .and_then(|o| o.as_str().map(str::to_string))
+                    .unwrap_or_default();
+                let fills = matches!(op.as_str(), "f" | "F" | "f*" | "B" | "B*" | "b" | "b*");
+                let strokes = matches!(op.as_str(), "S" | "s" | "B" | "B*" | "b" | "b*");
+                let (fills, strokes) = (fills && !fill_short, strokes && !stroke_short);
+                let raster = match (fills, strokes) {
+                    (true, true) => None,
+                    (true, false) => Some(if op.ends_with('*') { "f*" } else { "f" }),
+                    (false, true) => Some(if op.starts_with(['b', 's']) { "s" } else { "S" }),
+                    (false, false) => {
+                        r.set_bool("streamUnpainted", true);
+                        None
+                    }
+                };
+                if let Some(raster) = raster.filter(|raster| *raster != op) {
+                    r.set_str("rasterOperator", raster);
                 }
-            });
-        }
-        // A Form XObject's content: the matrix from its space to the page (Matrix x CTM at Do).
-        if state.base_ctm != IDENTITY {
-            r.set_f64_slice("placement", &state.base_ctm);
-        }
-        self.leaves.push_scratch(&mut r);
-        self.scratch = r;
+            }
+            if kind == "image" && fill_short && r.get("stencil") == Some(Value::Bool(true)) {
+                r.set_bool("streamUnpainted", true);
+            }
+            if kind != "text" && !state.clip_shapes.is_empty() {
+                r.set_written("clipShapeIds", |out| {
+                    out.push(8);
+                    crate::leafcode::length(state.clip_shapes.len(), out);
+                    for s in state.clip_shapes.iter() {
+                        let key = std::rc::Rc::as_ptr(s) as usize;
+                        let id = *clip_ids.entry(key).or_insert_with(|| {
+                            clip_table.push(s.clone());
+                            clip_table.len() - 1
+                        });
+                        crate::leafcode::unsigned(id as u64, out);
+                    }
+                });
+            }
+            // A Form XObject's content: the matrix from its space to the page (Matrix x CTM at Do).
+            if state.base_ctm != IDENTITY {
+                r.set_f64_slice("placement", &state.base_ctm);
+            }
+        });
     }
     /// Records a colour operator whose operand count does not match its colour space.
     fn invalid_colour(&mut self, operator: &str, given: usize, space: &Space) {
@@ -3193,12 +3208,8 @@ impl Walker<'_> {
         // (The operations' operands in one list: none per operation.)
         let content = Operations::decode_strict(&nul_as_whitespace(bytes)).map_err(error)?;
         let defect_key = stream.as_deref().unwrap_or("");
-        if !self.stream_syntax_defects.contains_key(defect_key) {
-            if let Some(defect) = crate::content_model::operations_syntax_defect(&content) {
-                self.stream_syntax_defects
-                    .insert(defect_key.to_string(), defect);
-            }
-        }
+        let mut check_syntax = !self.stream_syntax_defects.contains_key(defect_key);
+        let mut compatibility = 0usize;
         self.operations += content.len();
         if self.operations > MAX_ITEMS {
             return Err(error("content operation limit"));
@@ -3234,6 +3245,33 @@ impl Walker<'_> {
         let mut objects = ObjectState::PAGE;
         let (mut stream_stopped, mut stream_stop_pending) = (false, false);
         for (op_index, op) in content.iter().enumerate() {
+            if check_syntax {
+                match op.operator {
+                    "BX" => compatibility += 1,
+                    "EX" => compatibility = compatibility.saturating_sub(1),
+                    "R" if compatibility == 0 => {
+                        self.stream_syntax_defects.insert(
+                            defect_key.to_string(),
+                            "Indirect reference in a content stream (ISO 32000-1, 7.8.2)"
+                                .to_string(),
+                        );
+                        check_syntax = false;
+                    }
+                    operator
+                        if compatibility == 0
+                            && !crate::content_model::is_known_pdf_operator(operator) =>
+                    {
+                        self.stream_syntax_defects.insert(
+                            defect_key.to_string(),
+                            format!(
+                                "Unknown operator '{operator}' outside a BX/EX section (ISO 32000-1, 7.8.2 and Annex A)"
+                            ),
+                        );
+                        check_syntax = false;
+                    }
+                    _ => {}
+                }
+            }
             if let Err(operator) = objects.next(op.operator) {
                 self.state_violation.get_or_insert_with(||format!("Operator '{operator}' not allowed in this current state. See ISO 32000-2 Figure 9 for an overview of allowed operator states."));
             }
@@ -4823,7 +4861,6 @@ pub fn content_leaves_with_hooks(
         fonts: HashMap::new(),
         last_font: None,
         any_clipped: false,
-        scratch: Record::with_capacity(80, 2048),
         subpaths: Default::default(),
         inventory_fields: true,
         sequences: Vec::new(),
@@ -4903,7 +4940,6 @@ fn stream_leaves(
         fonts: HashMap::new(),
         last_font: None,
         any_clipped: false,
-        scratch: Record::with_capacity(80, 2048),
         subpaths: Default::default(),
         inventory_fields: true,
         sequences: Vec::new(),
@@ -5195,7 +5231,6 @@ fn inventory_with(
         fonts: HashMap::new(),
         last_font: None,
         any_clipped: false,
-        scratch: Record::with_capacity(80, 2048),
         subpaths: Default::default(),
         inventory_fields: !records,
         sequences: Vec::new(),

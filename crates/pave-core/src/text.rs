@@ -31,10 +31,12 @@ pub struct Glyph {
 #[derive(Clone, Default)]
 pub struct Decoder {
     composite: bool,
+    /// True when `composite` and `codespace` is the standard single 2-byte `[0x0000..=0xFFFF]` range.
+    two_byte_full: bool,
     /// `(byte length, low, high)` codespace ranges of a composite font's Encoding CMap.
     codespace: Vec<(usize, u32, u32)>,
     /// Shared by decoders whose ToUnicode CMaps read identically (see `ToUnicodeMaps`).
-    to_unicode: Option<Arc<HashMap<u32, Arc<str>>>>,
+    to_unicode: Option<Arc<crate::fasthash::FastMap<u32, Arc<str>>>>,
     /// Simple fonts: Unicode per code from the encoding.
     encoding: Vec<Option<Arc<str>>>,
     /// Whether `/ToUnicode` is a CMap stream.
@@ -63,12 +65,12 @@ impl std::fmt::Debug for Decoder {
 /// ToUnicode CMap streams parse once.
 #[derive(Default)]
 pub struct ToUnicodeMaps {
-    by_bytes: HashMap<Vec<u8>, Arc<HashMap<u32, Arc<str>>>>,
-    identity: Option<Arc<HashMap<u32, Arc<str>>>>,
+    by_bytes: HashMap<Vec<u8>, Arc<crate::fasthash::FastMap<u32, Arc<str>>>>,
+    identity: Option<Arc<crate::fasthash::FastMap<u32, Arc<str>>>>,
 }
 
 impl ToUnicodeMaps {
-    fn shared(map: HashMap<u32, String>) -> Arc<HashMap<u32, Arc<str>>> {
+    fn shared(map: HashMap<u32, String>) -> Arc<crate::fasthash::FastMap<u32, Arc<str>>> {
         Arc::new(
             map.into_iter()
                 .map(|(code, text)| (code, Arc::from(text)))
@@ -76,7 +78,7 @@ impl ToUnicodeMaps {
         )
     }
 
-    fn cmap(&mut self, bytes: Vec<u8>) -> Arc<HashMap<u32, Arc<str>>> {
+    fn cmap(&mut self, bytes: Vec<u8>) -> Arc<crate::fasthash::FastMap<u32, Arc<str>>> {
         if let Some(map) = self.by_bytes.get(&bytes) {
             return map.clone();
         }
@@ -85,7 +87,7 @@ impl ToUnicodeMaps {
         map
     }
 
-    fn identity(&mut self) -> Arc<HashMap<u32, Arc<str>>> {
+    fn identity(&mut self) -> Arc<crate::fasthash::FastMap<u32, Arc<str>>> {
         self.identity
             .get_or_insert_with(|| Self::shared(identity_map()))
             .clone()
@@ -171,8 +173,10 @@ impl Decoder {
         } else {
             None
         };
+        let two_byte_full = composite && codespace.as_slice() == [(2, 0, 0xFFFF)];
         Self {
             composite,
+            two_byte_full,
             codespace,
             to_unicode,
             encoding,
@@ -199,6 +203,13 @@ impl Decoder {
 
     /// Decodes `bytes` and appends resulting glyphs into `glyphs`.
     pub fn decode_into(&self, bytes: &[u8], glyphs: &mut Vec<Glyph>) {
+        if self.custom_cmap.is_none() {
+            glyphs.reserve(if self.two_byte_full {
+                bytes.len() / 2
+            } else {
+                bytes.len()
+            });
+        }
         let mut i = 0;
         let custom_codes = self.custom_cmap.map(|cmap| cmap.split_codes(bytes));
         let mut custom_codes = custom_codes.iter().flatten();
@@ -208,15 +219,18 @@ impl Decoder {
                     Some(&c) => c,
                     None => break,
                 },
+                None if !self.composite => (bytes[i] as u32, 1),
+                None if self.two_byte_full => {
+                    if bytes.len() - i < 2 {
+                        break;
+                    }
+                    (((bytes[i] as u32) << 8) | bytes[i + 1] as u32, 2)
+                }
                 None => {
-                    let length = if self.composite {
-                        self.code_length(&bytes[i..])
-                    } else {
-                        1
-                    };
+                    let length = self.code_length(&bytes[i..]);
                     // ISO 32000-1, 9.7.6.2: trailing bytes shorter than the shortest
                     // composite codespace range cannot form a valid character code.
-                    if self.composite && bytes.len() - i < length {
+                    if bytes.len() - i < length {
                         break;
                     }
                     (

@@ -17,7 +17,7 @@ use std::sync::Arc;
 const UA_WCAG: &[&str] = &["pdfua", "wcag"];
 
 fn invisible(leaf: &Leaf) -> bool {
-    leaf.raw["renderMode"].as_i64() == Some(3)
+    leaf.raw.get_i64("renderMode") == Some(3)
 }
 
 pub fn check_fonts(

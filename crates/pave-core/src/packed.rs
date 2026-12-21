@@ -1039,6 +1039,8 @@ fn encode_batch_data(batch: &RecordBatch) -> Option<Data> {
         HashMap::with_capacity_and_hasher(est_unique, Default::default());
     let mut previous: Vec<u32> = Vec::with_capacity(est_unique);
     let mut scalar_ids: [u32; 3] = [NONE; 3];
+    let mut small_u8_ids: [u32; 16] = [NONE; 16];
+    let mut empty_array_id: u32 = NONE;
     let total: usize = kept_entries
         .iter()
         .map(|&(_, shape)| lists[shape as usize].1.len())
@@ -1049,12 +1051,21 @@ fn encode_batch_data(batch: &RecordBatch) -> Option<Data> {
     let mut ids: Vec<u32> = Vec::with_capacity(total);
     let mut leaves: Vec<(u32, u32)> = Vec::with_capacity(kept_entries.len());
     let mut last_by_shape: Vec<Option<(usize, usize)>> = vec![None; shapes.len()];
+    #[inline]
+    fn field_slice<'a>(bytes: &'a [u8], ends: &[u32], i: usize) -> &'a [u8] {
+        let start = if i == 0 { 0 } else { ends[i - 1] as usize };
+        &bytes[start..ends[i] as usize]
+    }
     for &(rec_idx, shape) in &kept_entries {
-        let record = batch.get(rec_idx);
+        let (rec_bytes, rec_ends) = batch.record_parts(rec_idx);
         let same_shape = last_by_shape[shape as usize];
+        let prev_parts = same_shape.map(|(prev_idx, before_start)| {
+            let (pb, pe) = batch.record_parts(prev_idx);
+            (pb, pe, before_start)
+        });
         let start = ids.len();
         for (place, &i) in lists[shape as usize].1.iter().enumerate() {
-            let bytes = record.value_bytes(i as usize);
+            let bytes = field_slice(rec_bytes, rec_ends, i as usize);
             let id = 'id: {
                 if bytes.len() == 1 && bytes[0] <= 2 {
                     let slot = &mut scalar_ids[bytes[0] as usize];
@@ -1069,8 +1080,33 @@ fn encode_batch_data(batch: &RecordBatch) -> Option<Data> {
                     *slot = id;
                     break 'id id;
                 }
-                if let Some((prev_idx, before_start)) = same_shape {
-                    if batch.get(prev_idx).value_bytes(i as usize) == bytes {
+                if bytes.len() == 2 && bytes[0] == 3 && (bytes[1] as usize) < small_u8_ids.len() {
+                    let slot = &mut small_u8_ids[bytes[1] as usize];
+                    if *slot != NONE {
+                        break 'id *slot;
+                    }
+                    let id = starts.len() as u32 - 1;
+                    pool.extend_from_slice(bytes);
+                    starts.push(pool.len() as u32);
+                    let hash = hash_bytes(bytes);
+                    previous.push(value_ids.insert(hash, id).unwrap_or(NONE));
+                    *slot = id;
+                    break 'id id;
+                }
+                if bytes == [8, 0, 0, 0, 0] {
+                    if empty_array_id != NONE {
+                        break 'id empty_array_id;
+                    }
+                    let id = starts.len() as u32 - 1;
+                    pool.extend_from_slice(bytes);
+                    starts.push(pool.len() as u32);
+                    let hash = hash_bytes(bytes);
+                    previous.push(value_ids.insert(hash, id).unwrap_or(NONE));
+                    empty_array_id = id;
+                    break 'id id;
+                }
+                if let Some((pb, pe, before_start)) = prev_parts {
+                    if field_slice(pb, pe, i as usize) == bytes {
                         break 'id ids[before_start + place];
                     }
                 }
