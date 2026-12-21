@@ -886,6 +886,7 @@ struct BatchEntry {
     end_start: usize,
     strip_text_runs: bool,
     drop_geometry: bool,
+    drop_ctm: bool,
     kept: bool,
 }
 
@@ -1120,6 +1121,7 @@ impl RecordBatch {
             end_start,
             strip_text_runs: false,
             drop_geometry: false,
+            drop_ctm: false,
             kept: true,
         });
     }
@@ -1169,6 +1171,7 @@ impl RecordBatch {
             end_start,
             strip_text_runs: false,
             drop_geometry: false,
+            drop_ctm: false,
             kept: true,
         });
         scratch.clear();
@@ -1189,11 +1192,18 @@ impl RecordBatch {
         self.entries[index].strip_text_runs = true;
     }
 
-    /// Marks record `index` so contrast-only path geometry fields (`subpaths`,
-    /// `strokeSubpaths`, `strokeClosed`) are omitted during packing.
+    /// Marks record `index` so contrast-only path/image geometry fields (`subpaths`,
+    /// `strokeSubpaths`, `strokeClosed`, `inlineImage`, `clipBounds`) are omitted during packing.
     #[inline]
     pub fn mark_drop_geometry(&mut self, index: usize) {
         self.entries[index].drop_geometry = true;
+    }
+
+    /// Marks record `index` so `ctm` is omitted during packing (safe for non-Form paths and
+    /// images outside the page's text contrast ROI).
+    #[inline]
+    pub fn mark_drop_ctm(&mut self, index: usize) {
+        self.entries[index].drop_ctm = true;
     }
 
     /// Marks record `index` as skipped so packing omits it.
@@ -1244,6 +1254,11 @@ impl<'a> RecordRef<'a> {
     #[inline]
     pub fn drop_geometry(self) -> bool {
         self.batch.entries[self.index].drop_geometry
+    }
+
+    #[inline]
+    pub fn drop_ctm(self) -> bool {
+        self.batch.entries[self.index].drop_ctm
     }
 
     #[inline]

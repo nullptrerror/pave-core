@@ -2426,7 +2426,7 @@ impl PageBuilder {
                         "glyphOrigins",
                         "glyphRects",
                     ];
-                    const EXTRACTED_NO_TEXT_KEYS: [&str; 17] = [
+                    const EXTRACTED_NO_TEXT_KEYS: [&str; 18] = [
                         "kind",
                         "bounds",
                         "markedContent",
@@ -2444,9 +2444,19 @@ impl PageBuilder {
                         "strokeSubpaths",
                         "strokeClosed",
                         "inlineImage",
+                        "clipBounds",
                     ];
                     let has_text = leaves.iter().any(|l| l.kind == LeafKind::Text);
-                    if !hooks.retain_path_details() && has_text {
+                    if !hooks.retain_path_details() && !has_text {
+                        for (leaf_idx, l) in leaves.iter().enumerate() {
+                            if matches!(l.kind, LeafKind::Path | LeafKind::Image)
+                                && !l.in_form
+                                && l.placement.is_none()
+                            {
+                                batch.mark_drop_ctm(leaf_rec_indices[leaf_idx]);
+                            }
+                        }
+                    } else if !hooks.retain_path_details() && has_text {
                         // Prune contrast-only path and inline-image payloads (`subpaths`,
                         // `strokeSubpaths`, `strokeClosed`, `inlineImage`) for leaves painted
                         // after the last visible text leaf or whose padded bounds do not overlap
@@ -2563,6 +2573,9 @@ impl PageBuilder {
                             };
                             if drop_it {
                                 batch.mark_drop_geometry(leaf_rec_indices[leaf_idx]);
+                                if !l.in_form && l.placement.is_none() {
+                                    batch.mark_drop_ctm(leaf_rec_indices[leaf_idx]);
+                                }
                             }
                         }
                     }

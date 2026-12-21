@@ -69,18 +69,14 @@ fn main() {
         Some(out) => fs::File::create(out)
             .map_err(|e| e.to_string())
             .and_then(|file| {
-                write_report(
-                    &report,
-                    std::io::BufWriter::with_capacity(1 << 20, file),
-                    minify,
-                )
+                report.write_json(std::io::BufWriter::with_capacity(4 << 20, file), minify)
             }),
-        None => write_report(
-            &report,
-            std::io::BufWriter::with_capacity(1 << 20, std::io::stdout().lock()),
-            minify,
-        )
-        .map(|()| println!()),
+        None => report
+            .write_json(
+                std::io::BufWriter::with_capacity(4 << 20, std::io::stdout().lock()),
+                minify,
+            )
+            .map(|()| println!()),
     };
     if let Err(e) = written {
         eprintln!("Failed to write the report: {e}");
@@ -99,6 +95,8 @@ fn main() {
             report.issues.len(),
         );
     }
+    // Single-file process exits immediately; let the OS reclaim large report allocations at once.
+    std::mem::forget(report);
 }
 
 /// Scans multiple PDFs in one long-lived process: reads `"<input.pdf>\t<output.json>"` lines
@@ -136,11 +134,10 @@ fn batch(flags: &[String]) {
                     .map_err(|e| format!("Scan error: {e}"))?;
                 let file = fs::File::create(output)
                     .map_err(|e| format!("Failed to write the report: {e}"))?;
-                write_report(
-                    &report,
-                    std::io::BufWriter::with_capacity(1 << 20, file),
-                    minify,
-                )
+                let write_res =
+                    report.write_json(std::io::BufWriter::with_capacity(4 << 20, file), minify);
+                drop_report_fast(report);
+                write_res
             });
         let ms = started.elapsed().as_millis();
         let answer = match result {
@@ -156,16 +153,34 @@ fn batch(flags: &[String]) {
     }
 }
 
-fn write_report(
-    report: &pave_core::ScanReport,
-    mut out: impl std::io::Write,
-    minify: bool,
-) -> Result<(), String> {
-    let serialized = if minify {
-        serde_json::to_writer(&mut out, report)
-    } else {
-        serde_json::to_writer_pretty(&mut out, report)
-    };
-    serialized.map_err(|e| e.to_string())?;
-    out.flush().map_err(|e| e.to_string())
+/// Drops very large report occurrence vectors in parallel across worker threads in `--batch` mode.
+fn drop_report_fast(mut report: pave_core::ScanReport) {
+    let total_occs: usize = report.issues.iter().map(|g| g.occurrences.len()).sum();
+    if total_occs < 32_768 {
+        return;
+    }
+    let threads = std::thread::available_parallelism()
+        .map_or(1, usize::from)
+        .min(8);
+    if threads < 2 {
+        return;
+    }
+    let mut big_vecs: Vec<Vec<pave_core::Occurrence>> = Vec::new();
+    for group in &mut report.issues {
+        if group.occurrences.len() >= 16_384 {
+            let mut occs = std::mem::take(&mut group.occurrences);
+            let chunk = occs.len().div_ceil(threads);
+            while !occs.is_empty() {
+                let split = occs.len().saturating_sub(chunk);
+                big_vecs.push(occs.split_off(split));
+            }
+        }
+    }
+    if big_vecs.len() >= 2 {
+        std::thread::scope(|scope| {
+            for v in big_vecs {
+                scope.spawn(move || drop(v));
+            }
+        });
+    }
 }

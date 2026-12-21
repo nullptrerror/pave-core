@@ -973,10 +973,16 @@ fn encode_records(records: &[Record]) -> Option<Data> {
 /// Packs kept records from a contiguous [`RecordBatch`] directly into [`Data`].
 fn encode_batch_data(batch: &RecordBatch, exclude: &[&str]) -> Option<Data> {
     const STRIP: [&str; 4] = ["textRuns", "textRunFlips", "glyphOrigins", "glyphRects"];
-    const GEOM: [&str; 4] = ["subpaths", "strokeSubpaths", "strokeClosed", "inlineImage"];
+    const GEOM: [&str; 5] = [
+        "subpaths",
+        "strokeSubpaths",
+        "strokeClosed",
+        "inlineImage",
+        "clipBounds",
+    ];
     let key_lists = batch.key_lists();
-    // Map `(key_list_id, strip_text_runs, drop_geometry)` directly to shape id in O(1).
-    let mut pair_to_shape: Vec<u32> = vec![NONE; key_lists.len() * 4];
+    // Map `(key_list_id, strip_text_runs, drop_geometry, drop_ctm)` directly to shape id in O(1).
+    let mut pair_to_shape: Vec<u32> = vec![NONE; key_lists.len() * 8];
     let mut lists: Vec<(&[Key], Vec<u16>)> = Vec::new();
     let mut kept_entries: Vec<(usize, u32)> = Vec::with_capacity(batch.len());
     for idx in 0..batch.len() {
@@ -987,7 +993,11 @@ fn encode_batch_data(batch: &RecordBatch, exclude: &[&str]) -> Option<Data> {
         let kl = rec.key_list_id();
         let strip = rec.strip_text_runs();
         let drop_geom = rec.drop_geometry();
-        let pair_idx = kl * 4 + usize::from(strip) + (usize::from(drop_geom) << 1);
+        let drop_ctm = rec.drop_ctm();
+        let pair_idx = kl * 8
+            + usize::from(strip)
+            + (usize::from(drop_geom) << 1)
+            + (usize::from(drop_ctm) << 2);
         let shape = if pair_to_shape[pair_idx] != NONE {
             pair_to_shape[pair_idx]
         } else {
@@ -1001,6 +1011,7 @@ fn encode_batch_data(batch: &RecordBatch, exclude: &[&str]) -> Option<Data> {
                     !exclude.contains(&k)
                         && !(strip && STRIP.contains(&k))
                         && !(drop_geom && GEOM.contains(&k))
+                        && !(drop_ctm && k == "ctm")
                         && !list[i + 1..].iter().any(|later| later.as_str() == k)
                 })
                 .map(|i| i as u16)

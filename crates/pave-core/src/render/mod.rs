@@ -417,6 +417,18 @@ impl<'a> BackdropScene<'a> {
         self.index.collect_run_entries(before_leaf, rect, out);
     }
 
+    /// Filters a pre-collected `entries` slice to those overlapping `rect` in paint order.
+    #[inline]
+    pub fn filter_entries_for_box(&self, entries: &[usize], rect: Bounds, out: &mut Vec<usize>) {
+        out.clear();
+        let r = bounds_arr(rect);
+        for &entry_idx in entries {
+            if rects_overlap(self.index.entries[entry_idx].bounds, r) {
+                out.push(entry_idx);
+            }
+        }
+    }
+
     /// Evaluates whether the backdrop strictly before `before_leaf` is uniformly a single
     /// opaque solid colour across `rect` using a pre-collected overlapping entry slice.
     pub fn uniform_backdrop_in_entries(
