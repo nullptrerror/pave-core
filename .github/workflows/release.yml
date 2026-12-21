@@ -187,13 +187,23 @@ jobs:
             dist/*.zip
 
   github-release:
-    name: Create Draft GitHub Release with SHA256SUMS
+    name: Publish GitHub Release with CLI Binaries, SHA256SUMS, and Model Links
     needs: [cli-binaries, npm-wasm]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
       - name: Download CLI artifacts
         uses: actions/download-artifact@v4
         with:
@@ -205,15 +215,44 @@ jobs:
         working-directory: release-assets
         run: sha256sum *.tar.gz *.zip > SHA256SUMS.txt
 
-      - name: Create Draft GitHub Release
+      - name: Discover latest clean-room models release and software changelog
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          MODELS_TAG=$(gh release list --repo "${GITHUB_REPOSITORY}" --limit 30 --json tagName --jq '[.[] | select(.tagName | startswith("models-"))][0].tagName // empty')
+          if [ -n "$MODELS_TAG" ]; then
+            gh release view "$MODELS_TAG" --repo "${GITHUB_REPOSITORY}" --json tagName,name,url,assets > models-release.json
+          fi
+
+          PREV_V_TAG=$(git tag --list 'v*' --sort=-v:refname | grep -Fxv "${GITHUB_REF_NAME}" | head -n 1 || true)
+          if [ -n "$PREV_V_TAG" ]; then
+            gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
+              -f tag_name="${GITHUB_REF_NAME}" \
+              -f previous_tag_name="${PREV_V_TAG}" \
+              --jq '.body' > changelog.md
+          else
+            gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
+              -f tag_name="${GITHUB_REF_NAME}" \
+              --jq '.body' > changelog.md
+          fi
+
+          node scripts/generate-release-notes.mjs \
+            --tag "${GITHUB_REF_NAME}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --assets-dir release-assets \
+            --models-json models-release.json \
+            --changelog-file changelog.md \
+            --out release-notes.md
+
+      - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "${GITHUB_REF_NAME}" \
             --repo "${GITHUB_REPOSITORY}" \
-            --draft \
-            --generate-notes \
+            --latest \
             --title "PAVE ${GITHUB_REF_NAME}" \
+            --notes-file release-notes.md \
             release-assets/*
 
   crates-io:
