@@ -30,7 +30,7 @@ Per npm Trusted Publishing requirements:
   - `x86_64-unknown-linux-gnu` (`.tar.gz`)
   - `x86_64-apple-darwin` (`.tar.gz`)
   - `aarch64-apple-darwin` (`.tar.gz`)
-- Generates `SHA256SUMS.txt` and attaches all archives to a **Draft GitHub Release** for human review prior to publishing.
+- Generates `SHA256SUMS.txt`, renders structured release notes via `scripts/generate-release-notes.mjs` (CLI sizes/checksums, `@nxf/pave-core` npm/provenance link, latest clean-room `models-*` ONNX model sizes/links, and software-only PR changelog), and automatically publishes the **Latest** GitHub Release.
 - `dist-workspace.toml` provides matching `cargo-dist` metadata if you prefer `cargo dist generate` shell/PowerShell installers.
 
 ## 3. Rust Crates (`pave-core` and `pave-cli` on crates.io)
