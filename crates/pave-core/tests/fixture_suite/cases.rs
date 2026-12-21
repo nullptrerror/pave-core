@@ -1247,8 +1247,17 @@ fixtures! { contrast;
         d.text_in(p, 0, "C1", 72.0, 620.0, 12.0, &cid_hex("CID"));
         d.finish()
     };
-    "doc-dynamic-xfa-needs-rendering" => "Catalog with /NeedsRendering true indicating a dynamic XFA form (ISO 14289-1, 7.15)", || {
+    "doc-dynamic-xfa-needs-rendering" => "Catalog with /AcroForm /XFA and /NeedsRendering true indicating a dynamic XFA form (ISO 14289-1, 7.15)", || {
         let mut d = basic();
+        let xfa = d.d.add_object(lopdf::Stream::new(
+            dictionary! {},
+            b"<xdp:xdp xmlns:xdp=\"http://ns.adobe.com/xdp/\"/>".to_vec(),
+        ));
+        let acro = d.d.add_object(dictionary! {
+            "Fields" => Vec::<Object>::new(),
+            "XFA" => Object::Reference(xfa),
+        });
+        d.catalog_extra.set("AcroForm", Object::Reference(acro));
         d.catalog_extra.set("NeedsRendering", true);
         d.finish()
     };
@@ -2778,5 +2787,46 @@ fixtures! { contrast;
         bytes.clear();
         doc.save_to(&mut bytes).expect("save pages-tree-cycle fixture");
         bytes
+    };
+    "doc-needs-rendering-without-xfa" => "Catalog with /NeedsRendering true and /AcroForm without /XFA does not contain a dynamic XFA form (ISO 14289-1, 7.15)", || {
+        let mut d = basic();
+        let acro = d.d.add_object(dictionary! {
+            "Fields" => Vec::<Object>::new(),
+        });
+        d.catalog_extra.set("AcroForm", Object::Reference(acro));
+        d.catalog_extra.set("NeedsRendering", true);
+        d.finish()
+    };
+    "doc-dynamic-xfa-config-required" => "Catalog with /AcroForm /XFA config packet setting dynamicRender to required without /NeedsRendering fails ISO 14289-1, 7.15", || {
+        let mut d = basic();
+        let cfg = d.d.add_object(lopdf::Stream::new(
+            dictionary! {},
+            b"<config xmlns=\"http://www.xfa.org/schema/xci/3.0/\"><acrobat><acrobat7><dynamicRender>required</dynamicRender></acrobat7></acrobat></config>".to_vec(),
+        ));
+        let acro = d.d.add_object(dictionary! {
+            "Fields" => Vec::<Object>::new(),
+            "XFA" => vec![
+                Object::string_literal("config"),
+                Object::Reference(cfg),
+            ],
+        });
+        d.catalog_extra.set("AcroForm", Object::Reference(acro));
+        d.finish()
+    };
+    "doc-static-xfa-ok" => "Catalog with /AcroForm /XFA config packet setting dynamicRender to forbidden and no /NeedsRendering true passes ISO 14289-1, 7.15", || {
+        let mut d = basic();
+        let cfg = d.d.add_object(lopdf::Stream::new(
+            dictionary! {},
+            b"<config xmlns=\"http://www.xfa.org/schema/xci/3.0/\"><acrobat><acrobat7><dynamicRender>forbidden</dynamicRender></acrobat7></acrobat></config>".to_vec(),
+        ));
+        let acro = d.d.add_object(dictionary! {
+            "Fields" => Vec::<Object>::new(),
+            "XFA" => vec![
+                Object::string_literal("config"),
+                Object::Reference(cfg),
+            ],
+        });
+        d.catalog_extra.set("AcroForm", Object::Reference(acro));
+        d.finish()
     };
 }

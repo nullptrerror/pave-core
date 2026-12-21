@@ -737,4 +737,41 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
     let cycle = scan("pages-tree-cycle");
     assert_eq!(cycle.document.pages, 1);
     assert_eq!(cycle.results.pdfua.status, "passed");
+
+    // ISO 14289-1 7.15: Dynamic XFA check requires /AcroForm /XFA plus either
+    // /NeedsRendering true or config/dynamicRender = required.
+    let xfa_nr = scan("doc-dynamic-xfa-needs-rendering");
+    assert!(
+        xfa_nr
+            .issues
+            .iter()
+            .any(|i| i.id == "XFAIsNotDynamic-DynamicXFAFormContained"),
+        "/AcroForm /XFA with /NeedsRendering true must fail XFAIsNotDynamic"
+    );
+    let no_xfa_nr = scan("doc-needs-rendering-without-xfa");
+    assert_eq!(no_xfa_nr.results.pdfua.status, "passed");
+    assert!(
+        !no_xfa_nr
+            .issues
+            .iter()
+            .any(|i| i.id == "XFAIsNotDynamic-DynamicXFAFormContained"),
+        "/NeedsRendering true without /AcroForm /XFA must not report dynamic XFA"
+    );
+    let xfa_cfg_req = scan("doc-dynamic-xfa-config-required");
+    assert!(
+        xfa_cfg_req
+            .issues
+            .iter()
+            .any(|i| i.id == "XFAIsNotDynamic-DynamicXFAFormContained"),
+        "/AcroForm /XFA with <dynamicRender>required</dynamicRender> must fail XFAIsNotDynamic"
+    );
+    let xfa_static = scan("doc-static-xfa-ok");
+    assert_eq!(xfa_static.results.pdfua.status, "passed");
+    assert!(
+        !xfa_static
+            .issues
+            .iter()
+            .any(|i| i.id == "XFAIsNotDynamic-DynamicXFAFormContained"),
+        "static XFA (<dynamicRender>forbidden</dynamicRender>) must pass XFAIsNotDynamic"
+    );
 }
