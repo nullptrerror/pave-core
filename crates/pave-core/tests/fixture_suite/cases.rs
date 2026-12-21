@@ -1542,4 +1542,96 @@ fixtures! { contrast;
         )
         .into_bytes()
     };
+    "parse-empty-indirect-object" => "Empty indirect object (n g obj endobj) is parsed leniently as null rather than dropped (ISO 32000-1, 7.3.10)", || {
+        let stream_data = b"q 0 0 0 rg 72 600 100 20 re f Q";
+        let header = "%PDF-1.7\n";
+        let o1 = "1 0 obj\n<< /Type /Catalog /Pages 2 0 R /Extra 5 0 R >>\nendobj\n";
+        let o2 = "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n";
+        let o3 = "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R >>\nendobj\n";
+        let o4 = format!(
+            "4 0 obj\n<< /Length {} >>\nstream\n{}\nendstream\nendobj\n",
+            stream_data.len(),
+            std::str::from_utf8(stream_data).unwrap()
+        );
+        let o5 = "5 0 obj\nendobj\n";
+        let p1 = header.len();
+        let p2 = p1 + o1.len();
+        let p3 = p2 + o2.len();
+        let p4 = p3 + o3.len();
+        let p5 = p4 + o4.len();
+        let body = format!("{header}{o1}{o2}{o3}{o4}{o5}");
+        let xref = body.len();
+        format!(
+            "{body}xref\n0 6\n0000000000 65535 f \n{p1:010} 00000 n \n{p2:010} 00000 n \n{p3:010} 00000 n \n{p4:010} 00000 n \n{p5:010} 00000 n \ntrailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n"
+        )
+        .into_bytes()
+    };
+    "parse-xref-stray-misnumbered-header" => "Cross-reference entry whose header carries an out-of-xref object number resolves under its xref entry number (ISO 32000-1, 7.5.4)", || {
+        let stream_data = b"q 0 0 0 rg 72 600 100 20 re f Q";
+        let header = "%PDF-1.7\n";
+        let o1 = "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n";
+        let o2 = "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n";
+        let o3 = "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R >>\nendobj\n";
+        let o4 = format!(
+            "9 0 obj\n<< /Length {} >>\nstream\n{}\nendstream\nendobj\n",
+            stream_data.len(),
+            std::str::from_utf8(stream_data).unwrap()
+        );
+        let p1 = header.len();
+        let p2 = p1 + o1.len();
+        let p3 = p2 + o2.len();
+        let p4 = p3 + o3.len();
+        let body = format!("{header}{o1}{o2}{o3}{o4}");
+        let xref = body.len();
+        format!(
+            "{body}xref\n0 5\n0000000000 65535 f \n{p1:010} 00000 n \n{p2:010} 00000 n \n{p3:010} 00000 n \n{p4:010} 00000 n \ntrailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n"
+        )
+        .into_bytes()
+    };
+    "parse-xref-shifted-by-one" => "Shifted cross-reference table numbered from 1 preserves every object's declared header ID without losing pages (ISO 32000-1, 7.5.4)", || {
+        let stream_data = b"q 0 0 0 rg 72 600 100 20 re f Q";
+        let header = "%PDF-1.7\n";
+        let o1 = "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n";
+        let o2 = "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n";
+        let o3 = "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R >>\nendobj\n";
+        let o4 = format!(
+            "4 0 obj\n<< /Length {} >>\nstream\n{}\nendstream\nendobj\n",
+            stream_data.len(),
+            std::str::from_utf8(stream_data).unwrap()
+        );
+        let p1 = header.len();
+        let p2 = p1 + o1.len();
+        let p3 = p2 + o2.len();
+        let p4 = p3 + o3.len();
+        let body = format!("{header}{o1}{o2}{o3}{o4}");
+        let xref = body.len();
+        format!(
+            "{body}xref\n1 5\n0000000000 65535 f \n{p1:010} 00000 n \n{p2:010} 00000 n \n{p3:010} 00000 n \n{p4:010} 00000 n \ntrailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n"
+        )
+        .into_bytes()
+    };
+    "parse-page-contents-non-stream" => "Page /Contents array containing a non-stream dictionary alongside streams and a missing reference reports InvalidContentStream (ISO 32000-1, Table 30)", || {
+        let stream_data = b"q 0 0 0 rg 72 600 100 20 re f Q";
+        let header = "%PDF-1.7\n";
+        let o1 = "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n";
+        let o2 = "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n";
+        let o3 = "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents [4 0 R 99 0 R null 5 0 R] >>\nendobj\n";
+        let o4 = format!(
+            "4 0 obj\n<< /Length {} >>\nstream\n{}\nendstream\nendobj\n",
+            stream_data.len(),
+            std::str::from_utf8(stream_data).unwrap()
+        );
+        let o5 = "5 0 obj\n<< /Type /Annot >>\nendobj\n";
+        let p1 = header.len();
+        let p2 = p1 + o1.len();
+        let p3 = p2 + o2.len();
+        let p4 = p3 + o3.len();
+        let p5 = p4 + o4.len();
+        let body = format!("{header}{o1}{o2}{o3}{o4}{o5}");
+        let xref = body.len();
+        format!(
+            "{body}xref\n0 6\n0000000000 65535 f \n{p1:010} 00000 n \n{p2:010} 00000 n \n{p3:010} 00000 n \n{p4:010} 00000 n \n{p5:010} 00000 n \ntrailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n"
+        )
+        .into_bytes()
+    };
 }

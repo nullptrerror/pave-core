@@ -770,6 +770,14 @@ fn _indirect_object<'a>(
     }
 
     let object_offset = input.len() - i.len();
+    // PAVE: ISO 32000-1 s7.3.10 — an empty indirect object (`n g obj endobj`) is treated as
+    // `null` by conforming readers in lenient mode rather than dropping the object.
+    if !reader.strict
+        && let Some(after) = i.strip_prefix(b"endobj")
+        && after.first().is_none_or(|&b| is_whitespace(b) || is_delimiter(b))
+    {
+        return Ok((object_id, Object::Null));
+    }
     let (_, mut object) = terminated(
         |i: ParserInput<'a>| object(i, reader, already_seen, recover_stream_length, recovery_bound),
         (space, opt(tag(&b"endobj"[..])), space),
@@ -2150,5 +2158,32 @@ EI";
         let input = b"[[[[[1]]]]]";
         let obj = _direct_object(crate::reader::MAX_NESTING_DEPTH)(test_span(input));
         assert!(obj.is_ok());
+    }
+
+    #[test]
+    fn empty_indirect_object_is_null_in_lenient_mode() {
+        let header = "%PDF-1.7\n";
+        let o1 = "1 0 obj\n<< /Type /Catalog /Pages 2 0 R /Extra 3 0 R >>\nendobj\n";
+        let o2 = "2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n";
+        let o3 = "3 0 obj\nendobj\n";
+        let p1 = header.len();
+        let p2 = p1 + o1.len();
+        let p3 = p2 + o2.len();
+        let body = format!("{header}{o1}{o2}{o3}");
+        let xref = body.len();
+        let pdf = format!(
+            "{body}xref\n0 4\n0000000000 65535 f \n{p1:010} 00000 n \n{p2:010} 00000 n \n{p3:010} 00000 n \ntrailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n"
+        );
+        let doc = crate::Document::load_mem(pdf.as_bytes()).expect("lenient load");
+        assert_eq!(doc.get_object((3, 0)).unwrap(), &Object::Null);
+
+        let strict = crate::Document::load_mem_with_options(
+            pdf.as_bytes(),
+            crate::LoadOptions {
+                strict: true,
+                ..Default::default()
+            },
+        );
+        assert!(strict.is_err());
     }
 }

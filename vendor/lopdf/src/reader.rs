@@ -979,111 +979,176 @@ impl Reader<'_> {
             .collect();
         let normal_offsets = &self.normal_offsets;
 
-        let entries_filter_map = |(&xref_id, entry): (&u32, &_)| -> Result<Option<(ObjectId, Object)>> {
-            if let XrefEntry::Normal { offset, generation } = *entry {
-                // read_object now handles decryption internally
-                let offset = offset as usize;
-                let next_index = normal_offsets.partition_point(|&next| next <= offset);
-                let next_object = normal_offsets.get(next_index).copied();
-                let end = self.object_end(offset, next_object);
-                let result = self.read_object_to(offset, end, None, &mut HashSet::new());
-                let (mut object_id, mut object) = match result {
-                    Ok(obj) => obj,
-                    Err(e) => {
-                        if is_encrypted {
-                            // Expected for some encrypted objects - but log which
-                            // ones. These failures stay non-fatal even in strict
-                            // mode because they do not indicate a malformed file.
-                            warn!("Skipping encrypted object at offset {}: {:?}", offset, e);
-                            return Ok(None);
-                        }
-                        // Lenient loading logs and skips malformed objects; strict loading fails.
-                        error!("Object load error at offset {}: {e:?}", offset);
-                        return if self.strict { Err(e) } else { Ok(None) };
-                    }
-                };
-                // PAVE: in lenient mode, if a mis-numbered indirect object header disagrees
-                // with its xref entry and another xref entry legitimately owns the header's
-                // object number, key the object under its xref entry so it cannot clobber
-                // the real object (e.g. overwriting /Catalog).
-                if !self.strict
-                    && object_id.0 != xref_id
-                    && self.document.reference_table.entries.contains_key(&object_id.0)
-                {
-                    object_id = (xref_id, generation);
-                }
-                if let Some(filter_func) = filter_func
-                    && filter_func(object_id, &mut object).is_none()
-                {
-                    return Ok(None);
-                }
-
-                if let Ok(stream) = object.as_stream() {
-                    if stream.dict.has_type(b"ObjStm") && !is_encrypted {
-                        let obj_stream = match ObjectStream::new_with_limit(stream, self.max_decompressed_size) {
-                            Ok(obj_stream) => obj_stream,
-                            // Not an encryption-related loss, so it obeys the same
-                            // strict-mode policy as any other load error.
-                            Err(e) => {
-                                error!("Object stream load error for {object_id:?}: {e:?}");
-                                return if self.strict { Err(e) } else { Ok(None) };
+        let entries_filter_map =
+            |(&xref_id, entry): (&u32, &_)| -> Result<Option<(u32, u16, ObjectId, Object, bool)>> {
+                if let XrefEntry::Normal { offset, generation } = *entry {
+                    // read_object now handles decryption internally
+                    let offset = offset as usize;
+                    let next_index = normal_offsets.partition_point(|&next| next <= offset);
+                    let next_object = normal_offsets.get(next_index).copied();
+                    let end = self.object_end(offset, next_object);
+                    let result = self.read_object_to(offset, end, None, &mut HashSet::new());
+                    let (object_id, mut object) = match result {
+                        Ok(obj) => obj,
+                        Err(e) => {
+                            if is_encrypted {
+                                // Expected for some encrypted objects - but log which
+                                // ones. These failures stay non-fatal even in strict
+                                // mode because they do not indicate a malformed file.
+                                warn!("Skipping encrypted object at offset {}: {:?}", offset, e);
+                                return Ok(None);
                             }
-                        };
-                        let container_id = object_id.0;
-                        let mut object_streams = object_streams.lock().unwrap();
-                        if let Some(filter_func) = filter_func {
-                            let objects: BTreeMap<(u32, u16), Object> = obj_stream
-                                .objects
-                                .into_iter()
-                                .filter(|((obj_num, _), _)| {
+                            // Lenient loading logs and skips malformed objects; strict loading fails.
+                            error!("Object load error at offset {}: {e:?}", offset);
+                            return if self.strict { Err(e) } else { Ok(None) };
+                        }
+                    };
+                    // PAVE: in lenient mode, defer entries whose indirect object header disagrees
+                    // with their xref entry number until all matching entries are collected so
+                    // collisions and stray headers can be disambiguated from shifted xref tables.
+                    if !self.strict && object_id.0 != xref_id {
+                        return Ok(Some((xref_id, generation, object_id, object, false)));
+                    }
+                    if let Some(filter_func) = filter_func
+                        && filter_func(object_id, &mut object).is_none()
+                    {
+                        return Ok(None);
+                    }
+
+                    if let Ok(stream) = object.as_stream() {
+                        if stream.dict.has_type(b"ObjStm") && !is_encrypted {
+                            let obj_stream = match ObjectStream::new_with_limit(stream, self.max_decompressed_size) {
+                                Ok(obj_stream) => obj_stream,
+                                // Not an encryption-related loss, so it obeys the same
+                                // strict-mode policy as any other load error.
+                                Err(e) => {
+                                    error!("Object stream load error for {object_id:?}: {e:?}");
+                                    return if self.strict { Err(e) } else { Ok(None) };
+                                }
+                            };
+                            let container_id = object_id.0;
+                            let mut object_streams = object_streams.lock().unwrap();
+                            if let Some(filter_func) = filter_func {
+                                let objects: BTreeMap<(u32, u16), Object> = obj_stream
+                                    .objects
+                                    .into_iter()
+                                    .filter(|((obj_num, _), _)| {
+                                        compressed_obj_containers
+                                            .get(obj_num)
+                                            .is_none_or(|&c| c == container_id)
+                                    })
+                                    .filter_map(|(object_id, mut object)| filter_func(object_id, &mut object))
+                                    .collect();
+                                object_streams.extend(objects);
+                            } else {
+                                object_streams.extend(obj_stream.objects.into_iter().filter(|((obj_num, _), _)| {
                                     compressed_obj_containers
                                         .get(obj_num)
                                         .is_none_or(|&c| c == container_id)
-                                })
-                                .filter_map(|(object_id, mut object)| filter_func(object_id, &mut object))
-                                .collect();
-                            object_streams.extend(objects);
-                        } else {
-                            object_streams.extend(obj_stream.objects.into_iter().filter(|((obj_num, _), _)| {
-                                compressed_obj_containers
-                                    .get(obj_num)
-                                    .is_none_or(|&c| c == container_id)
-                            }));
+                                }));
+                            }
+                        } else if stream.content.is_empty() {
+                            let mut zero_length_streams = zero_length_streams.lock().unwrap();
+                            zero_length_streams.push(object_id);
                         }
-                    } else if stream.content.is_empty() {
-                        let mut zero_length_streams = zero_length_streams.lock().unwrap();
-                        zero_length_streams.push(object_id);
                     }
-                }
 
-                Ok(Some((object_id, object)))
-            } else {
-                Ok(None)
-            }
-        };
+                    Ok(Some((xref_id, generation, object_id, object, true)))
+                } else {
+                    Ok(None)
+                }
+            };
 
         #[cfg(feature = "rayon")]
-        {
-            self.document.objects = self
-                .document
-                .reference_table
-                .entries
-                .par_iter()
-                .map(entries_filter_map)
-                .filter_map(Result::transpose)
-                .collect::<Result<BTreeMap<_, _>>>()?;
-        }
+        let loaded = self
+            .document
+            .reference_table
+            .entries
+            .par_iter()
+            .map(entries_filter_map)
+            .filter_map(Result::transpose)
+            .collect::<Result<Vec<_>>>()?;
         #[cfg(not(feature = "rayon"))]
-        {
-            self.document.objects = self
-                .document
-                .reference_table
-                .entries
-                .iter()
-                .map(entries_filter_map)
-                .filter_map(Result::transpose)
-                .collect::<Result<BTreeMap<_, _>>>()?;
+        let loaded = self
+            .document
+            .reference_table
+            .entries
+            .iter()
+            .map(entries_filter_map)
+            .filter_map(Result::transpose)
+            .collect::<Result<Vec<_>>>()?;
+
+        let mut objects = BTreeMap::new();
+        let mut mismatched = Vec::new();
+        for (xref_id, generation, header_id, object, finalized) in loaded {
+            if finalized {
+                objects.insert(header_id, object);
+            } else {
+                mismatched.push((xref_id, generation, header_id, object));
+            }
         }
+
+        if !mismatched.is_empty() {
+            let mut all_header_nums: HashSet<u32> = objects.keys().map(|&(n, _)| n).collect();
+            for &(_, _, header_id, _) in &mismatched {
+                all_header_nums.insert(header_id.0);
+            }
+            for (xref_id, generation, header_id, mut object) in mismatched {
+                let object_id = if objects.contains_key(&header_id)
+                    || (!all_header_nums.contains(&xref_id)
+                        && !self.document.reference_table.entries.contains_key(&header_id.0))
+                {
+                    (xref_id, generation)
+                } else {
+                    header_id
+                };
+                if let Some(filter_func) = filter_func
+                    && filter_func(object_id, &mut object).is_none()
+                {
+                    continue;
+                }
+                if let Ok(stream) = object.as_stream() {
+                    if stream.dict.has_type(b"ObjStm") && !is_encrypted {
+                        match ObjectStream::new_with_limit(stream, self.max_decompressed_size) {
+                            Ok(obj_stream) => {
+                                let container_id = object_id.0;
+                                let mut object_streams = object_streams.lock().unwrap();
+                                if let Some(filter_func) = filter_func {
+                                    let objs: BTreeMap<(u32, u16), Object> = obj_stream
+                                        .objects
+                                        .into_iter()
+                                        .filter(|((obj_num, _), _)| {
+                                            compressed_obj_containers
+                                                .get(obj_num)
+                                                .is_none_or(|&c| c == container_id)
+                                        })
+                                        .filter_map(|(id, mut obj)| filter_func(id, &mut obj))
+                                        .collect();
+                                    object_streams.extend(objs);
+                                } else {
+                                    object_streams.extend(obj_stream.objects.into_iter().filter(
+                                        |((obj_num, _), _)| {
+                                            compressed_obj_containers
+                                                .get(obj_num)
+                                                .is_none_or(|&c| c == container_id)
+                                        },
+                                    ));
+                                }
+                            }
+                            Err(e) => {
+                                error!("Object stream load error for {object_id:?}: {e:?}");
+                                continue;
+                            }
+                        }
+                    } else if stream.content.is_empty() {
+                        zero_length_streams.lock().unwrap().push(object_id);
+                    }
+                }
+                objects.entry(object_id).or_insert(object);
+            }
+        }
+
+        self.document.objects = objects;
 
         // Only add entries, but never replace entries
         for (id, entry) in object_streams.into_inner().unwrap() {
@@ -2036,4 +2101,52 @@ fn get_xref_start_past_padding() {
     assert_eq!(Reader::get_xref_start(&buf).unwrap(), 42);
     // (No %%EOF at all still fails.)
     assert!(Reader::get_xref_start(&[b' '; 2000]).is_err());
+}
+
+#[cfg(all(test, not(feature = "async")))]
+#[test]
+fn shifted_xref_table_preserves_header_object_ids() {
+    // Shifted xref subsection starting at 1 whose first entry is free 65535 f:
+    // xref entry k+1 points to object k 0 obj. Lenient loading must preserve every
+    // object's declared header ID so /Root 1 0 R and /Pages 2 0 R resolve cleanly.
+    let header = "%PDF-1.7\n";
+    let o1 = "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n";
+    let o2 = "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n";
+    let o3 = "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>\nendobj\n";
+    let p1 = header.len();
+    let p2 = p1 + o1.len();
+    let p3 = p2 + o2.len();
+    let body = format!("{header}{o1}{o2}{o3}");
+    let xref = body.len();
+    let pdf = format!(
+        "{body}xref\n1 4\n0000000000 65535 f \n{p1:010} 00000 n \n{p2:010} 00000 n \n{p3:010} 00000 n \ntrailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n"
+    );
+    let doc = Document::load_mem(pdf.as_bytes()).expect("shifted xref loads");
+    assert_eq!(doc.get_pages().len(), 1);
+    assert!(doc.get_object((1, 0)).is_ok());
+    assert!(doc.get_object((2, 0)).is_ok());
+    assert!(doc.get_object((3, 0)).is_ok());
+}
+
+#[cfg(all(test, not(feature = "async")))]
+#[test]
+fn stray_misnumbered_header_uses_xref_id() {
+    // Xref entry 4 points to a stream whose header mistakenly says "9 0 obj" (9 not in xref).
+    // Lenient loading keys it under its xref entry (4, 0) so /Contents 4 0 R resolves.
+    let header = "%PDF-1.7\n";
+    let o1 = "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n";
+    let o2 = "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n";
+    let o3 = "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R >>\nendobj\n";
+    let o4 = "9 0 obj\n<< /Length 2 >>\nstream\nqQ\nendstream\nendobj\n";
+    let p1 = header.len();
+    let p2 = p1 + o1.len();
+    let p3 = p2 + o2.len();
+    let p4 = p3 + o3.len();
+    let body = format!("{header}{o1}{o2}{o3}{o4}");
+    let xref = body.len();
+    let pdf = format!(
+        "{body}xref\n0 5\n0000000000 65535 f \n{p1:010} 00000 n \n{p2:010} 00000 n \n{p3:010} 00000 n \n{p4:010} 00000 n \ntrailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n"
+    );
+    let doc = Document::load_mem(pdf.as_bytes()).expect("stray header loads");
+    assert!(doc.get_object((4, 0)).unwrap().as_stream().is_ok());
 }
