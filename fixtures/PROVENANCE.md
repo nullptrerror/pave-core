@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **265**
+Total fixtures: **267**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -91,6 +91,7 @@ Total fixtures: **265**
 | `pdfs/doc-not-marked.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | MarkInfo /Marked false |
 | `pdfs/doc-oc-config-as.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | optional content configuration with an /AS entry |
 | `pdfs/doc-oc-config-no-name.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | optional content whose default configuration has no /Name |
+| `pdfs/doc-oc-configs-missing-default.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | OCProperties with non-default /Configs array and omitted /D default configuration fails OCConfDictHasName (ISO 14289-1, 7.10) |
 | `pdfs/doc-oc-configs-missing-name.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | OCProperties with non-default /Configs where /D omits /Name (ISO 14289-1, 7.10) |
 | `pdfs/doc-outlines-cycle.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Catalog /Outlines containing a cyclic /Next loop between two outline items reports PDFParsable-NotParsable (ISO 32000-1, 12.3.3) |
 | `pdfs/doc-pdfua-part-2.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | XMP pdfuaid:part 2 |
@@ -276,3 +277,4 @@ Total fixtures: **265**
 | `pdfs/xobject-reference-ref.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Form XObject carrying a /Ref external document reference dictionary (ISO 14289-1, 7.20) |
 | `pdfs/xobject-shared-resources-dag.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Multiple Form XObjects sharing a single /Resources dictionary with their page terminate in linear time without exponential traversal blowup (ISO 32000-1, 8.10) |
 | `pdfs/xref-startxref-space.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | PDF trailer separating startxref and its byte offset with a horizontal space instead of a newline loads cleanly in lenient mode (ISO 32000-1, 7.5.5) |
+| `pdfs/xref-stream-two-byte-records.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Incremental PDF 1.5 cross-reference stream using /W [0 2 0] (default entry type 1 and generation 0) loads cleanly (ISO 32000-1, 7.5.8.2) |

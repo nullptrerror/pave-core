@@ -774,4 +774,19 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
             .any(|i| i.id == "XFAIsNotDynamic-DynamicXFAFormContained"),
         "static XFA (<dynamicRender>forbidden</dynamicRender>) must pass XFAIsNotDynamic"
     );
+
+    // ISO 32000-1 7.5.8.2: Incremental XRef stream with /W [0 2 0] loads cleanly.
+    let xref2 = scan("xref-stream-two-byte-records");
+    assert_eq!(xref2.results.pdfua.status, "passed");
+
+    // ISO 14289-1 7.10 & ISO 32000-1 Table 98: Missing /D when /Configs is non-empty fails
+    // OCConfDictHasName-NoName.
+    let oc_no_d = scan("doc-oc-configs-missing-default");
+    assert!(
+        oc_no_d
+            .issues
+            .iter()
+            .any(|i| i.id == "OCConfDictHasName-NoName"),
+        "OCProperties with /Configs and omitted /D must fail OCConfDictHasName-NoName"
+    );
 }
