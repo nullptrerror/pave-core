@@ -6,7 +6,7 @@
 
 use crate::color::{is_cmyk_based, space_from_resource_with_hooks, to_rgb_with_hooks, Space};
 use crate::hooks::{CustomCMap, DefaultHooks, OperandKind, ScanHooks};
-use crate::leafcode::Record;
+use crate::leafcode::{Record, RecordBatch};
 use crate::standard_fonts::*;
 use lopdf::{content::Operations, dictionary, Dictionary, Document, Object, ObjectId};
 use serde_json::{json, Value};
@@ -2889,7 +2889,7 @@ struct Walker<'a> {
     doc: &'a Document,
     parents: &'a HashMap<i64, Object>,
     hooks: &'a dyn ScanHooks,
-    leaves: Vec<Record>,
+    leaves: RecordBatch,
     /// Deduplicated table of non-rectangular clip shapes referenced by `clipShapeIds` on leaves.
     clip_table: Vec<std::rc::Rc<Value>>,
     clip_ids: HashMap<usize, usize>,
@@ -2907,8 +2907,6 @@ struct Walker<'a> {
     any_clipped: bool,
     /// Reusable scratch record for constructing leaves.
     scratch: Record,
-    /// Shared key lists for leaf records (`Record::take_shared`).
-    key_lists: crate::leafcode::KeyLists,
     /// Pooled subpath vectors reused across path operators.
     subpaths: Subpaths,
     /// Whether leaves include JSON inventory-only fields (index, operationIndex, glyphOrigins, etc.).
@@ -3148,7 +3146,7 @@ impl Walker<'_> {
         if state.base_ctm != IDENTITY {
             r.set_f64_slice("placement", &state.base_ctm);
         }
-        self.leaves.push(r.take_shared(&mut self.key_lists));
+        self.leaves.push_scratch(&mut r);
         self.scratch = r;
     }
     /// Records a colour operator whose operand count does not match its colour space.
@@ -4809,7 +4807,7 @@ pub fn content_leaves_with_hooks(
         doc,
         parents: &parents,
         hooks,
-        leaves: Vec::new(),
+        leaves: RecordBatch::default(),
         clip_table: Vec::new(),
         clip_ids: HashMap::new(),
         stream_unpainted: 0,
@@ -4821,7 +4819,6 @@ pub fn content_leaves_with_hooks(
         last_font: None,
         any_clipped: false,
         scratch: Record::with_capacity(80, 2048),
-        key_lists: Default::default(),
         subpaths: Default::default(),
         inventory_fields: true,
         sequences: Vec::new(),
@@ -4843,7 +4840,7 @@ pub fn content_leaves_with_hooks(
         0,
     )?;
     let clips = walker.clip_values();
-    Ok((walker.leaves.iter().map(Record::to_value).collect(), clips))
+    Ok((walker.leaves.iter().map(|r| r.to_value()).collect(), clips))
 }
 
 fn stream_leaves(
@@ -4890,7 +4887,7 @@ fn stream_leaves(
         doc,
         parents: &parents,
         hooks,
-        leaves: Vec::new(),
+        leaves: RecordBatch::default(),
         clip_table: Vec::new(),
         clip_ids: HashMap::new(),
         stream_unpainted: 0,
@@ -4902,7 +4899,6 @@ fn stream_leaves(
         last_font: None,
         any_clipped: false,
         scratch: Record::with_capacity(80, 2048),
-        key_lists: Default::default(),
         subpaths: Default::default(),
         inventory_fields: true,
         sequences: Vec::new(),
@@ -4924,7 +4920,7 @@ fn stream_leaves(
         0,
     )?;
     let clips = walker.clip_values();
-    Ok((walker.leaves.iter().map(Record::to_value).collect(), clips))
+    Ok((walker.leaves.iter().map(|r| r.to_value()).collect(), clips))
 }
 
 pub fn inventory(doc: &Document, pages: &[ObjectId], page_index: u32) -> Result<Value, String> {
@@ -5012,6 +5008,18 @@ pub fn validator_inventory_records_with_hooks(
     hooks: &dyn ScanHooks,
 ) -> Result<(Value, Vec<Record>), String> {
     inventory_with(doc, pages, page_index, false, true, reading, hooks)
+        .map(|(inventory, batch)| (inventory, batch.into_records()))
+}
+
+/// Internal batch variant avoiding per-leaf `Record` allocations when packing immediately.
+pub(crate) fn validator_inventory_batch_with_hooks(
+    doc: &Document,
+    pages: &[ObjectId],
+    page_index: u32,
+    reading: &DocumentReading,
+    hooks: &dyn ScanHooks,
+) -> Result<(Value, RecordBatch), String> {
+    inventory_with(doc, pages, page_index, false, true, reading, hooks)
 }
 
 /// Document-wide cached readings shared across threads walking pages of the same document:
@@ -5058,7 +5066,7 @@ fn inventory_with(
     records: bool,
     reading: &DocumentReading,
     hooks: &dyn ScanHooks,
-) -> Result<(Value, Vec<Record>), String> {
+) -> Result<(Value, RecordBatch), String> {
     let page = *pages
         .get(page_index as usize)
         .ok_or("MASK_PAGE_INVALID: page index out of range")?;
@@ -5158,7 +5166,7 @@ fn inventory_with(
         doc,
         parents,
         hooks,
-        leaves: Vec::new(),
+        leaves: RecordBatch::default(),
         clip_table: Vec::new(),
         clip_ids: HashMap::new(),
         stream_unpainted: 0,
@@ -5170,7 +5178,6 @@ fn inventory_with(
         last_font: None,
         any_clipped: false,
         scratch: Record::with_capacity(80, 2048),
-        key_lists: Default::default(),
         subpaths: Default::default(),
         inventory_fields: !records,
         sequences: Vec::new(),
@@ -5232,9 +5239,9 @@ fn inventory_with(
             walker
                 .leaves
                 .iter()
-                .map(Record::to_value)
+                .map(|r| r.to_value())
                 .collect::<Vec<_>>(),
-            Vec::new(),
+            RecordBatch::default(),
         )
     };
     let (mcid_groups, element_groups) = groups(&leaves, &structure.nodes);

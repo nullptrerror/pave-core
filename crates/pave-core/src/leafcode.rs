@@ -463,9 +463,18 @@ impl Record {
         record
     }
 
+    #[inline]
     fn field(&mut self, key: Key) {
         self.keys.own().push(key);
         self.ends.push(self.bytes.len() as u32);
+    }
+
+    /// Empties the record while retaining its allocated capacities (for scratch reuse).
+    #[inline]
+    pub fn clear(&mut self) {
+        self.keys.own().clear();
+        self.ends.clear();
+        self.bytes.clear();
     }
 
     /// Writes a field: its value as serde writes it into JSON (see `encode_serialize`).
@@ -838,6 +847,217 @@ impl Record {
             map.insert(key.as_str().to_string(), self.value(i));
         }
         Value::Object(map)
+    }
+}
+
+/// Computes `position` of each key in `wanted` (at most 64) over a key slice in one pass.
+pub fn key_positions<const N: usize>(slice: &[Key], wanted: &[&str; N]) -> [Option<usize>; N] {
+    assert!(N <= 64);
+    fn signature(key: &str) -> usize {
+        let b = key.as_bytes();
+        match (b.first(), b.last()) {
+            (Some(&f), Some(&l)) => (b.len() * 13 + l as usize * 3 + f as usize) & 63,
+            _ => 0,
+        }
+    }
+    let mut by_signature = [0u64; 64];
+    for (j, key) in wanted.iter().enumerate() {
+        by_signature[signature(key)] |= 1 << j;
+    }
+    let mut found = [None; N];
+    for (i, k) in slice.iter().enumerate() {
+        let k = k.as_str();
+        let mut sought = by_signature[signature(k)];
+        while sought != 0 {
+            let j = sought.trailing_zeros() as usize;
+            sought &= sought - 1;
+            if wanted[j] == k {
+                found[j] = Some(i);
+            }
+        }
+    }
+    found
+}
+
+#[derive(Clone, Copy, Debug)]
+struct BatchEntry {
+    key_list: u32,
+    byte_start: usize,
+    end_start: usize,
+    strip_text_runs: bool,
+    kept: bool,
+}
+
+/// Contiguous arena of encoded leaf records for one page, avoiding per-leaf heap
+/// allocations and atomic refcount operations between walking and packing.
+#[derive(Default, Debug)]
+pub struct RecordBatch {
+    key_lists: Vec<std::sync::Arc<[Key]>>,
+    last_key_list: usize,
+    bytes: Vec<u8>,
+    ends: Vec<u32>,
+    entries: Vec<BatchEntry>,
+}
+
+impl RecordBatch {
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    pub fn key_lists(&self) -> &[std::sync::Arc<[Key]>] {
+        &self.key_lists
+    }
+
+    /// Appends `scratch`'s encoded fields into the batch and clears `scratch` for reuse.
+    pub fn push_scratch(&mut self, scratch: &mut Record) {
+        let keys = scratch.keys();
+        let same = |list: &[Key]| {
+            list.len() == keys.len() && list.iter().zip(keys).all(|(a, b)| a.same(b))
+        };
+        let key_list = if self
+            .key_lists
+            .get(self.last_key_list)
+            .is_some_and(|list| same(list))
+        {
+            self.last_key_list as u32
+        } else if let Some(i) = self.key_lists.iter().position(|list| same(list)) {
+            self.last_key_list = i;
+            i as u32
+        } else {
+            let i = self.key_lists.len();
+            self.key_lists.push(keys.iter().cloned().collect());
+            self.last_key_list = i;
+            i as u32
+        };
+        let byte_start = self.bytes.len();
+        let end_start = self.ends.len();
+        self.bytes.extend_from_slice(&scratch.bytes);
+        self.ends.extend_from_slice(&scratch.ends);
+        self.entries.push(BatchEntry {
+            key_list,
+            byte_start,
+            end_start,
+            strip_text_runs: false,
+            kept: true,
+        });
+        scratch.clear();
+    }
+
+    #[inline]
+    pub fn get(&self, index: usize) -> RecordRef<'_> {
+        RecordRef { batch: self, index }
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = RecordRef<'_>> + '_ {
+        (0..self.entries.len()).map(move |index| RecordRef { batch: self, index })
+    }
+
+    /// Marks record `index` so text-run extraction fields are omitted during packing.
+    #[inline]
+    pub fn mark_strip_text_runs(&mut self, index: usize) {
+        self.entries[index].strip_text_runs = true;
+    }
+
+    /// Marks record `index` as skipped so packing omits it.
+    #[inline]
+    pub fn mark_dropped(&mut self, index: usize) {
+        self.entries[index].kept = false;
+    }
+
+    /// Materializes every kept record as a standalone `Record` (for public APIs and rare
+    /// unpacked fallbacks).
+    pub fn into_records(self) -> Vec<Record> {
+        const STRIP: [&str; 4] = ["textRuns", "textRunFlips", "glyphOrigins", "glyphRects"];
+        let mut lists = KeyLists::default();
+        let mut out = Vec::with_capacity(self.entries.len());
+        for (i, entry) in self.entries.iter().enumerate() {
+            if !entry.kept {
+                continue;
+            }
+            let r = self.get(i);
+            let mut rec = r.to_record();
+            if entry.strip_text_runs {
+                rec.retain_in(|k| !STRIP.contains(&k), &mut lists);
+            }
+            out.push(rec);
+        }
+        out
+    }
+}
+
+/// Borrowed view of one record inside a [`RecordBatch`].
+#[derive(Clone, Copy)]
+pub struct RecordRef<'a> {
+    batch: &'a RecordBatch,
+    index: usize,
+}
+
+impl<'a> RecordRef<'a> {
+    #[inline]
+    pub fn key_list_id(self) -> usize {
+        self.batch.entries[self.index].key_list as usize
+    }
+
+    #[inline]
+    pub fn strip_text_runs(self) -> bool {
+        self.batch.entries[self.index].strip_text_runs
+    }
+
+    #[inline]
+    pub fn kept(self) -> bool {
+        self.batch.entries[self.index].kept
+    }
+
+    #[inline]
+    pub fn keys(self) -> &'a [Key] {
+        &self.batch.key_lists[self.key_list_id()]
+    }
+
+    #[inline]
+    pub fn len(self) -> usize {
+        self.keys().len()
+    }
+
+    #[inline]
+    pub fn is_empty(self) -> bool {
+        self.len() == 0
+    }
+
+    #[inline]
+    pub fn value_bytes(self, i: usize) -> &'a [u8] {
+        let entry = self.batch.entries[self.index];
+        let ends = &self.batch.ends[entry.end_start..entry.end_start + self.len()];
+        let start = if i == 0 { 0 } else { ends[i - 1] as usize };
+        let end = ends[i] as usize;
+        &self.batch.bytes[entry.byte_start + start..entry.byte_start + end]
+    }
+
+    pub fn value(self, i: usize) -> Value {
+        decode(&mut self.value_bytes(i))
+    }
+
+    pub fn to_value(self) -> Value {
+        let mut map = Map::new();
+        for (i, key) in self.keys().iter().enumerate() {
+            map.insert(key.as_str().to_string(), self.value(i));
+        }
+        Value::Object(map)
+    }
+
+    pub fn to_record(self) -> Record {
+        let entry = self.batch.entries[self.index];
+        let len = self.len();
+        let ends = &self.batch.ends[entry.end_start..entry.end_start + len];
+        let byte_len = ends.last().copied().unwrap_or(0) as usize;
+        Record {
+            keys: Keys::Shared(self.batch.key_lists[entry.key_list as usize].clone()),
+            ends: ends.to_vec(),
+            bytes: self.batch.bytes[entry.byte_start..entry.byte_start + byte_len].to_vec(),
+        }
     }
 }
 
