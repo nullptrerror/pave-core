@@ -249,3 +249,38 @@ pub fn get_number(obj: &Object) -> Option<f64> {
         _ => None,
     }
 }
+
+/// Maximum decoded size for a single PDF page/Form content stream or object stream (256 MiB).
+pub const MAX_CONTENT_DECOMPRESSED_BYTES: usize = 256 * 1024 * 1024;
+
+/// Maximum decoded size for auxiliary PDF streams (XMP metadata, CMaps, fonts, color tables,
+/// PostScript functions, and JBIG2 globals: 64 MiB).
+pub const MAX_AUX_DECOMPRESSED_BYTES: usize = 64 * 1024 * 1024;
+
+/// Loads a PDF from raw bytes with bomb-safe bounded object/xref stream decompression.
+pub fn load_document_bounded(bytes: &[u8]) -> lopdf::Result<Document> {
+    Document::load_mem_with_options(
+        bytes,
+        lopdf::LoadOptions::with_max_decompressed_size(MAX_CONTENT_DECOMPRESSED_BYTES),
+    )
+}
+
+/// Decompresses `stream` with an upper output bound of `max_bytes`, returning `None` on
+/// filter errors or decompression bombs.
+pub fn decompress_stream(stream: &lopdf::Stream, max_bytes: usize) -> Option<Vec<u8>> {
+    stream.decompressed_content_with_limit(max_bytes).ok()
+}
+
+/// Decompresses `stream` with an upper output bound of `max_bytes`, falling back to raw
+/// stream bytes on unsupported filters (when within `max_bytes`) and returning an empty
+/// buffer if the stream exceeds `max_bytes`.
+pub fn decompress_stream_or_raw(stream: &lopdf::Stream, max_bytes: usize) -> Vec<u8> {
+    match stream.decompressed_content_with_limit(max_bytes) {
+        Ok(bytes) => bytes,
+        Err(lopdf::Error::Decompress(lopdf::DecompressError::MemoryLimitExceeded { .. })) => {
+            Vec::new()
+        }
+        Err(_) if stream.content.len() <= max_bytes => stream.content.clone(),
+        Err(_) => Vec::new(),
+    }
+}

@@ -1670,8 +1670,10 @@ pub fn content_defects(
             .ok()
             .and_then(|o| o.as_stream().ok())
             .map(|s| {
-                s.decompressed_content()
-                    .unwrap_or_else(|_| s.content.clone())
+                crate::pdf_utils::decompress_stream_or_raw(
+                    s,
+                    crate::pdf_utils::MAX_CONTENT_DECOMPRESSED_BYTES,
+                )
             })
     };
     for &id in streams {
@@ -1853,8 +1855,10 @@ pub fn invalid_content_streams(doc: &Document, pages: &[ObjectId]) -> HashMap<Ob
             .ok()
             .and_then(|o| o.as_stream().ok())
             .map(|s| {
-                s.decompressed_content()
-                    .unwrap_or_else(|_| s.content.clone())
+                crate::pdf_utils::decompress_stream_or_raw(
+                    s,
+                    crate::pdf_utils::MAX_CONTENT_DECOMPRESSED_BYTES,
+                )
             })
     };
     let compressed = |id: ObjectId| {
@@ -2026,9 +2030,10 @@ fn cmap_has_reference(doc: &Document, font: &str) -> bool {
     let Ok(stream) = doc.get_object(*id).and_then(|o| o.as_stream()) else {
         return false;
     };
-    let data = stream
-        .decompressed_content()
-        .unwrap_or_else(|_| stream.content.clone());
+    let data = crate::pdf_utils::decompress_stream_or_raw(
+        stream,
+        crate::pdf_utils::MAX_AUX_DECOMPRESSED_BYTES,
+    );
     let text = String::from_utf8_lossy(&data);
     let tokens: Vec<&str> = text
         .lines()
@@ -2678,21 +2683,57 @@ impl PageBuilder {
                                 .to_string(),
                         ],
                     ),
+                    None if !drop_unparsable
+                        && (error.contains("memory limit")
+                            || error.contains("byte limit")
+                            || error.contains("MemoryLimitExceeded")) =>
+                    {
+                        (
+                            None,
+                            false,
+                            vec![
+                                "Content stream exceeds decompression limit (ISO 32000-1, 7.4)"
+                                    .to_string(),
+                            ],
+                        )
+                    }
                     None if !drop_unparsable && !contents.is_empty() => {
                         let mut data = Vec::new();
+                        let mut bomb = false;
                         for (i, &c) in contents.iter().enumerate() {
                             if i > 0 {
                                 data.push(b'\n');
                             }
                             if let Some(s) = doc.get_object(c).ok().and_then(|o| o.as_stream().ok())
                             {
-                                data.extend(
-                                    s.decompressed_content()
-                                        .unwrap_or_else(|_| s.content.clone()),
-                                );
+                                let remaining = crate::pdf_utils::MAX_CONTENT_DECOMPRESSED_BYTES
+                                    .saturating_sub(data.len());
+                                match s.decompressed_content_with_limit(remaining) {
+                                    Ok(dec) => data.extend(dec),
+                                    Err(lopdf::Error::Decompress(
+                                        lopdf::DecompressError::MemoryLimitExceeded { .. },
+                                    )) => {
+                                        bomb = true;
+                                        break;
+                                    }
+                                    Err(_) if s.content.len() <= remaining => {
+                                        data.extend_from_slice(&s.content);
+                                    }
+                                    Err(_) => {
+                                        bomb = true;
+                                        break;
+                                    }
+                                }
                             }
                         }
-                        let defects = content_syntax_defect(&data).into_iter().collect();
+                        let defects = if bomb {
+                            vec![
+                                "Content stream exceeds decompression limit (ISO 32000-1, 7.4)"
+                                    .to_string(),
+                            ]
+                        } else {
+                            content_syntax_defect(&data).into_iter().collect()
+                        };
                         (None, false, defects)
                     }
                     None => (None, false, Vec::new()),

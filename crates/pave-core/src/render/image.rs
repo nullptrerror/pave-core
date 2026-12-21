@@ -1721,9 +1721,10 @@ fn decode_jbig2(
         .and_then(|p| get_dict_entry(doc, p, b"JBIG2Globals"))
         .and_then(|o| o.as_stream().ok())
         .and_then(|s| {
-            let g_bytes = s
-                .decompressed_content()
-                .unwrap_or_else(|_| s.content.clone());
+            let g_bytes = crate::pdf_utils::decompress_stream_or_raw(
+                s,
+                crate::pdf_utils::MAX_AUX_DECOMPRESSED_BYTES,
+            );
             hayro_jbig2::Globals::new(&g_bytes, &settings).ok()
         });
     let page = hayro_jbig2::Page::new_embedded(bytes, globals.as_ref(), &settings).ok()?;

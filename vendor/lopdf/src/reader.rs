@@ -1629,7 +1629,7 @@ impl Reader<'_> {
     /// Resolve the cross-reference table/stream and trailer, including the
     /// `/Prev` chain, and record the resolved start offset on the document.
     fn resolve_xref_and_trailer(&mut self) -> Result<(Xref, Dictionary)> {
-        let xref_start = Self::get_xref_start(self.buffer)?;
+        let xref_start = Self::get_xref_start_with_strict(self.buffer, self.strict)?;
         if xref_start > self.buffer.len() {
             return Err(Error::Xref(XrefError::Start));
         }
@@ -1969,28 +1969,35 @@ impl Reader<'_> {
         Self::parse_object_header(input).is_some()
     }
 
+    #[cfg(test)]
     fn get_xref_start(buffer: &[u8]) -> Result<usize> {
+        Self::get_xref_start_with_strict(buffer, false)
+    }
+
+    fn get_xref_start_with_strict(buffer: &[u8], strict: bool) -> Result<usize> {
         let seek_pos = buffer.len() - cmp::min(buffer.len(), 512);
         // PAVE: a file padded past its last %%EOF (blanks, zeros) by more than the 512
         // bytes searched: the last %%EOF anywhere. Upstream rebuilt the cross-reference
         // table from object headers instead, which loses objects in object streams and
         // fails outright without a `trailer` keyword (cross-reference streams only).
-        Self::get_xref_start_from(buffer, seek_pos).or_else(|err| match seek_pos {
+        Self::get_xref_start_from(buffer, seek_pos, strict).or_else(|err| match seek_pos {
             0 => Err(err),
-            _ => Self::get_xref_start_from(buffer, 0),
+            _ => Self::get_xref_start_from(buffer, 0, strict),
         })
     }
 
-    fn get_xref_start_from(buffer: &[u8], seek_pos: usize) -> Result<usize> {
+    fn get_xref_start_from(buffer: &[u8], seek_pos: usize, strict: bool) -> Result<usize> {
         Self::search_substring(buffer, b"%%EOF", seek_pos)
             .filter(|&eof_pos| eof_pos > 25)
             .and_then(|eof_pos| Self::search_substring(&buffer[..eof_pos], b"startxref", eof_pos - 25))
             .ok_or(Error::Xref(XrefError::Start))
             .and_then(|xref_pos| {
                 if xref_pos <= buffer.len() {
-                    match parser::xref_start(&buffer[xref_pos..]) {
-                        Some(startxref) => Ok(startxref as usize),
-                        None => Err(Error::Xref(XrefError::Start)),
+                    let parsed = parser::xref_start(&buffer[xref_pos..])
+                        .or_else(|| (!strict).then(|| parser::xref_start_lenient(&buffer[xref_pos..])).flatten());
+                    match parsed {
+                        Some(startxref) if startxref >= 0 => Ok(startxref as usize),
+                        _ => Err(Error::Xref(XrefError::Start)),
                     }
                 } else {
                     Err(Error::Xref(XrefError::Start))
@@ -2441,4 +2448,31 @@ fn parallel_object_loading_matches_expected_objects() {
         doc.get_dictionary((1_206, 0)).unwrap().get(b"Compressed").unwrap().as_bool().unwrap(),
         true
     );
+}
+
+#[cfg(all(test, not(feature = "async")))]
+#[test]
+fn startxref_separated_by_space_loads_leniently_and_fails_strictly() {
+    let header = "%PDF-1.7\n";
+    let o1 = "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n";
+    let o2 = "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n";
+    let o3 = "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>\nendobj\n";
+    let p1 = header.len();
+    let p2 = p1 + o1.len();
+    let p3 = p2 + o2.len();
+    let body = format!("{header}{o1}{o2}{o3}");
+    let xref = body.len();
+    let pdf = format!(
+        "{body}xref\n0 4\n0000000000 65535 f \n{p1:010} 00000 n \n{p2:010} 00000 n \n{p3:010} 00000 n \ntrailer\n<< /Size 4 /Root 1 0 R >>\nstartxref {xref}\n%%EOF\n"
+    );
+    let loaded = Document::load_mem(pdf.as_bytes()).expect("lenient load accepts startxref space");
+    assert_eq!(loaded.get_pages().len(), 1);
+    let strict = Document::load_mem_with_options(
+        pdf.as_bytes(),
+        LoadOptions {
+            strict: true,
+            ..Default::default()
+        },
+    );
+    assert!(strict.is_err());
 }

@@ -265,10 +265,11 @@ impl Decoder {
             .unwrap_or_default();
         let composite = subtype == "Type0";
         let to_unicode = match get_dict_entry(doc, font, b"ToUnicode") {
-            Some(Object::Stream(stream)) => stream
-                .decompressed_content()
-                .ok()
-                .map(|bytes| maps.cmap(bytes)),
+            Some(Object::Stream(stream)) => crate::pdf_utils::decompress_stream(
+                stream,
+                crate::pdf_utils::MAX_AUX_DECOMPRESSED_BYTES,
+            )
+            .map(|bytes| maps.cmap(bytes)),
             Some(Object::Name(name)) if name.starts_with(b"Identity") => Some(maps.identity()),
             _ => None,
         };
@@ -289,12 +290,13 @@ impl Decoder {
         };
         let codespace = if composite {
             match get_dict_entry(doc, font, b"Encoding") {
-                Some(Object::Stream(stream)) => stream
-                    .decompressed_content()
-                    .ok()
-                    .map(|bytes| parse_cmap(&bytes).0)
-                    .filter(|c| !c.is_empty())
-                    .unwrap_or_else(two_byte),
+                Some(Object::Stream(stream)) => crate::pdf_utils::decompress_stream(
+                    stream,
+                    crate::pdf_utils::MAX_AUX_DECOMPRESSED_BYTES,
+                )
+                .map(|bytes| parse_cmap(&bytes).0)
+                .filter(|c| !c.is_empty())
+                .unwrap_or_else(two_byte),
                 _ => predefined
                     .as_ref()
                     .map(|c| c.codespace.clone())

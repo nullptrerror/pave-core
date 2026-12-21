@@ -1875,4 +1875,52 @@ fixtures! { contrast;
         d.kids.entry(doc_el).or_default().push(Object::Reference(orphan_p));
         d.finish()
     };
+    "color-ps-function-deep-nesting" => "Separation colour space using a deeply nested Type 4 PostScript calculator function rejects excessive brace nesting cleanly without overflowing the stack (ISO 32000-1, 7.10.5)", || {
+        let mut d = basic();
+        let mut ps = Vec::with_capacity(6000);
+        ps.resize(3000, b'{');
+        ps.resize(6000, b'}');
+        let func_id = d.d.add_object(lopdf::Stream::new(
+            dictionary! {
+                "FunctionType" => 4,
+                "Domain" => vec![0.into(), 1.into()],
+                "Range" => vec![0.into(), 1.into(), 0.into(), 1.into(), 0.into(), 1.into()],
+            },
+            ps,
+        ));
+        let cs_id = d.d.add_object(Object::Array(vec![
+            Object::Name(b"Separation".to_vec()),
+            Object::Name(b"Spot".to_vec()),
+            Object::Name(b"DeviceRGB".to_vec()),
+            Object::Reference(func_id),
+        ]));
+        d.resources[0].set("ColorSpace", dictionary! { "CS0" => Object::Reference(cs_id) });
+        d.contents[0].extend_from_slice(b"/Artifact BMC /CS0 cs 0.5 scn 50 600 40 40 re f EMC\n");
+        d.finish()
+    };
+    "content-decompression-bomb" => "Page /Contents stream with an 8-layer RunLengthDecode amplification chain is rejected cleanly under the bounded decompression limit without hanging or exhausting memory (ISO 32000-1, 7.4.5)", || {
+        let header = "%PDF-1.7\n";
+        let o1 = "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n";
+        let o2 = "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n";
+        let o3 = "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R >>\nendobj\n";
+        let o4 = "4 0 obj\n<< /Length 5 /Filter [/ASCIIHexDecode /RunLengthDecode /RunLengthDecode /RunLengthDecode /RunLengthDecode /RunLengthDecode /RunLengthDecode /RunLengthDecode /RunLengthDecode] >>\nstream\n8181>\nendstream\nendobj\n";
+        let p1 = header.len();
+        let p2 = p1 + o1.len();
+        let p3 = p2 + o2.len();
+        let p4 = p3 + o3.len();
+        let body = format!("{header}{o1}{o2}{o3}{o4}");
+        let xref = body.len();
+        format!(
+            "{body}xref\n0 5\n0000000000 65535 f \n{p1:010} 00000 n \n{p2:010} 00000 n \n{p3:010} 00000 n \n{p4:010} 00000 n \ntrailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n"
+        )
+        .into_bytes()
+    };
+    "xref-startxref-space" => "PDF trailer separating startxref and its byte offset with a horizontal space instead of a newline loads cleanly in lenient mode (ISO 32000-1, 7.5.5)", || {
+        let mut bytes = basic().finish();
+        let needle = b"startxref\n";
+        if let Some(pos) = bytes.windows(needle.len()).rposition(|w| w == needle) {
+            bytes[pos + 9] = b' ';
+        }
+        bytes
+    };
 }

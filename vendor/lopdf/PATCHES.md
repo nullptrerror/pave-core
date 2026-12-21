@@ -38,3 +38,4 @@
    - Resolve indirect `/Filter` and `/DecodeParms` stream dictionary entries (including indirect references inside arrays) during document loading so `Stream::filters()` and decompression work for indirect filter objects (`ISO 32000-1`, 7.3.10 & Table 5).
    - Resolve indirect entries inside `/Encrypt` dictionaries (such as indirect `/O`, `/U`, `/OE`, `/UE`, `/Perms`, `/CF`, `/StmF`, `/StrF`) and skip decrypting indirect objects owned by `/Encrypt` (`ISO 32000-1`, 7.3.10 & 7.6.1).
    - Skip PDF `%` comments alongside white space in `ObjectStream` offset headers and before embedded objects (`ISO 32000-1`, 7.2.3 & 7.5.7).
+   - In lenient mode, accept ISO 32000-1 Table 1 white-space (such as a single space in `startxref <offset>\n%%EOF`) around the `startxref` offset (`ISO 32000-1`, 7.5.5) while keeping strict mode compliant.

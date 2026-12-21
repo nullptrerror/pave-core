@@ -355,9 +355,10 @@ fn check_type0_cmap_consistency(
     let dict_wmode = get_dict_entry(doc, &cmap_stream.dict, b"WMode")
         .and_then(|o| o.as_i64().ok())
         .unwrap_or(0);
-    let data = cmap_stream
-        .decompressed_content()
-        .unwrap_or_else(|_| cmap_stream.content.clone());
+    let data = crate::pdf_utils::decompress_stream_or_raw(
+        cmap_stream,
+        crate::pdf_utils::MAX_AUX_DECOMPRESSED_BYTES,
+    );
     if let Some(stream_wmode) = parse_cmap_stream_wmode(&data) {
         if stream_wmode != dict_wmode {
             collector.add_issue(
