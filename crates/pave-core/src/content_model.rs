@@ -2530,18 +2530,18 @@ fn page_weight(doc: &Document, page: ObjectId) -> usize {
     contents + forms
 }
 
-/// Memory budget for pages walked ahead concurrently (`PAVE_WALK_BUDGET_MB`, default 0.5 MB).
+/// Memory budget for pages walked ahead concurrently (`PAVE_WALK_BUDGET_MB`, default 4 MB).
 fn walk_budget() -> usize {
     static BUDGET: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
     *BUDGET.get_or_init(|| {
         std::env::var("PAVE_WALK_BUDGET_MB")
             .ok()
             .and_then(|v| v.trim().parse::<f64>().ok())
-            .map_or(1 << 19, |mb| (mb.max(0.) * 1048576.) as usize)
+            .map_or(4 << 20, |mb| (mb.max(0.) * 1048576.) as usize)
     })
 }
 
-/// Worker thread count for page walking and stream checking (`PAVE_WALK_THREADS`, default up to 3).
+/// Worker thread count for page walking and stream checking (`PAVE_WALK_THREADS`, default up to 8).
 pub fn walk_threads(pages: usize) -> usize {
     #[cfg(target_arch = "wasm32")]
     {
@@ -2559,7 +2559,7 @@ pub fn walk_threads(pages: usize) -> usize {
                     std::thread::available_parallelism()
                         .map_or(1, |n| n.get())
                         .saturating_sub(1)
-                        .min(3)
+                        .min(8)
                 })
         });
         if pages < 2 {
