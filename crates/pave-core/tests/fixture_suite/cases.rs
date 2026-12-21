@@ -356,6 +356,11 @@ fixtures! { basics;
         d.draw_bytes(0, &ops);
         d.finish()
     };
+    "content-unmatched-q-emc" => "stray unmatched Q and EMC operators in a page content stream do not discard painted objects during validation (ISO 32000-1, 8.4.2 and 14.6.1)", || {
+        let mut d = basic();
+        d.draw(0, "q 72 500 20 20 re f Q 110 500 20 20 re f Q EMC 150 500 20 20 re f");
+        d.finish()
+    };
 
     // ---- Figures ----
     "figure-with-alt" => "a Figure with alternate text and a BBox", || { let mut d = basic(); d.figure(None, 0, 72.0, 450.0, Some("A blue square")); d.finish() };

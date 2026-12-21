@@ -3828,7 +3828,11 @@ impl Walker<'_> {
                         }
                         stack.push(state.clone());
                     }
-                    "Q" => state = stack.pop().ok_or_else(|| error("unmatched Q"))?,
+                    "Q" => match stack.pop() {
+                        Some(prev) => state = prev,
+                        None if self.lenient => {}
+                        None => return Err(error("unmatched Q")),
+                    },
                     "cm" => {
                         let Some(n) = operand_numbers::<6>(self.doc, op.operands)? else {
                             return Err(error("invalid cm"));
@@ -3910,10 +3914,13 @@ impl Walker<'_> {
                     }
                     "EMC" => {
                         if marks.len() <= inherited_marks.len() {
-                            return Err(error("unmatched EMC"));
+                            if !self.lenient {
+                                return Err(error("unmatched EMC"));
+                            }
+                        } else {
+                            marks.pop();
+                            marks_cache.refresh(&marks);
                         }
-                        marks.pop();
-                        marks_cache.refresh(&marks);
                     }
                     "m" | "l" => {
                         let Some(n) = operand_numbers::<2>(self.doc, op.operands)? else {
@@ -7269,5 +7276,31 @@ mod tests {
         encode_inline_image(&raw_dict, &resources, &doc, &[0x01, 0xab, 0xff], &mut a);
         crate::leafcode::encode(&expected_val, &mut b);
         assert_eq!(a, b);
+    }
+
+    #[test]
+    fn validator_walk_preserves_leaves_across_unmatched_q_and_emc() {
+        let mut doc = fixture();
+        let page = doc.get_pages()[&1];
+        let content = doc.add_object(lopdf::Stream::new(
+            Dictionary::new(),
+            b"q 0 0 10 10 re f Q 20 20 10 10 re f Q EMC 40 40 10 10 re f".to_vec(),
+        ));
+        doc.get_object_mut(page)
+            .unwrap()
+            .as_dict_mut()
+            .unwrap()
+            .set("Contents", content);
+        // Strict inventory still rejects unmatched Q.
+        assert!(inventory(&doc, &[page], 0).is_err());
+        // Lenient validator mode preserves all three painted paths before and after stray Q/EMC.
+        let val = validator_inventory(&doc, &[page], 0).unwrap();
+        let paths: Vec<_> = val["contentLeaves"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|v| v["kind"] == "path")
+            .collect();
+        assert_eq!(paths.len(), 3);
     }
 }
