@@ -202,6 +202,85 @@ impl TextPaintStyle {
     pub fn is_plain_uniform_eligible(&self) -> bool {
         self.groups.is_empty() && self.own_soft_mask.is_none() && self.fg_pattern.is_none()
     }
+
+    /// True when the text's style has no per-pixel soft mask, no foreground pattern, and every
+    /// enclosing transparency group has no mask and covers `rect` (or is unbounded), so a uniform
+    /// root-level backdrop yields a single uniform `(bg, rendered_fg)` across the entire box.
+    pub fn is_uniform_backdrop_eligible(&self, rect: Bounds) -> bool {
+        if self.own_soft_mask.is_some() || self.fg_pattern.is_some() {
+            return false;
+        }
+        if self.groups.is_empty() {
+            return true;
+        }
+        let r = bounds_arr(rect);
+        self.groups.iter().all(|g| {
+            g.mask.is_none()
+                && g.bbox
+                    .is_none_or(|b| b[0] <= r[0] && b[1] <= r[1] && b[2] >= r[2] && b[3] >= r[3])
+        })
+    }
+
+    /// Composites `(fg_rgb, fg_alpha)` over a uniform opaque root-level backdrop `bg` through
+    /// `self.groups` and `self.blend` (valid whenever `self.is_uniform_backdrop_eligible` holds).
+    pub fn composite_uniform(&self, bg: [f64; 3], fg_rgb: [f64; 3], fg_alpha: f64) -> [f64; 3] {
+        if self.groups.is_empty() {
+            return composite_over_opaque(bg, fg_rgb, fg_alpha, self.blend);
+        }
+        let mut cur_rgb = bg;
+        let mut cur_alpha = 1.0;
+        let mut stack: Vec<GroupFrame> = Vec::with_capacity(self.groups.len());
+        for spec in &self.groups {
+            let parent_rgb = cur_rgb;
+            let parent_alpha = cur_alpha;
+            let initial_backdrop = if spec.isolated { [0.0; 3] } else { parent_rgb };
+            if spec.isolated {
+                cur_rgb = [0.0; 3];
+                cur_alpha = 0.0;
+            }
+            stack.push(GroupFrame {
+                spec: spec.clone(),
+                parent_rgb,
+                parent_alpha,
+                initial_backdrop,
+                group_alpha: 0.0,
+            });
+        }
+        apply_paint_step(
+            &mut stack,
+            &mut cur_rgb,
+            &mut cur_alpha,
+            fg_rgb,
+            fg_alpha,
+            self.blend,
+        );
+        while let Some(frame) = stack.pop() {
+            let group_alpha = frame.group_alpha;
+            let (parent_rgb, parent_alpha) = (frame.parent_rgb, frame.parent_alpha);
+            if group_alpha <= 1e-12 {
+                cur_rgb = parent_rgb;
+                continue;
+            }
+            let intrinsic_rgb = if frame.spec.isolated {
+                cur_rgb
+            } else {
+                remove_initial_backdrop(cur_rgb, frame.initial_backdrop, group_alpha)
+            };
+            let eff_alpha = (group_alpha * frame.spec.alpha).clamp(0.0, 1.0);
+            let (out_rgb, _) = composite(
+                parent_rgb,
+                parent_alpha,
+                intrinsic_rgb,
+                eff_alpha,
+                frame.spec.blend,
+            );
+            cur_rgb = out_rgb;
+            if let Some(outer) = stack.last_mut() {
+                outer.group_alpha = outer.group_alpha + eff_alpha - outer.group_alpha * eff_alpha;
+            }
+        }
+        cur_rgb
+    }
 }
 
 /// Owned spatial backdrop index and lazy caches for one `PageContent` (main page, pattern cell,
@@ -403,7 +482,7 @@ impl<'a> BackdropScene<'a> {
         style: &TextPaintStyle,
         rect: Bounds,
     ) -> Option<[f64; 3]> {
-        if !style.is_plain_uniform_eligible() {
+        if !style.is_uniform_backdrop_eligible(rect) {
             return None;
         }
         self.index
@@ -437,7 +516,7 @@ impl<'a> BackdropScene<'a> {
         style: &TextPaintStyle,
         rect: Bounds,
     ) -> Option<[f64; 3]> {
-        if !style.is_plain_uniform_eligible() {
+        if !style.is_uniform_backdrop_eligible(rect) {
             return None;
         }
         self.index
@@ -825,6 +904,36 @@ impl SceneIndex {
         )
     }
 
+    /// Scans backwards through `slice[..upto]` for the highest root-level (`!entry.has_groups`)
+    /// opaque normal-blend fill covering `(x, y)`. Anything below that entry is completely
+    /// occluded once all preceding groups close back to root, so forward compositing can start
+    /// at `(pos + 1, rgb)` without touching or decoding occluded images underneath.
+    fn find_opaque_root_cutoff(
+        &self,
+        doc: &Document,
+        page: &PageContent,
+        slice: &[usize],
+        upto: usize,
+        x: f64,
+        y: f64,
+    ) -> (usize, [f64; 3]) {
+        for pos in (0..upto).rev() {
+            let entry_idx = slice[pos];
+            let entry = &self.entries[entry_idx];
+            if entry.has_groups || !point_in_rect(entry.bounds, x, y) {
+                continue;
+            }
+            if let PlainEval::Painted(rgb, a, mode) =
+                self.eval_plain_entry(doc, page, entry_idx, x, y, None)
+            {
+                if a >= 1.0 - 1e-6 && mode.is_normal() {
+                    return (pos + 1, rgb);
+                }
+            }
+        }
+        (0, [1.0, 1.0, 1.0])
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn sample_backdrop_and_text_from_slice(
         &self,
@@ -852,7 +961,7 @@ impl SceneIndex {
                 return (bg, rendered_fg);
             }
             let mut base_rgb = [1.0, 1.0, 1.0];
-            let mut any_groups_above = false;
+            let mut group_pos: Option<usize> = None;
             // Record non-opaque plain layers and complex leaves encountered while walking
             // backwards to the first opaque layer so no entry is ever evaluated twice.
             enum AboveStep {
@@ -868,7 +977,7 @@ impl SceneIndex {
                     continue;
                 }
                 if entry.has_groups {
-                    any_groups_above = true;
+                    group_pos = Some(pos);
                     break;
                 }
                 match self.eval_plain_entry(doc, page, entry_idx, x, y, None) {
@@ -886,13 +995,14 @@ impl SceneIndex {
                 }
             }
 
-            let bg = if any_groups_above {
+            let mut cur = if let Some(g_pos) = group_pos {
+                let (start, init_rgb) = self.find_opaque_root_cutoff(doc, page, slice, g_pos, x, y);
                 self.composite_backdrop(
                     doc,
                     page,
                     slice,
-                    0..limit,
-                    [1.0, 1.0, 1.0],
+                    start..(g_pos + 1),
+                    init_rgb,
                     1.0,
                     x,
                     y,
@@ -900,7 +1010,9 @@ impl SceneIndex {
                 )
                 .0
             } else {
-                let mut cur = base_rgb;
+                base_rgb
+            };
+            if !above.is_empty() {
                 let mut dummy_stack = Vec::new();
                 let mut dummy_alpha = 1.0;
                 for step in above.into_iter().rev() {
@@ -933,21 +1045,20 @@ impl SceneIndex {
                         }
                     }
                 }
-                cur
-            };
+            }
 
-            let rendered_fg = composite_over_opaque(bg, fg_rgb, eff_fg_alpha, style.blend);
-            return (bg, rendered_fg);
+            let rendered_fg = composite_over_opaque(cur, fg_rgb, eff_fg_alpha, style.blend);
+            return (cur, rendered_fg);
         }
 
         // Single-pass compositing when text resides inside transparency groups:
-        // composite all backdrop leaves up to `before_leaf` once, then fork the active
-        // group stack to obtain both the surrounding backdrop and the rendered text pixel.
+        // skip occluded layers below the topmost root-level opaque fill, composite remaining
+        // backdrop leaves up to `before_leaf` once, then fork the active group stack.
+        let (start, mut cur_rgb) = self.find_opaque_root_cutoff(doc, page, slice, limit, x, y);
         let mut stack: Vec<GroupFrame> = Vec::new();
-        let mut cur_rgb = [1.0, 1.0, 1.0];
         let mut cur_alpha = 1.0;
 
-        for &entry_idx in slice {
+        for &entry_idx in &slice[start..] {
             let entry = &self.entries[entry_idx];
             if !point_in_rect(entry.bounds, x, y) {
                 continue;

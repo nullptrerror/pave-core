@@ -1094,7 +1094,63 @@ impl Stream {
     }
 
     fn decompress_zlib(input: &[u8], params: Option<&Dictionary>, limit: Option<usize>) -> Result<Vec<u8>> {
-        use flate2::read::ZlibDecoder;
+        use flate2::{Decompress, FlushDecompress, Status};
+        use std::cell::RefCell;
+
+        thread_local! {
+            static INFLATER: RefCell<Decompress> = RefCell::new(Decompress::new(true));
+        }
+
+        fn inflate_into(
+            dec: &mut Decompress,
+            zlib_header: bool,
+            input: &[u8],
+            output: &mut Vec<u8>,
+            limit: Option<usize>,
+        ) -> std::result::Result<(), flate2::DecompressError> {
+            dec.reset(zlib_header);
+            let mut in_pos = 0usize;
+            loop {
+                if let Some(max) = limit
+                    && output.len() > max
+                {
+                    return Ok(());
+                }
+                if output.len() == output.capacity() {
+                    let next_grow = if let Some(max) = limit {
+                        let remaining = max.saturating_add(1).saturating_sub(output.len());
+                        if remaining == 0 {
+                            return Ok(());
+                        }
+                        remaining.min(output.len().clamp(4096, 4 << 20))
+                    } else {
+                        output.len().clamp(4096, 4 << 20)
+                    };
+                    output.reserve_exact(next_grow);
+                }
+                let before_in = dec.total_in();
+                let before_out = dec.total_out();
+                let flush = if in_pos >= input.len() {
+                    FlushDecompress::Finish
+                } else {
+                    FlushDecompress::None
+                };
+                match dec.decompress_vec(&input[in_pos..], output, flush) {
+                    Ok(Status::StreamEnd) => return Ok(()),
+                    Ok(Status::Ok) | Ok(Status::BufError) => {
+                        in_pos += (dec.total_in() - before_in) as usize;
+                        if dec.total_in() == before_in && dec.total_out() == before_out {
+                            if output.len() == output.capacity() {
+                                continue;
+                            }
+                            // Input exhausted without reaching StreamEnd (truncated stream).
+                            return Ok(());
+                        }
+                    }
+                    Err(e) => return Err(e),
+                }
+            }
+        }
 
         // Reserve a starting capacity, but never pre-allocate beyond the limit so
         // a bomb cannot force a huge allocation up front.
@@ -1104,19 +1160,21 @@ impl Stream {
         };
         let mut output = Vec::with_capacity(initial_capacity);
 
-        if !input.is_empty()
-            && let Err(err) = Self::read_capped(ZlibDecoder::new(input), &mut output, limit)
-        {
-            warn!("{err}");
-            // Zlib decompression failed (e.g. corrupt adler32 checksum in
-            // encrypted PDFs). Retry with raw deflate, skipping the 2-byte
-            // zlib header and ignoring the checksum.
-            if output.is_empty() && input.len() > 2 {
-                use flate2::read::DeflateDecoder;
-                if let Err(raw_err) = Self::read_capped(DeflateDecoder::new(&input[2..]), &mut output, limit) {
-                    warn!("raw deflate fallback also failed: {raw_err}");
+        if !input.is_empty() {
+            INFLATER.with(|cell| {
+                let mut dec = cell.borrow_mut();
+                if let Err(err) = inflate_into(&mut dec, true, input, &mut output, limit) {
+                    warn!("{err}");
+                    // Zlib decompression failed (e.g. corrupt adler32 checksum in
+                    // encrypted PDFs). Retry with raw deflate, skipping the 2-byte
+                    // zlib header and ignoring the checksum.
+                    if output.is_empty() && input.len() > 2
+                        && let Err(raw_err) = inflate_into(&mut dec, false, &input[2..], &mut output, limit)
+                    {
+                        warn!("raw deflate fallback also failed: {raw_err}");
+                    }
                 }
-            }
+            });
         }
         if let Some(max) = limit
             && output.len() > max

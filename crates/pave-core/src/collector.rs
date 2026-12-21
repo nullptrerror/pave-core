@@ -171,38 +171,67 @@ impl IssueCollector {
                 dst_group.occurrence_count += ogroup.occurrence_count;
                 dst_group.document_occurrences += ogroup.document_occurrences;
                 let dst_pages = &mut self.page_counts[dst_idx];
+                let disjoint_pages = ogroup.document_occurrences == 0
+                    && opages.keys().all(|pg| !dst_pages.contains_key(pg));
                 for (pg, cnt) in opages {
                     *dst_pages.entry(pg).or_insert(0) += cnt;
                 }
                 let dst_listed = &mut self.listed[dst_idx];
-                for (o_place, occ) in ogroup.occurrences.into_iter().enumerate() {
-                    let nan = occ.bounds.is_some_and(|b| {
-                        [b.left, b.bottom, b.right, b.top]
-                            .iter()
-                            .any(|v| v.is_nan())
-                    });
-                    let is_new = nan || {
-                        let loc_key = location(&occ);
-                        let hash = location_hash(&loc_key);
-                        let fresh = dst_listed
-                            .find(table_hash(hash), |&(i, h)| {
-                                h == hash && location(&dst_group.occurrences[i as usize]) == loc_key
-                            })
-                            .is_none();
-                        if fresh {
-                            let at = u32::try_from(dst_group.occurrences.len())
-                                .expect("fewer than 2^32 locations in a group");
-                            dst_listed.insert_unique(table_hash(hash), (at, hash), |&(_, h)| {
-                                table_hash(h)
-                            });
+                dst_group.occurrences.reserve(ogroup.occurrences.len());
+                dst_listed.reserve(olisted.len(), |&(_, h)| table_hash(h));
+                if disjoint_pages {
+                    let base = dst_group.occurrences.len();
+                    let base_u32 =
+                        u32::try_from(base).expect("fewer than 2^32 locations in a group");
+                    let occ_len = ogroup.occurrences.len();
+                    dst_group.occurrences.extend(ogroup.occurrences);
+                    for (i, hash) in olisted {
+                        dst_listed.insert_unique(
+                            table_hash(hash),
+                            (base_u32 + i, hash),
+                            |&(_, h)| table_hash(h),
+                        );
+                    }
+                    if !other_images.is_empty() {
+                        for o_place in 0..occ_len {
+                            if let Some(img_id) = other_images.remove(&(og_idx, o_place)) {
+                                self.images.push(((dst_idx, base + o_place), img_id));
+                            }
                         }
-                        fresh
-                    };
-                    if is_new {
-                        let new_place = dst_group.occurrences.len();
-                        dst_group.occurrences.push(occ);
-                        if let Some(img_id) = other_images.remove(&(og_idx, o_place)) {
-                            self.images.push(((dst_idx, new_place), img_id));
+                    }
+                } else {
+                    for (o_place, occ) in ogroup.occurrences.into_iter().enumerate() {
+                        let nan = occ.bounds.is_some_and(|b| {
+                            [b.left, b.bottom, b.right, b.top]
+                                .iter()
+                                .any(|v| v.is_nan())
+                        });
+                        let is_new = nan || {
+                            let loc_key = location(&occ);
+                            let hash = location_hash(&loc_key);
+                            let fresh = dst_listed
+                                .find(table_hash(hash), |&(i, h)| {
+                                    h == hash
+                                        && location(&dst_group.occurrences[i as usize]) == loc_key
+                                })
+                                .is_none();
+                            if fresh {
+                                let at = u32::try_from(dst_group.occurrences.len())
+                                    .expect("fewer than 2^32 locations in a group");
+                                dst_listed.insert_unique(
+                                    table_hash(hash),
+                                    (at, hash),
+                                    |&(_, h)| table_hash(h),
+                                );
+                            }
+                            fresh
+                        };
+                        if is_new {
+                            let new_place = dst_group.occurrences.len();
+                            dst_group.occurrences.push(occ);
+                            if let Some(img_id) = other_images.remove(&(og_idx, o_place)) {
+                                self.images.push(((dst_idx, new_place), img_id));
+                            }
                         }
                     }
                 }
@@ -1054,5 +1083,82 @@ mod tests {
         let r_seq = serde_json::to_string(&seq.into_report(info.clone(), 0.0)).unwrap();
         let r_merged = serde_json::to_string(&a.into_report(info, 0.0)).unwrap();
         assert_eq!(r_merged, r_seq);
+    }
+
+    #[test]
+    fn merge_from_disjoint_pages_preserves_listed_dedup_and_images() {
+        let mut seq = IssueCollector::new();
+        let mut p1 = IssueCollector::new();
+        let mut p2 = IssueCollector::new();
+        let b1 = Bounds::new(0.0, 0.0, 10.0, 10.0);
+        let b2 = Bounds::new(5.0, 5.0, 20.0, 20.0);
+
+        for col in [&mut seq, &mut p1] {
+            col.add_issue(
+                "G-1",
+                "cap",
+                "failed",
+                &["pdfua"],
+                Occurrence::at(Some(1), Some(b1)),
+            );
+            col.add_image_issue(
+                "IMG-1",
+                "img",
+                "failed",
+                &["pdfua"],
+                Occurrence::at(Some(1), Some(b1)),
+                Some((10, 0)),
+            );
+        }
+        for col in [&mut seq, &mut p2] {
+            col.add_issue(
+                "G-1",
+                "cap",
+                "failed",
+                &["pdfua"],
+                Occurrence::at(Some(2), Some(b2)),
+            );
+            col.add_issue(
+                "G-1",
+                "cap",
+                "failed",
+                &["pdfua"],
+                Occurrence::at(Some(2), Some(b2)),
+            );
+            col.add_image_issue(
+                "IMG-1",
+                "img",
+                "failed",
+                &["pdfua"],
+                Occurrence::at(Some(2), Some(b2)),
+                Some((20, 0)),
+            );
+        }
+        p1.merge_from(p2);
+        // Subsequent overlapping occurrence on page 2 must deduplicate via remapped `listed`.
+        for col in [&mut seq, &mut p1] {
+            col.add_issue(
+                "G-1",
+                "cap",
+                "failed",
+                &["pdfua"],
+                Occurrence::at(Some(2), Some(b2)),
+            );
+        }
+
+        let fake_img = |id: lopdf::ObjectId| Some(format!("img-{}:{}", id.0, id.1));
+        seq.write_image_data(fake_img);
+        p1.write_image_data(fake_img);
+
+        let info = DocumentInfo {
+            path: None,
+            file_name: "d.pdf".to_string(),
+            pages: 2,
+            size_bytes: None,
+        };
+        assert_eq!(
+            serde_json::to_string(&p1.into_report(info.clone(), 0.0)).unwrap(),
+            serde_json::to_string(&seq.into_report(info, 0.0)).unwrap()
+        );
     }
 }

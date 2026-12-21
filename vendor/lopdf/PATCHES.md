@@ -39,3 +39,6 @@
    - Resolve indirect entries inside `/Encrypt` dictionaries (such as indirect `/O`, `/U`, `/OE`, `/UE`, `/Perms`, `/CF`, `/StmF`, `/StrF`) and skip decrypting indirect objects owned by `/Encrypt` (`ISO 32000-1`, 7.3.10 & 7.6.1).
    - Skip PDF `%` comments alongside white space in `ObjectStream` offset headers and before embedded objects (`ISO 32000-1`, 7.2.3 & 7.5.7).
    - In lenient mode, accept ISO 32000-1 Table 1 white-space (such as a single space in `startxref <offset>\n%%EOF`) around the `startxref` offset (`ISO 32000-1`, 7.5.5) while keeping strict mode compliant.
+7. **SIMD Flate decompression backend and reusable inflater (`Cargo.toml`, `src/object.rs`):**
+   - Select `flate2`'s pure-Rust `zlib-rs` backend (`default-features = false, features = ["zlib-rs"]`) for SIMD-accelerated `FlateDecode` decompression across native and WebAssembly targets without requiring a C toolchain.
+   - Reuse a thread-local `flate2::Decompress` state via `.reset()` and inflate directly into the target `Vec<u8>` in `Stream::decompress_zlib`, eliminating per-stream inflate-state and intermediate `BufReader` allocations on small font/CMap/object streams while keeping strict `MemoryLimitExceeded` bounds.

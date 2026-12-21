@@ -5,10 +5,9 @@
 
 use crate::color::{parse_space, to_rgb, Space};
 use crate::pdf_utils::{get_array, get_bool, get_dict_entry, get_number, resolve};
-use flate2::read::ZlibDecoder;
+use flate2::{Decompress, FlushDecompress, Status};
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream};
 use serde_json::Value;
-use std::io::Read;
 use std::sync::OnceLock;
 use zune_jpeg::zune_core::colorspace::ColorSpace as JpegColorSpace;
 use zune_jpeg::zune_core::options::DecoderOptions as JpegOptions;
@@ -1741,37 +1740,79 @@ fn decode_jbig2(
 }
 
 fn decode_flate(input: &[u8]) -> Option<Vec<u8>> {
-    let mut decoder = ZlibDecoder::new(input);
-    let init_cap = input.len().saturating_mul(3).clamp(1024, 4 << 20);
-    let mut out = Vec::with_capacity(init_cap);
-    let mut chunk = [0u8; 65536];
-    loop {
-        match decoder.read(&mut chunk) {
-            Ok(0) => break,
-            Ok(n) => {
-                if out.len() + n > MAX_DECOMPRESSED_BYTES {
-                    return None;
-                }
-                out.extend_from_slice(&chunk[..n]);
+    thread_local! {
+        static INFLATER: std::cell::RefCell<Decompress> =
+            std::cell::RefCell::new(Decompress::new(true));
+    }
+    fn inflate_into(
+        dec: &mut Decompress,
+        zlib_header: bool,
+        input: &[u8],
+        out: &mut Vec<u8>,
+    ) -> Result<bool, flate2::DecompressError> {
+        dec.reset(zlib_header);
+        let mut in_pos = 0usize;
+        loop {
+            if out.len() > MAX_DECOMPRESSED_BYTES {
+                return Ok(false);
             }
-            Err(_) => {
-                // Fallback to raw deflate if zlib header is omitted, or return partial output.
-                if !out.is_empty() {
-                    break;
+            if out.len() == out.capacity() {
+                let remaining = MAX_DECOMPRESSED_BYTES
+                    .saturating_add(1)
+                    .saturating_sub(out.len());
+                if remaining == 0 {
+                    return Ok(false);
                 }
-                let mut raw_dec = flate2::read::DeflateDecoder::new(input);
-                let mut raw_out = Vec::with_capacity(init_cap);
-                while let Ok(n) = raw_dec.read(&mut chunk) {
-                    if n == 0 || raw_out.len() + n > MAX_DECOMPRESSED_BYTES {
-                        break;
+                let grow = remaining.min(out.len().clamp(4096, 4 << 20));
+                out.reserve_exact(grow);
+            }
+            let before_in = dec.total_in();
+            let before_out = dec.total_out();
+            let flush = if in_pos >= input.len() {
+                FlushDecompress::Finish
+            } else {
+                FlushDecompress::None
+            };
+            match dec.decompress_vec(&input[in_pos..], out, flush) {
+                Ok(Status::StreamEnd) => return Ok(out.len() <= MAX_DECOMPRESSED_BYTES),
+                Ok(Status::Ok) | Ok(Status::BufError) => {
+                    in_pos += (dec.total_in() - before_in) as usize;
+                    if dec.total_in() == before_in && dec.total_out() == before_out {
+                        if out.len() == out.capacity() {
+                            continue;
+                        }
+                        return Ok(out.len() <= MAX_DECOMPRESSED_BYTES);
                     }
-                    raw_out.extend_from_slice(&chunk[..n]);
                 }
-                return (!raw_out.is_empty()).then_some(raw_out);
+                Err(e) => return Err(e),
             }
         }
     }
-    Some(out)
+
+    let init_cap = input
+        .len()
+        .saturating_mul(3)
+        .clamp(1024, 4 << 20)
+        .min(MAX_DECOMPRESSED_BYTES.saturating_add(1));
+    let mut out = Vec::with_capacity(init_cap);
+    if input.is_empty() {
+        return Some(out);
+    }
+    INFLATER.with(|cell| {
+        let mut dec = cell.borrow_mut();
+        match inflate_into(&mut dec, true, input, &mut out) {
+            Ok(true) => Some(out),
+            Ok(false) => None,
+            Err(_) => {
+                if !out.is_empty() {
+                    return (out.len() <= MAX_DECOMPRESSED_BYTES).then_some(out);
+                }
+                let mut raw_out = Vec::with_capacity(init_cap);
+                let _ = inflate_into(&mut dec, false, input, &mut raw_out);
+                (!raw_out.is_empty() && raw_out.len() <= MAX_DECOMPRESSED_BYTES).then_some(raw_out)
+            }
+        }
+    })
 }
 
 /// PDF LZWDecode filter (ISO 32000-1, 7.4.4.2): MSB-first variable-width codes (9..12 bits).

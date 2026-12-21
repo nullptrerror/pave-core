@@ -45,10 +45,39 @@ pub(crate) fn nul_as_whitespace(bytes: &[u8]) -> std::borrow::Cow<'_, [u8]> {
     if !bytes.contains(&0) {
         return std::borrow::Cow::Borrowed(bytes);
     }
+    const LO: u64 = 0x0101_0101_0101_0101;
+    const HI: u64 = 0x8080_8080_8080_8080;
+    const PCT: u64 = 0x2525_2525_2525_2525; // '%'
+    const LPAREN: u64 = 0x2828_2828_2828_2828; // '('
+    const LT: u64 = 0x3C3C_3C3C_3C3C_3C3C; // '<'
+    const CAP_I: u64 = 0x4949_4949_4949_4949; // 'I'
+    const CAP_E: u64 = 0x4545_4545_4545_4545; // 'E'
+    #[inline(always)]
+    fn any_zero_byte(w: u64) -> bool {
+        (w.wrapping_sub(LO) & !w & HI) != 0
+    }
     let delimiter = |b: u8| b"()<>[]{}/%".contains(&b) || b.is_ascii_whitespace() || b == 0;
     let mut out: Option<Vec<u8>> = None;
     let mut i = 0;
-    while i < bytes.len() {
+    let len = bytes.len();
+    while i < len {
+        // Skip 8-byte runs containing none of {NUL, '%', '(', '<', 'I'}.
+        while i + 8 <= len {
+            let w = u64::from_ne_bytes(bytes[i..i + 8].try_into().unwrap());
+            if !any_zero_byte(w)
+                && !any_zero_byte(w ^ PCT)
+                && !any_zero_byte(w ^ LPAREN)
+                && !any_zero_byte(w ^ LT)
+                && !any_zero_byte(w ^ CAP_I)
+            {
+                i += 8;
+            } else {
+                break;
+            }
+        }
+        if i >= len {
+            break;
+        }
         match bytes[i] {
             0 => {
                 let buf = out.get_or_insert_with(|| bytes.to_vec());
@@ -56,13 +85,13 @@ pub(crate) fn nul_as_whitespace(bytes: &[u8]) -> std::borrow::Cow<'_, [u8]> {
                 i += 1;
             }
             b'%' => {
-                while i < bytes.len() && bytes[i] != b'\n' && bytes[i] != b'\r' {
+                while i < len && bytes[i] != b'\n' && bytes[i] != b'\r' {
                     i += 1;
                 }
             }
             b'(' => {
                 let mut depth = 0usize;
-                while i < bytes.len() {
+                while i < len {
                     match bytes[i] {
                         b'\\' => i += 1,
                         b'(' => depth += 1,
@@ -79,7 +108,7 @@ pub(crate) fn nul_as_whitespace(bytes: &[u8]) -> std::borrow::Cow<'_, [u8]> {
                 }
             }
             b'<' if bytes.get(i + 1) != Some(&b'<') => {
-                while i < bytes.len() && bytes[i] != b'>' {
+                while i < len && bytes[i] != b'>' {
                     i += 1;
                 }
                 i += 1;
@@ -90,12 +119,37 @@ pub(crate) fn nul_as_whitespace(bytes: &[u8]) -> std::borrow::Cow<'_, [u8]> {
             {
                 // Inline image data runs to the first "EI" between white space.
                 i += 3;
-                while i + 2 < bytes.len()
-                    && !(bytes[i - 1].is_ascii_whitespace()
-                        && &bytes[i..i + 2] == b"EI"
-                        && delimiter(bytes[i + 2]))
-                {
-                    i += 1;
+                let limit = len.saturating_sub(2);
+                let mut found = false;
+                while i + 8 <= limit {
+                    let w = u64::from_le_bytes(bytes[i..i + 8].try_into().unwrap());
+                    let x = w ^ CAP_E;
+                    let mut mask = x.wrapping_sub(LO) & !x & HI;
+                    while mask != 0 {
+                        let pos = i + (mask.trailing_zeros() as usize >> 3);
+                        if bytes[pos - 1].is_ascii_whitespace()
+                            && bytes[pos + 1] == b'I'
+                            && delimiter(bytes[pos + 2])
+                        {
+                            i = pos;
+                            found = true;
+                            break;
+                        }
+                        mask &= mask - 1;
+                    }
+                    if found {
+                        break;
+                    }
+                    i += 8;
+                }
+                if !found {
+                    while i < limit
+                        && !(bytes[i - 1].is_ascii_whitespace()
+                            && &bytes[i..i + 2] == b"EI"
+                            && delimiter(bytes[i + 2]))
+                    {
+                        i += 1;
+                    }
                 }
             }
             _ => i += 1,
@@ -2631,6 +2685,116 @@ struct CachedStroke {
     short: bool,
 }
 
+static SPACE_GRAY: Space = Space::Gray;
+static SPACE_RGB: Space = Space::Rgb;
+static SPACE_CMYK: Space = Space::Cmyk;
+
+/// Compact colour space handle stored in `State` and `Walker::color_spaces`: inline zero-cost
+/// tags for device spaces and O(1) `Rc`-shared handles for ICC/Indexed/Separation/DeviceN/Pattern
+/// spaces, eliminating deep clones of `Vec<u8>` lookup tables and `lopdf::Object` tint functions
+/// on `cs`/`CS` and `q`/`Q`.
+#[derive(Clone)]
+enum StateSpace {
+    Gray,
+    Rgb,
+    Cmyk,
+    Other(std::rc::Rc<Space>),
+}
+
+impl StateSpace {
+    #[inline]
+    fn from_space(space: Space) -> Self {
+        match space {
+            Space::Gray => Self::Gray,
+            Space::Rgb => Self::Rgb,
+            Space::Cmyk => Self::Cmyk,
+            other => Self::Other(std::rc::Rc::new(other)),
+        }
+    }
+
+    #[inline]
+    fn as_space(&self) -> &Space {
+        match self {
+            Self::Gray => &SPACE_GRAY,
+            Self::Rgb => &SPACE_RGB,
+            Self::Cmyk => &SPACE_CMYK,
+            Self::Other(rc) => rc,
+        }
+    }
+
+    #[inline]
+    fn is_pattern(&self) -> bool {
+        matches!(self, Self::Other(rc) if matches!(rc.as_ref(), Space::Pattern(_)))
+    }
+}
+
+/// Copy-on-write rarely-mutated graphics state (line style, dashes, patterns, soft masks,
+/// blend modes, clip shapes, transparency groups), lazily allocated only when mutated so
+/// default streams incur zero `Rc` refcount overhead on `q`/`Q` and zero indirection per leaf.
+#[derive(Clone)]
+struct RareState {
+    line_cap: i64,
+    raster_line_cap: i64,
+    line_join: i64,
+    miter_limit: f64,
+    dashed: bool,
+    dash: Option<std::rc::Rc<[f64]>>,
+    dash_phase: f64,
+    /// Fill pattern (pre-encoded leafcode object: objectId, pattern-to-device matrix, color).
+    fill_pattern: Option<std::rc::Rc<[u8]>>,
+    stroke_pattern: Option<std::rc::Rc<[u8]>>,
+    /// Soft mask of the graphics state: group form, subtype, CTM when set, backdrop, transfer.
+    soft_mask_group: Option<std::rc::Rc<Value>>,
+    /// Compositing beyond plain alpha: a soft mask or a non-Normal blend mode.
+    soft_mask: bool,
+    blend: bool,
+    /// The clip paths that are not axis-aligned rectangles (those `clip` bounds exactly):
+    /// device-space subpaths, flattened, and whether the even-odd rule applies.
+    clip_shapes: Option<std::rc::Rc<Vec<std::rc::Rc<Value>>>>,
+    /// Enclosing transparency groups (11.6.6): the soft masks, product of constant fill
+    /// alphas and whether a blend mode was current when each was painted. They apply to
+    /// the group's result, while its content starts without them.
+    group_masks: Option<std::rc::Rc<Vec<Value>>>,
+    group_masks_encoded: Option<std::rc::Rc<[u8]>>,
+    group_alpha: f64,
+    group_blend: bool,
+    /// The current non-Normal blend mode, and those of enclosing transparency groups.
+    blend_mode: Option<std::rc::Rc<str>>,
+    group_blend_modes: Option<std::rc::Rc<Vec<String>>>,
+    /// Enclosing transparency groups, outermost first, as the rasterizer composites them:
+    /// id, blend mode, constant alpha, isolation, soft mask and device bounds.
+    groups: Option<std::rc::Rc<Vec<Value>>>,
+    groups_encoded: Option<std::rc::Rc<[u8]>>,
+}
+
+impl Default for RareState {
+    fn default() -> Self {
+        Self {
+            line_cap: 0,
+            raster_line_cap: 0,
+            line_join: 0,
+            miter_limit: 10.,
+            dashed: false,
+            dash: None,
+            dash_phase: 0.,
+            fill_pattern: None,
+            stroke_pattern: None,
+            soft_mask_group: None,
+            soft_mask: false,
+            blend: false,
+            clip_shapes: None,
+            group_masks: None,
+            group_masks_encoded: None,
+            group_alpha: 1.,
+            group_blend: false,
+            blend_mode: None,
+            group_blend_modes: None,
+            groups: None,
+            groups_encoded: None,
+        }
+    }
+}
+
 #[derive(Clone)]
 struct State {
     ctm: Matrix,
@@ -2648,29 +2812,17 @@ struct State {
     tz: f64,
     rise: f64,
     render_mode: i64,
-    clipped: bool,
-    line_width: f64,
-    raster_line_width: f64,
-    line_cap: i64,
-    raster_line_cap: i64,
-    line_join: i64,
-    miter_limit: f64,
-    dashed: bool,
-    dash: Option<std::rc::Rc<[f64]>>,
-    dash_phase: f64,
     /// CTM at the start of the content stream: pattern space maps into this space.
     base_ctm: Matrix,
     /// CTM relative to the current content stream's start (`cm` operators from the identity).
     local_ctm: Matrix,
-    /// Fill pattern (pre-encoded leafcode object: objectId, pattern-to-device matrix, color).
-    fill_pattern: Option<std::rc::Rc<[u8]>>,
-    stroke_pattern: Option<std::rc::Rc<[u8]>>,
-    /// Soft mask of the graphics state: group form, subtype, CTM when set, backdrop, transfer.
-    soft_mask_group: Option<std::rc::Rc<Value>>,
-    fill_space: Space,
+    clipped: bool,
+    line_width: f64,
+    raster_line_width: f64,
+    fill_space: StateSpace,
     fill: ColorValues,
     fill_cache: std::cell::Cell<Option<CachedFill>>,
-    stroke_space: Space,
+    stroke_space: StateSpace,
     stroke: ColorValues,
     stroke_cache: std::cell::Cell<Option<CachedStroke>>,
     fill_alpha: f64,
@@ -2684,26 +2836,9 @@ struct State {
     /// Opaque colour-space tags passed to `ScanHooks::encode_alpha_byte` for fill/stroke alpha.
     fill_alpha_tag: u8,
     stroke_alpha_tag: u8,
-    /// Compositing beyond plain alpha: a soft mask or a non-Normal blend mode.
-    soft_mask: bool,
-    blend: bool,
     /// Bounds of the clipping region (intersection of clip path bounds), when clipped.
     clip: Option<[f64; 4]>,
-    /// The clip paths that are not axis-aligned rectangles (those `clip` bounds exactly):
-    /// device-space subpaths, flattened, and whether the even-odd rule applies.
-    clip_shapes: Option<std::rc::Rc<Vec<std::rc::Rc<Value>>>>,
-    /// Enclosing transparency groups (11.6.6): the soft masks, product of constant fill
-    /// alphas and whether a blend mode was current when each was painted. They apply to
-    /// the group's result, while its content starts without them.
-    group_masks: Option<std::rc::Rc<Vec<Value>>>,
-    group_alpha: f64,
-    group_blend: bool,
-    /// The current non-Normal blend mode, and those of enclosing transparency groups.
-    blend_mode: Option<std::rc::Rc<str>>,
-    group_blend_modes: Option<std::rc::Rc<Vec<String>>>,
-    /// Enclosing transparency groups, outermost first, as the rasterizer composites them:
-    /// id, blend mode, constant alpha, isolation, soft mask and device bounds.
-    groups: Option<std::rc::Rc<Vec<Value>>>,
+    rare: Option<std::rc::Rc<RareState>>,
 }
 impl State {
     fn new(hooks: &dyn ScanHooks) -> Self {
@@ -2716,18 +2851,27 @@ impl State {
     }
 
     #[inline]
+    fn rare_mut(&mut self) -> &mut RareState {
+        std::rc::Rc::make_mut(
+            self.rare
+                .get_or_insert_with(|| std::rc::Rc::new(RareState::default())),
+        )
+    }
+
+    #[inline]
     fn resolved_fill(&self, doc: &Document, hooks: &dyn ScanHooks) -> CachedFill {
         if let Some(cached) = self.fill_cache.get() {
             return cached;
         }
+        let sp = self.fill_space.as_space();
         let cached = CachedFill {
-            rgb: to_rgb_with_hooks(doc, &self.fill_space, &self.fill, hooks),
-            alt: hooks.convert_alt_color(doc, &self.fill_space, &self.fill),
-            sampled_tint: crate::color::is_sampled_tint(doc, &self.fill_space),
-            from_cmyk: is_cmyk_based(&self.fill_space),
-            gray: matches!(self.fill_space, Space::Gray),
-            short: !matches!(self.fill_space, Space::Pattern(_) | Space::Unknown(_))
-                && self.fill.len() < self.fill_space.components(),
+            rgb: to_rgb_with_hooks(doc, sp, &self.fill, hooks),
+            alt: hooks.convert_alt_color(doc, sp, &self.fill),
+            sampled_tint: crate::color::is_sampled_tint(doc, sp),
+            from_cmyk: is_cmyk_based(sp),
+            gray: matches!(sp, Space::Gray),
+            short: !matches!(sp, Space::Pattern(_) | Space::Unknown(_))
+                && self.fill.len() < sp.components(),
         };
         self.fill_cache.set(Some(cached));
         cached
@@ -2738,12 +2882,13 @@ impl State {
         if let Some(cached) = self.stroke_cache.get() {
             return cached;
         }
+        let sp = self.stroke_space.as_space();
         let cached = CachedStroke {
-            rgb: to_rgb_with_hooks(doc, &self.stroke_space, &self.stroke, hooks),
-            alt: hooks.convert_alt_color(doc, &self.stroke_space, &self.stroke),
-            gray: matches!(self.stroke_space, Space::Gray),
-            short: !matches!(self.stroke_space, Space::Pattern(_) | Space::Unknown(_))
-                && self.stroke.len() < self.stroke_space.components(),
+            rgb: to_rgb_with_hooks(doc, sp, &self.stroke, hooks),
+            alt: hooks.convert_alt_color(doc, sp, &self.stroke),
+            gray: matches!(sp, Space::Gray),
+            short: !matches!(sp, Space::Pattern(_) | Space::Unknown(_))
+                && self.stroke.len() < sp.components(),
         };
         self.stroke_cache.set(Some(cached));
         cached
@@ -2766,25 +2911,15 @@ impl Default for State {
             tz: 100.,
             rise: 0.,
             render_mode: 0,
+            base_ctm: IDENTITY,
+            local_ctm: IDENTITY,
             clipped: false,
             line_width: 1.,
             raster_line_width: 1.,
-            line_cap: 0,
-            raster_line_cap: 0,
-            line_join: 0,
-            miter_limit: 10.,
-            dashed: false,
-            dash: None,
-            dash_phase: 0.,
-            base_ctm: IDENTITY,
-            local_ctm: IDENTITY,
-            fill_pattern: None,
-            stroke_pattern: None,
-            soft_mask_group: None,
-            fill_space: Space::Gray,
+            fill_space: StateSpace::Gray,
             fill: ColorValues::Inline([0., 0., 0., 0.], 1),
             fill_cache: std::cell::Cell::new(None),
-            stroke_space: Space::Gray,
+            stroke_space: StateSpace::Gray,
             stroke: ColorValues::Inline([0., 0., 0., 0.], 1),
             stroke_cache: std::cell::Cell::new(None),
             fill_alpha: 1.,
@@ -2793,16 +2928,8 @@ impl Default for State {
             clip_null: false,
             fill_alpha_tag: 0,
             stroke_alpha_tag: 0,
-            soft_mask: false,
-            blend: false,
             clip: None,
-            clip_shapes: None,
-            group_masks: None,
-            group_alpha: 1.,
-            group_blend: false,
-            blend_mode: None,
-            group_blend_modes: None,
-            groups: None,
+            rare: None,
         }
     }
 }
@@ -3341,7 +3468,7 @@ impl Subpaths {
 
 type FontCacheEntry = (Option<std::sync::Arc<FontWidths>>, std::rc::Rc<FontFields>);
 type DocumentFontsCache = HashMap<(ObjectId, u8), Option<std::sync::Arc<FontWidths>>>;
-type ColorSpaceCacheEntry = (Space, ColorValues, u8);
+type ColorSpaceCacheEntry = (StateSpace, ColorValues, u8);
 type PatternCacheEntry = Option<(String, Matrix, Option<std::rc::Rc<[u8]>>)>;
 
 #[derive(Clone)]
@@ -3633,73 +3760,101 @@ impl Walker<'_> {
                     r.set_opt_f64_slice("strokeColor", stroke_c.rgb.as_ref().map(|c| c.as_slice()));
                 }
             }
-            let fill_pat = if need_fill && matches!(state.fill_space, Space::Pattern(_)) {
-                state.fill_pattern.as_deref()
+            if let Some(rare) = state.rare.as_deref() {
+                let fill_pat = if need_fill && state.fill_space.is_pattern() {
+                    rare.fill_pattern.as_deref()
+                } else {
+                    None
+                };
+                if let Some(bytes) = fill_pat {
+                    r.set_encoded("fillPattern", bytes);
+                } else if inventory_fields {
+                    r.set_null("fillPattern");
+                }
+                let stroke_pat = if need_stroke && state.stroke_space.is_pattern() {
+                    rare.stroke_pattern.as_deref()
+                } else {
+                    None
+                };
+                if let Some(bytes) = stroke_pat {
+                    r.set_encoded("strokePattern", bytes);
+                } else if inventory_fields {
+                    r.set_null("strokePattern");
+                }
+                let eff_fill_alpha = state.fill_alpha * rare.group_alpha;
+                let eff_stroke_alpha = state.stroke_alpha * rare.group_alpha;
+                if full_fields || (need_fill && eff_fill_alpha != 1.0) {
+                    r.set_f64("fillAlpha", eff_fill_alpha);
+                }
+                if full_fields || (need_stroke && eff_stroke_alpha != 1.0) {
+                    r.set_f64("strokeAlpha", eff_stroke_alpha);
+                }
+                let has_group_masks = rare.group_masks.as_deref().is_some_and(|v| !v.is_empty());
+                if full_fields {
+                    r.set_bool("softMask", rare.soft_mask || has_group_masks);
+                }
+                if full_fields || rare.soft_mask {
+                    r.set_bool("ownSoftMask", rare.soft_mask);
+                }
+                let smask_grp = if rare.soft_mask {
+                    rare.soft_mask_group.as_deref()
+                } else {
+                    None
+                };
+                if inventory_fields || smask_grp.is_some() {
+                    r.set_option("softMaskGroup", smask_grp);
+                }
+                if let Some(enc) = rare.group_masks_encoded.as_deref() {
+                    r.set_encoded("groupMasks", enc);
+                } else if inventory_fields {
+                    r.set_values("groupMasks", &[]);
+                }
+                if full_fields {
+                    r.set_bool("blendMode", rare.blend || rare.group_blend);
+                }
+                if inventory_fields || rare.blend_mode.is_some() {
+                    r.set_opt_str("blendModeName", rare.blend_mode.as_deref());
+                }
+                if inventory_fields {
+                    r.set(
+                        "groupBlendModes",
+                        rare.group_blend_modes
+                            .as_deref()
+                            .map_or(&[][..], Vec::as_slice),
+                    );
+                }
+                if let Some(enc) = rare.groups_encoded.as_deref() {
+                    r.set_encoded("groups", enc);
+                } else if inventory_fields {
+                    r.set_values("groups", &[]);
+                }
             } else {
-                None
-            };
-            if let Some(bytes) = fill_pat {
-                r.set_encoded("fillPattern", bytes);
-            } else if inventory_fields {
-                r.set_null("fillPattern");
-            }
-            let stroke_pat = if need_stroke && matches!(state.stroke_space, Space::Pattern(_)) {
-                state.stroke_pattern.as_deref()
-            } else {
-                None
-            };
-            if let Some(bytes) = stroke_pat {
-                r.set_encoded("strokePattern", bytes);
-            } else if inventory_fields {
-                r.set_null("strokePattern");
-            }
-            let eff_fill_alpha = state.fill_alpha * state.group_alpha;
-            let eff_stroke_alpha = state.stroke_alpha * state.group_alpha;
-            if full_fields || (need_fill && eff_fill_alpha != 1.0) {
-                r.set_f64("fillAlpha", eff_fill_alpha);
-            }
-            if full_fields || (need_stroke && eff_stroke_alpha != 1.0) {
-                r.set_f64("strokeAlpha", eff_stroke_alpha);
-            }
-            let has_group_masks = state.group_masks.as_deref().is_some_and(|v| !v.is_empty());
-            if full_fields {
-                r.set_bool("softMask", state.soft_mask || has_group_masks);
-            }
-            if full_fields || state.soft_mask {
-                r.set_bool("ownSoftMask", state.soft_mask);
-            }
-            let smask_grp = if state.soft_mask {
-                state.soft_mask_group.as_deref()
-            } else {
-                None
-            };
-            if inventory_fields || smask_grp.is_some() {
-                r.set_option("softMaskGroup", smask_grp);
-            }
-            if let Some(gm) = state.group_masks.as_deref().filter(|v| !v.is_empty()) {
-                r.set_values("groupMasks", gm);
-            } else if inventory_fields {
-                r.set_values("groupMasks", &[]);
-            }
-            if full_fields {
-                r.set_bool("blendMode", state.blend || state.group_blend);
-            }
-            if inventory_fields || state.blend_mode.is_some() {
-                r.set_opt_str("blendModeName", state.blend_mode.as_deref());
-            }
-            if inventory_fields {
-                r.set(
-                    "groupBlendModes",
-                    state
-                        .group_blend_modes
-                        .as_deref()
-                        .map_or(&[][..], Vec::as_slice),
-                );
-            }
-            if let Some(grps) = state.groups.as_deref().filter(|v| !v.is_empty()) {
-                r.set_values("groups", grps);
-            } else if inventory_fields {
-                r.set_values("groups", &[]);
+                if inventory_fields {
+                    r.set_null("fillPattern");
+                    r.set_null("strokePattern");
+                }
+                if full_fields || (need_fill && state.fill_alpha != 1.0) {
+                    r.set_f64("fillAlpha", state.fill_alpha);
+                }
+                if full_fields || (need_stroke && state.stroke_alpha != 1.0) {
+                    r.set_f64("strokeAlpha", state.stroke_alpha);
+                }
+                if full_fields {
+                    r.set_bool("softMask", false);
+                    r.set_bool("ownSoftMask", false);
+                }
+                if inventory_fields {
+                    r.set_option("softMaskGroup", None);
+                    r.set_values("groupMasks", &[]);
+                }
+                if full_fields {
+                    r.set_bool("blendMode", false);
+                }
+                if inventory_fields {
+                    r.set_opt_str("blendModeName", None);
+                    r.set("groupBlendModes", &[] as &[String]);
+                    r.set_values("groups", &[]);
+                }
             }
             if full_fields {
                 r.set_u64("clipId", state.clip_id);
@@ -3755,7 +3910,12 @@ impl Walker<'_> {
                 r.set_bool("streamUnpainted", true);
             }
             if kind != "text" {
-                if let Some(cs) = state.clip_shapes.as_deref().filter(|v| !v.is_empty()) {
+                if let Some(cs) = state
+                    .rare
+                    .as_deref()
+                    .and_then(|r| r.clip_shapes.as_deref())
+                    .filter(|v| !v.is_empty())
+                {
                     r.set_written("clipShapeIds", |out| {
                         out.push(8);
                         crate::leafcode::length(cs.len(), out);
@@ -4162,12 +4322,12 @@ impl Walker<'_> {
                                     let tag = self.hooks.color_alpha_tag_device(b"DeviceGray");
                                     let col = ColorValues::Inline([v, 0.0, 0.0, 0.0], 1);
                                     if op.operator == "g" {
-                                        state.fill_space = Space::Gray;
+                                        state.fill_space = StateSpace::Gray;
                                         state.fill = col;
                                         state.fill_cache.set(None);
                                         state.fill_alpha_tag = tag;
                                     } else {
-                                        state.stroke_space = Space::Gray;
+                                        state.stroke_space = StateSpace::Gray;
                                         state.stroke = col;
                                         state.stroke_cache.set(None);
                                         state.stroke_alpha_tag = tag;
@@ -4186,12 +4346,12 @@ impl Walker<'_> {
                                     let tag = self.hooks.color_alpha_tag_device(b"DeviceRGB");
                                     let col = ColorValues::Inline([r, g, bl, 0.0], 3);
                                     if op.operator == "rg" {
-                                        state.fill_space = Space::Rgb;
+                                        state.fill_space = StateSpace::Rgb;
                                         state.fill = col;
                                         state.fill_cache.set(None);
                                         state.fill_alpha_tag = tag;
                                     } else {
-                                        state.stroke_space = Space::Rgb;
+                                        state.stroke_space = StateSpace::Rgb;
                                         state.stroke = col;
                                         state.stroke_cache.set(None);
                                         state.stroke_alpha_tag = tag;
@@ -4210,12 +4370,12 @@ impl Walker<'_> {
                                     let tag = self.hooks.color_alpha_tag_device(b"DeviceCMYK");
                                     let col = ColorValues::Inline([c0, c1, c2, c3], 4);
                                     if op.operator == "k" {
-                                        state.fill_space = Space::Cmyk;
+                                        state.fill_space = StateSpace::Cmyk;
                                         state.fill = col;
                                         state.fill_cache.set(None);
                                         state.fill_alpha_tag = tag;
                                     } else {
-                                        state.stroke_space = Space::Cmyk;
+                                        state.stroke_space = StateSpace::Cmyk;
                                         state.stroke = col;
                                         state.stroke_cache.set(None);
                                         state.stroke_alpha_tag = tag;
@@ -4724,19 +4884,28 @@ impl Walker<'_> {
                     "J" => {
                         if let Some(first) = op.operands.first() {
                             let c = number(self.doc, first)? as i64;
-                            state.line_cap = c;
-                            state.raster_line_cap = c;
+                            if c != 0 || state.rare.is_some() {
+                                let rare = state.rare_mut();
+                                rare.line_cap = c;
+                                rare.raster_line_cap = c;
+                            }
                         }
                     }
                     // Join, miter limit, and dash operators (ISO 32000-1, Table 57).
                     "j" => {
                         if let Some(first) = op.operands.first() {
-                            state.line_join = number(self.doc, first)? as i64;
+                            let j = number(self.doc, first)? as i64;
+                            if j != 0 || state.rare.is_some() {
+                                state.rare_mut().line_join = j;
+                            }
                         }
                     }
                     "M" => {
                         if let Some(first) = op.operands.first() {
-                            state.miter_limit = number(self.doc, first)?;
+                            let m = number(self.doc, first)?;
+                            if m != 10. || state.rare.is_some() {
+                                state.rare_mut().miter_limit = m;
+                            }
                         }
                     }
                     "d" => {
@@ -4747,26 +4916,30 @@ impl Walker<'_> {
                             .and_then(|o| o.as_array().ok())
                             .map(|a| a.iter().filter_map(|v| number(self.doc, v).ok()).collect())
                             .unwrap_or_default();
-                        state.dashed = !array.is_empty();
-                        state.dash = if state.dashed {
-                            Some(std::rc::Rc::from(array))
-                        } else {
-                            None
-                        };
-                        state.dash_phase = op
+                        let phase = op
                             .operands
                             .get(1)
                             .and_then(|o| number(self.doc, o).ok())
                             .unwrap_or(0.);
+                        if !array.is_empty() || phase != 0. || state.rare.is_some() {
+                            let rare = state.rare_mut();
+                            rare.dashed = !array.is_empty();
+                            rare.dash = if rare.dashed {
+                                Some(std::rc::Rc::from(array))
+                            } else {
+                                None
+                            };
+                            rare.dash_phase = phase;
+                        }
                     }
                     // Colours (ISO 32000-1, 8.6.8) and ExtGState constant alpha.
                     "g" | "rg" | "k" | "G" | "RG" | "K" => {
                         let (space, dev_name) = match op.operator {
-                            "g" | "G" => (Space::Gray, b"DeviceGray".as_slice()),
-                            "rg" | "RG" => (Space::Rgb, b"DeviceRGB".as_slice()),
-                            _ => (Space::Cmyk, b"DeviceCMYK".as_slice()),
+                            "g" | "G" => (StateSpace::Gray, b"DeviceGray".as_slice()),
+                            "rg" | "RG" => (StateSpace::Rgb, b"DeviceRGB".as_slice()),
+                            _ => (StateSpace::Cmyk, b"DeviceCMYK".as_slice()),
                         };
-                        let need = space.components();
+                        let need = space.as_space().components();
                         let tag = self.hooks.color_alpha_tag_device(dev_name);
                         let mut buf = [0.0; 4];
                         if op.operands.len() == need {
@@ -4787,7 +4960,7 @@ impl Walker<'_> {
                             }
                         } else {
                             let n = numeric()?;
-                            self.invalid_colour(op.operator, n.len(), &space);
+                            self.invalid_colour(op.operator, n.len(), space.as_space());
                         }
                     }
                     "cs" | "CS" => {
@@ -4805,10 +4978,11 @@ impl Walker<'_> {
                                     {
                                         cached.clone()
                                     } else {
-                                        let space = space_from_resource_with_hooks(
+                                        let space_raw = space_from_resource_with_hooks(
                                             self.doc, resources, name, self.hooks,
                                         );
-                                        let initial = ColorValues::initial_for(&space);
+                                        let initial = ColorValues::initial_for(&space_raw);
+                                        let space = StateSpace::from_space(space_raw);
                                         let tag = self
                                             .hooks
                                             .color_alpha_tag_resource(self.doc, resources, name);
@@ -4825,13 +4999,25 @@ impl Walker<'_> {
                                 state.fill_space = space;
                                 state.fill = initial;
                                 state.fill_cache.set(None);
-                                state.fill_pattern = None;
+                                if state
+                                    .rare
+                                    .as_deref()
+                                    .is_some_and(|r| r.fill_pattern.is_some())
+                                {
+                                    state.rare_mut().fill_pattern = None;
+                                }
                                 state.fill_alpha_tag = tag;
                             } else {
                                 state.stroke_space = space;
                                 state.stroke = initial;
                                 state.stroke_cache.set(None);
-                                state.stroke_pattern = None;
+                                if state
+                                    .rare
+                                    .as_deref()
+                                    .is_some_and(|r| r.stroke_pattern.is_some())
+                                {
+                                    state.rare_mut().stroke_pattern = None;
+                                }
                                 state.stroke_alpha_tag = tag;
                             }
                         }
@@ -4870,11 +5056,12 @@ impl Walker<'_> {
                         } else {
                             &state.stroke_space
                         };
-                        if !matches!(target, Space::Pattern(_) | Space::Unknown(_))
-                            && op.operands.len() != target.components()
+                        let target_sp = target.as_space();
+                        if !matches!(target_sp, Space::Pattern(_) | Space::Unknown(_))
+                            && op.operands.len() != target_sp.components()
                         {
                             let target = target.clone();
-                            self.invalid_colour(op.operator, op.operands.len(), &target);
+                            self.invalid_colour(op.operator, op.operands.len(), target.as_space());
                         }
                         if is_fill {
                             state.fill = col;
@@ -4885,9 +5072,8 @@ impl Walker<'_> {
                         }
                         // A pattern fill or stroke: its object and matrix (pattern space to device space).
                         let filling = op.operator == "scn";
-                        if (filling && matches!(state.fill_space, Space::Pattern(_)))
-                            || (op.operator == "SCN"
-                                && matches!(state.stroke_space, Space::Pattern(_)))
+                        if (filling && state.fill_space.is_pattern())
+                            || (op.operator == "SCN" && state.stroke_space.is_pattern())
                         {
                             let pattern: Option<std::rc::Rc<[u8]>> =
                                 op.operands.last().and_then(|o| o.as_name().ok()).and_then(
@@ -4950,9 +5136,9 @@ impl Walker<'_> {
                                         // An uncoloured pattern (PaintType 2): the colour its cell is painted in,
                                         // the components before the name in the base space of [/Pattern base].
                                         let (space, col_vals) = if filling {
-                                            (&state.fill_space, &state.fill)
+                                            (state.fill_space.as_space(), &state.fill)
                                         } else {
-                                            (&state.stroke_space, &state.stroke)
+                                            (state.stroke_space.as_space(), &state.stroke)
                                         };
                                         let color = match space {
                                             Space::Pattern(Some(base))
@@ -4977,10 +5163,13 @@ impl Walker<'_> {
                                         Some(std::rc::Rc::from(enc))
                                     },
                                 );
-                            if filling {
-                                state.fill_pattern = pattern;
-                            } else {
-                                state.stroke_pattern = pattern;
+                            if pattern.is_some() || state.rare.is_some() {
+                                let rare = state.rare_mut();
+                                if filling {
+                                    rare.fill_pattern = pattern;
+                                } else {
+                                    rare.stroke_pattern = pattern;
+                                }
                             }
                         }
                     }
@@ -5244,47 +5433,68 @@ impl Walker<'_> {
                                     if let Some(w) = gs.line_width {
                                         state.line_width = w;
                                     }
-                                    if let Some(c) = gs.line_cap {
-                                        state.line_cap = c;
-                                    }
                                     if apply_line_state {
                                         state.raster_line_width = state.line_width;
-                                        state.raster_line_cap = state.line_cap;
-                                        if let Some(j) = gs.line_join {
-                                            state.line_join = j;
-                                        }
-                                        if let Some(m) = gs.miter_limit {
-                                            state.miter_limit = m;
-                                        }
-                                        if let Some(ref d) = gs.dash {
-                                            state.dashed = d.dashed;
-                                            state.dash = d.array.clone();
-                                            state.dash_phase = d.phase;
-                                        }
                                     }
-                                    match &gs.smask {
-                                        CachedSMask::Unset => {}
-                                        CachedSMask::None => {
-                                            state.soft_mask = false;
-                                            state.soft_mask_group = None;
+                                    let needs_rare = gs.line_cap.is_some()
+                                        || (apply_line_state
+                                            && (state
+                                                .rare
+                                                .as_deref()
+                                                .is_some_and(|r| r.raster_line_cap != r.line_cap)
+                                                || gs.line_join.is_some()
+                                                || gs.miter_limit.is_some()
+                                                || gs.dash.is_some()))
+                                        || matches!(gs.smask, CachedSMask::Active(_))
+                                        || (matches!(gs.smask, CachedSMask::None)
+                                            && state.rare.as_deref().is_some_and(|r| r.soft_mask))
+                                        || gs.blend.as_ref().is_some_and(|(is_b, _)| {
+                                            *is_b || state.rare.as_deref().is_some_and(|r| r.blend)
+                                        });
+                                    if needs_rare {
+                                        let ctm = state.ctm;
+                                        let rare = state.rare_mut();
+                                        if let Some(c) = gs.line_cap {
+                                            rare.line_cap = c;
                                         }
-                                        CachedSMask::Active(meta) => {
-                                            state.soft_mask = true;
-                                            state.soft_mask_group = meta.as_deref().map(|m| {
-                                                std::rc::Rc::new(json!({
-                                                    "group": m.group,
-                                                    "subtype": m.subtype,
-                                                    "matrix": state.ctm,
-                                                    "backdrop": m.backdrop,
-                                                    "transfer": m.transfer,
-                                                    "transferFunction": m.transfer_function
-                                                }))
-                                            });
+                                        if apply_line_state {
+                                            rare.raster_line_cap = rare.line_cap;
+                                            if let Some(j) = gs.line_join {
+                                                rare.line_join = j;
+                                            }
+                                            if let Some(m) = gs.miter_limit {
+                                                rare.miter_limit = m;
+                                            }
+                                            if let Some(ref d) = gs.dash {
+                                                rare.dashed = d.dashed;
+                                                rare.dash = d.array.clone();
+                                                rare.dash_phase = d.phase;
+                                            }
                                         }
-                                    }
-                                    if let Some((is_blend, ref mode)) = gs.blend {
-                                        state.blend = is_blend;
-                                        state.blend_mode = mode.clone();
+                                        match &gs.smask {
+                                            CachedSMask::Unset => {}
+                                            CachedSMask::None => {
+                                                rare.soft_mask = false;
+                                                rare.soft_mask_group = None;
+                                            }
+                                            CachedSMask::Active(meta) => {
+                                                rare.soft_mask = true;
+                                                rare.soft_mask_group = meta.as_deref().map(|m| {
+                                                    std::rc::Rc::new(json!({
+                                                        "group": m.group,
+                                                        "subtype": m.subtype,
+                                                        "matrix": ctm,
+                                                        "backdrop": m.backdrop,
+                                                        "transfer": m.transfer,
+                                                        "transferFunction": m.transfer_function
+                                                    }))
+                                                });
+                                            }
+                                        }
+                                        if let Some((is_blend, ref mode)) = gs.blend {
+                                            rare.blend = is_blend;
+                                            rare.blend_mode = mode.clone();
+                                        }
                                     }
                                 }
                             }
@@ -5295,9 +5505,6 @@ impl Walker<'_> {
                             let stroke = matches!(op.operator, "S" | "s" | "B" | "B*" | "b" | "b*");
                             let cap = self.outline_cap();
                             let points = shape.iter().map(Vec::len).sum::<usize>();
-                            let scale = (state.ctm[0] * state.ctm[3] - state.ctm[1] * state.ctm[2])
-                                .abs()
-                                .sqrt();
                             let fills = !matches!(op.operator, "S" | "s");
                             let skip_unpainted_geom = !inventory_fields
                                 && !retain_path_details
@@ -5336,6 +5543,10 @@ impl Walker<'_> {
                                         r.set_f64_slice("localCtm", &state.local_ctm);
                                     }
                                     if stroke {
+                                        let scale = (state.ctm[0] * state.ctm[3]
+                                            - state.ctm[1] * state.ctm[2])
+                                            .abs()
+                                            .sqrt();
                                         r.set_f64("userLineWidth", state.line_width);
                                         r.set_f64("lineWidth", state.line_width * scale);
                                         if state.raster_line_width != state.line_width {
@@ -5346,30 +5557,47 @@ impl Walker<'_> {
                                         } else if inventory_fields {
                                             r.set_null("rasterLineWidth");
                                         }
-                                        if state.raster_line_cap != state.line_cap {
-                                            r.set_i64("rasterLineCap", state.raster_line_cap);
+                                        let (
+                                            line_cap,
+                                            raster_line_cap,
+                                            line_join,
+                                            miter_limit,
+                                            dashed,
+                                        ) = match state.rare.as_deref() {
+                                            Some(rare) => (
+                                                rare.line_cap,
+                                                rare.raster_line_cap,
+                                                rare.line_join,
+                                                rare.miter_limit,
+                                                rare.dashed,
+                                            ),
+                                            None => (0, 0, 0, 10., false),
+                                        };
+                                        if raster_line_cap != line_cap {
+                                            r.set_i64("rasterLineCap", raster_line_cap);
                                         } else if inventory_fields {
                                             r.set_null("rasterLineCap");
                                         }
-                                        if retain_path_details || state.line_cap != 0 {
-                                            r.set_i64("lineCap", state.line_cap);
+                                        if retain_path_details || line_cap != 0 {
+                                            r.set_i64("lineCap", line_cap);
                                         }
                                         if retain_path_details {
-                                            r.set_i64("rasterLineJoin", state.line_join);
+                                            r.set_i64("rasterLineJoin", line_join);
                                         }
                                         r.set_f64("rasterUserLineWidth", state.raster_line_width);
                                         if retain_path_details {
-                                            r.set_f64("rasterMiterLimit", state.miter_limit);
+                                            r.set_f64("rasterMiterLimit", miter_limit);
                                         }
-                                        if retain_path_details || state.dashed {
-                                            r.set_bool("rasterDash", state.dashed);
+                                        if retain_path_details || dashed {
+                                            r.set_bool("rasterDash", dashed);
                                         }
-                                        if state.dashed {
+                                        if dashed {
+                                            let rare = state.rare.as_deref().unwrap();
                                             r.set_f64_slice(
                                                 "rasterDashArray",
-                                                state.dash.as_deref().unwrap_or(&[]),
+                                                rare.dash.as_deref().unwrap_or(&[]),
                                             );
-                                            r.set_f64("rasterDashPhase", state.dash_phase);
+                                            r.set_f64("rasterDashPhase", rare.dash_phase);
                                         } else if inventory_fields {
                                             r.set_null("rasterDashArray");
                                             r.set_null("rasterDashPhase");
@@ -5527,10 +5755,12 @@ impl Walker<'_> {
                                 && !shape.is_empty()
                                 && shape.iter().map(Vec::len).sum::<usize>() <= self.outline_cap()
                             {
+                                let ctm = state.ctm;
                                 let list = state
+                                    .rare_mut()
                                     .clip_shapes
                                     .get_or_insert_with(|| std::rc::Rc::new(Vec::new()));
-                                std::rc::Rc::make_mut(list).push(std::rc::Rc::new(json!({"evenOdd":clip_even_odd,"subpaths":&shape,"path":if retain_path_details && uops.len()<=self.outline_cap() {Some(&uops)} else {None},"ctm":state.ctm})));
+                                std::rc::Rc::make_mut(list).push(std::rc::Rc::new(json!({"evenOdd":clip_even_odd,"subpaths":&shape,"path":if retain_path_details && uops.len()<=self.outline_cap() {Some(&uops)} else {None},"ctm":ctm})));
                             }
                         }
                         path_box = None;
@@ -5584,7 +5814,7 @@ impl Walker<'_> {
                                         == Some(true);
                                 let suppress_smask =
                                     !self.hooks.walker_policy().apply_soft_mask_to_masked_images
-                                        && state.soft_mask
+                                        && state.rare.as_deref().is_some_and(|r| r.soft_mask)
                                         && (stencil
                                             || x.dict.has(b"SMask")
                                             || x.dict
@@ -5612,8 +5842,9 @@ impl Walker<'_> {
                                             r.set_bool(
                                                 "softMask",
                                                 state
-                                                    .group_masks
+                                                    .rare
                                                     .as_deref()
+                                                    .and_then(|r| r.group_masks.as_deref())
                                                     .is_some_and(|v| !v.is_empty()),
                                             );
                                             r.set_null("softMaskGroup");
@@ -5635,15 +5866,15 @@ impl Walker<'_> {
                                     .and_then(|g| dict(self.doc, g).ok())
                                     .filter(|g| name(g, b"S").as_deref() == Some("Transparency"));
                                 let group = group_dict.is_some();
+                                let state_rare = state.rare.as_deref();
                                 if let Some(g) = group_dict {
                                     let isolated = g
                                         .get_opt(b"I")
                                         .and_then(|o| resolve(self.doc, o).ok())
                                         .and_then(|o| o.as_bool().ok())
                                         .unwrap_or(false);
-                                    let parent = state
-                                        .groups
-                                        .as_deref()
+                                    let parent = state_rare
+                                        .and_then(|r| r.groups.as_deref())
                                         .and_then(|g| g.last())
                                         .and_then(|g| g["id"].as_str())
                                         .unwrap_or("")
@@ -5654,42 +5885,60 @@ impl Walker<'_> {
                                         .map(|o| numbers::<4>(self.doc, o))
                                         .transpose()?
                                         .map(|b| rectangle(child.ctm, b));
-                                    let groups_rc = child
+                                    let child_rare = child.rare_mut();
+                                    let groups_rc = child_rare
                                         .groups
                                         .get_or_insert_with(|| std::rc::Rc::new(Vec::new()));
-                                    std::rc::Rc::make_mut(groups_rc).push(json!({"id":format!("{parent}/{:?}:{op_index}",stream),"blend":state.blend_mode.as_deref(),"alpha":state.fill_alpha,"isolated":isolated,
-                                    "mask":if state.soft_mask {state.soft_mask_group.as_deref().cloned()} else {None},"bbox":device}));
+                                    std::rc::Rc::make_mut(groups_rc).push(json!({"id":format!("{parent}/{:?}:{op_index}",stream),"blend":state_rare.and_then(|r| r.blend_mode.as_deref()),"alpha":state.fill_alpha,"isolated":isolated,
+                                    "mask":if state_rare.is_some_and(|r| r.soft_mask) {state_rare.and_then(|r| r.soft_mask_group.as_deref()).cloned()} else {None},"bbox":device}));
+                                    let mut enc = Vec::with_capacity(128);
+                                    enc.push(8);
+                                    crate::leafcode::length(groups_rc.len(), &mut enc);
+                                    for v in groups_rc.iter() {
+                                        crate::leafcode::encode(v, &mut enc);
+                                    }
+                                    child_rare.groups_encoded = Some(std::rc::Rc::from(enc));
                                 }
                                 if group {
-                                    if state.soft_mask {
-                                        let masks_rc = child
+                                    let child_rare = child.rare_mut();
+                                    if state_rare.is_some_and(|r| r.soft_mask) {
+                                        let masks_rc = child_rare
                                             .group_masks
                                             .get_or_insert_with(|| std::rc::Rc::new(Vec::new()));
                                         std::rc::Rc::make_mut(masks_rc).push(
-                                            state
-                                                .soft_mask_group
-                                                .as_deref()
+                                            state_rare
+                                                .and_then(|r| r.soft_mask_group.as_deref())
                                                 .cloned()
                                                 .unwrap_or(Value::Null),
                                         );
+                                        let mut enc = Vec::with_capacity(64);
+                                        enc.push(8);
+                                        crate::leafcode::length(masks_rc.len(), &mut enc);
+                                        for v in masks_rc.iter() {
+                                            crate::leafcode::encode(v, &mut enc);
+                                        }
+                                        child_rare.group_masks_encoded =
+                                            Some(std::rc::Rc::from(enc));
                                     }
-                                    child.group_alpha *= state.fill_alpha;
-                                    child.group_blend |= state.blend;
-                                    if let Some(mode) = &state.blend_mode {
+                                    child_rare.group_alpha *= state.fill_alpha;
+                                    child_rare.group_blend |= state_rare.is_some_and(|r| r.blend);
+                                    if let Some(mode) =
+                                        state_rare.and_then(|r| r.blend_mode.as_ref())
+                                    {
                                         if inventory_fields {
                                             let modes_rc =
-                                                child.group_blend_modes.get_or_insert_with(|| {
-                                                    std::rc::Rc::new(Vec::new())
-                                                });
+                                                child_rare.group_blend_modes.get_or_insert_with(
+                                                    || std::rc::Rc::new(Vec::new()),
+                                                );
                                             std::rc::Rc::make_mut(modes_rc).push(mode.to_string());
                                         }
                                     }
-                                    child.blend_mode = None;
-                                    child.soft_mask = false;
-                                    child.soft_mask_group = None;
+                                    child_rare.blend_mode = None;
+                                    child_rare.soft_mask = false;
+                                    child_rare.soft_mask_group = None;
+                                    child_rare.blend = false;
                                     child.fill_alpha = 1.;
                                     child.stroke_alpha = 1.;
-                                    child.blend = false;
                                 }
                                 let bounds = x
                                     .dict
@@ -6300,7 +6549,7 @@ impl Walker<'_> {
                                 .and_then(|v| v.as_bool().ok())
                                 == Some(true);
                             if !self.hooks.walker_policy().apply_soft_mask_to_masked_images
-                                && state.soft_mask
+                                && state.rare.as_deref().is_some_and(|r| r.soft_mask)
                                 && stencil
                             {
                                 suppress_smask = true;
@@ -6338,7 +6587,11 @@ impl Walker<'_> {
                                     r.set_bool("ownSoftMask", false);
                                     r.set_bool(
                                         "softMask",
-                                        state.group_masks.as_deref().is_some_and(|v| !v.is_empty()),
+                                        state
+                                            .rare
+                                            .as_deref()
+                                            .and_then(|r| r.group_masks.as_deref())
+                                            .is_some_and(|v| !v.is_empty()),
                                     );
                                     r.set_null("softMaskGroup");
                                 }
