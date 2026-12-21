@@ -732,4 +732,9 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
             .any(|i| i.id == "CharactersUnicodeMappable-CannotBeMappedToUnicode"),
         "split literal string across /Contents streams must not inject unmapped LF"
     );
+
+    // ISO 32000-1 7.7.3.2: Cyclic /Pages tree nodes must terminate without duplicating pages.
+    let cycle = scan("pages-tree-cycle");
+    assert_eq!(cycle.document.pages, 1);
+    assert_eq!(cycle.results.pdfua.status, "passed");
 }

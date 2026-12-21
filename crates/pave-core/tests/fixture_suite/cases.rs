@@ -2755,4 +2755,28 @@ fixtures! { contrast;
         doc.save_to(&mut bytes).expect("save split-contents fixture");
         bytes
     };
+    "pages-tree-cycle" => "Cyclic /Pages node referencing itself in /Kids terminates without duplicating pages (ISO 32000-1, 7.7.3.2)", || {
+        let mut bytes = basic().finish();
+        let mut doc = lopdf::Document::load_mem(&bytes).expect("load pages-tree-cycle fixture");
+        let pages_id = doc
+            .catalog()
+            .unwrap()
+            .get(b"Pages")
+            .unwrap()
+            .as_reference()
+            .unwrap();
+        let kids = doc
+            .get_object_mut(pages_id)
+            .unwrap()
+            .as_dict_mut()
+            .unwrap()
+            .get_mut(b"Kids")
+            .unwrap()
+            .as_array_mut()
+            .unwrap();
+        kids.push(Object::Reference(pages_id));
+        bytes.clear();
+        doc.save_to(&mut bytes).expect("save pages-tree-cycle fixture");
+        bytes
+    };
 }

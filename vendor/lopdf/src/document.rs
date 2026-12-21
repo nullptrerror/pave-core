@@ -890,6 +890,7 @@ struct PageTreeIter<'a> {
     doc: &'a Document,
     stack: Vec<&'a [Object]>,
     kids: Option<&'a [Object]>,
+    visited_nodes: HashSet<ObjectId>,
     iter_limit: usize,
 }
 
@@ -902,10 +903,13 @@ impl<'a> PageTreeIter<'a> {
             .and_then(|cat| cat.get(b"Pages"))
             .and_then(Object::as_reference)
         {
+            let mut visited_nodes = HashSet::new();
+            visited_nodes.insert(page_tree_id);
             Self {
                 doc,
                 kids: Self::kids(doc, page_tree_id),
                 stack: Vec::with_capacity(32),
+                visited_nodes,
                 iter_limit: doc.objects.len(),
             }
         } else {
@@ -913,6 +917,7 @@ impl<'a> PageTreeIter<'a> {
                 doc,
                 kids: None,
                 stack: Vec::new(),
+                visited_nodes: HashSet::new(),
                 iter_limit: doc.objects.len(),
             }
         }
@@ -948,11 +953,15 @@ impl Iterator for PageTreeIter<'_> {
                             return Some(kid_id);
                         }
                         b"Pages" if self.stack.len() < Self::PAGE_TREE_DEPTH_LIMIT => {
-                            let kids = self.kids.unwrap();
-                            if !kids.is_empty() {
-                                self.stack.push(kids);
+                            // PAVE: ISO 32000-1 7.7.3.2 requires an acyclic page tree; skip
+                            // already-visited /Pages nodes so cycles cannot duplicate pages.
+                            if self.visited_nodes.insert(kid_id) {
+                                let kids = self.kids.unwrap();
+                                if !kids.is_empty() {
+                                    self.stack.push(kids);
+                                }
+                                self.kids = Self::kids(self.doc, kid_id);
                             }
-                            self.kids = Self::kids(self.doc, kid_id);
                         }
                         b"Pages" => {}
                         _ => {}
@@ -976,8 +985,13 @@ impl Iterator for PageTreeIter<'_> {
             .iter()
             .chain(self.stack.iter().flat_map(|k| k.iter()))
             .map(|kid| {
-                if let Ok(dict) = kid.as_reference().and_then(|id| self.doc.get_dictionary(id)) {
+                if let Ok(id) = kid.as_reference()
+                    && let Ok(dict) = self.doc.get_dictionary(id)
+                {
                     if let Ok(b"Pages") = dict.get_type() {
+                        if self.visited_nodes.contains(&id) {
+                            return 0;
+                        }
                         let count = dict.get_deref(b"Count", self.doc).and_then(Object::as_i64).unwrap_or(0);
                         // Don't let page count go backwards in case of an invalid document.
                         max(0, count) as usize
@@ -995,3 +1009,56 @@ impl Iterator for PageTreeIter<'_> {
 }
 
 impl std::iter::FusedIterator for PageTreeIter<'_> {}
+
+#[cfg(test)]
+mod page_tree_tests {
+    use super::*;
+
+    #[test]
+    fn page_iter_breaks_pages_tree_cycles() {
+        let mut doc = Document::with_version("1.7");
+        let root_pages = doc.new_object_id();
+        let child_pages = doc.new_object_id();
+        let p1 = doc.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => child_pages,
+            "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+        });
+        let p2 = doc.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => root_pages,
+            "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+        });
+        // Mutual cycle (child -> root) plus self-loop (root -> root).
+        doc.objects.insert(
+            child_pages,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages",
+                "Parent" => root_pages,
+                "Kids" => vec![Object::Reference(p1), Object::Reference(root_pages)],
+                "Count" => 1,
+            }),
+        );
+        doc.objects.insert(
+            root_pages,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages",
+                "Kids" => vec![
+                    Object::Reference(child_pages),
+                    Object::Reference(p2),
+                    Object::Reference(root_pages),
+                ],
+                "Count" => 2,
+            }),
+        );
+        let catalog = doc.add_object(dictionary! {
+            "Type" => "Catalog",
+            "Pages" => root_pages,
+        });
+        doc.trailer.set("Root", catalog);
+
+        let pages: Vec<ObjectId> = doc.page_iter().collect();
+        assert_eq!(pages, vec![p1, p2]);
+        assert_eq!(doc.get_pages().len(), 2);
+    }
+}

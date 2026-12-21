@@ -83,8 +83,8 @@ impl Scanner {
             }
         };
 
-        let page_count = doc.get_pages().len();
         let mut ctx = ValidationContext::new_with_hooks(&doc, hooks)?;
+        let page_count = ctx.pages.len();
         let page_ids: Vec<_> = ctx.pages.values().copied().collect();
         let pre = hooks.pre_scan(bytes, &doc, &page_ids);
         ctx.unparsable = pre.unparsable_objects;
