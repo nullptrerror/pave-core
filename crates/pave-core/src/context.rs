@@ -4,7 +4,7 @@
 use crate::hooks::{DefaultHooks, ScanHooks};
 use crate::pdf_utils::*;
 use lopdf::{Dictionary, Document, Object, ObjectId};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 static DEFAULT_HOOKS: DefaultHooks = DefaultHooks;
 
@@ -37,9 +37,10 @@ fn number_tree_entries<'a>(
     doc: &'a Document,
     node: &'a Dictionary,
     out: &mut HashMap<i64, &'a Object>,
+    visited: &mut HashSet<usize>,
     depth: usize,
 ) {
-    if depth > 32 {
+    if depth > 32 || !visited.insert(node as *const Dictionary as usize) {
         return;
     }
     if let Some(nums) = get_dict_entry(doc, node, b"Nums").and_then(|n| get_array(doc, n)) {
@@ -55,7 +56,7 @@ fn number_tree_entries<'a>(
         .flatten()
     {
         if let Some(kid) = get_dict(doc, kid) {
-            number_tree_entries(doc, kid, out, depth + 1);
+            number_tree_entries(doc, kid, out, visited, depth + 1);
         }
     }
 }
@@ -68,10 +69,14 @@ fn number_tree_defect(
     node: &Dictionary,
     root: bool,
     last: &mut Option<i64>,
+    visited: &mut HashSet<usize>,
     depth: usize,
 ) -> Result<Option<(i64, i64)>, &'static str> {
     if depth > 32 {
         return Err("it is nested too deeply");
+    }
+    if !visited.insert(node as *const Dictionary as usize) {
+        return Err("a node references a shared or cyclic descendant");
     }
     let integer = |o: &Object| match resolve(doc, o) {
         Some(Object::Integer(i)) => Some(*i),
@@ -109,7 +114,7 @@ fn number_tree_defect(
         .flatten()
     {
         let kid = get_dict(doc, kid).ok_or("a kid is no dictionary")?;
-        if let Some(kid_span) = number_tree_defect(doc, kid, false, last, depth + 1)? {
+        if let Some(kid_span) = number_tree_defect(doc, kid, false, last, visited, depth + 1)? {
             widen(&mut span, kid_span);
         }
     }
@@ -126,9 +131,10 @@ fn parse_number_tree(
     dict: &Dictionary,
     out: &mut HashMap<i64, Vec<Option<ObjectId>>>,
     objects: &mut HashMap<i64, ObjectId>,
+    visited: &mut HashSet<usize>,
     depth: usize,
 ) {
-    if depth > 32 {
+    if depth > 32 || !visited.insert(dict as *const Dictionary as usize) {
         return;
     }
     if let Some(nums) = get_dict_entry(doc, dict, b"Nums") {
@@ -168,7 +174,7 @@ fn parse_number_tree(
         if let Some(kids_arr) = get_array(doc, kids) {
             for kid_ref in kids_arr {
                 if let Some(kid_dict) = get_dict(doc, kid_ref) {
-                    parse_number_tree(doc, kid_dict, out, objects, depth + 1);
+                    parse_number_tree(doc, kid_dict, out, objects, visited, depth + 1);
                 }
             }
         }
@@ -180,20 +186,35 @@ fn collect_xobject_struct_parents(
     p_num: u32,
     res_dict: &Dictionary,
     out: &mut HashMap<(u32, Option<ObjectId>), i64>,
+    seen_res: &mut HashSet<usize>,
+    seen_xobjs: &mut HashSet<ObjectId>,
     depth: usize,
 ) {
-    if depth > 8 {
+    if depth > 8 || !seen_res.insert(res_dict as *const Dictionary as usize) {
         return;
     }
     if let Some(xobjs) = res_dict.get_opt(b"XObject").and_then(|x| get_dict(doc, x)) {
         for (_xname, xval) in xobjs.iter() {
             if let Ok((xid, Object::Stream(xs))) = doc.dereference(xval) {
+                if let Some(id) = xid {
+                    if !seen_xobjs.insert(id) {
+                        continue;
+                    }
+                }
                 if let Ok(sp) = xs.dict.get(b"StructParents").and_then(|v| v.as_i64()) {
                     out.insert((p_num, xid), sp);
                 }
                 if let Some(sub_res) = xs.dict.get_opt(b"Resources").and_then(|r| get_dict(doc, r))
                 {
-                    collect_xobject_struct_parents(doc, p_num, sub_res, out, depth + 1);
+                    collect_xobject_struct_parents(
+                        doc,
+                        p_num,
+                        sub_res,
+                        out,
+                        seen_res,
+                        seen_xobjs,
+                        depth + 1,
+                    );
                 }
             }
         }
@@ -248,7 +269,14 @@ impl<'a> ValidationContext<'a> {
         if let Some(st_dict) = struct_tree_root {
             if let Ok(pt_obj) = st_dict.get(b"ParentTree") {
                 if let Some(pt_dict) = get_dict(doc, pt_obj) {
-                    parse_number_tree(doc, pt_dict, &mut parent_tree, &mut object_parents, 0);
+                    parse_number_tree(
+                        doc,
+                        pt_dict,
+                        &mut parent_tree,
+                        &mut object_parents,
+                        &mut HashSet::new(),
+                        0,
+                    );
                 }
             }
         }
@@ -260,7 +288,17 @@ impl<'a> ValidationContext<'a> {
                     stream_struct_parents.insert((p_num, None), sp);
                 }
                 if let Some(res) = p_dict.get_opt(b"Resources").and_then(|r| get_dict(doc, r)) {
-                    collect_xobject_struct_parents(doc, p_num, res, &mut stream_struct_parents, 0);
+                    let mut seen_res = HashSet::new();
+                    let mut seen_xobjs = HashSet::new();
+                    collect_xobject_struct_parents(
+                        doc,
+                        p_num,
+                        res,
+                        &mut stream_struct_parents,
+                        &mut seen_res,
+                        &mut seen_xobjs,
+                        0,
+                    );
                 }
             }
         }
@@ -272,10 +310,10 @@ impl<'a> ValidationContext<'a> {
         let (parent_entries, parent_tree_defect) = match tree {
             Some(tree) if !strict_parent_tree => {
                 let mut entries = HashMap::new();
-                number_tree_entries(doc, tree, &mut entries, 0);
+                number_tree_entries(doc, tree, &mut entries, &mut HashSet::new(), 0);
                 (
                     Some(entries),
-                    number_tree_defect(doc, tree, true, &mut None, 0)
+                    number_tree_defect(doc, tree, true, &mut None, &mut HashSet::new(), 0)
                         .err()
                         .map(str::to_string),
                 )
