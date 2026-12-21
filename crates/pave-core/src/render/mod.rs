@@ -442,6 +442,14 @@ enum LeafPayload {
         inv_ctm: [f64; 6],
         alpha: f64,
     },
+    /// Painted text run(s) inside a sub-scene (`/SMask` Form XObject or `PatternType 1`
+    /// tiling pattern, ISO 32000-1 11.6.5.2 and 8.7.3).
+    Text {
+        rects: Vec<[f64; 4]>,
+        fill_color: Option<[f64; 3]>,
+        fill_pattern: Option<PatternSpec>,
+        alpha: f64,
+    },
     Empty,
 }
 
@@ -584,11 +592,17 @@ impl<'a> BackdropScene<'a> {
         )
     }
 
-    /// Evaluates a foreground tiling/shading pattern on a text leaf at `(x, y)`.
-    pub fn sample_text_pattern(&self, style: &TextPaintStyle, x: f64, y: f64) -> Option<[f64; 3]> {
+    /// Evaluates a foreground tiling/shading pattern on a text leaf at `(x, y)`, returning
+    /// `(rgb, alpha)` per ISO 32000-1 8.7.3 and 11.3.4.
+    pub fn sample_text_pattern(
+        &self,
+        style: &TextPaintStyle,
+        x: f64,
+        y: f64,
+    ) -> Option<([f64; 3], f64)> {
         let spec = style.fg_pattern.as_ref()?;
         let (rgb, a) = self.index.eval_pattern(self.doc, spec, x, y)?;
-        (a > 1e-6).then_some(rgb)
+        (a > 1e-6).then_some((rgb, a))
     }
 
     /// Returns whether `(x, y)` passes all clipping regions of `leaf_idx`.
@@ -645,6 +659,7 @@ impl SceneIndex {
             "groups",
         ]);
 
+        let include_text = depth > 0;
         let page_box = page.crop_box.or(page.media_box).map(bounds_arr);
         let mut entries = Vec::new();
         let mut y_min = f64::INFINITY;
@@ -654,7 +669,8 @@ impl SceneIndex {
             if !matches!(
                 leaf.kind,
                 LeafKind::Path | LeafKind::Image | LeafKind::Shading
-            ) {
+            ) && !(include_text && leaf.kind == LeafKind::Text)
+            {
                 continue;
             }
             // Fast pre-cull for images and non-stroked paths outside the text ROI before
@@ -709,6 +725,29 @@ impl SceneIndex {
                         .or(clip)
                         .or(page_box)
                     else {
+                        continue;
+                    };
+                    b
+                }
+                LeafKind::Text => {
+                    // ISO 32000-1 Table 106: render modes 3 and 7 neither fill nor stroke.
+                    if matches!(leaf.raw.get_i64("renderMode").unwrap_or(0), 3 | 7) {
+                        continue;
+                    }
+                    let mut union: Option<[f64; 4]> = None;
+                    for r in leaf.rects.as_slice().iter().flatten() {
+                        let arr = bounds_arr(*r);
+                        union = Some(match union {
+                            Some(cur) => [
+                                cur[0].min(arr[0]),
+                                cur[1].min(arr[1]),
+                                cur[2].max(arr[2]),
+                                cur[3].max(arr[3]),
+                            ],
+                            None => arr,
+                        });
+                    }
+                    let Some(b) = union else {
                         continue;
                     };
                     b
@@ -1387,6 +1426,35 @@ impl SceneIndex {
                 };
                 PlainEval::Painted(rgb, *alpha, parsed.blend)
             }
+            LeafPayload::Text {
+                rects,
+                fill_color,
+                fill_pattern,
+                alpha,
+            } => {
+                if *alpha <= 1e-6 || !rects.iter().any(|&r| point_in_rect(r, x, y)) {
+                    return PlainEval::Miss;
+                }
+                let (rgb, pat_alpha) = if let Some(rgb) = uncolored_rgb {
+                    (rgb, 1.0)
+                } else if let Some(pat) = fill_pattern {
+                    match self.eval_pattern(doc, pat, x, y) {
+                        Some(v) => v,
+                        None => return PlainEval::Miss,
+                    }
+                } else {
+                    match *fill_color {
+                        Some(rgb) => (rgb, 1.0),
+                        None => return PlainEval::Miss,
+                    }
+                };
+                let a = (*alpha * pat_alpha).clamp(0.0, 1.0);
+                if a > 1e-12 {
+                    PlainEval::Painted(rgb, a, parsed.blend)
+                } else {
+                    PlainEval::Miss
+                }
+            }
             LeafPayload::Empty => PlainEval::Miss,
         }
     }
@@ -1517,6 +1585,27 @@ impl SceneIndex {
                 };
                 let a = (*alpha * mask_alpha()).clamp(0.0, 1.0);
                 apply_paint_step(stack, cur_rgb, cur_alpha, rgb, a, parsed.blend);
+            }
+            LeafPayload::Text {
+                rects,
+                fill_color,
+                fill_pattern,
+                alpha,
+            } => {
+                if *alpha <= 1e-6 || !rects.iter().any(|&r| point_in_rect(r, x, y)) {
+                    return;
+                }
+                let color_and_a = if let Some(rgb) = uncolored_rgb {
+                    Some((rgb, 1.0))
+                } else if let Some(pat) = fill_pattern {
+                    self.eval_pattern(doc, pat, x, y)
+                } else {
+                    fill_color.map(|rgb| (rgb, 1.0))
+                };
+                if let Some((rgb, pat_a)) = color_and_a {
+                    let a = (*alpha * pat_a * mask_alpha()).clamp(0.0, 1.0);
+                    apply_paint_step(stack, cur_rgb, cur_alpha, rgb, a, parsed.blend);
+                }
             }
             LeafPayload::Empty => {}
         }
@@ -1936,7 +2025,24 @@ fn page_content_from_values(
                 Some("shading") => LeafKind::Shading,
                 _ => LeafKind::Form,
             };
-            let bounds = rect_arr(&val["bounds"]).map(|b| Bounds::new(b[0], b[1], b[2], b[3]));
+            let rects = if kind == LeafKind::Text {
+                let runs: Vec<Option<Bounds>> = val["textRuns"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|r| rect_arr(r).map(|b| Bounds::new(b[0], b[1], b[2], b[3])))
+                    .collect();
+                if runs.iter().any(Option::is_some) {
+                    crate::content_model::Rects::Many(runs)
+                } else {
+                    let tb =
+                        rect_arr(&val["textBounds"]).map(|b| Bounds::new(b[0], b[1], b[2], b[3]));
+                    crate::content_model::Rects::one(tb)
+                }
+            } else {
+                let bounds = rect_arr(&val["bounds"]).map(|b| Bounds::new(b[0], b[1], b[2], b[3]));
+                crate::content_model::Rects::one(bounds)
+            };
             let clip_shapes: Vec<Arc<Value>> = val["clipShapeIds"]
                 .as_array()
                 .into_iter()
@@ -1948,7 +2054,7 @@ fn page_content_from_values(
                 .map(|s| std::borrow::Cow::Owned(s.to_string()));
             Leaf {
                 kind,
-                rects: crate::content_model::Rects::one(bounds),
+                rects,
                 marks: Arc::from([]),
                 artifact: false,
                 in_form: false,
@@ -2234,6 +2340,45 @@ fn parse_leaf(leaf: &Leaf, leaf_idx: usize) -> ParsedLeaf {
                         .clamp(0.0, 1.0),
                 },
                 _ => LeafPayload::Empty,
+            }
+        }
+        LeafKind::Text => {
+            let rm = leaf.raw.get_i64("renderMode").unwrap_or(0);
+            if matches!(rm, 3 | 7) {
+                LeafPayload::Empty
+            } else {
+                let rects: Vec<[f64; 4]> = leaf
+                    .rects
+                    .as_slice()
+                    .iter()
+                    .flatten()
+                    .map(|&b| bounds_arr(b))
+                    .collect();
+                if rects.is_empty() {
+                    LeafPayload::Empty
+                } else {
+                    let stroke_only = matches!(rm, 1 | 5);
+                    let (color_key, pat_key, alpha_key) = if stroke_only {
+                        ("strokeColor", "strokePattern", "ownStrokeAlpha")
+                    } else {
+                        ("fillColor", "fillPattern", "ownFillAlpha")
+                    };
+                    let fill_color = leaf.raw.get_rgb(color_key);
+                    let fill_pattern = if !leaf.raw.is_null(pat_key) {
+                        leaf.raw
+                            .decode_transient(pat_key)
+                            .and_then(|v| parse_pattern(&v))
+                    } else {
+                        None
+                    };
+                    let alpha = leaf.raw.get_f64(alpha_key).unwrap_or(1.0).clamp(0.0, 1.0);
+                    LeafPayload::Text {
+                        rects,
+                        fill_color,
+                        fill_pattern,
+                        alpha,
+                    }
+                }
             }
         }
         _ => LeafPayload::Empty,

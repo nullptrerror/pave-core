@@ -703,19 +703,25 @@ fn sample_cell_median_ratio(
             if has_clip_shapes && !scene.inside_leaf_clip_shapes(leaf_idx, x, y) {
                 continue;
             }
-            let fg = if has_fg_pat {
+            let (fg, eff_own_alpha) = if has_fg_pat {
                 match scene.sample_text_pattern(style, x, y) {
-                    Some(rgb) => rgb,
+                    Some((rgb, pat_a)) => (rgb, (own_alpha * pat_a).clamp(0.0, 1.0)),
                     None => continue,
                 }
             } else {
                 match fg_solid {
-                    Some(rgb) => rgb,
+                    Some(rgb) => (rgb, own_alpha),
                     None => continue,
                 }
             };
-            let (bg, rendered_fg) =
-                scene.sample_backdrop_and_text_in_entries(run_entries, style, fg, own_alpha, x, y);
+            let (bg, rendered_fg) = scene.sample_backdrop_and_text_in_entries(
+                run_entries,
+                style,
+                fg,
+                eff_own_alpha,
+                x,
+                y,
+            );
             ratios[n] = match fixed_fg_lum {
                 Some(fg_l) => contrast_from_lums(fg_l, wcag_luminance(bg)),
                 None => wcag_contrast_ratio(rendered_fg, bg),

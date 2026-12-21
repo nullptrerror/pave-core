@@ -634,4 +634,42 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
         "hidden Form XObject /OC layers must not cause contrast failures: {:?}",
         oc_report.issues
     );
+
+    // ISO 32000-1 11.6.5.2: Luminosity /SMask Form XObjects painting text modulate masked
+    // text opacity (white mask text passes 21:1; 0.2 gray mask text fails AA with 1 occurrence).
+    let smask_report = scan("contrast-smask-text");
+    assert_eq!(smask_report.results.pdfua.status, "passed");
+    let smask_fail = smask_report
+        .issues
+        .iter()
+        .find(|i| i.id == "TextContentHasValidContrast-NotEnoughContrast")
+        .expect("0.2 luminosity /SMask text must fail AA contrast");
+    assert_eq!(
+        smask_fail.occurrence_count, 1,
+        "only the 0.2 gray masked run should fail; white masked run must pass"
+    );
+
+    // ISO 32000-1 8.7.3: Colored PatternType 1 tiling patterns painting text render in both
+    // backdrop rectangles and pattern-filled text (only the yellow pattern text fails AA).
+    let pat_report = scan("contrast-tiling-pattern-text");
+    assert_eq!(pat_report.results.pdfua.status, "passed");
+    let pat_fail = pat_report
+        .issues
+        .iter()
+        .find(|i| i.id == "TextContentHasValidContrast-NotEnoughContrast")
+        .expect("yellow text-filled tiling pattern must fail AA contrast");
+    assert_eq!(
+        pat_fail.occurrence_count, 1,
+        "white-on-blue-tiled-text and blue-tiled-text must pass; only yellow-tiled-text fails"
+    );
+
+    // ISO 32000-1 8.7.3 & 11.3.4: Pattern alpha is preserved when compositing pattern-filled text.
+    let pat_alpha_report = scan("contrast-tiling-pattern-alpha");
+    assert_eq!(pat_alpha_report.results.pdfua.status, "passed");
+    let pat_alpha_fail = pat_alpha_report
+        .issues
+        .iter()
+        .find(|i| i.id == "TextContentHasValidContrast-NotEnoughContrast")
+        .expect("0.15-alpha black tiling pattern on white must fail AA contrast");
+    assert_eq!(pat_alpha_fail.occurrence_count, 1);
 }
