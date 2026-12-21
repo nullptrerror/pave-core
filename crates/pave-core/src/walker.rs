@@ -4035,7 +4035,9 @@ impl Walker<'_> {
                 r.set_encoded("markedContent", &marks.encoded);
             }
             r.set_bool("artifact", artifact);
-            r.set_f64_slice("ctm", &state.ctm);
+            if full_fields || kind != "path" || stream.is_some() || (paint_flags & 2) != 0 {
+                r.set_f64_slice("ctm", &state.ctm);
+            }
             if inventory_fields || bounds.is_some() {
                 r.set_opt_f64_slice("bounds", bounds.as_ref().map(|b| b.as_slice()));
             }

@@ -444,6 +444,12 @@ impl Dictionary {
         self.0.shrink_to_fit();
     }
 
+    /// PAVE: allocated entry capacity of the backing hash table.
+    #[inline]
+    pub fn capacity(&self) -> usize {
+        self.0.capacity()
+    }
+
     /// The value of a key; None where the dictionary does not have it (`get` without
     /// making the missing key's error).
     pub fn get_opt(&self, key: &[u8]) -> Option<&Object> {
