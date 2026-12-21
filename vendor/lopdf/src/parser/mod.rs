@@ -1190,6 +1190,29 @@ pub fn xref_start(input: ParserInput) -> Option<i64> {
     )
 }
 
+/// PAVE: lenient `startxref` parser (ISO 32000-1, 7.5.5) accepting any Table 1 white-space
+/// (such as a single space in `startxref 8004\n%%EOF`) between `startxref`, the offset, and `%%EOF`.
+pub fn xref_start_lenient(input: ParserInput) -> Option<i64> {
+    let rest = input.strip_prefix(b"startxref")?;
+    let mut i = 0;
+    while i < rest.len() && is_whitespace(rest[i]) {
+        i += 1;
+    }
+    if i == 0 {
+        return None;
+    }
+    let (rest, offset) = integer(&rest[i..]).ok()?;
+    let mut j = 0;
+    while j < rest.len() && is_whitespace(rest[j]) {
+        j += 1;
+    }
+    if j == 0 {
+        return None;
+    }
+    rest[j..].strip_prefix(b"%%EOF")?;
+    Some(offset)
+}
+
 fn trim_spaces<'a, O>(
     p: impl Parser<ParserInput<'a>, Output = O, Error = NomError<'a>>,
 ) -> impl Parser<ParserInput<'a>, Output = O, Error = NomError<'a>> {

@@ -136,11 +136,10 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
 
         let mut xmp_bytes = None;
         if let lopdf::Object::Stream(stream) = resolve(ctx.doc, meta_obj).unwrap_or(meta_obj) {
-            if let Ok(decompressed) = stream.decompressed_content() {
-                xmp_bytes = Some(decompressed);
-            } else {
-                xmp_bytes = Some(stream.content.clone());
-            }
+            xmp_bytes = Some(crate::pdf_utils::decompress_stream_or_raw(
+                stream,
+                crate::pdf_utils::MAX_AUX_DECOMPRESSED_BYTES,
+            ));
         }
 
         if let Some(bytes) = xmp_bytes {
@@ -322,11 +321,13 @@ fn check_title_generated(ctx: &ValidationContext, collector: &mut IssueCollector
         .and_then(|s| pdf_date(&s));
     let xmp =
         get_dict_entry(ctx.doc, ctx.catalog, b"Metadata").and_then(|m| match resolve(ctx.doc, m) {
-            Some(lopdf::Object::Stream(s)) => String::from_utf8(
-                s.decompressed_content()
-                    .unwrap_or_else(|_| s.content.clone()),
-            )
-            .ok(),
+            Some(lopdf::Object::Stream(s)) => {
+                String::from_utf8(crate::pdf_utils::decompress_stream_or_raw(
+                    s,
+                    crate::pdf_utils::MAX_AUX_DECOMPRESSED_BYTES,
+                ))
+                .ok()
+            }
             _ => None,
         });
     let (mut xmp_title, mut xmp_date) = (None, None);
@@ -430,6 +431,11 @@ pub fn valid_zlib_stream(data: &[u8]) -> bool {
         ) {
             Err(_) => return false,
             Ok(flate2::Status::StreamEnd) => return true,
+            Ok(_)
+                if inflater.total_out() as usize > crate::pdf_utils::MAX_AUX_DECOMPRESSED_BYTES =>
+            {
+                return false;
+            }
             Ok(_) if inflater.total_in() as usize >= data.len() => return true,
             Ok(_) if inflater.total_in() == read && inflater.total_out() == wrote => return true,
             Ok(_) => {}
@@ -441,11 +447,13 @@ pub fn valid_zlib_stream(data: &[u8]) -> bool {
 pub fn xmp_modify_date(doc: &lopdf::Document) -> Option<String> {
     let catalog = doc.catalog().ok()?;
     let text = match get_dict_entry(doc, catalog, b"Metadata").and_then(|m| resolve(doc, m)) {
-        Some(lopdf::Object::Stream(s)) => String::from_utf8(
-            s.decompressed_content()
-                .unwrap_or_else(|_| s.content.clone()),
-        )
-        .ok()?,
+        Some(lopdf::Object::Stream(s)) => {
+            String::from_utf8(crate::pdf_utils::decompress_stream_or_raw(
+                s,
+                crate::pdf_utils::MAX_AUX_DECOMPRESSED_BYTES,
+            ))
+            .ok()?
+        }
         _ => return None,
     };
     let xml = XmlDocument::parse_with_options(

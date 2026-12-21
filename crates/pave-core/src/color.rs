@@ -335,9 +335,10 @@ pub fn parse_space_with_hooks(
                         .max(0) as usize;
                     let table = match items.get(3).map(|t| resolve(doc, t)) {
                         Some(Object::String(bytes, _)) => bytes.clone(),
-                        Some(Object::Stream(stream)) => stream
-                            .decompressed_content()
-                            .unwrap_or_else(|_| stream.content.clone()),
+                        Some(Object::Stream(stream)) => crate::pdf_utils::decompress_stream_or_raw(
+                            stream,
+                            crate::pdf_utils::MAX_AUX_DECOMPRESSED_BYTES,
+                        ),
                         _ => Vec::new(),
                     };
                     Space::Indexed {
@@ -686,11 +687,10 @@ pub fn evaluate(
                     .borrow_mut()
                     .entry(decoded_key(stream))
                     .or_insert_with(|| {
-                        std::rc::Rc::new(
-                            stream
-                                .decompressed_content()
-                                .unwrap_or_else(|_| stream.content.clone()),
-                        )
+                        std::rc::Rc::new(crate::pdf_utils::decompress_stream_or_raw(
+                            stream,
+                            crate::pdf_utils::MAX_AUX_DECOMPRESSED_BYTES,
+                        ))
                     })
                     .clone()
             });
@@ -817,9 +817,10 @@ pub fn evaluate(
                     .borrow_mut()
                     .entry(decoded_key(stream))
                     .or_insert_with(|| {
-                        let text = stream
-                            .decompressed_content()
-                            .unwrap_or_else(|_| stream.content.clone());
+                        let text = crate::pdf_utils::decompress_stream_or_raw(
+                            stream,
+                            crate::pdf_utils::MAX_AUX_DECOMPRESSED_BYTES,
+                        );
                         ps_parse(&text).map(std::rc::Rc::new)
                     })
                     .clone()
@@ -867,6 +868,8 @@ enum Ps {
 }
 
 fn ps_parse(text: &[u8]) -> Option<Vec<Ps>> {
+    const MAX_PS_DEPTH: usize = 32;
+    const MAX_PS_TOKENS: usize = 65_536;
     let text = String::from_utf8_lossy(text);
     let mut tokens: Vec<String> = Vec::new();
     let mut word = String::new();
@@ -885,6 +888,9 @@ fn ps_parse(text: &[u8]) -> Option<Vec<Ps>> {
             }
             c => word.push(c),
         }
+        if tokens.len() >= MAX_PS_TOKENS {
+            return None;
+        }
     }
     if !word.is_empty() {
         tokens.push(word);
@@ -894,14 +900,17 @@ fn ps_parse(text: &[u8]) -> Option<Vec<Ps>> {
         return None;
     }
     at += 1;
-    fn block(tokens: &[String], at: &mut usize) -> Option<Vec<Ps>> {
+    fn block(tokens: &[String], at: &mut usize, depth: usize) -> Option<Vec<Ps>> {
+        if depth > MAX_PS_DEPTH {
+            return None;
+        }
         let mut out = Vec::new();
         while *at < tokens.len() {
             let t = &tokens[*at];
             *at += 1;
             match t.as_str() {
                 "}" => return Some(out),
-                "{" => out.push(Ps::Proc(block(tokens, at)?)),
+                "{" => out.push(Ps::Proc(block(tokens, at, depth + 1)?)),
                 "if" => match out.pop() {
                     Some(Ps::Proc(b)) => out.push(Ps::If(b)),
                     _ => return None,
@@ -923,16 +932,19 @@ fn ps_parse(text: &[u8]) -> Option<Vec<Ps>> {
         }
         None
     }
-    let body = block(&tokens, &mut at)?;
-    fn check(b: &[Ps]) -> bool {
+    let body = block(&tokens, &mut at, 0)?;
+    fn check(b: &[Ps], depth: usize) -> bool {
+        if depth > MAX_PS_DEPTH {
+            return false;
+        }
         b.iter().all(|p| match p {
             Ps::Proc(_) => false,
-            Ps::If(b) => check(b),
-            Ps::IfElse(t, f) => check(t) && check(f),
+            Ps::If(b) => check(b, depth + 1),
+            Ps::IfElse(t, f) => check(t, depth + 1) && check(f, depth + 1),
             _ => true,
         })
     }
-    check(&body).then_some(body)
+    check(&body, 0).then_some(body)
 }
 
 /// Evaluates a parsed PostScript calculator program on `stack` in IEEE-754 double precision.
@@ -1276,5 +1288,13 @@ mod tests {
         assert_eq!(evaluate(&doc, &branch, &[0.25, 0.], 0), Some(vec![0.5]));
         assert_eq!(evaluate(&doc, &f("{add 3 index}", 1), &[1., 2.], 0), None);
         assert_eq!(evaluate(&doc, &f("{add {pop} if}", 1), &[0., 0.], 0), None);
+    }
+
+    #[test]
+    fn ps_parse_rejects_deeply_nested_braces_without_stack_overflow() {
+        let mut deep = Vec::with_capacity(8000);
+        deep.resize(4000, b'{');
+        deep.resize(8000, b'}');
+        assert!(ps_parse(&deep).is_none());
     }
 }

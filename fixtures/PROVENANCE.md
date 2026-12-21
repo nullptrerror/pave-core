@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **241**
+Total fixtures: **244**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -26,11 +26,13 @@ Total fixtures: **241**
 | `pdfs/annot-type-wrong.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an annotation whose /Type is /Annotation |
 | `pdfs/annot-url-text-no-link.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a URL written as text with no link annotation |
 | `pdfs/clean.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a conforming tagged PDF/UA-1 document: heading, paragraph, embedded font, title, language |
+| `pdfs/color-ps-function-deep-nesting.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Separation colour space using a deeply nested Type 4 PostScript calculator function rejects excessive brace nesting cleanly without overflowing the stack (ISO 32000-1, 7.10.5) |
 | `pdfs/content-actualtext-images-no-lang.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no /Lang anywhere; marked-content sequences with /ActualText or /Alt: an image alone, a path alone with /Alt, a path beside an image |
 | `pdfs/content-actualtext-paths-no-lang.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no /Lang anywhere; marked-content sequences with /ActualText on a path alone, text alone, and a path beside text |
 | `pdfs/content-actualtext-shading-no-lang.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no /Lang anywhere; marked-content sequences with /ActualText: a clipped shading (sh) alone, and a shading beside text |
 | `pdfs/content-artifact-in-tagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a tagged paragraph nested inside an artifact |
 | `pdfs/content-artifact-text-body.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | body text marked as a pagination artifact |
+| `pdfs/content-decompression-bomb.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page /Contents stream with an 8-layer RunLengthDecode amplification chain is rejected cleanly under the bounded decompression limit without hanging or exhausting memory (ISO 32000-1, 7.4.5) |
 | `pdfs/content-image-not-tagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an image outside any marked content |
 | `pdfs/content-inline-flate-nul-ei.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a FlateDecode inline image whose valid compressed payload contains NUL-EI-NUL bytes before the real EI operator (ISO 32000-1, 8.9.7) |
 | `pdfs/content-path-not-tagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a filled rectangle outside any marked content |
@@ -252,3 +254,4 @@ Total fixtures: **241**
 | `pdfs/tree-widget-objr-no-pg.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a text field without /TU whose OBJR in a Form element has no /Pg and whose Form has no /Pg (ISO 32000-1, Table 325) |
 | `pdfs/xobject-reference-ref.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Form XObject carrying a /Ref external document reference dictionary (ISO 14289-1, 7.20) |
 | `pdfs/xobject-shared-resources-dag.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Multiple Form XObjects sharing a single /Resources dictionary with their page terminate in linear time without exponential traversal blowup (ISO 32000-1, 8.10) |
+| `pdfs/xref-startxref-space.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | PDF trailer separating startxref and its byte offset with a horizontal space instead of a newline loads cleanly in lenient mode (ISO 32000-1, 7.5.5) |

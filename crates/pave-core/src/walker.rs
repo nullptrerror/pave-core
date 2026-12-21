@@ -21,7 +21,7 @@ const MAX_DEPTH: usize = 64;
 pub(crate) const MAX_PAGE_TREE_DEPTH: usize = 1 << 16;
 // Safety limits sized far beyond ordinary documents (e.g. map pages with tens of thousands of paths).
 const MAX_ITEMS: usize = 20_000_000;
-const MAX_BYTES: usize = 512 * 1024 * 1024;
+const MAX_BYTES: usize = crate::pdf_utils::MAX_CONTENT_DECOMPRESSED_BYTES;
 /// Graphics-state and marked-content nesting.
 const MAX_NESTING: usize = 4096;
 pub type Matrix = [f64; 6];
@@ -653,10 +653,10 @@ fn font_object_widths(
             Some(Object::Name(n)) if allow_cjk && adobe(n).is_some() => {
                 CidCMap::predefined(adobe(n).expect("checked"))
             }
-            Some(Object::Stream(s)) => CidCMap::parse(
-                &s.decompressed_content()
-                    .unwrap_or_else(|_| s.content.clone()),
-            ),
+            Some(Object::Stream(s)) => CidCMap::parse(&crate::pdf_utils::decompress_stream_or_raw(
+                s,
+                crate::pdf_utils::MAX_AUX_DECOMPRESSED_BYTES,
+            )),
             _ => return Ok(None),
         };
         let Some(descendant) = font
@@ -840,9 +840,10 @@ fn writes_vertically(doc: &Document, font: &Dictionary) -> Result<bool, String> 
                     .transpose()?;
                 declared.map_or_else(
                     || {
-                        let program = s
-                            .decompressed_content()
-                            .unwrap_or_else(|_| s.content.clone());
+                        let program = crate::pdf_utils::decompress_stream_or_raw(
+                            s,
+                            crate::pdf_utils::MAX_AUX_DECOMPRESSED_BYTES,
+                        );
                         program.windows(8).position(|w| w == b"/WMode 1").is_some()
                     },
                     |w| w == 1.,
@@ -919,9 +920,10 @@ fn embedded_vertical_metrics(
     };
     let program = descriptor.get(key).ok()?;
     let stream = resolve(doc, program).ok()?.as_stream().ok()?;
-    let bytes = stream
-        .decompressed_content()
-        .unwrap_or_else(|_| stream.content.clone());
+    let bytes = crate::pdf_utils::decompress_stream_or_raw(
+        stream,
+        crate::pdf_utils::MAX_AUX_DECOMPRESSED_BYTES,
+    );
     let u16_at = |o: usize| {
         bytes
             .get(o..o + 2)

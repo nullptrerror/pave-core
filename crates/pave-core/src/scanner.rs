@@ -66,7 +66,7 @@ impl Scanner {
         crate::color::clear_caches();
         hooks.clear_caches();
 
-        let doc = match Document::load_mem(bytes) {
+        let doc = match crate::pdf_utils::load_document_bounded(bytes) {
             Ok(doc) => doc,
             Err(e) => {
                 let error_text = format!("{:?}", e);
