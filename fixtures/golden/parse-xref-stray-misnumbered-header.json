@@ -1,0 +1,178 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "parse-xref-stray-misnumbered-header.pdf",
+    "pages": 1,
+    "sizeBytes": 446
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 1,
+        "warned": 0,
+        "failed": 7
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 1,
+        "warned": 0,
+        "failed": 6
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 0,
+        "warned": 1,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "MarkedIsTrue-NotMarked",
+      "caption": "Document is not marked as tagged",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {
+          "context": "Catalog /MarkInfo /Marked is missing or false"
+        }
+      ]
+    },
+    {
+      "id": "ValidLanguageCheck-SyntaxError",
+      "caption": "Document language metadata contains a syntax error",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {}
+      ]
+    },
+    {
+      "id": "WCAG2LanguageOfPageCheckSet-SyntaxError",
+      "caption": "Document language metadata contains a syntax error",
+      "status": "failed",
+      "standards": [
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {}
+      ]
+    },
+    {
+      "id": "DisplayDocTitleIsTrue-NotSet",
+      "caption": "\"DisplayDocTitle\" entry is not set",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {
+          "context": "ViewerPreferences /DisplayDocTitle is missing or false"
+        }
+      ]
+    },
+    {
+      "id": "MetadataInCatalogExists-XmpMetadataMissing",
+      "caption": "XMP metadata missing in document",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {}
+      ]
+    },
+    {
+      "id": "DocumentContainsPDFUAIdentification-PdfUaMissing",
+      "caption": "PDF/UA identifier missing",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {
+          "context": "Catalog /Metadata stream is missing"
+        }
+      ]
+    },
+    {
+      "id": "DocumentContainsTitle-TitleMissingInXmp",
+      "caption": "Title missing in document's XMP metadata",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {
+          "context": "Catalog /Metadata stream is missing"
+        }
+      ]
+    },
+    {
+      "id": "DocumentHasHeadings-NoHeadings",
+      "caption": "Document does not contain headings",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {
+          "context": "Document does not contain headings"
+        }
+      ]
+    },
+    {
+      "id": "ContentIsTaggedOrArtifacted-PathNotTagged",
+      "caption": "Path object not tagged",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1
+        }
+      ]
+    }
+  ]
+}

@@ -2310,6 +2310,14 @@ impl PageBuilder {
                         false,
                         content_defects(doc, &contents, &contents, failing, None, &[]),
                     ),
+                    None if !drop_unparsable && error.ends_with("invalid page Contents") => (
+                        None,
+                        false,
+                        vec![
+                            "Page /Contents entry must be a stream or an array of streams (ISO 32000-1, Table 30)"
+                                .to_string(),
+                        ],
+                    ),
                     None if !drop_unparsable && !contents.is_empty() => {
                         let mut data = Vec::new();
                         for (i, &c) in contents.iter().enumerate() {

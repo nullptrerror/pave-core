@@ -413,4 +413,41 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
         .issues
         .iter()
         .any(|i| i.id == "ContentIsTaggedOrArtifacted-PathNotTagged"));
+
+    // ISO 32000-1 7.3.10: empty indirect object (n g obj endobj) loads as null.
+    let empty_bytes = std::fs::read(
+        repo_root()
+            .join("fixtures")
+            .join("pdfs")
+            .join("parse-empty-indirect-object.pdf"),
+    )
+    .expect("read parse-empty-indirect-object.pdf");
+    let empty_doc = lopdf::Document::load_mem(&empty_bytes).expect("load empty-object fixture");
+    assert_eq!(empty_doc.get_object((5, 0)).unwrap(), &lopdf::Object::Null);
+    assert!(has_issue(
+        "parse-empty-indirect-object",
+        "ContentIsTaggedOrArtifacted-PathNotTagged"
+    ));
+
+    // ISO 32000-1 7.5.4: stray out-of-xref object header resolves under its xref entry.
+    let stray_report = scan("parse-xref-stray-misnumbered-header");
+    assert_eq!(stray_report.document.pages, 1);
+    assert!(stray_report
+        .issues
+        .iter()
+        .any(|i| i.id == "ContentIsTaggedOrArtifacted-PathNotTagged"));
+
+    // ISO 32000-1 7.5.4: shifted xref table preserves declared header IDs.
+    let shifted_report = scan("parse-xref-shifted-by-one");
+    assert_eq!(shifted_report.document.pages, 1);
+    assert!(shifted_report
+        .issues
+        .iter()
+        .any(|i| i.id == "ContentIsTaggedOrArtifacted-PathNotTagged"));
+
+    // ISO 32000-1 Table 30: non-stream entry in page /Contents array reports InvalidContentStream.
+    assert!(has_issue(
+        "parse-page-contents-non-stream",
+        "PDFParsable-InvalidContentStream"
+    ));
 }

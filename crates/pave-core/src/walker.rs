@@ -5321,7 +5321,16 @@ fn checked_page_content(doc: &Document, page: ObjectId) -> Result<Vec<u8>, Strin
         if depth >= MAX_DEPTH {
             return Err(error("page Contents depth limit"));
         }
-        match resolve(doc, o)? {
+        let resolved = match resolve(doc, o) {
+            Ok(obj) => obj,
+            // ISO 32000-1, 7.3.10: an indirect reference to an undefined object shall
+            // be treated as a reference to the null object.
+            Err(_) if matches!(o, Object::Reference(id) if !doc.objects.contains_key(id)) => {
+                return Ok(());
+            }
+            Err(e) => return Err(e),
+        };
+        match resolved {
             Object::Stream(s) => {
                 let remaining = MAX_BYTES
                     .checked_sub(out.len() + 1)
