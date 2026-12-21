@@ -24,20 +24,23 @@ use serde_json::Value;
 use shading::Shading;
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 
 const NUM_BANDS: usize = 256;
 /// Maximum total decoded raster bytes cached on a single page scene.
 const MAX_SCENE_IMAGE_BYTES: usize = 128 * 1024 * 1024;
 /// Maximum total decoded raster bytes retained in a document-level `SharedImageCache`.
-const MAX_SHARED_IMAGE_BYTES: usize = 128 * 1024 * 1024;
+const MAX_SHARED_IMAGE_BYTES: usize = 192 * 1024 * 1024;
 /// Maximum recursion depth for nested tiling patterns and soft-mask forms.
 const MAX_SUBSCENE_DEPTH: usize = 2;
 
+type InFlightSlot = Arc<(Mutex<Option<Option<Arc<DecodedImage>>>>, Condvar)>;
+
 /// Bounded, thread-safe document-level cache of decoded Image XObjects shared across pages
-/// during a single contrast scan. Deduplicates both shared `ObjectId` references and distinct
-/// XObjects that carry byte-identical compressed streams and dictionaries (common in merged
-/// PDFs with repeated backgrounds, watermarks, or letterheads).
+/// during a single contrast scan. Deduplicates both shared `ObjectId` references (including
+/// concurrent in-flight decodes) and distinct XObjects that carry byte-identical compressed
+/// streams and dictionaries (common in merged PDFs with repeated backgrounds, watermarks,
+/// or letterheads).
 pub struct SharedImageCache {
     inner: Mutex<SharedImageCacheInner>,
 }
@@ -46,6 +49,7 @@ pub struct SharedImageCache {
 struct SharedImageCacheInner {
     by_id: HashMap<ObjectId, Option<Arc<DecodedImage>>>,
     by_fp: HashMap<(usize, u64, u64), Vec<ObjectId>>,
+    in_flight: HashMap<ObjectId, InFlightSlot>,
     order: VecDeque<ObjectId>,
     total_bytes: usize,
 }
@@ -87,22 +91,46 @@ impl SharedImageCache {
         (content.len(), h1, h2)
     }
 
+    fn wait_in_flight(slot: &InFlightSlot) -> Option<Arc<DecodedImage>> {
+        let (lock, cvar) = &**slot;
+        let Ok(mut state) = lock.lock() else {
+            return None;
+        };
+        while state.is_none() {
+            match cvar.wait(state) {
+                Ok(g) => state = g,
+                Err(_) => return None,
+            }
+        }
+        state.clone().flatten()
+    }
+
     fn get_or_decode(&self, doc: &Document, id: ObjectId) -> Option<Arc<DecodedImage>> {
-        // 1. Fast O(1) lookup by ObjectId.
+        // 1. Fast O(1) lookup by ObjectId or concurrent in-flight decode.
         if let Ok(guard) = self.inner.lock() {
             if let Some(cached) = guard.by_id.get(&id) {
                 return cached.clone();
             }
+            if let Some(slot) = guard.in_flight.get(&id).cloned() {
+                drop(guard);
+                return Self::wait_in_flight(&slot);
+            }
         }
 
-        // 2. Collision-free content + dictionary deduplication against already-decoded XObjects.
+        // 2. Compute stream fingerprint outside the lock for collision-free dedup.
         let stream_ref = doc.get_object(id).ok().and_then(|o| o.as_stream().ok());
         let fp = stream_ref.map(|s| Self::fingerprint(&s.content));
-        if let (Some(stream), Some(fp_key)) = (stream_ref, fp) {
-            if let Ok(mut guard) = self.inner.lock() {
-                if let Some(cached) = guard.by_id.get(&id) {
-                    return cached.clone();
-                }
+
+        // 3. Re-check cache / in-flight / content-fingerprint dedup, and claim in-flight slot.
+        let claimed_slot = if let Ok(mut guard) = self.inner.lock() {
+            if let Some(cached) = guard.by_id.get(&id) {
+                return cached.clone();
+            }
+            if let Some(slot) = guard.in_flight.get(&id).cloned() {
+                drop(guard);
+                return Self::wait_in_flight(&slot);
+            }
+            if let (Some(stream), Some(fp_key)) = (stream_ref, fp) {
                 let matched_entry = guard.by_fp.get(&fp_key).and_then(|cand_ids| {
                     cand_ids.iter().find_map(|&cid| {
                         let other = doc.get_object(cid).ok()?.as_stream().ok()?;
@@ -119,39 +147,83 @@ impl SharedImageCache {
                     return entry;
                 }
             }
-        }
+            let slot: InFlightSlot = Arc::new((Mutex::new(None), Condvar::new()));
+            guard.in_flight.insert(id, Arc::clone(&slot));
+            Some(slot)
+        } else {
+            None
+        };
 
-        // 3. Decode outside the lock so sibling page threads never block on JPEG/JPX decoding.
+        // Ensure waiters are always released even if decoding unwinds.
+        struct InFlightGuard<'a> {
+            cache: &'a SharedImageCache,
+            id: ObjectId,
+            slot: Option<InFlightSlot>,
+        }
+        impl Drop for InFlightGuard<'_> {
+            fn drop(&mut self) {
+                if let Some(slot) = self.slot.take() {
+                    if let Ok(mut guard) = self.cache.inner.lock() {
+                        guard.in_flight.remove(&self.id);
+                    }
+                    let (lock, cvar) = &*slot;
+                    if let Ok(mut state) = lock.lock() {
+                        *state = Some(None);
+                    }
+                    cvar.notify_all();
+                }
+            }
+        }
+        let mut inflight_guard = InFlightGuard {
+            cache: self,
+            id,
+            slot: claimed_slot,
+        };
+
+        // 4. Decode outside the lock so sibling page threads never block on JPEG/JPX decoding.
         let decoded = image::decode_xobject(doc, id).map(Arc::new);
 
-        if let Ok(mut guard) = self.inner.lock() {
+        let result = if let Ok(mut guard) = self.inner.lock() {
+            guard.in_flight.remove(&id);
             if let Some(cached) = guard.by_id.get(&id) {
-                return cached.clone();
-            }
-            if let Some(ref img) = decoded {
-                let need = img.byte_size();
-                if need <= MAX_SHARED_IMAGE_BYTES {
-                    while guard.total_bytes + need > MAX_SHARED_IMAGE_BYTES {
-                        let Some(old_id) = guard.order.pop_front() else {
-                            break;
-                        };
-                        if let Some(Some(old_img)) = guard.by_id.remove(&old_id) {
-                            guard.total_bytes =
-                                guard.total_bytes.saturating_sub(old_img.byte_size());
+                cached.clone()
+            } else {
+                if let Some(ref img) = decoded {
+                    let need = img.byte_size();
+                    if need <= MAX_SHARED_IMAGE_BYTES {
+                        while guard.total_bytes + need > MAX_SHARED_IMAGE_BYTES {
+                            let Some(old_id) = guard.order.pop_front() else {
+                                break;
+                            };
+                            if let Some(Some(old_img)) = guard.by_id.remove(&old_id) {
+                                guard.total_bytes =
+                                    guard.total_bytes.saturating_sub(old_img.byte_size());
+                            }
+                        }
+                        guard.total_bytes += need;
+                        guard.order.push_back(id);
+                        guard.by_id.insert(id, decoded.clone());
+                        if let Some(fp_key) = fp {
+                            guard.by_fp.entry(fp_key).or_default().push(id);
                         }
                     }
-                    guard.total_bytes += need;
-                    guard.order.push_back(id);
-                    guard.by_id.insert(id, decoded.clone());
-                    if let Some(fp_key) = fp {
-                        guard.by_fp.entry(fp_key).or_default().push(id);
-                    }
+                } else {
+                    guard.by_id.insert(id, None);
                 }
-            } else {
-                guard.by_id.insert(id, None);
+                decoded
             }
+        } else {
+            decoded
+        };
+
+        if let Some(slot) = inflight_guard.slot.take() {
+            let (lock, cvar) = &*slot;
+            if let Ok(mut state) = lock.lock() {
+                *state = Some(result.clone());
+            }
+            cvar.notify_all();
         }
-        decoded
+        result
     }
 }
 
@@ -2885,7 +2957,7 @@ fn mat_arr(v: &Value) -> Option<[f64; 6]> {
     ])
 }
 
-fn parse_object_id(s: &str) -> Option<ObjectId> {
+pub(crate) fn parse_object_id(s: &str) -> Option<ObjectId> {
     let (num, gen) = s.split_once(':')?;
     Some((num.parse().ok()?, gen.parse().ok()?))
 }

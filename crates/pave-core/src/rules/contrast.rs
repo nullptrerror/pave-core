@@ -120,6 +120,41 @@ impl PageContrastOutput {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+fn stream_decode_weight(doc: &Document, id: ObjectId) -> usize {
+    let Some(stream) = doc.get_object(id).ok().and_then(|o| o.as_stream().ok()) else {
+        return 2048;
+    };
+    let mut mult = 1usize;
+    if let Some(filter) = get_dict_entry(doc, &stream.dict, b"Filter") {
+        let mut check_name = |name: &[u8]| {
+            if name == b"JPXDecode" {
+                mult = mult.max(4);
+            } else if name == b"JBIG2Decode" {
+                mult = mult.max(2);
+            }
+        };
+        match filter {
+            lopdf::Object::Name(n) => check_name(n),
+            lopdf::Object::Array(arr) => {
+                for item in arr {
+                    if let Some(n) =
+                        crate::pdf_utils::resolve(doc, item).and_then(|o| o.as_name().ok())
+                    {
+                        check_name(n);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    stream
+        .content
+        .len()
+        .saturating_mul(mult)
+        .saturating_add(1024)
+}
+
 /// Evaluates WCAG 2.1/2.2 SC 1.4.3 (AA) and SC 1.4.6 (AAA) contrast for all visible painted
 /// text runs across `pages`.
 pub fn check_contrast(doc: &Document, pages: &[PageContent], collector: &mut IssueCollector) {
@@ -147,16 +182,36 @@ pub fn check_contrast(doc: &Document, pages: &[PageContent], collector: &mut Iss
     #[cfg(target_arch = "wasm32")]
     let threads = 1usize;
 
-    // Schedule heaviest pages first (LPT), prioritizing image-heavy pages (which may require
-    // JPEG2000/DCT decoding) over vector/text-only pages to prevent tail stalls.
+    // Schedule heaviest pages first (LPT), weighting unique Image XObjects by compressed
+    // stream size and codec cost (JPX/JBIG2) to prevent tail stalls on multi-image pages.
+    #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
     let mut order: Vec<usize> = (0..active_pages.len()).collect();
+    #[cfg(not(target_arch = "wasm32"))]
     if threads > 1 {
+        let mut seen_on_page: crate::fasthash::FastSet<ObjectId> = Default::default();
         let page_cost: Vec<usize> = active_pages
             .iter()
             .map(|&pi| {
                 let leaves = &pages[pi].leaves;
-                let images = leaves.iter().filter(|l| l.kind == LeafKind::Image).count();
-                images.saturating_mul(2048).saturating_add(leaves.len())
+                let mut cost = leaves.len();
+                seen_on_page.clear();
+                for leaf in leaves {
+                    if leaf.kind != LeafKind::Image {
+                        continue;
+                    }
+                    if let Some(id) = leaf
+                        .raw
+                        .get_str("objectId")
+                        .and_then(crate::render::parse_object_id)
+                    {
+                        if seen_on_page.insert(id) {
+                            cost = cost.saturating_add(stream_decode_weight(doc, id));
+                        }
+                    } else {
+                        cost = cost.saturating_add(2048);
+                    }
+                }
+                cost
             })
             .collect();
         order.sort_by(|&a, &b| page_cost[b].cmp(&page_cost[a]).then_with(|| a.cmp(&b)));

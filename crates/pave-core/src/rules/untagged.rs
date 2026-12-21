@@ -35,7 +35,7 @@ fn check_untagged_slice(
     for leaf in leaves {
         let tagged = if leaf.artifact {
             true
-        } else if leaf.marks.is_empty() {
+        } else if attached.is_empty() || leaf.marks.is_empty() {
             false
         } else {
             let ptr = std::sync::Arc::as_ptr(&leaf.marks) as *const () as usize;
@@ -160,39 +160,42 @@ pub fn check_untagged_content(
     collector: &mut IssueCollector,
 ) {
     let cutoff = collector.content_cutoff_for("ContentIsTaggedOrArtifacted");
+    let has_root = model.has_root();
     #[cfg(not(target_arch = "wasm32"))]
     if cutoff.is_none() {
         let total_leaves: usize = pages.iter().map(|p| p.leaves.len()).sum();
         let workers = std::thread::available_parallelism()
             .map_or(1, usize::from)
-            .min(8);
-        if workers >= 2 && total_leaves >= 16_384 {
+            .min(16);
+        if workers >= 2 && total_leaves >= 4_096 {
             // Precompute `owner_attached` once per unique owner so page/leaf workers are read-only.
             let mut attached: FastMap<&str, bool> = FastMap::default();
-            let mut last_ptr: Option<usize> = None;
-            for page in pages {
-                for leaf in &page.leaves {
-                    if leaf.artifact || leaf.marks.is_empty() {
-                        continue;
-                    }
-                    let ptr = std::sync::Arc::as_ptr(&leaf.marks) as *const () as usize;
-                    if last_ptr == Some(ptr) {
-                        continue;
-                    }
-                    last_ptr = Some(ptr);
-                    for m in leaf.marks.iter() {
-                        if m.mcid.is_some() {
-                            if let Some(owner) = m.owner.as_deref() {
-                                attached
-                                    .entry(owner)
-                                    .or_insert_with(|| model.owner_attached(owner));
+            if has_root {
+                let mut last_ptr: Option<usize> = None;
+                for page in pages {
+                    for leaf in &page.leaves {
+                        if leaf.artifact || leaf.marks.is_empty() {
+                            continue;
+                        }
+                        let ptr = std::sync::Arc::as_ptr(&leaf.marks) as *const () as usize;
+                        if last_ptr == Some(ptr) {
+                            continue;
+                        }
+                        last_ptr = Some(ptr);
+                        for m in leaf.marks.iter() {
+                            if m.mcid.is_some() {
+                                if let Some(owner) = m.owner.as_deref() {
+                                    attached
+                                        .entry(owner)
+                                        .or_insert_with(|| model.owner_attached(owner));
+                                }
                             }
                         }
                     }
                 }
             }
             let attached_ref = &attached;
-            // Build ordered work units: split any giant single page (>= 65,536 leaves) into
+            // Build ordered work units: split any giant single page (>= 32,768 leaves) into
             // leaf chunks so single-page monsters inside multi-page PDFs also parallelize, and
             // group smaller consecutive pages into balanced slices.
             enum Work<'a> {
@@ -205,11 +208,11 @@ pub fn check_untagged_content(
             let mut run_start = 0usize;
             let mut acc = 0usize;
             for (i, p) in pages.iter().enumerate() {
-                if p.leaves.len() >= 65_536 {
+                if p.leaves.len() >= 32_768 {
                     if run_start < i {
                         work.push(Work::Pages(&pages[run_start..i]));
                     }
-                    let n_chunks = ((p.leaves.len() / 65_536).max(2)).min(workers);
+                    let n_chunks = ((p.leaves.len() / 32_768).max(2)).min(workers);
                     let chunk = p.leaves.len().div_ceil(n_chunks);
                     for slice in p.leaves.chunks(chunk) {
                         work.push(Work::Chunk(p.page_number, slice));
@@ -300,21 +303,23 @@ pub fn check_untagged_content(
     for page in pages {
         if cutoff.is_none() {
             // Fast path: populate `attached` lazily for this page and use `PageKeySlots`.
-            for leaf in &page.leaves {
-                if leaf.artifact || leaf.marks.is_empty() {
-                    continue;
-                }
-                let ptr = std::sync::Arc::as_ptr(&leaf.marks) as *const () as usize;
-                if last_marks.is_some_and(|(p, _)| p == ptr) {
-                    continue;
-                }
-                last_marks = Some((ptr, false));
-                for m in leaf.marks.iter() {
-                    if m.mcid.is_some() {
-                        if let Some(owner) = m.owner.as_deref() {
-                            attached
-                                .entry(owner)
-                                .or_insert_with(|| model.owner_attached(owner));
+            if has_root {
+                for leaf in &page.leaves {
+                    if leaf.artifact || leaf.marks.is_empty() {
+                        continue;
+                    }
+                    let ptr = std::sync::Arc::as_ptr(&leaf.marks) as *const () as usize;
+                    if last_marks.is_some_and(|(p, _)| p == ptr) {
+                        continue;
+                    }
+                    last_marks = Some((ptr, false));
+                    for m in leaf.marks.iter() {
+                        if m.mcid.is_some() {
+                            if let Some(owner) = m.owner.as_deref() {
+                                attached
+                                    .entry(owner)
+                                    .or_insert_with(|| model.owner_attached(owner));
+                            }
                         }
                     }
                 }
@@ -469,27 +474,50 @@ pub fn image_data(doc: &Document, image: lopdf::ObjectId) -> Option<String> {
         .then(|| base64_after("data:image/jpeg;base64,", &stream.content))
 }
 
+fn base64_pair_lut() -> &'static [[u8; 2]; 4096] {
+    static LUT: std::sync::OnceLock<Box<[[u8; 2]; 4096]>> = std::sync::OnceLock::new();
+    LUT.get_or_init(|| {
+        const CHARSET: &[u8; 64] =
+            b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut table = Box::new([[0u8; 2]; 4096]);
+        for (i, pair) in table.iter_mut().enumerate() {
+            pair[0] = CHARSET[i >> 6];
+            pair[1] = CHARSET[i & 0x3F];
+        }
+        table
+    })
+}
+
 fn base64_after(prefix: &str, data: &[u8]) -> String {
     const CHARSET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = vec![b'='; prefix.len() + data.len().div_ceil(3) * 4];
+    let lut = base64_pair_lut();
+    // Demand-zeroed allocation avoids an eager `memset(..., '=', len)` pass over multi-MB JPEGs.
+    let mut out = vec![0u8; prefix.len() + data.len().div_ceil(3) * 4];
     out[..prefix.len()].copy_from_slice(prefix.as_bytes());
-    let sextet = |triple: u32, k: u32| CHARSET[(triple >> (18 - 6 * k) & 0x3F) as usize];
     let (chunks, rest) = data.as_chunks::<3>();
     let (quads, _) = out[prefix.len()..].as_chunks_mut::<4>();
     for (chunk, quad) in chunks.iter().zip(quads.iter_mut()) {
-        let triple = (chunk[0] as u32) << 16 | (chunk[1] as u32) << 8 | chunk[2] as u32;
-        quad.copy_from_slice(&[
-            sextet(triple, 0),
-            sextet(triple, 1),
-            sextet(triple, 2),
-            sextet(triple, 3),
-        ]);
+        let hi = ((chunk[0] as usize) << 4) | ((chunk[1] as usize) >> 4);
+        let lo = (((chunk[1] as usize) & 0x0F) << 8) | (chunk[2] as usize);
+        let a = lut[hi];
+        let b = lut[lo];
+        *quad = [a[0], a[1], b[0], b[1]];
     }
     if !rest.is_empty() {
-        let triple = (rest[0] as u32) << 16 | (*rest.get(1).unwrap_or(&0) as u32) << 8;
         let end = out.len();
-        for k in 0..=rest.len() {
-            out[end - 4 + k] = sextet(triple, k as u32);
+        if rest.len() == 1 {
+            let b0 = rest[0] as usize;
+            out[end - 4] = CHARSET[b0 >> 2];
+            out[end - 3] = CHARSET[(b0 & 0x03) << 4];
+            out[end - 2] = b'=';
+            out[end - 1] = b'=';
+        } else {
+            let hi = ((rest[0] as usize) << 4) | ((rest[1] as usize) >> 4);
+            let a = lut[hi];
+            out[end - 4] = a[0];
+            out[end - 3] = a[1];
+            out[end - 2] = CHARSET[((rest[1] as usize) & 0x0F) << 2];
+            out[end - 1] = b'=';
         }
     }
     String::from_utf8(out).expect("base64 is ASCII")

@@ -174,6 +174,209 @@ fn write_f64_json(buf: &mut Vec<u8>, value: f64, zmij_buf: &mut zmij::Buffer) {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
+#[inline(always)]
+fn has_json_escape(w: u64) -> bool {
+    const LO: u64 = 0x0101_0101_0101_0101;
+    const HI: u64 = 0x8080_8080_8080_8080;
+    const QUOT: u64 = 0x2222_2222_2222_2222;
+    const BSLS: u64 = 0x5C5C_5C5C_5C5C_5C5C;
+    #[inline(always)]
+    fn has_zero_byte(x: u64) -> bool {
+        (x.wrapping_sub(LO) & !x & HI) != 0
+    }
+    // For each byte b: if b >= 0x80, (w & HI) has bit 7 = 1; if 0x20 <= b <= 0x7F,
+    // (b & 0x7F) + 0x60 is in 0x80..=0xDF (bit 7 = 1, no carry into next lane);
+    // only b <= 0x1F leaves bit 7 = 0 in both terms.
+    let has_ctrl = (!(w | ((w & !HI) + 0x6060_6060_6060_6060)) & HI) != 0;
+    has_ctrl || has_zero_byte(w ^ QUOT) || has_zero_byte(w ^ BSLS)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[inline]
+fn escape_json_byte(b: u8) -> Option<[u8; 6]> {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    match b {
+        b'"' => Some([b'\\', b'"', 0, 0, 0, 2]),
+        b'\\' => Some([b'\\', b'\\', 0, 0, 0, 2]),
+        0x08 => Some([b'\\', b'b', 0, 0, 0, 2]),
+        0x0C => Some([b'\\', b'f', 0, 0, 0, 2]),
+        b'\n' => Some([b'\\', b'n', 0, 0, 0, 2]),
+        b'\r' => Some([b'\\', b'r', 0, 0, 0, 2]),
+        b'\t' => Some([b'\\', b't', 0, 0, 0, 2]),
+        0x00..=0x1F => Some([
+            b'\\',
+            b'u',
+            b'0',
+            b'0',
+            HEX[(b >> 4) as usize],
+            HEX[(b & 0x0f) as usize],
+        ]),
+        _ => None,
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[inline]
+fn write_json_str(buf: &mut Vec<u8>, s: &str) {
+    buf.push(b'"');
+    let bytes = s.as_bytes();
+    let len = bytes.len();
+    let mut start = 0usize;
+    let mut i = 0usize;
+    while i < len {
+        while i + 8 <= len {
+            let w = u64::from_ne_bytes(bytes[i..i + 8].try_into().unwrap());
+            if !has_json_escape(w) {
+                i += 8;
+            } else {
+                break;
+            }
+        }
+        if i >= len {
+            break;
+        }
+        let b = bytes[i];
+        if let Some(esc) = escape_json_byte(b) {
+            if start < i {
+                buf.extend_from_slice(&bytes[start..i]);
+            }
+            if b < 0x20 && !matches!(b, 0x08 | 0x0C | b'\n' | b'\r' | b'\t') {
+                buf.extend_from_slice(&esc);
+            } else {
+                buf.extend_from_slice(&esc[..2]);
+            }
+            start = i + 1;
+        }
+        i += 1;
+    }
+    if start < len {
+        buf.extend_from_slice(&bytes[start..]);
+    }
+    buf.push(b'"');
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[inline]
+fn write_json_str_to<W: std::io::Write>(out: &mut W, s: &str) -> std::io::Result<()> {
+    out.write_all(b"\"")?;
+    let bytes = s.as_bytes();
+    let len = bytes.len();
+    let mut start = 0usize;
+    let mut i = 0usize;
+    while i < len {
+        while i + 8 <= len {
+            let w = u64::from_ne_bytes(bytes[i..i + 8].try_into().unwrap());
+            if !has_json_escape(w) {
+                i += 8;
+            } else {
+                break;
+            }
+        }
+        if i >= len {
+            break;
+        }
+        let b = bytes[i];
+        if let Some(esc) = escape_json_byte(b) {
+            if start < i {
+                out.write_all(&bytes[start..i])?;
+            }
+            if b < 0x20 && !matches!(b, 0x08 | 0x0C | b'\n' | b'\r' | b'\t') {
+                out.write_all(&esc)?;
+            } else {
+                out.write_all(&esc[..2])?;
+            }
+            start = i + 1;
+        }
+        i += 1;
+    }
+    if start < len {
+        out.write_all(&bytes[start..])?;
+    }
+    out.write_all(b"\"")
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn write_occurrence_streaming<W: std::io::Write>(
+    out: &mut W,
+    buf: &mut Vec<u8>,
+    occ: &Occurrence,
+    itoa_buf: &mut itoa::Buffer,
+    zmij_buf: &mut zmij::Buffer,
+) -> std::io::Result<()> {
+    const LONG_STR_BYTES: usize = 256;
+    #[inline]
+    fn write_field_str<W: std::io::Write>(
+        out: &mut W,
+        buf: &mut Vec<u8>,
+        s: &str,
+    ) -> std::io::Result<()> {
+        if s.len() > LONG_STR_BYTES {
+            if !buf.is_empty() {
+                out.write_all(buf)?;
+                buf.clear();
+            }
+            write_json_str_to(out, s)
+        } else {
+            write_json_str(buf, s);
+            Ok(())
+        }
+    }
+
+    buf.push(b'{');
+    let mut need_comma = false;
+    if let Some(pg) = occ.page_number {
+        buf.extend_from_slice(b"\"pageNumber\":");
+        buf.extend_from_slice(itoa_buf.format(pg).as_bytes());
+        need_comma = true;
+    }
+    if let Some(b) = occ.bounds {
+        if need_comma {
+            buf.push(b',');
+        }
+        buf.extend_from_slice(b"\"bounds\":{\"left\":");
+        write_f64_json(buf, b.left, zmij_buf);
+        buf.extend_from_slice(b",\"bottom\":");
+        write_f64_json(buf, b.bottom, zmij_buf);
+        buf.extend_from_slice(b",\"right\":");
+        write_f64_json(buf, b.right, zmij_buf);
+        buf.extend_from_slice(b",\"top\":");
+        write_f64_json(buf, b.top, zmij_buf);
+        buf.push(b'}');
+        need_comma = true;
+    }
+    if let Some(ref ctx) = occ.context {
+        if need_comma {
+            buf.push(b',');
+        }
+        buf.extend_from_slice(b"\"context\":");
+        write_field_str(out, buf, ctx)?;
+        need_comma = true;
+    }
+    if let Some(ref snip) = occ.snippet {
+        if need_comma {
+            buf.push(b',');
+        }
+        buf.extend_from_slice(b"\"snippet\":{\"kind\":");
+        write_json_str(buf, &snip.kind);
+        if let Some(ref svg) = snip.svg {
+            buf.extend_from_slice(b",\"svg\":");
+            write_field_str(out, buf, svg)?;
+        }
+        if let Some(ref img) = snip.image_data {
+            buf.extend_from_slice(b",\"imageData\":");
+            write_field_str(out, buf, img)?;
+        }
+        if let Some(ref text) = snip.text {
+            buf.extend_from_slice(b",\"text\":");
+            write_field_str(out, buf, text)?;
+        }
+        buf.push(b'}');
+    }
+    buf.push(b'}');
+    Ok(())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 #[inline]
 fn write_occurrence_minified(
     buf: &mut Vec<u8>,
@@ -181,7 +384,7 @@ fn write_occurrence_minified(
     itoa_buf: &mut itoa::Buffer,
     zmij_buf: &mut zmij::Buffer,
 ) -> Result<(), serde_json::Error> {
-    if occ.context.is_none() && occ.snippet.is_none() {
+    if occ.snippet.is_none() {
         buf.push(b'{');
         let mut need_comma = false;
         if let Some(pg) = occ.page_number {
@@ -202,6 +405,14 @@ fn write_occurrence_minified(
             buf.extend_from_slice(b",\"top\":");
             write_f64_json(buf, b.top, zmij_buf);
             buf.push(b'}');
+            need_comma = true;
+        }
+        if let Some(ref ctx) = occ.context {
+            if need_comma {
+                buf.push(b',');
+            }
+            buf.extend_from_slice(b"\"context\":");
+            write_json_str(buf, ctx);
         }
         buf.push(b'}');
         return Ok(());
@@ -212,24 +423,23 @@ fn write_occurrence_minified(
 impl ScanReport {
     /// Serializes this report as JSON to `out`, matching `serde_json::to_writer` /
     /// `serde_json::to_writer_pretty` byte-for-byte. For large minified reports on native
-    /// targets, formats chunks of `IssueGroup::occurrences` in parallel across CPU threads.
+    /// targets, formats `IssueGroup::occurrences` via a fast writer (parallelized across CPU
+    /// threads for large groups).
     pub fn write_json<W: std::io::Write>(&self, mut out: W, minify: bool) -> Result<(), String> {
         #[cfg(not(target_arch = "wasm32"))]
         if minify {
-            const PAR_THRESHOLD: usize = 8_192;
-            if self
-                .issues
-                .iter()
-                .any(|g| g.occurrences.len() >= PAR_THRESHOLD)
-            {
+            const PAR_THRESHOLD: usize = 2_048;
+            const FAST_GROUP_THRESHOLD: usize = 256;
+            if self.issues.iter().any(|g| {
+                g.occurrences.len() >= FAST_GROUP_THRESHOLD
+                    || g.occurrences.iter().take(8).any(|o| o.snippet.is_some())
+            }) {
                 let threads = std::thread::available_parallelism()
                     .map_or(1, usize::from)
                     .min(16);
-                if threads >= 2 {
-                    self.write_minified_parallel(&mut out, threads, PAR_THRESHOLD)
-                        .map_err(|e| e.to_string())?;
-                    return out.flush().map_err(|e| e.to_string());
-                }
+                self.write_minified_fast(&mut out, threads, PAR_THRESHOLD)
+                    .map_err(|e| e.to_string())?;
+                return out.flush().map_err(|e| e.to_string());
             }
         }
         let serialized = if minify {
@@ -242,7 +452,7 @@ impl ScanReport {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    fn write_minified_parallel<W: std::io::Write>(
+    fn write_minified_fast<W: std::io::Write>(
         &self,
         out: &mut W,
         threads: usize,
@@ -251,7 +461,8 @@ impl ScanReport {
         use std::sync::atomic::{AtomicUsize, Ordering};
         use std::sync::{mpsc, Mutex};
 
-        const CHUNK_OCCS: usize = 8_192;
+        const CHUNK_OCCS: usize = 4_096;
+        const SEQ_FLUSH_BYTES: usize = 64 * 1024;
         let map_json = |e: serde_json::Error| std::io::Error::other(e.to_string());
 
         out.write_all(b"{\"schemaVersion\":")?;
@@ -266,11 +477,20 @@ impl ScanReport {
         serde_json::to_writer(&mut *out, &self.results).map_err(map_json)?;
         out.write_all(b",\"issues\":[")?;
 
+        let mut seq_buf = Vec::new();
+        let mut seq_itoa = itoa::Buffer::new();
+        let mut seq_zmij = zmij::Buffer::new();
+
         for (gi, group) in self.issues.iter().enumerate() {
             if gi > 0 {
                 out.write_all(b",")?;
             }
-            if group.occurrences.len() < par_threshold {
+            let has_snippets = group
+                .occurrences
+                .iter()
+                .take(8)
+                .any(|o| o.snippet.is_some());
+            if group.occurrences.len() < 64 && !has_snippets {
                 serde_json::to_writer(&mut *out, group).map_err(map_json)?;
                 continue;
             }
@@ -293,6 +513,33 @@ impl ScanReport {
                 serde_json::to_writer(&mut *out, &group.document_occurrences).map_err(map_json)?;
             }
             out.write_all(b",\"occurrences\":[")?;
+
+            let occs = group.occurrences.as_slice();
+            if threads < 2 || occs.len() < par_threshold || has_snippets {
+                seq_buf.clear();
+                for (idx, occ) in occs.iter().enumerate() {
+                    if idx > 0 {
+                        seq_buf.push(b',');
+                    }
+                    write_occurrence_streaming(
+                        &mut *out,
+                        &mut seq_buf,
+                        occ,
+                        &mut seq_itoa,
+                        &mut seq_zmij,
+                    )?;
+                    if seq_buf.len() >= SEQ_FLUSH_BYTES {
+                        out.write_all(&seq_buf)?;
+                        seq_buf.clear();
+                    }
+                }
+                if !seq_buf.is_empty() {
+                    out.write_all(&seq_buf)?;
+                    seq_buf.clear();
+                }
+                out.write_all(b"]}")?;
+                continue;
+            }
 
             // Persistent worker pool overlapped with in-order sequential writes to `out`,
             // recycling chunk buffers so multi-hundred-megabyte reports avoid wave barriers
@@ -439,6 +686,25 @@ mod tests {
             Occurrence {
                 page_number: Some(1),
                 bounds: Some(Bounds::new(0.0, 0.0, 100.0, 100.0)),
+                context: Some(
+                    (0u8..=0x7f)
+                        .map(char::from)
+                        .chain(['\u{00e9}', '\u{2028}', '\u{2029}', '\u{4e2d}', '\u{1f600}'])
+                        .collect(),
+                ),
+                snippet: None,
+            },
+            Occurrence {
+                page_number: None,
+                bounds: None,
+                context: Some(
+                    "doc-only \"quoted\" \\path\\ \x08\x0c\n\r\t\x00\x1f/slash".to_string(),
+                ),
+                snippet: None,
+            },
+            Occurrence {
+                page_number: Some(1),
+                bounds: Some(Bounds::new(0.0, 0.0, 100.0, 100.0)),
                 context: Some("plain-ascii/utf8-\u{00e9}-\u{4e2d}".to_string()),
                 snippet: Some(Box::new(ElementSnippet {
                     kind: "image".to_string(),
@@ -449,6 +715,15 @@ mod tests {
             },
             Occurrence::document(),
         ]);
+
+        let medium_occs: Vec<Occurrence> = (0..300)
+            .map(|i| Occurrence {
+                page_number: Some(1),
+                bounds: Some(Bounds::new(1.0, 2.0, 3.0 + i as f64, 4.0)),
+                context: Some(format!("Contrast ratio {i}.00:1 (minimum 4.5:1)")),
+                snippet: None,
+            })
+            .collect();
 
         let report = ScanReport {
             schema_version: "2.0".to_string(),
@@ -504,6 +779,60 @@ mod tests {
                     occurrences: vec![Occurrence::document()],
                 },
                 IssueGroup {
+                    id: "MediumIssue-Context".to_string(),
+                    caption: "Medium issue".to_string(),
+                    status: "warning".to_string(),
+                    standards: vec!["wcag".to_string()],
+                    occurrence_count: medium_occs.len(),
+                    pages: BTreeMap::new(),
+                    document_occurrences: 0,
+                    occurrences: medium_occs,
+                },
+                IssueGroup {
+                    id: "SnippetIssue-Images".to_string(),
+                    caption: "Image snippets".to_string(),
+                    status: "failed".to_string(),
+                    standards: vec!["pdfua".to_string()],
+                    occurrence_count: 3,
+                    pages: BTreeMap::new(),
+                    document_occurrences: 0,
+                    occurrences: vec![
+                        Occurrence {
+                            page_number: Some(1),
+                            bounds: Some(Bounds::new(1.0, 2.0, 300.0, 400.0)),
+                            context: None,
+                            snippet: Some(Box::new(ElementSnippet {
+                                kind: "image".to_string(),
+                                svg: None,
+                                image_data: Some(format!(
+                                    "data:image/jpeg;base64,{}",
+                                    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+                                        .repeat(120)
+                                )),
+                                text: None,
+                            })),
+                        },
+                        Occurrence {
+                            page_number: Some(2),
+                            bounds: None,
+                            context: Some("a".repeat(300) + "\"\\\x00\x1f\n\t\u{4e2d}"),
+                            snippet: Some(Box::new(ElementSnippet {
+                                kind: "path".to_string(),
+                                svg: Some(format!("<svg>{}</svg>", "\"\\<path/>".repeat(60))),
+                                image_data: None,
+                                text: Some(
+                                    (0u8..=0x7f)
+                                        .map(char::from)
+                                        .chain(['\u{00e9}', '\u{1f600}'])
+                                        .collect::<String>()
+                                        .repeat(3),
+                                ),
+                            })),
+                        },
+                        Occurrence::document(),
+                    ],
+                },
+                IssueGroup {
                     id: "LargeIssue-Many".to_string(),
                     caption: "Large issue".to_string(),
                     status: "failed".to_string(),
@@ -525,5 +854,19 @@ mod tests {
         let mut actual_pretty = Vec::new();
         report.write_json(&mut actual_pretty, false).unwrap();
         assert_eq!(actual_pretty, expected_pretty);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn swar_has_json_escape_matches_every_byte_and_lane() {
+        for lane in 0..8usize {
+            for b in 0u8..=255 {
+                let mut arr = [b'A'; 8];
+                arr[lane] = b;
+                let w = u64::from_ne_bytes(arr);
+                let expected = b < 0x20 || b == b'"' || b == b'\\';
+                assert_eq!(has_json_escape(w), expected, "lane={lane} byte=0x{b:02x}");
+            }
+        }
     }
 }

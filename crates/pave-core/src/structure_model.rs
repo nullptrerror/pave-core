@@ -104,7 +104,7 @@ pub struct StructureModel<'a> {
     event: Cell<u32>,
     touches: Cell<u64>,
     earliest: RefCell<Vec<u32>>,
-    attached_memo: RefCell<crate::fasthash::FastMap<ObjectId, bool>>,
+    attached_memo: RefCell<crate::fasthash::FastMap<ObjectId, u16>>,
     chain_memo: RefCell<crate::fasthash::FastMap<(ObjectId, u8), bool>>,
     claims: Vec<u32>,
     /// Pages marked unparsable, with their diagnostic messages.
@@ -842,33 +842,70 @@ impl<'a> StructureModel<'a> {
 
     /// Returns whether `id` reaches the catalog's `StructTreeRoot` along `/P`.
     pub fn attached(&self, id: ObjectId) -> bool {
-        if let Some(&known) = self.attached_memo.borrow().get(&id) {
-            return known;
+        let Some(root) = self.root else {
+            return false;
+        };
+        const UNREACHABLE: u16 = u16::MAX;
+        const DEPTH_LIMIT: u16 = 256;
+        if let Some(&d) = self.attached_memo.borrow().get(&id) {
+            return d < DEPTH_LIMIT;
         }
-        let answer = self.attached_walk(id);
-        self.attached_memo.borrow_mut().insert(id, answer);
-        answer
-    }
-
-    fn attached_walk(&self, id: ObjectId) -> bool {
+        let mut path: Vec<ObjectId> = Vec::with_capacity(16);
         let mut current = id;
-        for _ in 0..256 {
+        let mut memo = self.attached_memo.borrow_mut();
+        for step in 0..256usize {
+            if let Some(&d) = memo.get(&current) {
+                if d < DEPTH_LIMIT {
+                    let reach = step + d as usize;
+                    let ok = reach < 256;
+                    for (j, &node) in path.iter().enumerate() {
+                        let dist = (step - j) + d as usize;
+                        if dist < 256 {
+                            memo.insert(node, dist as u16);
+                        }
+                    }
+                    if !ok {
+                        memo.insert(id, DEPTH_LIMIT);
+                    }
+                    return ok;
+                }
+                if d == UNREACHABLE {
+                    for &node in &path {
+                        memo.insert(node, UNREACHABLE);
+                    }
+                    return false;
+                }
+            }
+            path.push(current);
             let Some(dict) = self
                 .doc
                 .get_object(current)
                 .ok()
                 .and_then(|o| get_dict(self.doc, o))
             else {
+                for &node in &path {
+                    memo.insert(node, UNREACHABLE);
+                }
                 return false;
             };
-            if self.root.is_some_and(|r| std::ptr::eq(r, dict)) {
+            if std::ptr::eq(root, dict) {
+                let last = path.len() - 1;
+                for (j, &node) in path.iter().enumerate() {
+                    memo.insert(node, (last - j) as u16);
+                }
                 return true;
             }
             match dict.get(b"P") {
                 Ok(Object::Reference(parent)) => current = *parent,
-                _ => return false,
+                _ => {
+                    for &node in &path {
+                        memo.insert(node, UNREACHABLE);
+                    }
+                    return false;
+                }
             }
         }
+        memo.insert(id, DEPTH_LIMIT);
         false
     }
 
