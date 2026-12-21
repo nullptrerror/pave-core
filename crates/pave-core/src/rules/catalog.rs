@@ -150,23 +150,34 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
             let xml_doc = parsed.as_ref().unwrap_or(&empty);
 
             // Check for PDF/UA identifier (ISO 14289-1, Clause 5: `pdfuaid:part` in namespace
-            // `http://www.aiim.org/pdfua/ns/id/` with the required `pdfuaid` prefix).
+            // `http://www.aiim.org/pdfua/ns/id/` with the required `pdfuaid` prefix written on
+            // the property itself, even if another prefix is bound to the same namespace URI).
             const PDFUA_ID_NS: &str = "http://www.aiim.org/pdfua/ns/id/";
             let has_pdfua_id = xml_doc.descendants().any(|n| {
                 if !n.is_element() {
                     return false;
                 }
-                let prefix_ok = n.lookup_prefix(PDFUA_ID_NS) == Some("pdfuaid");
                 let elem_match = n.tag_name().name() == "part"
                     && n.tag_name().namespace() == Some(PDFUA_ID_NS)
-                    && prefix_ok
+                    && xml_str.get(n.range()).is_some_and(|raw| {
+                        raw.starts_with("<pdfuaid:part")
+                            && raw.as_bytes().get("<pdfuaid:part".len()).is_some_and(|b| {
+                                b.is_ascii_whitespace() || *b == b'>' || *b == b'/'
+                            })
+                    })
                     && n.text()
                         .map(str::trim)
                         .is_some_and(|v| !v.is_empty() && v.chars().all(|c| c.is_ascii_digit()));
                 let attr_match = n.attributes().any(|a| {
                     a.name() == "part"
                         && a.namespace() == Some(PDFUA_ID_NS)
-                        && prefix_ok
+                        && xml_str.get(a.range()).is_some_and(|raw| {
+                            raw.starts_with("pdfuaid:part")
+                                && raw
+                                    .as_bytes()
+                                    .get("pdfuaid:part".len())
+                                    .is_some_and(|b| b.is_ascii_whitespace() || *b == b'=')
+                        })
                         && !a.value().trim().is_empty()
                         && a.value().trim().chars().all(|c| c.is_ascii_digit())
                 });

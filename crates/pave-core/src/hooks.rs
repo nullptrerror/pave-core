@@ -57,6 +57,9 @@ pub struct WalkerPolicy {
     pub strict_parent_tree: bool,
     /// Quantize Separation/DeviceN tint inputs to 8-bit half-to-even before evaluation.
     pub quantize_tint_inputs: bool,
+    /// Ignore `/FirstChar` and `/MissingWidth` on Standard-14 Type1 fonts (or fonts lacking
+    /// `/FontDescriptor`) that explicitly supply `/Widths`. False follows ISO 32000-1 Table 111.
+    pub legacy_standard14_widths: bool,
     /// Namespace key separating cached font/ParentTree readings across different policies.
     pub cache_namespace: u8,
 }
@@ -72,6 +75,7 @@ impl Default for WalkerPolicy {
             strict_xobject_and_extgstate_errors: false,
             strict_parent_tree: false,
             quantize_tint_inputs: false,
+            legacy_standard14_widths: false,
             cache_namespace: 0,
         }
     }

@@ -1384,4 +1384,93 @@ fixtures! { contrast;
         d.text_in(inner, 0, "F1", 72.0, 600.0, 12.0, "(Inner)");
         d.finish()
     };
+    "meta-pdfuaid-dual-prefix-wrong" => "XMP declares both pdfuaid and pdfuadd for the PDF/UA namespace URI but writes pdfuadd:part instead of pdfuaid:part (ISO 14289-1, Clause 5)", || {
+        let mut d = basic();
+        d.meta.xmp_raw = Some(Some(concat!(
+            "<?xpacket begin=\"\u{FEFF}\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>",
+            "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">",
+            "<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">",
+            "<rdf:Description rdf:about=\"\"",
+            " xmlns:dc=\"http://purl.org/dc/elements/1.1/\"",
+            " xmlns:pdfuaid=\"http://www.aiim.org/pdfua/ns/id/\"",
+            " xmlns:pdfuadd=\"http://www.aiim.org/pdfua/ns/id/\"",
+            " pdfuadd:part=\"1\">",
+            "<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">Dual Prefix XMP</rdf:li></rdf:Alt></dc:title>",
+            "</rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end=\"w\"?>",
+        ).to_string()));
+        d.finish()
+    };
+    "text-pdf20-standard14-firstchar-widths" => "PDF 2.0 Standard-14 Type 1 font (/Helvetica) with explicit /FirstChar 33, /Widths, and /FontDescriptor /MissingWidth 278 must honor FirstChar and MissingWidth (ISO 32000-1, Table 111)", || {
+        let mut d = basic();
+        let widths: Vec<Object> = (33..=126)
+            .map(|c| {
+                let w = match c {
+                    b'A' => 667,
+                    b'B' => 667,
+                    _ => 500,
+                };
+                Object::Integer(w)
+            })
+            .collect();
+        let desc = d.d.add_object(dictionary! {
+            "Type" => "FontDescriptor",
+            "FontName" => "Helvetica",
+            "Flags" => 32,
+            "FontBBox" => rect([-166.0, -225.0, 1000.0, 931.0]),
+            "ItalicAngle" => 0,
+            "Ascent" => 718,
+            "Descent" => -207,
+            "CapHeight" => 718,
+            "StemV" => 88,
+            "MissingWidth" => 278,
+        });
+        let font = d.d.add_object(dictionary! {
+            "Type" => "Font",
+            "Subtype" => "Type1",
+            "BaseFont" => "Helvetica",
+            "FirstChar" => 33,
+            "LastChar" => 126,
+            "Widths" => widths,
+            "FontDescriptor" => desc,
+        });
+        d.add_font(0, "F2", font);
+        let p = d.elem(None, "P");
+        d.text_in(p, 0, "F2", 100.0, 600.0, 20.0, "(A B)");
+        d.finish()
+    };
+    "text-type0-truncated-trailing-byte" => "Type 0 Identity-H font with /ToUnicode stream painting a 1-byte string shorter than its 2-byte codespace range produces no unmapped character false positive (ISO 32000-1, 9.7.6.2)", || {
+        let mut d = basic();
+        let f = d.type0_font(Some(name("Identity")));
+        d.add_font(0, "C1", f);
+        let p = d.elem(None, "P");
+        d.text_in(p, 0, "C1", 72.0, 620.0, 12.0, &cid_hex("OK"));
+        d.text_in(p, 0, "C1", 72.0, 600.0, 12.0, "(#)");
+        d.finish()
+    };
+    "doc-outlines-cycle" => "Catalog /Outlines containing a cyclic /Next loop between two outline items reports PDFParsable-NotParsable (ISO 32000-1, 12.3.3)", || {
+        let mut d = basic();
+        d.meta.outline = None;
+        let outlines = d.d.new_object_id();
+        let item_a = d.d.new_object_id();
+        let item_b = d.d.new_object_id();
+        d.d.objects.insert(outlines, Object::Dictionary(dictionary! {
+            "Type" => "Outlines",
+            "First" => item_a,
+            "Last" => item_b,
+            "Count" => 2,
+        }));
+        d.d.objects.insert(item_a, Object::Dictionary(dictionary! {
+            "Title" => text_string("First"),
+            "Parent" => outlines,
+            "Next" => item_b,
+        }));
+        d.d.objects.insert(item_b, Object::Dictionary(dictionary! {
+            "Title" => text_string("Second"),
+            "Parent" => outlines,
+            "Prev" => item_a,
+            "Next" => item_a,
+        }));
+        d.catalog_extra.set("Outlines", outlines);
+        d.finish()
+    };
 }

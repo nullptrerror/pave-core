@@ -47,9 +47,13 @@
         "wcag"
       ],
       "occurrenceCount": 1,
-      "documentOccurrences": 1,
+      "pages": {
+        "1": 1
+      },
       "occurrences": [
-        {}
+        {
+          "pageNumber": 1
+        }
       ]
     }
   ]
