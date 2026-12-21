@@ -18,6 +18,15 @@ pub const MAX_IMAGE_PIXELS: usize = 16_777_216;
 /// Maximum byte size expanded from a single compressed stream filter step.
 const MAX_DECOMPRESSED_BYTES: usize = 128 * 1024 * 1024;
 
+/// Optional explicit `/Mask` and/or `/SMask` streams evaluated lazily per sampled texel,
+/// avoiding full-image RGBA expansion when contrast only queries a handful of glyph pixels.
+#[derive(Debug)]
+struct AlphaMask {
+    mask: Option<DecodedImage>,
+    smask: Option<DecodedImage>,
+    matte: Option<[f64; 3]>,
+}
+
 /// Decoded image raster ready for sampling in normalized PDF image space `[0, 1] x [0, 1]`.
 #[derive(Debug)]
 pub struct DecodedImage {
@@ -25,6 +34,7 @@ pub struct DecodedImage {
     pub height: u32,
     pub interpolate: bool,
     pixels: ImagePixels,
+    alpha_mask: Option<Box<AlphaMask>>,
 }
 
 #[derive(Debug)]
@@ -54,7 +64,7 @@ enum ImagePixels {
 
 impl DecodedImage {
     pub fn byte_size(&self) -> usize {
-        match &self.pixels {
+        let base = match &self.pixels {
             ImagePixels::Rgba(v)
             | ImagePixels::Rgb(v)
             | ImagePixels::Gray(v)
@@ -62,7 +72,12 @@ impl DecodedImage {
             ImagePixels::Mono1Bit { data, .. } | ImagePixels::Stencil1Bit { data, .. } => {
                 data.len()
             }
-        }
+        };
+        let extra = self.alpha_mask.as_ref().map_or(0, |am| {
+            am.mask.as_ref().map_or(0, DecodedImage::byte_size)
+                + am.smask.as_ref().map_or(0, DecodedImage::byte_size)
+        });
+        base + extra
     }
 
     /// Samples the image at normalized image-space coordinates `(u, v)` (`u` left-to-right,
@@ -120,7 +135,7 @@ impl DecodedImage {
     #[inline]
     fn texel(&self, x: usize, y: usize, fill_rgb: [f64; 3]) -> ([f64; 3], f64) {
         let idx = y * self.width as usize + x;
-        match &self.pixels {
+        let (mut rgb, mut a) = match &self.pixels {
             ImagePixels::Rgba(buf) => {
                 let off = idx * 4;
                 (
@@ -170,7 +185,63 @@ impl DecodedImage {
                 let paint = if *invert { bit == 1 } else { bit == 0 };
                 (fill_rgb, if paint { 1.0 } else { 0.0 })
             }
+        };
+        if let Some(am) = &self.alpha_mask {
+            let mut a_u8 = (a * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
+            let w = self.width as usize;
+            let h = self.height as usize;
+            if let Some(mask_img) = &am.mask {
+                if mask_img.width == self.width && mask_img.height == self.height {
+                    let m_u8 = mask_img.alpha_u8_at(idx);
+                    if a_u8 == 255 {
+                        a_u8 = m_u8;
+                    } else if m_u8 == 0 {
+                        a_u8 = 0;
+                    } else if m_u8 < 255 {
+                        a_u8 = ((a_u8 as f64) * (m_u8 as f64 / 255.0))
+                            .round()
+                            .clamp(0.0, 255.0) as u8;
+                    }
+                } else {
+                    let u = (x as f64 + 0.5) / w as f64;
+                    let v = 1.0 - (y as f64 + 0.5) / h as f64;
+                    let m_alpha = mask_img.sample_alpha(u, v);
+                    a_u8 = ((a_u8 as f64) * m_alpha).round().clamp(0.0, 255.0) as u8;
+                }
+            }
+            if let Some(smask_img) = &am.smask {
+                if smask_img.width == self.width
+                    && smask_img.height == self.height
+                    && am.matte.is_none()
+                {
+                    let s_u8 = smask_img.alpha_u8_at(idx);
+                    if a_u8 == 255 {
+                        a_u8 = s_u8;
+                    } else if s_u8 == 0 {
+                        a_u8 = 0;
+                    } else if s_u8 < 255 {
+                        a_u8 = ((a_u8 as f64) * (s_u8 as f64 / 255.0))
+                            .round()
+                            .clamp(0.0, 255.0) as u8;
+                    }
+                } else {
+                    let u = (x as f64 + 0.5) / w as f64;
+                    let v = 1.0 - (y as f64 + 0.5) / h as f64;
+                    let s_alpha = smask_img.sample_alpha(u, v).clamp(0.0, 1.0);
+                    if let Some(m) = am.matte {
+                        if s_alpha > 1e-6 {
+                            for c in 0..3 {
+                                let unpremul = (m[c] + (rgb[c] - m[c]) / s_alpha).clamp(0.0, 1.0);
+                                rgb[c] = (unpremul * 255.0).round() as u8 as f64 / 255.0;
+                            }
+                        }
+                    }
+                    a_u8 = ((a_u8 as f64) * s_alpha).round().clamp(0.0, 255.0) as u8;
+                }
+            }
+            a = a_u8 as f64 / 255.0;
         }
+        (rgb, a)
     }
 
     #[inline]
@@ -315,6 +386,7 @@ fn decode_image_stream(
             height: height as u32,
             interpolate,
             pixels,
+            alpha_mask: None,
         });
     }
 
@@ -327,8 +399,6 @@ fn decode_image_stream(
     // Colour-key mask (/Mask [min_0 max_0 ...]) operates on raw integer sample values.
     let mask_entry = get_dict_entry(doc, dict, b"Mask");
     let smask_entry = get_dict_entry(doc, dict, b"SMask");
-    let has_mask_stream = matches!(mask_entry, Some(Object::Stream(_)));
-    let has_smask_stream = matches!(smask_entry, Some(Object::Stream(_)));
     let color_key_mask: Option<Vec<i64>> =
         mask_entry.and_then(|o| get_array(doc, o)).and_then(|a| {
             a.iter()
@@ -336,11 +406,53 @@ fn decode_image_stream(
                 .collect()
         });
 
-    // Zero-copy opaque fast paths for unmasked images (including 1-bit monochrome with optional /Decode).
-    let unmasked = !has_mask_stream && !has_smask_stream && color_key_mask.is_none();
-    let plain_opaque = unmasked && decode_arr.is_none();
+    let decode_alpha_mask = || -> Option<Box<AlphaMask>> {
+        let mask = match mask_entry {
+            Some(Object::Stream(mask_stream)) => {
+                decode_image_stream(doc, &mask_stream.dict, &mask_stream.content, depth + 1)
+            }
+            _ => None,
+        };
+        let (smask, matte) = match smask_entry {
+            Some(Object::Stream(smask_stream)) => {
+                let img =
+                    decode_image_stream(doc, &smask_stream.dict, &smask_stream.content, depth + 1);
+                let matte = if img.is_some() {
+                    get_dict_entry(doc, &smask_stream.dict, b"Matte")
+                        .and_then(|o| get_array(doc, o))
+                        .and_then(|a| {
+                            let vals: Option<Vec<f64>> = a
+                                .iter()
+                                .map(|o| resolve(doc, o).and_then(get_number))
+                                .collect();
+                            let vals = vals?;
+                            let space = dict
+                                .get(b"ColorSpace")
+                                .ok()
+                                .map(|cs| parse_space(doc, cs, 0))
+                                .unwrap_or(Space::Rgb);
+                            to_rgb(doc, &space, &vals)
+                        })
+                } else {
+                    None
+                };
+                (img, matte)
+            }
+            _ => (None, None),
+        };
+        if mask.is_some() || smask.is_some() {
+            Some(Box::new(AlphaMask { mask, smask, matte }))
+        } else {
+            None
+        }
+    };
 
-    if unmasked {
+    // Zero-copy fast paths for non-colour-keyed images; explicit /Mask and /SMask streams are
+    // attached lazily on `DecodedImage::alpha_mask` rather than expanding the whole image to RGBA.
+    let no_color_key = color_key_mask.is_none();
+    let plain_no_key = no_color_key && decode_arr.is_none();
+
+    if no_color_key {
         let space_ref = pdf_space.as_ref().unwrap_or(&Space::Gray);
         let n_comp = space_ref.components().max(1);
         match decoded {
@@ -369,6 +481,7 @@ fn decode_image_stream(
                         zero_rgb,
                         one_rgb,
                     },
+                    alpha_mask: decode_alpha_mask(),
                 });
             }
             DecodedPayload::BilevelU8 { mut data, w, h }
@@ -392,6 +505,53 @@ fn decode_image_stream(
                     height: height as u32,
                     interpolate,
                     pixels: ImagePixels::Gray(data),
+                    alpha_mask: decode_alpha_mask(),
+                });
+            }
+            DecodedPayload::Jpx {
+                mut data,
+                channels: 3,
+                has_alpha: false,
+                is_cmyk: false,
+                is_gray: false,
+                w,
+                h,
+            } if plain_no_key
+                && w == width
+                && h == height
+                && data.len() >= pixels_count * 3
+                && pdf_space.as_ref().is_none_or(|s| matches!(s, Space::Rgb)) =>
+            {
+                data.truncate(pixels_count * 3);
+                return Some(DecodedImage {
+                    width: width as u32,
+                    height: height as u32,
+                    interpolate,
+                    pixels: ImagePixels::Rgb(data),
+                    alpha_mask: decode_alpha_mask(),
+                });
+            }
+            DecodedPayload::Jpx {
+                mut data,
+                channels: 1,
+                has_alpha: false,
+                is_cmyk: false,
+                is_gray: true,
+                w,
+                h,
+            } if plain_no_key
+                && w == width
+                && h == height
+                && data.len() >= pixels_count
+                && pdf_space.as_ref().is_none_or(|s| matches!(s, Space::Gray)) =>
+            {
+                data.truncate(pixels_count);
+                return Some(DecodedImage {
+                    width: width as u32,
+                    height: height as u32,
+                    interpolate,
+                    pixels: ImagePixels::Gray(data),
+                    alpha_mask: decode_alpha_mask(),
                 });
             }
             DecodedPayload::Jpeg {
@@ -400,13 +560,14 @@ fn decode_image_stream(
                 w,
                 h,
                 already_rgb: true,
-            } if plain_opaque && w == width && h == height && data.len() >= pixels_count * 3 => {
+            } if plain_no_key && w == width && h == height && data.len() >= pixels_count * 3 => {
                 data.truncate(pixels_count * 3);
                 return Some(DecodedImage {
                     width: width as u32,
                     height: height as u32,
                     interpolate,
                     pixels: ImagePixels::Rgb(data),
+                    alpha_mask: decode_alpha_mask(),
                 });
             }
             DecodedPayload::Jpeg {
@@ -415,7 +576,7 @@ fn decode_image_stream(
                 w,
                 h,
                 ..
-            } if plain_opaque
+            } if plain_no_key
                 && w == width
                 && h == height
                 && data.len() >= pixels_count
@@ -427,12 +588,13 @@ fn decode_image_stream(
                     height: height as u32,
                     interpolate,
                     pixels: ImagePixels::Gray(data),
+                    alpha_mask: decode_alpha_mask(),
                 });
             }
             DecodedPayload::PackedBytes {
                 mut data,
                 effective_bpc: 8,
-            } if plain_opaque => match space_ref {
+            } if plain_no_key => match space_ref {
                 Space::Rgb if data.len() >= pixels_count * 3 => {
                     data.truncate(pixels_count * 3);
                     return Some(DecodedImage {
@@ -440,6 +602,7 @@ fn decode_image_stream(
                         height: height as u32,
                         interpolate,
                         pixels: ImagePixels::Rgb(data),
+                        alpha_mask: decode_alpha_mask(),
                     });
                 }
                 Space::Gray if data.len() >= pixels_count => {
@@ -449,12 +612,12 @@ fn decode_image_stream(
                         height: height as u32,
                         interpolate,
                         pixels: ImagePixels::Gray(data),
+                        alpha_mask: decode_alpha_mask(),
                     });
                 }
                 _ => {
                     return finish_rgba_image(
                         doc,
-                        dict,
                         width,
                         height,
                         pixels_count,
@@ -462,20 +625,17 @@ fn decode_image_stream(
                         pdf_space,
                         decode_arr,
                         color_key_mask,
-                        mask_entry,
-                        smask_entry,
+                        decode_alpha_mask(),
                         DecodedPayload::PackedBytes {
                             data,
                             effective_bpc: 8,
                         },
-                        depth,
                     );
                 }
             },
             other => {
                 return finish_rgba_image(
                     doc,
-                    dict,
                     width,
                     height,
                     pixels_count,
@@ -483,10 +643,8 @@ fn decode_image_stream(
                     pdf_space,
                     decode_arr,
                     color_key_mask,
-                    mask_entry,
-                    smask_entry,
+                    decode_alpha_mask(),
                     other,
-                    depth,
                 );
             }
         }
@@ -494,7 +652,6 @@ fn decode_image_stream(
 
     finish_rgba_image(
         doc,
-        dict,
         width,
         height,
         pixels_count,
@@ -502,17 +659,14 @@ fn decode_image_stream(
         pdf_space,
         decode_arr,
         color_key_mask,
-        mask_entry,
-        smask_entry,
+        decode_alpha_mask(),
         decoded,
-        depth,
     )
 }
 
 #[allow(clippy::too_many_arguments)]
 fn finish_rgba_image(
     doc: &Document,
-    dict: &Dictionary,
     width: usize,
     height: usize,
     pixels_count: usize,
@@ -520,10 +674,8 @@ fn finish_rgba_image(
     pdf_space: Option<Space>,
     decode_arr: Option<Vec<f64>>,
     color_key_mask: Option<Vec<i64>>,
-    mask_entry: Option<&Object>,
-    smask_entry: Option<&Object>,
+    alpha_mask: Option<Box<AlphaMask>>,
     decoded: DecodedPayload,
-    depth: usize,
 ) -> Option<DecodedImage> {
     let mut rgba = vec![255u8; pixels_count * 4];
     match decoded {
@@ -843,106 +995,12 @@ fn finish_rgba_image(
         }
     }
 
-    // Explicit mask image stream (/Mask <stream>, ISO 32000-1, 8.9.6.3).
-    if let Some(Object::Stream(mask_stream)) = mask_entry {
-        if let Some(mask_img) =
-            decode_image_stream(doc, &mask_stream.dict, &mask_stream.content, depth + 1)
-        {
-            if mask_img.width as usize == width && mask_img.height as usize == height {
-                for i in 0..pixels_count {
-                    let m_u8 = mask_img.alpha_u8_at(i);
-                    let off = i * 4 + 3;
-                    if rgba[off] == 255 {
-                        rgba[off] = m_u8;
-                    } else if m_u8 == 0 {
-                        rgba[off] = 0;
-                    } else if m_u8 < 255 {
-                        rgba[off] = ((rgba[off] as f64) * (m_u8 as f64 / 255.0))
-                            .round()
-                            .clamp(0.0, 255.0) as u8;
-                    }
-                }
-            } else {
-                for y in 0..height {
-                    let v = 1.0 - (y as f64 + 0.5) / height as f64;
-                    for x in 0..width {
-                        let u = (x as f64 + 0.5) / width as f64;
-                        let m_alpha = mask_img.sample_alpha(u, v);
-                        let off = (y * width + x) * 4 + 3;
-                        rgba[off] = ((rgba[off] as f64) * m_alpha).round().clamp(0.0, 255.0) as u8;
-                    }
-                }
-            }
-        }
-    }
-
-    // Image soft mask (/SMask <stream>, ISO 32000-1, 11.6.5.3) with optional /Matte un-premultiply.
-    if let Some(Object::Stream(smask_stream)) = smask_entry {
-        if let Some(smask_img) =
-            decode_image_stream(doc, &smask_stream.dict, &smask_stream.content, depth + 1)
-        {
-            let matte = get_dict_entry(doc, &smask_stream.dict, b"Matte")
-                .and_then(|o| get_array(doc, o))
-                .and_then(|a| {
-                    let vals: Option<Vec<f64>> = a
-                        .iter()
-                        .map(|o| resolve(doc, o).and_then(get_number))
-                        .collect();
-                    let vals = vals?;
-                    let space = dict
-                        .get(b"ColorSpace")
-                        .ok()
-                        .map(|cs| parse_space(doc, cs, 0))
-                        .unwrap_or(Space::Rgb);
-                    to_rgb(doc, &space, &vals)
-                });
-            if smask_img.width as usize == width
-                && smask_img.height as usize == height
-                && matte.is_none()
-            {
-                for i in 0..pixels_count {
-                    let s_u8 = smask_img.alpha_u8_at(i);
-                    let off = i * 4 + 3;
-                    if rgba[off] == 255 {
-                        rgba[off] = s_u8;
-                    } else if s_u8 == 0 {
-                        rgba[off] = 0;
-                    } else if s_u8 < 255 {
-                        rgba[off] = ((rgba[off] as f64) * (s_u8 as f64 / 255.0))
-                            .round()
-                            .clamp(0.0, 255.0) as u8;
-                    }
-                }
-            } else {
-                for y in 0..height {
-                    let v = 1.0 - (y as f64 + 0.5) / height as f64;
-                    for x in 0..width {
-                        let u = (x as f64 + 0.5) / width as f64;
-                        let s_alpha = smask_img.sample_alpha(u, v).clamp(0.0, 1.0);
-                        let off = (y * width + x) * 4;
-                        if let Some(m) = matte {
-                            if s_alpha > 1e-6 {
-                                for c in 0..3 {
-                                    let premul = rgba[off + c] as f64 / 255.0;
-                                    let unpremul =
-                                        (m[c] + (premul - m[c]) / s_alpha).clamp(0.0, 1.0);
-                                    rgba[off + c] = (unpremul * 255.0).round() as u8;
-                                }
-                            }
-                        }
-                        rgba[off + 3] =
-                            ((rgba[off + 3] as f64) * s_alpha).round().clamp(0.0, 255.0) as u8;
-                    }
-                }
-            }
-        }
-    }
-
     Some(DecodedImage {
         width: width as u32,
         height: height as u32,
         interpolate,
         pixels: ImagePixels::Rgba(rgba),
+        alpha_mask,
     })
 }
 
@@ -1111,17 +1169,18 @@ fn run_filter_pipeline(
     bpc: usize,
 ) -> Option<DecodedPayload> {
     let chain = filter_list(doc, dict);
-    let mut buf = raw.to_vec();
+    let mut buf = std::borrow::Cow::Borrowed(raw);
     for (name, parms) in chain {
         match name {
-            b"ASCIIHexDecode" | b"AHx" => buf = decode_ascii_hex(&buf)?,
-            b"ASCII85Decode" | b"A85" => buf = decode_ascii85(&buf)?,
-            b"RunLengthDecode" | b"RL" => buf = decode_run_length(&buf)?,
+            b"ASCIIHexDecode" | b"AHx" => buf = std::borrow::Cow::Owned(decode_ascii_hex(&buf)?),
+            b"ASCII85Decode" | b"A85" => buf = std::borrow::Cow::Owned(decode_ascii85(&buf)?),
+            b"RunLengthDecode" | b"RL" => buf = std::borrow::Cow::Owned(decode_run_length(&buf)?),
             b"FlateDecode" | b"Fl" => {
-                buf = decode_flate(&buf)?;
+                let mut dec = decode_flate(&buf)?;
                 if let Some(p) = parms {
-                    buf = apply_predictor(doc, p, buf)?;
+                    dec = apply_predictor(doc, p, dec)?;
                 }
+                buf = std::borrow::Cow::Owned(dec);
             }
             b"LZWDecode" | b"LZW" => {
                 let early_change = parms
@@ -1129,10 +1188,11 @@ fn run_filter_pipeline(
                     .and_then(|o| o.as_i64().ok())
                     .unwrap_or(1)
                     != 0;
-                buf = decode_lzw(&buf, early_change)?;
+                let mut dec = decode_lzw(&buf, early_change)?;
                 if let Some(p) = parms {
-                    buf = apply_predictor(doc, p, buf)?;
+                    dec = apply_predictor(doc, p, dec)?;
                 }
+                buf = std::borrow::Cow::Owned(dec);
             }
             b"DCTDecode" | b"DCT" => {
                 return decode_jpeg(doc, dict, parms, &buf);
@@ -1150,7 +1210,7 @@ fn run_filter_pipeline(
         }
     }
     Some(DecodedPayload::PackedBytes {
-        data: buf,
+        data: buf.into_owned(),
         effective_bpc: bpc,
     })
 }
@@ -1438,8 +1498,9 @@ fn decode_jbig2(
 
 fn decode_flate(input: &[u8]) -> Option<Vec<u8>> {
     let mut decoder = ZlibDecoder::new(input);
-    let mut out = Vec::new();
-    let mut chunk = [0u8; 8192];
+    let init_cap = input.len().saturating_mul(3).clamp(1024, 4 << 20);
+    let mut out = Vec::with_capacity(init_cap);
+    let mut chunk = [0u8; 65536];
     loop {
         match decoder.read(&mut chunk) {
             Ok(0) => break,
@@ -1455,7 +1516,7 @@ fn decode_flate(input: &[u8]) -> Option<Vec<u8>> {
                     break;
                 }
                 let mut raw_dec = flate2::read::DeflateDecoder::new(input);
-                let mut raw_out = Vec::new();
+                let mut raw_out = Vec::with_capacity(init_cap);
                 while let Ok(n) = raw_dec.read(&mut chunk) {
                     if n == 0 || raw_out.len() + n > MAX_DECOMPRESSED_BYTES {
                         break;
@@ -1593,28 +1654,84 @@ fn apply_predictor(doc: &Document, parms: &Dictionary, data: Vec<u8>) -> Option<
     if (10..=15).contains(&predictor) {
         let stride = row_len + 1;
         let rows = data.len() / stride;
-        let mut out = Vec::with_capacity(rows * row_len);
-        let mut prev_row = vec![0u8; row_len];
+        let mut out = vec![0u8; rows * row_len];
         for r in 0..rows {
             let start = r * stride;
             let filter_type = data[start];
             let src = &data[start + 1..start + 1 + row_len];
-            let mut cur = vec![0u8; row_len];
-            for i in 0..row_len {
-                let left = if i >= bpp { cur[i - bpp] } else { 0 };
-                let up = prev_row[i];
-                let up_left = if i >= bpp { prev_row[i - bpp] } else { 0 };
-                cur[i] = match filter_type {
-                    0 => src[i],
-                    1 => src[i].wrapping_add(left),
-                    2 => src[i].wrapping_add(up),
-                    3 => src[i].wrapping_add(((left as u16 + up as u16) / 2) as u8),
-                    4 => src[i].wrapping_add(paeth(left, up, up_left)),
-                    _ => src[i],
-                };
+            let dst_off = r * row_len;
+            match filter_type {
+                0 => {
+                    out[dst_off..dst_off + row_len].copy_from_slice(src);
+                }
+                1 => {
+                    let cur = &mut out[dst_off..dst_off + row_len];
+                    let head = bpp.min(row_len);
+                    cur[..head].copy_from_slice(&src[..head]);
+                    for i in bpp..row_len {
+                        cur[i] = src[i].wrapping_add(cur[i - bpp]);
+                    }
+                }
+                2 => {
+                    if r == 0 {
+                        out[dst_off..dst_off + row_len].copy_from_slice(src);
+                    } else {
+                        let (before, after) = out.split_at_mut(dst_off);
+                        let prev = &before[dst_off - row_len..dst_off];
+                        let cur = &mut after[..row_len];
+                        for i in 0..row_len {
+                            cur[i] = src[i].wrapping_add(prev[i]);
+                        }
+                    }
+                }
+                3 => {
+                    if r == 0 {
+                        let cur = &mut out[dst_off..dst_off + row_len];
+                        let head = bpp.min(row_len);
+                        cur[..head].copy_from_slice(&src[..head]);
+                        for i in bpp..row_len {
+                            cur[i] = src[i].wrapping_add(cur[i - bpp] >> 1);
+                        }
+                    } else {
+                        let (before, after) = out.split_at_mut(dst_off);
+                        let prev = &before[dst_off - row_len..dst_off];
+                        let cur = &mut after[..row_len];
+                        let head = bpp.min(row_len);
+                        for i in 0..head {
+                            cur[i] = src[i].wrapping_add(prev[i] >> 1);
+                        }
+                        for i in bpp..row_len {
+                            cur[i] = src[i]
+                                .wrapping_add(((cur[i - bpp] as u16 + prev[i] as u16) >> 1) as u8);
+                        }
+                    }
+                }
+                4 => {
+                    if r == 0 {
+                        let cur = &mut out[dst_off..dst_off + row_len];
+                        let head = bpp.min(row_len);
+                        cur[..head].copy_from_slice(&src[..head]);
+                        for i in bpp..row_len {
+                            cur[i] = src[i].wrapping_add(cur[i - bpp]);
+                        }
+                    } else {
+                        let (before, after) = out.split_at_mut(dst_off);
+                        let prev = &before[dst_off - row_len..dst_off];
+                        let cur = &mut after[..row_len];
+                        let head = bpp.min(row_len);
+                        for i in 0..head {
+                            cur[i] = src[i].wrapping_add(prev[i]);
+                        }
+                        for i in bpp..row_len {
+                            cur[i] =
+                                src[i].wrapping_add(paeth(cur[i - bpp], prev[i], prev[i - bpp]));
+                        }
+                    }
+                }
+                _ => {
+                    out[dst_off..dst_off + row_len].copy_from_slice(src);
+                }
             }
-            out.extend_from_slice(&cur);
-            prev_row = cur;
         }
         return Some(out);
     }

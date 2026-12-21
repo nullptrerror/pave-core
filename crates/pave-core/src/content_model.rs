@@ -343,6 +343,38 @@ impl FillIndex {
                 edges.push((points[i], points[(i + 1) % points.len()]));
             }
         }
+        Self::from_edges(edges)
+    }
+
+    /// Builds a scanline edge index directly from a `leafcode::View` of `subpaths`
+    /// without allocating intermediate `serde_json::Value` trees.
+    pub fn from_view(subpaths: crate::leafcode::View<'_>) -> Self {
+        let mut edges = Vec::new();
+        let mut points: Vec<(f64, f64)> = Vec::new();
+        if let Some(subs) = subpaths.items() {
+            for sub in subs {
+                points.clear();
+                if let Some(pts) = sub.items() {
+                    for p in pts {
+                        if let Some(mut coords) = p.items() {
+                            if let (Some(x), Some(y)) = (
+                                coords.next().and_then(|v| v.as_f64()),
+                                coords.next().and_then(|v| v.as_f64()),
+                            ) {
+                                points.push((x, y));
+                            }
+                        }
+                    }
+                }
+                for i in 0..points.len() {
+                    edges.push((points[i], points[(i + 1) % points.len()]));
+                }
+            }
+        }
+        Self::from_edges(edges)
+    }
+
+    pub fn from_edges(edges: Vec<((f64, f64), (f64, f64))>) -> Self {
         let bottom = edges
             .iter()
             .map(|e| e.0 .1.min(e.1 .1))

@@ -1612,8 +1612,46 @@ impl Structure<'_> {
 }
 
 /// Writes the bytes `leafcode::encode` writes for `object_json(value)`, without making the
-/// `Value` (a text operator's operands: strings, numbers and arrays of them).
+/// `Value` (a text operator's operands or an inline image dictionary).
 fn encode_object(value: &Object, out: &mut Vec<u8>) {
+    encode_object_inline(value, false, out);
+}
+
+#[inline]
+fn inline_key_name(k: &[u8]) -> &[u8] {
+    match k {
+        b"BPC" => b"BitsPerComponent",
+        b"CS" => b"ColorSpace",
+        b"D" => b"Decode",
+        b"DP" => b"DecodeParms",
+        b"F" => b"Filter",
+        b"H" => b"Height",
+        b"IM" => b"ImageMask",
+        b"I" => b"Interpolate",
+        b"W" => b"Width",
+        k => k,
+    }
+}
+
+#[inline]
+fn inline_val_name(n: &[u8]) -> &[u8] {
+    match n {
+        b"CMYK" => b"DeviceCMYK",
+        b"G" => b"DeviceGray",
+        b"RGB" => b"DeviceRGB",
+        b"I" => b"Indexed",
+        b"AHx" => b"ASCIIHexDecode",
+        b"A85" => b"ASCII85Decode",
+        b"CCF" => b"CCITTFaxDecode",
+        b"DCT" => b"DCTDecode",
+        b"Fl" => b"FlateDecode",
+        b"LZW" => b"LZWDecode",
+        b"RL" => b"RunLengthDecode",
+        n => n,
+    }
+}
+
+fn encode_object_inline(value: &Object, expand_names: bool, out: &mut Vec<u8>) {
     use crate::leafcode::{float, length, signed, string, unsigned};
     // An object of one entry: its tag, count and key.
     let entry = |key: &str, out: &mut Vec<u8>| {
@@ -1628,8 +1666,13 @@ fn encode_object(value: &Object, out: &mut Vec<u8>) {
         Object::Integer(v) => signed(*v, out),
         Object::Real(v) => float(*v, out),
         Object::Name(v) => {
+            let raw = if expand_names {
+                inline_val_name(v)
+            } else {
+                v.as_slice()
+            };
             entry("name", out);
-            string(&String::from_utf8_lossy(v), out);
+            string(&String::from_utf8_lossy(raw), out);
         }
         Object::String(v, _) => {
             entry("bytes", out);
@@ -1639,8 +1682,143 @@ fn encode_object(value: &Object, out: &mut Vec<u8>) {
                 unsigned(b as u64, out);
             }
         }
-        Object::Array(v) => encode_objects(v, out),
-        _ => crate::leafcode::encode(&object_json(value), out),
+        Object::Reference((n, g)) => {
+            entry("ref", out);
+            let s = format!("{n}:{g}");
+            string(&s, out);
+        }
+        Object::Array(v) => {
+            out.push(8);
+            length(v.len(), out);
+            for item in v {
+                encode_object_inline(item, expand_names, out);
+            }
+        }
+        Object::Dictionary(d) => {
+            let mut entries: Vec<(std::borrow::Cow<'_, str>, &Object)> = d
+                .iter()
+                .map(|(k, v)| (String::from_utf8_lossy(k), v))
+                .collect();
+            entries.sort_by(|a, b| a.0.as_ref().cmp(b.0.as_ref()));
+            out.push(9);
+            length(entries.len(), out);
+            for (k, v) in entries {
+                length(k.len(), out);
+                out.extend_from_slice(k.as_bytes());
+                encode_object_inline(v, false, out);
+            }
+        }
+        Object::Stream(_) => {
+            entry("stream", out);
+            out.push(2);
+        }
+    }
+}
+
+/// Encodes `{"data": hex(data), "dict": object_json(inline_image_dict(dict))}` directly
+/// into `leafcode` bytes without allocating any `Dictionary`, `Value`, or hex `String`.
+fn encode_inline_image(
+    dict_in: &Dictionary,
+    resources: &Dictionary,
+    doc: &Document,
+    data: &[u8],
+    out: &mut Vec<u8>,
+) {
+    use crate::leafcode::length;
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
+
+    // Stack-backed fast path for typical inline-image dictionaries (<= 16 entries, zero heap allocs).
+    let mut stack_entries: [(&[u8], &Object, bool); 16] = [(&[], &Object::Null, false); 16];
+    let mut stack_len = 0usize;
+    let mut heap_entries: Vec<(&[u8], &Object, bool)> = Vec::new();
+    let use_stack = dict_in.len() <= 16;
+
+    for (k, v) in dict_in.iter() {
+        let full = inline_key_name(k);
+        let is_abbr = full != k.as_slice();
+        if use_stack {
+            if let Some(pos) = stack_entries[..stack_len]
+                .iter()
+                .position(|(ek, _, _)| *ek == full)
+            {
+                if is_abbr {
+                    stack_entries[pos] = (full, v, true);
+                }
+            } else {
+                stack_entries[stack_len] = (full, v, true);
+                stack_len += 1;
+            }
+        } else if let Some(pos) = heap_entries.iter().position(|(ek, _, _)| *ek == full) {
+            if is_abbr {
+                heap_entries[pos] = (full, v, true);
+            }
+        } else {
+            heap_entries.push((full, v, true));
+        }
+    }
+    let slice: &mut [(&[u8], &Object, bool)] = if use_stack {
+        &mut stack_entries[..stack_len]
+    } else {
+        &mut heap_entries[..]
+    };
+    // Resolve non-device `/ColorSpace` names against current `/Resources /ColorSpace`.
+    if let Some(cs_entry) = slice.iter_mut().find(|(k, _, _)| *k == b"ColorSpace") {
+        if let Object::Name(n) = cs_entry.1 {
+            let expanded = inline_val_name(n);
+            if !matches!(
+                expanded,
+                b"DeviceGray" | b"DeviceRGB" | b"DeviceCMYK" | b"Pattern"
+            ) {
+                if let Some(resolved) = resources
+                    .get_opt(b"ColorSpace")
+                    .and_then(|o| dict(doc, o).ok())
+                    .and_then(|r| r.get(expanded).ok())
+                {
+                    cs_entry.1 = resolved;
+                    cs_entry.2 = false;
+                }
+            }
+        }
+    }
+    // Sort by UTF-8 key name to match `serde_json::Map` (`BTreeMap`) iteration order.
+    let all_ascii = slice.iter().all(|(k, _, _)| k.is_ascii());
+    if all_ascii {
+        slice.sort_unstable_by(|a, b| a.0.cmp(b.0));
+    } else {
+        slice.sort_by(|a, b| String::from_utf8_lossy(a.0).cmp(&String::from_utf8_lossy(b.0)));
+    }
+
+    // Outer object: keys "data", "dict" in sorted BTreeMap order.
+    out.push(9);
+    length(2, out);
+    // "data": lowercase hex string written directly into `out`.
+    length(4, out);
+    out.extend_from_slice(b"data");
+    out.push(7);
+    length(2 * data.len(), out);
+    out.reserve(2 * data.len());
+    for &b in data {
+        out.push(DIGITS[(b >> 4) as usize]);
+        out.push(DIGITS[(b & 15) as usize]);
+    }
+    // "dict": expanded inline-image dictionary.
+    length(4, out);
+    out.extend_from_slice(b"dict");
+    out.push(9);
+    length(slice.len(), out);
+    if all_ascii {
+        for &(k, v, expand) in slice.iter() {
+            length(k.len(), out);
+            out.extend_from_slice(k);
+            encode_object_inline(v, expand, out);
+        }
+    } else {
+        for &(k, v, expand) in slice.iter() {
+            let ks = String::from_utf8_lossy(k);
+            length(ks.len(), out);
+            out.extend_from_slice(ks.as_bytes());
+            encode_object_inline(v, expand, out);
+        }
     }
 }
 /// `encode_object` of an array of these objects.
@@ -1651,6 +1829,7 @@ fn encode_objects(values: &[Object], out: &mut Vec<u8>) {
         encode_object(value, out);
     }
 }
+#[cfg(test)]
 fn object_json(value: &Object) -> Value {
     match value {
         Object::Null => Value::Null,
@@ -1726,6 +1905,7 @@ pub fn inline_image_dict(dict: &Dictionary) -> Dictionary {
 }
 
 /// Bytes as lower-case hexadecimal.
+#[cfg(test)]
 fn hex(bytes: &[u8]) -> String {
     const DIGITS: &[u8; 16] = b"0123456789abcdef";
     let mut out = String::with_capacity(2 * bytes.len());
@@ -3900,31 +4080,18 @@ impl Walker<'_> {
                     let x_id = object_id(value);
                     match name(&x.dict, b"Subtype").as_deref() {
                         Some("Image") => {
-                            let mut extra = json!({"objectId":x_id,"operationIndex":op_index});
-                            if !inventory_fields {
-                                if let Some(m) = extra.as_object_mut() {
-                                    m.remove("operationIndex");
-                                }
-                            }
                             let stencil =
                                 x.dict.get_opt(b"ImageMask").and_then(|v| v.as_bool().ok())
                                     == Some(true);
-                            if stencil {
-                                extra["stencil"] = json!(true);
-                            }
-                            let explicit = x
-                                .dict
-                                .get_opt(b"Mask")
-                                .and_then(|m| resolve(self.doc, m).ok())
-                                .is_some_and(|m| m.as_stream().is_ok());
-                            if !self.hooks.walker_policy().apply_soft_mask_to_masked_images
-                                && state.soft_mask
-                                && (stencil || x.dict.has(b"SMask") || explicit)
-                            {
-                                extra["ownSoftMask"] = json!(false);
-                                extra["softMask"] = json!(!state.group_masks.is_empty());
-                                extra["softMaskGroup"] = Value::Null;
-                            }
+                            let suppress_smask =
+                                !self.hooks.walker_policy().apply_soft_mask_to_masked_images
+                                    && state.soft_mask
+                                    && (stencil
+                                        || x.dict.has(b"SMask")
+                                        || x.dict
+                                            .get_opt(b"Mask")
+                                            .and_then(|m| resolve(self.doc, m).ok())
+                                            .is_some_and(|m| m.as_stream().is_ok()));
                             self.leaf(
                                 "image",
                                 stream.as_deref(),
@@ -3932,7 +4099,20 @@ impl Walker<'_> {
                                 &state,
                                 Some(rectangle(state.ctm, [0., 0., 1., 1.])),
                                 "transformed-image-unit-square",
-                                |r| r.extend(extra),
+                                |r| {
+                                    r.set_opt_str("objectId", x_id.as_deref());
+                                    if inventory_fields {
+                                        r.set_u64("operationIndex", op_index as u64);
+                                    }
+                                    if stencil {
+                                        r.set_bool("stencil", true);
+                                    }
+                                    if suppress_smask {
+                                        r.set_bool("ownSoftMask", false);
+                                        r.set_bool("softMask", !state.group_masks.is_empty());
+                                        r.set_null("softMaskGroup");
+                                    }
+                                },
                             )
                         }
                         Some("Form") => {
@@ -4476,60 +4656,35 @@ impl Walker<'_> {
                 // lopdf decodes BI...ID...EI into one operation; like an image XObject it paints the unit square.
                 // The validator's renderer also gets the image itself (when lopdf kept its data).
                 "BI" => {
-                    let mut extra = json!({"inline":true,"operationIndex":op_index});
-                    if !inventory_fields {
-                        if let Some(m) = extra.as_object_mut() {
-                            m.remove("operationIndex");
-                        }
-                    }
-                    if let Some(s) = op
+                    let inline_stream = op
                         .operands
                         .first()
                         .and_then(|o| o.as_stream().ok())
-                        .filter(|_| self.lenient)
-                    {
-                        let mut image = inline_image_dict(&s.dict);
-                        // Resolve non-device colour space names against the current `/ColorSpace` resources.
-                        let named = match image.get(b"ColorSpace") {
-                            Ok(Object::Name(n))
-                                if !matches!(
-                                    n.as_slice(),
-                                    b"DeviceGray" | b"DeviceRGB" | b"DeviceCMYK" | b"Pattern"
-                                ) =>
-                            {
-                                Some(n.clone())
-                            }
-                            _ => None,
-                        };
-                        if let Some(space) = named.and_then(|n| {
-                            resources
-                                .get_opt(b"ColorSpace")
-                                .and_then(|o| dict(self.doc, o).ok())
-                                .and_then(|r| r.get(&n).ok())
-                                .cloned()
-                        }) {
-                            image.set("ColorSpace", space);
-                        }
-                        if image.get_opt(b"ImageMask").and_then(|v| v.as_bool().ok()) == Some(true)
-                        {
-                            extra["stencil"] = json!(true);
-                        }
+                        .filter(|_| self.lenient);
+                    let mut stencil = false;
+                    let mut suppress_smask = false;
+                    let mut inline_data_len = 0usize;
+                    if let Some(s) = inline_stream {
+                        stencil = s
+                            .dict
+                            .get_opt(b"IM")
+                            .or_else(|| s.dict.get_opt(b"ImageMask"))
+                            .and_then(|v| v.as_bool().ok())
+                            == Some(true);
                         if !self.hooks.walker_policy().apply_soft_mask_to_masked_images
                             && state.soft_mask
-                            && image.get_opt(b"ImageMask").and_then(|v| v.as_bool().ok())
-                                == Some(true)
+                            && stencil
                         {
-                            extra["ownSoftMask"] = json!(false);
-                            extra["softMask"] = json!(!state.group_masks.is_empty());
-                            extra["softMaskGroup"] = Value::Null;
+                            suppress_smask = true;
                         }
                         let early = self.hooks.custom_inline_image_end(&s.content);
-                        extra["inlineImage"] = json!({"dict":object_json(&Object::Dictionary(image)),"data":hex(&s.content[..early.map_or(s.content.len(),|t|t.0)])});
+                        inline_data_len = early.map_or(s.content.len(), |t| t.0);
                         if early.is_some_and(|t| t.1) && !stream_stopped {
                             stream_stopped = true;
                             stream_stop_pending = true;
                         }
                     }
+                    let doc_ref = self.doc;
                     self.leaf(
                         "image",
                         stream.as_deref(),
@@ -4537,7 +4692,31 @@ impl Walker<'_> {
                         &state,
                         Some(rectangle(state.ctm, [0., 0., 1., 1.])),
                         "transformed-image-unit-square",
-                        |r| r.extend(extra),
+                        |r| {
+                            r.set_bool("inline", true);
+                            if inventory_fields {
+                                r.set_u64("operationIndex", op_index as u64);
+                            }
+                            if stencil {
+                                r.set_bool("stencil", true);
+                            }
+                            if suppress_smask {
+                                r.set_bool("ownSoftMask", false);
+                                r.set_bool("softMask", !state.group_masks.is_empty());
+                                r.set_null("softMaskGroup");
+                            }
+                            if let Some(s) = inline_stream {
+                                r.set_written("inlineImage", |out| {
+                                    encode_inline_image(
+                                        &s.dict,
+                                        resources,
+                                        doc_ref,
+                                        &s.content[..inline_data_len],
+                                        out,
+                                    );
+                                });
+                            }
+                        },
                     );
                     if stream_stop_pending {
                         stream_stop_pending = false;
@@ -6103,6 +6282,29 @@ mod tests {
         b.clear();
         encode_opt_f64_runs(origins.as_deref(), &mut a);
         crate::leafcode::encode_serialize(&origins, &mut b);
+        assert_eq!(a, b);
+
+        // Verify direct `encode_inline_image` matches `inline_image_dict` + `object_json` + `hex` bit-for-bit.
+        let doc = Document::with_version("1.7");
+        let resources = dictionary! {
+            "ColorSpace" => dictionary! { "CS1" => Object::Name(b"DeviceRGB".to_vec()) }
+        };
+        let raw_dict = dictionary! {
+            "W" => 2,
+            "H" => 1,
+            "BPC" => 8,
+            "CS" => "CS1",
+            "F" => vec![Object::Name(b"A85".to_vec()), Object::Name(b"Fl".to_vec())],
+            "IM" => false,
+            "D" => vec![Object::Integer(0), Object::Integer(1)],
+        };
+        let mut expanded = inline_image_dict(&raw_dict);
+        expanded.set("ColorSpace", Object::Name(b"DeviceRGB".to_vec()));
+        let expected_val = json!({"dict": object_json(&Object::Dictionary(expanded)), "data": hex(&[0x01, 0xab, 0xff])});
+        a.clear();
+        b.clear();
+        encode_inline_image(&raw_dict, &resources, &doc, &[0x01, 0xab, 0xff], &mut a);
+        crate::leafcode::encode(&expected_val, &mut b);
         assert_eq!(a, b);
     }
 }

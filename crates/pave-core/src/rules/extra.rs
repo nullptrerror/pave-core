@@ -63,16 +63,32 @@ pub fn check_file_specifications(
     } else {
         level.push((None, &root));
     }
+    #[inline]
+    fn push_child<'a>(
+        next: &mut Vec<(Option<lopdf::ObjectId>, &'a Object)>,
+        owner: Option<lopdf::ObjectId>,
+        obj: &'a Object,
+        skip_streams: bool,
+    ) {
+        match obj {
+            Object::Reference(_) | Object::Dictionary(_) | Object::Array(_) => {
+                next.push((owner, obj));
+            }
+            Object::Stream(_) if !skip_streams => {
+                next.push((owner, obj));
+            }
+            _ => {}
+        }
+    }
     while !level.is_empty() {
         next.clear();
         for &(owner, item) in &level {
             match item {
-                Object::Array(items) => next.extend(
-                    items
-                        .iter()
-                        .filter(|o| !matches!(o, Object::Null))
-                        .map(|o| (owner, o)),
-                ),
+                Object::Array(items) => {
+                    for o in items {
+                        push_child(&mut next, owner, o, skip_streams);
+                    }
+                }
                 Object::Stream(_) if skip_streams => {}
                 Object::Dictionary(_) | Object::Stream(_) => {
                     let dict = match item {
@@ -107,7 +123,9 @@ pub fn check_file_specifications(
                                     Occurrence::document(),
                                 );
                             }
-                            next.extend(dict.iter().map(|(_, v)| (owner, v)));
+                            for (_, v) in dict.iter() {
+                                push_child(&mut next, owner, v, skip_streams);
+                            }
                             continue;
                         };
                         if name == b"Filespec" && dict.has(b"EF") {
@@ -124,7 +142,9 @@ pub fn check_file_specifications(
                             }
                         }
                     }
-                    next.extend(dict.iter().map(|(_, v)| (owner, v)));
+                    for (_, v) in dict.iter() {
+                        push_child(&mut next, owner, v, skip_streams);
+                    }
                 }
                 Object::Reference(id) if seen.insert(*id) => {
                     if let Some(message) = unparsable.get(id).filter(|_| strict_abort) {

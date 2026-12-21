@@ -147,6 +147,15 @@ impl Page {
         (slot != ABSENT).then(|| self.value(ids[slot as usize] as usize))
     }
 
+    #[inline]
+    fn get_encoded(&self, leaf: u32, key: &str) -> Option<&[u8]> {
+        let data = &*self.data;
+        let k = data.key_number(key)?;
+        let (shape, ids) = data.leaf(leaf);
+        let slot = data.shapes[shape as usize].slot[k];
+        (slot != ABSENT).then(|| self.encoded(ids[slot as usize] as usize))
+    }
+
     fn object(&self, leaf: u32) -> Value {
         let data = &*self.data;
         let (shape, ids) = data.leaf(leaf);
@@ -158,6 +167,101 @@ impl Page {
             );
         }
         Value::Object(map)
+    }
+}
+
+/// Pre-resolved key numbers for a packed page (`Data::keys`), allowing O(1) slice lookups
+/// across hundreds of thousands of leaves on the same page without repeating string hashes.
+pub struct PageKeySlots<const N: usize> {
+    page_ptr: usize,
+    keys: [&'static str; N],
+    key_nums: [Option<usize>; N],
+}
+
+impl<const N: usize> PageKeySlots<N> {
+    pub fn new(keys: [&'static str; N]) -> Self {
+        Self {
+            page_ptr: 0,
+            keys,
+            key_nums: [None; N],
+        }
+    }
+
+    #[inline]
+    pub fn encoded<'a>(&mut self, raw: &'a Raw, slot_idx: usize) -> Option<&'a [u8]> {
+        match &raw.0 {
+            Repr::Packed(page, leaf) => {
+                let ptr = Arc::as_ptr(page) as usize;
+                if ptr != self.page_ptr {
+                    self.page_ptr = ptr;
+                    for (i, &k) in self.keys.iter().enumerate() {
+                        self.key_nums[i] = page.data.key_number(k);
+                    }
+                }
+                let k = self.key_nums[slot_idx]?;
+                let data = &*page.data;
+                let (shape, ids) = data.leaf(*leaf);
+                let s = data.shapes[shape as usize].slot[k];
+                (s != ABSENT).then(|| page.encoded(ids[s as usize] as usize))
+            }
+            _ => raw.encoded_any(self.keys[slot_idx]),
+        }
+    }
+
+    #[inline]
+    pub fn is_true(&mut self, raw: &Raw, slot_idx: usize) -> bool {
+        if let Repr::Owned(value) = &raw.0 {
+            return value.get(self.keys[slot_idx]) == Some(&Value::Bool(true));
+        }
+        self.encoded(raw, slot_idx)
+            .is_some_and(|b| b.first() == Some(&2))
+    }
+
+    #[inline]
+    pub fn get_f64(&mut self, raw: &Raw, slot_idx: usize) -> Option<f64> {
+        if let Repr::Owned(value) = &raw.0 {
+            return value.get(self.keys[slot_idx])?.as_f64();
+        }
+        crate::leafcode::View::new(self.encoded(raw, slot_idx)?).as_f64()
+    }
+
+    #[inline]
+    pub fn has_nonempty_array(&mut self, raw: &Raw, slot_idx: usize) -> bool {
+        if let Repr::Owned(value) = &raw.0 {
+            return value
+                .get(self.keys[slot_idx])
+                .and_then(Value::as_array)
+                .is_some_and(|a| !a.is_empty());
+        }
+        self.encoded(raw, slot_idx).is_some_and(|b| {
+            b.len() >= 5 && b[0] == 8 && u32::from_le_bytes(b[1..5].try_into().unwrap()) > 0
+        })
+    }
+
+    #[inline]
+    pub fn get_rect(&mut self, raw: &Raw, slot_idx: usize) -> Option<[f64; 4]> {
+        if let Repr::Owned(value) = &raw.0 {
+            let a = value.get(self.keys[slot_idx])?.as_array()?;
+            if a.len() < 4 {
+                return None;
+            }
+            let (x0, y0, x1, y1) = (
+                a[0].as_f64()?,
+                a[1].as_f64()?,
+                a[2].as_f64()?,
+                a[3].as_f64()?,
+            );
+            return Some([x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1)]);
+        }
+        let v = crate::leafcode::View::new(self.encoded(raw, slot_idx)?);
+        let mut it = v.items()?;
+        let (x0, y0, x1, y1) = (
+            it.next()?.as_f64()?,
+            it.next()?.as_f64()?,
+            it.next()?.as_f64()?,
+            it.next()?.as_f64()?,
+        );
+        Some([x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1)])
     }
 }
 
@@ -247,6 +351,232 @@ impl Raw {
                 .map(|i| fields.record.value_bytes(i)),
             _ => None,
         }
+    }
+
+    /// A field as `leafcode`-encoded bytes from either a packed page or an unpacked record,
+    /// without decoding or caching any `serde_json::Value`.
+    #[inline]
+    pub fn encoded_any(&self, key: &str) -> Option<&[u8]> {
+        match &self.0 {
+            Repr::Packed(page, leaf) => page.get_encoded(*leaf, key),
+            Repr::Record(fields) => fields
+                .record
+                .position(key)
+                .map(|i| fields.record.value_bytes(i)),
+            _ => None,
+        }
+    }
+
+    /// Zero-allocation view of an encoded field on packed or record-backed leaves.
+    #[inline]
+    pub fn view(&self, key: &str) -> Option<crate::leafcode::View<'_>> {
+        self.encoded_any(key).map(crate::leafcode::View::new)
+    }
+
+    /// Decodes a field into a transient owned `Value` without populating `Page::decoded`.
+    pub fn decode_transient(&self, key: &str) -> Option<Value> {
+        match &self.0 {
+            Repr::Packed(page, leaf) => {
+                let mut bytes = page.get_encoded(*leaf, key)?;
+                Some(decode(&mut bytes))
+            }
+            Repr::Record(fields) => {
+                let mut bytes = fields.record.value_bytes(fields.record.position(key)?);
+                Some(decode(&mut bytes))
+            }
+            Repr::Owned(value) => value.get(key).cloned(),
+            Repr::Taken => None,
+        }
+    }
+
+    #[inline]
+    pub fn is_true(&self, key: &str) -> bool {
+        match &self.0 {
+            Repr::Packed(page, leaf) => page
+                .get_encoded(*leaf, key)
+                .is_some_and(|b| b.first() == Some(&2)),
+            Repr::Record(fields) => fields
+                .record
+                .position(key)
+                .is_some_and(|i| fields.record.value_bytes(i).first() == Some(&2)),
+            Repr::Owned(value) => value.get(key) == Some(&Value::Bool(true)),
+            Repr::Taken => false,
+        }
+    }
+
+    #[inline]
+    pub fn is_null(&self, key: &str) -> bool {
+        match &self.0 {
+            Repr::Packed(page, leaf) => page
+                .get_encoded(*leaf, key)
+                .is_none_or(|b| crate::leafcode::View::new(b).is_null()),
+            Repr::Record(fields) => fields
+                .record
+                .position(key)
+                .is_none_or(|i| crate::leafcode::View::new(fields.record.value_bytes(i)).is_null()),
+            Repr::Owned(value) => value.get(key).is_none_or(Value::is_null),
+            Repr::Taken => true,
+        }
+    }
+
+    #[inline]
+    pub fn get_bool(&self, key: &str) -> Option<bool> {
+        match &self.0 {
+            Repr::Packed(page, leaf) => {
+                crate::leafcode::View::new(page.get_encoded(*leaf, key)?).as_bool()
+            }
+            Repr::Record(fields) => {
+                crate::leafcode::View::new(fields.record.value_bytes(fields.record.position(key)?))
+                    .as_bool()
+            }
+            Repr::Owned(value) => value.get(key)?.as_bool(),
+            Repr::Taken => None,
+        }
+    }
+
+    #[inline]
+    pub fn get_i64(&self, key: &str) -> Option<i64> {
+        match &self.0 {
+            Repr::Packed(page, leaf) => {
+                crate::leafcode::View::new(page.get_encoded(*leaf, key)?).as_i64()
+            }
+            Repr::Record(fields) => {
+                crate::leafcode::View::new(fields.record.value_bytes(fields.record.position(key)?))
+                    .as_i64()
+            }
+            Repr::Owned(value) => value.get(key)?.as_i64(),
+            Repr::Taken => None,
+        }
+    }
+
+    #[inline]
+    pub fn get_f64(&self, key: &str) -> Option<f64> {
+        match &self.0 {
+            Repr::Packed(page, leaf) => {
+                crate::leafcode::View::new(page.get_encoded(*leaf, key)?).as_f64()
+            }
+            Repr::Record(fields) => {
+                crate::leafcode::View::new(fields.record.value_bytes(fields.record.position(key)?))
+                    .as_f64()
+            }
+            Repr::Owned(value) => value.get(key)?.as_f64(),
+            Repr::Taken => None,
+        }
+    }
+
+    #[inline]
+    pub fn get_str(&self, key: &str) -> Option<&str> {
+        match &self.0 {
+            Repr::Packed(page, leaf) => {
+                crate::leafcode::View::new(page.get_encoded(*leaf, key)?).as_str()
+            }
+            Repr::Record(fields) => {
+                crate::leafcode::View::new(fields.record.value_bytes(fields.record.position(key)?))
+                    .as_str()
+            }
+            Repr::Owned(value) => value.get(key)?.as_str(),
+            Repr::Taken => None,
+        }
+    }
+
+    #[inline]
+    pub fn has_nonempty_array(&self, key: &str) -> bool {
+        match &self.0 {
+            Repr::Packed(page, leaf) => page.get_encoded(*leaf, key).is_some_and(|b| {
+                b.len() >= 5 && b[0] == 8 && u32::from_le_bytes(b[1..5].try_into().unwrap()) > 0
+            }),
+            Repr::Record(fields) => fields.record.position(key).is_some_and(|i| {
+                let b = fields.record.value_bytes(i);
+                b.len() >= 5 && b[0] == 8 && u32::from_le_bytes(b[1..5].try_into().unwrap()) > 0
+            }),
+            Repr::Owned(value) => value
+                .get(key)
+                .and_then(Value::as_array)
+                .is_some_and(|a| !a.is_empty()),
+            Repr::Taken => false,
+        }
+    }
+
+    #[inline]
+    pub fn get_rect(&self, key: &str) -> Option<[f64; 4]> {
+        if let Some(v) = self.view(key) {
+            let mut it = v.items()?;
+            let (x0, y0, x1, y1) = (
+                it.next()?.as_f64()?,
+                it.next()?.as_f64()?,
+                it.next()?.as_f64()?,
+                it.next()?.as_f64()?,
+            );
+            return Some([x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1)]);
+        }
+        if let Repr::Owned(value) = &self.0 {
+            let a = value.get(key)?.as_array()?;
+            if a.len() < 4 {
+                return None;
+            }
+            let (x0, y0, x1, y1) = (
+                a[0].as_f64()?,
+                a[1].as_f64()?,
+                a[2].as_f64()?,
+                a[3].as_f64()?,
+            );
+            return Some([x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1)]);
+        }
+        None
+    }
+
+    #[inline]
+    pub fn get_rgb(&self, key: &str) -> Option<[f64; 3]> {
+        if let Some(v) = self.view(key) {
+            let mut it = v.items()?;
+            return Some([
+                it.next()?.as_f64()?.clamp(0.0, 1.0),
+                it.next()?.as_f64()?.clamp(0.0, 1.0),
+                it.next()?.as_f64()?.clamp(0.0, 1.0),
+            ]);
+        }
+        if let Repr::Owned(value) = &self.0 {
+            let a = value.get(key)?.as_array()?;
+            if a.len() < 3 {
+                return None;
+            }
+            return Some([
+                a[0].as_f64()?.clamp(0.0, 1.0),
+                a[1].as_f64()?.clamp(0.0, 1.0),
+                a[2].as_f64()?.clamp(0.0, 1.0),
+            ]);
+        }
+        None
+    }
+
+    #[inline]
+    pub fn get_mat(&self, key: &str) -> Option<[f64; 6]> {
+        if let Some(v) = self.view(key) {
+            let mut it = v.items()?;
+            return Some([
+                it.next()?.as_f64()?,
+                it.next()?.as_f64()?,
+                it.next()?.as_f64()?,
+                it.next()?.as_f64()?,
+                it.next()?.as_f64()?,
+                it.next()?.as_f64()?,
+            ]);
+        }
+        if let Repr::Owned(value) = &self.0 {
+            let a = value.get(key)?.as_array()?;
+            if a.len() < 6 {
+                return None;
+            }
+            return Some([
+                a[0].as_f64()?,
+                a[1].as_f64()?,
+                a[2].as_f64()?,
+                a[3].as_f64()?,
+                a[4].as_f64()?,
+                a[5].as_f64()?,
+            ]);
+        }
+        None
     }
 
     /// Fields as the walker encoded them (`encoded`), found in one pass; None for an object
