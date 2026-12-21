@@ -1052,6 +1052,14 @@ impl Reader<'_> {
                 }
             })
             .collect();
+        let compressed_containers: HashSet<u32> = compressed_obj_containers.values().copied().collect();
+        let is_obj_stm = |object_id: ObjectId, stream: &crate::Stream| -> bool {
+            stream.dict.has_type(b"ObjStm")
+                || (!self.strict
+                    && compressed_containers.contains(&object_id.0)
+                    && stream.dict.has(b"N")
+                    && stream.dict.has(b"First"))
+        };
         let normal_offsets = &self.normal_offsets;
         type LoadedEntry = (u32, u16, ObjectId, Object, bool);
 
@@ -1064,6 +1072,10 @@ impl Reader<'_> {
                         local_zero_len: &mut Vec<ObjectId>|
          -> Result<Option<LoadedEntry>> {
             already_seen.clear();
+            // PAVE: seed the current xref entry so indirect stream /Length lookups
+            // pointing back into this object (directly or via a compressed /ObjStm)
+            // terminate with Error::ReferenceCycle instead of overflowing the stack.
+            already_seen.insert((xref_id, generation));
             let offset = offset as usize;
             let next_index = normal_offsets.partition_point(|&next| next <= offset);
             let next_object = normal_offsets.get(next_index).copied();
@@ -1093,7 +1105,7 @@ impl Reader<'_> {
             }
 
             if let Ok(stream) = object.as_stream() {
-                if stream.dict.has_type(b"ObjStm") && !is_encrypted {
+                if is_obj_stm(object_id, stream) && !is_encrypted {
                     let container_id = object_id.0;
                     let start_len = local_obj_streams.len();
                     if let Err(e) = ObjectStream::parse_into_with_limit(
@@ -1283,7 +1295,7 @@ impl Reader<'_> {
                     continue;
                 }
                 if let Ok(stream) = object.as_stream() {
-                    if stream.dict.has_type(b"ObjStm") && !is_encrypted {
+                    if is_obj_stm(object_id, stream) && !is_encrypted {
                         match ObjectStream::new_with_limit(stream, self.max_decompressed_size) {
                             Ok(obj_stream) => {
                                 let container_id = object_id.0;
@@ -1398,7 +1410,7 @@ impl Reader<'_> {
     }
 
     /// Load a compressed object from an object stream (for lightweight metadata extraction)
-    fn get_compressed_object(&self, id: ObjectId) -> Result<Object> {
+    fn get_compressed_object(&self, id: ObjectId, already_seen: &mut HashSet<ObjectId>) -> Result<Object> {
         let entry = self.document.reference_table.get(id.0).ok_or(Error::MissingXrefEntry)?;
 
         let container_id = match entry {
@@ -1407,8 +1419,7 @@ impl Reader<'_> {
         };
 
         let container_id = (container_id, 0);
-        let mut already_seen = HashSet::new();
-        let container_obj = self.get_object(container_id, &mut already_seen)?;
+        let container_obj = self.get_object(container_id, already_seen)?;
         let container_stream = container_obj.as_stream()?;
         let object_stream = ObjectStream::new_with_limit(container_stream, self.max_decompressed_size)?;
         object_stream.objects.get(&id).cloned().ok_or(Error::MissingXrefEntry)
@@ -1419,12 +1430,16 @@ impl Reader<'_> {
             warn!("reference cycle detected resolving object {} {}", id.0, id.1);
             return Err(Error::ReferenceCycle(id));
         }
+        if already_seen.len() >= MAX_NESTING_DEPTH {
+            warn!("object resolution depth limit exceeded resolving {} {}", id.0, id.1);
+            return Err(Error::ReferenceLimit);
+        }
         already_seen.insert(id);
 
         if let Some(entry) = self.document.reference_table.get(id.0)
             && matches!(entry, XrefEntry::Compressed { .. })
         {
-            return self.get_compressed_object(id);
+            return self.get_compressed_object(id, already_seen);
         }
 
         let offset = self.get_offset(id)?;
@@ -1476,9 +1491,10 @@ impl Reader<'_> {
             }
             encrypt_ids.push(id);
             let parsed = if self.raw_objects.is_empty() {
+                let mut seen = HashSet::from([id]);
                 self.get_offset(id)
                     .ok()
-                    .and_then(|offset| self.read_object(offset as usize, Some(id), &mut HashSet::new()).ok())
+                    .and_then(|offset| self.read_object(offset as usize, Some(id), &mut seen).ok())
                     .map(|(_, obj)| obj)
             } else {
                 self.raw_objects
@@ -2486,4 +2502,112 @@ fn startxref_separated_by_space_loads_leniently_and_fails_strictly() {
         },
     );
     assert!(strict.is_err());
+}
+
+#[cfg(all(test, not(feature = "async")))]
+#[test]
+fn objstm_self_referential_length_terminates_without_stack_overflow() {
+    // ISO 32000-1 §7.5.7 forbids storing an ObjStm's /Length inside an object stream.
+    // Object 5 (ObjStm) references /Length 4 0 R, while object 4 is compressed inside
+    // object 5 itself. Loading must break the cycle cleanly rather than overflowing the stack.
+    let mut buf: Vec<u8> = Vec::new();
+    buf.extend_from_slice(b"%PDF-1.5\n");
+    let p1 = buf.len();
+    buf.extend_from_slice(b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+    let p2 = buf.len();
+    buf.extend_from_slice(b"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
+    let p3 = buf.len();
+    buf.extend_from_slice(b"3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] >>\nendobj\n");
+    let p5 = buf.len();
+    buf.extend_from_slice(
+        b"5 0 obj\n<< /Type /ObjStm /N 1 /First 4 /Length 4 0 R >>\nstream\n4 0 12\nendstream\nendobj\n",
+    );
+    let p6 = buf.len();
+    let mut xref_data: Vec<u8> = Vec::new();
+    let mut push_entry = |t: u8, f2: u16, f3: u8| {
+        xref_data.push(t);
+        xref_data.extend_from_slice(&f2.to_be_bytes());
+        xref_data.push(f3);
+    };
+    push_entry(0, 0, 255); // 0: free
+    push_entry(1, p1 as u16, 0); // 1: Catalog
+    push_entry(1, p2 as u16, 0); // 2: Pages
+    push_entry(1, p3 as u16, 0); // 3: Page
+    push_entry(2, 5, 0); // 4: compressed inside ObjStm 5
+    push_entry(1, p5 as u16, 0); // 5: ObjStm whose /Length points to 4 0 R
+    push_entry(1, p6 as u16, 0); // 6: XRef
+    buf.extend_from_slice(
+        format!(
+            "6 0 obj\n<< /Type /XRef /Size 7 /W [1 2 1] /Root 1 0 R /Length {} >>\nstream\n",
+            xref_data.len()
+        )
+        .as_bytes(),
+    );
+    buf.extend_from_slice(&xref_data);
+    buf.extend_from_slice(format!("\nendstream\nendobj\nstartxref\n{p6}\n%%EOF\n").as_bytes());
+
+    let lenient = Document::load_mem(&buf).expect("lenient load skips cyclic ObjStm without crashing");
+    assert_eq!(lenient.get_pages().len(), 1);
+    assert!(lenient.get_object((4, 0)).is_err());
+}
+
+#[cfg(all(test, not(feature = "async")))]
+#[test]
+fn lenient_compressed_container_without_objstm_type_loads() {
+    // Object 1 is referenced as a Type 2 compressed-object container in the xref stream
+    // and carries /N and /First, but declares a non-standard /Type entry.
+    let obj2 = "<< /Type /Catalog /Pages 3 0 R >>\n";
+    let obj3 = "<< /Type /Pages /Kids [4 0 R] /Count 1 >>\n";
+    let obj4 = "<< /Type /Page /Parent 3 0 R /MediaBox [0 0 200 100] >>\n";
+    let off2 = 0usize;
+    let off3 = obj2.len();
+    let off4 = off3 + obj3.len();
+    let header_tbl = format!("2 {off2} 3 {off3} 4 {off4} ");
+    let first = header_tbl.len();
+    let body = format!("{header_tbl}{obj2}{obj3}{obj4}");
+
+    let mut buf: Vec<u8> = Vec::new();
+    buf.extend_from_slice(b"%PDF-1.5\n");
+    let p1 = buf.len();
+    buf.extend_from_slice(
+        format!(
+            "1 0 obj\n<< /Type /CustomStream /N 3 /First {first} /Length {} >>\nstream\n{body}endstream\nendobj\n",
+            body.len()
+        )
+        .as_bytes(),
+    );
+    let p5 = buf.len();
+    let mut xref_data: Vec<u8> = Vec::new();
+    let mut push_entry = |t: u8, f2: u16, f3: u8| {
+        xref_data.push(t);
+        xref_data.extend_from_slice(&f2.to_be_bytes());
+        xref_data.push(f3);
+    };
+    push_entry(0, 0, 255); // 0: free
+    push_entry(1, p1 as u16, 0); // 1: container stream
+    push_entry(2, 1, 0); // 2: Catalog in 1
+    push_entry(2, 1, 1); // 3: Pages in 1
+    push_entry(2, 1, 2); // 4: Page in 1
+    push_entry(1, p5 as u16, 0); // 5: XRef
+    buf.extend_from_slice(
+        format!(
+            "5 0 obj\n<< /Type /XRef /Size 6 /W [1 2 1] /Root 2 0 R /Length {} >>\nstream\n",
+            xref_data.len()
+        )
+        .as_bytes(),
+    );
+    buf.extend_from_slice(&xref_data);
+    buf.extend_from_slice(format!("\nendstream\nendobj\nstartxref\n{p5}\n%%EOF\n").as_bytes());
+
+    let lenient = Document::load_mem(&buf).expect("lenient load unpacks Type 2 xref container");
+    assert_eq!(lenient.get_pages().len(), 1);
+    let strict = Document::load_mem_with_options(
+        &buf,
+        LoadOptions {
+            strict: true,
+            ..Default::default()
+        },
+    )
+    .expect("strict load succeeds without unpacking non-ObjStm");
+    assert!(strict.get_object((2, 0)).is_err());
 }

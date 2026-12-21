@@ -604,4 +604,34 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
         "expected 14 pt advance (4 + 10), got {}",
         uc_bounds.right - uc_bounds.left
     );
+
+    // ISO 32000-1 7.5.7: self-referential ObjStm /Length terminates cleanly without stack overflow.
+    let cycle_report = scan("parse-objstm-length-cycle");
+    assert_eq!(cycle_report.document.pages, 1);
+    assert!(cycle_report
+        .issues
+        .iter()
+        .any(|i| i.id == "ContentIsTaggedOrArtifacted-PathNotTagged"));
+
+    // ISO 32000-1 7.5.7 & 7.5.8.2: Type 2 xref container with non-standard /Type loads leniently.
+    let nonstd_report = scan("parse-objstm-nonstandard-type");
+    assert_eq!(nonstd_report.document.pages, 1);
+    assert!(nonstd_report
+        .issues
+        .iter()
+        .any(|i| i.id == "ContentIsTaggedOrArtifacted-PathNotTagged"));
+
+    // ISO 32000-1 8.11.2.2 & 8.11.3.3: Form XObjects hidden via /OC (indirect OCMD and /VE)
+    // do not pollute the visible contrast backdrop behind black text on white paper.
+    let oc_report = scan("contrast-xobject-oc-hidden");
+    assert_eq!(oc_report.results.pdfua.status, "passed");
+    assert_eq!(oc_report.results.wcag.status, "passed");
+    assert!(
+        !oc_report
+            .issues
+            .iter()
+            .any(|i| i.id.starts_with("TextContentHasValidContrast")),
+        "hidden Form XObject /OC layers must not cause contrast failures: {:?}",
+        oc_report.issues
+    );
 }

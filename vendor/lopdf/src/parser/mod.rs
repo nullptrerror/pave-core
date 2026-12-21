@@ -1144,9 +1144,13 @@ fn _indirect_object<'a>(
     {
         return Ok((object_id, Object::Null));
     }
-    let (_, mut object) =
-        object(i, reader, already_seen, recover_stream_length, recovery_bound)
-            .map_err(|_| Error::IndirectObject { offset })?;
+    let inserted = already_seen.insert(object_id);
+    let parsed = object(i, reader, already_seen, recover_stream_length, recovery_bound)
+        .map_err(|_| Error::IndirectObject { offset });
+    if inserted {
+        already_seen.remove(&object_id);
+    }
+    let (_, mut object) = parsed?;
 
     offset_stream(&mut object, object_offset);
 
