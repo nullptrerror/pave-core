@@ -142,7 +142,8 @@ pub fn check_contrast(doc: &Document, pages: &[PageContent], collector: &mut Iss
     #[cfg(not(target_arch = "wasm32"))]
     let threads = std::thread::available_parallelism()
         .map_or(1, usize::from)
-        .min(32)
+        .saturating_sub(2)
+        .clamp(1, 32)
         .min(active_pages.len());
     #[cfg(target_arch = "wasm32")]
     let threads = 1usize;
