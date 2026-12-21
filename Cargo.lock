@@ -407,7 +407,7 @@ dependencies = [
 
 [[package]]
 name = "pave-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "pave-core",
  "serde_json",
@@ -415,7 +415,7 @@ dependencies = [
 
 [[package]]
 name = "pave-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "flate2",
  "getrandom",
@@ -434,7 +434,7 @@ dependencies = [
 
 [[package]]
 name = "pave-wasm"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "console_error_panic_hook",
  "getrandom",
