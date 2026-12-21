@@ -1361,17 +1361,52 @@ fn operation_into_with<'a>(
     }
     let mut rest = input;
     loop {
-        match operand_with(rest, custom_real) {
-            Ok((next, object)) => {
-                // (`many0`'s check: a parser that succeeds must consume.)
-                if next.len() == rest.len() {
-                    return Err(nom::Err::Error(NomError::from_error_kind(rest, ErrorKind::Many0)));
+        let Some(&first) = rest.first() else { break };
+        match first {
+            b'0'..=b'9' | b'-' | b'+' | b'.' => match number_with(rest, custom_real) {
+                Ok((next, object)) => {
+                    operands.push(object);
+                    rest = skip_content_space(next);
                 }
-                operands.push(object);
-                rest = next;
-            }
-            Err(nom::Err::Error(_)) => break,
-            Err(e) => return Err(e),
+                Err(nom::Err::Error(_)) => break,
+                Err(e) => return Err(e),
+            },
+            b'/' | b'(' | b'<' | b'[' => match operand_with(rest, custom_real) {
+                Ok((next, object)) => {
+                    if next.len() == rest.len() {
+                        return Err(nom::Err::Error(NomError::from_error_kind(rest, ErrorKind::Many0)));
+                    }
+                    operands.push(object);
+                    rest = next;
+                }
+                Err(nom::Err::Error(_)) => break,
+                Err(e) => return Err(e),
+            },
+            b'n' if rest.starts_with(b"null") => match operand_with(rest, custom_real) {
+                Ok((next, object)) => {
+                    operands.push(object);
+                    rest = next;
+                }
+                Err(nom::Err::Error(_)) => break,
+                Err(e) => return Err(e),
+            },
+            b't' if rest.starts_with(b"true") => match operand_with(rest, custom_real) {
+                Ok((next, object)) => {
+                    operands.push(object);
+                    rest = next;
+                }
+                Err(nom::Err::Error(_)) => break,
+                Err(e) => return Err(e),
+            },
+            b'f' if rest.starts_with(b"false") => match operand_with(rest, custom_real) {
+                Ok((next, object)) => {
+                    operands.push(object);
+                    rest = next;
+                }
+                Err(nom::Err::Error(_)) => break,
+                Err(e) => return Err(e),
+            },
+            _ => break,
         }
     }
     let (rest, operator) = operator(rest)?;
@@ -1454,6 +1489,47 @@ fn inline_image_single_with(
     }
 }
 
+/// PAVE: scans inline image bytes for `EI` bounded by SP/LF/CR using an 8-byte SWAR search
+/// for `b'E'` so filtered inline images skip non-matching bytes 8 at a time.
+#[inline]
+fn find_inline_image_ei(bytes: &[u8]) -> Option<usize> {
+    if bytes.len() < 4 {
+        return None;
+    }
+    const E_BROADCAST: u64 = 0x4545_4545_4545_4545;
+    const LO_BITS: u64 = 0x0101_0101_0101_0101;
+    const HI_BITS: u64 = 0x8080_8080_8080_8080;
+    let limit = bytes.len() - 2;
+    let mut i = 1usize;
+    while i + 8 <= limit {
+        let word = u64::from_le_bytes(bytes[i..i + 8].try_into().unwrap());
+        let xor = word ^ E_BROADCAST;
+        let mut mask = xor.wrapping_sub(LO_BITS) & !xor & HI_BITS;
+        while mask != 0 {
+            let pos = i + (mask.trailing_zeros() as usize >> 3);
+            if bytes[pos + 1] == b'I'
+                && matches!(bytes[pos - 1], b' ' | b'\n' | b'\r')
+                && matches!(bytes[pos + 2], b' ' | b'\n' | b'\r')
+            {
+                return Some(pos - 1);
+            }
+            mask &= mask - 1;
+        }
+        i += 8;
+    }
+    while i < limit {
+        if bytes[i] == b'E'
+            && bytes[i + 1] == b'I'
+            && matches!(bytes[i - 1], b' ' | b'\n' | b'\r')
+            && matches!(bytes[i + 2], b' ' | b'\n' | b'\r')
+        {
+            return Some(i - 1);
+        }
+        i += 1;
+    }
+    None
+}
+
 fn inline_image_impl_with(
     input: ParserInput,
     custom_real: Option<RealParser>,
@@ -1470,8 +1546,14 @@ fn inline_image_impl_with(
         Some(b' ' | b'\t' | b'\n' | b'\r' | b'\x0c' | b'\0') => &input[1..],
         _ => input,
     };
-    match image_data_stream(input, &stream_dict) {
-        Ok((mut input, data)) => {
+    // PAVE: fast-path filtered inline images directly to EI scanning without constructing
+    // and returning an intermediate Error::Unimplemented on every filtered image slice.
+    let is_filtered = matches!(
+        stream_dict.get(b"F").or_else(|_| stream_dict.get(b"Filter")),
+        Ok(Object::Name(_)) | Ok(Object::Array(_))
+    );
+    if !is_filtered {
+        if let Ok((mut input, data)) = image_data_stream(input, &stream_dict) {
             let mut stream = Stream::new(stream_dict, data);
             stream.inline_rest = Some(rest);
             // PAVE: ISO 32000-1 Table 1 defines NUL (0x00) and FF (0x0C) as white-space
@@ -1485,42 +1567,19 @@ fn inline_image_impl_with(
                 return Err(nom::Err::Error(NomError::from_error_kind(input, ErrorKind::Tag)));
             };
             let input = skip_content_space(after_ei);
-            Ok((input, (Object::from(stream), std::borrow::Cow::Borrowed("BI"))))
-        }
-        Err(e) => {
-            // Skip to EI marker so the rest of the content stream can still be parsed.
-            if log::log_enabled!(log::Level::Warn) {
-                log::warn!("Skipping unparseable inline image: {e}");
-            }
-            let bytes = input;
-            // EI must appear after whitespace to distinguish from data bytes.
-            let mut ei_pos = None;
-            let mut i = 1usize;
-            while i + 2 < bytes.len() {
-                if bytes[i] == b'E'
-                    && bytes[i + 1] == b'I'
-                    && matches!(bytes[i - 1], b' ' | b'\n' | b'\r')
-                    && matches!(bytes[i + 2], b' ' | b'\n' | b'\r')
-                {
-                    ei_pos = Some(i - 1);
-                    break;
-                }
-                i += 1;
-            }
-            let ei_pos = ei_pos.ok_or_else(|| {
-                let err: NomError = nom::error::Error::from_error_kind(input, ErrorKind::Fail);
-                nom::Err::Failure(err)
-            })?;
-            // PAVE: keep the raw (filtered) data up to the white space before EI, so that
-            // filtered inline images can still be decoded and their bytes inspected.
-            let data = bytes[..ei_pos].to_vec();
-            let input = &bytes[ei_pos + 3..];
-            let input = skip_content_space(input);
-            let mut stream = Stream::new(stream_dict, data);
-            stream.inline_rest = Some(rest);
-            Ok((input, (Object::from(stream), std::borrow::Cow::Borrowed("BI"))))
+            return Ok((input, (Object::from(stream), std::borrow::Cow::Borrowed("BI"))));
         }
     }
+    // Filtered or unparseable inline image: locate the EI marker and preserve raw data.
+    let ei_pos = find_inline_image_ei(input).ok_or_else(|| {
+        let err: NomError = nom::error::Error::from_error_kind(input, ErrorKind::Fail);
+        nom::Err::Failure(err)
+    })?;
+    let data = input[..ei_pos].to_vec();
+    let input = skip_content_space(&input[ei_pos + 3..]);
+    let mut stream = Stream::new(stream_dict, data);
+    stream.inline_rest = Some(rest);
+    Ok((input, (Object::from(stream), std::borrow::Cow::Borrowed("BI"))))
 }
 
 fn image_data_stream<'a>(input: ParserInput<'a>, stream_dict: &Dictionary) -> crate::Result<(ParserInput<'a>, Vec<u8>)> {

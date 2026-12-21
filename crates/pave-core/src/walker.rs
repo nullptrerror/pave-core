@@ -2108,15 +2108,23 @@ fn encode_inline_image(
     // Outer object: keys "data", "dict" in sorted BTreeMap order.
     out.push(9);
     length(2, out);
-    // "data": lowercase hex string written directly into `out`.
+    // "data": lowercase hex string written directly into `out` via a 2-byte LUT.
+    const HEX_PAIRS: [[u8; 2]; 256] = {
+        let mut table = [[0u8; 2]; 256];
+        let mut i = 0usize;
+        while i < 256 {
+            table[i] = [DIGITS[i >> 4], DIGITS[i & 15]];
+            i += 1;
+        }
+        table
+    };
     length(4, out);
     out.extend_from_slice(b"data");
     out.push(7);
     length(2 * data.len(), out);
     out.reserve(2 * data.len());
     for &b in data {
-        out.push(DIGITS[(b >> 4) as usize]);
-        out.push(DIGITS[(b & 15) as usize]);
+        out.extend_from_slice(&HEX_PAIRS[b as usize]);
     }
     // "dict": expanded inline-image dictionary.
     length(4, out);
@@ -6071,6 +6079,11 @@ impl Walker<'_> {
                             }
                         }
                         let doc_ref = self.doc;
+                        let skip_inline_payload = !inventory_fields
+                            && !self.hooks.retain_path_details()
+                            && (state.clip_null
+                                || self.stream_unpainted > 0
+                                || marks_cache.oc_hidden);
                         self.leaf(
                             "image",
                             stream.as_deref(),
@@ -6095,16 +6108,18 @@ impl Walker<'_> {
                                     );
                                     r.set_null("softMaskGroup");
                                 }
-                                if let Some(s) = inline_stream {
-                                    r.set_written("inlineImage", |out| {
-                                        encode_inline_image(
-                                            &s.dict,
-                                            resources,
-                                            doc_ref,
-                                            &s.content[..inline_data_len],
-                                            out,
-                                        );
-                                    });
+                                if !skip_inline_payload {
+                                    if let Some(s) = inline_stream {
+                                        r.set_written("inlineImage", |out| {
+                                            encode_inline_image(
+                                                &s.dict,
+                                                resources,
+                                                doc_ref,
+                                                &s.content[..inline_data_len],
+                                                out,
+                                            );
+                                        });
+                                    }
                                 }
                             },
                         );

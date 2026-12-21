@@ -142,22 +142,24 @@ pub fn check_contrast(doc: &Document, pages: &[PageContent], collector: &mut Iss
     #[cfg(not(target_arch = "wasm32"))]
     let threads = std::thread::available_parallelism()
         .map_or(1, usize::from)
-        .min(16)
+        .min(32)
         .min(active_pages.len());
     #[cfg(target_arch = "wasm32")]
     let threads = 1usize;
 
-    // Schedule heaviest pages first (LPT) so large vector/text pages do not tail-stall workers,
-    // then restore original page order for deterministic report output.
+    // Schedule heaviest pages first (LPT), prioritizing image-heavy pages (which may require
+    // JPEG2000/DCT decoding) over vector/text-only pages to prevent tail stalls.
     let mut order: Vec<usize> = (0..active_pages.len()).collect();
     if threads > 1 {
-        order.sort_by(|&a, &b| {
-            pages[active_pages[b]]
-                .leaves
-                .len()
-                .cmp(&pages[active_pages[a]].leaves.len())
-                .then_with(|| a.cmp(&b))
-        });
+        let page_cost: Vec<usize> = active_pages
+            .iter()
+            .map(|&pi| {
+                let leaves = &pages[pi].leaves;
+                let images = leaves.iter().filter(|l| l.kind == LeafKind::Image).count();
+                images.saturating_mul(2048).saturating_add(leaves.len())
+            })
+            .collect();
+        order.sort_by(|&a, &b| page_cost[b].cmp(&page_cost[a]).then_with(|| a.cmp(&b)));
     }
 
     let shared_images = Arc::new(SharedImageCache::new());
@@ -173,9 +175,7 @@ pub fn check_contrast(doc: &Document, pages: &[PageContent], collector: &mut Iss
     }
 
     for res in results.into_iter().flatten() {
-        for _ in 0..res.passes {
-            collector.record_pass(WCAG);
-        }
+        collector.record_passes(WCAG, res.passes);
         for (is_aa_fail, occ) in res.issues {
             if is_aa_fail {
                 collector.add_issue(
@@ -266,6 +266,7 @@ fn evaluate_page_contrast(
     let mut text_roi: Option<Option<[f64; 4]>> = None;
     let mut bold_cache: HashMap<usize, bool> = HashMap::new();
     let mut run_entries: Vec<usize> = Vec::new();
+    let mut cell_entries: Vec<usize> = Vec::new();
 
     for (leaf_idx, leaf) in page.leaves.iter().enumerate() {
         if leaf.kind != LeafKind::Text {
@@ -284,6 +285,7 @@ fn evaluate_page_contrast(
             first_backdrop_idx,
             &mut bold_cache,
             &mut run_entries,
+            &mut cell_entries,
             page_box,
             leaf_idx,
             leaf,
@@ -365,6 +367,7 @@ fn check_text_leaf<'a>(
     first_backdrop_idx: Option<usize>,
     bold_cache: &mut HashMap<usize, bool>,
     run_entries: &mut Vec<usize>,
+    cell_entries: &mut Vec<usize>,
     page_box: Option<Bounds>,
     leaf_idx: usize,
     leaf: &Leaf,
@@ -530,6 +533,7 @@ fn check_text_leaf<'a>(
         let worst_ratio = sample_run_contrast(
             scene,
             run_entries,
+            cell_entries,
             leaf_idx,
             &style,
             page_box,
@@ -562,6 +566,7 @@ fn check_text_leaf<'a>(
 fn sample_run_contrast(
     scene: &BackdropScene<'_>,
     run_entries: &[usize],
+    cell_entries: &mut Vec<usize>,
     leaf_idx: usize,
     style: &TextPaintStyle,
     page_box: Option<Bounds>,
@@ -581,6 +586,7 @@ fn sample_run_contrast(
     if let (Some(gs), Some(rects)) = (glyphs, glyph_rects) {
         let count = gs.len().min(rects.len());
         if count > 0 {
+            let filter_cells = run_entries.len() > 8;
             for k in 0..count {
                 if is_whitespace_glyph(gs[k].text.as_deref(), gs[k].nul) {
                     continue;
@@ -588,9 +594,21 @@ fn sample_run_contrast(
                 let Some(cell) = visible_intersection(rects[k], page_box, clip_rect) else {
                     continue;
                 };
+                let sb = cell_sample_box(cell);
+                let active_entries: &[usize] = if filter_cells {
+                    if let Some(sb) = sb {
+                        scene.filter_entries_for_box(run_entries, sb, cell_entries);
+                        cell_entries.as_slice()
+                    } else {
+                        run_entries
+                    }
+                } else {
+                    run_entries
+                };
                 if try_cell_uniform {
-                    if let Some(sb) = cell_sample_box(cell) {
-                        if let Some(bg) = scene.uniform_backdrop_in_entries(run_entries, style, sb)
+                    if let Some(sb) = sb {
+                        if let Some(bg) =
+                            scene.uniform_backdrop_in_entries(active_entries, style, sb)
                         {
                             let ratio = match fixed_fg_lum {
                                 Some(fg_l) => contrast_from_lums(fg_l, wcag_luminance(bg)),
@@ -614,7 +632,7 @@ fn sample_run_contrast(
                 }
                 if let Some(ratio) = sample_cell_median_ratio(
                     scene,
-                    run_entries,
+                    active_entries,
                     leaf_idx,
                     style,
                     cell,
