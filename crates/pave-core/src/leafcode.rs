@@ -722,6 +722,7 @@ impl Record {
     /// Writes a slice of `f64` values as a JSON array directly.
     #[inline]
     pub fn set_f64_slice(&mut self, key: &'static str, values: &[f64]) {
+        self.bytes.reserve(5 + values.len() * 9);
         self.bytes.push(8);
         length(values.len(), &mut self.bytes);
         for &v in values {
@@ -735,6 +736,7 @@ impl Record {
     pub fn set_opt_f64_slice(&mut self, key: &'static str, values: Option<&[f64]>) {
         match values {
             Some(vs) => {
+                self.bytes.reserve(5 + vs.len() * 9);
                 self.bytes.push(8);
                 length(vs.len(), &mut self.bytes);
                 for &v in vs {
