@@ -12,7 +12,7 @@
 [package]
 edition = "2024"
 rust-version = "1.88"
-name = "lopdf"
+name = "pave-lopdf"
 version = "0.45.0"
 authors = [
     "Junfeng Liu <china.liujunfeng@gmail.com>",
@@ -31,9 +31,8 @@ autobins = false
 autoexamples = false
 autotests = false
 autobenches = false
-description = "A Rust library for PDF document manipulation."
-homepage = "https://github.com/J-F-Liu/lopdf"
-documentation = "https://docs.rs/crate/lopdf/"
+description = "Patched fork of lopdf 0.45.0 for pave-core PDF/UA-1 validation (see PATCHES.md)."
+homepage = "https://pave.nxf.ai"
 readme = "README.md"
 keywords = [
     "pdf",
@@ -43,10 +42,7 @@ keywords = [
 ]
 categories = ["text-processing"]
 license = "MIT"
-repository = "https://github.com/J-F-Liu/lopdf.git"
-
-[badges.travis-ci]
-repository = "J-F-Liu/lopdf"
+repository = "https://github.com/nullptrerror/pave-core"
 
 [features]
 async = [

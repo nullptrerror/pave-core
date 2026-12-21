@@ -60,7 +60,7 @@ jobs:
         uses: taiki-e/install-action@cargo-deny
 
       - name: Format check
-        run: cargo fmt --all -- --check
+        run: cargo fmt --check
 
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings

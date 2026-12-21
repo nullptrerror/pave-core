@@ -18,10 +18,6 @@ authors = ["Matias Miranda Noriega (NullPtrError)"]
 repository = "https://github.com/nullptrerror/pave-core"
 homepage = "https://pave.nxf.ai"
 
-[patch.crates-io]
-lopdf = { path = "vendor/lopdf" }
-zune-jpeg = { path = "vendor/zune-jpeg" }
-
 [profile.release]
 lto = "thin"
 codegen-units = 1

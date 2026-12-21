@@ -15,7 +15,7 @@ Pure Rust and WebAssembly PDF/UA-1 (ISO 14289-1), Matterhorn Protocol, and WCAG 
 
 ```sh
 # Format, lint, test, and dependency audit
-cargo fmt --all -- --check
+cargo fmt --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo deny check

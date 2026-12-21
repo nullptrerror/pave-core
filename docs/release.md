@@ -35,8 +35,7 @@ Per npm Trusted Publishing requirements:
 
 ## 3. Rust Crates (`pave-core` and `pave-cli` on crates.io)
 
-- Both crates include complete `MPL-2.0`, `readme`, `homepage`, `repository`, `keywords`, and `categories` metadata (`pave-wasm` sets `publish = false`).
-- **Prerequisite before crates.io publish:** the workspace currently patches `vendor/lopdf` and `vendor/zune-jpeg` via `[patch.crates-io]` for local patches documented in each vendor crate's `PATCHES.md`. Because `cargo publish` ignores `[patch.crates-io]` for downstream crates.io consumers, either:
-  1. Publish the patched forks under dedicated names (e.g. `pave-lopdf` / `pave-zune-jpeg`, preserving their upstream `MIT` and `MIT OR Apache-2.0 OR Zlib` licences and attribution) and point `crates/pave-core/Cargo.toml` at them, or
-  2. Upstream the required patches to `lopdf` and `zune-jpeg` and depend on those released versions.
-- For this reason, the `crates-io` job in `.github/workflows/release.yml` is strictly manual opt-in (`workflow_dispatch` with `publish_crates: true` and `dry_run: false`).
+- Both workspace crates include complete `MPL-2.0`, `readme`, `homepage`, `repository`, `keywords`, and `categories` metadata (`pave-wasm` sets `publish = false`).
+- The two locally patched vendored crates are packaged under dedicated names (`pave-lopdf` under `MIT` and `pave-zune-jpeg` under `MIT OR Apache-2.0 OR Zlib`, preserving full upstream licences, attribution, and `PATCHES.md`) and referenced via Cargo package renaming in `crates/pave-core/Cargo.toml` (`package = "pave-lopdf"`, `package = "pave-zune-jpeg"`), eliminating `[patch.crates-io]`.
+- **One-time initial bootstrap:** Publish `pave-lopdf`, `pave-zune-jpeg`, `pave-core`, and `pave-cli` once manually using a short-lived `publish-new` token via `cargo login`, then configure **crates.io Trusted Publishing** (`GitHub Actions`, `nullptrerror/pave-core`, workflow `release.yml`) on `pave-core` and `pave-cli` and revoke the bootstrap token.
+- Ongoing `v*.*.*` releases authenticate passwordlessly via `rust-lang/crates-io-auth-action@v1` (OIDC, `permissions: { id-token: write, contents: read }`, zero stored `CARGO_REGISTRY_TOKEN`).
