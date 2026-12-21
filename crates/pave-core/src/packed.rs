@@ -13,7 +13,7 @@
 //! and kept with the page (or the record); `Raw` indexes like the `Value` it stands for, so
 //! readers do not change. `refresh` gives copies that decode for themselves: dropping them
 //! frees what rasterizing a page decoded (see `PageContent::fresh`).
-use crate::leafcode::{decode, Key, KeyLists, Record};
+use crate::leafcode::{decode, Key, KeyLists, Record, RecordBatch};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -738,6 +738,12 @@ pub fn encode_page(records: &[Record]) -> Option<Packing> {
     encode_records(records).map(Packing)
 }
 
+/// Packs a contiguous [`RecordBatch`] directly without materializing per-leaf `Record`s;
+/// None when the page is not packed (no keys, too many, or a pool past 32-bit offsets).
+pub fn encode_batch(batch: &RecordBatch) -> Option<Packing> {
+    encode_batch_data(batch).map(Packing)
+}
+
 /// Gives the leaves whose objects were packed (in the same order) their packed objects.
 pub fn attach<'a>(packing: Packing, raws: impl Iterator<Item = &'a mut Raw>) {
     let page = Arc::new(Page::new(Arc::new(packing.0)));
@@ -872,13 +878,10 @@ fn encode_records(records: &[Record]) -> Option<Data> {
     }
     let mut ids: Vec<u32> = Vec::with_capacity(total);
     let mut leaves: Vec<(u32, u32)> = Vec::with_capacity(records.len());
-    let mut before: Option<&Record> = None;
-    for (record, &shape) in records.iter().zip(&shape_of) {
-        // Most values are the leaf before's (of the same keys): its value, the same number.
-        let same_shape = match (before, leaves.last()) {
-            (Some(b), Some(&(s, start))) if s == shape => Some((b, start as usize)),
-            _ => None,
-        };
+    let mut last_by_shape: Vec<Option<(usize, usize)>> = vec![None; shapes.len()];
+    for (rec_idx, (record, &shape)) in records.iter().zip(&shape_of).enumerate() {
+        // Most values are the previous leaf of the same shape's: its value, the same number.
+        let same_shape = last_by_shape[shape as usize];
         let start = ids.len();
         for (place, &i) in lists[shape as usize].1.iter().enumerate() {
             let bytes = record.value_bytes(i as usize);
@@ -896,8 +899,8 @@ fn encode_records(records: &[Record]) -> Option<Data> {
                     *slot = id;
                     break 'id id;
                 }
-                if let Some((b, before_start)) = same_shape {
-                    if b.value_bytes(i as usize) == bytes {
+                if let Some((prev_idx, before_start)) = same_shape {
+                    if records[prev_idx].value_bytes(i as usize) == bytes {
                         break 'id ids[before_start + place];
                     }
                 }
@@ -935,9 +938,178 @@ fn encode_records(records: &[Record]) -> Option<Data> {
             ids.push(id);
         }
         leaves.push((shape, start as u32));
-        before = Some(record);
+        last_by_shape[shape as usize] = Some((rec_idx, start));
     }
     // (Offsets are 32 bits: a page past that stays as it is.)
+    if pool.len() > u32::MAX as usize {
+        return None;
+    }
+    pool.shrink_to_fit();
+    let mut key_index = vec![0u16; (keys.len() * 2).next_power_of_two().max(2)].into_boxed_slice();
+    for (k, key) in keys.iter().enumerate() {
+        let mut at = key_slot(key, key_index.len());
+        while key_index[at] != 0 {
+            at = (at + 1) & (key_index.len() - 1);
+        }
+        key_index[at] = k as u16 + 1;
+    }
+    Some(Data {
+        keys: keys.into_iter().map(str::to_string).collect(),
+        key_index,
+        shapes,
+        pool,
+        starts,
+        leaves,
+        ids,
+    })
+}
+
+/// Packs kept records from a contiguous [`RecordBatch`] directly into [`Data`].
+fn encode_batch_data(batch: &RecordBatch) -> Option<Data> {
+    const STRIP: [&str; 4] = ["textRuns", "textRunFlips", "glyphOrigins", "glyphRects"];
+    let key_lists = batch.key_lists();
+    // Map `(key_list_id, strip_text_runs)` directly to shape id in O(1).
+    let mut pair_to_shape: Vec<u32> = vec![NONE; key_lists.len() * 2];
+    let mut lists: Vec<(&[Key], Vec<u16>)> = Vec::new();
+    let mut kept_entries: Vec<(usize, u32)> = Vec::with_capacity(batch.len());
+    for idx in 0..batch.len() {
+        let rec = batch.get(idx);
+        if !rec.kept() {
+            continue;
+        }
+        let kl = rec.key_list_id();
+        let strip = rec.strip_text_runs();
+        let pair_idx = kl * 2 + usize::from(strip);
+        let shape = if pair_to_shape[pair_idx] != NONE {
+            pair_to_shape[pair_idx]
+        } else {
+            let list = &key_lists[kl][..];
+            if list.len() > ABSENT as usize {
+                return None;
+            }
+            let live: Vec<u16> = (0..list.len())
+                .filter(|&i| {
+                    let k = list[i].as_str();
+                    !(strip && STRIP.contains(&k))
+                        && !list[i + 1..].iter().any(|later| later.as_str() == k)
+                })
+                .map(|i| i as u16)
+                .collect();
+            let id = lists.len() as u32;
+            lists.push((list, live));
+            pair_to_shape[pair_idx] = id;
+            id
+        };
+        kept_entries.push((idx, shape));
+    }
+    let mut keys: Vec<&str> = lists
+        .iter()
+        .flat_map(|(list, live)| live.iter().map(|&i| list[i as usize].as_str()))
+        .collect();
+    keys.sort_unstable();
+    keys.dedup();
+    if keys.is_empty() || keys.len() >= ABSENT as usize {
+        return None;
+    }
+    let shapes: Vec<Shape> = lists
+        .iter()
+        .map(|(list, live)| {
+            let order: Box<[u16]> = live
+                .iter()
+                .map(|&i| {
+                    keys.binary_search(&list[i as usize].as_str())
+                        .expect("a key of the page") as u16
+                })
+                .collect();
+            let mut slot = vec![ABSENT; keys.len()];
+            for (place, &k) in order.iter().enumerate() {
+                slot[k as usize] = place as u16;
+            }
+            Shape {
+                order,
+                slot: slot.into(),
+            }
+        })
+        .collect();
+    let est_unique = (kept_entries.len() * 4).clamp(64, 1 << 18);
+    let mut pool: Vec<u8> = Vec::with_capacity(est_unique * 16);
+    let mut starts: Vec<u32> = Vec::with_capacity(est_unique + 1);
+    starts.push(0);
+    let mut value_ids: HashMap<u64, u32, std::hash::BuildHasherDefault<Hashed>> =
+        HashMap::with_capacity_and_hasher(est_unique, Default::default());
+    let mut previous: Vec<u32> = Vec::with_capacity(est_unique);
+    let mut scalar_ids: [u32; 3] = [NONE; 3];
+    let total: usize = kept_entries
+        .iter()
+        .map(|&(_, shape)| lists[shape as usize].1.len())
+        .sum();
+    if total > u32::MAX as usize {
+        return None;
+    }
+    let mut ids: Vec<u32> = Vec::with_capacity(total);
+    let mut leaves: Vec<(u32, u32)> = Vec::with_capacity(kept_entries.len());
+    let mut last_by_shape: Vec<Option<(usize, usize)>> = vec![None; shapes.len()];
+    for &(rec_idx, shape) in &kept_entries {
+        let record = batch.get(rec_idx);
+        let same_shape = last_by_shape[shape as usize];
+        let start = ids.len();
+        for (place, &i) in lists[shape as usize].1.iter().enumerate() {
+            let bytes = record.value_bytes(i as usize);
+            let id = 'id: {
+                if bytes.len() == 1 && bytes[0] <= 2 {
+                    let slot = &mut scalar_ids[bytes[0] as usize];
+                    if *slot != NONE {
+                        break 'id *slot;
+                    }
+                    let id = starts.len() as u32 - 1;
+                    pool.push(bytes[0]);
+                    starts.push(pool.len() as u32);
+                    let hash = hash_bytes(bytes);
+                    previous.push(value_ids.insert(hash, id).unwrap_or(NONE));
+                    *slot = id;
+                    break 'id id;
+                }
+                if let Some((prev_idx, before_start)) = same_shape {
+                    if batch.get(prev_idx).value_bytes(i as usize) == bytes {
+                        break 'id ids[before_start + place];
+                    }
+                }
+                let hash = hash_bytes(bytes);
+                match value_ids.entry(hash) {
+                    std::collections::hash_map::Entry::Vacant(slot) => {
+                        let id = starts.len() as u32 - 1;
+                        pool.extend_from_slice(bytes);
+                        starts.push(pool.len() as u32);
+                        previous.push(NONE);
+                        slot.insert(id);
+                        id
+                    }
+                    std::collections::hash_map::Entry::Occupied(mut slot) => {
+                        let head = *slot.get();
+                        let mut candidate = head;
+                        while candidate != NONE {
+                            if pool[starts[candidate as usize] as usize
+                                ..starts[candidate as usize + 1] as usize]
+                                == *bytes
+                            {
+                                break 'id candidate;
+                            }
+                            candidate = previous[candidate as usize];
+                        }
+                        let id = starts.len() as u32 - 1;
+                        pool.extend_from_slice(bytes);
+                        starts.push(pool.len() as u32);
+                        previous.push(head);
+                        slot.insert(id);
+                        id
+                    }
+                }
+            };
+            ids.push(id);
+        }
+        leaves.push((shape, start as u32));
+        last_by_shape[shape as usize] = Some((rec_idx, start));
+    }
     if pool.len() > u32::MAX as usize {
         return None;
     }
@@ -1250,5 +1422,75 @@ mod tests {
         assert_eq!(raws[1]["clipBounds"], json!([0, 0, 1, 1]));
         assert_eq!(raws[1]["kind"], json!("path"));
         assert_eq!(raws[0]["kind"], json!("text"));
+    }
+
+    #[test]
+    fn encode_batch_matches_encode_records_with_alternating_shapes_and_strip() {
+        let mut state = 0x9e37_79b9_7f4a_7c15u64;
+        let mut next = || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        };
+        let lists: &[&[&str]] = &[
+            &["kind", "bounds", "ctm", "artifact"],
+            &[
+                "kind",
+                "textRuns",
+                "textRunFlips",
+                "glyphOrigins",
+                "glyphRects",
+                "operands",
+            ],
+            &["kind", "bounds", "artifact", "bounds"],
+            &["kind", "operator", "ctm"],
+        ];
+        let values = [
+            json!(null),
+            json!(false),
+            json!(true),
+            json!(0),
+            json!(42),
+            json!("text"),
+            json!([1.0, 2.0, 3.0, 4.0]),
+            json!([]),
+        ];
+        let strip = ["textRuns", "textRunFlips", "glyphOrigins", "glyphRects"];
+        for _ in 0..200 {
+            let mut batch = RecordBatch::default();
+            let mut scratch = Record::with_capacity(8, 64);
+            let mut expected = Vec::new();
+            let count = (next() % 50) as usize;
+            for idx in 0..count {
+                let shape = (next() % 4) as usize;
+                for &key in lists[shape] {
+                    scratch.set_value(key, &values[(next() % 8) as usize]);
+                }
+                let mut rec = scratch.clone();
+                batch.push_scratch(&mut scratch);
+                let dropped = next() % 11 == 0;
+                if dropped {
+                    batch.mark_dropped(idx);
+                    continue;
+                }
+                if shape == 1 {
+                    batch.mark_strip_text_runs(idx);
+                    rec.retain(|k| !strip.contains(&k));
+                }
+                expected.push(rec);
+            }
+            let got = encode_batch_data(&batch);
+            let want = encode_records(&expected);
+            assert_eq!(got.is_some(), want.is_some());
+            let (Some(got), Some(want)) = (got, want) else {
+                continue;
+            };
+            assert_eq!(got.keys, want.keys);
+            assert_eq!(got.pool, want.pool);
+            assert_eq!(got.starts, want.starts);
+            assert_eq!(got.leaves, want.leaves);
+            assert_eq!(got.ids, want.ids);
+        }
     }
 }
