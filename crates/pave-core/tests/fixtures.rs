@@ -827,4 +827,43 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
             .any(|i| i.id == "TextContentHasValidContrast-NotEnoughContrast"),
         "page omitting /MediaBox with /CropBox must still evaluate WCAG contrast"
     );
+
+    // ISO 32000-1 §7.4.8 & §8.9.7: DCTDecode inline image whose JPEG EOI (0xFF 0xD9) is
+    // followed directly by EI without intervening white space must parse cleanly without
+    // emitting PDFParsable-InvalidContentStream and must report the untagged image.
+    let dct_ei = scan("content-inline-dct-eoi-ei");
+    assert!(
+        !dct_ei
+            .issues
+            .iter()
+            .any(|i| i.id == "PDFParsable-InvalidContentStream"),
+        "DCTDecode inline image ending with 0xFF 0xD9 EI must not emit InvalidContentStream"
+    );
+    assert!(
+        dct_ei
+            .issues
+            .iter()
+            .any(|i| i.id == "ContentIsTaggedOrArtifacted-ImageNotTagged"),
+        "untagged DCTDecode inline image ending with 0xFF 0xD9 EI must report ImageNotTagged"
+    );
+
+    // ISO 32000-1 §7.5.4: Valid xref table with shifted object byte offsets must recover
+    // the catalog in lenient mode and validate cleanly.
+    let shifted = scan("parse-xref-shifted-object-offsets");
+    assert!(
+        shifted.issues.is_empty(),
+        "shifted-xref PDF should recover cleanly in lenient mode, got: {:?}",
+        shifted.issues.iter().map(|i| &i.id).collect::<Vec<_>>()
+    );
+
+    // ISO 32000-1 §7.9.5 & Table 30: Malformed 3-number /MediaBox must report a defect
+    // rather than silently passing the page.
+    let bad_mb = scan("page-invalid-mediabox-array");
+    assert!(
+        bad_mb.issues.iter().any(|i| {
+            i.id == "PDFParsable-InvalidContentStream" && i.caption.contains("/MediaBox")
+        }),
+        "malformed 3-number /MediaBox must report PDFParsable-InvalidContentStream: {:?}",
+        bad_mb.issues
+    );
 }

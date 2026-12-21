@@ -2916,4 +2916,88 @@ fixtures! { contrast;
         }));
         d.finish()
     };
+    "content-inline-dct-eoi-ei" => "Untagged DCTDecode inline image whose JPEG EOI marker (0xFF 0xD9) is followed immediately by EI without intervening white space parses cleanly and reports ImageNotTagged (ISO 32000-1, 7.4.8 & 8.9.7)", || {
+        let mut d = basic();
+        // Minimal valid 1x1 8-bit grayscale baseline JPEG (ITU-T T.81): SOI, DQT, SOF0,
+        // DC+AC DHT, SOS, 1-byte entropy block (DC=0, AC=EOB), EOI (0xFF 0xD9).
+        let mut jpeg = Vec::new();
+        jpeg.extend_from_slice(&[0xFF, 0xD8]); // SOI
+        jpeg.extend_from_slice(&[0xFF, 0xDB, 0x00, 0x43, 0x00]); // DQT table 0
+        jpeg.extend_from_slice(&[1u8; 64]);
+        jpeg.extend_from_slice(&[
+            0xFF, 0xC0, 0x00, 0x0B, 0x08, 0x00, 0x01, 0x00, 0x01, 0x01, 0x01, 0x11, 0x00,
+        ]); // SOF0 1x1 gray
+        jpeg.extend_from_slice(&[
+            0xFF, 0xC4, 0x00, 0x14, 0x00, 0x01, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        ]); // DHT DC 0
+        jpeg.extend_from_slice(&[
+            0xFF, 0xC4, 0x00, 0x14, 0x10, 0x01, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        ]); // DHT AC 0
+        jpeg.extend_from_slice(&[
+            0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3F, 0x00,
+        ]); // SOS
+        jpeg.push(0x3F); // DC=0 (bit 0), AC=EOB (bit 0), pad 1s
+        jpeg.extend_from_slice(&[0xFF, 0xD9]); // EOI
+
+        let mut ops = Vec::new();
+        ops.extend_from_slice(
+            b"q 24 0 0 24 72 500 cm BI /W 1 /H 1 /BPC 8 /CS /G /F /DCTDecode ID ",
+        );
+        ops.extend_from_slice(&jpeg);
+        ops.extend_from_slice(b"EI\nQ");
+        d.draw_bytes(0, &ops);
+        d.finish()
+    };
+    "parse-xref-shifted-object-offsets" => "PDF with valid startxref and xref syntax whose object entry byte offsets are shifted recovers catalog via lenient indirect-object reconstruction (ISO 32000-1, 7.5.4)", || {
+        let mut d = basic();
+        d.patches.push(Box::new(|doc| {
+            doc.reference_table.cross_reference_type = lopdf::xref::XrefType::CrossReferenceTable;
+        }));
+        let base = d.finish();
+        let xref_pos = base
+            .windows(6)
+            .rposition(|w| w == b"\nxref\n" || w == b"\nxref\r")
+            .map(|p| p + 1)
+            .expect("base xref table");
+        let trailer_rel = base[xref_pos..]
+            .windows(7)
+            .position(|w| w == b"trailer")
+            .expect("base trailer");
+        let xref_section = std::str::from_utf8(&base[xref_pos..xref_pos + trailer_rel])
+            .expect("ascii xref");
+        let mut patched_xref = String::with_capacity(xref_section.len());
+        let mut shifted_count = 0usize;
+        for line in xref_section.split_inclusive('\n') {
+            let trimmed = line.trim_end_matches(['\r', '\n']);
+            let eol = &line[trimmed.len()..];
+            if trimmed.len() >= 18
+                && trimmed.as_bytes()[..10].iter().all(u8::is_ascii_digit)
+                && trimmed[10..].starts_with(" 00000 n")
+            {
+                let off: usize = trimmed[..10].parse().expect("xref offset");
+                let shifted = off + 20;
+                patched_xref.push_str(&format!("{shifted:010}{}{eol}", &trimmed[10..]));
+                shifted_count += 1;
+            } else {
+                patched_xref.push_str(line);
+            }
+        }
+        assert!(shifted_count > 0, "expected xref entries to shift");
+        assert_eq!(patched_xref.len(), xref_section.len());
+        let mut out = Vec::with_capacity(base.len());
+        out.extend_from_slice(&base[..xref_pos]);
+        out.extend_from_slice(patched_xref.as_bytes());
+        out.extend_from_slice(&base[xref_pos + trailer_rel..]);
+        out
+    };
+    "page-invalid-mediabox-array" => "Page with malformed 3-number /MediaBox array reports PDFParsable-InvalidContentStream instead of silently passing (ISO 32000-1, 7.9.5 & Table 30)", || {
+        let mut d = basic();
+        let page_id = d.pages[0];
+        d.patches.push(Box::new(move |doc| {
+            if let Ok(p) = doc.get_dictionary_mut(page_id) {
+                p.set("MediaBox", vec![0.into(), 0.into(), 595.into()]);
+            }
+        }));
+        d.finish()
+    };
 }

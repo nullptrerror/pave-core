@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **269**
+Total fixtures: **272**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -37,6 +37,7 @@ Total fixtures: **269**
 | `pdfs/content-artifact-text-body.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | body text marked as a pagination artifact |
 | `pdfs/content-decompression-bomb.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page /Contents stream with an 8-layer RunLengthDecode amplification chain is rejected cleanly under the bounded decompression limit without hanging or exhausting memory (ISO 32000-1, 7.4.5) |
 | `pdfs/content-image-not-tagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an image outside any marked content |
+| `pdfs/content-inline-dct-eoi-ei.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Untagged DCTDecode inline image whose JPEG EOI marker (0xFF 0xD9) is followed immediately by EI without intervening white space parses cleanly and reports ImageNotTagged (ISO 32000-1, 7.4.8 & 8.9.7) |
 | `pdfs/content-inline-flate-nul-ei.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a FlateDecode inline image whose valid compressed payload contains NUL-EI-NUL bytes before the real EI operator (ISO 32000-1, 8.9.7) |
 | `pdfs/content-path-not-tagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a filled rectangle outside any marked content |
 | `pdfs/content-text-not-tagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a line of text outside any marked content |
@@ -135,6 +136,7 @@ Total fixtures: **269**
 | `pdfs/meta-lang-unknown-primary-2letter.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Catalog /Lang set to an unassigned two-letter subtag (JP) reports unknown primary language subtag (ISO 14289-1, 7.2 / BCP 47) |
 | `pdfs/meta-pdfua-wrong-prefix.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | XMP metadata declaring pdfua:part with wrong XML prefix pdfuaia instead of pdfuaid (ISO 14289-1, Clause 5) |
 | `pdfs/meta-pdfuaid-dual-prefix-wrong.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | XMP declares both pdfuaid and pdfuadd for the PDF/UA namespace URI but writes pdfuadd:part instead of pdfuaid:part (ISO 14289-1, Clause 5) |
+| `pdfs/page-invalid-mediabox-array.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page with malformed 3-number /MediaBox array reports PDFParsable-InvalidContentStream instead of silently passing (ISO 32000-1, 7.9.5 & Table 30) |
 | `pdfs/page-missing-mediabox-cropbox-fallback.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page omitting /MediaBox while providing /CropBox still walks content and reports accessibility defects (ISO 32000-1, Table 30) |
 | `pdfs/pages-tree-cycle.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Cyclic /Pages node referencing itself in /Kids terminates without duplicating pages (ISO 32000-1, 7.7.3.2) |
 | `pdfs/parent-tree-orphan-pg.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Structure elements referencing an orphaned /Page object with /Parent and /StructParents validate ParentTree consistency and missing MCID entries (ISO 32000-1, 14.7.4.4) |
@@ -148,6 +150,7 @@ Total fixtures: **269**
 | `pdfs/parse-stream-space-before-endstream.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page content stream with a horizontal space between payload bytes and endstream is recovered leniently without dropping page content (ISO 32000-1, 7.3.8.1) |
 | `pdfs/parse-xref-misnumbered-header.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Cross-reference entry whose indirect object header mis-declares the catalog object number does not overwrite the catalog (ISO 32000-1, 7.5.4) |
 | `pdfs/parse-xref-shifted-by-one.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Shifted cross-reference table numbered from 1 preserves every object's declared header ID without losing pages (ISO 32000-1, 7.5.4) |
+| `pdfs/parse-xref-shifted-object-offsets.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | PDF with valid startxref and xref syntax whose object entry byte offsets are shifted recovers catalog via lenient indirect-object reconstruction (ISO 32000-1, 7.5.4) |
 | `pdfs/parse-xref-stray-misnumbered-header.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Cross-reference entry whose header carries an out-of-xref object number resolves under its xref entry number (ISO 32000-1, 7.5.4) |
 | `pdfs/path-consecutive-moveto-override.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Form XObject path with consecutive m operators overrides the first m with no vestige in reported bounds (ISO 32000-1, 8.5.2.1 Table 59) |
 | `pdfs/split-contents-literal-string.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page /Contents array splitting a literal string across streams concatenates without injecting spurious LF bytes inside string payloads (ISO 32000-1, 7.7.3.3) |

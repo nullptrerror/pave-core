@@ -12,7 +12,7 @@
    - Added `Dictionary::get_opt` (missing-key lookup without allocating an error) and exact-length shrinking on parsed arrays and dictionaries.
 2. **ISO 32000-1 parsing & stream metadata (`src/parser/mod.rs`, `src/parser_aux.rs`, `src/object.rs`, `src/encryption.rs`):**
    - Normalized unescaped CR, LF, and CRLF end-of-line markers in literal strings to a single LF (`ISO 32000-1`, 7.3.4.2).
-   - Accepted all ISO 32000-1 Table 1 white-space characters (including NUL `0x00` and FF `0x0C` padding) between uncompressed inline-image pixel data and the `EI` operator (`ISO 32000-1`, 7.2.2 & 8.9.7).
+   - Accepted all ISO 32000-1 Table 1 white-space characters (including NUL `0x00` and FF `0x0C` padding) between uncompressed inline-image pixel data and the `EI` operator (`ISO 32000-1`, 7.2.2 & 8.9.7), and recognized `EI` immediately following an explicit filter end-of-data marker (`0xFF 0xD9` for `DCTDecode`/`DCT`, `~>` for `ASCII85Decode`/`A85`, `>` for `ASCIIHexDecode`/`AHx`) in filtered inline images (`ISO 32000-1`, 7.4.2, 7.4.3, 7.4.8 & 8.9.7).
    - Recorded `Stream::lone_cr_eol` when a `stream` keyword is followed by a lone CR (`ISO 32000-1`, 7.3.8.1).
    - Recorded `Stream::inline_rest` and `Content::decode_strict_with_rests` for raw byte offsets around inline images and content operations.
    - Exposed encryption permission bits (`/P`).
@@ -43,6 +43,7 @@
    - Propagate `already_seen` through `Reader::get_compressed_object`, enforce `MAX_NESTING_DEPTH` in `Reader::get_object`, and seed the active indirect object ID during object loading and `_indirect_object` parsing so self-referential or mutually cyclic `/ObjStm` `/Length` references fail cleanly with `Error::ReferenceCycle` instead of overflowing the stack (`ISO 32000-1`, 7.5.7).
    - In lenient mode, unpack indirect streams referenced as Type 2 compressed-object containers in the cross-reference table when they provide `/N` and `/First` even if `/Type` is omitted or non-standard (`ISO 32000-1`, 7.5.7 & 7.5.8.2), while keeping strict mode compliant with Table 16 (`/Type /ObjStm`).
    - Accept 2-byte cross-reference stream records such as `/W [0 2 0]` where `W[0]=0` defaults to entry type 1 and `W[2]=0` defaults to generation 0 (`ISO 32000-1`, 7.5.8.2 Tables 17 & 18) while continuing to reject degenerate 1-byte records.
+   - In lenient mode, if a cross-reference table parses cleanly but its object byte offsets are shifted so the trailer `/Root` catalog cannot be loaded, fall back to indirect-object marker reconstruction (`reconstruct_xref_and_trailer`) and reload (`ISO 32000-1`, 7.5.4).
 7. **SIMD Flate decompression backend and reusable inflater (`Cargo.toml`, `src/object.rs`):**
    - Select `flate2`'s pure-Rust `zlib-rs` backend (`default-features = false, features = ["zlib-rs"]`) for SIMD-accelerated `FlateDecode` decompression across native and WebAssembly targets without requiring a C toolchain.
    - Reuse a thread-local `flate2::Decompress` state via `.reset()` and inflate directly into the target `Vec<u8>` in `Stream::decompress_zlib`, eliminating per-stream inflate-state and intermediate `BufReader` allocations on small font/CMap/object streams while keeping strict `MemoryLimitExceeded` bounds.

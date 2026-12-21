@@ -821,6 +821,30 @@ impl Reader<'_> {
         } else {
             // For non-encrypted PDFs, use the normal loading
             self.load_objects_raw(filter_func)?;
+            // In lenient mode, if the cross-reference table parsed cleanly but its byte
+            // offsets were shifted (e.g. an edited or re-wrapped file) so the trailer's
+            // `/Root` catalog could not be loaded, reconstruct the cross-reference table
+            // by scanning for indirect object headers and reload.
+            if !self.strict
+                && filter_func.is_none()
+                && self
+                    .document
+                    .trailer
+                    .get(b"Root")
+                    .and_then(Object::as_reference)
+                    .ok()
+                    .is_some_and(|root_id| !self.document.objects.contains_key(&root_id))
+                && let Some((xref, trailer)) = self.reconstruct_xref_and_trailer()
+            {
+                warn!(
+                    "catalog missing after loading xref entries; recovered by scanning for indirect objects"
+                );
+                self.document.objects.clear();
+                self.document.max_id = xref.size.saturating_sub(1);
+                self.document.trailer = trailer;
+                self.set_reference_table(xref);
+                self.load_objects_raw(filter_func)?;
+            }
         }
 
         // Object-stream members join `objects` only during loading, after
@@ -2742,4 +2766,42 @@ fn lenient_compressed_container_without_objstm_type_loads() {
     )
     .expect("strict load succeeds without unpacking non-ObjStm");
     assert!(strict.get_object((2, 0)).is_err());
+}
+
+#[cfg(all(test, not(feature = "async")))]
+#[test]
+fn shifted_object_offsets_trigger_xref_reconstruction_in_lenient_mode() {
+    let mut buf = Vec::new();
+    buf.extend_from_slice(b"%PDF-1.4\n");
+    let p1 = buf.len();
+    buf.extend_from_slice(b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+    let p2 = buf.len();
+    buf.extend_from_slice(b"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
+    let p3 = buf.len();
+    buf.extend_from_slice(b"3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] >>\nendobj\n");
+    let xref_pos = buf.len();
+    // Write a syntactically valid xref at the right startxref offset, but shift every
+    // object entry offset forward by +22 bytes so `/Root` misses at its declared offset.
+    let s1 = p1 + 22;
+    let s2 = p2 + 22;
+    let s3 = p3 + 22;
+    buf.extend_from_slice(
+        format!(
+            "xref\n0 4\n0000000000 65535 f \n{s1:010} 00000 n \n{s2:010} 00000 n \n{s3:010} 00000 n \ntrailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n"
+        )
+        .as_bytes(),
+    );
+
+    let lenient = Document::load_mem(&buf).expect("lenient load reconstructs shifted xref");
+    assert!(lenient.catalog().is_ok());
+    assert_eq!(lenient.get_pages().len(), 1);
+
+    let strict = Document::load_mem_with_options(
+        &buf,
+        LoadOptions {
+            strict: true,
+            ..Default::default()
+        },
+    );
+    assert!(strict.is_err());
 }
