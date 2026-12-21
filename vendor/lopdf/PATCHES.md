@@ -25,6 +25,6 @@
    - Borrowed static `Cow<'static, str>` operator names for standard ISO 32000-2 PDF operators.
    - Added `Operations::decode_strict` storing operands in fixed 4,096-element chunks to avoid reallocation spikes on large content streams.
    - Dispatched content operands and direct objects by leading byte and hand-parsed names, hexadecimal strings, and numbers without temporary `many0` buffers.
-   - Hoisted the thread-local real-parser lookup out of the per-operand content loop, fast-pathed ASCII integers (<= 18 digits), inline whitespace skipping, direct byte-slice operator matching, and comment/inline-image prefix guards in `content_strict_flat`.
+   - Hoisted the thread-local real-parser lookup out of the per-operand content loop, fast-pathed ASCII integers (<= 18 digits), exact IEEE-754 decimals (<= 15 significant digits and <= 15 fractional digits), direct-byte indirect reference matching, inline whitespace skipping, direct byte-slice operator matching, zero-clone inline image parsing, and comment/inline-image prefix guards in `content_strict_flat`.
 5. **Defensive PNG-predictor decoding (`src/filters/png.rs`):**
    - Stop cleanly at a trailing partial row (`content.len() - pos < bytes_per_row + 1`) instead of failing the whole stream on truncated PNG-predicted image streams.

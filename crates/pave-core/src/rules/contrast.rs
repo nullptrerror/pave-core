@@ -11,7 +11,6 @@ use crate::pdf_utils::{get_dict, get_dict_entry};
 use crate::render::blend::composite_over_opaque;
 use crate::render::{BackdropScene, SharedImageCache, TextPaintStyle};
 use lopdf::{Document, ObjectId};
-use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
@@ -143,7 +142,7 @@ pub fn check_contrast(doc: &Document, pages: &[PageContent], collector: &mut Iss
     #[cfg(not(target_arch = "wasm32"))]
     let threads = std::thread::available_parallelism()
         .map_or(1, usize::from)
-        .min(8)
+        .min(16)
         .min(active_pages.len());
     #[cfg(target_arch = "wasm32")]
     let threads = 1usize;
@@ -187,6 +186,56 @@ pub fn check_contrast(doc: &Document, pages: &[PageContent], collector: &mut Iss
     }
 }
 
+fn page_text_roi(
+    page: &PageContent,
+    cutoff: Option<(u32, usize)>,
+    page_box: Option<Bounds>,
+) -> Option<[f64; 4]> {
+    let mut roi: Option<[f64; 4]> = None;
+    let mut add = |b: Bounds| {
+        let x0 = b.left.min(b.right);
+        let y0 = b.bottom.min(b.top);
+        let x1 = b.left.max(b.right);
+        let y1 = b.bottom.max(b.top);
+        if !(x1 > x0 && y1 > y0) {
+            return;
+        }
+        roi = Some(match roi {
+            None => [x0, y0, x1, y1],
+            Some(cur) => [
+                cur[0].min(x0),
+                cur[1].min(y0),
+                cur[2].max(x1),
+                cur[3].max(y1),
+            ],
+        });
+    };
+    for (idx, leaf) in page.leaves.iter().enumerate() {
+        if leaf.kind != LeafKind::Text || leaf.artifact {
+            continue;
+        }
+        if cutoff.is_some_and(|cut| (page.page_number, idx) >= cut) {
+            break;
+        }
+        for r in leaf.rects.iter().flatten() {
+            add(*r);
+        }
+        for g in leaf.glyph_rects.items() {
+            add(*g);
+        }
+    }
+    roi.map(|mut r| {
+        if let Some(pb) = page_box {
+            r[0] = r[0].max(pb.left.min(pb.right));
+            r[1] = r[1].max(pb.bottom.min(pb.top));
+            r[2] = r[2].min(pb.left.max(pb.right));
+            r[3] = r[3].min(pb.bottom.max(pb.top));
+        }
+        // Small conservative padding for floating-point boundary queries.
+        [r[0] - 1.0, r[1] - 1.0, r[2] + 1.0, r[3] + 1.0]
+    })
+}
+
 fn evaluate_page_contrast(
     doc: &Document,
     page: &PageContent,
@@ -198,10 +247,11 @@ fn evaluate_page_contrast(
         .leaves
         .iter()
         .position(|l| matches!(l.kind, LeafKind::Path | LeafKind::Image | LeafKind::Shading));
-    // Construct BackdropScene truly lazily only if a visible text leaf actually appears after a
-    // backdrop leaf (avoids cloning PageContent on OCR-only or white-background pages).
+    // Construct BackdropScene lazily only if a visible text leaf actually appears after a
+    // backdrop leaf, culling backdrop entries outside the page's text ROI.
     let mut scene: Option<BackdropScene<'_>> = None;
     let page_box = page.crop_box.or(page.media_box);
+    let mut text_roi: Option<Option<[f64; 4]>> = None;
     let mut bold_cache: HashMap<usize, bool> = HashMap::new();
 
     for (leaf_idx, leaf) in page.leaves.iter().enumerate() {
@@ -214,7 +264,9 @@ fn evaluate_page_contrast(
         check_text_leaf(
             doc,
             page,
+            cutoff,
             &mut scene,
+            &mut text_roi,
             &shared_images,
             first_backdrop_idx,
             &mut bold_cache,
@@ -291,8 +343,10 @@ fn run_sample_envelope(
 #[allow(clippy::too_many_arguments)]
 fn check_text_leaf<'a>(
     doc: &'a Document,
-    page: &PageContent,
+    page: &'a PageContent,
+    cutoff: Option<(u32, usize)>,
     scene_slot: &mut Option<BackdropScene<'a>>,
+    text_roi: &mut Option<Option<[f64; 4]>>,
     shared_images: &Arc<SharedImageCache>,
     first_backdrop_idx: Option<usize>,
     bold_cache: &mut HashMap<usize, bool>,
@@ -303,15 +357,15 @@ fn check_text_leaf<'a>(
 ) {
     // Skip non-content artifacts, hidden optional content, unpainted streams, and null clips.
     if leaf.artifact
-        || leaf.raw["ocHidden"] == true
-        || leaf.raw["streamUnpainted"] == true
-        || leaf.raw["clipNull"] == true
+        || leaf.raw.is_true("ocHidden")
+        || leaf.raw.is_true("streamUnpainted")
+        || leaf.raw.is_true("clipNull")
     {
         return;
     }
 
     // ISO 32000-1 Table 106 text rendering modes: 3 (invisible) and 7 (clip only) paint no ink.
-    let render_mode = leaf.raw["renderMode"].as_i64().unwrap_or(0);
+    let render_mode = leaf.raw.get_i64("renderMode").unwrap_or(0);
     if matches!(render_mode, 3 | 7) {
         return;
     }
@@ -324,24 +378,24 @@ fn check_text_leaf<'a>(
     };
     let style = TextPaintStyle::from_leaf(leaf, fg_pattern_key);
     let fg_solid = if stroke_only {
-        rgb_arr(&leaf.raw["strokeColor"])
+        leaf.raw.get_rgb("strokeColor")
     } else {
-        rgb_arr(&leaf.raw["fillColor"])
+        leaf.raw.get_rgb("fillColor")
     };
     if fg_solid.is_none() && !style.has_fg_pattern() {
         return;
     }
 
     let own_alpha = if stroke_only {
-        leaf.raw["ownStrokeAlpha"].as_f64().unwrap_or(1.0)
+        leaf.raw.get_f64("ownStrokeAlpha").unwrap_or(1.0)
     } else {
-        leaf.raw["ownFillAlpha"].as_f64().unwrap_or(1.0)
+        leaf.raw.get_f64("ownFillAlpha").unwrap_or(1.0)
     }
     .clamp(0.0, 1.0);
     let eff_alpha = if stroke_only {
-        leaf.raw["strokeAlpha"].as_f64().unwrap_or(own_alpha)
+        leaf.raw.get_f64("strokeAlpha").unwrap_or(own_alpha)
     } else {
-        leaf.raw["fillAlpha"].as_f64().unwrap_or(own_alpha)
+        leaf.raw.get_f64("fillAlpha").unwrap_or(own_alpha)
     }
     .clamp(0.0, 1.0);
 
@@ -370,7 +424,7 @@ fn check_text_leaf<'a>(
     } else {
         AAA_NORMAL_RATIO
     };
-    let clip_rect = rect_arr(&leaf.raw["clipBounds"]);
+    let clip_rect = leaf.raw.get_rect("clipBounds");
     let has_clip_shapes = !leaf.clip_shapes.is_empty();
     let plain_uniform_fg = !has_clip_shapes && style.is_plain_uniform_eligible();
     // Precompute foreground luminance once per leaf when opaque normal-blend solid ink is painted.
@@ -417,7 +471,14 @@ fn check_text_leaf<'a>(
                     Some([1.0, 1.0, 1.0])
                 } else {
                     let scene = scene_slot.get_or_insert_with(|| {
-                        BackdropScene::new_with_cache(doc, page, Some(Arc::clone(shared_images)))
+                        let roi =
+                            *text_roi.get_or_insert_with(|| page_text_roi(page, cutoff, page_box));
+                        BackdropScene::new_with_cache_and_roi(
+                            doc,
+                            page,
+                            Some(Arc::clone(shared_images)),
+                            roi,
+                        )
                     });
                     scene.uniform_backdrop_for_box(leaf_idx, &style, env)
                 };
@@ -445,7 +506,8 @@ fn check_text_leaf<'a>(
         }
 
         let scene = scene_slot.get_or_insert_with(|| {
-            BackdropScene::new_with_cache(doc, page, Some(Arc::clone(shared_images)))
+            let roi = *text_roi.get_or_insert_with(|| page_text_roi(page, cutoff, page_box));
+            BackdropScene::new_with_cache_and_roi(doc, page, Some(Arc::clone(shared_images)), roi)
         });
         // General per-glyph body sampling path (images, gradients, partial shapes, patterns,
         // non-rectangular clips, soft masks, and transparency groups).
@@ -642,9 +704,9 @@ fn is_whitespace_glyph(text: Option<&str>, nul: bool) -> bool {
 
 /// Effective rendered font size in PDF points (1/72 inch) from `Tf * Tm * CTM` (ISO 32000-1, 9.4.4).
 pub fn effective_font_size_pt(leaf: &Leaf) -> f64 {
-    let font_size = leaf.raw["fontSize"].as_f64().unwrap_or(12.0).abs();
-    let ctm = mat_arr(&leaf.raw["ctm"]).unwrap_or(IDENTITY);
-    let tm = mat_arr(&leaf.raw["textMatrix"]).unwrap_or(IDENTITY);
+    let font_size = leaf.raw.get_f64("fontSize").unwrap_or(12.0).abs();
+    let ctm = leaf.raw.get_mat("ctm").unwrap_or(IDENTITY);
+    let tm = leaf.raw.get_mat("textMatrix").unwrap_or(IDENTITY);
     let m = [
         ctm[0] * tm[0] + ctm[2] * tm[1],
         ctm[1] * tm[0] + ctm[3] * tm[1],
@@ -699,11 +761,11 @@ fn is_bold_font(doc: &Document, leaf: &Leaf, render_mode: i64) -> bool {
     // Faux bold: fill+stroke (`2 Tr` / `6 Tr`) with visible matching stroke colour.
     if matches!(render_mode, 2 | 6) {
         if let (Some(f), Some(s)) = (
-            rgb_arr(&leaf.raw["fillColor"]),
-            rgb_arr(&leaf.raw["strokeColor"]),
+            leaf.raw.get_rgb("fillColor"),
+            leaf.raw.get_rgb("strokeColor"),
         ) {
             let same = (0..3).all(|i| (f[i] - s[i]).abs() < 0.05);
-            let lw = leaf.raw["lineWidth"].as_f64().unwrap_or(0.0);
+            let lw = leaf.raw.get_f64("lineWidth").unwrap_or(0.0);
             if same && lw > 0.1 {
                 return true;
             }
@@ -803,47 +865,6 @@ fn visible_intersection(
         y1 = y1.min(c[3]);
     }
     (x1 > x0 && y1 > y0).then(|| Bounds::new(x0, y0, x1, y1))
-}
-
-fn rect_arr(v: &Value) -> Option<[f64; 4]> {
-    let a = v.as_array()?;
-    if a.len() < 4 {
-        return None;
-    }
-    let (x0, y0, x1, y1) = (
-        a[0].as_f64()?,
-        a[1].as_f64()?,
-        a[2].as_f64()?,
-        a[3].as_f64()?,
-    );
-    Some([x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1)])
-}
-
-fn rgb_arr(v: &Value) -> Option<[f64; 3]> {
-    let a = v.as_array()?;
-    if a.len() < 3 {
-        return None;
-    }
-    Some([
-        a[0].as_f64()?.clamp(0.0, 1.0),
-        a[1].as_f64()?.clamp(0.0, 1.0),
-        a[2].as_f64()?.clamp(0.0, 1.0),
-    ])
-}
-
-fn mat_arr(v: &Value) -> Option<[f64; 6]> {
-    let a = v.as_array()?;
-    if a.len() < 6 {
-        return None;
-    }
-    Some([
-        a[0].as_f64()?,
-        a[1].as_f64()?,
-        a[2].as_f64()?,
-        a[3].as_f64()?,
-        a[4].as_f64()?,
-        a[5].as_f64()?,
-    ])
 }
 
 fn parse_object_id(s: &str) -> Option<ObjectId> {

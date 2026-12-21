@@ -763,7 +763,14 @@ impl Record {
         }
     }
 
+    /// Total encoded payload bytes held by this record.
+    #[inline]
+    pub fn byte_len(&self) -> usize {
+        self.bytes.len()
+    }
+
     /// The encoded value of field `i`.
+    #[inline]
     pub fn value_bytes(&self, i: usize) -> &[u8] {
         let start = if i == 0 { 0 } else { self.ends[i - 1] as usize };
         &self.bytes[start..self.ends[i] as usize]

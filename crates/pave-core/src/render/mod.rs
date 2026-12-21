@@ -166,11 +166,28 @@ pub struct TextPaintStyle {
 
 impl TextPaintStyle {
     pub fn from_leaf(leaf: &Leaf, fg_pattern_key: &str) -> Self {
+        let groups = if leaf.raw.has_nonempty_array("groups") {
+            leaf.raw
+                .decode_transient("groups")
+                .map(|v| parse_groups(&v))
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        let blend = BlendMode::from_name(leaf.raw.get_str("blendModeName"));
+        let own_soft_mask = parse_soft_mask(leaf);
+        let fg_pattern = if !leaf.raw.is_null(fg_pattern_key) {
+            leaf.raw
+                .decode_transient(fg_pattern_key)
+                .and_then(|v| parse_pattern(&v))
+        } else {
+            None
+        };
         Self {
-            groups: parse_groups(&leaf.raw["groups"]),
-            blend: BlendMode::from_name(leaf.raw["blendModeName"].as_str()),
-            own_soft_mask: parse_soft_mask(leaf),
-            fg_pattern: parse_pattern(&leaf.raw[fg_pattern_key]),
+            groups,
+            blend,
+            own_soft_mask,
+            fg_pattern,
         }
     }
 
@@ -201,11 +218,11 @@ struct SceneIndex {
     depth: usize,
 }
 
-/// Page backdrop evaluator holding a fresh unpacked view of a page's geometry so decoded
-/// leaf fields are released as soon as the page finishes.
+/// Page backdrop evaluator borrowing `PageContent` directly and reading packed leaf fields
+/// via zero-allocation views so no page clone or persistent `Value` cache is retained.
 pub struct BackdropScene<'a> {
     doc: &'a Document,
-    page: PageContent,
+    page: &'a PageContent,
     index: SceneIndex,
 }
 
@@ -352,25 +369,30 @@ struct ParsedSoftMask {
 }
 
 impl<'a> BackdropScene<'a> {
-    /// Builds a spatial backdrop index for `page` using a fresh unpacked page copy so decoded
-    /// fields are released when this scene is dropped.
-    pub fn new(doc: &'a Document, page: &PageContent) -> Self {
+    /// Builds a spatial backdrop index borrowing `page` directly without cloning leaf data.
+    pub fn new(doc: &'a Document, page: &'a PageContent) -> Self {
         Self::new_with_cache(doc, page, None)
     }
 
     /// Builds a spatial backdrop index sharing a document-level `SharedImageCache`.
     pub fn new_with_cache(
         doc: &'a Document,
-        page: &PageContent,
+        page: &'a PageContent,
         shared_images: Option<Arc<SharedImageCache>>,
     ) -> Self {
-        let fresh = page.fresh();
-        let index = SceneIndex::new_with_cache(&fresh, 0, shared_images);
-        Self {
-            doc,
-            page: fresh,
-            index,
-        }
+        Self::new_with_cache_and_roi(doc, page, shared_images, None)
+    }
+
+    /// Builds a spatial backdrop index sharing `shared_images` and optionally culling backdrop
+    /// leaves outside `roi` (e.g. the union bounding box of all visible text on the page).
+    pub fn new_with_cache_and_roi(
+        doc: &'a Document,
+        page: &'a PageContent,
+        shared_images: Option<Arc<SharedImageCache>>,
+        roi: Option<[f64; 4]>,
+    ) -> Self {
+        let index = SceneIndex::new_with_cache_and_roi(page, 0, shared_images, roi);
+        Self { doc, page, index }
     }
 
     /// Fast-path check: returns `Some(rgb)` when `rect` has a provably uniform solid backdrop
@@ -385,7 +407,7 @@ impl<'a> BackdropScene<'a> {
             return None;
         }
         self.index
-            .uniform_backdrop_for_box(&self.page, before_leaf, rect)
+            .uniform_backdrop_for_box(self.page, before_leaf, rect)
     }
 
     /// Evaluates the composited sRGB page backdrop at `(x, y)` before `before_leaf`,
@@ -403,7 +425,7 @@ impl<'a> BackdropScene<'a> {
     ) -> ([f64; 3], [f64; 3]) {
         self.index.sample_backdrop_and_text(
             self.doc,
-            &self.page,
+            self.page,
             before_leaf,
             style,
             fg_rgb,
@@ -423,10 +445,10 @@ impl<'a> BackdropScene<'a> {
     /// Returns whether `(x, y)` passes all clipping regions of `leaf_idx`.
     pub fn point_inside_leaf_clip(&self, leaf_idx: usize, x: f64, y: f64) -> bool {
         let leaf = &self.page.leaves[leaf_idx];
-        if leaf.raw["clipNull"] == true {
+        if leaf.raw.is_true("clipNull") {
             return false;
         }
-        if let Some(cb) = rect_arr(&leaf.raw["clipBounds"]) {
+        if let Some(cb) = leaf.raw.get_rect("clipBounds") {
             if !point_in_rect(cb, x, y) {
                 return false;
             }
@@ -445,18 +467,39 @@ impl<'a> BackdropScene<'a> {
 
 impl SceneIndex {
     fn new(page: &PageContent, depth: usize) -> Self {
-        Self::new_with_cache(page, depth, None)
+        Self::new_with_cache_and_roi(page, depth, None, None)
     }
 
-    fn new_with_cache(
+    fn new_with_cache_and_roi(
         page: &PageContent,
         depth: usize,
         shared_images: Option<Arc<SharedImageCache>>,
+        roi: Option<[f64; 4]>,
     ) -> Self {
+        const OC_HIDDEN: usize = 0;
+        const STREAM_UNPAINTED: usize = 1;
+        const CLIP_NULL: usize = 2;
+        const CLIP_BOUNDS: usize = 3;
+        const STROKED: usize = 4;
+        const RASTER_LW: usize = 5;
+        const LINE_WIDTH: usize = 6;
+        const GROUPS: usize = 7;
+
+        let mut slots = crate::packed::PageKeySlots::new([
+            "ocHidden",
+            "streamUnpainted",
+            "clipNull",
+            "clipBounds",
+            "stroked",
+            "rasterLineWidth",
+            "lineWidth",
+            "groups",
+        ]);
+
         let page_box = page.crop_box.or(page.media_box).map(bounds_arr);
         let mut entries = Vec::new();
-        let mut y_min = page_box.map_or(f64::INFINITY, |b| b[1]);
-        let mut y_max = page_box.map_or(f64::NEG_INFINITY, |b| b[3]);
+        let mut y_min = f64::INFINITY;
+        let mut y_max = f64::NEG_INFINITY;
 
         for (idx, leaf) in page.leaves.iter().enumerate() {
             if !matches!(
@@ -465,19 +508,77 @@ impl SceneIndex {
             ) {
                 continue;
             }
-            if leaf.raw["ocHidden"] == true
-                || leaf.raw["streamUnpainted"] == true
-                || leaf.raw["clipNull"] == true
+            // Fast pre-cull for images outside the text ROI before touching packed leaf fields.
+            if leaf.kind == LeafKind::Image {
+                if let (Some(r), Some(b)) = (roi, leaf.rects.first().copied().flatten()) {
+                    if !rects_overlap(bounds_arr(b), r) {
+                        continue;
+                    }
+                }
+            }
+            if slots.is_true(&leaf.raw, OC_HIDDEN)
+                || slots.is_true(&leaf.raw, STREAM_UNPAINTED)
+                || slots.is_true(&leaf.raw, CLIP_NULL)
             {
                 continue;
             }
-            let Some(bounds) = conservative_leaf_bounds(leaf, page_box) else {
+            let clip = slots.get_rect(&leaf.raw, CLIP_BOUNDS);
+            let raw_bounds = match leaf.kind {
+                LeafKind::Path => {
+                    let Some(mut b) = leaf.rects.first().copied().flatten().map(bounds_arr) else {
+                        continue;
+                    };
+                    if slots.is_true(&leaf.raw, STROKED) {
+                        let lw = slots
+                            .get_f64(&leaf.raw, RASTER_LW)
+                            .or_else(|| slots.get_f64(&leaf.raw, LINE_WIDTH))
+                            .unwrap_or(1.0)
+                            .abs();
+                        let pad = (lw * 0.5).max(0.5) + 1.0;
+                        b[0] -= pad;
+                        b[1] -= pad;
+                        b[2] += pad;
+                        b[3] += pad;
+                    }
+                    b
+                }
+                LeafKind::Image => {
+                    let Some(b) = leaf.rects.first().copied().flatten().map(bounds_arr) else {
+                        continue;
+                    };
+                    b
+                }
+                LeafKind::Shading => {
+                    let Some(b) = leaf
+                        .rects
+                        .first()
+                        .copied()
+                        .flatten()
+                        .map(bounds_arr)
+                        .or(clip)
+                        .or(page_box)
+                    else {
+                        continue;
+                    };
+                    b
+                }
+                _ => continue,
+            };
+            let Some(bounds) = (match clip {
+                Some(c) => intersect_rects(raw_bounds, c),
+                None => Some(raw_bounds),
+            }) else {
                 continue;
             };
             if bounds[2] <= bounds[0] || bounds[3] <= bounds[1] {
                 continue;
             }
-            let has_groups = leaf.raw["groups"].as_array().is_some_and(|a| !a.is_empty());
+            if let Some(r) = roi {
+                if !rects_overlap(bounds, r) {
+                    continue;
+                }
+            }
+            let has_groups = slots.has_nonempty_array(&leaf.raw, GROUPS);
             y_min = y_min.min(bounds[1]);
             y_max = y_max.max(bounds[3]);
             entries.push(BackdropEntry {
@@ -485,6 +586,13 @@ impl SceneIndex {
                 bounds,
                 has_groups,
             });
+        }
+
+        if let Some(pb) = page_box {
+            if !y_min.is_finite() {
+                y_min = pb[1];
+                y_max = pb[3];
+            }
         }
 
         if !y_min.is_finite() || !y_max.is_finite() || y_max <= y_min {
@@ -598,8 +706,14 @@ impl SceneIndex {
                 return (bg, rendered_fg);
             }
             let mut base_rgb = [1.0, 1.0, 1.0];
-            let mut start_pos = 0usize;
             let mut any_groups_above = false;
+            // Record non-opaque plain layers and complex leaves encountered while walking
+            // backwards to the first opaque layer so no entry is ever evaluated twice.
+            enum AboveStep {
+                Painted([f64; 3], f64, BlendMode),
+                Complex(usize),
+            }
+            let mut above: Vec<AboveStep> = Vec::new();
 
             for pos in (0..limit).rev() {
                 let entry_idx = band[pos];
@@ -611,13 +725,17 @@ impl SceneIndex {
                     any_groups_above = true;
                     break;
                 }
-                if let Some((rgb, a, mode)) =
-                    self.eval_plain_entry(doc, page, entry_idx, x, y, None)
-                {
-                    if a >= 1.0 - 1e-6 && mode.is_normal() {
-                        base_rgb = rgb;
-                        start_pos = pos + 1;
-                        break;
+                match self.eval_plain_entry(doc, page, entry_idx, x, y, None) {
+                    PlainEval::Miss => {}
+                    PlainEval::Painted(rgb, a, mode) => {
+                        if a >= 1.0 - 1e-6 && mode.is_normal() {
+                            base_rgb = rgb;
+                            break;
+                        }
+                        above.push(AboveStep::Painted(rgb, a, mode));
+                    }
+                    PlainEval::Complex => {
+                        above.push(AboveStep::Complex(entry_idx));
                     }
                 }
             }
@@ -629,24 +747,35 @@ impl SceneIndex {
                 let mut cur = base_rgb;
                 let mut dummy_stack = Vec::new();
                 let mut dummy_alpha = 1.0;
-                for &entry_idx in &band[start_pos..limit] {
-                    let entry = &self.entries[entry_idx];
-                    if !point_in_rect(entry.bounds, x, y) {
-                        continue;
+                for step in above.into_iter().rev() {
+                    match step {
+                        AboveStep::Painted(rgb, a, mode) => {
+                            apply_paint_step(
+                                &mut dummy_stack,
+                                &mut cur,
+                                &mut dummy_alpha,
+                                rgb,
+                                a,
+                                mode,
+                            );
+                        }
+                        AboveStep::Complex(entry_idx) => {
+                            let entry = &self.entries[entry_idx];
+                            let parsed = self.parsed_entry(page, entry_idx);
+                            self.paint_leaf_into_frame(
+                                doc,
+                                page,
+                                parsed,
+                                entry.leaf_idx,
+                                x,
+                                y,
+                                None,
+                                &mut dummy_stack,
+                                &mut cur,
+                                &mut dummy_alpha,
+                            );
+                        }
                     }
-                    let parsed = self.parsed_entry(page, entry_idx);
-                    self.paint_leaf_into_frame(
-                        doc,
-                        page,
-                        parsed,
-                        entry.leaf_idx,
-                        x,
-                        y,
-                        None,
-                        &mut dummy_stack,
-                        &mut cur,
-                        &mut dummy_alpha,
-                    );
                 }
                 cur
             };
@@ -868,51 +997,64 @@ impl SceneIndex {
         x: f64,
         y: f64,
         uncolored_rgb: Option<[f64; 3]>,
-    ) -> Option<([f64; 3], f64, BlendMode)> {
+    ) -> PlainEval {
         let leaf_idx = self.entries[entry_idx].leaf_idx;
         let parsed = self.parsed_entry(page, entry_idx);
-        if parsed.own_soft_mask.is_some() {
-            return None;
-        }
         let leaf = &page.leaves[leaf_idx];
         if let Some(cb) = parsed.clip_bounds {
             if !point_in_rect(cb, x, y) {
-                return None;
+                return PlainEval::Miss;
             }
         }
         if !self.inside_clip_shapes(leaf, x, y) {
-            return None;
+            return PlainEval::Miss;
+        }
+        if parsed.own_soft_mask.is_some() {
+            return PlainEval::Complex;
         }
         match &parsed.payload {
             LeafPayload::Path(p) => {
                 if let Some((rect_bounds, rgb)) = p.solid_axis_rect {
                     if point_in_rect(rect_bounds, x, y) {
-                        return Some((uncolored_rgb.unwrap_or(rgb), 1.0, parsed.blend));
+                        return PlainEval::Painted(uncolored_rgb.unwrap_or(rgb), 1.0, parsed.blend);
                     }
-                    return None;
+                    return PlainEval::Miss;
                 }
                 if p.fills && !p.strokes {
+                    if p.fill_alpha <= 1e-6 {
+                        return PlainEval::Miss;
+                    }
                     let hit = p
                         .fill_index
                         .as_ref()
                         .is_some_and(|idx| point_in_fill_index(idx, x, y, p.even_odd));
                     if !hit {
-                        return None;
+                        return PlainEval::Miss;
                     }
                     let (rgb, pat_alpha) = if let Some(rgb) = uncolored_rgb {
                         (rgb, 1.0)
                     } else if let Some(pat) = &p.fill_pattern {
-                        self.eval_pattern(doc, pat, x, y)?
+                        match self.eval_pattern(doc, pat, x, y) {
+                            Some(v) => v,
+                            None => return PlainEval::Miss,
+                        }
                     } else {
-                        (p.fill_color?, 1.0)
+                        match p.fill_color {
+                            Some(rgb) => (rgb, 1.0),
+                            None => return PlainEval::Miss,
+                        }
                     };
-                    return Some((
-                        rgb,
-                        (p.fill_alpha * pat_alpha).clamp(0.0, 1.0),
-                        parsed.blend,
-                    ));
+                    let a = (p.fill_alpha * pat_alpha).clamp(0.0, 1.0);
+                    return if a > 1e-12 {
+                        PlainEval::Painted(rgb, a, parsed.blend)
+                    } else {
+                        PlainEval::Miss
+                    };
                 }
-                None
+                if p.strokes {
+                    return PlainEval::Complex;
+                }
+                PlainEval::Miss
             }
             LeafPayload::Image {
                 key,
@@ -920,22 +1062,42 @@ impl SceneIndex {
                 fill_color,
                 alpha,
             } => {
+                if *alpha <= 1e-6 {
+                    return PlainEval::Miss;
+                }
                 let (u, v) = apply_mat(*inv_ctm, x, y);
                 if !(0.0..=1.0).contains(&u) || !(0.0..=1.0).contains(&v) {
-                    return None;
+                    return PlainEval::Miss;
                 }
-                let (rgb, img_a) =
-                    self.sample_image(doc, key, leaf, u, v, uncolored_rgb.unwrap_or(*fill_color))?;
+                let Some((rgb, img_a)) =
+                    self.sample_image(doc, key, leaf, u, v, uncolored_rgb.unwrap_or(*fill_color))
+                else {
+                    return PlainEval::Miss;
+                };
+                if img_a <= 1e-6 {
+                    return PlainEval::Miss;
+                }
                 let a = (img_a * *alpha).clamp(0.0, 1.0);
-                (a > 1e-6).then_some((rgb, a, parsed.blend))
+                if a > 1e-6 {
+                    PlainEval::Painted(rgb, a, parsed.blend)
+                } else {
+                    PlainEval::Miss
+                }
             }
             LeafPayload::Shading { id, inv_ctm, alpha } => {
-                let sh = self.get_shading(doc, *id)?;
+                if *alpha <= 1e-6 {
+                    return PlainEval::Miss;
+                }
+                let Some(sh) = self.get_shading(doc, *id) else {
+                    return PlainEval::Miss;
+                };
                 let (sx, sy) = apply_mat(*inv_ctm, x, y);
-                let rgb = sh.sample(doc, sx, sy)?;
-                Some((rgb, *alpha, parsed.blend))
+                let Some(rgb) = sh.sample(doc, sx, sy) else {
+                    return PlainEval::Miss;
+                };
+                PlainEval::Painted(rgb, *alpha, parsed.blend)
             }
-            LeafPayload::Empty => None,
+            LeafPayload::Empty => PlainEval::Miss,
         }
     }
 
@@ -1126,9 +1288,11 @@ impl SceneIndex {
                 Some(shared) => shared.get_or_decode(doc, *id),
                 None => image::decode_xobject(doc, *id).map(Arc::new),
             },
-            ImageKey::Inline(_) => {
-                image::decode_inline(doc, &leaf.raw["inlineImage"]).map(Arc::new)
-            }
+            ImageKey::Inline(_) => leaf
+                .raw
+                .decode_transient("inlineImage")
+                .and_then(|v| image::decode_inline(doc, &v))
+                .map(Arc::new),
         };
         let mut cache = self.cache.borrow_mut();
         if let Some(ref img) = entry {
@@ -1280,6 +1444,12 @@ impl SceneIndex {
         }
         value.clamp(0.0, 1.0)
     }
+}
+
+enum PlainEval {
+    Miss,
+    Painted([f64; 3], f64, BlendMode),
+    Complex,
 }
 
 #[derive(Clone)]
@@ -1487,34 +1657,56 @@ fn page_content_from_values(
 }
 
 fn parse_leaf(leaf: &Leaf, leaf_idx: usize) -> ParsedLeaf {
-    let clip_bounds = rect_arr(&leaf.raw["clipBounds"]);
-    let blend = BlendMode::from_name(leaf.raw["blendModeName"].as_str());
-    let groups = parse_groups(&leaf.raw["groups"]);
+    let clip_bounds = leaf.raw.get_rect("clipBounds");
+    let blend = BlendMode::from_name(leaf.raw.get_str("blendModeName"));
+    let groups = if leaf.raw.has_nonempty_array("groups") {
+        leaf.raw
+            .decode_transient("groups")
+            .map(|v| parse_groups(&v))
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
     let own_soft_mask = parse_soft_mask(leaf);
 
     let payload = match leaf.kind {
         LeafKind::Path => {
-            let op = leaf.raw["rasterOperator"]
-                .as_str()
+            let op = leaf
+                .raw
+                .get_str("rasterOperator")
                 .or(leaf.operator.as_deref())
                 .unwrap_or("");
             let fills = matches!(op, "f" | "F" | "f*" | "B" | "B*" | "b" | "b*");
             let strokes = matches!(op, "S" | "s" | "B" | "B*" | "b" | "b*");
             let even_odd = matches!(op, "f*" | "B*" | "b*");
-            let fill_color = rgb_arr(&leaf.raw["fillColor"]);
-            let fill_pattern = parse_pattern(&leaf.raw["fillPattern"]);
-            let fill_alpha = leaf.raw["ownFillAlpha"]
-                .as_f64()
+            let fill_color = leaf.raw.get_rgb("fillColor");
+            let fill_pattern = if !leaf.raw.is_null("fillPattern") {
+                leaf.raw
+                    .decode_transient("fillPattern")
+                    .and_then(|v| parse_pattern(&v))
+            } else {
+                None
+            };
+            let fill_alpha = leaf
+                .raw
+                .get_f64("ownFillAlpha")
                 .unwrap_or(1.0)
                 .clamp(0.0, 1.0);
-            let stroke_color = rgb_arr(&leaf.raw["strokeColor"]);
-            let stroke_pattern = parse_pattern(&leaf.raw["strokePattern"]);
-            let stroke_alpha = leaf.raw["ownStrokeAlpha"]
-                .as_f64()
+            let stroke_color = leaf.raw.get_rgb("strokeColor");
+            let stroke_pattern = if !leaf.raw.is_null("strokePattern") {
+                leaf.raw
+                    .decode_transient("strokePattern")
+                    .and_then(|v| parse_pattern(&v))
+            } else {
+                None
+            };
+            let stroke_alpha = leaf
+                .raw
+                .get_f64("ownStrokeAlpha")
                 .unwrap_or(1.0)
                 .clamp(0.0, 1.0);
 
-            let subpaths_val = leaf.raw["subpaths"].as_array();
+            let subpaths_view = leaf.raw.view("subpaths");
             let solid_axis_rect = if fills
                 && !strokes
                 && groups.is_empty()
@@ -1525,7 +1717,11 @@ fn parse_leaf(leaf: &Leaf, leaf_idx: usize) -> ParsedLeaf {
                 && leaf.clip_shapes.is_empty()
             {
                 fill_color.and_then(|rgb| {
-                    let r = single_axis_rect(subpaths_val?)?;
+                    let r = if let Some(v) = subpaths_view {
+                        single_axis_rect_from_view(v)?
+                    } else {
+                        single_axis_rect(leaf.raw["subpaths"].as_array()?)?
+                    };
                     let clipped = match clip_bounds {
                         Some(cb) => intersect_rects(r, cb)?,
                         None => r,
@@ -1537,35 +1733,51 @@ fn parse_leaf(leaf: &Leaf, leaf_idx: usize) -> ParsedLeaf {
             };
 
             let fill_index = if fills && solid_axis_rect.is_none() {
-                subpaths_val.map(|subs| FillIndex::new(subs))
+                if let Some(v) = subpaths_view {
+                    (!v.is_null()).then(|| FillIndex::from_view(v))
+                } else {
+                    leaf.raw["subpaths"]
+                        .as_array()
+                        .map(|subs| FillIndex::new(subs))
+                }
             } else {
                 None
             };
 
-            let line_width = leaf.raw["rasterLineWidth"]
-                .as_f64()
-                .or_else(|| leaf.raw["lineWidth"].as_f64())
+            let line_width = leaf
+                .raw
+                .get_f64("rasterLineWidth")
+                .or_else(|| leaf.raw.get_f64("lineWidth"))
                 .unwrap_or(1.0)
                 .abs();
             let half_width = (line_width * 0.5).max(0.25);
-            let line_cap = leaf.raw["rasterLineCap"]
-                .as_i64()
-                .or_else(|| leaf.raw["lineCap"].as_i64())
+            let line_cap = leaf
+                .raw
+                .get_i64("rasterLineCap")
+                .or_else(|| leaf.raw.get_i64("lineCap"))
                 .unwrap_or(0);
 
-            let dash = if strokes && leaf.raw["rasterDash"] == true {
-                leaf.raw["rasterDashArray"].as_array().and_then(|arr| {
-                    let ctm = mat_arr(&leaf.raw["ctm"]).unwrap_or(IDENTITY);
-                    let scale = (ctm[0] * ctm[3] - ctm[1] * ctm[2]).abs().sqrt().max(1e-6);
-                    let pattern: Vec<f64> = arr
-                        .iter()
-                        .filter_map(|v| v.as_f64().map(|n| (n * scale).max(0.0)))
-                        .collect();
+            let dash = if strokes && leaf.raw.is_true("rasterDash") {
+                let ctm = leaf.raw.get_mat("ctm").unwrap_or(IDENTITY);
+                let scale = (ctm[0] * ctm[3] - ctm[1] * ctm[2]).abs().sqrt().max(1e-6);
+                let pattern: Option<Vec<f64>> = if let Some(v) = leaf.raw.view("rasterDashArray") {
+                    v.items().map(|it| {
+                        it.filter_map(|x| x.as_f64().map(|n| (n * scale).max(0.0)))
+                            .collect()
+                    })
+                } else {
+                    leaf.raw["rasterDashArray"].as_array().map(|arr| {
+                        arr.iter()
+                            .filter_map(|v| v.as_f64().map(|n| (n * scale).max(0.0)))
+                            .collect()
+                    })
+                };
+                pattern.and_then(|pattern| {
                     let sum: f64 = pattern.iter().sum();
                     if pattern.is_empty() || sum <= 1e-6 {
                         None
                     } else {
-                        let phase = leaf.raw["rasterDashPhase"].as_f64().unwrap_or(0.0) * scale;
+                        let phase = leaf.raw.get_f64("rasterDashPhase").unwrap_or(0.0) * scale;
                         Some((pattern, phase))
                     }
                 })
@@ -1574,27 +1786,55 @@ fn parse_leaf(leaf: &Leaf, leaf_idx: usize) -> ParsedLeaf {
             };
 
             let stroke_subpaths = if strokes {
-                let closed_flags: Vec<bool> = leaf.raw["strokeClosed"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .map(|v| v.as_bool().unwrap_or(false))
-                    .collect();
-                leaf.raw["strokeSubpaths"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .enumerate()
-                    .filter_map(|(i, sub)| {
-                        let pts: Vec<[f64; 2]> = sub
-                            .as_array()?
-                            .iter()
-                            .filter_map(|p| Some([p[0].as_f64()?, p[1].as_f64()?]))
-                            .collect();
-                        (!pts.is_empty())
-                            .then(|| (pts, closed_flags.get(i).copied().unwrap_or(false)))
-                    })
-                    .collect()
+                if let Some(subs_view) = leaf.raw.view("strokeSubpaths") {
+                    let closed_flags: Vec<bool> = leaf
+                        .raw
+                        .view("strokeClosed")
+                        .and_then(|v| v.items())
+                        .into_iter()
+                        .flatten()
+                        .map(|v| v.as_bool().unwrap_or(false))
+                        .collect();
+                    subs_view
+                        .items()
+                        .into_iter()
+                        .flatten()
+                        .enumerate()
+                        .filter_map(|(i, sub)| {
+                            let pts: Vec<[f64; 2]> = sub
+                                .items()?
+                                .filter_map(|p| {
+                                    let mut it = p.items()?;
+                                    Some([it.next()?.as_f64()?, it.next()?.as_f64()?])
+                                })
+                                .collect();
+                            (!pts.is_empty())
+                                .then(|| (pts, closed_flags.get(i).copied().unwrap_or(false)))
+                        })
+                        .collect()
+                } else {
+                    let closed_flags: Vec<bool> = leaf.raw["strokeClosed"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .map(|v| v.as_bool().unwrap_or(false))
+                        .collect();
+                    leaf.raw["strokeSubpaths"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .enumerate()
+                        .filter_map(|(i, sub)| {
+                            let pts: Vec<[f64; 2]> = sub
+                                .as_array()?
+                                .iter()
+                                .filter_map(|p| Some([p[0].as_f64()?, p[1].as_f64()?]))
+                                .collect();
+                            (!pts.is_empty())
+                                .then(|| (pts, closed_flags.get(i).copied().unwrap_or(false)))
+                        })
+                        .collect()
+                }
             } else {
                 Vec::new()
             };
@@ -1618,10 +1858,10 @@ fn parse_leaf(leaf: &Leaf, leaf_idx: usize) -> ParsedLeaf {
             }))
         }
         LeafKind::Image => {
-            let inv_ctm = mat_arr(&leaf.raw["ctm"]).and_then(invert);
-            let key = if let Some(id) = leaf.raw["objectId"].as_str().and_then(parse_object_id) {
+            let inv_ctm = leaf.raw.get_mat("ctm").and_then(invert);
+            let key = if let Some(id) = leaf.raw.get_str("objectId").and_then(parse_object_id) {
                 Some(ImageKey::XObject(id))
-            } else if leaf.raw["inline"] == true && !leaf.raw["inlineImage"].is_null() {
+            } else if leaf.raw.is_true("inline") && !leaf.raw.is_null("inlineImage") {
                 Some(ImageKey::Inline(leaf_idx))
             } else {
                 None
@@ -1630,9 +1870,10 @@ fn parse_leaf(leaf: &Leaf, leaf_idx: usize) -> ParsedLeaf {
                 (Some(key), Some(inv_ctm)) => LeafPayload::Image {
                     key,
                     inv_ctm,
-                    fill_color: rgb_arr(&leaf.raw["fillColor"]).unwrap_or([0.0, 0.0, 0.0]),
-                    alpha: leaf.raw["ownFillAlpha"]
-                        .as_f64()
+                    fill_color: leaf.raw.get_rgb("fillColor").unwrap_or([0.0, 0.0, 0.0]),
+                    alpha: leaf
+                        .raw
+                        .get_f64("ownFillAlpha")
                         .unwrap_or(1.0)
                         .clamp(0.0, 1.0),
                 },
@@ -1640,14 +1881,15 @@ fn parse_leaf(leaf: &Leaf, leaf_idx: usize) -> ParsedLeaf {
             }
         }
         LeafKind::Shading => {
-            let id = leaf.raw["shadingId"].as_str().and_then(parse_object_id);
-            let inv_ctm = mat_arr(&leaf.raw["ctm"]).and_then(invert);
+            let id = leaf.raw.get_str("shadingId").and_then(parse_object_id);
+            let inv_ctm = leaf.raw.get_mat("ctm").and_then(invert);
             match (id, inv_ctm) {
                 (Some(id), Some(inv_ctm)) => LeafPayload::Shading {
                     id,
                     inv_ctm,
-                    alpha: leaf.raw["ownFillAlpha"]
-                        .as_f64()
+                    alpha: leaf
+                        .raw
+                        .get_f64("ownFillAlpha")
                         .unwrap_or(1.0)
                         .clamp(0.0, 1.0),
                 },
@@ -1717,10 +1959,11 @@ fn parse_groups(val: &Value) -> Vec<GroupSpec> {
 }
 
 fn parse_soft_mask(leaf: &Leaf) -> Option<SoftMaskSpec> {
-    if leaf.raw["ownSoftMask"] != true {
+    if !leaf.raw.is_true("ownSoftMask") {
         return None;
     }
-    parse_soft_mask_value(&leaf.raw["softMaskGroup"])
+    let val = leaf.raw.decode_transient("softMaskGroup")?;
+    parse_soft_mask_value(&val)
 }
 
 fn parse_soft_mask_value(val: &Value) -> Option<SoftMaskSpec> {
@@ -1768,40 +2011,52 @@ fn parse_pattern(val: &Value) -> Option<PatternSpec> {
     })
 }
 
-fn conservative_leaf_bounds(leaf: &Leaf, page_box: Option<[f64; 4]>) -> Option<[f64; 4]> {
-    let clip = rect_arr(&leaf.raw["clipBounds"]);
-    let raw_bounds = match leaf.kind {
-        LeafKind::Path => {
-            let mut b = leaf.rects.first().copied().flatten().map(bounds_arr)?;
-            if leaf.raw["stroked"] == true {
-                let lw = leaf.raw["rasterLineWidth"]
-                    .as_f64()
-                    .or_else(|| leaf.raw["lineWidth"].as_f64())
-                    .unwrap_or(1.0)
-                    .abs();
-                let pad = (lw * 0.5).max(0.5) + 1.0;
-                b[0] -= pad;
-                b[1] -= pad;
-                b[2] += pad;
-                b[3] += pad;
-            }
-            b
-        }
-        LeafKind::Image => leaf.rects.first().copied().flatten().map(bounds_arr)?,
-        LeafKind::Shading => leaf
-            .rects
-            .first()
-            .copied()
-            .flatten()
-            .map(bounds_arr)
-            .or(clip)
-            .or(page_box)?,
-        _ => return None,
-    };
-    match clip {
-        Some(c) => intersect_rects(raw_bounds, c),
-        None => Some(raw_bounds),
+fn single_axis_rect_from_view(subpaths: crate::leafcode::View<'_>) -> Option<[f64; 4]> {
+    let mut subs = subpaths.items()?;
+    let first = subs.next()?;
+    if subs.next().is_some() {
+        return None;
     }
+    let mut pts_arr = [[0.0f64; 2]; 5];
+    let mut count = 0usize;
+    for p in first.items()? {
+        if count >= 5 {
+            return None;
+        }
+        let mut it = p.items()?;
+        pts_arr[count] = [it.next()?.as_f64()?, it.next()?.as_f64()?];
+        count += 1;
+    }
+    let is_four = count == 4
+        || (count == 5
+            && (pts_arr[0][0] - pts_arr[4][0]).abs() < 1e-6
+            && (pts_arr[0][1] - pts_arr[4][1]).abs() < 1e-6);
+    if !is_four {
+        return None;
+    }
+    let (mut x0, mut y0, mut x1, mut y1) = (
+        f64::INFINITY,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::NEG_INFINITY,
+    );
+    for p in &pts_arr[..4] {
+        x0 = x0.min(p[0]);
+        y0 = y0.min(p[1]);
+        x1 = x1.max(p[0]);
+        y1 = y1.max(p[1]);
+    }
+    if x1 <= x0 || y1 <= y0 {
+        return None;
+    }
+    for i in 0..4 {
+        let a = pts_arr[i];
+        let b = pts_arr[(i + 1) % 4];
+        if (a[0] - b[0]).abs() > 1e-5 && (a[1] - b[1]).abs() > 1e-5 {
+            return None;
+        }
+    }
+    Some([x0, y0, x1, y1])
 }
 
 fn single_axis_rect(subpaths: &[Value]) -> Option<[f64; 4]> {

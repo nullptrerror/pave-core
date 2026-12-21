@@ -150,6 +150,55 @@ pub(crate) fn parse_real_with(text: &[u8], custom: Option<RealParser>) -> f64 {
     if let Some(custom) = custom {
         return custom(text);
     }
+    // Exact IEEE-754 fast path: any integer mantissa <= 2^53 - 1 (up to 15 decimal digits)
+    // and power of ten 10^k (k <= 15, since 5^15 < 2^53) are both exactly representable in
+    // f64, so a single IEEE-754 division produces the exact correctly-rounded result matching
+    // `f64::from_str` bit-for-bit.
+    const POW10: [f64; 16] = [
+        1.0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15,
+    ];
+    let neg = text.first() == Some(&b'-');
+    let start = usize::from(matches!(text.first(), Some(b'+' | b'-')));
+    let mut mantissa: u64 = 0;
+    let mut digits: usize = 0;
+    let mut frac: usize = 0;
+    let mut seen_dot = false;
+    let mut simple = true;
+    for &b in &text[start..] {
+        if b.is_ascii_digit() {
+            let d = (b - b'0') as u64;
+            if mantissa != 0 || d != 0 {
+                digits += 1;
+                if digits > 15 {
+                    simple = false;
+                    break;
+                }
+                mantissa = mantissa * 10 + d;
+            }
+            if seen_dot {
+                frac += 1;
+                if frac > 15 {
+                    simple = false;
+                    break;
+                }
+            }
+        } else if b == b'.' && !seen_dot {
+            seen_dot = true;
+        } else {
+            simple = false;
+            break;
+        }
+    }
+    if simple {
+        let val = if mantissa == 0 {
+            0.0
+        } else if frac == 0 {
+            mantissa as f64
+        } else {
+            (mantissa as f64) / POW10[frac]
+        };
+        return if neg { -val } else { val };
+    }
     str::from_utf8(text)
         .ok()
         .and_then(|s| s.parse::<f64>().ok())
@@ -509,8 +558,78 @@ fn object_id(input: ParserInput) -> NomResult<ObjectId> {
     pair(terminated(unsigned_int, space), terminated(unsigned_int, space)).parse(input)
 }
 
+#[cfg(test)]
 fn reference(input: ParserInput) -> NomResult<Object> {
     map(terminated(object_id, tag(&b"R"[..])), Object::Reference).parse(input)
+}
+
+fn skip_space_bytes(mut input: ParserInput) -> ParserInput {
+    loop {
+        let mut i = 0;
+        while i < input.len() && is_whitespace(input[i]) {
+            i += 1;
+        }
+        input = &input[i..];
+        if input.first() == Some(&b'%') {
+            let mut j = 1;
+            while j < input.len() && input[j] != b'\r' && input[j] != b'\n' {
+                j += 1;
+            }
+            if j < input.len() {
+                if input[j] == b'\r' && input.get(j + 1) == Some(&b'\n') {
+                    j += 2;
+                } else {
+                    j += 1;
+                }
+                input = &input[j..];
+                continue;
+            }
+        }
+        return input;
+    }
+}
+
+/// Fast byte-level check for indirect references (`<u32> <u16> R`), avoiding nom combinator
+/// overhead on every integer or real in PDF dictionaries and arrays.
+#[inline]
+fn try_reference(input: ParserInput) -> Option<(ParserInput, Object)> {
+    let mut i = 0;
+    while i < input.len() && input[i].is_ascii_digit() {
+        i += 1;
+    }
+    if i == 0 || i > 10 {
+        return None;
+    }
+    // Reference object number must be followed by whitespace/comment (not '.' or regular char).
+    let after_num = &input[i..];
+    if after_num.first().is_none_or(|&b| !is_whitespace(b) && b != b'%') {
+        return None;
+    }
+    let after_sp1 = skip_space_bytes(after_num);
+    let mut j = 0;
+    while j < after_sp1.len() && after_sp1[j].is_ascii_digit() {
+        j += 1;
+    }
+    if j == 0 || j > 5 {
+        return None;
+    }
+    let after_gen = &after_sp1[j..];
+    if after_gen.first().is_none_or(|&b| !is_whitespace(b) && b != b'%') {
+        return None;
+    }
+    let after_sp2 = skip_space_bytes(after_gen);
+    let rest = after_sp2.strip_prefix(b"R")?;
+    let mut num: u64 = 0;
+    for &b in &input[..i] {
+        num = num * 10 + (b - b'0') as u64;
+    }
+    let num = u32::try_from(num).ok()?;
+    let mut gen_num: u32 = 0;
+    for &b in &after_sp1[..j] {
+        gen_num = gen_num * 10 + (b - b'0') as u32;
+    }
+    let gen_num = u16::try_from(gen_num).ok()?;
+    Some((rest, Object::Reference((num, gen_num))))
 }
 
 /// A direct object. PAVE: only the kinds of object that can begin with its first byte are
@@ -521,9 +640,9 @@ fn _direct_objects(depth: usize) -> impl Fn(ParserInput) -> NomResult<Object> {
     move |input| match input.first() {
         Some(b'n') => null(input),
         Some(b't' | b'f') => boolean(input),
-        Some(b'0'..=b'9') => match reference(input) {
-            Err(nom::Err::Error(_)) => number(input),
-            read => read,
+        Some(b'0'..=b'9') => match try_reference(input) {
+            Some(found) => Ok(found),
+            None => number(input),
         },
         Some(b'+' | b'-' | b'.') => number(input),
         Some(b'/') => map(name, Object::Name).parse(input),
@@ -948,9 +1067,9 @@ fn operation_into_with<'a>(
         input = skip_content_space(next);
     }
     if input.starts_with(b"BI") {
-        match inline_image(input) {
+        match inline_image_single(input) {
             Ok((input, (image, operator))) => {
-                operands.extend(image);
+                operands.push(image);
                 return Ok((input, operator));
             }
             Err(nom::Err::Error(_)) => {}
@@ -1031,11 +1150,17 @@ fn operations<'a>(mut input: ParserInput<'a>, mut rests: Option<&mut Vec<usize>>
     }
 }
 
+#[cfg(test)]
 fn inline_image(input: ParserInput) -> NomResult<(Vec<Object>, std::borrow::Cow<'static, str>)> {
+    let (rest, (obj, op)) = inline_image_single(input)?;
+    Ok((rest, (vec![obj], op)))
+}
+
+fn inline_image_single(input: ParserInput) -> NomResult<(Object, std::borrow::Cow<'static, str>)> {
     preceded(pair(tag(&b"BI"[..]), content_space), cut(inline_image_impl)).parse(input)
 }
 
-fn inline_image_impl(input: ParserInput) -> NomResult<(Vec<Object>, std::borrow::Cow<'static, str>)> {
+fn inline_image_impl(input: ParserInput) -> NomResult<(Object, std::borrow::Cow<'static, str>)> {
     let (input, stream_dict) = inner_dictionary(crate::reader::MAX_NESTING_DEPTH).parse(input)?;
     // PAVE: ID is followed by a single white-space character; the image data may itself
     // start with bytes that look like white space (e.g. pixel values 0x20).
@@ -1045,47 +1170,52 @@ fn inline_image_impl(input: ParserInput) -> NomResult<(Vec<Object>, std::borrow:
         Some(b' ' | b'\t' | b'\n' | b'\r' | b'\x0c' | b'\0') => &input[1..],
         _ => input,
     };
-    match image_data_stream(input, stream_dict.clone()) {
-        Ok((input, mut stream)) => {
+    match image_data_stream(input, &stream_dict) {
+        Ok((input, data)) => {
+            let mut stream = Stream::new(stream_dict, data);
             stream.inline_rest = Some(rest);
             // PAVE: ISO 32000-1 Table 1 defines NUL (0x00) and FF (0x0C) as white-space
             // characters; accept any Table 1 white-space padding between pixel data and EI.
             let (input, _) = (take_while(is_whitespace), tag(&b"EI"[..]), content_space).parse(input)?;
-            Ok((input, (vec![Object::from(stream)], std::borrow::Cow::Borrowed("BI"))))
+            Ok((input, (Object::from(stream), std::borrow::Cow::Borrowed("BI"))))
         }
         Err(e) => {
             // Skip to EI marker so the rest of the content stream can still be parsed.
-            log::warn!("Skipping unparseable inline image: {e}");
+            if log::log_enabled!(log::Level::Warn) {
+                log::warn!("Skipping unparseable inline image: {e}");
+            }
             let bytes = input;
             // EI must appear after whitespace to distinguish from data bytes.
-            let ei_pos = bytes
-                .windows(4)
-                .position(|w| {
-                    (w[0] == b' ' || w[0] == b'\n' || w[0] == b'\r')
-                        && w[1] == b'E'
-                        && w[2] == b'I'
-                        && (w[3] == b' ' || w[3] == b'\n' || w[3] == b'\r')
-                })
-                .ok_or_else(|| {
-                    let err: NomError = nom::error::Error::from_error_kind(input, ErrorKind::Fail);
-                    nom::Err::Failure(err)
-                })?;
-            // PAVE: keep the raw (filtered) data up to the white space before EI, so that
-            // filtered inline images can still be decoded and their bytes inspected.
-            let data = bytes[..ei_pos].to_vec();
-            let (input, _) = take(ei_pos + 3).parse(input).map_err(|_: nom::Err<()>| {
+            let mut ei_pos = None;
+            let mut i = 1usize;
+            while i + 2 < bytes.len() {
+                if bytes[i] == b'E'
+                    && bytes[i + 1] == b'I'
+                    && matches!(bytes[i - 1], b' ' | b'\n' | b'\r')
+                    && matches!(bytes[i + 2], b' ' | b'\n' | b'\r')
+                {
+                    ei_pos = Some(i - 1);
+                    break;
+                }
+                i += 1;
+            }
+            let ei_pos = ei_pos.ok_or_else(|| {
                 let err: NomError = nom::error::Error::from_error_kind(input, ErrorKind::Fail);
                 nom::Err::Failure(err)
             })?;
-            let (input, _) = content_space(input)?;
+            // PAVE: keep the raw (filtered) data up to the white space before EI, so that
+            // filtered inline images can still be decoded and their bytes inspected.
+            let data = bytes[..ei_pos].to_vec();
+            let input = &bytes[ei_pos + 3..];
+            let input = skip_content_space(input);
             let mut stream = Stream::new(stream_dict, data);
             stream.inline_rest = Some(rest);
-            Ok((input, (vec![Object::from(stream)], std::borrow::Cow::Borrowed("BI"))))
+            Ok((input, (Object::from(stream), std::borrow::Cow::Borrowed("BI"))))
         }
     }
 }
 
-fn image_data_stream(input: ParserInput, stream_dict: Dictionary) -> crate::Result<(ParserInput, Stream)> {
+fn image_data_stream<'a>(input: ParserInput<'a>, stream_dict: &Dictionary) -> crate::Result<(ParserInput<'a>, Vec<u8>)> {
     let get_abbr = |key_abbr: &[u8], key: &[u8]| stream_dict.get(key_abbr).or_else(|_| stream_dict.get(key));
     let width = get_abbr(b"W", b"Width")?.as_i64()? as usize;
     let height = get_abbr(b"H", b"Height")?.as_i64()? as usize;
@@ -1107,13 +1237,17 @@ fn image_data_stream(input: ParserInput, stream_dict: Dictionary) -> crate::Resu
                 b"DeviceRGBA" | b"RGBA" => 4,
                 b"DeviceCMYK" | b"CMYK" => 4,
                 b"Pattern" => {
-                    log::warn!("Pattern colorspace is not allowed in inline images");
+                    if log::log_enabled!(log::Level::Warn) {
+                        log::warn!("Pattern colorspace is not allowed in inline images");
+                    }
                     return Err(Error::InvalidInlineImage(String::from(
                         "Pattern colorspace is not allowed in inline images",
                     )));
                 }
                 _ => {
-                    log::warn!("Colorspace of inline image not recognized / not yet implemented");
+                    if log::log_enabled!(log::Level::Warn) {
+                        log::warn!("Colorspace of inline image not recognized / not yet implemented");
+                    }
                     return Err(Error::Unimplemented("inline image colorspaces"));
                 }
             }
@@ -1131,22 +1265,25 @@ fn image_data_stream(input: ParserInput, stream_dict: Dictionary) -> crate::Resu
                 .map_err(|_: nom::Err<()>| crate::error::ParseError::EndOfInput)?
         }
         Ok(Object::Name(_filter)) => {
-            log::warn!("Filters for inline images are not yet implemented");
+            if log::log_enabled!(log::Level::Warn) {
+                log::warn!("Filters for inline images are not yet implemented");
+            }
             return Err(Error::Unimplemented("filters for inline images"));
         }
         Ok(Object::Array(_filters)) => {
-            log::warn!("Filters for inline images are not yet implemented");
+            if log::log_enabled!(log::Level::Warn) {
+                log::warn!("Filters for inline images are not yet implemented");
+            }
             return Err(Error::Unimplemented("filters for inline images"));
         }
         Ok(obj) => {
-            log::warn!("Filter must be either a Name or and Array.");
             return Err(Error::ObjectType {
                 expected: "Name or Array",
                 found: obj.enum_variant(),
             });
         }
     };
-    Ok((input, Stream::new(stream_dict, content.to_vec())))
+    Ok((input, content.to_vec()))
 }
 
 fn _content(input: ParserInput) -> NomResult<Content<Vec<Operation>>> {
@@ -1488,6 +1625,42 @@ mod tests {
         assert_eq!(real(test_span(b"10.")), Some(10.0));
         assert_eq!(real(test_span(b"+.5")), Some(0.5));
         assert_eq!(parse_real(b"209.8998"), 209.8998);
+
+        // Verify the fast exact-IEEE-754 decimal path matches `f64::from_str` bit-for-bit.
+        let edge_cases = [
+            "0.0", "-0.0", "+0.0", ".0", "-.0", "0.", "1.", "-1.", ".5", "-.5",
+            "0.000000000000001", "999999999999999.", "0.999999999999999",
+            "123456789012345.0", "1234567890.12345", "-900719925474099.0",
+            "0.1", "0.2", "0.3", "0.0000001", "1234567890123456.789",
+            "000000000000000000123.456000000000", "1.7976931348623157",
+        ];
+        for s in edge_cases {
+            let expected: f64 = s.parse().unwrap();
+            let actual = parse_real_with(s.as_bytes(), None);
+            assert_eq!(actual.to_bits(), expected.to_bits(), "mismatch on {s}");
+        }
+        let mut seed = 0x517cc1b727220a95u64;
+        let mut next = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        for _ in 0..20000 {
+            let neg = next() & 1 == 0;
+            let whole = next() % 1_000_000_000;
+            let frac_len = (next() % 16) as usize;
+            let frac_mod = 10u64.pow((frac_len as u32).min(15));
+            let frac = next() % frac_mod;
+            let s = if frac_len == 0 {
+                format!("{}{whole}.", if neg { "-" } else { "" })
+            } else {
+                format!("{}{whole}.{frac:0width$}", if neg { "-" } else { "" }, width = frac_len)
+            };
+            let expected: f64 = s.parse().unwrap();
+            let actual = parse_real_with(s.as_bytes(), None);
+            assert_eq!(actual.to_bits(), expected.to_bits(), "mismatch on {s}");
+        }
     }
 
     #[test]
