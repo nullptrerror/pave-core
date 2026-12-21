@@ -941,7 +941,7 @@ impl Reader<'_> {
             }
         }
 
-        self.parse_encryption_dictionary()?;
+        let encrypt_obj_ids = self.parse_encryption_dictionary()?;
 
         if self.authenticate_and_setup_encryption(false)?.is_none() {
             return Ok(());
@@ -956,9 +956,7 @@ impl Reader<'_> {
                 .and_then(|o| o.as_reference().ok());
 
             for (obj_id, raw_bytes) in &self.raw_objects {
-                if let Some(enc_ref) = encrypt_ref
-                    && *obj_id == enc_ref
-                {
+                if encrypt_obj_ids.contains(obj_id) {
                     continue;
                 }
 
@@ -1351,19 +1349,52 @@ impl Reader<'_> {
         Ok(obj)
     }
 
-    fn parse_encryption_dictionary(&mut self) -> Result<()> {
-        if let Ok(encrypt_ref) = self.document.trailer.get(b"Encrypt").and_then(|o| o.as_reference()) {
-            if self.raw_objects.is_empty() {
-                let offset = self.get_offset(encrypt_ref)?;
-                let (_, encrypt_obj) = self.read_object(offset as usize, Some(encrypt_ref), &mut HashSet::new())?;
-                self.document.objects.insert(encrypt_ref, encrypt_obj);
-            } else if let Some(raw_bytes) = self.raw_objects.get(&encrypt_ref)
-                && let Ok((_, obj)) = self.parse_raw_object(raw_bytes)
-            {
-                self.document.objects.insert(encrypt_ref, obj);
+    fn parse_encryption_dictionary(&mut self) -> Result<Vec<ObjectId>> {
+        // PAVE: ISO 32000-1 §7.3.10 & §7.6.1 permit /Encrypt dictionary entries (such as /O or /U)
+        // to be indirect references, and prohibit encrypting objects belonging to /Encrypt.
+        // Pre-load the /Encrypt dictionary and any indirect objects it references before auth.
+        let mut encrypt_ids: Vec<ObjectId> = Vec::new();
+        let mut pending: Vec<ObjectId> = Vec::new();
+        let mut collect_refs = |obj: &Object, queue: &mut Vec<ObjectId>| {
+            let mut stack: Vec<&Object> = vec![obj];
+            while let Some(cur) = stack.pop() {
+                match cur {
+                    Object::Reference(id) => queue.push(*id),
+                    Object::Dictionary(d) => stack.extend(d.iter().map(|(_, v)| v)),
+                    Object::Array(a) => stack.extend(a.iter()),
+                    _ => {}
+                }
+            }
+        };
+
+        if let Ok(enc) = self.document.trailer.get(b"Encrypt") {
+            let cloned = enc.clone();
+            collect_refs(&cloned, &mut pending);
+        }
+
+        while let Some(id) = pending.pop() {
+            if encrypt_ids.contains(&id) {
+                continue;
+            }
+            encrypt_ids.push(id);
+            let parsed = if self.raw_objects.is_empty() {
+                self.get_offset(id)
+                    .ok()
+                    .and_then(|offset| self.read_object(offset as usize, Some(id), &mut HashSet::new()).ok())
+                    .map(|(_, obj)| obj)
+            } else {
+                self.raw_objects
+                    .get(&id)
+                    .and_then(|raw_bytes| self.parse_raw_object(raw_bytes).ok())
+                    .map(|(_, obj)| obj)
+            };
+            if let Some(obj) = parsed {
+                collect_refs(&obj, &mut pending);
+                self.document.objects.insert(id, obj);
             }
         }
-        Ok(())
+
+        Ok(encrypt_ids)
     }
 
     fn authenticate_and_setup_encryption(&mut self, require_password: bool) -> Result<Option<String>> {
