@@ -1923,4 +1923,49 @@ fixtures! { contrast;
         }
         bytes
     };
+    "annot-inverted-rect" => "Untagged Highlight annotation whose /Rect specifies upper-right before lower-left corners is normalized against page /CropBox and checked for tagging and alternative text (ISO 32000-1, 7.9.5)", || {
+        let mut d = basic();
+        let annot = d.d.add_object(dictionary! {
+            "Type" => "Annot",
+            "Subtype" => "Highlight",
+            "Rect" => vec![150.into(), 250.into(), 50.into(), 200.into()],
+            "F" => 4,
+            "P" => Object::Reference(d.pages[0]),
+        });
+        d.annots[0].push(annot.into());
+        d.finish()
+    };
+    "font-zero-ascent-descent" => "Type 1 font with /Widths and a zero-height FontDescriptor (/Ascent 0 /Descent 0 /FontBBox [0 0 0 0]) preserves horizontal text bounds along the baseline (ISO 32000-1, Table 122 and 9.4.4)", || {
+        let mut d = basic();
+        let fd = d.d.add_object(dictionary! {
+            "Type" => "FontDescriptor",
+            "FontName" => "ZeroHeightBox",
+            "Flags" => 32,
+            "FontBBox" => vec![0.into(), 0.into(), 0.into(), 0.into()],
+            "Ascent" => 0,
+            "Descent" => 0,
+            "CapHeight" => 0,
+            "ItalicAngle" => 0,
+            "StemV" => 0,
+        });
+        let f = d.d.add_object(dictionary! {
+            "Type" => "Font",
+            "Subtype" => "Type1",
+            "BaseFont" => "ZeroHeightBox",
+            "Encoding" => "WinAnsiEncoding",
+            "FirstChar" => 65,
+            "LastChar" => 67,
+            "Widths" => vec![500.into(), 500.into(), 500.into()],
+            "FontDescriptor" => Object::Reference(fd),
+        });
+        d.resources[0].set(
+            "Font",
+            dictionary! {
+                "F1" => Object::Reference(d.font),
+                "F2" => Object::Reference(f),
+            },
+        );
+        d.contents[0].extend_from_slice(b"BT /F2 12 Tf 72 700 Td (ABC) Tj ET\n");
+        d.finish()
+    };
 }

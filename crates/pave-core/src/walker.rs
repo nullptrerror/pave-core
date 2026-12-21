@@ -701,25 +701,22 @@ fn font_object_widths(
             resolved_name(doc, metrics_font, b"Subtype").as_deref(),
         )
     });
-    let bbox = descriptor
+    let raw_bbox = descriptor
         .and_then(|d| d.get_opt(b"FontBBox"))
         .map(|o| numbers::<4>(doc, o))
-        .transpose()?
-        .filter(|b| b[3] > b[1]);
+        .transpose()?;
+    let bbox = raw_bbox.filter(|b| b[3] > b[1]);
     let embedded = match embedded {
         Some((a, d)) if a == 0. || d == 0. => Some(bbox.map_or((a, d), |b| (b[3], b[1]))),
         other => other,
     };
-    let (ascent, descent) = match (embedded, metric(b"Ascent")?, metric(b"Descent")?) {
+    let (decl_ascent, decl_descent) = (metric(b"Ascent")?, metric(b"Descent")?);
+    let (ascent, descent) = match (embedded, decl_ascent, decl_descent) {
         (Some(metrics), _, _) => metrics,
         (None, Some(a), Some(d)) if a > d && d != 0. && a != 0. => (a, d),
-        _ => match descriptor
-            .and_then(|d| d.get_opt(b"FontBBox"))
-            .map(|o| numbers::<4>(doc, o))
-            .transpose()?
-        {
-            Some(b) if b[3] > b[1] => (b[3], b[1]),
-            _ => match standard.or_else(|| {
+        _ => match bbox {
+            Some(b) => (b[3], b[1]),
+            None => match standard.or_else(|| {
                 if two_byte {
                     None
                 } else {
@@ -727,7 +724,14 @@ fn font_object_widths(
                 }
             }) {
                 Some(index) => (STANDARD_BBOX[index][3], STANDARD_BBOX[index][1]),
-                None => return Ok(None),
+                // ISO 32000-1 Table 122 / 9.4.4: keep explicit Ascent/Descent (including
+                // degenerate zero-height descriptors such as Ascent=0, Descent=0) so
+                // horizontal glyph widths and baseline bounding boxes are preserved.
+                None => match (decl_ascent, decl_descent, raw_bbox) {
+                    (Some(a), Some(d), _) if a >= d => (a, d),
+                    (_, _, Some(b)) if b[3] >= b[1] => (b[3], b[1]),
+                    _ => return Ok(None),
+                },
             },
         },
     };

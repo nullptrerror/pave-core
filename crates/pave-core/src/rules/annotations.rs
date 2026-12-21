@@ -104,9 +104,20 @@ pub fn check_annotations(ctx: &ValidationContext, collector: &mut IssueCollector
                 .and_then(|f| f.as_i64().ok())
                 .is_some_and(|f| f & 2 != 0);
             let crop = page_crop_box(ctx, page_id);
-            let on_page = rect
-                .zip(crop)
-                .is_some_and(|(r, c)| c[2] > r[0] && c[0] < r[2] && c[3] > r[1] && c[1] < r[3]);
+            // ISO 32000-1 7.9.5: rectangles may specify any two diagonally opposite corners;
+            // normalize both annotation /Rect and page /CropBox before intersection testing.
+            let norm = |b: [f64; 4]| {
+                [
+                    b[0].min(b[2]),
+                    b[1].min(b[3]),
+                    b[0].max(b[2]),
+                    b[1].max(b[3]),
+                ]
+            };
+            let on_page = rect.zip(crop).is_some_and(|(r, c)| {
+                let (r, c) = (norm(r), norm(c));
+                c[2] > r[0] && c[0] < r[2] && c[3] > r[1] && c[1] < r[3]
+            });
             if !check.is_empty() && !hidden && on_page {
                 let attached = owner.is_some_and(|o| owner_attached(ctx, o));
                 if !attached {

@@ -524,4 +524,28 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
         "struct-orphan-page-pg",
         "PDFParsable-StructurePageMissing"
     ));
+
+    // ISO 32000-1 7.9.5: inverted annotation /Rect [150 250 50 200] intersects page CropBox.
+    assert!(has_issue(
+        "annot-inverted-rect",
+        "AnnotationsInAnnotTag-NotUsed"
+    ));
+    assert!(has_issue(
+        "annot-inverted-rect",
+        "AnnotationHasAltText-AltDescriptionMissing"
+    ));
+
+    // ISO 32000-1 Table 122 / 9.4.4: zero-height descriptor preserves horizontal /Widths bounds.
+    let zh_report = scan("font-zero-ascent-descent");
+    let zh_bounds = zh_report
+        .issues
+        .iter()
+        .find(|i| i.id == "ContentIsTaggedOrArtifacted-TextNotTagged")
+        .and_then(|i| i.occurrences.first())
+        .and_then(|o| o.bounds)
+        .expect("font-zero-ascent-descent preserves horizontal baseline bounds");
+    assert!((zh_bounds.left - 72.0).abs() < 0.05);
+    assert!((zh_bounds.right - 90.0).abs() < 0.05);
+    assert!((zh_bounds.bottom - 700.0).abs() < 0.05);
+    assert!((zh_bounds.top - 700.0).abs() < 0.05);
 }
