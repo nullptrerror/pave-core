@@ -319,9 +319,28 @@ struct SceneCache {
     last_image: Option<(ImageKey, Option<Arc<DecodedImage>>)>,
     image_order: VecDeque<ImageKey>,
     image_bytes: usize,
-    shadings: HashMap<ObjectId, Option<Arc<Shading>>>,
+    shadings: HashMap<ResourceSource, Option<Arc<Shading>>>,
     patterns: HashMap<PatternKey, Option<Arc<ParsedPattern>>>,
     soft_masks: HashMap<SoftMaskKey, Option<Arc<ParsedSoftMask>>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum ResourceLookupKind {
+    SubDict,
+    Resources,
+    Object,
+}
+
+/// Identifies a PDF `/Shading` or `/Pattern` resource either by indirect `ObjectId` or by its
+/// direct inline entry inside an indirect resource container (ISO 32000-1, 7.8.3 Table 33).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+enum ResourceSource {
+    Object(ObjectId),
+    Direct {
+        owner: ObjectId,
+        kind: ResourceLookupKind,
+        name: Vec<u8>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -332,7 +351,7 @@ enum ImageKey {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 struct PatternKey {
-    id: ObjectId,
+    source: ResourceSource,
     matrix: [u64; 6],
     uncolored: Option<[u64; 3]>,
 }
@@ -367,7 +386,7 @@ struct SoftMaskSpec {
 
 #[derive(Debug, Clone)]
 struct PatternSpec {
-    id: ObjectId,
+    source: ResourceSource,
     inv_matrix: [f64; 6],
     matrix_bits: [u64; 6],
     uncolored: Option<[f64; 3]>,
@@ -419,7 +438,7 @@ enum LeafPayload {
         alpha: f64,
     },
     Shading {
-        id: ObjectId,
+        source: ResourceSource,
         inv_ctm: [f64; 6],
         alpha: f64,
     },
@@ -1351,11 +1370,15 @@ impl SceneIndex {
                     PlainEval::Miss
                 }
             }
-            LeafPayload::Shading { id, inv_ctm, alpha } => {
+            LeafPayload::Shading {
+                source,
+                inv_ctm,
+                alpha,
+            } => {
                 if *alpha <= 1e-6 {
                     return PlainEval::Miss;
                 }
-                let Some(sh) = self.get_shading(doc, *id) else {
+                let Some(sh) = self.get_shading(doc, source) else {
                     return PlainEval::Miss;
                 };
                 let (sx, sy) = apply_mat(*inv_ctm, x, y);
@@ -1477,11 +1500,15 @@ impl SceneIndex {
                 let a = (img_a * *alpha * mask_alpha()).clamp(0.0, 1.0);
                 apply_paint_step(stack, cur_rgb, cur_alpha, rgb, a, parsed.blend);
             }
-            LeafPayload::Shading { id, inv_ctm, alpha } => {
+            LeafPayload::Shading {
+                source,
+                inv_ctm,
+                alpha,
+            } => {
                 if *alpha <= 1e-6 {
                     return;
                 }
-                let Some(sh) = self.get_shading(doc, *id) else {
+                let Some(sh) = self.get_shading(doc, source) else {
                     return;
                 };
                 let (sx, sy) = apply_mat(*inv_ctm, x, y);
@@ -1588,12 +1615,18 @@ impl SceneIndex {
         sampled
     }
 
-    fn get_shading(&self, doc: &Document, id: ObjectId) -> Option<Arc<Shading>> {
-        if let Some(cached) = self.cache.borrow().shadings.get(&id) {
+    fn get_shading(&self, doc: &Document, source: &ResourceSource) -> Option<Arc<Shading>> {
+        if let Some(cached) = self.cache.borrow().shadings.get(source) {
             return cached.clone();
         }
-        let parsed = Shading::parse(doc, id).map(Arc::new);
-        self.cache.borrow_mut().shadings.insert(id, parsed.clone());
+        let parsed = resolve_resource_object(doc, source, b"Shading")
+            .and_then(|obj| get_dict(doc, obj))
+            .and_then(|dict| Shading::parse_dict(doc, dict))
+            .map(Arc::new);
+        self.cache
+            .borrow_mut()
+            .shadings
+            .insert(source.clone(), parsed.clone());
         parsed
     }
 
@@ -1608,7 +1641,7 @@ impl SceneIndex {
             return None;
         }
         let key = PatternKey {
-            id: spec.id,
+            source: spec.source.clone(),
             matrix: spec.matrix_bits,
             uncolored: spec
                 .uncolored
@@ -1749,8 +1782,36 @@ fn apply_paint_step(
     }
 }
 
+fn resolve_resource_object<'a>(
+    doc: &'a Document,
+    source: &ResourceSource,
+    category: &[u8],
+) -> Option<&'a lopdf::Object> {
+    match source {
+        ResourceSource::Object(id) => doc.get_object(*id).ok(),
+        ResourceSource::Direct { owner, kind, name } => {
+            let owner_obj = doc.get_object(*owner).ok()?;
+            let owner_dict = get_dict(doc, owner_obj)?;
+            let cat_dict = match kind {
+                ResourceLookupKind::SubDict => owner_dict,
+                ResourceLookupKind::Resources => {
+                    let cat_obj = get_dict_entry(doc, owner_dict, category)?;
+                    get_dict(doc, cat_obj)?
+                }
+                ResourceLookupKind::Object => {
+                    let res_obj = get_dict_entry(doc, owner_dict, b"Resources")?;
+                    let res_dict = get_dict(doc, res_obj)?;
+                    let cat_obj = get_dict_entry(doc, res_dict, category)?;
+                    get_dict(doc, cat_obj)?
+                }
+            };
+            cat_dict.get(name).ok().and_then(|o| resolve(doc, o))
+        }
+    }
+}
+
 fn build_pattern(doc: &Document, spec: &PatternSpec, depth: usize) -> Option<ParsedPattern> {
-    let obj = doc.get_object(spec.id).ok()?;
+    let obj = resolve_resource_object(doc, &spec.source, b"Pattern")?;
     let dict = get_dict(doc, obj)?;
     let pattern_type = get_dict_entry(doc, dict, b"PatternType")?.as_i64().ok()?;
     if pattern_type == 2 {
@@ -1761,6 +1822,9 @@ fn build_pattern(doc: &Document, spec: &PatternSpec, depth: usize) -> Option<Par
     if pattern_type != 1 {
         return None;
     }
+    let ResourceSource::Object(pattern_id) = spec.source else {
+        return None;
+    };
     let x_step = get_dict_entry(doc, dict, b"XStep").and_then(get_number)?;
     let y_step = get_dict_entry(doc, dict, b"YStep").and_then(get_number)?;
     let bbox_arr = get_dict_entry(doc, dict, b"BBox")
@@ -1788,7 +1852,7 @@ fn build_pattern(doc: &Document, spec: &PatternSpec, depth: usize) -> Option<Par
     } else {
         None
     };
-    let (leaves, clips) = crate::walker::pattern_leaves(doc, spec.id, IDENTITY).ok()?;
+    let (leaves, clips) = crate::walker::pattern_leaves(doc, pattern_id, IDENTITY).ok()?;
     let page = page_content_from_values(leaves, clips, Some(bbox_arr));
     let index = SceneIndex::new(&page, depth);
     Some(ParsedPattern::Tiling {
@@ -2148,11 +2212,20 @@ fn parse_leaf(leaf: &Leaf, leaf_idx: usize) -> ParsedLeaf {
             }
         }
         LeafKind::Shading => {
-            let id = leaf.raw.get_str("shadingId").and_then(parse_object_id);
+            let source = leaf
+                .raw
+                .get_str("shadingId")
+                .and_then(parse_object_id)
+                .map(ResourceSource::Object)
+                .or_else(|| {
+                    leaf.raw
+                        .decode_transient("shadingResource")
+                        .and_then(|v| parse_direct_resource(&v))
+                });
             let inv_ctm = leaf.raw.get_mat("ctm").and_then(invert);
-            match (id, inv_ctm) {
-                (Some(id), Some(inv_ctm)) => LeafPayload::Shading {
-                    id,
+            match (source, inv_ctm) {
+                (Some(source), Some(inv_ctm)) => LeafPayload::Shading {
+                    source,
                     inv_ctm,
                     alpha: leaf
                         .raw
@@ -2262,16 +2335,53 @@ fn parse_soft_mask_value(val: &Value) -> Option<SoftMaskSpec> {
     })
 }
 
+fn decode_hex_name(hex: &str) -> Option<Vec<u8>> {
+    let bytes = hex.as_bytes();
+    if !bytes.len().is_multiple_of(2) {
+        return None;
+    }
+    let nibble = |b: u8| match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    };
+    let mut out = Vec::with_capacity(bytes.len() / 2);
+    for &[hi, lo] in bytes.as_chunks::<2>().0 {
+        out.push((nibble(hi)? << 4) | nibble(lo)?);
+    }
+    Some(out)
+}
+
+fn parse_direct_resource(val: &Value) -> Option<ResourceSource> {
+    if val.is_null() {
+        return None;
+    }
+    let owner = val["owner"].as_str().and_then(parse_object_id)?;
+    let kind = match val["kind"].as_str()? {
+        "subdict" => ResourceLookupKind::SubDict,
+        "res" => ResourceLookupKind::Resources,
+        "obj" => ResourceLookupKind::Object,
+        _ => return None,
+    };
+    let name = val["nameHex"].as_str().and_then(decode_hex_name)?;
+    Some(ResourceSource::Direct { owner, kind, name })
+}
+
 fn parse_pattern(val: &Value) -> Option<PatternSpec> {
     if val.is_null() {
         return None;
     }
-    let id = val["objectId"].as_str().and_then(parse_object_id)?;
+    let source = val["objectId"]
+        .as_str()
+        .and_then(parse_object_id)
+        .map(ResourceSource::Object)
+        .or_else(|| parse_direct_resource(&val["resource"]))?;
     let matrix = mat_arr(&val["matrix"]).unwrap_or(IDENTITY);
     let inv_matrix = invert(matrix)?;
     let uncolored = rgb_arr(&val["color"]);
     Some(PatternSpec {
-        id,
+        source,
         inv_matrix,
         matrix_bits: matrix.map(f64::to_bits),
         uncolored,

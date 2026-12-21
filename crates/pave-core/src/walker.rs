@@ -1804,6 +1804,29 @@ fn inherited(doc: &Document, page: ObjectId) -> Result<Dictionary, String> {
     Ok(output)
 }
 
+fn inherited_resources_owner(doc: &Document, page: ObjectId) -> Option<ResourceOwner> {
+    let mut current = page;
+    let mut seen = HashSet::new();
+    loop {
+        if seen.len() >= MAX_PAGE_TREE_DEPTH || !seen.insert(current) {
+            return None;
+        }
+        let node = doc.get_dictionary(current).ok()?;
+        if let Ok(value) = node.get(b"Resources") {
+            if !matches!(resolve(doc, value), Ok(Object::Null)) {
+                return Some(match value {
+                    Object::Reference(id) => ResourceOwner::ResourcesDict(*id),
+                    _ => ResourceOwner::ObjectWithResources(current),
+                });
+            }
+            return None;
+        }
+        current = node
+            .get_opt(b"Parent")
+            .and_then(|p| p.as_reference().ok())?;
+    }
+}
+
 /// Isolate a page without applying a category filter or changing its content.
 pub fn page_pdf(source: &Document, pages: &[ObjectId], page_index: u32) -> Result<Vec<u8>, String> {
     let page = *pages
@@ -3466,10 +3489,57 @@ impl Subpaths {
     }
 }
 
+#[derive(Clone, Copy)]
+enum ResourceOwner {
+    /// Indirect `/Resources` dictionary object (`doc.get_object(id)` is `/Resources`).
+    ResourcesDict(ObjectId),
+    /// Page, `/Pages`, or Form XObject carrying a direct `/Resources` dictionary entry.
+    ObjectWithResources(ObjectId),
+}
+
+fn hex_encode_bytes(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for &b in bytes {
+        out.push(HEX[(b >> 4) as usize] as char);
+        out.push(HEX[(b & 0x0f) as usize] as char);
+    }
+    out
+}
+
+/// Resolves the indirect object holding a direct resource dictionary entry under
+/// `resources[category][name]` (ISO 32000-1, 7.8.3 Table 33).
+fn direct_resource_ref(
+    resources: &Dictionary,
+    resources_owner: Option<ResourceOwner>,
+    category: &[u8],
+    name: &[u8],
+) -> Option<Value> {
+    let (owner_id, kind) = if let Some(Object::Reference(sub_id)) = resources.get_opt(category) {
+        (*sub_id, "subdict")
+    } else {
+        match resources_owner? {
+            ResourceOwner::ResourcesDict(id) => (id, "res"),
+            ResourceOwner::ObjectWithResources(id) => (id, "obj"),
+        }
+    };
+    Some(json!({
+        "owner": format!("{}:{}", owner_id.0, owner_id.1),
+        "kind": kind,
+        "nameHex": hex_encode_bytes(name),
+    }))
+}
+
+#[derive(Clone)]
+enum CachedPatternRef {
+    ObjectId(String),
+    Resource(Value),
+}
+
 type FontCacheEntry = (Option<std::sync::Arc<FontWidths>>, std::rc::Rc<FontFields>);
 type DocumentFontsCache = HashMap<(ObjectId, u8), Option<std::sync::Arc<FontWidths>>>;
 type ColorSpaceCacheEntry = (StateSpace, ColorValues, u8);
-type PatternCacheEntry = Option<(String, Matrix, Option<std::rc::Rc<[u8]>>)>;
+type PatternCacheEntry = Option<(CachedPatternRef, Matrix, Option<std::rc::Rc<[u8]>>)>;
 
 #[derive(Clone)]
 enum CachedSMask {
@@ -3963,6 +4033,7 @@ impl Walker<'_> {
         &mut self,
         bytes: &[u8],
         resources: &Dictionary,
+        resources_owner: Option<ResourceOwner>,
         key: Option<i64>,
         stream: Option<String>,
         initial: State,
@@ -5098,7 +5169,20 @@ impl Walker<'_> {
                                                             .and_then(|o| dict(self.doc, o).ok())?
                                                             .get(name)
                                                             .ok()?;
-                                                        let id = object_id(value)?;
+                                                        let pat_ref = if let Some(id) =
+                                                            object_id(value)
+                                                        {
+                                                            CachedPatternRef::ObjectId(id)
+                                                        } else {
+                                                            CachedPatternRef::Resource(
+                                                                direct_resource_ref(
+                                                                    resources,
+                                                                    resources_owner,
+                                                                    b"Pattern",
+                                                                    name,
+                                                                )?,
+                                                            )
+                                                        };
                                                         let matrix = resolve(self.doc, value)
                                                             .ok()?
                                                             .as_dict()
@@ -5116,12 +5200,13 @@ impl Walker<'_> {
                                                             .ok()?
                                                             .unwrap_or(IDENTITY);
                                                         let mut enc = Vec::with_capacity(96);
-                                                        crate::leafcode::encode(
-                                                            &json!({"objectId": &id, "matrix": matrix, "color": Value::Null}),
-                                                            &mut enc,
-                                                        );
+                                                        let payload = match &pat_ref {
+                                                            CachedPatternRef::ObjectId(id) => json!({"objectId": id, "matrix": matrix, "color": Value::Null}),
+                                                            CachedPatternRef::Resource(res) => json!({"resource": res, "matrix": matrix, "color": Value::Null}),
+                                                        };
+                                                        crate::leafcode::encode(&payload, &mut enc);
                                                         Some((
-                                                            id,
+                                                            pat_ref,
                                                             matrix,
                                                             Some(std::rc::Rc::from(enc)),
                                                         ))
@@ -5132,7 +5217,7 @@ impl Walker<'_> {
                                                 &self.last_pattern.as_ref().unwrap().2
                                             }
                                         };
-                                        let (id, matrix, encoded_id) = entry_ref.as_ref()?;
+                                        let (pat_ref, matrix, encoded_id) = entry_ref.as_ref()?;
                                         // An uncoloured pattern (PaintType 2): the colour its cell is painted in,
                                         // the components before the name in the base space of [/Pattern base].
                                         let (space, col_vals) = if filling {
@@ -5156,10 +5241,12 @@ impl Walker<'_> {
                                             }
                                         }
                                         let mut enc = Vec::with_capacity(96);
-                                        crate::leafcode::encode(
-                                            &json!({"objectId": id, "matrix": multiply(state.base_ctm, *matrix), "color": color}),
-                                            &mut enc,
-                                        );
+                                        let eff_matrix = multiply(state.base_ctm, *matrix);
+                                        let payload = match pat_ref {
+                                            CachedPatternRef::ObjectId(id) => json!({"objectId": id, "matrix": eff_matrix, "color": color}),
+                                            CachedPatternRef::Resource(res) => json!({"resource": res, "matrix": eff_matrix, "color": color}),
+                                        };
+                                        crate::leafcode::encode(&payload, &mut enc);
                                         Some(std::rc::Rc::from(enc))
                                     },
                                 );
@@ -5966,6 +6053,16 @@ impl Walker<'_> {
                                         return Err(error("cyclic Form XObject"));
                                     }
                                 }
+                                let child_resources_owner = match x.dict.get_opt(b"Resources") {
+                                    Some(Object::Reference(id)) => {
+                                        Some(ResourceOwner::ResourcesDict(*id))
+                                    }
+                                    Some(_) => value
+                                        .as_reference()
+                                        .ok()
+                                        .map(ResourceOwner::ObjectWithResources),
+                                    None => resources_owner,
+                                };
                                 let child_resources = x
                                     .dict
                                     .get_opt(b"Resources")
@@ -5991,6 +6088,7 @@ impl Walker<'_> {
                                 self.walk(
                                     &child_bytes,
                                     child_resources,
+                                    child_resources_owner,
                                     child_key,
                                     x_id,
                                     child,
@@ -6482,18 +6580,22 @@ impl Walker<'_> {
                         self.limitation("Text bounds and Unicode require font/glyph decoding; raw PDF strings are not Unicode text.");
                     }
                     "sh" => {
-                        let object =
-                            op.operands
-                                .first()
-                                .and_then(|o| o.as_name().ok())
-                                .and_then(|name| {
-                                    resources
-                                        .get_opt(b"Shading")
-                                        .and_then(|o| dict(self.doc, o).ok())?
-                                        .get(name)
-                                        .ok()
-                                });
+                        let shading_name = op.operands.first().and_then(|o| o.as_name().ok());
+                        let object = shading_name.and_then(|name| {
+                            resources
+                                .get_opt(b"Shading")
+                                .and_then(|o| dict(self.doc, o).ok())?
+                                .get(name)
+                                .ok()
+                        });
                         let shading = object.and_then(object_id);
+                        let shading_resource = if shading.is_none() && object.is_some() {
+                            shading_name.and_then(|name| {
+                                direct_resource_ref(resources, resources_owner, b"Shading", name)
+                            })
+                        } else {
+                            None
+                        };
                         // A shading with a /BBox is bounded by it (shading space, under the CTM).
                         let bbox = object
                             .and_then(|o| resolve(self.doc, o).ok())
@@ -6522,6 +6624,9 @@ impl Walker<'_> {
                                     r.set("operationIndex", &op_index);
                                 }
                                 r.set("shadingId", &shading);
+                                if let Some(res) = &shading_resource {
+                                    r.set("shadingResource", res);
+                                }
                             },
                         );
                         if bbox.is_none() {
@@ -6776,6 +6881,7 @@ pub fn content_leaves_with_hooks(
         bytes,
         &resources,
         None,
+        None,
         Some(name.to_string()),
         state,
         &[],
@@ -6861,9 +6967,15 @@ fn stream_leaves(
         invalid_colour_count: 0,
         reading: None,
     };
+    let resources_owner = match stream.dict.get_opt(b"Resources") {
+        Some(Object::Reference(id)) => Some(ResourceOwner::ResourcesDict(*id)),
+        Some(_) => Some(ResourceOwner::ObjectWithResources(form)),
+        None => None,
+    };
     walker.walk(
         &bytes,
         &resources,
+        resources_owner,
         None,
         Some(format!("{}:{}", form.0, form.1)),
         state,
@@ -7169,7 +7281,17 @@ fn inventory_with(
     };
     // When an operator state/operand violation was already recorded before a downstream walk
     // error, retain the violation and the leaves read up to that point.
-    match walker.walk(&bytes, &resources, key, None, State::new(hooks), &[], 0) {
+    let resources_owner = inherited_resources_owner(doc, page);
+    match walker.walk(
+        &bytes,
+        &resources,
+        resources_owner,
+        key,
+        None,
+        State::new(hooks),
+        &[],
+        0,
+    ) {
         Err(_) if walker.state_violation.is_some() => {}
         result => result?,
     }
