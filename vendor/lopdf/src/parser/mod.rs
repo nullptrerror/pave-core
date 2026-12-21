@@ -1899,44 +1899,58 @@ fn parse_fast_num(input: ParserInput) -> Option<(ParserInput, f64)> {
     let neg = first == b'-';
     let sign = usize::from(matches!(first, b'+' | b'-'));
     let mut end = sign;
+    while end < input.len() && input[end] == b'0' {
+        end += 1;
+    }
+    let nonzero_start = end;
     let mut int_val: u64 = 0;
-    let mut sig_digits: usize = 0;
     while end < input.len() {
-        let b = input[end];
-        if !b.is_ascii_digit() {
+        let d = input[end].wrapping_sub(b'0');
+        if d > 9 {
             break;
         }
-        let d = (b - b'0') as u64;
-        if int_val != 0 || d != 0 {
-            sig_digits += 1;
-            if sig_digits > 15 {
-                return None;
-            }
-            int_val = int_val * 10 + d;
-        }
+        int_val = int_val * 10 + d as u64;
         end += 1;
+    }
+    let sig_digits = end - nonzero_start;
+    if sig_digits > 15 {
+        return None;
     }
     let whole = end - sign;
     if input.get(end) == Some(&b'.') {
-        let mut frac_end = end + 1;
+        let frac_start = end + 1;
+        let mut frac_end = frac_start;
         let mut mantissa = int_val;
-        let mut digits = sig_digits;
-        while frac_end < input.len() {
-            let b = input[frac_end];
-            if !b.is_ascii_digit() {
-                break;
+        if mantissa == 0 {
+            while frac_end < input.len() && input[frac_end] == b'0' {
+                frac_end += 1;
             }
-            let d = (b - b'0') as u64;
-            if mantissa != 0 || d != 0 {
-                digits += 1;
-                if digits > 15 {
-                    return None;
+            let frac_nz = frac_end;
+            while frac_end < input.len() {
+                let d = input[frac_end].wrapping_sub(b'0');
+                if d > 9 {
+                    break;
                 }
-                mantissa = mantissa * 10 + d;
+                mantissa = mantissa * 10 + d as u64;
+                frac_end += 1;
             }
-            frac_end += 1;
+            if frac_end - frac_nz > 15 {
+                return None;
+            }
+        } else {
+            while frac_end < input.len() {
+                let d = input[frac_end].wrapping_sub(b'0');
+                if d > 9 {
+                    break;
+                }
+                mantissa = mantissa * 10 + d as u64;
+                frac_end += 1;
+            }
+            if sig_digits + (frac_end - frac_start) > 15 {
+                return None;
+            }
         }
-        let fraction = frac_end - (end + 1);
+        let fraction = frac_end - frac_start;
         if (whole == 0 && fraction == 0) || fraction > 15 {
             return None;
         }
@@ -2101,7 +2115,8 @@ fn parse_fast_inline_image<'a>(
     if after_bi.first().is_some_and(|&b| is_regular(b)) {
         return None;
     }
-    let mut rest = skip_space_bytes(after_bi);
+    let dict_start = skip_space_bytes(after_bi);
+    let mut rest = dict_start;
     let mut entries: [(&'a [u8], InlineValue<'a>); 12] = [(&[], InlineValue::Atom(InlineAtom::Int(0))); 12];
     let mut len = 0usize;
     let mut sub_entries: [(&'a [u8], InlineAtom<'a>); 8] = [(&[], InlineAtom::Int(0)); 8];
@@ -2144,6 +2159,7 @@ fn parse_fast_inline_image<'a>(
         len += 1;
         rest = skip_space_bytes(after_val);
     }
+    let raw_dict = &dict_start[..dict_start.len() - rest.len()];
     let after_id = rest.strip_prefix(b"ID")?;
     let data_start = match after_id.first() {
         Some(b' ' | b'\t' | b'\n' | b'\r' | b'\x0c' | b'\0') => &after_id[1..],
@@ -2202,7 +2218,7 @@ fn parse_fast_inline_image<'a>(
             if let Some(after_ei) = tail.strip_prefix(b"EI") {
                 return Some((
                     skip_content_space(after_ei),
-                    InlineImageFast { entries, len: len as u8, sub_entries, data },
+                    InlineImageFast { entries, len: len as u8, sub_entries, raw_dict, data },
                 ));
             }
         }
@@ -2211,7 +2227,7 @@ fn parse_fast_inline_image<'a>(
     let ei_pos = find_inline_image_ei(data_start)?;
     let data = &data_start[..ei_pos];
     let next = skip_content_space(&data_start[ei_pos + 3..]);
-    Some((next, InlineImageFast { entries, len: len as u8, sub_entries, data }))
+    Some((next, InlineImageFast { entries, len: len as u8, sub_entries, raw_dict, data }))
 }
 
 /// PAVE: streams `content_strict` operations with a zero-alloc numeric fast path for
@@ -2270,6 +2286,51 @@ pub fn content_strict_each_fast<'a, E>(
                         }
                     }
                     if ok && !rest.is_empty() {
+                        let single = if rest.len() == 1
+                            || is_whitespace(rest[1])
+                            || matches!(rest[1], b'%' | b'/' | b'(' | b'<' | b'[')
+                        {
+                            match rest[0] {
+                                b'l' => Some("l"),
+                                b'm' => Some("m"),
+                                b'c' => Some("c"),
+                                b'h' => Some("h"),
+                                b'S' => Some("S"),
+                                b's' => Some("s"),
+                                b'f' => Some("f"),
+                                b'F' => Some("F"),
+                                b'B' => Some("B"),
+                                b'b' => Some("b"),
+                                b'n' => Some("n"),
+                                b'W' => Some("W"),
+                                b'q' => Some("q"),
+                                b'Q' => Some("Q"),
+                                b'w' => Some("w"),
+                                b'g' => Some("g"),
+                                b'G' => Some("G"),
+                                b'k' => Some("k"),
+                                b'K' => Some("K"),
+                                b'v' => Some("v"),
+                                b'y' => Some("y"),
+                                b'M' => Some("M"),
+                                b'i' => Some("i"),
+                                _ => None,
+                            }
+                        } else {
+                            None
+                        };
+                        if let Some(op) = single {
+                            let next = skip_content_space(&rest[1..]);
+                            if let Err(err) = f(FastOp::Numeric {
+                                operator: op,
+                                nums,
+                                len: len as u8,
+                            }) {
+                                return Err(ContentEachError::Callback(err, next));
+                            }
+                            input = next;
+                            continue;
+                        }
                         let mut n = 0usize;
                         while n < rest.len()
                             && (rest[n].is_ascii_alphabetic()

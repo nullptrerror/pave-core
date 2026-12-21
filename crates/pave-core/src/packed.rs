@@ -887,7 +887,7 @@ fn encode_records(records: &[Record]) -> Option<Data> {
         .collect();
     keys.sort_unstable();
     keys.dedup();
-    if keys.is_empty() || keys.len() >= ABSENT as usize {
+    if keys.len() >= ABSENT as usize {
         return None;
     }
     let shapes: Vec<Shape> = lists
@@ -1010,11 +1010,13 @@ fn encode_records(records: &[Record]) -> Option<Data> {
 /// Packs kept records from a contiguous [`RecordBatch`] directly into [`Data`].
 fn encode_batch_data(batch: &RecordBatch, exclude: &[&str]) -> Option<Data> {
     const STRIP: [&str; 4] = ["textRuns", "textRunFlips", "glyphOrigins", "glyphRects"];
-    const GEOM: [&str; 23] = [
+    const GEOM: [&str; 25] = [
         "subpaths",
         "strokeSubpaths",
         "strokeClosed",
         "inlineImage",
+        "inline",
+        "stencil",
         "clipBounds",
         "lineWidth",
         "rasterLineWidth",
@@ -1087,7 +1089,7 @@ fn encode_batch_data(batch: &RecordBatch, exclude: &[&str]) -> Option<Data> {
         .collect();
     keys.sort_unstable();
     keys.dedup();
-    if keys.is_empty() || keys.len() >= ABSENT as usize {
+    if keys.len() >= ABSENT as usize {
         return None;
     }
     let shapes: Vec<Shape> = lists
@@ -1147,26 +1149,40 @@ fn encode_batch_data(batch: &RecordBatch, exclude: &[&str]) -> Option<Data> {
     if total > u32::MAX as usize {
         return None;
     }
+    type LastShape<'a> = (&'a [u8], &'a [u32], usize);
     let mut ids: Vec<u32> = Vec::with_capacity(total);
     let mut leaves: Vec<(u32, u32)> = Vec::with_capacity(kept_entries.len());
-    let mut last_by_shape: Vec<Option<(usize, usize)>> = vec![None; shapes.len()];
+    let mut last_by_shape: Vec<Option<LastShape<'_>>> = vec![None; shapes.len()];
     #[inline]
     fn field_slice<'a>(bytes: &'a [u8], ends: &[u32], i: usize) -> &'a [u8] {
         let start = if i == 0 { 0 } else { ends[i - 1] as usize };
         &bytes[start..ends[i] as usize]
     }
     for &(rec_idx, shape) in &kept_entries {
-        let (rec_bytes, rec_ends) = batch.record_parts(rec_idx);
-        let same_shape = last_by_shape[shape as usize];
-        let prev_parts = same_shape.map(|(prev_idx, before_start)| {
-            let (pb, pe) = batch.record_parts(prev_idx);
-            (pb, pe, before_start)
-        });
+        let live = &lists[shape as usize].1;
         let start = ids.len();
+        if live.is_empty() {
+            leaves.push((shape, start as u32));
+            continue;
+        }
+        let (rec_bytes, rec_ends) = batch.record_parts(rec_idx);
+        let prev_parts = last_by_shape[shape as usize];
+        if let Some((pb, _, before_start)) = prev_parts {
+            if live.len() == rec_ends.len() && rec_bytes == pb {
+                ids.extend_from_within(before_start..before_start + live.len());
+                leaves.push((shape, start as u32));
+                continue;
+            }
+        }
         let skip_dedup = &shape_skip_dedup[shape as usize];
-        for (place, &i) in lists[shape as usize].1.iter().enumerate() {
+        for (place, &i) in live.iter().enumerate() {
             let bytes = field_slice(rec_bytes, rec_ends, i as usize);
             let id = 'id: {
+                if let Some((pb, pe, before_start)) = prev_parts {
+                    if field_slice(pb, pe, i as usize) == bytes {
+                        break 'id ids[before_start + place];
+                    }
+                }
                 if bytes.len() == 1 && bytes[0] <= 2 {
                     let slot = &mut scalar_ids[bytes[0] as usize];
                     if *slot != NONE {
@@ -1198,11 +1214,6 @@ fn encode_batch_data(batch: &RecordBatch, exclude: &[&str]) -> Option<Data> {
                     starts.push(pool.len() as u32);
                     empty_array_id = id;
                     break 'id id;
-                }
-                if let Some((pb, pe, before_start)) = prev_parts {
-                    if field_slice(pb, pe, i as usize) == bytes {
-                        break 'id ids[before_start + place];
-                    }
                 }
                 if skip_dedup[place] {
                     let id = starts.len() as u32 - 1;
@@ -1238,7 +1249,7 @@ fn encode_batch_data(batch: &RecordBatch, exclude: &[&str]) -> Option<Data> {
             ids.push(id);
         }
         leaves.push((shape, start as u32));
-        last_by_shape[shape as usize] = Some((rec_idx, start));
+        last_by_shape[shape as usize] = Some((rec_bytes, rec_ends, start));
     }
     if pool.len() > u32::MAX as usize {
         return None;

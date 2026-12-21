@@ -2115,12 +2115,25 @@ fn encode_object_inline(value: &Object, expand_names: bool, out: &mut Vec<u8>) {
 /// Encodes a zero-alloc borrowed [`lopdf::content::InlineImageFast`] directly into `leafcode`
 /// bytes matching [`encode_inline_image`] bit-for-bit without heap-allocating any `Dictionary`,
 /// `Vec<u8>` keys, `Value`, or hex `String`.
+#[cfg(test)]
 fn encode_inline_image_fast(
     img: &lopdf::content::InlineImageFast<'_>,
     resources: &Dictionary,
     doc: &Document,
     data: &[u8],
     compact_data: bool,
+    out: &mut Vec<u8>,
+) {
+    encode_inline_image_fast_cached(img, resources, doc, data, compact_data, None, out);
+}
+
+fn encode_inline_image_fast_cached(
+    img: &lopdf::content::InlineImageFast<'_>,
+    resources: &Dictionary,
+    doc: &Document,
+    data: &[u8],
+    compact_data: bool,
+    dict_cache: Option<&mut (Vec<u8>, Vec<u8>)>,
     out: &mut Vec<u8>,
 ) {
     use crate::leafcode::{length, signed, string};
@@ -2135,6 +2148,30 @@ fn encode_inline_image_fast(
         }
         table
     };
+
+    out.push(9);
+    length(2, out);
+    length(4, out);
+    out.extend_from_slice(b"data");
+    if compact_data {
+        crate::leafcode::hex_bytes(data, out);
+    } else {
+        out.push(7);
+        length(2 * data.len(), out);
+        out.reserve(2 * data.len());
+        for &b in data {
+            out.extend_from_slice(&HEX_PAIRS[b as usize]);
+        }
+    }
+    length(4, out);
+    out.extend_from_slice(b"dict");
+
+    if let Some((cached_raw, cached_enc)) = dict_cache.as_deref() {
+        if !cached_enc.is_empty() && cached_raw.as_slice() == img.raw_dict {
+            out.extend_from_slice(cached_enc);
+            return;
+        }
+    }
 
     #[derive(Clone, Copy)]
     enum FastVal<'a> {
@@ -2206,22 +2243,7 @@ fn encode_inline_image_fast(
         }
     };
 
-    out.push(9);
-    length(2, out);
-    length(4, out);
-    out.extend_from_slice(b"data");
-    if compact_data {
-        crate::leafcode::hex_bytes(data, out);
-    } else {
-        out.push(7);
-        length(2 * data.len(), out);
-        out.reserve(2 * data.len());
-        for &b in data {
-            out.extend_from_slice(&HEX_PAIRS[b as usize]);
-        }
-    }
-    length(4, out);
-    out.extend_from_slice(b"dict");
+    let dict_start = out.len();
     out.push(9);
     length(slice.len(), out);
     for &(k, v, expand) in slice.iter() {
@@ -2262,6 +2284,12 @@ fn encode_inline_image_fast(
                 }
             }
         }
+    }
+    if let Some((cached_raw, cached_enc)) = dict_cache {
+        cached_raw.clear();
+        cached_raw.extend_from_slice(img.raw_dict);
+        cached_enc.clear();
+        cached_enc.extend_from_slice(&out[dict_start..]);
     }
 }
 
@@ -4059,7 +4087,9 @@ impl Walker<'_> {
                 r.set_encoded("markedContent", &marks.encoded);
             }
             r.set_bool("artifact", artifact);
-            if full_fields || kind != "path" || stream.is_some() || (paint_flags & 2) != 0 {
+            let path_needs_ctm = stream.is_some()
+                || ((paint_flags & 2) != 0 && state.rare.as_deref().is_some_and(|r| r.dashed));
+            if full_fields || kind != "path" || path_needs_ctm {
                 r.set_f64_slice("ctm", &state.ctm);
             }
             if inventory_fields || bounds.is_some() {
@@ -4433,6 +4463,7 @@ impl Walker<'_> {
                 },
             }
         }
+        let mut inline_dict_cache: (Vec<u8>, Vec<u8>) = (Vec::new(), Vec::new());
         let mut step = |op_index: usize,
                         fast_op: lopdf::content::FastOp<'_>|
          -> Result<(), StepErr> {
@@ -4540,12 +4571,13 @@ impl Walker<'_> {
                                 }
                                 if emit_payload {
                                     r.set_written("inlineImage", |out| {
-                                        encode_inline_image_fast(
+                                        encode_inline_image_fast_cached(
                                             img,
                                             resources,
                                             doc_ref,
                                             &img.data[..inline_data_len],
                                             !inventory_fields,
+                                            Some(&mut inline_dict_cache),
                                             out,
                                         );
                                     });
@@ -6069,7 +6101,12 @@ impl Walker<'_> {
                                             - state.ctm[1] * state.ctm[2])
                                             .abs()
                                             .sqrt();
-                                        r.set_f64("userLineWidth", state.line_width);
+                                        if inventory_fields
+                                            || retain_path_details
+                                            || stream.is_some()
+                                        {
+                                            r.set_f64("userLineWidth", state.line_width);
+                                        }
                                         r.set_f64("lineWidth", state.line_width * scale);
                                         if state.raster_line_width != state.line_width {
                                             r.set_f64(

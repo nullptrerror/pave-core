@@ -75,6 +75,7 @@ pub struct InlineImageFast<'a> {
     pub entries: [(&'a [u8], InlineValue<'a>); 12],
     pub len: u8,
     pub sub_entries: [(&'a [u8], InlineAtom<'a>); 8],
+    pub raw_dict: &'a [u8],
     pub data: &'a [u8],
 }
 
