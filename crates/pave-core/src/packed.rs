@@ -218,6 +218,17 @@ impl<const N: usize> PageKeySlots<N> {
     }
 
     #[inline]
+    pub fn is_null(&mut self, raw: &Raw, slot_idx: usize) -> bool {
+        if let Repr::Owned(value) = &raw.0 {
+            return value
+                .get(self.keys[slot_idx])
+                .is_none_or(|v| matches!(v, Value::Null));
+        }
+        self.encoded(raw, slot_idx)
+            .is_none_or(|b| b.first() == Some(&0))
+    }
+
+    #[inline]
     pub fn get_f64(&mut self, raw: &Raw, slot_idx: usize) -> Option<f64> {
         if let Repr::Owned(value) = &raw.0 {
             return value.get(self.keys[slot_idx])?.as_f64();

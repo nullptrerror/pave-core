@@ -2120,6 +2120,7 @@ fn encode_inline_image_fast(
     resources: &Dictionary,
     doc: &Document,
     data: &[u8],
+    compact_data: bool,
     out: &mut Vec<u8>,
 ) {
     use crate::leafcode::{length, signed, string};
@@ -2209,11 +2210,15 @@ fn encode_inline_image_fast(
     length(2, out);
     length(4, out);
     out.extend_from_slice(b"data");
-    out.push(7);
-    length(2 * data.len(), out);
-    out.reserve(2 * data.len());
-    for &b in data {
-        out.extend_from_slice(&HEX_PAIRS[b as usize]);
+    if compact_data {
+        crate::leafcode::hex_bytes(data, out);
+    } else {
+        out.push(7);
+        length(2 * data.len(), out);
+        out.reserve(2 * data.len());
+        for &b in data {
+            out.extend_from_slice(&HEX_PAIRS[b as usize]);
+        }
     }
     length(4, out);
     out.extend_from_slice(b"dict");
@@ -2267,6 +2272,7 @@ fn encode_inline_image(
     resources: &Dictionary,
     doc: &Document,
     data: &[u8],
+    compact_data: bool,
     out: &mut Vec<u8>,
 ) {
     use crate::leafcode::length;
@@ -2348,11 +2354,15 @@ fn encode_inline_image(
     };
     length(4, out);
     out.extend_from_slice(b"data");
-    out.push(7);
-    length(2 * data.len(), out);
-    out.reserve(2 * data.len());
-    for &b in data {
-        out.extend_from_slice(&HEX_PAIRS[b as usize]);
+    if compact_data {
+        crate::leafcode::hex_bytes(data, out);
+    } else {
+        out.push(7);
+        length(2 * data.len(), out);
+        out.reserve(2 * data.len());
+        for &b in data {
+            out.extend_from_slice(&HEX_PAIRS[b as usize]);
+        }
     }
     // "dict": expanded inline-image dictionary.
     length(4, out);
@@ -3290,6 +3300,20 @@ fn encode_point_2d(p: [f64; 2], out: &mut Vec<u8>) {
         crate::leafcode::float(p[1], out);
     }
 }
+
+const CUBIC_WEIGHTS: [[f64; 4]; 8] = {
+    let mut table = [[0.0; 4]; 8];
+    let mut i = 1usize;
+    while i <= 8 {
+        let t = i as f64 / 8.0;
+        let u = 1.0 - t;
+        let u2 = u * u;
+        let t2 = t * t;
+        table[i - 1] = [u2 * u, 3.0 * u2 * t, 3.0 * u * t2, t2 * t];
+        i += 1;
+    }
+    table
+};
 
 fn encode_subpaths(subpaths: &[Vec<[f64; 2]>], out: &mut Vec<u8>) {
     let total_pts: usize = subpaths.iter().map(Vec::len).sum();
@@ -4521,6 +4545,7 @@ impl Walker<'_> {
                                             resources,
                                             doc_ref,
                                             &img.data[..inline_data_len],
+                                            !inventory_fields,
                                             out,
                                         );
                                     });
@@ -4713,15 +4738,7 @@ impl Walker<'_> {
                                             }
                                         }
                                         sub.reserve(8);
-                                        for i in 1..=8 {
-                                            let t = i as f64 / 8.;
-                                            let u = 1. - t;
-                                            let u2 = u * u;
-                                            let t2 = t * t;
-                                            let w0 = u2 * u;
-                                            let w1 = 3. * u2 * t;
-                                            let w2 = 3. * u * t2;
-                                            let w3 = t2 * t;
+                                        for &[w0, w1, w2, w3] in &CUBIC_WEIGHTS {
                                             sub.push([
                                                 w0 * start[0]
                                                     + w1 * p0[0]
@@ -5263,18 +5280,11 @@ impl Walker<'_> {
                                         g.push(Segment::Cubic([c1, c2, end]));
                                     }
                                 }
-                                for i in 1..=8 {
-                                    let t = i as f64 / 8.;
-                                    let u = 1. - t;
+                                sub.reserve(8);
+                                for &[w0, w1, w2, w3] in &CUBIC_WEIGHTS {
                                     sub.push([
-                                        u * u * u * start[0]
-                                            + 3. * u * u * t * c1[0]
-                                            + 3. * u * t * t * c2[0]
-                                            + t * t * t * end[0],
-                                        u * u * u * start[1]
-                                            + 3. * u * u * t * c1[1]
-                                            + 3. * u * t * t * c2[1]
-                                            + t * t * t * end[1],
+                                        w0 * start[0] + w1 * c1[0] + w2 * c2[0] + w3 * end[0],
+                                        w0 * start[1] + w1 * c1[1] + w2 * c2[1] + w3 * end[1],
                                     ]);
                                 }
                             }
@@ -6129,7 +6139,13 @@ impl Walker<'_> {
                                     }
                                     if fills && points <= cap && !skip_unpainted_geom {
                                         r.set_written("subpaths", |out| {
-                                            encode_subpaths(&shape, out)
+                                            if inventory_fields
+                                                || !crate::leafcode::encode_packed_subpaths(
+                                                    &shape, out,
+                                                )
+                                            {
+                                                encode_subpaths(&shape, out);
+                                            }
                                         });
                                     } else if inventory_fields {
                                         r.set_null("subpaths");
@@ -6137,7 +6153,13 @@ impl Walker<'_> {
                                     // Stroked outlines (centre lines, flattened) and which are closed.
                                     if stroke && points <= cap && !skip_unpainted_geom {
                                         r.set_written("strokeSubpaths", |out| {
-                                            encode_subpaths(&shape, out)
+                                            if inventory_fields
+                                                || !crate::leafcode::encode_packed_subpaths(
+                                                    &shape, out,
+                                                )
+                                            {
+                                                encode_subpaths(&shape, out);
+                                            }
                                         });
                                     } else if inventory_fields {
                                         r.set_null("strokeSubpaths");
@@ -7157,6 +7179,7 @@ impl Walker<'_> {
                                                 resources,
                                                 doc_ref,
                                                 &s.content[..inline_data_len],
+                                                !inventory_fields,
                                                 out,
                                             );
                                         });
@@ -7699,7 +7722,7 @@ fn inventory_with(
         doc,
         parents,
         hooks,
-        leaves: RecordBatch::default(),
+        leaves: RecordBatch::with_capacity_hint(bytes.len()),
         clip_table: Vec::new(),
         clip_ids: HashMap::new(),
         stream_unpainted: 0,
@@ -9077,9 +9100,29 @@ mod tests {
         let expected_val = json!({"dict": object_json(&Object::Dictionary(expanded)), "data": hex(&[0x01, 0xab, 0xff])});
         a.clear();
         b.clear();
-        encode_inline_image(&raw_dict, &resources, &doc, &[0x01, 0xab, 0xff], &mut a);
+        encode_inline_image(
+            &raw_dict,
+            &resources,
+            &doc,
+            &[0x01, 0xab, 0xff],
+            false,
+            &mut a,
+        );
         crate::leafcode::encode(&expected_val, &mut b);
         assert_eq!(a, b);
+        let mut compact_a = Vec::new();
+        encode_inline_image(
+            &raw_dict,
+            &resources,
+            &doc,
+            &[0x01, 0xab, 0xff],
+            true,
+            &mut compact_a,
+        );
+        assert_eq!(
+            crate::leafcode::decode(&mut compact_a.as_slice()),
+            expected_val
+        );
 
         // Verify `encode_inline_image_fast` matches `encode_inline_image` bit-for-bit across
         // unfiltered device colorspaces, filtered + `/DP <<...>>` sub-dictionaries, stencil masks,
@@ -9101,6 +9144,7 @@ mod tests {
                 &resources,
                 &doc,
                 &flat_stream.content,
+                false,
                 &mut expected_bytes,
             );
             let mut fast_hits = 0usize;
@@ -9108,7 +9152,14 @@ mod tests {
             Operations::for_each_strict_fast(stream, |fast_op| {
                 if let lopdf::content::FastOp::InlineImage(img) = fast_op {
                     fast_hits += 1;
-                    encode_inline_image_fast(img, &resources, &doc, img.data, &mut fast_bytes);
+                    encode_inline_image_fast(
+                        img,
+                        &resources,
+                        &doc,
+                        img.data,
+                        false,
+                        &mut fast_bytes,
+                    );
                 }
                 Ok::<(), ()>(())
             })
