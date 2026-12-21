@@ -3126,10 +3126,21 @@ impl OcConfig {
 /// Direct `leafcode` writers matching `encode_serialize` bit-for-bit without serde dispatch.
 #[inline]
 fn encode_point_2d(p: [f64; 2], out: &mut Vec<u8>) {
-    out.push(8);
-    crate::leafcode::length(2, out);
-    crate::leafcode::float(p[0], out);
-    crate::leafcode::float(p[1], out);
+    if p[0].is_finite() && p[1].is_finite() {
+        let mut buf = [0u8; 23];
+        buf[0] = 8;
+        buf[1..5].copy_from_slice(&2u32.to_le_bytes());
+        buf[5] = 6;
+        buf[6..14].copy_from_slice(&p[0].to_bits().to_le_bytes());
+        buf[14] = 6;
+        buf[15..23].copy_from_slice(&p[1].to_bits().to_le_bytes());
+        out.extend_from_slice(&buf);
+    } else {
+        out.push(8);
+        crate::leafcode::length(2, out);
+        crate::leafcode::float(p[0], out);
+        crate::leafcode::float(p[1], out);
+    }
 }
 
 fn encode_subpaths(subpaths: &[Vec<[f64; 2]>], out: &mut Vec<u8>) {
@@ -3174,17 +3185,56 @@ fn encode_path_ops(uops: &[PathOp], out: &mut Vec<u8>) {
     out.push(8);
     crate::leafcode::length(uops.len(), out);
     for &op in uops {
-        let (name, nums): (&str, &[f64]) = match op {
-            PathOp::Move(ref p) => ("m", p),
-            PathOp::Line(ref p) => ("l", p),
-            PathOp::Curve(ref c) => ("c", c),
-            PathOp::Close => ("h", &[]),
-        };
-        out.push(8);
-        crate::leafcode::length(1 + nums.len(), out);
-        crate::leafcode::string(name, out);
-        for &n in nums {
-            crate::leafcode::float(n, out);
+        match op {
+            PathOp::Move(p) | PathOp::Line(p) if p[0].is_finite() && p[1].is_finite() => {
+                let mut buf = [0u8; 29];
+                buf[0] = 8;
+                buf[1..5].copy_from_slice(&3u32.to_le_bytes());
+                buf[5] = 7;
+                buf[6..10].copy_from_slice(&1u32.to_le_bytes());
+                buf[10] = if matches!(op, PathOp::Move(_)) {
+                    b'm'
+                } else {
+                    b'l'
+                };
+                buf[11] = 6;
+                buf[12..20].copy_from_slice(&p[0].to_bits().to_le_bytes());
+                buf[20] = 6;
+                buf[21..29].copy_from_slice(&p[1].to_bits().to_le_bytes());
+                out.extend_from_slice(&buf);
+            }
+            PathOp::Curve(c) if c.iter().all(|v| v.is_finite()) => {
+                let mut buf = [0u8; 65];
+                buf[0] = 8;
+                buf[1..5].copy_from_slice(&7u32.to_le_bytes());
+                buf[5] = 7;
+                buf[6..10].copy_from_slice(&1u32.to_le_bytes());
+                buf[10] = b'c';
+                let mut pos = 11usize;
+                for &v in &c {
+                    buf[pos] = 6;
+                    buf[pos + 1..pos + 9].copy_from_slice(&v.to_bits().to_le_bytes());
+                    pos += 9;
+                }
+                out.extend_from_slice(&buf);
+            }
+            PathOp::Close => {
+                out.extend_from_slice(&[8, 1, 0, 0, 0, 7, 1, 0, 0, 0, b'h']);
+            }
+            _ => {
+                let (name, nums): (&str, &[f64]) = match op {
+                    PathOp::Move(ref p) => ("m", p),
+                    PathOp::Line(ref p) => ("l", p),
+                    PathOp::Curve(ref c) => ("c", c),
+                    PathOp::Close => ("h", &[]),
+                };
+                out.push(8);
+                crate::leafcode::length(1 + nums.len(), out);
+                crate::leafcode::string(name, out);
+                for &n in nums {
+                    crate::leafcode::float(n, out);
+                }
+            }
         }
     }
 }

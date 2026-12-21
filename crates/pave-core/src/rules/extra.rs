@@ -86,11 +86,19 @@ pub fn check_file_specifications(
             seen_other.insert(id)
         }
     }
+    enum Pending<'a> {
+        Direct(Option<lopdf::ObjectId>, &'a Object),
+        Ref(lopdf::ObjectId),
+    }
+    let mut pending: Vec<Pending<'_>> = Vec::new();
     #[inline]
     #[allow(clippy::too_many_arguments)]
     fn push_child<'a>(
         doc: &'a lopdf::Document,
         next: &mut Vec<(Option<lopdf::ObjectId>, &'a Object)>,
+        pending: &mut Vec<Pending<'a>>,
+        pending_refs: &mut usize,
+        defer_refs: bool,
         owner: Option<lopdf::ObjectId>,
         obj: &'a Object,
         skip_streams: bool,
@@ -105,6 +113,9 @@ pub fn check_file_specifications(
                 }
                 if strict_abort {
                     next.push((owner, obj));
+                } else if defer_refs {
+                    pending.push(Pending::Ref(*id));
+                    *pending_refs += 1;
                 } else if let Ok(target) = doc.get_object(*id) {
                     match target {
                         Object::Dictionary(_) | Object::Array(_) => {
@@ -121,10 +132,18 @@ pub fn check_file_specifications(
                 }
             }
             Object::Dictionary(_) | Object::Array(_) => {
-                next.push((owner, obj));
+                if defer_refs {
+                    pending.push(Pending::Direct(owner, obj));
+                } else {
+                    next.push((owner, obj));
+                }
             }
             Object::Stream(_) if !skip_streams => {
-                next.push((owner, obj));
+                if defer_refs {
+                    pending.push(Pending::Direct(owner, obj));
+                } else {
+                    next.push((owner, obj));
+                }
             }
             _ => {}
         }
@@ -134,6 +153,22 @@ pub fn check_file_specifications(
     }
     while !level.is_empty() {
         next.clear();
+        pending.clear();
+        let mut pending_refs: usize = 0;
+        #[cfg(not(target_arch = "wasm32"))]
+        let defer_refs = !strict_abort
+            && level
+                .iter()
+                .map(|(_, item)| match item {
+                    Object::Array(a) => a.len(),
+                    Object::Dictionary(d) => d.len(),
+                    Object::Stream(s) if !skip_streams => s.dict.len(),
+                    _ => 0,
+                })
+                .sum::<usize>()
+                >= 16_384;
+        #[cfg(target_arch = "wasm32")]
+        let defer_refs = false;
         for &(owner, item) in &level {
             match item {
                 Object::Array(items) => {
@@ -141,6 +176,9 @@ pub fn check_file_specifications(
                         push_child(
                             doc,
                             &mut next,
+                            &mut pending,
+                            &mut pending_refs,
+                            defer_refs,
                             owner,
                             o,
                             skip_streams,
@@ -192,6 +230,9 @@ pub fn check_file_specifications(
                                 push_child(
                                     doc,
                                     &mut next,
+                                    &mut pending,
+                                    &mut pending_refs,
+                                    defer_refs,
                                     owner,
                                     v,
                                     skip_streams,
@@ -220,6 +261,9 @@ pub fn check_file_specifications(
                         push_child(
                             doc,
                             &mut next,
+                            &mut pending,
+                            &mut pending_refs,
+                            defer_refs,
                             owner,
                             v,
                             skip_streams,
@@ -266,6 +310,112 @@ pub fn check_file_specifications(
                     }
                 }
                 _ => {}
+            }
+        }
+        if !pending.is_empty() {
+            #[cfg(not(target_arch = "wasm32"))]
+            let resolved_parallel = if pending_refs >= 16_384 {
+                let workers = std::thread::available_parallelism()
+                    .map_or(1, usize::from)
+                    .min(12);
+                if workers >= 2 {
+                    enum Resolved<'a> {
+                        Node(Option<lopdf::ObjectId>, &'a Object),
+                        IndirectRef(lopdf::ObjectId, lopdf::ObjectId, &'a Object),
+                    }
+                    let chunk_len = pending.len().div_ceil(workers);
+                    let chunks: Vec<Vec<Resolved<'_>>> = std::thread::scope(|scope| {
+                        let handles: Vec<_> = pending
+                            .chunks(chunk_len)
+                            .map(|slice| {
+                                scope.spawn(move || {
+                                    let mut out = Vec::new();
+                                    for item in slice {
+                                        match *item {
+                                            Pending::Direct(o, obj) => {
+                                                out.push(Resolved::Node(o, obj));
+                                            }
+                                            Pending::Ref(id) => {
+                                                if let Ok(target) = doc.get_object(id) {
+                                                    match target {
+                                                        Object::Dictionary(_)
+                                                        | Object::Array(_) => {
+                                                            out.push(Resolved::Node(
+                                                                Some(id),
+                                                                target,
+                                                            ));
+                                                        }
+                                                        Object::Stream(_) if !skip_streams => {
+                                                            out.push(Resolved::Node(
+                                                                Some(id),
+                                                                target,
+                                                            ));
+                                                        }
+                                                        Object::Reference(inner) => {
+                                                            out.push(Resolved::IndirectRef(
+                                                                id, *inner, target,
+                                                            ));
+                                                        }
+                                                        _ => {}
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    out
+                                })
+                            })
+                            .collect();
+                        handles
+                            .into_iter()
+                            .map(|h| h.join().unwrap_or_else(|p| std::panic::resume_unwind(p)))
+                            .collect()
+                    });
+                    for chunk in chunks {
+                        for item in chunk {
+                            match item {
+                                Resolved::Node(o, obj) => next.push((o, obj)),
+                                Resolved::IndirectRef(id, inner, target) => {
+                                    if mark_seen(inner, &mut seen_gen0, &mut seen_other) {
+                                        next.push((Some(id), target));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    true
+                } else {
+                    false
+                }
+            } else {
+                false
+            };
+            #[cfg(target_arch = "wasm32")]
+            let resolved_parallel = false;
+            if !resolved_parallel {
+                for item in &pending {
+                    match *item {
+                        Pending::Direct(o, obj) => next.push((o, obj)),
+                        Pending::Ref(id) => {
+                            if let Ok(target) = doc.get_object(id) {
+                                match target {
+                                    Object::Dictionary(_) | Object::Array(_) => {
+                                        next.push((Some(id), target));
+                                    }
+                                    Object::Stream(_) if !skip_streams => {
+                                        next.push((Some(id), target));
+                                    }
+                                    Object::Reference(inner)
+                                        if mark_seen(*inner, &mut seen_gen0, &mut seen_other) =>
+                                    {
+                                        next.push((Some(id), target));
+                                    }
+                                    _ => {}
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
         std::mem::swap(&mut level, &mut next);
