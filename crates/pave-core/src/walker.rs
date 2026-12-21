@@ -1064,7 +1064,12 @@ type GlyphCellsResult = Result<
 /// Text-space glyph cells of one show operator (`[x0, bottom, x1, top]`), grouped per string
 /// (a `TJ` array yields one group per string element), plus device-space cells, total advance,
 /// resulting text matrix, and per-run start matrices and glyph spans.
-fn glyph_cells(font: &FontWidths, show: &Object, state: &State) -> GlyphCellsResult {
+fn glyph_cells(
+    font: &FontWidths,
+    show: &Object,
+    state: &State,
+    codes: &mut Vec<(u32, usize)>,
+) -> GlyphCellsResult {
     if let Some(writing) = &font.writing {
         return vertical_glyph_cells(font, writing, show, state);
     }
@@ -1078,9 +1083,8 @@ fn glyph_cells(font: &FontWidths, show: &Object, state: &State) -> GlyphCellsRes
     let mut devices = Vec::new();
     let mut spans = Vec::new();
     let mut tm = state.text_matrix;
-    let mut codes = Vec::new();
     let mut glyphs = |bytes: &[u8], x: &mut f64, tm: &mut Matrix, fold: Option<f64>| -> RunGlyphs {
-        font.codes_into(bytes, &mut codes);
+        font.codes_into(bytes, codes);
         let n = codes.len().max(1);
         let mut cells = Vec::with_capacity(n);
         let mut device = Vec::with_capacity(n);
@@ -1088,6 +1092,10 @@ fn glyph_cells(font: &FontWidths, show: &Object, state: &State) -> GlyphCellsRes
         let start = *tm;
         let (mut widths, mut t, mut count, mut spaces) = (0., 0., 0., 0.);
         let mut wide_spaces = 0.;
+        let bm2 = start[2] * bottom;
+        let bm3 = start[3] * bottom;
+        let tm2 = start[2] * top;
+        let tm3 = start[3] * top;
         if codes.is_empty() && !bytes.is_empty() && (font.two_byte || font.custom_cmap.is_some()) {
             let w = -state.char_space * scale;
             cells.push([*x, bottom, *x + w, top]);
@@ -1102,15 +1110,30 @@ fn glyph_cells(font: &FontWidths, show: &Object, state: &State) -> GlyphCellsRes
             span.push([0., w]);
         }
         for &(code, length) in codes.iter() {
-            let advance = font.width(code, length) / 1000. * size * scale;
+            let w_units = font.width(code, length);
+            let w_em = w_units / 1000.;
+            let w_scaled = w_em * size;
+            let advance = w_scaled * scale;
             cells.push([*x, bottom, *x + advance, top]);
-            let corners = [
-                point(start, t, bottom),
-                point(start, t + advance, bottom),
-                point(start, t + advance, top),
-                point(start, t, top),
-            ]
-            .map(|p| point(state.ctm, p[0], p[1]));
+            let t0 = t;
+            let t1 = t + advance;
+            let p0 = [
+                start[0] * t0 + bm2 + start[4],
+                start[1] * t0 + bm3 + start[5],
+            ];
+            let p1 = [
+                start[0] * t1 + bm2 + start[4],
+                start[1] * t1 + bm3 + start[5],
+            ];
+            let p2 = [
+                start[0] * t1 + tm2 + start[4],
+                start[1] * t1 + tm3 + start[5],
+            ];
+            let p3 = [
+                start[0] * t0 + tm2 + start[4],
+                start[1] * t0 + tm3 + start[5],
+            ];
+            let corners = [p0, p1, p2, p3].map(|p| point(state.ctm, p[0], p[1]));
             device.push(bbox(&corners).unwrap());
             span.push([t, t + advance + wide_spaces * state.word_space * scale]);
             if font.custom_cmap.is_some() {
@@ -1126,8 +1149,8 @@ fn glyph_cells(font: &FontWidths, show: &Object, state: &State) -> GlyphCellsRes
                 0.
             };
             *x += advance + (state.char_space + word) * scale;
-            t += (font.width(code, length) / 1000. * size + state.char_space + word) * scale;
-            widths += font.width(code, length) / 1000.;
+            t += (w_scaled + state.char_space + word) * scale;
+            widths += w_em;
             count += 1.;
             if length == 1 && code == 32 {
                 spaces += 1.;
@@ -2945,6 +2968,8 @@ struct Walker<'a> {
     any_clipped: bool,
     /// Pooled subpath vectors reused across path operators.
     subpaths: Subpaths,
+    /// Reusable character-code scratch buffer for `glyph_cells`.
+    codes_scratch: Vec<(u32, usize)>,
     /// Whether leaves include JSON inventory-only fields (index, operationIndex, glyphOrigins, etc.).
     inventory_fields: bool,
     /// Document-level cached readings shared across pages (`DocumentReading`).
@@ -3075,16 +3100,22 @@ impl Walker<'_> {
                 r.set_u64("index", leaf_index);
             }
             r.set_str("kind", kind);
-            r.set_opt_str("streamObjectId", stream);
+            if inventory_fields || stream.is_some() {
+                r.set_opt_str("streamObjectId", stream);
+            }
             r.set_encoded("markedContent", &marks.encoded);
             r.set_bool("artifact", artifact);
             r.set_f64_slice("ctm", &state.ctm);
-            r.set_opt_f64_slice("bounds", bounds.as_ref().map(|b| b.as_slice()));
+            if inventory_fields || bounds.is_some() {
+                r.set_opt_f64_slice("bounds", bounds.as_ref().map(|b| b.as_slice()));
+            }
             if inventory_fields {
                 r.set_str("geometryKind", geometry);
             }
             r.set_bool("clippingPresent", state.clipped);
-            r.set_opt_f64_slice("fillColor", fill_c.rgb.as_ref().map(|c| c.as_slice()));
+            if inventory_fields || fill_c.rgb.is_some() {
+                r.set_opt_f64_slice("fillColor", fill_c.rgb.as_ref().map(|c| c.as_slice()));
+            }
             if let Some(alt) = &fill_c.alt {
                 r.set_f64_slice("fillColorAlt", alt);
             }
@@ -3095,38 +3126,42 @@ impl Walker<'_> {
             r.set_bool("fillFromCmyk", fill_c.from_cmyk);
             r.set_bool("fillGray", fill_c.gray);
             r.set_bool("strokeGray", stroke_c.gray);
-            r.set_opt_f64_slice("strokeColor", stroke_c.rgb.as_ref().map(|c| c.as_slice()));
-            r.set_option(
-                "fillPattern",
-                if matches!(state.fill_space, Space::Pattern(_)) {
-                    state.fill_pattern.as_deref()
-                } else {
-                    None
-                },
-            );
-            r.set_option(
-                "strokePattern",
-                if matches!(state.stroke_space, Space::Pattern(_)) {
-                    state.stroke_pattern.as_deref()
-                } else {
-                    None
-                },
-            );
+            if inventory_fields || stroke_c.rgb.is_some() {
+                r.set_opt_f64_slice("strokeColor", stroke_c.rgb.as_ref().map(|c| c.as_slice()));
+            }
+            let fill_pat = if matches!(state.fill_space, Space::Pattern(_)) {
+                state.fill_pattern.as_deref()
+            } else {
+                None
+            };
+            if inventory_fields || fill_pat.is_some() {
+                r.set_option("fillPattern", fill_pat);
+            }
+            let stroke_pat = if matches!(state.stroke_space, Space::Pattern(_)) {
+                state.stroke_pattern.as_deref()
+            } else {
+                None
+            };
+            if inventory_fields || stroke_pat.is_some() {
+                r.set_option("strokePattern", stroke_pat);
+            }
             r.set_f64("fillAlpha", state.fill_alpha * state.group_alpha);
             r.set_f64("strokeAlpha", state.stroke_alpha * state.group_alpha);
             r.set_bool("softMask", state.soft_mask || !state.group_masks.is_empty());
             r.set_bool("ownSoftMask", state.soft_mask);
-            r.set_option(
-                "softMaskGroup",
-                if state.soft_mask {
-                    state.soft_mask_group.as_deref()
-                } else {
-                    None
-                },
-            );
+            let smask_grp = if state.soft_mask {
+                state.soft_mask_group.as_deref()
+            } else {
+                None
+            };
+            if inventory_fields || smask_grp.is_some() {
+                r.set_option("softMaskGroup", smask_grp);
+            }
             r.set_values("groupMasks", &state.group_masks);
             r.set_bool("blendMode", state.blend || state.group_blend);
-            r.set_opt_str("blendModeName", state.blend_mode.as_deref());
+            if inventory_fields || state.blend_mode.is_some() {
+                r.set_opt_str("blendModeName", state.blend_mode.as_deref());
+            }
             if inventory_fields {
                 r.set("groupBlendModes", state.group_blend_modes.as_slice());
             }
@@ -3141,7 +3176,9 @@ impl Walker<'_> {
             if let Some(byte) = stroke_alpha_byte {
                 r.set_u64("strokeAlphaByte", byte as u64);
             }
-            r.set_opt_f64_slice("clipBounds", state.clip.as_ref().map(|c| c.as_slice()));
+            if inventory_fields || state.clip.is_some() {
+                r.set_opt_f64_slice("clipBounds", state.clip.as_ref().map(|c| c.as_slice()));
+            }
             extra(r);
             if stream_unpainted > 0 {
                 r.set_bool("streamUnpainted", true);
@@ -3951,56 +3988,63 @@ impl Walker<'_> {
                                 }
                                 if track_user_path {
                                     let ub = bbox(&upath);
-                                    r.set_opt_f64_slice(
-                                        "userBounds",
-                                        ub.as_ref().map(|b| b.as_slice()),
-                                    );
-                                } else {
+                                    if inventory_fields || ub.is_some() {
+                                        r.set_opt_f64_slice(
+                                            "userBounds",
+                                            ub.as_ref().map(|b| b.as_slice()),
+                                        );
+                                    }
+                                } else if inventory_fields {
                                     r.set_null("userBounds");
                                 }
                                 r.set_bool("stroked", stroke);
                                 if state.base_ctm != IDENTITY {
                                     r.set_f64_slice("localCtm", &state.local_ctm);
                                 }
-                                r.set_opt_f64("userLineWidth", stroke.then_some(state.line_width));
-                                r.set_opt_f64(
-                                    "lineWidth",
-                                    stroke.then_some(state.line_width * scale),
-                                );
-                                // Effective raster line width/cap when different from graphics state (e.g. policy disables ExtGState line state).
-                                r.set_opt_f64(
-                                    "rasterLineWidth",
-                                    (stroke && state.raster_line_width != state.line_width)
-                                        .then_some(state.raster_line_width * scale),
-                                );
-                                r.set_opt_i64(
-                                    "rasterLineCap",
-                                    (stroke && state.raster_line_cap != state.line_cap)
-                                        .then_some(state.raster_line_cap),
-                                );
-                                r.set_opt_i64("lineCap", stroke.then_some(state.line_cap));
-                                r.set_opt_i64("rasterLineJoin", stroke.then_some(state.line_join));
-                                r.set_opt_f64(
-                                    "rasterUserLineWidth",
-                                    stroke.then_some(state.raster_line_width),
-                                );
-                                r.set_opt_f64(
-                                    "rasterMiterLimit",
-                                    stroke.then_some(state.miter_limit),
-                                );
-                                r.set_opt_bool("rasterDash", stroke.then_some(state.dashed));
-                                // The dash pattern (user space) the rasterizer strokes with.
-                                r.set_opt_f64_slice(
-                                    "rasterDashArray",
-                                    (stroke && state.dashed).then_some(state.dash.as_ref()),
-                                );
-                                r.set_opt_f64(
-                                    "rasterDashPhase",
-                                    (stroke && state.dashed).then_some(state.dash_phase),
-                                );
+                                if stroke {
+                                    r.set_f64("userLineWidth", state.line_width);
+                                    r.set_f64("lineWidth", state.line_width * scale);
+                                    if state.raster_line_width != state.line_width {
+                                        r.set_f64(
+                                            "rasterLineWidth",
+                                            state.raster_line_width * scale,
+                                        );
+                                    } else if inventory_fields {
+                                        r.set_null("rasterLineWidth");
+                                    }
+                                    if state.raster_line_cap != state.line_cap {
+                                        r.set_i64("rasterLineCap", state.raster_line_cap);
+                                    } else if inventory_fields {
+                                        r.set_null("rasterLineCap");
+                                    }
+                                    r.set_i64("lineCap", state.line_cap);
+                                    r.set_i64("rasterLineJoin", state.line_join);
+                                    r.set_f64("rasterUserLineWidth", state.raster_line_width);
+                                    r.set_f64("rasterMiterLimit", state.miter_limit);
+                                    r.set_bool("rasterDash", state.dashed);
+                                    if state.dashed {
+                                        r.set_f64_slice("rasterDashArray", state.dash.as_ref());
+                                        r.set_f64("rasterDashPhase", state.dash_phase);
+                                    } else if inventory_fields {
+                                        r.set_null("rasterDashArray");
+                                        r.set_null("rasterDashPhase");
+                                    }
+                                } else if inventory_fields {
+                                    r.set_null("userLineWidth");
+                                    r.set_null("lineWidth");
+                                    r.set_null("rasterLineWidth");
+                                    r.set_null("rasterLineCap");
+                                    r.set_null("lineCap");
+                                    r.set_null("rasterLineJoin");
+                                    r.set_null("rasterUserLineWidth");
+                                    r.set_null("rasterMiterLimit");
+                                    r.set_null("rasterDash");
+                                    r.set_null("rasterDashArray");
+                                    r.set_null("rasterDashPhase");
+                                }
                                 if fills && points <= cap {
                                     r.set_written("subpaths", |out| encode_subpaths(&shape, out));
-                                } else {
+                                } else if inventory_fields {
                                     r.set_null("subpaths");
                                 }
                                 // Stroked outlines (centre lines, flattened) and which are closed.
@@ -4008,7 +4052,7 @@ impl Walker<'_> {
                                     r.set_written("strokeSubpaths", |out| {
                                         encode_subpaths(&shape, out)
                                     });
-                                } else {
+                                } else if inventory_fields {
                                     r.set_null("strokeSubpaths");
                                 }
                                 // The stroked subpaths with their curves (renderers subdivide them their own way).
@@ -4016,7 +4060,7 @@ impl Walker<'_> {
                                     r.set_written("strokeCurves", |out| {
                                         encode_stroke_curves(&segments, out)
                                     });
-                                } else {
+                                } else if inventory_fields {
                                     r.set_null("strokeCurves");
                                 }
                                 // Small line-only fills in user space, with their closed flags (renderers adjust thin rectangles).
@@ -4029,12 +4073,12 @@ impl Walker<'_> {
                                     r.set_written("fillShape", |out| {
                                         encode_fill_shape(&user, &closed, close_last, out)
                                     });
-                                } else {
+                                } else if inventory_fields {
                                     r.set_null("fillShape");
                                 }
                                 if retain_path_details && uops.len() <= cap {
                                     r.set_written("rasterPath", |out| encode_path_ops(&uops, out));
-                                } else {
+                                } else if inventory_fields {
                                     r.set_null("rasterPath");
                                 }
                                 if stroke {
@@ -4042,7 +4086,7 @@ impl Walker<'_> {
                                     r.set_written("strokeClosed", |out| {
                                         encode_bools(&closed, close_last, out)
                                     });
-                                } else {
+                                } else if inventory_fields {
                                     r.set_null("strokeClosed");
                                 }
                             },
@@ -4474,7 +4518,7 @@ impl Walker<'_> {
                         match (&font_widths_opt, state.text_known) {
                             (Some(font), true) => {
                                 let (runs, mut devices, advance, after, spans) =
-                                    glyph_cells(font, show, &state)?;
+                                    glyph_cells(font, show, &state, &mut self.codes_scratch)?;
                                 end_matrix = Some(after);
                                 let union = |rects: &[[f64; 4]]| {
                                     bbox(
@@ -4486,11 +4530,17 @@ impl Walker<'_> {
                                 };
                                 // Map each run's text-space span through its stream-local CTM and Form placement.
                                 let placement = state.base_ctm;
-                                let local = invert(placement)
-                                    .map_or(state.ctm, |inverse| multiply(inverse, state.ctm));
-                                let oblique = (placement[0].abs() > 1e-9
-                                    && placement[1].abs() > 1e-9)
-                                    || (placement[2].abs() > 1e-9 && placement[3].abs() > 1e-9);
+                                let identity_placement = placement == IDENTITY;
+                                let local = if identity_placement {
+                                    state.ctm
+                                } else {
+                                    invert(placement)
+                                        .map_or(state.ctm, |inverse| multiply(inverse, state.ctm))
+                                };
+                                let oblique = !identity_placement
+                                    && ((placement[0].abs() > 1e-9 && placement[1].abs() > 1e-9)
+                                        || (placement[2].abs() > 1e-9
+                                            && placement[3].abs() > 1e-9));
                                 let extent = |k: usize, n: usize| -> Option<(f64, f64)> {
                                     let c = &runs[k][..n];
                                     Some((c.first()?[0], c.last()?[2]))
@@ -4519,9 +4569,15 @@ impl Walker<'_> {
                                             .map(|p| point(m, p[0], p[1])),
                                     )
                                 };
-                                let kept: Vec<usize> = (0..runs.len())
-                                    .filter(|&k| device(k, runs[k].len()).is_some())
-                                    .collect();
+                                let orig_run_count = runs.len();
+                                let mut kept = Vec::with_capacity(orig_run_count);
+                                let mut run_rects = Vec::with_capacity(orig_run_count);
+                                for (k, run) in runs.iter().enumerate() {
+                                    if let Some(rect) = device(k, run.len()) {
+                                        kept.push(k);
+                                        run_rects.push(rect);
+                                    }
+                                }
                                 // Under an oblique Form placement, preserve each run's box in form-local space.
                                 let owns: Option<Vec<[f64; 4]>> = oblique.then(|| {
                                     kept.iter()
@@ -4583,42 +4639,55 @@ impl Walker<'_> {
                                     })
                                     .collect();
                                 // Track per-run axis flips introduced by Form placement rotation or mirroring.
-                                let flips: Vec<[bool; 2]> = kept
-                                    .iter()
-                                    .map(|&k| &runs[k])
-                                    .map(|cells| {
-                                        if font.writing.is_some() {
-                                            return [false, false];
-                                        }
-                                        let (x0, x1) = (cells[0][0], cells[cells.len() - 1][2]);
-                                        let (x0, x1) = (x0.min(x1), x0.max(x1));
-                                        let user = rectangle(
-                                            state.text_matrix,
-                                            [x0, cells[0][1], x1, cells[0][3]],
-                                        );
-                                        let (p, q) = (
-                                            point(local, user[0], user[1]),
-                                            point(local, user[2], user[3]),
-                                        );
-                                        let (lo, hi) = (
-                                            [p[0].min(q[0]), p[1].min(q[1])],
-                                            [p[0].max(q[0]), p[1].max(q[1])],
-                                        );
-                                        let (first, second) = (
-                                            point(placement, lo[0], lo[1]),
-                                            point(placement, hi[0], hi[1]),
-                                        );
-                                        [first[0] > second[0], first[1] > second[1]]
-                                    })
-                                    .collect();
-                                let runs: Vec<[f64; 4]> = kept
-                                    .iter()
-                                    .map(|&k| device(k, runs[k].len()).unwrap())
-                                    .collect();
+                                // Under identity placement (page-level text), flips are always `[false, false]`.
+                                let flips: Option<Vec<[bool; 2]>> =
+                                    if identity_placement && !inventory_fields {
+                                        None
+                                    } else if identity_placement || font.writing.is_some() {
+                                        Some(vec![[false, false]; kept.len()])
+                                    } else {
+                                        Some(
+                                            kept.iter()
+                                                .map(|&k| &runs[k])
+                                                .map(|cells| {
+                                                    let (x0, x1) =
+                                                        (cells[0][0], cells[cells.len() - 1][2]);
+                                                    let (x0, x1) = (x0.min(x1), x0.max(x1));
+                                                    let user = rectangle(
+                                                        state.text_matrix,
+                                                        [x0, cells[0][1], x1, cells[0][3]],
+                                                    );
+                                                    let (p, q) = (
+                                                        point(local, user[0], user[1]),
+                                                        point(local, user[2], user[3]),
+                                                    );
+                                                    let (lo, hi) = (
+                                                        [p[0].min(q[0]), p[1].min(q[1])],
+                                                        [p[0].max(q[0]), p[1].max(q[1])],
+                                                    );
+                                                    let (first, second) = (
+                                                        point(placement, lo[0], lo[1]),
+                                                        point(placement, hi[0], hi[1]),
+                                                    );
+                                                    [first[0] > second[0], first[1] > second[1]]
+                                                })
+                                                .collect(),
+                                        )
+                                    };
+                                let kept_opt = if !inventory_fields && kept.len() == orig_run_count
+                                {
+                                    None
+                                } else {
+                                    Some(kept)
+                                };
                                 // (The text's bounds only for the inventory read as JSON: not in the validator's records.)
                                 (
-                                    if inventory_fields { union(&runs) } else { None },
-                                    Some((runs, origins, flips, glyph_rects, kept, owns)),
+                                    if inventory_fields {
+                                        union(&run_rects)
+                                    } else {
+                                        None
+                                    },
+                                    Some((run_rects, origins, flips, glyph_rects, kept_opt, owns)),
                                     Some(advance),
                                 )
                             }
@@ -4633,9 +4702,7 @@ impl Walker<'_> {
                         text_run_strings,
                         text_runs_own,
                     ) = match text_runs {
-                        Some((r, o, f, g, k, w)) => {
-                            (Some(r), Some(o), Some(f), Some(g), Some(k), w)
-                        }
+                        Some((r, o, f, g, k, w)) => (Some(r), Some(o), f, Some(g), k, w),
                         None => (None, None, None, None, None, None),
                     };
                     self.leaf(
@@ -4651,20 +4718,20 @@ impl Walker<'_> {
                             }
                             r.set_str("operator", op.operator);
                             r.set_written("operands", |out| encode_objects(op.operands, out));
-                            r.set_opt_str("fontName", state.font.as_deref());
+                            if inventory_fields || state.font.is_some() {
+                                r.set_opt_str("fontName", state.font.as_deref());
+                            }
                             metadata.write(r);
                             r.set_f64("fontSize", state.font_size);
-                            r.set_opt_f64_slice(
-                                "textMatrix",
-                                state.text_known.then_some(state.text_matrix.as_slice()),
-                            );
+                            if inventory_fields || state.text_known {
+                                r.set_opt_f64_slice(
+                                    "textMatrix",
+                                    state.text_known.then_some(state.text_matrix.as_slice()),
+                                );
+                            }
                             if inventory_fields {
                                 r.set_f64_slice("textLineMatrix", &state.text_line);
-                            }
-                            if inventory_fields {
                                 r.set_f64("charSpacing", state.char_space);
-                            }
-                            if inventory_fields {
                                 r.set_f64("wordSpacing", state.word_space);
                             }
                             r.set_f64("horizontalScale", state.horizontal_scale);
@@ -4676,26 +4743,36 @@ impl Walker<'_> {
                                     text_bounds.as_ref().map(|b| b.as_slice()),
                                 );
                             }
-                            r.set_written("textRuns", |out| {
-                                encode_opt_rects(text_runs.as_deref(), out)
-                            });
-                            r.set_written("textRunsOwn", |out| {
-                                encode_opt_rects(text_runs_own.as_deref(), out)
-                            });
-                            r.set_written("textRunStrings", |out| {
-                                encode_opt_usizes(text_run_strings.as_deref(), out)
-                            });
-                            r.set_written("textRunFlips", |out| {
-                                encode_opt_flips(text_run_flips.as_deref(), out)
-                            });
+                            if inventory_fields || text_runs.is_some() {
+                                r.set_written("textRuns", |out| {
+                                    encode_opt_rects(text_runs.as_deref(), out)
+                                });
+                            }
+                            if inventory_fields || text_runs_own.is_some() {
+                                r.set_written("textRunsOwn", |out| {
+                                    encode_opt_rects(text_runs_own.as_deref(), out)
+                                });
+                            }
+                            if inventory_fields || text_run_strings.is_some() {
+                                r.set_written("textRunStrings", |out| {
+                                    encode_opt_usizes(text_run_strings.as_deref(), out)
+                                });
+                            }
+                            if inventory_fields || text_run_flips.is_some() {
+                                r.set_written("textRunFlips", |out| {
+                                    encode_opt_flips(text_run_flips.as_deref(), out)
+                                });
+                            }
                             if inventory_fields {
                                 r.set_written("glyphOrigins", |out| {
                                     encode_opt_f64_runs(glyph_origins.as_deref(), out)
                                 });
                             }
-                            r.set_written("glyphRects", |out| {
-                                encode_opt_rect_runs(glyph_rects.as_deref(), out)
-                            });
+                            if inventory_fields || glyph_rects.is_some() {
+                                r.set_written("glyphRects", |out| {
+                                    encode_opt_rect_runs(glyph_rects.as_deref(), out)
+                                });
+                            }
                             if inventory_fields {
                                 r.set_opt_str(
                                     "textBoundsSource",
@@ -4927,6 +5004,7 @@ pub fn content_leaves_with_hooks(
         last_font: None,
         any_clipped: false,
         subpaths: Default::default(),
+        codes_scratch: Vec::new(),
         inventory_fields: true,
         sequences: Vec::new(),
         state_violation: None,
@@ -5007,6 +5085,7 @@ fn stream_leaves(
         last_font: None,
         any_clipped: false,
         subpaths: Default::default(),
+        codes_scratch: Vec::new(),
         inventory_fields: true,
         sequences: Vec::new(),
         state_violation: None,
@@ -5299,6 +5378,7 @@ fn inventory_with(
         last_font: None,
         any_clipped: false,
         subpaths: Default::default(),
+        codes_scratch: Vec::new(),
         inventory_fields: !records,
         sequences: Vec::new(),
         state_violation: None,

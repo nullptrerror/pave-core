@@ -741,7 +741,13 @@ pub fn encode_page(records: &[Record]) -> Option<Packing> {
 /// Packs a contiguous [`RecordBatch`] directly without materializing per-leaf `Record`s;
 /// None when the page is not packed (no keys, too many, or a pool past 32-bit offsets).
 pub fn encode_batch(batch: &RecordBatch) -> Option<Packing> {
-    encode_batch_data(batch).map(Packing)
+    encode_batch_data(batch, &[]).map(Packing)
+}
+
+/// Packs a contiguous [`RecordBatch`] while excluding keys in `exclude` that callers have
+/// already extracted onto typed `Leaf` fields.
+pub fn encode_batch_excluding(batch: &RecordBatch, exclude: &[&str]) -> Option<Packing> {
+    encode_batch_data(batch, exclude).map(Packing)
 }
 
 /// Gives the leaves whose objects were packed (in the same order) their packed objects.
@@ -965,7 +971,7 @@ fn encode_records(records: &[Record]) -> Option<Data> {
 }
 
 /// Packs kept records from a contiguous [`RecordBatch`] directly into [`Data`].
-fn encode_batch_data(batch: &RecordBatch) -> Option<Data> {
+fn encode_batch_data(batch: &RecordBatch, exclude: &[&str]) -> Option<Data> {
     const STRIP: [&str; 4] = ["textRuns", "textRunFlips", "glyphOrigins", "glyphRects"];
     let key_lists = batch.key_lists();
     // Map `(key_list_id, strip_text_runs)` directly to shape id in O(1).
@@ -990,7 +996,8 @@ fn encode_batch_data(batch: &RecordBatch) -> Option<Data> {
             let live: Vec<u16> = (0..list.len())
                 .filter(|&i| {
                     let k = list[i].as_str();
-                    !(strip && STRIP.contains(&k))
+                    !exclude.contains(&k)
+                        && !(strip && STRIP.contains(&k))
                         && !list[i + 1..].iter().any(|later| later.as_str() == k)
                 })
                 .map(|i| i as u16)
@@ -1516,7 +1523,7 @@ mod tests {
                 }
                 expected.push(rec);
             }
-            let got = encode_batch_data(&batch);
+            let got = encode_batch_data(&batch, &[]);
             let want = encode_records(&expected);
             assert_eq!(got.is_some(), want.is_some());
             let (Some(got), Some(want)) = (got, want) else {

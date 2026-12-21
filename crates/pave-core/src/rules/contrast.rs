@@ -253,6 +253,7 @@ fn evaluate_page_contrast(
     let page_box = page.crop_box.or(page.media_box);
     let mut text_roi: Option<Option<[f64; 4]>> = None;
     let mut bold_cache: HashMap<usize, bool> = HashMap::new();
+    let mut run_entries: Vec<usize> = Vec::new();
 
     for (leaf_idx, leaf) in page.leaves.iter().enumerate() {
         if leaf.kind != LeafKind::Text {
@@ -270,6 +271,7 @@ fn evaluate_page_contrast(
             &shared_images,
             first_backdrop_idx,
             &mut bold_cache,
+            &mut run_entries,
             page_box,
             leaf_idx,
             leaf,
@@ -350,6 +352,7 @@ fn check_text_leaf<'a>(
     shared_images: &Arc<SharedImageCache>,
     first_backdrop_idx: Option<usize>,
     bold_cache: &mut HashMap<usize, bool>,
+    run_entries: &mut Vec<usize>,
     page_box: Option<Bounds>,
     leaf_idx: usize,
     leaf: &Leaf,
@@ -511,8 +514,10 @@ fn check_text_leaf<'a>(
         });
         // General per-glyph body sampling path (images, gradients, partial shapes, patterns,
         // non-rectangular clips, soft masks, and transparency groups).
+        scene.collect_run_entries(leaf_idx, visible_run, run_entries);
         let worst_ratio = sample_run_contrast(
             scene,
+            run_entries,
             leaf_idx,
             &style,
             page_box,
@@ -544,6 +549,7 @@ fn check_text_leaf<'a>(
 #[allow(clippy::too_many_arguments)]
 fn sample_run_contrast(
     scene: &BackdropScene<'_>,
+    run_entries: &[usize],
     leaf_idx: usize,
     style: &TextPaintStyle,
     page_box: Option<Bounds>,
@@ -572,7 +578,8 @@ fn sample_run_contrast(
                 };
                 if try_cell_uniform {
                     if let Some(sb) = cell_sample_box(cell) {
-                        if let Some(bg) = scene.uniform_backdrop_for_box(leaf_idx, style, sb) {
+                        if let Some(bg) = scene.uniform_backdrop_in_entries(run_entries, style, sb)
+                        {
                             let ratio = match fixed_fg_lum {
                                 Some(fg_l) => contrast_from_lums(fg_l, wcag_luminance(bg)),
                                 None => {
@@ -595,6 +602,7 @@ fn sample_run_contrast(
                 }
                 if let Some(ratio) = sample_cell_median_ratio(
                     scene,
+                    run_entries,
                     leaf_idx,
                     style,
                     cell,
@@ -616,6 +624,7 @@ fn sample_run_contrast(
     // Fallback when per-glyph cells are unavailable: sample across the run bounding box.
     sample_cell_median_ratio(
         scene,
+        run_entries,
         leaf_idx,
         style,
         visible_run,
@@ -632,6 +641,7 @@ fn sample_run_contrast(
 #[allow(clippy::too_many_arguments)]
 fn sample_cell_median_ratio(
     scene: &BackdropScene<'_>,
+    run_entries: &[usize],
     leaf_idx: usize,
     style: &TextPaintStyle,
     cell: Bounds,
@@ -672,7 +682,7 @@ fn sample_cell_median_ratio(
                 }
             };
             let (bg, rendered_fg) =
-                scene.sample_backdrop_and_text(leaf_idx, style, fg, own_alpha, x, y);
+                scene.sample_backdrop_and_text_in_entries(run_entries, style, fg, own_alpha, x, y);
             ratios[n] = match fixed_fg_lum {
                 Some(fg_l) => contrast_from_lums(fg_l, wcag_luminance(bg)),
                 None => wcag_contrast_ratio(rendered_fg, bg),

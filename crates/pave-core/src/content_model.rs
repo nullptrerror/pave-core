@@ -121,9 +121,10 @@ impl<T> Runs<T> {
             let present = fill(run, scratch);
             ends.push(scratch.len() as u32 | if present { 0 } else { ABSENT_RUN });
         }
-        let items = std::mem::take(scratch);
+        let mut items = Vec::with_capacity(scratch.len());
+        items.append(scratch);
         if scratch.capacity() > 1 << 16 {
-            *scratch = Vec::new();
+            scratch.shrink_to_fit();
         }
         Runs { items, ends }
     }
@@ -2229,7 +2230,24 @@ impl PageBuilder {
                     leaves.clear();
                     sequences.clear();
                 } else if !leaves.is_empty() {
-                    match crate::packed::encode_batch(&batch) {
+                    // Fields already extracted onto typed `Leaf` members do not need to be
+                    // hashed or retained inside `packed::Data`.
+                    const EXTRACTED_KEYS: [&str; 13] = [
+                        "kind",
+                        "bounds",
+                        "markedContent",
+                        "artifact",
+                        "fontMetadata",
+                        "clipShapeIds",
+                        "placement",
+                        "operands",
+                        "textRunStrings",
+                        "textRuns",
+                        "textRunFlips",
+                        "glyphOrigins",
+                        "glyphRects",
+                    ];
+                    match crate::packed::encode_batch_excluding(&batch, &EXTRACTED_KEYS) {
                         Some(packing) => {
                             crate::packed::attach(packing, leaves.iter_mut().map(|l| &mut l.raw));
                         }

@@ -55,13 +55,48 @@ pub fn check_file_specifications(
     let mut invalid_types: HashSet<Option<lopdf::ObjectId>> = HashSet::new();
     let mut level: Vec<(Option<lopdf::ObjectId>, &Object)> = Vec::new();
     let mut next: Vec<(Option<lopdf::ObjectId>, &Object)> = Vec::new();
-    let mut seen: crate::fasthash::FastSet<lopdf::ObjectId> = Default::default();
-    let root = Object::Dictionary(catalog.clone());
-    let root_ref = doc.trailer.get_opt(b"Root");
-    if let Some(r) = root_ref {
+    let dense_limit = (doc.max_id as usize).min(1 << 22);
+    let mut seen_gen0: Vec<bool> = vec![false; dense_limit + 1];
+    let mut seen_other: crate::fasthash::FastSet<lopdf::ObjectId> = Default::default();
+    let root_owned = doc
+        .trailer
+        .get_opt(b"Root")
+        .is_none()
+        .then(|| Object::Dictionary(catalog.clone()));
+    if let Some(r) = doc.trailer.get_opt(b"Root") {
         level.push((None, r));
     } else {
-        level.push((None, &root));
+        level.push((None, root_owned.as_ref().unwrap()));
+    }
+    #[inline]
+    fn is_seen(
+        id: lopdf::ObjectId,
+        seen_gen0: &[bool],
+        seen_other: &crate::fasthash::FastSet<lopdf::ObjectId>,
+    ) -> bool {
+        if id.1 == 0 && (id.0 as usize) < seen_gen0.len() {
+            seen_gen0[id.0 as usize]
+        } else {
+            seen_other.contains(&id)
+        }
+    }
+    #[inline]
+    fn mark_seen(
+        id: lopdf::ObjectId,
+        seen_gen0: &mut [bool],
+        seen_other: &mut crate::fasthash::FastSet<lopdf::ObjectId>,
+    ) -> bool {
+        if id.1 == 0 && (id.0 as usize) < seen_gen0.len() {
+            let slot = &mut seen_gen0[id.0 as usize];
+            if *slot {
+                false
+            } else {
+                *slot = true;
+                true
+            }
+        } else {
+            seen_other.insert(id)
+        }
     }
     #[inline]
     fn push_child<'a>(
@@ -69,9 +104,16 @@ pub fn check_file_specifications(
         owner: Option<lopdf::ObjectId>,
         obj: &'a Object,
         skip_streams: bool,
+        seen_gen0: &[bool],
+        seen_other: &crate::fasthash::FastSet<lopdf::ObjectId>,
     ) {
         match obj {
-            Object::Reference(_) | Object::Dictionary(_) | Object::Array(_) => {
+            Object::Reference(id) => {
+                if !is_seen(*id, seen_gen0, seen_other) {
+                    next.push((owner, obj));
+                }
+            }
+            Object::Dictionary(_) | Object::Array(_) => {
                 next.push((owner, obj));
             }
             Object::Stream(_) if !skip_streams => {
@@ -86,7 +128,7 @@ pub fn check_file_specifications(
             match item {
                 Object::Array(items) => {
                     for o in items {
-                        push_child(&mut next, owner, o, skip_streams);
+                        push_child(&mut next, owner, o, skip_streams, &seen_gen0, &seen_other);
                     }
                 }
                 Object::Stream(_) if skip_streams => {}
@@ -124,7 +166,14 @@ pub fn check_file_specifications(
                                 );
                             }
                             for (_, v) in dict.iter() {
-                                push_child(&mut next, owner, v, skip_streams);
+                                push_child(
+                                    &mut next,
+                                    owner,
+                                    v,
+                                    skip_streams,
+                                    &seen_gen0,
+                                    &seen_other,
+                                );
                             }
                             continue;
                         };
@@ -143,10 +192,10 @@ pub fn check_file_specifications(
                         }
                     }
                     for (_, v) in dict.iter() {
-                        push_child(&mut next, owner, v, skip_streams);
+                        push_child(&mut next, owner, v, skip_streams, &seen_gen0, &seen_other);
                     }
                 }
-                Object::Reference(id) if seen.insert(*id) => {
+                Object::Reference(id) if mark_seen(*id, &mut seen_gen0, &mut seen_other) => {
                     if let Some(message) = unparsable.get(id).filter(|_| strict_abort) {
                         return collector.terminate(
                             CHECK,

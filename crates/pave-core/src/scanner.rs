@@ -129,6 +129,32 @@ impl Scanner {
 
         // Release page content before encoding untagged image previews.
         drop(model);
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let total_leaves: usize = content.iter().map(|p| p.leaves.len()).sum();
+            if content.len() >= 4 && total_leaves >= 16_384 {
+                let threads = std::thread::available_parallelism()
+                    .map_or(1, usize::from)
+                    .min(8)
+                    .min(content.len());
+                if threads >= 2 {
+                    let mut pages = content;
+                    let chunk = pages.len().div_ceil(threads);
+                    std::thread::scope(|scope| {
+                        while !pages.is_empty() {
+                            let split = pages.len().saturating_sub(chunk);
+                            let tail = pages.split_off(split);
+                            scope.spawn(move || drop(tail));
+                        }
+                    });
+                } else {
+                    drop(content);
+                }
+            } else {
+                drop(content);
+            }
+        }
+        #[cfg(target_arch = "wasm32")]
         drop(content);
         phase("drop_content");
         collector.write_image_data(|image| crate::rules::untagged::image_data(&doc, image));
