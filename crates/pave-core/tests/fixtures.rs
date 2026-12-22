@@ -1024,6 +1024,103 @@ fn unicode_values_stand_for_characters() {
     assert_eq!(failures(replaced, "wcag"), Vec::<String>::new());
 }
 
+/// The text, the widths and the glyph lists of a font have to agree with its font program
+/// (ISO 14289-1, 7.21.4 to 7.21.8).
+#[test]
+fn fonts_agree_with_their_programs() {
+    let cases: [(&str, &[&str]); 24] = [
+        ("font-type1", &[]),
+        ("font-cff", &[]),
+        ("font-cid-cff", &[]),
+        ("font-notdef", &["font-glyphs/notdef"]),
+        ("font-notdef-invisible", &["font-glyphs/notdef"]),
+        ("font-notdef-by-name", &["font-glyphs/notdef"]),
+        ("font-glyph-missing", &["font-glyphs/missing"]),
+        ("font-glyph-missing-by-name", &["font-glyphs/missing"]),
+        ("font-glyph-missing-by-cid", &["font-glyphs/missing"]),
+        ("font-glyph-missing-invisible", &[]),
+        ("font-widths-differ", &["font-widths/mismatch"]),
+        ("font-widths-rounded", &[]),
+        ("font-widths-default", &["font-widths/mismatch"]),
+        (
+            "font-charset-incomplete",
+            &["font-subset/charset-incomplete"],
+        ),
+        ("font-charset-extra", &["font-subset/charset-extra"]),
+        ("font-cidset-incomplete", &["font-subset/cidset-incomplete"]),
+        (
+            "font-cidset-incomplete-truetype",
+            &["font-subset/cidset-incomplete"],
+        ),
+        ("font-cidset-extra", &[]),
+        ("font-glyph-lists-full-font", &[]),
+        ("font-cmap-symbol", &[]),
+        ("font-cmap-symbolic-none", &["truetype-cmap/none"]),
+        ("font-cmap-symbolic-several", &["truetype-cmap/ambiguous"]),
+        ("font-cmap-only-symbol", &["truetype-cmap/none"]),
+        (
+            "font-cmap-differences-no-unicode",
+            &["truetype-cmap/no-unicode"],
+        ),
+    ];
+    let failed = |name, standard| -> Vec<String> {
+        let mut ids = failures(name, standard);
+        ids.retain(|id| id.starts_with("font-") || id.starts_with("truetype-cmap/"));
+        ids
+    };
+    for (name, expected) in cases {
+        assert_eq!(failed(name, "pdfua"), expected, "{name}");
+        assert_eq!(failed(name, "wcag"), Vec::<String>::new(), "{name}");
+    }
+}
+
+/// What only a person can settle is a warning: an entry too many in `/CIDSet`, which the standard
+/// does not forbid, and a font program that cannot be read.
+#[test]
+fn doubtful_font_programs_give_warnings() {
+    for (name, id) in [
+        ("font-cidset-extra", "font-subset/cidset-extra"),
+        ("font-program-damaged", "font-program/not-checked"),
+    ] {
+        let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+        let issue = report.issues.iter().find(|i| i.id == id);
+        assert_eq!(issue.expect(name).status, "warning", "{name}");
+        assert_eq!(failures(name, "pdfua"), Vec::<String>::new(), "{name}");
+    }
+}
+
+/// A finding names the font and the character codes.
+#[test]
+fn font_findings_say_what_is_wrong() {
+    for (name, id, context) in [
+        (
+            "font-widths-differ",
+            "font-widths/mismatch",
+            "Font PAVEAA+PaveLetters: character code 65 is 550 wide in the font dictionary and 500 in the font program",
+        ),
+        (
+            "font-widths-default",
+            "font-widths/mismatch",
+            "Font PAVEAA+PaveLetters: character code 34 is 600 wide in the font dictionary and 500 in the font program, and 1 more differ",
+        ),
+        (
+            "font-glyph-missing",
+            "font-glyphs/missing",
+            "Font PAVEAA+PaveLetters: character code 300",
+        ),
+        (
+            "font-cidset-incomplete",
+            "font-subset/cidset-incomplete",
+            "Font PAVEAA+PaveLetters: CID 35",
+        ),
+    ] {
+        let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+        let issue = report.issues.iter().find(|i| i.id == id).expect(name);
+        let found = issue.occurrences[0].context.as_deref();
+        assert_eq!(found, Some(context), "{name}");
+    }
+}
+
 /// A span is a number from the file, so the cost of a table must not depend on its size.
 #[test]
 fn table_spans_do_not_drive_memory_or_time() {

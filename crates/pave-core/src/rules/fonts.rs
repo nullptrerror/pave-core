@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MPL-2.0
 
 //! Font checks (ISO 14289-1, 7.21): embedding, TrueType encoding rules, and Type 2 CID
-//! font `/CIDToGIDMap`, evaluated once per font at its first painted text string.
+//! font `/CIDToGIDMap`, evaluated once per font at its first painted text string. The checks
+//! that need the font program are in `font_programs`.
 
 use crate::collector::IssueCollector;
 use crate::content_model::{Leaf, LeafKind, PageContent};
@@ -16,7 +17,7 @@ use std::sync::Arc;
 
 const UA_WCAG: &[&str] = &["pdfua", "wcag"];
 
-fn invisible(leaf: &Leaf) -> bool {
+pub(super) fn invisible(leaf: &Leaf) -> bool {
     leaf.raw.get_i64("renderMode") == Some(3)
 }
 
@@ -203,6 +204,7 @@ pub fn check_fonts(
             }
         }
     }
+    super::font_programs::check_font_programs(doc, pages, hooks, collector);
 }
 
 /// Checks whether a font program is embedded per ISO 14289-1, 7.21.4.1 and ISO 32000-1, 9.9.
@@ -239,7 +241,7 @@ pub fn font_embedded(doc: &Document, font: &lopdf::Dictionary, depth: usize) -> 
 /// Resolves a direct (inline) `/Font` resource dictionary for a text leaf whose
 /// `/Resources /Font /<name>` entry is a direct dictionary rather than an indirect reference
 /// (ISO 32000-1, Table 33 & 9.6).
-fn resolve_direct_font<'a>(
+pub(super) fn resolve_direct_font<'a>(
     doc: &'a Document,
     page_id: Option<ObjectId>,
     leaf: &Leaf,

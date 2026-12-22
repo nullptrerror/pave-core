@@ -1,0 +1,99 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "font-notdef-by-name.pdf",
+    "pages": 1,
+    "sizeBytes": 14558
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 42,
+        "warned": 0,
+        "failed": 2
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 37,
+        "warned": 0,
+        "failed": 1
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 5,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "font-glyphs/notdef",
+      "caption": "Text uses the .notdef glyph, which stands for no character",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.21.4.1",
+        "ISO 14289-1:2014, 7.21.8"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 617.6,
+            "right": 93.6,
+            "top": 629.6
+          },
+          "context": "Font PAVEAA+PaveLetters: character code 66"
+        }
+      ]
+    },
+    {
+      "id": "unicode-mapping/unmapped",
+      "caption": "Text uses characters with no Unicode value, so it cannot be read aloud or searched",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.21.7",
+        "Matterhorn 10-001",
+        "Matterhorn 31-027"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 617.6,
+            "right": 93.6,
+            "top": 629.6
+          }
+        }
+      ]
+    }
+  ]
+}

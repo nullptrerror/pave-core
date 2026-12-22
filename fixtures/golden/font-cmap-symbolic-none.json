@@ -1,0 +1,143 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "font-cmap-symbolic-none.pdf",
+    "pages": 1,
+    "sizeBytes": 7458
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 27,
+        "warned": 0,
+        "failed": 3
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 25,
+        "warned": 0,
+        "failed": 2
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 2,
+        "warned": 2,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "truetype-cmap/none",
+      "caption": "Embedded program of a symbolic TrueType font has no character map",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.21.6",
+        "ISO 32000-1:2008, 9.6.6.4"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 695.2,
+            "right": 230.40000000000003,
+            "top": 719.2
+          },
+          "context": "Font PaveBox"
+        }
+      ]
+    },
+    {
+      "id": "unicode-mapping/unmapped",
+      "caption": "Text uses characters with no Unicode value, so it cannot be read aloud or searched",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.21.7",
+        "Matterhorn 10-001",
+        "Matterhorn 31-027"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 695.2,
+            "right": 230.40000000000003,
+            "top": 719.2
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 657.6,
+            "right": 439.19999999999965,
+            "top": 669.6
+          }
+        }
+      ]
+    },
+    {
+      "id": "blank-element/whitespace",
+      "caption": "Structure element holds nothing but whitespace",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 01-006"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 695.2,
+            "right": 230.40000000000003,
+            "top": 719.2
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 657.6,
+            "right": 439.19999999999965,
+            "top": 669.6
+          }
+        }
+      ]
+    }
+  ]
+}

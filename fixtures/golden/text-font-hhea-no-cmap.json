@@ -17,7 +17,7 @@
       "counts": {
         "passed": 25,
         "warned": 0,
-        "failed": 4
+        "failed": 5
       }
     },
     "wcag": {
@@ -72,6 +72,34 @@
       "occurrences": [
         {
           "context": "The catalog has no /Lang"
+        }
+      ]
+    },
+    {
+      "id": "truetype-cmap/none",
+      "caption": "Embedded program of a non-symbolic TrueType font has no non-symbolic character map",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.21.6",
+        "ISO 32000-1:2008, 9.6.6.4"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 697.6,
+            "right": 230.40000000000003,
+            "top": 721.6
+          },
+          "context": "Font PaveBox"
         }
       ]
     },

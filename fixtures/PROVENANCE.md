@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **297**
+Total fixtures: **323**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -130,13 +130,38 @@ Total fixtures: **297**
 | `pdfs/figure-no-alt.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Figure without alternate text |
 | `pdfs/figure-no-bbox.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Figure with alternate text and no BBox attribute |
 | `pdfs/figure-with-alt.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Figure with alternate text and a BBox |
+| `pdfs/font-cff.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | text in a subset of a CFF font whose /Widths and /CharSet agree with its program |
+| `pdfs/font-charset-extra.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a CFF subset whose /CharSet lists a letter that the program does not have (ISO 14289-1, 7.21.4.2) |
+| `pdfs/font-charset-incomplete.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Type 1 subset whose /CharSet leaves out a letter (ISO 14289-1, 7.21.4.2) |
+| `pdfs/font-cid-cff.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | text in a subset of a CID-keyed CFF font whose /W and /CIDSet agree with its program |
+| `pdfs/font-cidset-extra.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a CID-keyed CFF subset whose /CIDSet lists a CID that the program does not have |
+| `pdfs/font-cidset-incomplete-truetype.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a TrueType subset whose /CIDSet lists only the glyphs of the text (ISO 14289-1, 7.21.4.2) |
+| `pdfs/font-cidset-incomplete.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a CID-keyed CFF subset whose /CIDSet leaves out a glyph (ISO 14289-1, 7.21.4.2) |
+| `pdfs/font-cmap-differences-no-unicode.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a non-symbolic font with /Differences whose only character map is (1,0) (ISO 14289-1, 7.21.6) |
+| `pdfs/font-cmap-only-symbol.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | the box font as a non-symbolic font whose only character map is (3,0) (ISO 14289-1, 7.21.6) |
+| `pdfs/font-cmap-symbol.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | the box font as a symbolic font with the character maps (1,0) and (3,0) |
+| `pdfs/font-cmap-symbolic-none.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | the box font as a symbolic font without a character map (ISO 14289-1, 7.21.6) |
+| `pdfs/font-cmap-symbolic-several.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | the box font as a symbolic font with the character maps (1,0) and (3,1) (ISO 14289-1, 7.21.6) |
 | `pdfs/font-direct-inline-not-embedded.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | unembedded Type 1 font stored directly inline in page /Resources /Font dictionary (ISO 32000-1, Table 33 & 9.6; ISO 14289-1, 7.21.4.1) |
+| `pdfs/font-glyph-lists-full-font.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a wrong /CharSet in a font that is not a subset, where it does not matter |
+| `pdfs/font-glyph-missing-by-cid.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | text with a CID that the CFF program does not have (ISO 14289-1, 7.21.4.1) |
+| `pdfs/font-glyph-missing-by-name.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | the letter D in a Type 1 font whose program has A, B and C (ISO 14289-1, 7.21.4.1) |
+| `pdfs/font-glyph-missing-invisible.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a CID above the last glyph and a wrong width, both only in rendering mode 3 |
+| `pdfs/font-glyph-missing.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | text with a CID above the last glyph of the TrueType program (ISO 14289-1, 7.21.4.1) |
 | `pdfs/font-nonsymbolic-tt-non-agl.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | non-symbolic TrueType font whose /Encoding /Differences contains non-AGL glyph names /.notdef and /g5167 (ISO 14289-1, 7.21.6) |
 | `pdfs/font-not-embedded.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | text in Helvetica, not embedded |
+| `pdfs/font-notdef-by-name.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a letter of a Type 1 font that /Differences names .notdef (ISO 14289-1, 7.21.8) |
+| `pdfs/font-notdef-invisible.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | text with character code 0, the .notdef glyph, in rendering mode 3 (ISO 14289-1, 7.21.8) |
+| `pdfs/font-notdef.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | text with character code 0, the .notdef glyph, in a Type 0 font (ISO 14289-1, 7.21.8) |
+| `pdfs/font-program-damaged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Type 1 font whose program is cut off after its clear part |
 | `pdfs/font-type0-predefined-cmap-csi.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Type 0 fonts using predefined Table 118 CJK CMap names validate CIDSystemInfo Registry, Ordering, and Supplement compatibility against the descendant CIDFont (ISO 14289-1, 7.21.3.1) |
 | `pdfs/font-type0-unembedded-non-table118-cmap.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Type 0 font using an unembedded non-Table-118 CMap name /CustomNonStandardCMap (ISO 14289-1, 7.21.3.3) |
 | `pdfs/font-type0-usecmap-custom-stream.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Type 0 font with embedded CMap whose /UseCMap references another custom CMap stream instead of an ISO 32000-1 Table 118 predefined CMap (ISO 14289-1, 7.21.3.3) |
 | `pdfs/font-type0-usecmap-predefined-valid.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Type 0 font with embedded CMap whose /UseCMap references ISO 32000-1 Table 118 predefined CMap /H (ISO 14289-1, 7.21.3.3) |
+| `pdfs/font-type1.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | text in a subset of a Type 1 font whose /Widths and /CharSet agree with its program |
+| `pdfs/font-widths-default.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a CID-keyed CFF font without /W, so that every glyph is 600 wide (ISO 14289-1, 7.21.5) |
+| `pdfs/font-widths-differ.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Type 1 font whose /Widths gives 550 for a letter that is 500 wide (ISO 14289-1, 7.21.5) |
+| `pdfs/font-widths-rounded.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Type 1 font whose /Widths differ from the program by up to one thousandth |
 | `pdfs/font-zero-ascent-descent.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Type 1 font with /Widths and a zero-height FontDescriptor (/Ascent 0 /Descent 0 /FontBBox [0 0 0 0]) preserves horizontal text bounds along the baseline (ISO 32000-1, Table 122 and 9.4.4) |
 | `pdfs/headings-first-h2.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | the first heading is H2 |
 | `pdfs/headings-h-and-hn.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an H element beside numbered headings |

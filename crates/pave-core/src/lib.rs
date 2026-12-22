@@ -10,6 +10,7 @@ pub mod content_model;
 pub mod context;
 pub mod encodings;
 pub mod fasthash;
+pub mod font_program;
 pub mod hooks;
 pub mod issues;
 pub mod leaf_export;
