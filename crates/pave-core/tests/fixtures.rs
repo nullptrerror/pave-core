@@ -1725,6 +1725,27 @@ fn content_that_cannot_be_decoded_is_reported_and_not_guessed() {
     }
 }
 
+/// A stream is read to its end even if its length is wrong, and the report says that it is.
+#[test]
+fn a_wrong_stream_length_is_reported() {
+    let name = "stream-length-wrong";
+    let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+    assert!(report.scan.engine_completed);
+    let found = |id: &str| report.issues.iter().find(|i| i.id == id).expect(id);
+    assert_eq!(found("content-tagging/untagged-text").occurrence_count, 1);
+    let issue = found("file-syntax/stream-length");
+    let context = issue.occurrences[0].context.as_deref();
+    assert_eq!((issue.occurrence_count, context), (1, Some("Object 10 0")));
+
+    // Blank lines after the data that the length counts are no fault.
+    let mut d = fixture_suite::cases::basic();
+    d.draw(0, "BT /F1 12 Tf 72 560 Td (Untagged) Tj ET\n\n\n");
+    let pdf = fixture_suite::builder::with_shorter_length(d.finish(), "Untagged", 2);
+    let report = Scanner::scan_bytes(&pdf, name, None).expect("scan");
+    let ids: Vec<_> = report.issues.iter().map(|i| i.id.as_str()).collect();
+    assert_eq!(ids, ["content-tagging/untagged-text"]);
+}
+
 /// Text in the margins and text that pages repeat belongs to the design of the pages.
 #[test]
 fn body_text_as_an_artifact_is_told_from_page_design() {

@@ -3,7 +3,7 @@
 
 //! The fixtures: each a function building one PDF from `basic()`, a clean tagged PDF/UA document
 //! with a heading and a paragraph, changed in one way. Names say what is wrong; `about` says how.
-use super::builder::{name, pdf_str, rect, text_string, Doc, Fixture};
+use super::builder::{name, pdf_str, rect, text_string, with_shorter_length, Doc, Fixture};
 use lopdf::{dictionary, Object};
 
 /// The clean document: a level-1 heading and a paragraph on one page.
@@ -1613,7 +1613,8 @@ fixtures! { fonts;
             let file = d.d.get_dictionary(desc).unwrap().get(b"FontFile").unwrap().as_reference().unwrap();
             let file = d.d.get_object_mut(file).unwrap().as_stream_mut().unwrap();
             let clear = file.dict.get(b"Length1").unwrap().as_i64().unwrap() as usize;
-            file.content.truncate(clear);
+            let clear = file.content[..clear].to_vec();
+            file.set_content(clear);
         })
     };
     "font-cmap-symbol" => "the box font as a symbolic font with the character maps (1,0) and (3,0)", || box_font_cmaps(4, &[(1, 0), (3, 0)]).finish();
@@ -3601,6 +3602,11 @@ fixtures! { contrast;
         d.byte_patches.push((b"/Unique1", b" )) ##  "));
         d.draw(0, "BT /F1 12 Tf 72 560 Td (Untagged) Tj ET");
         d.finish()
+    };
+    "stream-length-wrong" => "Page content whose /Length is too small: the content is checked, and file-syntax/stream-length names the object (ISO 32000-1, 7.3.8.2)", || {
+        let mut d = basic();
+        d.draw(0, "BT /F1 12 Tf 72 560 Td (Untagged) Tj ET % last");
+        with_shorter_length(d.finish(), "% last", 2)
     };
     "damaged-stream-end" => "Page content whose endstream keyword is misspelled: the content is checked, and file-syntax/damaged-object names the object (ISO 32000-1, 7.3.8.1)", || {
         let mut d = basic();

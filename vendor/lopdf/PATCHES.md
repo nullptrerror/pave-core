@@ -59,6 +59,7 @@
    - Do the same for `ASCII85Decode` data with other characters in it and for `RunLengthDecode` data that ends within a run. Skip NUL as white space in `ASCII85Decode` and `ASCIIHexDecode` data (`ISO 32000-1`, 7.2.2).
    - Give no output for `FlateDecode` data that has no valid header and cannot be read to its end. Before, bytes that are not compressed data at all gave a few random ones.
    - Show the cause in the text of `Error::Decompress`.
+   - Mark a stream whose `/Length` was wrong and has been corrected (`Stream::wrong_length`), so that a report can name it (`ISO 32000-1`, 7.3.8.2).
    - Name the filter in the error for a filter that cannot be decoded, and do not send readers of a report to the upstream issue tracker.
    - Parse the first object number of a cross-reference section as `u64`, so that 32-bit and 64-bit builds read the same tables (`ISO 32000-1`, 7.5.4).
 9. **Finding the pages of damaged and encrypted files (`src/document.rs`, `src/reader.rs`, `src/object_stream.rs`, `src/encryption.rs`, `src/encryption/algorithms.rs`):**
