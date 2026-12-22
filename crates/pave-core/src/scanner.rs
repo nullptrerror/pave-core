@@ -63,7 +63,6 @@ impl Scanner {
         let mut phase = phase;
 
         // Isolate consecutive scans executed on the same thread (e.g., browser / batch mode).
-        crate::color::clear_caches();
         hooks.clear_caches();
 
         let doc = match crate::pdf_utils::load_document_bounded(bytes) {

@@ -554,7 +554,7 @@ fn check_text_leaf<'a>(
                                 BackdropScene::new_with_cache_and_roi(
                                     doc,
                                     page,
-                                    Some(Arc::clone(shared_images)),
+                                    Arc::clone(shared_images),
                                     roi,
                                 )
                             });
@@ -588,7 +588,7 @@ fn check_text_leaf<'a>(
 
         let scene = scene_slot.get_or_insert_with(|| {
             let roi = *text_roi.get_or_insert_with(|| page_text_roi(page, cutoff, page_box));
-            BackdropScene::new_with_cache_and_roi(doc, page, Some(Arc::clone(shared_images)), roi)
+            BackdropScene::new_with_cache_and_roi(doc, page, Arc::clone(shared_images), roi)
         });
         // General per-glyph body sampling path (images, gradients, partial shapes, patterns,
         // non-rectangular clips, soft masks, and transparency groups).

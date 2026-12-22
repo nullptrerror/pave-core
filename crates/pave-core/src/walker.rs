@@ -5,10 +5,12 @@
 //! Form XObjects, marked-content stacks, and geometry from PDF pages.
 
 use crate::cmap::{CMap, CMaps};
-use crate::color::{is_cmyk_based, space_from_resource_with_hooks, to_rgb_with_hooks, Space};
+use crate::color::{is_cmyk_based, space_from_resource, to_rgb_with_hooks, Space};
 use crate::font_values::{simple_widths, CidWidths, FontValues, VerticalWidths};
+use crate::function::Functions;
 use crate::hooks::{CustomCMap, DefaultHooks, OperandKind, ScanHooks};
 use crate::leafcode::{Record, RecordBatch, RecordWriter};
+use crate::pdf_utils::ReadOnce;
 use crate::standard_fonts::*;
 use lopdf::{content::Operations, dictionary, Dictionary, Document, Object, ObjectId};
 use serde_json::{json, Value};
@@ -31,6 +33,13 @@ const BYTE_LIMIT: &str = "decoded content byte limit";
 /// content multiply what a small file makes the walker keep.
 const MAX_RECORD_BYTES: usize = 256 << 20;
 const MAX_BYTES: usize = crate::pdf_utils::MAX_CONTENT_DECOMPRESSED_BYTES;
+/// Work for the colours of one page, as `Space::cost` counts it: about a quarter of a second. The
+/// busiest of the pages in 12,188 files needs 173,439.
+const MAX_COLOR_WORK: u64 = 1 << 26;
+/// Dashes and gaps read of an ExtGState's `/D`. Real ones have up to 4.
+const MAX_DASHES: usize = 1024;
+/// Groups and operators evaluated of a visibility expression. Real ones have up to 10.
+const MAX_VISIBILITY_ITEMS: usize = 10_000;
 /// Graphics-state and marked-content nesting.
 const MAX_NESTING: usize = 4096;
 pub type Matrix = [f64; 6];
@@ -2692,6 +2701,20 @@ impl Default for RareState {
     }
 }
 
+/// The colour in RGB, or `None` once the page has used up its work for colours.
+fn rgb_within_limit(
+    space: &Space,
+    components: &[f64],
+    hooks: &dyn ScanHooks,
+    work: &mut u64,
+) -> Option<crate::color::Rgb> {
+    *work = work.saturating_add(space.cost());
+    if *work > MAX_COLOR_WORK {
+        return None;
+    }
+    to_rgb_with_hooks(space, components, hooks)
+}
+
 #[derive(Clone)]
 struct State {
     ctm: Matrix,
@@ -2756,15 +2779,15 @@ impl State {
     }
 
     #[inline]
-    fn resolved_fill(&self, doc: &Document, hooks: &dyn ScanHooks) -> CachedFill {
+    fn resolved_fill(&self, doc: &Document, hooks: &dyn ScanHooks, work: &mut u64) -> CachedFill {
         if let Some(cached) = self.fill_cache.get() {
             return cached;
         }
         let sp = self.fill_space.as_space();
         let cached = CachedFill {
-            rgb: to_rgb_with_hooks(doc, sp, &self.fill, hooks),
+            rgb: rgb_within_limit(sp, &self.fill, hooks, work),
             alt: hooks.convert_alt_color(doc, sp, &self.fill),
-            sampled_tint: crate::color::is_sampled_tint(doc, sp),
+            sampled_tint: crate::color::is_sampled_tint(sp),
             from_cmyk: is_cmyk_based(sp),
             gray: matches!(sp, Space::Gray),
             short: !matches!(sp, Space::Pattern(_) | Space::Unknown(_))
@@ -2775,13 +2798,18 @@ impl State {
     }
 
     #[inline]
-    fn resolved_stroke(&self, doc: &Document, hooks: &dyn ScanHooks) -> CachedStroke {
+    fn resolved_stroke(
+        &self,
+        doc: &Document,
+        hooks: &dyn ScanHooks,
+        work: &mut u64,
+    ) -> CachedStroke {
         if let Some(cached) = self.stroke_cache.get() {
             return cached;
         }
         let sp = self.stroke_space.as_space();
         let cached = CachedStroke {
-            rgb: to_rgb_with_hooks(doc, sp, &self.stroke, hooks),
+            rgb: rgb_within_limit(sp, &self.stroke, hooks, work),
             alt: hooks.convert_alt_color(doc, sp, &self.stroke),
             gray: matches!(sp, Space::Gray),
             short: !matches!(sp, Space::Pattern(_) | Space::Unknown(_))
@@ -2885,6 +2913,10 @@ struct OcConfig {
     base_off: bool,
     on: HashSet<ObjectId>,
     off: HashSet<ObjectId>,
+    /// Whether the content of a group or membership dictionary is hidden.
+    hidden: ReadOnce<ObjectId, bool>,
+    /// The groups in an array, and how many of them are visible.
+    groups: ReadOnce<ObjectId, (usize, usize)>,
 }
 impl OcConfig {
     fn from_doc(doc: &Document) -> Self {
@@ -2920,22 +2952,30 @@ impl OcConfig {
             !self.off.contains(&id)
         }
     }
-    fn eval_ve(&self, doc: &Document, expr: &[Object], depth: usize) -> Option<bool> {
+    /// `left` counts down the items that may still be evaluated.
+    fn eval_ve(
+        &self,
+        doc: &Document,
+        expr: &[Object],
+        depth: usize,
+        left: &mut usize,
+    ) -> Option<bool> {
         if depth > 16 {
             return None;
         }
         let op = expr.first()?.as_name().ok()?;
-        let vals: Vec<bool> = expr[1..]
-            .iter()
-            .filter_map(|item| match item {
+        let mut vals = Vec::new();
+        for item in &expr[1..] {
+            *left = left.checked_sub(1)?;
+            vals.extend(match item {
                 Object::Reference(id) => match doc.get_object(*id) {
-                    Ok(Object::Array(nested)) => self.eval_ve(doc, nested, depth + 1),
+                    Ok(Object::Array(nested)) => self.eval_ve(doc, nested, depth + 1, left),
                     _ => Some(self.group_visible(*id)),
                 },
-                Object::Array(nested) => self.eval_ve(doc, nested, depth + 1),
+                Object::Array(nested) => self.eval_ve(doc, nested, depth + 1, left),
                 _ => None,
-            })
-            .collect();
+            });
+        }
         if vals.is_empty() {
             return Some(true);
         }
@@ -2951,6 +2991,16 @@ impl OcConfig {
         if self.off.is_empty() && !self.base_off {
             return false;
         }
+        let id = property.as_reference().ok();
+        self.hidden.get(id, || self.read_hidden(doc, property))
+    }
+    fn count_groups(&self, groups: &[Object]) -> (usize, usize) {
+        let groups = groups.iter().filter_map(|o| o.as_reference().ok());
+        groups.fold((0, 0), |(all, visible), id| {
+            (all + 1, visible + usize::from(self.group_visible(id)))
+        })
+    }
+    fn read_hidden(&self, doc: &Document, property: &Object) -> bool {
         let Ok(d) = dict(doc, property) else {
             return false;
         };
@@ -2961,29 +3011,25 @@ impl OcConfig {
                     .and_then(|o| resolve(doc, o).ok())
                     .and_then(|o| o.as_array().ok())
                 {
-                    if let Some(visible) = self.eval_ve(doc, ve, 0) {
+                    let mut left = MAX_VISIBILITY_ITEMS;
+                    if let Some(visible) = self.eval_ve(doc, ve, 0, &mut left) {
                         return !visible;
                     }
                 }
-                let groups: Vec<ObjectId> = match d.get_opt(b"OCGs") {
-                    Some(Object::Reference(r)) => match doc.get_object(*r) {
-                        Ok(Object::Array(a)) => {
-                            a.iter().filter_map(|o| o.as_reference().ok()).collect()
-                        }
-                        _ => vec![*r],
+                let (all, on) = match d.get_opt(b"OCGs") {
+                    Some(group @ Object::Reference(id)) => match doc.get_object(*id) {
+                        Ok(Object::Array(a)) => self.groups.get(Some(*id), || self.count_groups(a)),
+                        _ => self.count_groups(std::slice::from_ref(group)),
                     },
-                    Some(Object::Array(a)) => {
-                        a.iter().filter_map(|o| o.as_reference().ok()).collect()
-                    }
+                    Some(Object::Array(a)) => self.count_groups(a),
                     _ => return false,
                 };
-                if groups.is_empty() {
+                if all == 0 {
                     return false;
                 }
-                let on = groups.iter().filter(|&&g| self.group_visible(g)).count();
                 let visible = match d.get_opt(b"P").and_then(|o| o.as_name().ok()) {
-                    Some(b"AllOn") => on == groups.len(),
-                    Some(b"AnyOff") => on < groups.len(),
+                    Some(b"AllOn") => on == all,
+                    Some(b"AnyOff") => on < all,
                     Some(b"AllOff") => on == 0,
                     _ => on > 0,
                 };
@@ -3595,8 +3641,13 @@ struct Walker<'a> {
     active_forms: HashSet<ObjectId>,
     operations: usize,
     decoded_bytes: usize,
-    /// Approximate size of the mark stacks kept with `sequences`.
+    /// Approximate size of the marks kept, in `sequences` as well.
     mark_bytes: usize,
+    /// Work done for colours, up to `MAX_COLOR_WORK`.
+    color_work: u64,
+    /// Whether optional content is hidden, by the address of the dictionary that has the property
+    /// and the property's name in it.
+    oc_hidden: HashMap<(usize, Vec<u8>), bool>,
     /// Per font resource (resources pointer, name): cached widths and metadata record fields.
     fonts: HashMap<(usize, String), FontCacheEntry>,
     /// Per indirect font object selected via `ExtGState` `/Font`: cached widths and metadata.
@@ -3630,6 +3681,7 @@ struct Walker<'a> {
     text_operands: TextOperands,
     /// Document-level cached readings shared across pages (`DocumentReading`).
     reading: Option<&'a DocumentReading>,
+    functions: &'a Functions,
     /// Every marked-content sequence with an MCID, painted or not: `(stream, mcid)`.
     sequences: Vec<Value>,
     /// First operator state or operand violation encountered (ISO 32000-2, Figure 9 / Annex A).
@@ -3773,12 +3825,12 @@ impl Walker<'_> {
         let stream_unpainted = self.stream_unpainted;
         let leaf_index = self.leaves.len() as u64;
         let fill_c = if need_fill {
-            Some(state.resolved_fill(doc, hooks))
+            Some(state.resolved_fill(doc, hooks, &mut self.color_work))
         } else {
             None
         };
         let stroke_c = if need_stroke {
-            Some(state.resolved_stroke(doc, hooks))
+            Some(state.resolved_stroke(doc, hooks, &mut self.color_work))
         } else {
             None
         };
@@ -4875,7 +4927,9 @@ impl Walker<'_> {
                             .and_then(|o| o.as_name().ok())
                             .ok_or_else(|| error("missing marked tag"))?;
                         let mut properties = op.operands.get(1);
+                        let mut resource = None;
                         if let Some(Object::Name(key)) = properties {
+                            resource = Some((resources as *const Dictionary as usize, key));
                             properties = resources
                                 .get_opt(b"Properties")
                                 .and_then(|o| dict(self.doc, o).ok())
@@ -4907,8 +4961,15 @@ impl Walker<'_> {
                                 .map(|n| String::from_utf8_lossy(n).into_owned())
                         };
                         // Optional content off in the default configuration (ISO 32000-1, 8.11).
-                        let oc_hidden =
-                            tag == b"OC" && properties.is_some_and(|p| self.oc.hidden(self.doc, p));
+                        let hidden = || properties.is_some_and(|p| self.oc.hidden(self.doc, p));
+                        let oc_hidden = tag == b"OC"
+                            && match resource {
+                                Some((owner, name)) => *self
+                                    .oc_hidden
+                                    .entry((owner, name.clone()))
+                                    .or_insert_with(hidden),
+                                None => hidden(),
+                            };
                         let mark = json!({"seq":self.sequence_count+1,"ocHidden":oc_hidden,"tag":String::from_utf8_lossy(tag),"mcid":mcid,"ownerId":owner,"streamObjectId":stream,"lang":property(b"Lang"),"actualText":property(b"ActualText"),"alt":property(b"Alt"),"expansionText":property(b"E"),"type":name_property(b"Type"),"subtype":name_property(b"Subtype"),"placement":(state.base_ctm!=IDENTITY).then_some(state.base_ctm)});
                         // A sequence with replacement texts keeps its mark stack (enclosing marks, then its
                         // own): the validator evaluates those of sequences that paint nothing too.
@@ -4920,9 +4981,15 @@ impl Walker<'_> {
                             .filter(|m| mcid.is_none() && !m["mcid"].is_null())
                             .map(|m| m["ownerId"].clone())
                             .collect();
-                        // About 1 KB for each mark kept as JSON, 64 bytes for each owner's name.
-                        let kept_marks = 1 + if keeps_stack { marks.len() + 1 } else { 0 };
-                        self.mark_bytes += 1024 * kept_marks + 64 * tagged_owners.len();
+                        // About 1 KB for each mark kept as JSON and its texts, 64 bytes for each
+                        // owner's name.
+                        let enclosing = marks_cache.encoded.len();
+                        marks_cache.push(&mark);
+                        let texts = marks_cache.encoded.len() - enclosing;
+                        self.mark_bytes += 1024 + 2 * texts + 64 * tagged_owners.len();
+                        if keeps_stack {
+                            self.mark_bytes += 1024 * (marks.len() + 1) + marks_cache.encoded.len();
+                        }
                         let stack = || {
                             keeps_stack.then(|| {
                                 marks
@@ -4942,7 +5009,6 @@ impl Walker<'_> {
                         "taggedOwners":tagged_owners,"marks":stack()}));
                         }
                         self.sequence_count += 1;
-                        marks_cache.push(&mark);
                         marks.push(mark);
                     }
                     "EMC" => {
@@ -5358,8 +5424,12 @@ impl Walker<'_> {
                                     {
                                         cached.clone()
                                     } else {
-                                        let space_raw = space_from_resource_with_hooks(
-                                            self.doc, resources, name, self.hooks,
+                                        let space_raw = space_from_resource(
+                                            self.doc,
+                                            resources,
+                                            name,
+                                            self.functions,
+                                            self.hooks,
                                         );
                                         let initial = ColorValues::initial_for(&space_raw);
                                         let space = StateSpace::from_space(space_raw);
@@ -5538,9 +5608,7 @@ impl Walker<'_> {
                                             Space::Pattern(Some(base))
                                                 if col_vals.len() == base.components() =>
                                             {
-                                                to_rgb_with_hooks(
-                                                    self.doc, base, col_vals, self.hooks,
-                                                )
+                                                rgb_within_limit(base, col_vals, self.hooks, &mut self.color_work)
                                             }
                                             _ => None,
                                         };
@@ -5662,6 +5730,7 @@ impl Walker<'_> {
                                                                     .and_then(|o| o.as_array().ok())
                                                                     .map(|a| {
                                                                         a.iter()
+                                                                            .take(MAX_DASHES)
                                                                             .filter_map(|v| {
                                                                                 number(self.doc, v)
                                                                                     .ok()
@@ -6243,10 +6312,11 @@ impl Walker<'_> {
                         let x_id = object_id(value);
                         // Optional content attached directly to an Image or Form XObject
                         // (ISO 32000-1, 8.11.3.3, Tables 89 & 95).
-                        let xobj_oc_hidden = x
-                            .dict
-                            .get_opt(b"OC")
-                            .is_some_and(|oc| self.oc.hidden(self.doc, oc));
+                        let xobj_oc_hidden = x.dict.get_opt(b"OC").is_some_and(|oc| {
+                            let key = (&raw const *x as usize, b"OC".to_vec());
+                            let hidden = || self.oc.hidden(self.doc, oc);
+                            *self.oc_hidden.entry(key).or_insert_with(hidden)
+                        });
                         match name(&x.dict, b"Subtype").as_deref() {
                             Some("Image") => {
                                 let stencil =
@@ -7184,7 +7254,17 @@ pub fn form_leaves_with_hooks(
     ctm: Matrix,
     hooks: &dyn ScanHooks,
 ) -> Result<(Vec<Value>, Vec<Value>), String> {
-    stream_leaves(doc, form, ctm, true, hooks)
+    stream_leaves(doc, form, ctm, true, None, hooks)
+}
+
+/// `form_leaves` for a form that uses the fonts and functions of others.
+pub(crate) fn form_leaves_with(
+    doc: &Document,
+    form: ObjectId,
+    ctm: Matrix,
+    reading: &DocumentReading,
+) -> Result<(Vec<Value>, Vec<Value>), String> {
+    stream_leaves(doc, form, ctm, true, Some(reading), &DEFAULT_HOOKS)
 }
 
 /// Leaves of a tiling pattern's cell (ISO 32000-1, 8.7.3.1) painted with `matrix` (default hooks).
@@ -7203,7 +7283,17 @@ pub fn pattern_leaves_with_hooks(
     matrix: Matrix,
     hooks: &dyn ScanHooks,
 ) -> Result<(Vec<Value>, Vec<Value>), String> {
-    stream_leaves(doc, pattern, matrix, false, hooks)
+    stream_leaves(doc, pattern, matrix, false, None, hooks)
+}
+
+/// `pattern_leaves` for a pattern that uses the fonts and functions of others.
+pub(crate) fn pattern_leaves_with(
+    doc: &Document,
+    pattern: ObjectId,
+    matrix: Matrix,
+    reading: &DocumentReading,
+) -> Result<(Vec<Value>, Vec<Value>), String> {
+    stream_leaves(doc, pattern, matrix, false, Some(reading), &DEFAULT_HOOKS)
 }
 
 /// Content leaves parsed from raw stream bytes without resources, painted with `ctm` and clipped
@@ -7236,6 +7326,7 @@ pub fn content_leaves_with_hooks(
     state.clip = intersect(None, Some(rectangle(ctm, clip)));
     let parents = HashMap::new();
     let oc = OcConfig::from_doc(doc);
+    let functions = Functions::default();
     let mut walker = Walker {
         oc: &oc,
         doc,
@@ -7251,6 +7342,8 @@ pub fn content_leaves_with_hooks(
         operations: 0,
         decoded_bytes: bytes.len(),
         mark_bytes: 0,
+        color_work: 0,
+        oc_hidden: HashMap::new(),
         fonts: HashMap::new(),
         fonts_by_id: HashMap::new(),
         last_font: None,
@@ -7275,6 +7368,7 @@ pub fn content_leaves_with_hooks(
         invalid_colours: Vec::new(),
         invalid_colour_count: 0,
         reading: None,
+        functions: &functions,
     };
     walker.walk(
         bytes,
@@ -7295,6 +7389,7 @@ fn stream_leaves(
     form: ObjectId,
     ctm: Matrix,
     apply_matrix: bool,
+    reading: Option<&DocumentReading>,
     hooks: &dyn ScanHooks,
 ) -> Result<(Vec<Value>, Vec<Value>), String> {
     let stream = doc
@@ -7328,9 +7423,10 @@ fn stream_leaves(
         .get_plain_content_with_limit(MAX_BYTES)
         .map_err(error)?;
     let parents = HashMap::new();
-    let oc = OcConfig::from_doc(doc);
+    let unshared = DocumentReading::default();
+    let shared = reading.unwrap_or(&unshared);
     let mut walker = Walker {
-        oc: &oc,
+        oc: shared.oc(doc),
         doc,
         parents: &parents,
         hooks,
@@ -7344,6 +7440,8 @@ fn stream_leaves(
         operations: 0,
         decoded_bytes: bytes.len(),
         mark_bytes: 0,
+        color_work: 0,
+        oc_hidden: HashMap::new(),
         fonts: HashMap::new(),
         fonts_by_id: HashMap::new(),
         last_font: None,
@@ -7367,7 +7465,8 @@ fn stream_leaves(
         lenient: true,
         invalid_colours: Vec::new(),
         invalid_colour_count: 0,
-        reading: None,
+        reading,
+        functions: &shared.functions,
     };
     let resources_owner = match stream.dict.get_opt(b"Resources") {
         Some(Object::Reference(id)) => Some(ResourceOwner::ResourcesDict(*id)),
@@ -7492,13 +7591,14 @@ pub(crate) fn validator_inventory_batch_with_hooks(
 
 /// Document-wide cached readings shared across threads walking pages of the same document:
 /// optional-content config, lenient ParentTree, indirect font width tables partitioned by
-/// `WalkerPolicy::cache_namespace`, and the values that fonts share.
+/// `WalkerPolicy::cache_namespace`, the values that fonts share, and the functions.
 #[derive(Default)]
 pub struct DocumentReading {
     oc: std::sync::OnceLock<OcConfig>,
     parent_tree: std::sync::OnceLock<(u8, ParentTree)>,
     fonts: std::sync::Mutex<DocumentFontsCache>,
     pub(crate) font_values: FontValues,
+    pub(crate) functions: Functions,
 }
 
 /// A ParentTree's entries by key, and any error encountered while reading it strictly.
@@ -7684,6 +7784,8 @@ fn inventory_with(
         operations: 0,
         decoded_bytes: bytes.len(),
         mark_bytes: 0,
+        color_work: 0,
+        oc_hidden: HashMap::new(),
         fonts: HashMap::new(),
         fonts_by_id: HashMap::new(),
         last_font: None,
@@ -7708,6 +7810,7 @@ fn inventory_with(
         invalid_colours: Vec::new(),
         invalid_colour_count: 0,
         reading: Some(reading),
+        functions: &reading.functions,
     };
     if let Some(reason) = resources_error {
         walker.leave_out(reason, false);
@@ -7727,6 +7830,9 @@ fn inventory_with(
         Err(reason) if walker.lenient => walker.leave_out(reason, false),
         Err(_) if walker.state_violation.is_some() => {}
         result => result?,
+    }
+    if walker.color_work > MAX_COLOR_WORK {
+        walker.leave_out(error("colour function limit"), false);
     }
     let mut annotations = Vec::new();
     if let Ok(annots) = page_dict.get(b"Annots") {

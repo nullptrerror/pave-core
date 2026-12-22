@@ -13,10 +13,12 @@ pub mod blend;
 pub mod image;
 pub mod shading;
 
-use crate::color::{evaluate, parse_space, to_rgb};
+use crate::color::{parse_space, to_rgb};
 use crate::content_model::{invert, FillIndex, Leaf, LeafKind, PageContent, IDENTITY};
+use crate::function::Function;
 use crate::models::Bounds;
 use crate::pdf_utils::{get_array, get_dict, get_dict_entry, get_number, resolve};
+use crate::walker::DocumentReading;
 use blend::{composite, composite_over_opaque, lum, remove_initial_backdrop, BlendMode};
 use image::DecodedImage;
 use lopdf::{Document, ObjectId};
@@ -41,8 +43,11 @@ type InFlightSlot = Arc<(Mutex<Option<Option<Arc<DecodedImage>>>>, Condvar)>;
 /// concurrent in-flight decodes) and distinct XObjects that carry byte-identical compressed
 /// streams and dictionaries (common in merged PDFs with repeated backgrounds, watermarks,
 /// or letterheads).
+#[derive(Default)]
 pub struct SharedImageCache {
     inner: Mutex<SharedImageCacheInner>,
+    /// What images, shadings, patterns and masks share besides.
+    reading: Arc<DocumentReading>,
 }
 
 #[derive(Default)]
@@ -54,17 +59,9 @@ struct SharedImageCacheInner {
     total_bytes: usize,
 }
 
-impl Default for SharedImageCache {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl SharedImageCache {
     pub fn new() -> Self {
-        Self {
-            inner: Mutex::new(SharedImageCacheInner::default()),
-        }
+        Self::default()
     }
 
     fn fingerprint(content: &[u8]) -> (usize, u64, u64) {
@@ -181,7 +178,7 @@ impl SharedImageCache {
         };
 
         // 4. Decode outside the lock so sibling page threads never block on JPEG/JPX decoding.
-        let decoded = image::decode_xobject(doc, id).map(Arc::new);
+        let decoded = image::decode_xobject(doc, id, &self.reading).map(Arc::new);
 
         let result = if let Ok(mut guard) = self.inner.lock() {
             guard.in_flight.remove(&id);
@@ -365,7 +362,7 @@ struct SceneIndex {
     band_height: f64,
     bands: Vec<Vec<usize>>,
     cache: RefCell<SceneCache>,
-    shared_images: Option<Arc<SharedImageCache>>,
+    shared: Arc<SharedImageCache>,
     depth: usize,
 }
 
@@ -540,7 +537,7 @@ enum ParsedPattern {
 struct ParsedSoftMask {
     is_luminosity: bool,
     backdrop: [f64; 3],
-    transfer: Option<ObjectId>,
+    transfer: Option<Arc<Function>>,
     bbox: Option<[f64; 4]>,
     page: PageContent,
     index: SceneIndex,
@@ -549,27 +546,27 @@ struct ParsedSoftMask {
 impl<'a> BackdropScene<'a> {
     /// Builds a spatial backdrop index borrowing `page` directly without cloning leaf data.
     pub fn new(doc: &'a Document, page: &'a PageContent) -> Self {
-        Self::new_with_cache(doc, page, None)
+        Self::new_with_cache(doc, page, Arc::default())
     }
 
     /// Builds a spatial backdrop index sharing a document-level `SharedImageCache`.
     pub fn new_with_cache(
         doc: &'a Document,
         page: &'a PageContent,
-        shared_images: Option<Arc<SharedImageCache>>,
+        shared: Arc<SharedImageCache>,
     ) -> Self {
-        Self::new_with_cache_and_roi(doc, page, shared_images, None)
+        Self::new_with_cache_and_roi(doc, page, shared, None)
     }
 
-    /// Builds a spatial backdrop index sharing `shared_images` and optionally culling backdrop
+    /// Builds a spatial backdrop index sharing `shared` and optionally culling backdrop
     /// leaves outside `roi` (e.g. the union bounding box of all visible text on the page).
     pub fn new_with_cache_and_roi(
         doc: &'a Document,
         page: &'a PageContent,
-        shared_images: Option<Arc<SharedImageCache>>,
+        shared: Arc<SharedImageCache>,
         roi: Option<[f64; 4]>,
     ) -> Self {
-        let index = SceneIndex::new_with_cache_and_roi(page, 0, shared_images, roi);
+        let index = SceneIndex::new(page, 0, shared, roi);
         Self { doc, page, index }
     }
 
@@ -701,14 +698,10 @@ impl<'a> BackdropScene<'a> {
 }
 
 impl SceneIndex {
-    fn new(page: &PageContent, depth: usize) -> Self {
-        Self::new_with_cache_and_roi(page, depth, None, None)
-    }
-
-    fn new_with_cache_and_roi(
+    fn new(
         page: &PageContent,
         depth: usize,
-        shared_images: Option<Arc<SharedImageCache>>,
+        shared: Arc<SharedImageCache>,
         roi: Option<[f64; 4]>,
     ) -> Self {
         const OC_HIDDEN: usize = 0;
@@ -913,7 +906,7 @@ impl SceneIndex {
             band_height,
             bands,
             cache: RefCell::new(SceneCache::default()),
-            shared_images,
+            shared,
             depth,
         }
     }
@@ -1523,7 +1516,7 @@ impl SceneIndex {
                     return PlainEval::Miss;
                 };
                 let (sx, sy) = apply_mat(*inv_ctm, x, y);
-                let Some(rgb) = sh.sample(doc, sx, sy) else {
+                let Some(rgb) = sh.sample(sx, sy) else {
                     return PlainEval::Miss;
                 };
                 PlainEval::Painted(rgb, *alpha, parsed.blend)
@@ -1682,7 +1675,7 @@ impl SceneIndex {
                     return;
                 };
                 let (sx, sy) = apply_mat(*inv_ctm, x, y);
-                let Some(rgb) = sh.sample(doc, sx, sy) else {
+                let Some(rgb) = sh.sample(sx, sy) else {
                     return;
                 };
                 let a = (*alpha * mask_alpha()).clamp(0.0, 1.0);
@@ -1769,17 +1762,14 @@ impl SceneIndex {
             }
         }
         let entry = match key {
-            ImageKey::XObject(id) => match &self.shared_images {
-                Some(shared) => shared.get_or_decode(doc, *id),
-                None => image::decode_xobject(doc, *id).map(Arc::new),
-            },
+            ImageKey::XObject(id) => self.shared.get_or_decode(doc, *id),
             ImageKey::Inline(_) => {
                 if let Some(view) = leaf.raw.view("inlineImage") {
-                    image::decode_inline_view(doc, view).map(Arc::new)
+                    image::decode_inline_view(doc, view, &self.shared.reading).map(Arc::new)
                 } else {
                     leaf.raw
                         .decode_transient("inlineImage")
-                        .and_then(|v| image::decode_inline(doc, &v))
+                        .and_then(|v| image::decode_inline(doc, &v, &self.shared.reading))
                         .map(Arc::new)
                 }
             }
@@ -1817,7 +1807,7 @@ impl SceneIndex {
         }
         let parsed = resolve_resource_object(doc, source, b"Shading")
             .and_then(|obj| get_dict(doc, obj))
-            .and_then(|dict| Shading::parse_dict(doc, dict))
+            .and_then(|dict| Shading::parse_dict(doc, dict, &self.shared.reading.functions))
             .map(Arc::new);
         self.cache
             .borrow_mut()
@@ -1845,7 +1835,8 @@ impl SceneIndex {
             match existing {
                 Some(p) => p?,
                 None => {
-                    let parsed = build_pattern(doc, spec, self.depth + 1).map(Arc::new);
+                    let parsed =
+                        build_pattern(doc, spec, self.depth + 1, &self.shared).map(Arc::new);
                     self.cache.borrow_mut().patterns.insert(key, parsed.clone());
                     parsed?
                 }
@@ -1853,7 +1844,7 @@ impl SceneIndex {
         };
         let (px, py) = apply_mat(spec.inv_matrix, x, y);
         match pat.as_ref() {
-            ParsedPattern::Shading(sh) => sh.sample(doc, px, py).map(|rgb| (rgb, 1.0)),
+            ParsedPattern::Shading(sh) => sh.sample(px, py).map(|rgb| (rgb, 1.0)),
             ParsedPattern::Tiling {
                 x_step,
                 y_step,
@@ -1897,7 +1888,8 @@ impl SceneIndex {
                     None => return 1.0,
                 },
                 None => {
-                    let parsed = build_soft_mask(doc, spec, self.depth + 1).map(Arc::new);
+                    let parsed =
+                        build_soft_mask(doc, spec, self.depth + 1, &self.shared).map(Arc::new);
                     self.cache
                         .borrow_mut()
                         .soft_masks
@@ -1926,14 +1918,9 @@ impl SceneIndex {
             }
         };
 
-        if let Some(tr_id) = mask.transfer {
-            if let Ok(tr_obj) = doc.get_object(tr_id) {
-                if let Some(out) = evaluate(doc, tr_obj, &[value], 0) {
-                    if let Some(&v) = out.first() {
-                        value = v;
-                    }
-                }
-            }
+        let transferred = mask.transfer.as_ref().and_then(|t| t.evaluate(&[value]));
+        if let Some(&v) = transferred.iter().flatten().next() {
+            value = v;
         }
         value.clamp(0.0, 1.0)
     }
@@ -2003,14 +1990,20 @@ fn resolve_resource_object<'a>(
     }
 }
 
-fn build_pattern(doc: &Document, spec: &PatternSpec, depth: usize) -> Option<ParsedPattern> {
+fn build_pattern(
+    doc: &Document,
+    spec: &PatternSpec,
+    depth: usize,
+    shared: &Arc<SharedImageCache>,
+) -> Option<ParsedPattern> {
     let obj = resolve_resource_object(doc, &spec.source, b"Pattern")?;
     let dict = get_dict(doc, obj)?;
     let pattern_type = get_dict_entry(doc, dict, b"PatternType")?.as_i64().ok()?;
     if pattern_type == 2 {
         let sh_obj = get_dict_entry(doc, dict, b"Shading")?;
         let sh_dict = get_dict(doc, sh_obj)?;
-        return Shading::parse_dict(doc, sh_dict).map(ParsedPattern::Shading);
+        return Shading::parse_dict(doc, sh_dict, &shared.reading.functions)
+            .map(ParsedPattern::Shading);
     }
     if pattern_type != 1 || depth > MAX_SUBSCENE_DEPTH {
         return None;
@@ -2045,9 +2038,10 @@ fn build_pattern(doc: &Document, spec: &PatternSpec, depth: usize) -> Option<Par
     } else {
         None
     };
-    let (leaves, clips) = crate::walker::pattern_leaves(doc, pattern_id, IDENTITY).ok()?;
+    let (leaves, clips) =
+        crate::walker::pattern_leaves_with(doc, pattern_id, IDENTITY, &shared.reading).ok()?;
     let page = page_content_from_values(leaves, clips, Some(bbox_arr));
-    let index = SceneIndex::new(&page, depth);
+    let index = SceneIndex::new(&page, depth, Arc::clone(shared), None);
     Some(ParsedPattern::Tiling {
         x_step,
         y_step,
@@ -2058,7 +2052,12 @@ fn build_pattern(doc: &Document, spec: &PatternSpec, depth: usize) -> Option<Par
     })
 }
 
-fn build_soft_mask(doc: &Document, spec: &SoftMaskSpec, depth: usize) -> Option<ParsedSoftMask> {
+fn build_soft_mask(
+    doc: &Document,
+    spec: &SoftMaskSpec,
+    depth: usize,
+    shared: &Arc<SharedImageCache>,
+) -> Option<ParsedSoftMask> {
     let stream = doc.get_object(spec.group_id).ok()?.as_stream().ok()?;
     let mut ctm = spec.matrix;
     if let Some(mat_arr) = get_dict_entry(doc, &stream.dict, b"Matrix")
@@ -2089,10 +2088,10 @@ fn build_soft_mask(doc: &Document, spec: &SoftMaskSpec, depth: usize) -> Option<
         let group_cs = get_dict_entry(doc, &stream.dict, b"Group")
             .and_then(|o| get_dict(doc, o))
             .and_then(|g| g.get(b"CS").ok())
-            .map(|cs| parse_space(doc, cs, 0));
+            .map(|cs| parse_space(doc, cs, &shared.reading.functions));
         if let Some(space) = group_cs {
             let bc = &spec.backdrop[..space.components().min(3)];
-            to_rgb(doc, &space, bc).unwrap_or(spec.backdrop)
+            to_rgb(&space, bc).unwrap_or(spec.backdrop)
         } else {
             spec.backdrop
         }
@@ -2100,13 +2099,15 @@ fn build_soft_mask(doc: &Document, spec: &SoftMaskSpec, depth: usize) -> Option<
         [0.0; 3]
     };
 
-    let (leaves, clips) = crate::walker::form_leaves(doc, spec.group_id, spec.matrix).ok()?;
+    let (leaves, clips) =
+        crate::walker::form_leaves_with(doc, spec.group_id, spec.matrix, &shared.reading).ok()?;
     let page = page_content_from_values(leaves, clips, bbox);
-    let index = SceneIndex::new(&page, depth);
+    let index = SceneIndex::new(&page, depth, Arc::clone(shared), None);
+    let transfer = spec.transfer.map(lopdf::Object::Reference);
     Some(ParsedSoftMask {
         is_luminosity: spec.is_luminosity,
         backdrop,
-        transfer: spec.transfer,
+        transfer: transfer.and_then(|t| shared.reading.functions.read(doc, &t)),
         bbox,
         page,
         index,
