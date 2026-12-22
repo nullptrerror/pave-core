@@ -17,7 +17,7 @@
       "counts": {
         "passed": 2,
         "warned": 0,
-        "failed": 7
+        "failed": 8
       }
     },
     "wcag": {
@@ -25,7 +25,7 @@
       "counts": {
         "passed": 1,
         "warned": 0,
-        "failed": 7
+        "failed": 8
       }
     },
     "quality": {
@@ -38,6 +38,26 @@
     }
   },
   "issues": [
+    {
+      "id": "file-syntax/damaged-object",
+      "caption": "Object is damaged and was read only in part",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 6.1",
+        "ISO 32000-1:2008"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {
+          "context": "Object 6 0: stream without a usable length"
+        }
+      ]
+    },
     {
       "id": "tagged-flag/off",
       "caption": "Document does not declare itself as tagged",

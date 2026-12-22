@@ -38,6 +38,7 @@ mod font;
 
 pub use document::{Document, LostPage};
 pub use object::{Dictionary, DictionaryHasher, Object, ObjectId, Stream, StringFormat};
+pub use parser::damaged::ObjectDamage;
 pub use parser::{RealParser, real_parser, set_real_parser};
 
 pub use bookmarks::Bookmark;

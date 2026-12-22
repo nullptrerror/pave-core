@@ -7,6 +7,7 @@ use std::fs::File;
 #[cfg(not(feature = "async"))]
 use std::io::Read;
 use std::path::Path;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 #[cfg(feature = "rayon")]
 use rayon::prelude::*;
@@ -25,7 +26,7 @@ use crate::load_options::{FilterFunc, LoadOptions};
 use crate::object_stream::ObjectStream;
 use crate::parser;
 use crate::xref::{Xref, XrefEntry, XrefType};
-use crate::{Dictionary, Document, Error, IncrementalDocument, Object, ObjectId, Result};
+use crate::{Dictionary, Document, Error, IncrementalDocument, Object, ObjectDamage, ObjectId, Result};
 
 #[cfg(not(feature = "async"))]
 impl Document {
@@ -87,6 +88,7 @@ impl Document {
             strict: options.strict,
             max_decompressed_size: options.max_decompressed_size,
             normal_offsets: Vec::new(),
+            damaged: Mutex::default(),
         }
         .read(options.filter)
     }
@@ -107,6 +109,7 @@ impl Document {
             strict: options.strict,
             max_decompressed_size: options.max_decompressed_size,
             normal_offsets: Vec::new(),
+            damaged: Mutex::default(),
         }
         .read(options.filter)
     }
@@ -158,6 +161,7 @@ impl Document {
             strict: false,
             max_decompressed_size: None,
             normal_offsets: Vec::new(),
+            damaged: Mutex::default(),
         }
         .read_metadata()
     }
@@ -174,6 +178,7 @@ impl Document {
             strict: false,
             max_decompressed_size: None,
             normal_offsets: Vec::new(),
+            damaged: Mutex::default(),
         }
         .read_metadata()
     }
@@ -193,6 +198,7 @@ impl Document {
             strict: false,
             max_decompressed_size: None,
             normal_offsets: Vec::new(),
+            damaged: Mutex::default(),
         }
         .read_metadata()
     }
@@ -237,6 +243,7 @@ impl Document {
             strict: options.strict,
             max_decompressed_size: options.max_decompressed_size,
             normal_offsets: Vec::new(),
+            damaged: Mutex::default(),
         }
         .read(options.filter)
     }
@@ -257,6 +264,7 @@ impl Document {
             strict: options.strict,
             max_decompressed_size: options.max_decompressed_size,
             normal_offsets: Vec::new(),
+            damaged: Mutex::default(),
         }
         .read(options.filter)
     }
@@ -304,6 +312,7 @@ impl Document {
             strict: false,
             max_decompressed_size: None,
             normal_offsets: Vec::new(),
+            damaged: Mutex::default(),
         }
         .read_metadata()
     }
@@ -320,6 +329,7 @@ impl Document {
             strict: false,
             max_decompressed_size: None,
             normal_offsets: Vec::new(),
+            damaged: Mutex::default(),
         }
         .read_metadata()
     }
@@ -341,6 +351,7 @@ impl Document {
             strict: false,
             max_decompressed_size: None,
             normal_offsets: Vec::new(),
+            damaged: Mutex::default(),
         }
         .read_metadata()
     }
@@ -359,6 +370,7 @@ impl TryInto<Document> for &[u8] {
             strict: false,
             max_decompressed_size: None,
             normal_offsets: Vec::new(),
+            damaged: Mutex::default(),
         }
         .read(None)
     }
@@ -393,6 +405,7 @@ impl IncrementalDocument {
             strict: false,
             max_decompressed_size: None,
             normal_offsets: Vec::new(),
+            damaged: Mutex::default(),
         }
         .read(None)?;
 
@@ -437,6 +450,7 @@ impl IncrementalDocument {
             strict: false,
             max_decompressed_size: None,
             normal_offsets: Vec::new(),
+            damaged: Mutex::default(),
         }
         .read(None)?;
 
@@ -462,6 +476,7 @@ impl TryInto<IncrementalDocument> for &[u8] {
             strict: false,
             max_decompressed_size: None,
             normal_offsets: Vec::new(),
+            damaged: Mutex::default(),
         }
         .read(None)?;
 
@@ -486,6 +501,8 @@ pub struct Reader<'a> {
     /// object-boundary lookups can binary-search the successor offset instead
     /// of scanning all xref entries on each call.
     normal_offsets: Vec<usize>,
+    /// PAVE: the objects that were read only in part (see [`Document::damaged_objects`]).
+    damaged: Mutex<BTreeMap<ObjectId, ObjectDamage>>,
 }
 
 /// Maximum allowed embedding of literal strings.
@@ -876,6 +893,9 @@ impl<'a> Reader<'a> {
         self.resolve_indirect_stream_filters();
         if !self.strict {
             self.document.make_pages_indirect();
+            let mut damaged = std::mem::take(&mut *self.damaged_mut());
+            damaged.retain(|id, _| self.document.objects.contains_key(id));
+            self.document.damaged_objects = damaged;
         }
 
         Ok(self.document)
@@ -1014,6 +1034,7 @@ impl<'a> Reader<'a> {
                 }
 
                 if let Ok((id, mut obj)) = self.parse_raw_object(raw_bytes) {
+                    self.recover_stream_content(id, &mut obj, raw_bytes);
                     let _ = encryption::decrypt_object(state, *obj_id, &mut obj);
                     self.document.objects.insert(id, obj);
                 }
@@ -1040,6 +1061,7 @@ impl<'a> Reader<'a> {
                                     self.document.objects.insert(obj_id, obj.clone());
                                 }
                             }
+                            self.note_damages(&object_stream.damaged);
                         }
                         Err(_e) => {}
                     }
@@ -1064,7 +1086,7 @@ impl<'a> Reader<'a> {
 
     fn parse_raw_object(&self, raw_bytes: &[u8]) -> Result<(ObjectId, Object)> {
         // Parse the raw bytes as an indirect object
-        parser::indirect_object(raw_bytes, 0, None, self, &mut HashSet::new(), None)
+        parser::indirect_object(raw_bytes, 0, None, self, &mut HashSet::new(), None, true)
     }
 
     /// Install a fully merged cross-reference table and derive its sorted
@@ -1086,6 +1108,7 @@ impl<'a> Reader<'a> {
     }
 
     fn load_objects_raw(&mut self, filter_func: Option<FilterFunc>) -> Result<()> {
+        self.damaged_mut().clear();
         let is_encrypted = self.document.trailer.get(b"Encrypt").is_ok();
         let mut zero_length_streams: Vec<ObjectId> = Vec::new();
         let mut object_streams: Vec<(ObjectId, Object)> = Vec::new();
@@ -1208,7 +1231,7 @@ impl<'a> Reader<'a> {
             let next_index = normal_offsets.partition_point(|&next| next <= offset);
             let next_object = normal_offsets.get(next_index).copied();
             let end = self.object_end(offset, next_object);
-            let result = self.read_object_to(offset, end, None, already_seen);
+            let result = self.read_object_to(offset, end, None, already_seen, true);
             let (object_id, mut object) = match result {
                 Ok(obj) => obj,
                 Err(e) => {
@@ -1232,10 +1255,15 @@ impl<'a> Reader<'a> {
                 return Ok(None);
             }
 
+            // PAVE: the content of an object stream is needed now.
+            if object.as_stream().is_ok_and(|stream| is_obj_stm(object_id, stream)) {
+                self.recover_stream_content(object_id, &mut object, &self.buffer[..end]);
+            }
             if let Ok(stream) = object.as_stream() {
                 if is_obj_stm(object_id, stream) && !is_encrypted {
                     let container_id = object_id.0;
                     let start_len = local_obj_streams.len();
+                    let mut damaged = Vec::new();
                     if let Err(e) = ObjectStream::parse_into_with_limit(
                         stream,
                         self.max_decompressed_size,
@@ -1246,11 +1274,13 @@ impl<'a> Reader<'a> {
                                 .is_none_or(|c| c == container_id)
                         },
                         local_obj_streams,
+                        &mut damaged,
                     ) {
                         local_obj_streams.truncate(start_len);
                         error!("Object stream load error for {object_id:?}: {e:?}");
                         return if self.strict { Err(e) } else { Ok(None) };
                     }
+                    self.note_damages(&damaged);
                     if let Some(filter_func) = filter_func {
                         let mut write = start_len;
                         for read in start_len..local_obj_streams.len() {
@@ -1484,6 +1514,7 @@ impl<'a> Reader<'a> {
                     if is_obj_stm(object_id, stream) && !is_encrypted {
                         match ObjectStream::new_with_limit(stream, self.max_decompressed_size) {
                             Ok(obj_stream) => {
+                                self.note_damages(&obj_stream.damaged);
                                 let container_id = object_id.0;
                                 if let Some(filter_func) = filter_func {
                                     let objs: BTreeMap<(u32, u16), Object> = obj_stream
@@ -1528,10 +1559,48 @@ impl<'a> Reader<'a> {
         }
 
         for object_id in zero_length_streams {
-            let _ = self.read_stream_content(object_id);
+            // PAVE: without a usable `/Length`, the content ends at `endstream`.
+            if self.read_stream_content(object_id).is_err()
+                && let Some(mut object) = self.document.objects.remove(&object_id)
+            {
+                let start = object.as_stream().ok().and_then(|stream| stream.start_position);
+                let next = start.map(|start| self.normal_offsets.partition_point(|&next| next <= start));
+                let end = self.object_end(start.unwrap_or(0), next.and_then(|i| self.normal_offsets.get(i).copied()));
+                self.recover_stream_content(object_id, &mut object, &self.buffer[..end]);
+                self.document.objects.insert(object_id, object);
+            }
         }
 
         Ok(())
+    }
+
+    fn damaged_mut(&self) -> MutexGuard<'_, BTreeMap<ObjectId, ObjectDamage>> {
+        self.damaged.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// PAVE: an object was read only in part.
+    pub(crate) fn note_damage(&self, id: ObjectId, damage: ObjectDamage) {
+        self.damaged_mut().entry(id).or_insert(damage);
+    }
+
+    fn note_damages(&self, damaged: &[(ObjectId, ObjectDamage)]) {
+        for &(id, damage) in damaged {
+            self.note_damage(id, damage);
+        }
+    }
+
+    /// PAVE: gives a stream whose `/Length` leads nowhere its content, in lenient mode. `buffer`
+    /// ends where the object does.
+    fn recover_stream_content(&self, id: ObjectId, object: &mut Object, buffer: &[u8]) {
+        if let Object::Stream(stream) = object
+            && !self.strict
+            && stream.content.is_empty()
+            && let Some(body) = stream.start_position.and_then(|start| buffer.get(start..))
+        {
+            let (data, _) = parser::damaged::stream_data(body, None);
+            stream.set_content(data.to_vec());
+            self.note_damage(id, ObjectDamage::StreamLength);
+        }
     }
 
     fn read_stream_content(&mut self, object_id: ObjectId) -> Result<()> {
@@ -1805,7 +1874,8 @@ impl<'a> Reader<'a> {
     ) -> Result<(ObjectId, Object)> {
         let next_index = self.normal_offsets.partition_point(|&next| next <= offset);
         let end = self.object_end(offset, self.normal_offsets.get(next_index).copied());
-        self.read_object_to(offset, end, expected_id, already_seen)
+        let recover = already_seen.len() <= 1;
+        self.read_object_to(offset, end, expected_id, already_seen, recover)
     }
 
     fn object_end(&self, offset: usize, next_object: Option<usize>) -> usize {
@@ -1820,6 +1890,7 @@ impl<'a> Reader<'a> {
 
     fn read_object_to(
         &self, offset: usize, end: usize, expected_id: Option<ObjectId>, already_seen: &mut HashSet<ObjectId>,
+        recover: bool,
     ) -> Result<(ObjectId, Object)> {
         if offset > end || end > self.buffer.len() {
             return Err(Error::InvalidOffset(offset));
@@ -1828,7 +1899,7 @@ impl<'a> Reader<'a> {
         // Objects are parsed against the full buffer so a wrong *neighbor*
         // xref offset cannot truncate a well-formed object; `end` only limits
         // how far malformed-stream length recovery may scan.
-        parser::indirect_object(self.buffer, offset, expected_id, self, already_seen, Some(end))
+        parser::indirect_object(self.buffer, offset, expected_id, self, already_seen, Some(end), recover)
     }
 
     /// Parse the cross-reference section recorded at `offset`, first correcting
@@ -1972,6 +2043,7 @@ impl<'a> Reader<'a> {
             strict: self.strict,
             max_decompressed_size: self.max_decompressed_size,
             normal_offsets: Vec::new(),
+            damaged: Mutex::default(),
         };
         let mut found: Vec<(u32, Object)> = Vec::new();
         for (i, &(offset, id)) in markers.iter().enumerate() {
@@ -1982,7 +2054,7 @@ impl<'a> Reader<'a> {
                 continue;
             }
             part.buffer = &self.buffer[..end];
-            let object = part.read_object_to(offset as usize, end, Some(id), &mut HashSet::from([id]));
+            let object = part.read_object_to(offset as usize, end, Some(id), &mut HashSet::from([id]), true);
             let Ok((_, mut object)) = object else { continue };
             if object.type_name().is_ok_and(|found| found == name) {
                 // The `/Length` is in another object, so take everything up to `endstream`.
@@ -2885,9 +2957,11 @@ fn objstm_self_referential_length_terminates_without_stack_overflow() {
     buf.extend_from_slice(&xref_data);
     buf.extend_from_slice(format!("\nendstream\nendobj\nstartxref\n{p6}\n%%EOF\n").as_bytes());
 
-    let lenient = Document::load_mem(&buf).expect("lenient load skips cyclic ObjStm without crashing");
+    // PAVE: the stream is read up to `endstream`, so the length is found after all.
+    let lenient = Document::load_mem(&buf).expect("lenient load reads a cyclic ObjStm without crashing");
     assert_eq!(lenient.get_pages().len(), 1);
-    assert!(lenient.get_object((4, 0)).is_err());
+    assert_eq!(lenient.get_object((4, 0)).unwrap(), &Object::Integer(12));
+    assert_eq!(lenient.damaged_objects, BTreeMap::from([((5, 0), ObjectDamage::StreamLength)]));
 }
 
 #[cfg(all(test, not(feature = "async")))]
@@ -3083,6 +3157,64 @@ mod recovery_tests {
         let doc = Document::load_mem(&pdf_with_offsets(&[CATALOG, empty], |_| 0, "/Info 1 0 R")).unwrap();
         assert!(doc.trailer.has(b"Info") && doc.xref_start > 0);
         assert_eq!(doc.objects.len(), 2);
+    }
+
+    #[test]
+    fn a_damaged_object_is_read_in_part() {
+        let load = |objects: &[&str]| Document::load_mem(&pdf_with_offsets(objects, |_| 0, "")).unwrap();
+        let content = |doc: &Document, number: u32| doc.get_object((number, 0)).unwrap().as_stream().unwrap().content.clone();
+        let stream = |dict: &str, rest: &str| format!("<< {dict} >>\nstream{rest}");
+
+        let page = "<< /Type /Page /Annots [1 ## (a)] /Parent 2 0 R) /Contents 4 0 R";
+        let doc = load(&[CATALOG, PAGES, page, "<< /Fine [1 2] >>"]);
+        assert_eq!(doc.get_pages().len(), 1);
+        assert!(doc.get_dictionary((3, 0)).unwrap().has(b"Contents"));
+        assert_eq!(doc.damaged_objects, BTreeMap::from([((3, 0), ObjectDamage::Word)]));
+
+        use ObjectDamage::{StreamEnd, StreamLength, StreamStart};
+        for (object, damage) in [
+            (stream("/Length 5", "\nBT ET\nendstream"), None),
+            (stream("/Length 5", " BT ET\nendstream"), Some(StreamStart)),
+            (stream("/Length 5", "\nBT ET"), Some(StreamEnd)),
+            (stream("/Length 5", "\nBT ET\nendstrem"), Some(StreamEnd)),
+            (stream("/Length 5 0 R", "\nBT ET"), Some(StreamEnd)),
+            (stream("/Length 99 0 R", "\nBT ET\nendstream"), Some(StreamLength)),
+            (stream("", "\nBT ET\nendstream"), Some(StreamLength)),
+            (stream("", "\nBT ET"), Some(StreamLength)),
+        ] {
+            let doc = load(&[CATALOG, PAGES, PAGE, &object, "5"]);
+            assert_eq!(content(&doc, 4).trim_ascii(), b"BT ET", "{object}");
+            assert_eq!(doc.damaged_objects.get(&(4, 0)), damage.as_ref(), "{object}");
+        }
+
+        // In an object stream, one object does not take the next with it.
+        let index = "3 0 5 34 6 40 ";
+        let data = format!("{index}{:34}{:6}{:6}", PAGE, "[1 2", "[3 4]");
+        let object = stream(&format!("/Type /ObjStm /N 3 /First {}", index.len()), &format!("\n{data}\nendstream"));
+        let mut pdf = format!("%PDF-1.7\n1 0 obj\n{CATALOG}\nendobj\n2 0 obj\n{PAGES}\nendobj\n4 0 obj\n{object}\nendobj\n");
+        pdf += "trailer\n<< /Size 7 /Root 1 0 R >>\n";
+        let doc = Document::load_mem(pdf.as_bytes()).unwrap();
+        assert_eq!(doc.get_pages().len(), 1);
+        assert_eq!(doc.get_object((5, 0)).unwrap(), &Object::from(vec![1.into(), 2.into()]));
+        assert_eq!(doc.get_object((6, 0)).unwrap(), &Object::from(vec![3.into(), 4.into()]));
+        let expected = [((4, 0), StreamLength), ((5, 0), ObjectDamage::Unclosed)];
+        assert_eq!(doc.damaged_objects, BTreeMap::from(expected));
+
+        // The length of each object stream is in the next one, and is wrong. If each were read
+        // twice, the time would double with every stream.
+        let mut pdf = format!("%PDF-1.7\n1 0 obj\n{CATALOG}\nendobj\n2 0 obj\n{PAGES}\nendobj\n3 0 obj\n{PAGE}\nendobj\n");
+        for number in (10..90).step_by(2) {
+            let (inner, length) = (number + 1, if number < 88 { format!("{} 0 R", number + 3) } else { "1".into() });
+            let dict = format!("/Type /ObjStm /N 1 /First 5 /Length {length}");
+            pdf += &format!("{number} 0 obj\n{}\nendobj\n", stream(&dict, &format!("\n{inner} 0 1\nendstream x")));
+        }
+        pdf += "trailer\n<< /Size 91 /Root 1 0 R >>\n";
+        let doc = Document::load_mem(pdf.as_bytes()).unwrap();
+        assert_eq!((doc.objects.len(), doc.damaged_objects.len()), (83, 40));
+
+        // Strict mode refuses the file, as before.
+        let pdf = pdf_with_offsets(&[CATALOG, PAGES, page], |_| 0, "");
+        assert!(Document::load_mem_with_options(&pdf, LoadOptions { strict: true, ..Default::default() }).is_err());
     }
 
     #[test]

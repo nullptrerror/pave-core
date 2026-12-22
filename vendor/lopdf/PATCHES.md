@@ -69,3 +69,8 @@
    - Find object headers that follow `endobj` on the same line, and do not take the word "stream" for the keyword unless it follows a dictionary. Look for the `/Length` of a stream without `endstream` only after the last one that was looked at.
    - Use an empty file identifier when `/ID` is missing, and RC4 keys of less than 128 bits in version 4 files (`ISO 32000-1`, 7.6.3.3).
    - Report an unsupported encryption handler, version, or key length as an error. Only a wrong password leaves the document without objects.
+10. **Reading damaged objects in part (`src/parser/damaged.rs`, `src/parser/mod.rs`, `src/object_stream.rs`, `src/reader.rs`, `src/document.rs`):**
+   - In lenient mode, read an object that the parser refuses a second time and keep what can be understood (`ISO 32000-1`, 7.3). Before, one wrong character removed the whole object. An unknown word becomes `null`; a `#` in a name without two hexadecimal digits stands for itself; extra brackets and dictionary entries without a name are left out; missing closing brackets are added at the end of the object; nesting deeper than the parser follows becomes `null`.
+   - Find the end of a stream whose `/Length` or `endstream` is missing or wrong (`ISO 32000-1`, 7.3.8), and read a stream whose `stream` keyword has no line end after it. Before, such a stream was dropped, or had no content.
+   - Do the same for the objects of an object stream, each up to where the next one begins.
+   - List these objects and the first problem in each (`Document::damaged_objects`, `ObjectDamage`), so that a report can name them. Strict mode is unchanged.

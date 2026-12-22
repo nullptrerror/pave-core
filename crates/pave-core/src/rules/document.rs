@@ -156,6 +156,22 @@ pub fn check_stream_defects(
     }
 }
 
+/// Reports objects that are damaged, so that only a part of them was read (ISO 32000-1, 7.3).
+pub fn check_damaged_objects(doc: &lopdf::Document, collector: &mut IssueCollector) {
+    for ((number, generation), damage) in &doc.damaged_objects {
+        collector.add_issue(
+            "file-syntax/damaged-object",
+            "Object is damaged and was read only in part",
+            "failed",
+            UA_WCAG,
+            Occurrence {
+                context: Some(format!("Object {number} {generation}: {damage}")),
+                ..Occurrence::document()
+            },
+        );
+    }
+}
+
 /// Reports content-stream syntax/state/CMap defects detected while analysing pages.
 pub fn check_content_defects(
     pages: &[crate::content_model::PageContent],

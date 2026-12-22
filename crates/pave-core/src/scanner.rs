@@ -281,6 +281,10 @@ impl Scanner {
                 "check_stream_defects",
                 crate::rules::document::check_stream_defects(doc, content, &mut collector)
             );
+            timed!(
+                "check_damaged_objects",
+                crate::rules::document::check_damaged_objects(doc, &mut collector)
+            );
         }
         timed!(
             "check_catalog_and_metadata",

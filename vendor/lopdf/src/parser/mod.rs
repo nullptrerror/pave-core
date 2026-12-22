@@ -43,6 +43,7 @@ use nom::sequence::{delimited, pair, preceded, separated_pair, terminated};
 use nom::{AsBytes, AsChar, IResult, Input, Parser};
 
 pub(crate) mod cmap_parser;
+pub(crate) mod damaged;
 
 pub(crate) type ParserInput<'a> = &'a [u8];
 // Change this to something else that implements ParseError to get a
@@ -399,6 +400,11 @@ fn reference_literal_string(input: ParserInput) -> NomResult<Vec<u8>> {
 /// simple unescaped strings with a single slice copy and matching `reference_literal_string`
 /// identically for escapes, octal overflows, EOL normalization, and nested parentheses.
 fn literal_string(input: ParserInput) -> NomResult<Vec<u8>> {
+    literal_string_to(input, crate::reader::MAX_BRACKET)
+}
+
+/// [`literal_string`] with parentheses nested up to `max_depth`.
+fn literal_string_to(input: ParserInput, max_depth: usize) -> NomResult<Vec<u8>> {
     let Some(bytes) = input.strip_prefix(b"(") else {
         return Err(nom::Err::Error(NomError::from_error_kind(input, ErrorKind::Tag)));
     };
@@ -433,7 +439,7 @@ fn literal_string(input: ParserInput) -> NomResult<Vec<u8>> {
                 i += 1;
             }
             b'(' => {
-                if depth >= crate::reader::MAX_BRACKET {
+                if depth >= max_depth {
                     return Err(nom::Err::Error(NomError::from_error_kind(&bytes[i..], ErrorKind::Tag)));
                 }
                 depth += 1;
@@ -1069,6 +1075,10 @@ fn object<'a>(
                 recover_stream_length,
                 recovery_bound,
             )?,
+            // PAVE: `stream` without a line end after it is left to `damaged::object`.
+            None if !reader.strict && skip_space_bytes(after_dict).starts_with(b"stream") => {
+                return Err(nom::Err::Failure(NomError::from_error_kind(after_dict, ErrorKind::Tag)));
+            }
             None => (after_dict, Object::Dictionary(dict)),
         };
         return Ok((skip_space_bytes(rest), obj));
@@ -1115,14 +1125,16 @@ pub(crate) fn parse_indirect_header(input: ParserInput) -> Option<(ParserInput, 
     Some((skip_space_bytes(after_obj), (num, gen_num)))
 }
 
+/// `recover`: in lenient mode, keep what can be read of an object that is damaged (PAVE).
 pub fn indirect_object(
     input: ParserInput, offset: usize, expected_id: Option<ObjectId>, reader: &Reader,
-    already_seen: &mut HashSet<ObjectId>, recovery_bound: Option<usize>,
+    already_seen: &mut HashSet<ObjectId>, recovery_bound: Option<usize>, recover: bool,
 ) -> crate::Result<(ObjectId, Object)> {
     // Every downstream slice is a suffix of `input`, so express the absolute
     // end offset as the maximum length a suffix may have.
+    let end = recovery_bound;
     let recovery_bound = recovery_bound.map(|end| input.len().saturating_sub(end));
-    let (id, mut object) = _indirect_object(
+    let parsed = _indirect_object(
         input.take_from(offset),
         offset,
         expected_id,
@@ -1130,7 +1142,22 @@ pub fn indirect_object(
         already_seen,
         true,
         recovery_bound,
-    )?;
+    );
+    let (id, mut object) = match parsed {
+        Err(Error::IndirectObject { .. }) if recover && !reader.strict => {
+            let end = end.unwrap_or(input.len()).max(offset);
+            let (body, id) = parse_indirect_header(&input[offset..end]).ok_or(Error::IndirectObject { offset })?;
+            // Objects read for the `/Length` are not recovered in turn, so none is read twice.
+            let mut seen = HashSet::from([id]);
+            let (object, damage) = damaged::object(body, real_parser(), |dict| match dict.get(b"Length").ok()? {
+                Object::Reference(id) => usize::try_from(reader.get_object(*id, &mut seen).ok()?.as_i64().ok()?).ok(),
+                length => usize::try_from(length.as_i64().ok()?).ok(),
+            });
+            reader.note_damage(id, damage);
+            return Ok((id, object));
+        }
+        other => other?,
+    };
 
     offset_stream(&mut object, offset);
 
