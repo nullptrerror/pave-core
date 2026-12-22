@@ -493,20 +493,15 @@ pub fn check_contents_language(ctx: &ValidationContext, collector: &mut IssueCol
         let Some(page) = doc.get_object(page_id).ok().and_then(|o| get_dict(doc, o)) else {
             continue;
         };
-        let crop = crate::rules::annotations::page_crop_box(ctx, page_id);
         for item in ctx.page_annotations(page).0 {
             let Some(annot) = get_dict(doc, item) else {
                 continue;
             };
-            let hidden = get_dict_entry(doc, annot, b"F")
-                .and_then(|f| f.as_i64().ok())
-                .is_some_and(|f| f & 2 != 0);
             let contents = get_dict_entry(doc, annot, b"Contents").and_then(get_str);
             let rect = get_dict_entry(doc, annot, b"Rect").and_then(|r| get_rect_resolved(doc, r));
-            let on_page = rect
-                .zip(crop)
-                .is_some_and(|(r, c)| c[2] > r[0] && c[0] < r[2] && c[3] > r[1] && c[1] < r[3]);
-            if hidden || contents.is_none_or(|c| c.chars().all(char::is_whitespace)) || !on_page {
+            if contents.is_none_or(|c| c.chars().all(char::is_whitespace))
+                || !crate::rules::annotations::shown_on_page(ctx, annot, page_id)
+            {
                 continue;
             }
             let Some(owner) = annot

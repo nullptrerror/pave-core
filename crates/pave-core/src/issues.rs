@@ -251,6 +251,14 @@ pub const RULES: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "link-description",
+        &[
+            "ISO 14289-1:2014, 7.18.5",
+            "Matterhorn 28-012",
+            "ISO 32000-1:2008, 14.9.3",
+        ],
+    ),
+    (
         "link-tagging",
         &[
             "ISO 14289-1:2014, 7.18.5",

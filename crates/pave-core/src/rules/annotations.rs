@@ -13,9 +13,9 @@ use crate::structure_model::mapped_role;
 use lopdf::{Dictionary, Object};
 
 const UA_WCAG: &[&str] = &["pdfua", "wcag"];
+const UA: &[&str] = &["pdfua"];
 
 pub fn check_annotations(ctx: &ValidationContext, collector: &mut IssueCollector) {
-    let blank = |text: Option<String>| text.is_none_or(|t| t.chars().all(char::is_whitespace));
     for (&page_number, &page_id) in &ctx.pages {
         let Some(page) = ctx
             .doc
@@ -100,25 +100,8 @@ pub fn check_annotations(ctx: &ValidationContext, collector: &mut IssueCollector
                     "Annotation is outside any Annot structure element",
                 ),
             };
-            let hidden = get_dict_entry(ctx.doc, annot, b"F")
-                .and_then(|f| f.as_i64().ok())
-                .is_some_and(|f| f & 2 != 0);
-            let crop = page_crop_box(ctx, page_id);
-            // ISO 32000-1 7.9.5: rectangles may specify any two diagonally opposite corners;
-            // normalize both annotation /Rect and page /CropBox before intersection testing.
-            let norm = |b: [f64; 4]| {
-                [
-                    b[0].min(b[2]),
-                    b[1].min(b[3]),
-                    b[0].max(b[2]),
-                    b[1].max(b[3]),
-                ]
-            };
-            let on_page = rect.zip(crop).is_some_and(|(r, c)| {
-                let (r, c) = (norm(r), norm(c));
-                c[2] > r[0] && c[0] < r[2] && c[3] > r[1] && c[1] < r[3]
-            });
-            if !check.is_empty() && !hidden && on_page {
+            let shown = shown_on_page(ctx, annot, page_id);
+            if !check.is_empty() && shown {
                 let attached = owner.is_some_and(|o| owner_attached(ctx, o));
                 if !attached {
                     collector.add_issue(
@@ -141,69 +124,101 @@ pub fn check_annotations(ctx: &ValidationContext, collector: &mut IssueCollector
                 }
             }
 
-            // annotation-alt: visible annotations on the page except Popup, Widget, PrinterMark, TrapNet.
-            if hidden
-                || !on_page
-                || matches!(subtype.as_str(), "Widget" | "PrinterMark" | "TrapNet")
-            {
-                continue;
-            }
-            if owner.is_some_and(|o| actual_text_up(ctx, o)) {
-                collector.record_pass(UA_WCAG);
+            // annotation-alt and link-description. ISO 14289-1, 7.18.1 takes `/Contents`, or `/Alt`
+            // on the enclosing structure element. For links, 7.18.5 takes only `/Contents`. WCAG
+            // 2.x, 2.4.4 names a link by the text inside it, so that finding is PDF/UA only.
+            if !shown || matches!(subtype.as_str(), "Widget" | "PrinterMark" | "TrapNet") {
                 continue;
             }
             let contents = get_dict_entry(ctx.doc, annot, b"Contents").and_then(get_str);
-            let alt = owner.and_then(|e| text_entry(ctx, e, b"Alt"));
-            if matches!(
-                subtype.as_str(),
-                "Link" | "Movie" | "Screen" | "Watermark" | "3D"
-            ) && blank(contents.clone())
-                && blank(alt.clone())
-            {
-                collector.add_issue(
-                    "annotation-alt/blank",
-                    "Annotation description (/Contents) is blank",
-                    "warning",
-                    UA_WCAG,
-                    occurrence(),
-                );
-            } else if contents.is_none() && alt.is_none() {
-                collector.add_issue(
-                    "annotation-alt/missing",
-                    "Annotation has no description",
-                    "failed",
-                    UA_WCAG,
-                    occurrence(),
-                );
+            let (rule, standards, description, captions) = if subtype == "Link" {
+                (
+                    "link-description",
+                    UA,
+                    Description::of([contents]),
+                    [
+                        "Link has no description (/Contents)",
+                        "Link description (/Contents) is blank",
+                    ],
+                )
             } else {
-                collector.record_pass(UA_WCAG);
-            }
+                let alt = owner.and_then(|e| text_entry(ctx, e, b"Alt"));
+                (
+                    "annotation-alt",
+                    UA_WCAG,
+                    Description::of([contents, alt]),
+                    [
+                        "Annotation has no description",
+                        "Annotation description (/Contents) is blank",
+                    ],
+                )
+            };
+            let (finding, caption) = match description {
+                Description::Present => {
+                    collector.record_pass(standards);
+                    continue;
+                }
+                Description::Missing => ("missing", captions[0]),
+                Description::Blank => ("blank", captions[1]),
+            };
+            collector.add_issue(
+                &format!("{rule}/{finding}"),
+                caption,
+                "failed",
+                standards,
+                occurrence(),
+            );
         }
     }
 }
 
-/// Returns whether `element` or one of its `/P` ancestors has `/ActualText`.
-fn actual_text_up(ctx: &ValidationContext, element: &Dictionary) -> bool {
-    let mut current = Some(element);
-    let mut seen = 0;
-    while let Some(e) = current {
-        if e.has(b"ActualText") {
-            return true;
+/// What the entries that may describe an object say about it.
+#[derive(Clone, Copy, PartialEq)]
+enum Description {
+    Present,
+    /// An entry is there, but it holds no visible text.
+    Blank,
+    Missing,
+}
+
+impl Description {
+    fn of<const N: usize>(entries: [Option<String>; N]) -> Self {
+        let mut found = Description::Missing;
+        for text in entries.into_iter().flatten() {
+            if !text.trim().is_empty() {
+                return Description::Present;
+            }
+            found = Description::Blank;
         }
-        seen += 1;
-        if seen > 10_000 {
-            return false;
-        }
-        current = get_dict_entry(ctx.doc, e, b"P")
-            .and_then(|p| get_dict(ctx.doc, p))
-            .filter(|p| {
-                get_dict_entry(ctx.doc, p, b"Type")
-                    .and_then(get_name_string)
-                    .as_deref()
-                    != Some("StructTreeRoot")
-            });
+        found
     }
-    false
+}
+
+/// Returns whether the page shows the annotation: its hidden flag is off, and its rectangle
+/// overlaps the crop box. ISO 14289-1, 7.18.1 exempts all others.
+pub(crate) fn shown_on_page(
+    ctx: &ValidationContext,
+    annot: &Dictionary,
+    page_id: lopdf::ObjectId,
+) -> bool {
+    let hidden = get_dict_entry(ctx.doc, annot, b"F")
+        .and_then(|f| f.as_i64().ok())
+        .is_some_and(|f| f & 2 != 0);
+    // ISO 32000-1, 7.9.5: a rectangle may name any two diagonally opposite corners.
+    let ordered = |b: [f64; 4]| {
+        [
+            b[0].min(b[2]),
+            b[1].min(b[3]),
+            b[0].max(b[2]),
+            b[1].max(b[3]),
+        ]
+    };
+    let rect = get_dict_entry(ctx.doc, annot, b"Rect").and_then(|r| get_rect_resolved(ctx.doc, r));
+    !hidden
+        && rect
+            .map(ordered)
+            .zip(page_crop_box(ctx, page_id).map(ordered))
+            .is_some_and(|(r, c)| c[2] > r[0] && c[0] < r[2] && c[3] > r[1] && c[1] < r[3])
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -233,7 +248,8 @@ fn field_kids<'a>(ctx: &ValidationContext<'a>, dict: &'a Dictionary) -> Vec<&'a 
         .collect()
 }
 
-/// field-name: each terminal form field with widget kids needs an alternate name (`/TU`).
+/// field-name: a terminal form field needs a `/TU`, or an `/Alt` on the structure element around
+/// each widget that a page shows (ISO 14289-1, 7.18.1).
 pub fn check_form_fields(
     ctx: &ValidationContext,
     model: &crate::structure_model::StructureModel,
@@ -251,6 +267,17 @@ pub fn check_form_fields(
         .filter_map(|f| get_dict(ctx.doc, f))
         .collect();
     queue.reverse();
+    let page_of: std::collections::HashMap<*const Dictionary, lopdf::ObjectId> = ctx
+        .pages
+        .values()
+        .filter_map(|&id| Some((id, get_dict(ctx.doc, ctx.doc.get_object(id).ok()?)?)))
+        .flat_map(|(id, page)| {
+            let annots = ctx.page_annotations(page).0;
+            annots
+                .into_iter()
+                .filter_map(move |item| Some((get_dict(ctx.doc, item)? as *const Dictionary, id)))
+        })
+        .collect();
     let mut seen = std::collections::HashSet::new();
     while let Some(field) = queue.pop() {
         if !seen.insert(field as *const Dictionary) {
@@ -298,18 +325,30 @@ pub fn check_form_fields(
         let owner_dict = owner_entry
             .and_then(|id| ctx.doc.get_object(id).ok())
             .and_then(|o| get_dict(ctx.doc, o));
-        crate::rules::extra::tu_language(ctx, model, owner.zip(owner_dict), collector);
-        if get_dict_entry(ctx.doc, field, b"TU")
-            .and_then(get_str)
-            .is_some()
-        {
+        let tooltip = get_dict_entry(ctx.doc, field, b"TU").and_then(get_str);
+        let named = Description::of([tooltip]) == Description::Present;
+        if named {
+            crate::rules::extra::tu_language(ctx, model, owner.zip(owner_dict), collector);
+        }
+        let widget_described = |widget: &&Dictionary| {
+            let shown = page_of
+                .get(&(*widget as *const Dictionary))
+                .is_none_or(|&page| shown_on_page(ctx, widget, page));
+            let alt = widget
+                .get_opt(b"StructParent")
+                .and_then(|key| ctx.parent_tree_get(key.as_i64().ok()?).ok().flatten())
+                .and_then(|entry| get_dict(ctx.doc, entry))
+                .and_then(|element| text_entry(ctx, element, b"Alt"));
+            !shown || Description::of([alt]) == Description::Present
+        };
+        if named || widgets.iter().all(widget_described) {
             collector.record_pass(UA_WCAG);
             continue;
         }
         let name = get_dict_entry(ctx.doc, field, b"T")
             .and_then(get_str)
             .unwrap_or_default();
-        let message = format!("Form field \"{name}\" has no accessible name (/TU)");
+        let message = format!("Form field \"{name}\" has no accessible name (/TU or /Alt)");
         if collector.is_terminated("field-name") {
             continue;
         }

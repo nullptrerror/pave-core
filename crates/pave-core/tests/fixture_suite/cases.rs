@@ -911,6 +911,21 @@ fixtures! { annotations;
     "annot-url-text-no-link" => "a URL written as text with no link annotation", || { let mut d = basic(); d.para(None, 0, 620.0, "See https://example.com/ for more."); d.finish() };
     "annot-field-ok" => "a text field with TU in a Form element", || { let mut d = basic(); text_field(&mut d, 600.0, Some("Your name"), true); d.finish() };
     "annot-field-no-tu" => "a text field without TU in a Form element", || { let mut d = basic(); text_field(&mut d, 600.0, None, true); d.finish() };
+    "annot-field-alt-only" => "a text field without TU whose Form element has an Alt", || {
+        let mut d = basic(); let form = d.elem(None, "Form"); d.set(form, "Alt", text_string("Your name"));
+        text_field_in(&mut d, 600.0, None, Some(form)); d.finish()
+    };
+    "annot-field-tu-blank" => "a text field with an empty TU in a Form element", || { let mut d = basic(); text_field(&mut d, 600.0, Some(""), true); d.finish() };
+    "annot-field-hidden" => "a hidden text field without TU in a Form element", || {
+        let mut d = basic(); let id = text_field(&mut d, 600.0, None, true); d.d.get_dictionary_mut(id).unwrap().set("F", 2); d.finish()
+    };
+    "annot-square-blank" => "a Square annotation with an empty Contents, in an Annot element with an empty Alt", || {
+        let mut d = basic(); let p = d.elem(None, "P"); let a = d.elem(Some(p), "Annot"); d.set(a, "Alt", text_string(""));
+        d.annot(0, dictionary! { "Subtype" => "Square", "Rect" => rect([72.0, 500.0, 172.0, 560.0]), "Contents" => text_string("") }, Some(a)); d.finish()
+    };
+    "annot-link-alt-only" => "a link annotation without Contents whose Link element has an Alt", || {
+        let mut d = basic(); let l = link(&mut d, 620.0, "Example link", None); d.set(l, "Alt", text_string("Example link")); d.finish()
+    };
     "annot-field-not-tagged" => "a text field with TU, not in the structure tree", || { let mut d = basic(); text_field(&mut d, 600.0, Some("Your name"), false); d.finish() };
     "annot-field-choice" => "a list box (/FT /Ch, /Ff 0) with a widget kid, in a Form element", || { let mut d = basic(); choice_field(&mut d, Some(0), false); d.finish() };
     "annot-trapnet" => "a TrapNet annotation", || {
