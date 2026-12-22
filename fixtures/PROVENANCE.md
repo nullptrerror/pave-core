@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **272**
+Total fixtures: **275**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -72,8 +72,11 @@ Total fixtures: **272**
 | `pdfs/doc-encrypted-accessible.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | encrypted (RC4 128, revision 3, empty user password) allowing printing and accessibility |
 | `pdfs/doc-encrypted-no-access.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | encrypted (RC4 128, revision 3, empty user password) allowing printing only, not accessibility |
 | `pdfs/doc-info-date-invalid.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Info /CreationDate with an invalid month (13) while /ModDate is omitted |
+| `pdfs/doc-lang-empty.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | catalog /Lang that is an empty string, which means the language is unknown (ISO 32000-1, 14.9.2) |
 | `pdfs/doc-lang-iana.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | catalog /Lang i-klingon (an IANA registration) |
 | `pdfs/doc-lang-invalid.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | catalog /Lang that is not a language tag (en_US!) |
+| `pdfs/doc-lang-on-elements-title-default.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no /Lang in the catalog; every element declares a language, but the XMP title only has x-default |
+| `pdfs/doc-lang-on-elements.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no /Lang in the catalog, but every element and the XMP title declare a language |
 | `pdfs/doc-lang-primary-unknown.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | catalog /Lang abcde (a primary subtag of five letters) |
 | `pdfs/doc-lang-private-use.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | catalog /Lang x-fixture (a private use tag) |
 | `pdfs/doc-metadata-flate-invalid.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | XMP metadata stream declaring /FlateDecode while containing uncompressed XML (ISO 32000-1, 7.3.8.2) |

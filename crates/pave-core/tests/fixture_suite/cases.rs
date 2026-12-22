@@ -20,6 +20,22 @@ pub fn basic() -> Doc {
     d
 }
 
+/// Two paragraphs that each declare their language, in a document that does not.
+fn language_on_elements() -> Doc {
+    let mut d = Doc::new();
+    d.meta.lang = None;
+    d.meta.outline = None;
+    for (role, y, text) in [
+        ("H1", 700.0, "ADA fixture"),
+        ("P", 660.0, "Each element names its language."),
+    ] {
+        let e = d.elem(None, role);
+        d.set(e, "Lang", text_string("en-US"));
+        d.text(e, 0, 72.0, y, 12.0, text);
+    }
+    d
+}
+
 macro_rules! fixtures {
     ($group:ident; $($name:literal => $about:literal, $build:expr;)*) => {
         fn $group() -> Vec<Fixture> { vec![$(Fixture { name: $name, about: $about, build: { fn build() -> Vec<u8> { ($build)() } build } }),*] }
@@ -267,6 +283,13 @@ fixtures! { basics;
 
     // ---- Document-level properties ----
     "doc-no-lang" => "no /Lang in the catalog", || { let mut d = basic(); d.meta.lang = None; d.finish() };
+    "doc-lang-empty" => "catalog /Lang that is an empty string, which means the language is unknown (ISO 32000-1, 14.9.2)", || { let mut d = basic(); d.meta.lang = Some(String::new()); d.finish() };
+    "doc-lang-on-elements" => "no /Lang in the catalog, but every element and the XMP title declare a language", || {
+        let mut d = language_on_elements();
+        let x = super::builder::xmp(Some("ADA fixture"), Some(1)).replace("x-default\">ADA fixture</rdf:li>", "x-default\">ADA fixture</rdf:li><rdf:li xml:lang=\"en-US\">ADA fixture</rdf:li>");
+        d.meta.xmp_raw = Some(Some(x)); d.finish()
+    };
+    "doc-lang-on-elements-title-default" => "no /Lang in the catalog; every element declares a language, but the XMP title only has x-default", || language_on_elements().finish();
     "doc-no-title" => "no title in the Info dictionary or XMP", || { let mut d = basic(); d.meta.title = None; d.meta.xmp_title = None; d.finish() };
     "doc-title-info-only" => "title in the Info dictionary but not in XMP dc:title", || { let mut d = basic(); d.meta.xmp_title = None; d.finish() };
     "doc-display-doc-title-false" => "ViewerPreferences /DisplayDocTitle false", || { let mut d = basic(); d.meta.display_doc_title = Some(false); d.finish() };

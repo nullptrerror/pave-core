@@ -39,8 +39,8 @@
   },
   "issues": [
     {
-      "id": "document-language/malformed",
-      "caption": "Document language is missing or is not a valid language tag",
+      "id": "metadata-language/undetermined",
+      "caption": "Language of the title, description, or rights text in the metadata is not declared",
       "status": "failed",
       "standards": [
         "pdfua"
@@ -52,12 +52,14 @@
       "occurrenceCount": 1,
       "documentOccurrences": 1,
       "occurrences": [
-        {}
+        {
+          "context": "dc:title names no language, and the catalog declares none"
+        }
       ]
     },
     {
-      "id": "page-language/malformed",
-      "caption": "Document language is missing or is not a valid language tag",
+      "id": "page-language/missing",
+      "caption": "Document does not declare its language (/Lang)",
       "status": "failed",
       "standards": [
         "wcag"
@@ -68,7 +70,9 @@
       "occurrenceCount": 1,
       "documentOccurrences": 1,
       "occurrences": [
-        {}
+        {
+          "context": "The catalog has no /Lang"
+        }
       ]
     },
     {

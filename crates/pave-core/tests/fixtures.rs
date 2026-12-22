@@ -853,3 +853,51 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
         bad_mb.issues
     );
 }
+
+/// ISO 14289-1, 7.2 asks that the language of each piece of text can be determined, not that the
+/// catalog declares one. WCAG 2.x, 3.1.1 asks for a default language for the document.
+#[test]
+fn language_is_judged_where_it_is_needed() {
+    let failures = |name: &str, standard: &str| -> Vec<String> {
+        let fixture = fixture_suite::all()
+            .into_iter()
+            .find(|f| f.name == name)
+            .unwrap_or_else(|| panic!("no fixture {name}"));
+        let report = Scanner::scan_bytes(&(fixture.build)(), name, None).expect("scan");
+        report
+            .issues
+            .iter()
+            .filter(|i| i.status == "failed" && i.standards.iter().any(|s| s == standard))
+            .map(|i| i.id.clone())
+            .collect()
+    };
+
+    assert_eq!(failures("doc-lang-on-elements", "pdfua"), [""; 0]);
+    assert_eq!(
+        failures("doc-lang-on-elements", "wcag"),
+        ["page-language/missing"]
+    );
+    assert_eq!(
+        failures("doc-lang-on-elements-title-default", "pdfua"),
+        ["metadata-language/undetermined"]
+    );
+    for name in ["doc-no-lang", "doc-lang-empty"] {
+        let pdfua = failures(name, "pdfua");
+        assert!(
+            pdfua.contains(&"metadata-language/undetermined".to_string()),
+            "{name}: {pdfua:?}"
+        );
+        assert!(
+            !pdfua.iter().any(|id| id.starts_with("document-language/")),
+            "{name}: {pdfua:?}"
+        );
+        assert!(
+            failures(name, "wcag").contains(&"page-language/missing".to_string()),
+            "{name}"
+        );
+    }
+    assert!(
+        failures("doc-lang-invalid", "pdfua").contains(&"document-language/malformed".to_string())
+    );
+    assert!(failures("doc-lang-invalid", "wcag").contains(&"page-language/malformed".to_string()));
+}
