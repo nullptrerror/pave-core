@@ -2186,7 +2186,7 @@ fn page_content_from_values(
         media_box,
         crop_box: media_box,
         rotation: 0,
-        error: None,
+        unread: Vec::new(),
         unparsable: None,
         unparsable_escapes: false,
         invalid_colours: Vec::new(),
