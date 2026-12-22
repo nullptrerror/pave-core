@@ -7,19 +7,24 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **275**
+Total fixtures: **280**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
+| `pdfs/annot-field-alt-only.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a text field without TU whose Form element has an Alt |
 | `pdfs/annot-field-choice.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a list box (/FT /Ch, /Ff 0) with a widget kid, in a Form element |
+| `pdfs/annot-field-hidden.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a hidden text field without TU in a Form element |
 | `pdfs/annot-field-no-tu.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a text field without TU in a Form element |
 | `pdfs/annot-field-not-tagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a text field with TU, not in the structure tree |
 | `pdfs/annot-field-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a text field with TU in a Form element |
+| `pdfs/annot-field-tu-blank.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a text field with an empty TU in a Form element |
 | `pdfs/annot-inverted-rect.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Untagged Highlight annotation whose /Rect specifies upper-right before lower-left corners is normalized against page /CropBox and checked for tagging and alternative text (ISO 32000-1, 7.9.5) |
+| `pdfs/annot-link-alt-only.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a link annotation without Contents whose Link element has an Alt |
 | `pdfs/annot-link-contents-space.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a link annotation whose Contents is a space |
 | `pdfs/annot-link-in-p.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a link annotation whose OBJR is in a P, not a Link |
 | `pdfs/annot-missing-rect-preserves-page-text.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | page with untagged text and an Ink annotation lacking /Rect must still walk and validate page text (ISO 32000-1, 12.5.2) |
 | `pdfs/annot-printermark-tagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a PrinterMark annotation inside an Annot element |
+| `pdfs/annot-square-blank.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Square annotation with an empty Contents, in an Annot element with an empty Alt |
 | `pdfs/annot-square-no-contents.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Square annotation in an Annot element, without Contents |
 | `pdfs/annot-square-not-tagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Square annotation with Contents, not in the structure tree |
 | `pdfs/annot-square-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Square annotation in an Annot element, with Contents |

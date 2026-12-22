@@ -13,18 +13,18 @@
   },
   "results": {
     "pdfua": {
-      "status": "warning",
+      "status": "failed",
       "counts": {
         "passed": 42,
-        "warned": 1,
-        "failed": 0
+        "warned": 0,
+        "failed": 1
       }
     },
     "wcag": {
-      "status": "warning",
+      "status": "passed",
       "counts": {
         "passed": 42,
-        "warned": 1,
+        "warned": 0,
         "failed": 0
       }
     },
@@ -39,17 +39,16 @@
   },
   "issues": [
     {
-      "id": "annotation-alt/blank",
-      "caption": "Annotation description (/Contents) is blank",
-      "status": "warning",
+      "id": "link-description/blank",
+      "caption": "Link description (/Contents) is blank",
+      "status": "failed",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
-        "ISO 14289-1:2014, 7.18.1",
-        "Matterhorn 28-004",
-        "WCAG 2.2, 1.1.1"
+        "ISO 14289-1:2014, 7.18.5",
+        "Matterhorn 28-012",
+        "ISO 32000-1:2008, 14.9.3"
       ],
       "occurrenceCount": 1,
       "pages": {

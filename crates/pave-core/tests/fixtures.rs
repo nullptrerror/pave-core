@@ -854,24 +854,25 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
     );
 }
 
+/// The ids of the findings that fail `standard` in the named fixture.
+fn failures(name: &str, standard: &str) -> Vec<String> {
+    let fixture = fixture_suite::all()
+        .into_iter()
+        .find(|f| f.name == name)
+        .unwrap_or_else(|| panic!("no fixture {name}"));
+    let report = Scanner::scan_bytes(&(fixture.build)(), name, None).expect("scan");
+    report
+        .issues
+        .iter()
+        .filter(|i| i.status == "failed" && i.standards.iter().any(|s| s == standard))
+        .map(|i| i.id.clone())
+        .collect()
+}
+
 /// ISO 14289-1, 7.2 asks that the language of each piece of text can be determined, not that the
 /// catalog declares one. WCAG 2.x, 3.1.1 asks for a default language for the document.
 #[test]
 fn language_is_judged_where_it_is_needed() {
-    let failures = |name: &str, standard: &str| -> Vec<String> {
-        let fixture = fixture_suite::all()
-            .into_iter()
-            .find(|f| f.name == name)
-            .unwrap_or_else(|| panic!("no fixture {name}"));
-        let report = Scanner::scan_bytes(&(fixture.build)(), name, None).expect("scan");
-        report
-            .issues
-            .iter()
-            .filter(|i| i.status == "failed" && i.standards.iter().any(|s| s == standard))
-            .map(|i| i.id.clone())
-            .collect()
-    };
-
     assert_eq!(failures("doc-lang-on-elements", "pdfua"), [""; 0]);
     assert_eq!(
         failures("doc-lang-on-elements", "wcag"),
@@ -900,4 +901,28 @@ fn language_is_judged_where_it_is_needed() {
         failures("doc-lang-invalid", "pdfua").contains(&"document-language/malformed".to_string())
     );
     assert!(failures("doc-lang-invalid", "wcag").contains(&"page-language/malformed".to_string()));
+}
+
+/// ISO 14289-1, 7.18.1 and 7.18.5: which entries describe an annotation, and to whom that applies.
+#[test]
+fn annotations_need_a_description_that_says_something() {
+    for (name, expected) in [
+        ("annot-field-ok", None),
+        ("annot-field-alt-only", None),
+        ("annot-field-hidden", None),
+        ("annot-field-no-tu", Some("field-name/missing")),
+        ("annot-field-tu-blank", Some("field-name/missing")),
+        ("annot-square-ok", None),
+        ("annot-square-no-contents", Some("annotation-alt/missing")),
+        ("annot-square-blank", Some("annotation-alt/blank")),
+        ("link-ok", None),
+        ("link-no-contents", Some("link-description/missing")),
+        ("annot-link-alt-only", Some("link-description/missing")),
+        ("annot-link-contents-space", Some("link-description/blank")),
+    ] {
+        let found = failures(name, "pdfua");
+        assert_eq!(found, Vec::from_iter(expected), "{name}");
+    }
+    // The text inside a link names it for WCAG 2.x, 2.4.4.
+    assert_eq!(failures("link-no-contents", "wcag"), [""; 0]);
 }
