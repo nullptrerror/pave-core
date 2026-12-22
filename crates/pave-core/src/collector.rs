@@ -611,10 +611,11 @@ impl IssueCollector {
         status: &str,
         standards: &[&str],
     ) -> bool {
-        self.try_issue_visiting(model, index, index, id, caption, status, standards)
+        self.try_issue_visiting(model, index, index, id, caption, status, standards, None)
     }
 
-    /// Records a finding at element `index` emitted while visiting ancestor `visited`.
+    /// Records a finding at element `index` emitted while visiting ancestor `visited`. `context`
+    /// says more about it.
     #[allow(clippy::too_many_arguments)]
     pub fn try_issue_visiting(
         &mut self,
@@ -625,6 +626,7 @@ impl IssueCollector {
         caption: &str,
         status: &str,
         standards: &[&str],
+        context: Option<String>,
     ) -> bool {
         let check = rule_of(id);
         if !self.reaches(check, visited) {
@@ -651,7 +653,8 @@ impl IssueCollector {
             return true;
         }
         match model.checked_location(index) {
-            Ok(occurrence) if model.is_reached(visited) => {
+            Ok(mut occurrence) if model.is_reached(visited) => {
+                occurrence.context = context.or(occurrence.context);
                 let occurrence = model.named(index, occurrence);
                 self.add_issue(id, caption, status, standards, occurrence);
             }

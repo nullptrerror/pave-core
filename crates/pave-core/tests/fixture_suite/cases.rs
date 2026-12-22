@@ -1020,6 +1020,15 @@ fixtures! { structure;
             d.text(cell, 0, 72.0 + 120.0 * c as f32, y, 12.0, if r == 0 { "Head" } else { "Cell" }); } }
         d.finish()
     };
+    "struct-table-title-row" => "a table whose first row is a title in one cell without a ColSpan, above four rows of three cells", || {
+        let mut d = basic(); let t = d.elem(None, "Table"); let mut y = 630.0;
+        for cells in [1, 3, 3, 3, 3] {
+            let tr = d.elem(Some(t), "TR");
+            for c in 0..cells { let td = d.elem(Some(tr), "TD"); d.text(td, 0, 72.0 + 120.0 * c as f32, y, 10.0, "Cell"); }
+            y -= 14.0;
+        }
+        d.finish()
+    };
     "struct-table-irregular" => "a table whose second row has one cell fewer", || {
         let mut d = basic(); let t = d.elem(None, "Table");
         for (r, y) in [(0, 620.0), (1, 600.0)] { let tr = d.elem(Some(t), "TR"); for c in 0..(2 - r) {
