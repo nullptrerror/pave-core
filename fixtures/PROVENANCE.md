@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **356**
+Total fixtures: **358**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -45,7 +45,9 @@ Total fixtures: **356**
 | `pdfs/content-actualtext-shading-no-lang.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no /Lang anywhere; marked-content sequences with /ActualText: a clipped shading (sh) alone, and a shading beside text |
 | `pdfs/content-after-syntax-error.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page content with a bracket that closes nothing and a number with two signs: the text after them is checked, and file-syntax/content-stream names the first error (ISO 32000-1, 7.8.2) |
 | `pdfs/content-artifact-in-tagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a tagged paragraph nested inside an artifact |
+| `pdfs/content-artifact-page-design.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | three pages, each with the same artifacts: a line of text upwards in the left margin and a word across the middle |
 | `pdfs/content-artifact-text-body.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | body text marked as a pagination artifact |
+| `pdfs/content-artifact-text-each-page.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | three pages, each with another sentence of body text that is marked as an artifact, in the same place |
 | `pdfs/content-comment-between-operands.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Comments and form feeds between operands are white space, so the page has no defect (ISO 32000-1, 7.2.2) |
 | `pdfs/content-decompression-bomb.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page /Contents stream with an 8-layer RunLengthDecode amplification chain is rejected cleanly under the bounded decompression limit without hanging or exhausting memory (ISO 32000-1, 7.4.5) |
 | `pdfs/content-image-not-tagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an image outside any marked content |

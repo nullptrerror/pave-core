@@ -1725,6 +1725,22 @@ fn content_that_cannot_be_decoded_is_reported_and_not_guessed() {
     }
 }
 
+/// Text in the margins and text that pages repeat belongs to the design of the pages.
+#[test]
+fn body_text_as_an_artifact_is_told_from_page_design() {
+    for (name, expected) in [
+        ("content-artifact-page-design", 0),
+        ("content-artifact-text-each-page", 3),
+        ("content-artifact-text-body", 1),
+    ] {
+        let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+        let found = report.issues.iter();
+        let found = found.filter(|i| i.id == "artifact-text/in-body");
+        let count: usize = found.map(|i| i.occurrence_count).sum();
+        assert_eq!(count, expected, "{name}");
+    }
+}
+
 /// One fault on a page must not hide what follows it.
 #[test]
 fn content_after_a_fault_is_still_checked() {
