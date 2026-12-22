@@ -274,6 +274,7 @@ impl Document {
             content: stream,
             start_position: None,
             lone_cr_eol: false,
+            wrong_length: false,
             inline_rest: None,
         }));
         // Insert Cross Reference Stream as an `Object` to the end of the PDF.

@@ -3,7 +3,7 @@
 
 //! The fixtures: each a function building one PDF from `basic()`, a clean tagged PDF/UA document
 //! with a heading and a paragraph, changed in one way. Names say what is wrong; `about` says how.
-use super::builder::{name, pdf_str, rect, text_string, Doc, Fixture};
+use super::builder::{name, pdf_str, rect, text_string, with_shorter_length, Doc, Fixture};
 use lopdf::{dictionary, Object};
 
 /// The clean document: a level-1 heading and a paragraph on one page.
@@ -634,6 +634,23 @@ fixtures! { basics;
     "content-artifact-in-tagged" => "a tagged paragraph nested inside an artifact", || {
         let mut d = basic(); let p = d.elem(None, "P"); let mcid = d.mcid(p, 0);
         d.draw(0, &format!("/Artifact BMC /P <</MCID {mcid}>> BDC BT /F1 12 Tf 72 620 Td {} Tj ET EMC EMC", pdf_str("Tagged text in an artifact.")));
+        d.finish()
+    };
+    "content-artifact-page-design" => "three pages, each with the same artifacts: a line of text upwards in the left margin and a word across the middle", || {
+        let mut d = basic();
+        for page in 0..3 {
+            if page > 0 { d.add_page(); d.para(None, page, 700.0, "The next page."); }
+            d.draw(page, "/Artifact BMC BT /F1 8 Tf 0 1 -1 0 30 250 Tm (Free of charge from example.com) Tj ET EMC");
+            d.draw(page, "/Artifact BMC BT /F1 60 Tf 200 400 Td (DRAFT) Tj ET EMC");
+        }
+        d.finish()
+    };
+    "content-artifact-text-each-page" => "three pages, each with another sentence of body text that is marked as an artifact, in the same place", || {
+        let mut d = basic();
+        for (page, text) in ["The first sentence.", "Another sentence.", "The last sentence."].into_iter().enumerate() {
+            if page > 0 { d.add_page(); d.para(None, page, 700.0, "The next page."); }
+            d.artifact_text(page, 72.0, 620.0, text);
+        }
         d.finish()
     };
     "content-artifact-text-body" => "body text marked as a pagination artifact", || {
@@ -1632,7 +1649,8 @@ fixtures! { fonts;
             let file = d.d.get_dictionary(desc).unwrap().get(b"FontFile").unwrap().as_reference().unwrap();
             let file = d.d.get_object_mut(file).unwrap().as_stream_mut().unwrap();
             let clear = file.dict.get(b"Length1").unwrap().as_i64().unwrap() as usize;
-            file.content.truncate(clear);
+            let clear = file.content[..clear].to_vec();
+            file.set_content(clear);
         })
     };
     "font-cmap-symbol" => "the box font as a symbolic font with the character maps (1,0) and (3,0)", || box_font_cmaps(4, &[(1, 0), (3, 0)]).finish();
@@ -3620,6 +3638,11 @@ fixtures! { contrast;
         d.byte_patches.push((b"/Unique1", b" )) ##  "));
         d.draw(0, "BT /F1 12 Tf 72 560 Td (Untagged) Tj ET");
         d.finish()
+    };
+    "stream-length-wrong" => "Page content whose /Length is too small: the content is checked, and file-syntax/stream-length names the object (ISO 32000-1, 7.3.8.2)", || {
+        let mut d = basic();
+        d.draw(0, "BT /F1 12 Tf 72 560 Td (Untagged) Tj ET % last");
+        with_shorter_length(d.finish(), "% last", 2)
     };
     "damaged-stream-end" => "Page content whose endstream keyword is misspelled: the content is checked, and file-syntax/damaged-object names the object (ISO 32000-1, 7.3.8.1)", || {
         let mut d = basic();

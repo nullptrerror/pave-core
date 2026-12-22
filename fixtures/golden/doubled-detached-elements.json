@@ -59,8 +59,8 @@
       ]
     },
     {
-      "id": "blank-element/whitespace-approximate",
-      "caption": "Structure element holds nothing but whitespace (approximate location)",
+      "id": "blank-element/whitespace",
+      "caption": "Structure element holds nothing but whitespace",
       "status": "warning",
       "standards": [
         "quality"
@@ -74,7 +74,8 @@
       },
       "occurrences": [
         {
-          "pageNumber": 1
+          "pageNumber": 1,
+          "context": "Structure element Document/P[2]"
         }
       ]
     }

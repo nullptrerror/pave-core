@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **356**
+Total fixtures: **362**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -45,7 +45,9 @@ Total fixtures: **356**
 | `pdfs/content-actualtext-shading-no-lang.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no /Lang anywhere; marked-content sequences with /ActualText: a clipped shading (sh) alone, and a shading beside text |
 | `pdfs/content-after-syntax-error.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page content with a bracket that closes nothing and a number with two signs: the text after them is checked, and file-syntax/content-stream names the first error (ISO 32000-1, 7.8.2) |
 | `pdfs/content-artifact-in-tagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a tagged paragraph nested inside an artifact |
+| `pdfs/content-artifact-page-design.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | three pages, each with the same artifacts: a line of text upwards in the left margin and a word across the middle |
 | `pdfs/content-artifact-text-body.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | body text marked as a pagination artifact |
+| `pdfs/content-artifact-text-each-page.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | three pages, each with another sentence of body text that is marked as an artifact, in the same place |
 | `pdfs/content-comment-between-operands.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Comments and form feeds between operands are white space, so the page has no defect (ISO 32000-1, 7.2.2) |
 | `pdfs/content-decompression-bomb.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page /Contents stream with an 8-layer RunLengthDecode amplification chain is rejected cleanly under the bounded decompression limit without hanging or exhausting memory (ISO 32000-1, 7.4.5) |
 | `pdfs/content-image-not-tagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an image outside any marked content |
@@ -221,6 +223,10 @@ Total fixtures: **356**
 | `pdfs/path-consecutive-moveto-override.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Form XObject path with consecutive m operators overrides the first m with no vestige in reported bounds (ISO 32000-1, 8.5.2.1 Table 59) |
 | `pdfs/split-contents-literal-string.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page /Contents array splitting a literal string across streams concatenates without injecting spurious LF bytes inside string payloads (ISO 32000-1, 7.7.3.3) |
 | `pdfs/stream-filter-params-array.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Untagged text in a Form XObject whose filters have short names and their parameters in an array is found like any other (ISO 32000-1, Table 5) |
+| `pdfs/stream-length-wrong.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page content whose /Length is too small: the content is checked, and file-syntax/stream-length names the object (ISO 32000-1, 7.3.8.2) |
+| `pdfs/struct-blank-cells.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table with two empty cells that hold a paragraph with a space, and an empty paragraph below the text of another cell |
+| `pdfs/struct-blank-quote.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a block quotation that holds two paragraphs with a space, and one that holds text and a paragraph without content |
+| `pdfs/struct-blank-start.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a paragraph that starts with a space on the first page and has its text on the second |
 | `pdfs/struct-caption-in-p.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Caption inside a paragraph |
 | `pdfs/struct-circular-rolemap.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | RoleMap containing a circular mapping CustomA -> CustomB -> CustomA (ISO 14289-1, 7.1) |
 | `pdfs/struct-div-in-p.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Div inside a paragraph |
