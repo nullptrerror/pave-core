@@ -786,7 +786,7 @@ fn report_approximately(model: &StructureModel, index: usize, collector: &mut Is
         }
     }
     if page.is_none() {
-        let (further, found) = model.climb_detached(last);
+        let (further, found) = model.climb(last);
         climbed |= further;
         page = found;
     }

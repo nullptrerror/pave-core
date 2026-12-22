@@ -371,7 +371,10 @@ impl Scanner {
                             "check_structure_tree",
                             check_structure_tree(ctx, model, &mut c_struct)
                         );
-                        timed!("check_annotations", check_annotations(ctx, &mut c_struct));
+                        timed!(
+                            "check_annotations",
+                            check_annotations(ctx, model, &mut c_struct)
+                        );
                         timed!(
                             "check_form_fields",
                             check_form_fields(ctx, model, &mut c_struct)
@@ -423,7 +426,9 @@ impl Scanner {
                             );
                             timed!(
                                 "check_contents_language",
-                                crate::rules::extra::check_contents_language(ctx, &mut c_mid)
+                                crate::rules::extra::check_contents_language(
+                                    ctx, model, &mut c_mid
+                                )
                             );
                             timed!(
                                 "check_artifacted_body_paragraphs",
@@ -582,7 +587,7 @@ impl Scanner {
                 );
                 timed!(
                     "check_contents_language",
-                    crate::rules::extra::check_contents_language(ctx, &mut collector)
+                    crate::rules::extra::check_contents_language(ctx, model, &mut collector)
                 );
                 timed!(
                     "check_artifacted_body_paragraphs",
@@ -677,7 +682,10 @@ impl Scanner {
             "check_structure_tree",
             check_structure_tree(ctx, model, &mut collector)
         );
-        timed!("check_annotations", check_annotations(ctx, &mut collector));
+        timed!(
+            "check_annotations",
+            check_annotations(ctx, model, &mut collector)
+        );
         timed!(
             "check_form_fields",
             check_form_fields(ctx, model, &mut collector)
@@ -722,7 +730,7 @@ impl Scanner {
         );
         timed!(
             "check_contents_language",
-            crate::rules::extra::check_contents_language(ctx, &mut collector)
+            crate::rules::extra::check_contents_language(ctx, model, &mut collector)
         );
         timed!(
             "check_artifacted_body_paragraphs",

@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **347**
+Total fixtures: **349**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -237,6 +237,7 @@ Total fixtures: **347**
 | `pdfs/struct-link-under-document.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Link element directly under Document |
 | `pdfs/struct-list-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a list: L, LI with Lbl and LBody |
 | `pdfs/struct-missing-parent-tree.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Tagged document whose StructTreeRoot omits /ParentTree while structure elements contain MCIDs reports parent-tree/absent (ISO 32000-1, Table 322) |
+| `pdfs/struct-no-parent-link.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Link element without /P around a link annotation |
 | `pdfs/struct-no-parent.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a paragraph element without /P |
 | `pdfs/struct-non-utf8-rolemap-name.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Non-UTF-8 structure type name /Box#c2 mapped to /Figure in /RoleMap resolves cleanly to Figure instead of reporting unmapped (ISO 32000-1, 7.3.5) |
 | `pdfs/struct-nonstandard-mapped.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an element of type Custom mapped to P |
@@ -269,6 +270,7 @@ Total fixtures: **347**
 | `pdfs/struct-toci-no-link.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a TOC entry with text and no Link |
 | `pdfs/struct-toci-two-links.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a TOC entry with two Links |
 | `pdfs/struct-two-h-in-sect.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two H elements in one Sect |
+| `pdfs/struct-wrong-parent-lang.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a paragraph in a Div with /Lang, whose /P names a heading without it, in a document without a default language |
 | `pdfs/struct-wrong-parent.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a paragraph whose /P names the heading instead of the Document element |
 | `pdfs/tags-block-in-paragraph.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | grouping and block elements of 13 types inside a paragraph |
 | `pdfs/tags-block-in-span.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | grouping and block elements of 9 types inside a Span in a paragraph, and a Span placed as a block |
