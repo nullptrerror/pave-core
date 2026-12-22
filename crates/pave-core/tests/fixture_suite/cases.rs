@@ -51,6 +51,16 @@ fn labelled_list(
     list
 }
 
+/// Adds `levels` objects, each made by `node` from the id of the next one, and returns the first.
+fn doubled(
+    d: &mut Doc,
+    levels: usize,
+    node: impl Fn(lopdf::ObjectId) -> lopdf::Dictionary,
+) -> lopdf::ObjectId {
+    let end = d.d.add_object(lopdf::Dictionary::new());
+    (0..levels).fold(end, |next, _| d.d.add_object(node(next)))
+}
+
 /// Draws a Form XObject with `data` and the entries `filters` on the first page.
 fn draw_form(d: &mut Doc, mut filters: lopdf::Dictionary, data: Vec<u8>) {
     filters.set("Type", name("XObject"));
@@ -3187,6 +3197,30 @@ fixtures! { contrast;
             ),
         );
         d.finish()
+    };
+    "doubled-parent-tree" => "a parent tree with 40 levels of nodes that list the next one twice, so that a trillion paths lead to the end", || {
+        let mut d = basic(); let root = d.root;
+        let next = doubled(&mut d, 40, |next| dictionary! { "Limits" => vec![0.into(), 9.into()], "Kids" => vec![next.into(), next.into()] });
+        d.patches.push(Box::new(move |doc| {
+            let tree = doc.get_dictionary(root).and_then(|r| r.get(b"ParentTree")).cloned().expect("parent tree");
+            let tree = doc.add_object(dictionary! { "Kids" => vec![next.into(), next.into(), tree] });
+            doc.get_dictionary_mut(root).expect("root").set("ParentTree", tree);
+        }));
+        d.finish()
+    };
+    "doubled-detached-elements" => "a blank paragraph whose /P names an element outside the tree, above 40 levels of elements that list the next one twice", || {
+        let mut d = basic(); let blank = d.para(None, 0, 620.0, " ");
+        d.kids.remove(&blank);
+        let next = doubled(&mut d, 40, |next| dictionary! { "Type" => "StructElem", "S" => "Div", "K" => vec![next.into(), next.into()] });
+        d.set(blank, "P", next); d.finish()
+    };
+    "doubled-type3-fonts" => "a Type 3 font whose resources name the font itself ten times", || {
+        let mut d = basic(); let font = d.d.new_object_id();
+        let mut fonts = lopdf::Dictionary::new(); for i in 0..10 { fonts.set(format!("F{i}"), font); }
+        d.d.objects.insert(font, dictionary! { "Type" => "Font", "Subtype" => "Type3", "FontBBox" => rect([0.0, 0.0, 1.0, 1.0]), "FontMatrix" => vec![0.1.into(), 0.into(), 0.into(), 0.1.into(), 0.into(), 0.into()],
+            "CharProcs" => lopdf::Dictionary::new(), "Encoding" => dictionary! { "Differences" => vec![65.into(), name("A")] }, "FirstChar" => 65, "LastChar" => 65, "Widths" => vec![6.into()], "Resources" => dictionary! { "Font" => fonts } }.into());
+        d.add_font(0, "T3", font); let p = d.elem(None, "P"); let n = d.mcid(p, 0);
+        d.draw(0, &format!("/P <</MCID {n} /ActualText (A)>> BDC BT /T3 12 Tf 72 620 Td (A) Tj ET EMC")); d.finish()
     };
     "parent-tree-orphan-pg" => "Structure elements referencing an orphaned /Page object with /Parent and /StructParents validate ParentTree consistency and missing MCID entries (ISO 32000-1, 14.7.4.4)", || {
         let mut d = basic();

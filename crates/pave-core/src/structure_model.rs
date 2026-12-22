@@ -1707,6 +1707,7 @@ impl<'a> StructureModel<'a> {
     pub fn climb_detached(&self, from: usize) -> (bool, Option<u32>) {
         let mut climbed = false;
         let mut seen = HashSet::new();
+        let mut without_page = HashSet::new();
         let mut next = self
             .dicts
             .get(from)
@@ -1732,7 +1733,7 @@ impl<'a> StructureModel<'a> {
                 Some(&index) => crate::rules::text::first_page(self, index, false)
                     .ok()
                     .flatten(),
-                None => self.raw_first_page(dict, 0),
+                None => self.raw_first_page(dict, 0, &mut without_page),
             };
             if page.is_some() {
                 return (climbed, page);
@@ -1742,8 +1743,15 @@ impl<'a> StructureModel<'a> {
         (climbed, None)
     }
 
-    fn raw_first_page(&self, dict: &lopdf::Dictionary, depth: usize) -> Option<u32> {
-        if depth > 64 {
+    /// The first page that an element outside the tree or one of its kids names. `seen` holds the
+    /// elements that are known to name none.
+    fn raw_first_page(
+        &self,
+        dict: &Dictionary,
+        depth: usize,
+        seen: &mut HashSet<*const Dictionary>,
+    ) -> Option<u32> {
+        if depth > 64 || !seen.insert(dict) {
             return None;
         }
         let page = |d: &lopdf::Dictionary| {
@@ -1769,7 +1777,7 @@ impl<'a> StructureModel<'a> {
                 Object::Dictionary(d) => match d.get_opt(b"Type").and_then(|t| t.as_name().ok()) {
                     Some(b"MCR") => page(d).or_else(|| page(dict)),
                     Some(b"OBJR") => page(d),
-                    _ => self.raw_first_page(d, depth + 1),
+                    _ => self.raw_first_page(d, depth + 1, seen),
                 },
                 _ => None,
             };

@@ -14,7 +14,7 @@ use crate::hooks::ScanHooks;
 use crate::models::Occurrence;
 use crate::pdf_utils::*;
 use lopdf::{Document, ObjectId};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
 const UA_WCAG: &[&str] = &["pdfua", "wcag"];
@@ -81,7 +81,7 @@ pub fn check_fonts(
             let embedded = |f: &lopdf::Dictionary| {
                 hooks
                     .check_font_embedded(doc, f)
-                    .unwrap_or_else(|| Ok(font_embedded(doc, f, 0)))
+                    .unwrap_or_else(|| Ok(font_embedded(doc, f)))
             };
             match font_dict.filter(|_| check_embedded).map(embedded) {
                 Some(Ok(true)) => collector.record_pass(UA_WCAG),
@@ -206,8 +206,19 @@ pub fn check_fonts(
 }
 
 /// Checks whether a font program is embedded per ISO 14289-1, 7.21.4.1 and ISO 32000-1, 9.9.
-pub fn font_embedded(doc: &Document, font: &lopdf::Dictionary, depth: usize) -> bool {
-    if depth > 16 {
+/// A Type 3 font is embedded if the fonts that its glyphs use are.
+pub fn font_embedded(doc: &Document, font: &lopdf::Dictionary) -> bool {
+    is_embedded(doc, font, &mut HashSet::new())
+}
+
+/// `seen` holds the fonts that are judged already or being judged. Type 3 fonts can use each other.
+fn is_embedded<'a>(
+    doc: &'a Document,
+    font: &'a lopdf::Dictionary,
+    seen: &mut HashSet<*const lopdf::Dictionary>,
+) -> bool {
+    const MOST_NESTED: usize = 256;
+    if seen.len() >= MOST_NESTED || !seen.insert(font) {
         return true;
     }
     match get_dict_entry(doc, font, b"Subtype").and_then(|s| s.as_name().ok()) {
@@ -219,13 +230,13 @@ pub fn font_embedded(doc: &Document, font: &lopdf::Dictionary, depth: usize) -> 
                 fonts
                     .iter()
                     .filter_map(|(_, f)| get_dict(doc, f))
-                    .all(|f| font_embedded(doc, f, depth + 1))
+                    .all(|f| is_embedded(doc, f, seen))
             }),
         Some(b"Type0") => get_dict_entry(doc, font, b"DescendantFonts")
             .and_then(|d| get_array(doc, d))
             .and_then(|a| a.first())
             .and_then(|d| get_dict(doc, d))
-            .is_some_and(|d| font_embedded(doc, d, depth + 1)),
+            .is_some_and(|d| is_embedded(doc, d, seen)),
         _ => get_dict_entry(doc, font, b"FontDescriptor")
             .and_then(|d| get_dict(doc, d))
             .is_some_and(|fd| {
