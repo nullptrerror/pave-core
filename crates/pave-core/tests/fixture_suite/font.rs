@@ -1,9 +1,10 @@
 // Copyright 2026 Matias Miranda Noriega (NullPtrError)
 // SPDX-License-Identifier: MPL-2.0
 
-//! A tiny TrueType font made from scratch for the fixtures (nothing third-party to license): every
-//! printable ASCII character is a filled box, space is empty, all 600 units wide (1000 per em).
-//! Box heights vary by character so that text has shape; the font is the same on every run.
+//! Tiny fonts made from scratch for the fixtures (nothing third-party to license), the same on
+//! every run. In the TrueType font every printable ASCII character is a filled box, space is empty,
+//! and all are 600 units wide (1000 per em); box heights vary by character so that text has shape.
+//! The CFF and Type 1 fonts hold a box of a given width for each glyph asked for.
 
 pub const ADVANCE: u16 = 600;
 pub const ASCENT: i16 = 800;
@@ -52,12 +53,13 @@ fn glyph_box(gid: u16) -> Option<(i16, i16, i16, i16)> {
 
 /// The font program (a FontFile2 stream's data).
 pub fn truetype() -> Vec<u8> {
-    truetype_with(ASCENT, DESCENT, true)
+    truetype_with(ASCENT, DESCENT, &[(3, 1)])
 }
 
 /// The font program with hhea's ascender and descender `ascent` and `descent` (OS/2 and the
-/// font descriptor keep ASCENT and DESCENT), without its cmap table unless `cmap`.
-pub fn truetype_with(ascent: i16, descent: i16, cmap_table: bool) -> Vec<u8> {
+/// font descriptor keep ASCENT and DESCENT), and a cmap table with the same map for each of the
+/// platforms and encodings `cmaps`, or none.
+pub fn truetype_with(ascent: i16, descent: i16, cmaps: &[(u16, u16)]) -> Vec<u8> {
     // glyf and loca (long offsets).
     let mut glyf = Vec::new();
     let mut loca = Vec::new();
@@ -130,7 +132,7 @@ pub fn truetype_with(ascent: i16, descent: i16, cmap_table: bool) -> Vec<u8> {
         be16(&mut maxp, v);
     }
 
-    // cmap: (3,1) format 4, one segment 0x20-0x7E plus the closing one.
+    // cmap: format 4, one segment 0x20-0x7E plus the closing one.
     let mut sub = Vec::new();
     be16(&mut sub, 4);
     be16(&mut sub, 0);
@@ -152,10 +154,12 @@ pub fn truetype_with(ascent: i16, descent: i16, cmap_table: bool) -> Vec<u8> {
     sub[2..4].copy_from_slice(&len.to_be_bytes());
     let mut cmap = Vec::new();
     be16(&mut cmap, 0);
-    be16(&mut cmap, 1);
-    be16(&mut cmap, 3);
-    be16(&mut cmap, 1);
-    be32(&mut cmap, 12);
+    be16(&mut cmap, cmaps.len() as u16);
+    for &(platform, encoding) in cmaps {
+        be16(&mut cmap, platform);
+        be16(&mut cmap, encoding);
+        be32(&mut cmap, 4 + 8 * cmaps.len() as u32);
+    }
     cmap.extend_from_slice(&sub);
 
     // name: family, subfamily, full name, PostScript name (Windows, UTF-16BE).
@@ -226,7 +230,7 @@ pub fn truetype_with(ascent: i16, descent: i16, cmap_table: bool) -> Vec<u8> {
         (b"post", post),
     ]
     .into_iter()
-    .filter(|(tag, _)| cmap_table || *tag != b"cmap")
+    .filter(|(tag, _)| !cmaps.is_empty() || *tag != b"cmap")
     .collect();
     let mut font = Vec::new();
     be32(&mut font, 0x0001_0000);
@@ -256,4 +260,188 @@ pub fn truetype_with(ascent: i16, descent: i16, cmap_table: bool) -> Vec<u8> {
     let adjust = 0xB1B0_AFBAu32.wrapping_sub(checksum(&font));
     font[head_at + 8..head_at + 12].copy_from_slice(&adjust.to_be_bytes());
     font
+}
+
+/// A 16-bit number as DICTs and charstrings write it.
+fn number(v: &mut Vec<u8>, x: i16) {
+    v.push(28);
+    v.extend_from_slice(&x.to_be_bytes());
+}
+
+fn index(items: &[Vec<u8>]) -> Vec<u8> {
+    let mut v = Vec::new();
+    be16(&mut v, items.len() as u16);
+    if items.is_empty() {
+        return v;
+    }
+    v.push(4);
+    let mut offset = 1;
+    be32(&mut v, offset);
+    for item in items {
+        offset += item.len() as u32;
+        be32(&mut v, offset);
+    }
+    v.extend(items.concat());
+    v
+}
+
+/// The string id of a printable ASCII character's name in a CFF program.
+pub fn string_id(c: u8) -> u16 {
+    u16::from(c) - 31
+}
+
+/// A CFF program (a FontFile3 stream's data) with `.notdef` and one box for each of `glyphs`: its
+/// string id, or its CID if `cid_keyed`, and its width.
+pub fn cff(glyphs: &[(u16, i16)], cid_keyed: bool) -> Vec<u8> {
+    cff_with(glyphs, cid_keyed, None, &[])
+}
+
+/// The CFF program with `last` as the charstring of the last glyph, if given, and with global
+/// subroutines.
+pub fn cff_with(
+    glyphs: &[(u16, i16)],
+    cid_keyed: bool,
+    last: Option<&[u8]>,
+    subroutines: &[Vec<u8>],
+) -> Vec<u8> {
+    let outline = |width: Option<i16>| {
+        let mut code = Vec::new();
+        for (numbers, operator) in [
+            (vec![60, 0], 21u8), // rmoveto
+            (vec![480], 6),      // hlineto
+            (vec![700], 7),      // vlineto
+            (vec![-480], 6),     // hlineto
+        ] {
+            if let (21, Some(width)) = (operator, width) {
+                number(&mut code, width - 500); // the difference from nominalWidthX
+            }
+            numbers.into_iter().for_each(|n| number(&mut code, n));
+            code.push(operator);
+        }
+        code.push(14); // endchar
+        code
+    };
+    let mut char_strings = vec![outline(None)];
+    let mut charset = vec![0];
+    for &(id, width) in glyphs {
+        char_strings.push(outline(Some(width)));
+        be16(&mut charset, id);
+    }
+    if let (Some(last), Some(code)) = (last, char_strings.last_mut()) {
+        *code = last.to_vec();
+    }
+    let char_strings = index(&char_strings);
+    let mut private = Vec::new();
+    number(&mut private, ADVANCE as i16);
+    private.push(20); // defaultWidthX
+    number(&mut private, 500);
+    private.push(21); // nominalWidthX
+
+    let offset = |v: &mut Vec<u8>, x: usize| {
+        v.push(29);
+        be32(v, x as u32);
+    };
+    let strings: Vec<Vec<u8>> = [&b"Adobe"[..], b"Identity"].map(<[u8]>::to_vec).into();
+    let strings = index(if cid_keyed { &strings } else { &[] });
+    // The offsets always take five bytes, so the length of the first try is right.
+    let write = |start: usize| {
+        let private_at = start;
+        let charset_at = private_at + private.len();
+        let char_strings_at = charset_at + charset.len();
+        let select_at = char_strings_at + char_strings.len();
+        let mut dict = Vec::new();
+        let mut font_dict = Vec::new();
+        let private_entry = |v: &mut Vec<u8>| {
+            offset(v, private.len());
+            offset(v, private_at);
+            v.push(18);
+        };
+        if cid_keyed {
+            [391, 392, 0].iter().for_each(|&n| number(&mut dict, n));
+            dict.extend([12, 30]); // ROS
+            offset(&mut dict, select_at);
+            dict.extend([12, 37]); // FDSelect
+            offset(&mut dict, select_at + 2 + glyphs.len());
+            dict.extend([12, 36]); // FDArray
+            private_entry(&mut font_dict);
+        } else {
+            private_entry(&mut dict);
+        }
+        offset(&mut dict, charset_at);
+        dict.push(15);
+        offset(&mut dict, char_strings_at);
+        dict.push(17);
+        let mut font = vec![1, 0, 4, 4];
+        font.extend(index(&[b"PaveBoxC".to_vec()]));
+        font.extend(index(&[dict]));
+        font.extend(&strings);
+        font.extend(index(subroutines));
+        let end = font.len();
+        for part in [&private, &charset, &char_strings] {
+            font.extend(part);
+        }
+        if cid_keyed {
+            font.resize(font.len() + 2 + glyphs.len(), 0); // format 0, the first font for all
+            font.extend(index(&[font_dict]));
+        }
+        (font, end)
+    };
+    write(write(0).1).0
+}
+
+/// Encrypts a part of a Type 1 program; `key` tells the two layers apart.
+fn encrypt(plain: &[u8], mut key: u16) -> Vec<u8> {
+    let four_first = [0; 4].iter().chain(plain);
+    four_first
+        .map(|&b| {
+            let cipher = b ^ (key >> 8) as u8;
+            key = u16::from(cipher)
+                .wrapping_add(key)
+                .wrapping_mul(52845)
+                .wrapping_add(22719);
+            cipher
+        })
+        .collect()
+}
+
+/// A Type 1 program (a FontFile stream's data) with `.notdef` and one box for each of `glyphs`:
+/// its name and its width. Also the lengths of its clear and encrypted parts.
+pub fn type1(glyphs: &[(&str, i16)]) -> (Vec<u8>, [usize; 2]) {
+    // Numbers from -107 to 107 take one byte; 255 starts one of 32 bits.
+    let number = |v: &mut Vec<u8>, x: i16| {
+        v.push(255);
+        v.extend_from_slice(&i32::from(x).to_be_bytes());
+    };
+    let mut private =
+        b"dup /Private 3 dict dup begin /BlueValues [] def /password 5839 def\n".to_vec();
+    private.extend(format!("2 index /CharStrings {} dict dup begin\n", glyphs.len() + 1).bytes());
+    for &(name, width) in std::iter::once(&(".notdef", ADVANCE as i16)).chain(glyphs) {
+        let mut code = Vec::new();
+        for (numbers, operator) in [
+            (vec![60, width], 13u8), // hsbw
+            (vec![0], 4),            // vmoveto
+            (vec![480], 6),          // hlineto
+            (vec![700], 7),          // vlineto
+            (vec![-480], 6),         // hlineto
+            (vec![], 9),             // closepath
+            (vec![], 14),            // endchar
+        ] {
+            numbers.into_iter().for_each(|n| number(&mut code, n));
+            code.push(operator);
+        }
+        let code = encrypt(&code, 4330);
+        private.extend(format!("/{name} {} RD ", code.len()).bytes());
+        private.extend(code);
+        private.extend(b" ND\n");
+    }
+    private.extend(b"end end readonly put noaccess put dup /FontName get exch definefont pop mark currentfile closefile\n");
+    let mut font = b"%!PS-AdobeFont-1.0: PaveBoxT1\n\
+        11 dict begin /FontName /PaveBoxT1 def /FontType 1 def /PaintType 0 def\n\
+        /FontMatrix [0.001 0 0 0.001 0 0] readonly def /FontBBox {0 0 600 700} readonly def\n\
+        /Encoding StandardEncoding def currentdict end currentfile eexec\n"
+        .to_vec();
+    let clear = font.len();
+    font.extend(encrypt(&private, 55665));
+    let encrypted = font.len() - clear;
+    (font, [clear, encrypted])
 }

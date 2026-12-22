@@ -1,0 +1,70 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "font-cidset-incomplete-truetype.pdf",
+    "pages": 1,
+    "sizeBytes": 13832
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 46,
+        "warned": 0,
+        "failed": 1
+      }
+    },
+    "wcag": {
+      "status": "passed",
+      "counts": {
+        "passed": 39,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 5,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "font-subset/cidset-incomplete",
+      "caption": "/CIDSet does not list every glyph of the embedded font program",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.21.4.2",
+        "ISO 32000-1:2008, 9.8"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 617.6,
+            "right": 93.6,
+            "top": 629.6
+          },
+          "context": "Font PAVEAA+PaveLetters: CID 2, CID 3, CID 4, CID 5, CID 6 and 86 more"
+        }
+      ]
+    }
+  ]
+}

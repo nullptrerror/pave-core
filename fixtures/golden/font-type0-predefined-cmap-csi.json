@@ -15,9 +15,9 @@
     "pdfua": {
       "status": "failed",
       "counts": {
-        "passed": 56,
+        "passed": 67,
         "warned": 0,
-        "failed": 2
+        "failed": 3
       }
     },
     "wcag": {
@@ -91,6 +91,34 @@
             "right": 79.2,
             "top": 629.6
           }
+        }
+      ]
+    },
+    {
+      "id": "font-glyphs/missing",
+      "caption": "Text uses a glyph that the embedded font program does not have",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.21.4.1",
+        "ISO 14289-1:2014, 7.21.8"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 617.6,
+            "right": 79.2,
+            "top": 629.6
+          },
+          "context": "Font PaveBoxCID: character code 65"
         }
       ]
     }

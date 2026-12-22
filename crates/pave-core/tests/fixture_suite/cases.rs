@@ -106,6 +106,119 @@ fn language_on_elements() -> Doc {
     d
 }
 
+/// A paragraph that shows `shown` in a font with a program for the letters A, B and C, which are
+/// 500, 600 and 700 wide. `change` gets the font (the CIDFont of a composite one) and its
+/// descriptor.
+fn letters(
+    kind: Letters,
+    shown: &str,
+    change: impl FnOnce(&mut Doc, lopdf::ObjectId, lopdf::ObjectId),
+) -> Vec<u8> {
+    const WIDTHS: [i16; 3] = [500, 600, 700];
+    let mut d = basic();
+    let composite = matches!(kind, Letters::CidTrueType | Letters::CidCff);
+    let used = d.type0_font(Some(name("Identity")));
+    let descendants = d.d.get_dictionary(used).unwrap().get(b"DescendantFonts");
+    let mut font = descendants.unwrap().as_array().unwrap()[0]
+        .as_reference()
+        .unwrap();
+    let descriptor = d.d.get_dictionary(font).unwrap().get(b"FontDescriptor");
+    let descriptor = descriptor.unwrap().as_reference().unwrap();
+    let widths = || WIDTHS.map(Object::from).to_vec();
+    if !composite {
+        font = used;
+        let simple = d.d.get_dictionary_mut(font).unwrap();
+        *simple = dictionary! { "Type" => "Font", "Subtype" => "Type1", "FirstChar" => 65, "LastChar" => 67,
+        "Widths" => widths(), "Encoding" => "WinAnsiEncoding", "FontDescriptor" => descriptor };
+    }
+    let program = match kind {
+        Letters::CidTrueType => None,
+        Letters::Type1 => {
+            let glyphs = ["A", "B", "C"].into_iter().zip(WIDTHS).collect::<Vec<_>>();
+            let (program, [clear, encrypted]) = super::font::type1(&glyphs);
+            let lengths = dictionary! { "Length1" => clear as i64, "Length2" => encrypted as i64, "Length3" => 0 };
+            Some(("FontFile", lopdf::Stream::new(lengths, program)))
+        }
+        Letters::Cff | Letters::CidCff => {
+            let ids = b"ABC".map(super::font::string_id);
+            let glyphs: Vec<_> = ids.into_iter().zip(WIDTHS).collect();
+            let subtype = if composite { "CIDFontType0C" } else { "Type1C" };
+            let program = super::font::cff(&glyphs, composite);
+            let entries = dictionary! { "Subtype" => subtype };
+            Some(("FontFile3", lopdf::Stream::new(entries, program)))
+        }
+    };
+    let program = program.map(|(key, stream)| (key, d.d.add_object(stream)));
+    let entries = d.d.get_dictionary_mut(descriptor).unwrap();
+    if let Some((key, program)) = program {
+        entries.remove(b"FontFile2");
+        entries.set(key, program);
+    }
+    entries.set("FontName", "PAVEAA+PaveLetters");
+    // Codes 0 and 300 are not glyphs of the text, but have a meaning.
+    let cmap = "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Pave-UCS def /CMapType 2 def\n\
+        1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfrange <0001> <005F> <0020> endbfrange\n\
+        2 beginbfchar <0000> <0042> <012C> <0042> endbfchar endcmap\n\
+        CMapName currentdict /CMap defineresource pop end end";
+    let cmap = lopdf::Stream::new(lopdf::Dictionary::new(), cmap.as_bytes().to_vec());
+    let cmap = d.d.add_object(cmap);
+    let entries = d.d.get_dictionary_mut(used).unwrap();
+    entries.set("BaseFont", "PAVEAA+PaveLetters");
+    if composite {
+        entries.set("ToUnicode", cmap);
+    }
+    let entries = d.d.get_dictionary_mut(font).unwrap();
+    entries.set("BaseFont", "PAVEAA+PaveLetters");
+    if let Letters::CidCff = kind {
+        entries.set("Subtype", "CIDFontType0");
+        entries.remove(b"CIDToGIDMap");
+        entries.set("W", vec![Object::from(34), widths().into()]);
+    }
+    change(&mut d, font, descriptor);
+    d.add_font(0, "L1", used);
+    let p = d.elem(None, "P");
+    d.text_in(p, 0, "L1", 72.0, 620.0, 12.0, shown);
+    d.finish()
+}
+
+/// What kind of font `letters` uses.
+#[derive(Clone, Copy)]
+enum Letters {
+    Type1,
+    Cff,
+    CidCff,
+    /// The box font, all glyphs 600 wide.
+    CidTrueType,
+}
+
+/// Adds an entry to a font descriptor that lists the glyphs of a subset.
+fn list_glyphs(d: &mut Doc, descriptor: lopdf::ObjectId, cids: &[u16]) {
+    let mut set = vec![0u8; 16];
+    for cid in cids.iter().map(|&c| usize::from(c)) {
+        set[cid / 8] |= 0x80 >> (cid % 8);
+    }
+    let set = lopdf::Stream::new(lopdf::Dictionary::new(), set);
+    let set = d.d.add_object(set);
+    let descriptor = d.d.get_dictionary_mut(descriptor).unwrap();
+    descriptor.set("CIDSet", set);
+}
+
+/// The clean document in the box font with `flags` in its descriptor and a program with `cmaps`.
+fn box_font_cmaps(flags: i64, cmaps: &[(u16, u16)]) -> Doc {
+    let mut d = basic();
+    let (ascent, descent) = (super::font::ASCENT, super::font::DESCENT);
+    set_font_program(&mut d, super::font::truetype_with(ascent, descent, cmaps));
+    let font = d.d.get_dictionary_mut(d.font).unwrap();
+    let symbolic = flags & 4 != 0;
+    if symbolic {
+        font.remove(b"Encoding");
+    }
+    let descriptor = font.get(b"FontDescriptor").unwrap().as_reference().unwrap();
+    let descriptor = d.d.get_dictionary_mut(descriptor).unwrap();
+    descriptor.set("Flags", flags);
+    d
+}
+
 macro_rules! fixtures {
     ($group:ident; $($name:literal => $about:literal, $build:expr;)*) => {
         fn $group() -> Vec<Fixture> { vec![$(Fixture { name: $name, about: $about, build: { fn build() -> Vec<u8> { ($build)() } build } }),*] }
@@ -159,6 +272,7 @@ pub fn all() -> Vec<Fixture> {
         tree(),
         annotations(),
         text(),
+        fonts(),
         contrast(),
     ]
     .into_iter()
@@ -1197,13 +1311,13 @@ fixtures! { text;
         let mut d = basic(); d.d.get_dictionary_mut(d.font).unwrap().set("Encoding", name("StandardEncoding")); d.finish()
     };
     "text-font-hhea-descender-zero" => "no /Lang; embedded TrueType font whose hhea ascender is 900 and descender is 0 (FontDescriptor 800/-200)", || {
-        let mut d = basic(); d.meta.lang = None; set_font_program(&mut d, super::font::truetype_with(900, 0, true)); d.finish()
+        let mut d = basic(); d.meta.lang = None; set_font_program(&mut d, super::font::truetype_with(900, 0, &[(3, 1)])); d.finish()
     };
     "text-font-hhea-differs" => "no /Lang, the box font's program with hhea ascender 900 and descender -100 (descriptor 800/-200)", || {
-        let mut d = basic(); d.meta.lang = None; set_font_program(&mut d, super::font::truetype_with(900, -100, true)); d.finish()
+        let mut d = basic(); d.meta.lang = None; set_font_program(&mut d, super::font::truetype_with(900, -100, &[(3, 1)])); d.finish()
     };
     "text-font-hhea-no-cmap" => "no /Lang, the box font's program with hhea 900/-100 and no cmap table (descriptor 800/-200)", || {
-        let mut d = basic(); d.meta.lang = None; set_font_program(&mut d, super::font::truetype_with(900, -100, false)); d.finish()
+        let mut d = basic(); d.meta.lang = None; set_font_program(&mut d, super::font::truetype_with(900, -100, &[])); d.finish()
     };
     "text-alt-gibberish" => "a Figure whose alternate text is letters in no language", || { let mut d = basic(); d.figure(None, 0, 72.0, 450.0, Some("xqzv bnmt kplr")); d.finish() };
     "text-actualtext-gibberish" => "a Span whose ActualText is letters in no language", || {
@@ -1254,6 +1368,95 @@ fixtures! { text;
     };
     "text-font-type-wrong" => "the font dictionary's /Type is /Fnt", || {
         let mut d = basic(); let f = d.font; d.d.get_dictionary_mut(f).unwrap().set("Type", "Fnt"); d.finish()
+    };
+}
+
+fixtures! { fonts;
+    "font-type1" => "text in a subset of a Type 1 font whose /Widths and /CharSet agree with its program", || {
+        letters(Letters::Type1, "(ABC)", |d, _, desc| d.d.get_dictionary_mut(desc).unwrap().set("CharSet", text_string("/A/B/C")))
+    };
+    "font-cff" => "text in a subset of a CFF font whose /Widths and /CharSet agree with its program", || {
+        letters(Letters::Cff, "(ABC)", |d, _, desc| d.d.get_dictionary_mut(desc).unwrap().set("CharSet", text_string("/A/B/C")))
+    };
+    "font-cid-cff" => "text in a subset of a CID-keyed CFF font whose /W and /CIDSet agree with its program", || {
+        letters(Letters::CidCff, &cid_hex("ABC"), |d, _, desc| list_glyphs(d, desc, &[0, 34, 35, 36]))
+    };
+    "font-notdef" => "text with character code 0, the .notdef glyph, in a Type 0 font (ISO 14289-1, 7.21.8)", || {
+        letters(Letters::CidTrueType, "<002200000023>", |_, _, _| ())
+    };
+    "font-notdef-invisible" => "text with character code 0, the .notdef glyph, in rendering mode 3 (ISO 14289-1, 7.21.8)", || {
+        letters(Letters::CidTrueType, "3 Tr <002200000023>", |_, _, _| ())
+    };
+    "font-notdef-by-name" => "a letter of a Type 1 font that /Differences names .notdef (ISO 14289-1, 7.21.8)", || {
+        letters(Letters::Type1, "(ABC)", |d, font, _| {
+            let encoding = dictionary! { "Type" => "Encoding", "Differences" => vec![66.into(), name(".notdef")] };
+            d.d.get_dictionary_mut(font).unwrap().set("Encoding", encoding);
+        })
+    };
+    "font-glyph-missing" => "text with a CID above the last glyph of the TrueType program (ISO 14289-1, 7.21.4.1)", || {
+        letters(Letters::CidTrueType, "<0022012C0023>", |_, _, _| ())
+    };
+    "font-glyph-missing-by-name" => "the letter D in a Type 1 font whose program has A, B and C (ISO 14289-1, 7.21.4.1)", || {
+        letters(Letters::Type1, "(ABCD)", |_, _, _| ())
+    };
+    "font-glyph-missing-by-cid" => "text with a CID that the CFF program does not have (ISO 14289-1, 7.21.4.1)", || {
+        letters(Letters::CidCff, &cid_hex("ABCD"), |_, _, _| ())
+    };
+    "font-glyph-missing-invisible" => "a CID above the last glyph and a wrong width, both only in rendering mode 3", || {
+        letters(Letters::CidTrueType, "3 Tr <0022012C0023>", |d, font, _| {
+            d.d.get_dictionary_mut(font).unwrap().set("DW", 1000);
+        })
+    };
+    "font-widths-differ" => "a Type 1 font whose /Widths gives 550 for a letter that is 500 wide (ISO 14289-1, 7.21.5)", || {
+        letters(Letters::Type1, "(ABC)", |d, font, _| {
+            d.d.get_dictionary_mut(font).unwrap().set("Widths", vec![550.into(), 600.into(), 700.into()]);
+        })
+    };
+    "font-widths-rounded" => "a Type 1 font whose /Widths differ from the program by up to one thousandth", || {
+        letters(Letters::Type1, "(ABC)", |d, font, _| {
+            d.d.get_dictionary_mut(font).unwrap().set("Widths", vec![499.into(), Object::Real(600.4), 701.into()]);
+        })
+    };
+    "font-widths-default" => "a CID-keyed CFF font without /W, so that every glyph is 600 wide (ISO 14289-1, 7.21.5)", || {
+        letters(Letters::CidCff, &cid_hex("ABC"), |d, font, _| { d.d.get_dictionary_mut(font).unwrap().remove(b"W"); })
+    };
+    "font-charset-incomplete" => "a Type 1 subset whose /CharSet leaves out a letter (ISO 14289-1, 7.21.4.2)", || {
+        letters(Letters::Type1, "(ABC)", |d, _, desc| d.d.get_dictionary_mut(desc).unwrap().set("CharSet", text_string("/A/C")))
+    };
+    "font-charset-extra" => "a CFF subset whose /CharSet lists a letter that the program does not have (ISO 14289-1, 7.21.4.2)", || {
+        letters(Letters::Cff, "(ABC)", |d, _, desc| d.d.get_dictionary_mut(desc).unwrap().set("CharSet", text_string("/A/B/C/D")))
+    };
+    "font-cidset-incomplete" => "a CID-keyed CFF subset whose /CIDSet leaves out a glyph (ISO 14289-1, 7.21.4.2)", || {
+        letters(Letters::CidCff, &cid_hex("ABC"), |d, _, desc| list_glyphs(d, desc, &[34, 36]))
+    };
+    "font-cidset-incomplete-truetype" => "a TrueType subset whose /CIDSet lists only the glyphs of the text (ISO 14289-1, 7.21.4.2)", || {
+        letters(Letters::CidTrueType, &cid_hex("ABC"), |d, _, desc| list_glyphs(d, desc, &[34, 35, 36]))
+    };
+    "font-cidset-extra" => "a CID-keyed CFF subset whose /CIDSet lists a CID that the program does not have", || {
+        letters(Letters::CidCff, &cid_hex("ABC"), |d, _, desc| list_glyphs(d, desc, &[34, 35, 36, 37]))
+    };
+    "font-glyph-lists-full-font" => "a wrong /CharSet in a font that is not a subset, where it does not matter", || {
+        letters(Letters::Type1, "(ABC)", |d, font, desc| {
+            d.d.get_dictionary_mut(font).unwrap().set("BaseFont", "PaveLetters");
+            let desc = d.d.get_dictionary_mut(desc).unwrap(); desc.set("FontName", "PaveLetters"); desc.set("CharSet", text_string("/A"));
+        })
+    };
+    "font-program-damaged" => "a Type 1 font whose program is cut off after its clear part", || {
+        letters(Letters::Type1, "(ABC)", |d, _, desc| {
+            let file = d.d.get_dictionary(desc).unwrap().get(b"FontFile").unwrap().as_reference().unwrap();
+            let file = d.d.get_object_mut(file).unwrap().as_stream_mut().unwrap();
+            let clear = file.dict.get(b"Length1").unwrap().as_i64().unwrap() as usize;
+            file.content.truncate(clear);
+        })
+    };
+    "font-cmap-symbol" => "the box font as a symbolic font with the character maps (1,0) and (3,0)", || box_font_cmaps(4, &[(1, 0), (3, 0)]).finish();
+    "font-cmap-symbolic-none" => "the box font as a symbolic font without a character map (ISO 14289-1, 7.21.6)", || box_font_cmaps(4, &[]).finish();
+    "font-cmap-symbolic-several" => "the box font as a symbolic font with the character maps (1,0) and (3,1) (ISO 14289-1, 7.21.6)", || box_font_cmaps(4, &[(1, 0), (3, 1)]).finish();
+    "font-cmap-only-symbol" => "the box font as a non-symbolic font whose only character map is (3,0) (ISO 14289-1, 7.21.6)", || box_font_cmaps(32, &[(3, 0)]).finish();
+    "font-cmap-differences-no-unicode" => "a non-symbolic font with /Differences whose only character map is (1,0) (ISO 14289-1, 7.21.6)", || {
+        let mut d = box_font_cmaps(32, &[(1, 0)]);
+        let encoding = dictionary! { "Type" => "Encoding", "BaseEncoding" => "WinAnsiEncoding", "Differences" => vec![65.into(), name("A")] };
+        d.d.get_dictionary_mut(d.font).unwrap().set("Encoding", encoding); d.finish()
     };
 }
 

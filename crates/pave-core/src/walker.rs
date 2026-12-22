@@ -631,6 +631,99 @@ fn font_resource<'d>(
         .transpose()?
         .and_then(|fonts| fonts.get(resource_name.as_bytes()).ok()))
 }
+/// A composite font's Encoding CMap; `None` if it has none that is known.
+type CompositeCMap = (CidCMap, Option<&'static dyn CustomCMap>);
+fn composite_cmap(
+    doc: &Document,
+    font: &Dictionary,
+    hooks: &dyn ScanHooks,
+) -> Result<Option<CompositeCMap>, String> {
+    let custom = |n: &[u8]| {
+        std::str::from_utf8(n)
+            .ok()
+            .and_then(|s| hooks.custom_cmap(s))
+    };
+    let adobe = |n: &[u8]| std::str::from_utf8(n).ok().and_then(crate::cjk::predefined);
+    let allow_cjk = !hooks.rule_policy().disable_cjk_collection_fallback;
+    let cmap = match font
+        .get_opt(b"Encoding")
+        .map(|o| resolve(doc, o))
+        .transpose()?
+    {
+        Some(Object::Name(n)) if n.as_slice() == b"Identity-H" || n.as_slice() == b"Identity-V" => {
+            CidCMap::identity()
+        }
+        Some(Object::Name(n)) if custom(n).is_some() => {
+            return Ok(Some((CidCMap::default(), custom(n))));
+        }
+        Some(Object::Name(n)) if allow_cjk && adobe(n).is_some() => {
+            CidCMap::predefined(adobe(n).expect("checked"))
+        }
+        Some(Object::Stream(s)) => CidCMap::parse(&crate::pdf_utils::decompress_stream_or_raw(
+            s,
+            crate::pdf_utils::MAX_AUX_DECOMPRESSED_BYTES,
+        )),
+        _ => return Ok(None),
+    };
+    Ok(Some((cmap, None)))
+}
+/// Finds the CID for a character code of a composite font, 0 if the Encoding CMap has none.
+/// `None` if the font has no Encoding CMap that is known.
+pub(crate) fn cid_finder(
+    doc: &Document,
+    font: &Dictionary,
+    hooks: &dyn ScanHooks,
+) -> Option<impl Fn(u32) -> u32> {
+    let (cmap, custom) = composite_cmap(doc, font, hooks).ok()??;
+    Some(move |code: u32| {
+        if let Some(custom) = custom {
+            return (1..=4).find_map(|n| custom.cid(code, n)).unwrap_or(0);
+        }
+        let ranges = cmap.codespace.iter();
+        ranges
+            .filter(|&&(_, low, high)| (low..=high).contains(&code))
+            .map(|&(length, ..)| cmap.cid(code, length))
+            .find(|&cid| cid != 0)
+            .unwrap_or(0)
+    })
+}
+/// A CIDFont's `/W` by CID and its `/DW` (ISO 32000-1, 9.7.4.3).
+pub(crate) fn cid_widths(
+    doc: &Document,
+    cid_font: &Dictionary,
+) -> Result<(FastMap<u32, f64>, f64), String> {
+    let default = cid_font
+        .get_opt(b"DW")
+        .map(|o| number(doc, o))
+        .transpose()?
+        .unwrap_or(1000.);
+    let mut widths = FastMap::default();
+    if let Ok(w) = cid_font.get(b"W") {
+        let w = resolve(doc, w)?.as_array().map_err(error)?;
+        let mut i = 0;
+        while i < w.len() {
+            let first = number(doc, &w[i])? as u32;
+            let next = w.get(i + 1).ok_or_else(|| error("truncated W"))?;
+            if let Ok(list) = resolve(doc, next)?.as_array() {
+                for (cid, v) in (first..=u32::MAX).zip(list) {
+                    widths.insert(cid, number(doc, v)?);
+                }
+                i += 2;
+            } else {
+                let last = number(doc, next)? as u32;
+                let width = number(doc, w.get(i + 2).ok_or_else(|| error("truncated W"))?)?;
+                if last < first || last - first > 0xFFFF {
+                    return Err(error("invalid W range"));
+                }
+                for cid in first..=last {
+                    widths.insert(cid, width);
+                }
+                i += 3;
+            }
+        }
+    }
+    Ok((widths, default))
+}
 /// `font_widths` of a font object.
 fn font_object_widths(
     doc: &Document,
@@ -698,36 +791,10 @@ fn font_object_widths(
     let mut cmap = CidCMap::default();
     let mut custom_cmap = None;
     let metrics_font = if two_byte {
-        let custom = |n: &[u8]| {
-            std::str::from_utf8(n)
-                .ok()
-                .and_then(|s| hooks.custom_cmap(s))
+        let Some(found) = composite_cmap(doc, font, hooks)? else {
+            return Ok(None);
         };
-        let adobe = |n: &[u8]| std::str::from_utf8(n).ok().and_then(crate::cjk::predefined);
-        let allow_cjk = !hooks.rule_policy().disable_cjk_collection_fallback;
-        cmap = match font
-            .get_opt(b"Encoding")
-            .map(|o| resolve(doc, o))
-            .transpose()?
-        {
-            Some(Object::Name(n))
-                if n.as_slice() == b"Identity-H" || n.as_slice() == b"Identity-V" =>
-            {
-                CidCMap::identity()
-            }
-            Some(Object::Name(n)) if custom(n).is_some() => {
-                custom_cmap = custom(n);
-                CidCMap::default()
-            }
-            Some(Object::Name(n)) if allow_cjk && adobe(n).is_some() => {
-                CidCMap::predefined(adobe(n).expect("checked"))
-            }
-            Some(Object::Stream(s)) => CidCMap::parse(&crate::pdf_utils::decompress_stream_or_raw(
-                s,
-                crate::pdf_utils::MAX_AUX_DECOMPRESSED_BYTES,
-            )),
-            _ => return Ok(None),
-        };
+        (cmap, custom_cmap) = found;
         let Some(descendant) = font
             .get_opt(b"DescendantFonts")
             .map(|o| resolve(doc, o).and_then(|o| o.as_array().map_err(error)))
@@ -824,35 +891,7 @@ fn font_object_widths(
         result.writing = Some(std::sync::Arc::new(vertical_metrics(doc, metrics_font)));
     }
     if two_byte {
-        result.missing = metrics_font
-            .get_opt(b"DW")
-            .map(|o| number(doc, o))
-            .transpose()?
-            .unwrap_or(1000.);
-        if let Ok(w) = metrics_font.get(b"W") {
-            let w = resolve(doc, w)?.as_array().map_err(error)?;
-            let mut i = 0;
-            while i < w.len() {
-                let first = number(doc, &w[i])? as u32;
-                let next = w.get(i + 1).ok_or_else(|| error("truncated W"))?;
-                if let Ok(list) = resolve(doc, next)?.as_array() {
-                    for (k, v) in list.iter().enumerate() {
-                        result.cid_widths.insert(first + k as u32, number(doc, v)?);
-                    }
-                    i += 2;
-                } else {
-                    let last = number(doc, next)? as u32;
-                    let width = number(doc, w.get(i + 2).ok_or_else(|| error("truncated W"))?)?;
-                    if last < first || last - first > 0xFFFF {
-                        return Err(error("invalid W range"));
-                    }
-                    for code in first..=last {
-                        result.cid_widths.insert(code, width);
-                    }
-                    i += 3;
-                }
-            }
-        }
+        (result.cid_widths, result.missing) = cid_widths(doc, metrics_font)?;
     } else {
         if let Some(index) = standard {
             result.widths = standard_widths(doc, font, index, hooks)?;
@@ -954,8 +993,8 @@ fn vertical_widths(
                     .iter()
                     .map(|v| number(doc, v))
                     .collect::<Result<_, _>>()?;
-                for (k, c) in values.as_chunks::<3>().0.iter().enumerate() {
-                    w2.insert(first + k as u32, (c[0], c[1], c[2]));
+                for (cid, c) in (first..=u32::MAX).zip(values.as_chunks::<3>().0) {
+                    w2.insert(cid, (c[0], c[1], c[2]));
                 }
                 i += 2;
             } else {

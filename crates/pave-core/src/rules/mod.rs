@@ -7,6 +7,7 @@ pub mod catalog;
 pub mod contrast;
 pub mod document;
 pub mod extra;
+pub mod font_programs;
 pub mod fonts;
 pub mod media;
 pub mod notes;
