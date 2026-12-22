@@ -86,6 +86,11 @@ pub fn decode_row(filter: FilterType, bpp: usize, previous: &[u8], current: &mut
 }
 
 pub fn decode_frame(content: &[u8], bpp: usize, bytes_per_row: usize) -> Result<Vec<u8>> {
+    // PAVE: the row length comes from the file, so check that the data holds a complete row before
+    // allocating one. Both row buffers are then no longer than the data.
+    if content.len() <= bytes_per_row {
+        return Ok(Vec::new());
+    }
     let mut previous = Vec::new();
     previous.try_reserve(bytes_per_row)?;
     previous.resize(bytes_per_row, 0_u8);
@@ -97,7 +102,7 @@ pub fn decode_frame(content: &[u8], bpp: usize, bytes_per_row: usize) -> Result<
     while pos < content.len() {
         // PAVE: tolerate truncated PNG-predicted streams by stopping cleanly at a trailing
         // partial row rather than failing the whole stream.
-        if content.len() - pos < bytes_per_row + 1 { break; }
+        if content.len() - pos <= bytes_per_row { break; }
         if let Ok(filter) = content[pos].try_into() {
             pos += 1;
             (&content[pos..]).read_exact(current.as_mut_slice())?;
