@@ -68,7 +68,7 @@
     },
     {
       "id": "file-syntax/marked-content-missing",
-      "caption": "Structure element whose marked-content identifier 9 is not in the content of page 1 (ISO 32000-1, 14.7.4.2)",
+      "caption": "Structure element whose marked content is missing (ISO 32000-1, 14.7.4.2)",
       "status": "failed",
       "standards": [
         "pdfua",
@@ -90,7 +90,8 @@
             "bottom": 628.0,
             "right": 126.0,
             "top": 638.0
-          }
+          },
+          "context": "Identifier 9 is not in the content of page 1"
         }
       ]
     }

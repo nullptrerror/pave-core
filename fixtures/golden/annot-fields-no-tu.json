@@ -1,0 +1,109 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "annot-fields-no-tu.pdf",
+    "pages": 1,
+    "sizeBytes": 8497
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 42,
+        "warned": 2,
+        "failed": 2
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 36,
+        "warned": 2,
+        "failed": 2
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 4,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "field-name/missing",
+      "caption": "Form field has no accessible name (/TU or /Alt)",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.18.1",
+        "Matterhorn 28-005",
+        "WCAG 2.2, 4.1.2"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 600.0,
+            "right": 272.0,
+            "top": 620.0
+          },
+          "context": "Field person.first"
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 560.0,
+            "right": 272.0,
+            "top": 580.0
+          },
+          "context": "Field person.last"
+        }
+      ]
+    },
+    {
+      "id": "nesting-Form/block-context",
+      "caption": "Form element is unusual inside its parent element",
+      "status": "warning",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "context": "Structure element Document/Form[1]"
+        },
+        {
+          "pageNumber": 1,
+          "context": "Structure element Document/Form[2]"
+        }
+      ]
+    }
+  ]
+}
