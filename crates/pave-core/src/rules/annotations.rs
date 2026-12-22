@@ -10,12 +10,17 @@ use crate::context::ValidationContext;
 use crate::models::{Bounds, Occurrence};
 use crate::pdf_utils::*;
 use crate::role_map::structure_type;
+use crate::structure_model::{Above, Node, StructureModel};
 use lopdf::{Dictionary, Object};
 
 const UA_WCAG: &[&str] = &["pdfua", "wcag"];
 const UA: &[&str] = &["pdfua"];
 
-pub fn check_annotations(ctx: &ValidationContext, collector: &mut IssueCollector) {
+pub fn check_annotations(
+    ctx: &ValidationContext,
+    model: &StructureModel,
+    collector: &mut IssueCollector,
+) {
     for (&page_number, &page_id) in &ctx.pages {
         let Some(page) = ctx
             .doc
@@ -41,7 +46,9 @@ pub fn check_annotations(ctx: &ValidationContext, collector: &mut IssueCollector
                 .and_then(|o| o.as_i64().ok())
                 .and_then(|key| ctx.parent_tree_get(key).ok().flatten())
                 .filter(|entry| matches!(entry, Object::Reference(_)))
-                .and_then(|entry| get_dict(ctx.doc, entry));
+                .and_then(|entry| model.node(entry));
+            let is_attached = || owner.is_some_and(|owner| belongs_to_a_tree(model, owner));
+            let owner = owner.map(|owner| owner.dict);
             let role = owner
                 .and_then(|e| get_dict_entry(ctx.doc, e, b"S"))
                 .and_then(structure_type)
@@ -68,7 +75,7 @@ pub fn check_annotations(ctx: &ValidationContext, collector: &mut IssueCollector
                 collector.record_pass(&["pdfua"]);
             }
             if subtype == "PrinterMark" {
-                if owner.is_some_and(|o| owner_attached(ctx, o)) {
+                if is_attached() {
                     collector.add_issue(
                         "printer-mark/tagged",
                         "Printer's mark is tagged as content; it must be an artifact",
@@ -102,8 +109,7 @@ pub fn check_annotations(ctx: &ValidationContext, collector: &mut IssueCollector
             };
             let shown = shown_on_page(ctx, annot, page_id);
             if !check.is_empty() && shown {
-                let attached = owner.is_some_and(|o| owner_attached(ctx, o));
-                if !attached {
+                if !is_attached() {
                     collector.add_issue(
                         &format!("{check}/untagged"),
                         message,
@@ -252,7 +258,7 @@ fn field_kids<'a>(ctx: &ValidationContext<'a>, dict: &'a Dictionary) -> Vec<&'a 
 /// each widget that a page shows (ISO 14289-1, 7.18.1).
 pub fn check_form_fields(
     ctx: &ValidationContext,
-    model: &crate::structure_model::StructureModel,
+    model: &StructureModel,
     collector: &mut IssueCollector,
 ) {
     let Some(form) =
@@ -328,7 +334,7 @@ pub fn check_form_fields(
         let tooltip = get_dict_entry(ctx.doc, field, b"TU").and_then(get_str);
         let named = Description::of([tooltip]) == Description::Present;
         if named {
-            crate::rules::extra::tu_language(ctx, model, owner.zip(owner_dict), collector);
+            crate::rules::extra::tu_language(ctx, model, owner, collector);
         }
         let widget_described = |widget: &&Dictionary| {
             let shown = page_of
@@ -459,30 +465,18 @@ fn detached_owner_location(ctx: &ValidationContext, owner: &Dictionary) -> Optio
     Some(Occurrence::at(Some(number), bounds))
 }
 
-/// Returns whether a structure element's `/P` chain reaches `/Type /StructTreeRoot`.
-fn owner_attached(ctx: &ValidationContext, element: &Dictionary) -> bool {
-    let mut current = Some(element);
-    let mut seen = std::collections::HashSet::new();
-    while let Some(dict) = current {
-        if !seen.insert(dict as *const Dictionary) {
-            return false;
+/// Whether the way up from `node` ends at the root of a structure tree, over nothing but
+/// structure elements.
+fn belongs_to_a_tree<'a>(model: &StructureModel<'a>, mut node: Node<'a>) -> bool {
+    for _ in 0..256 {
+        match model.above(node) {
+            Above::Nothing => return false,
+            Above::Root => return true,
+            Above::Element(parent) => node = parent,
         }
-        let parent = dict.get_opt(b"P").and_then(|p| get_dict(ctx.doc, p));
-        match parent {
-            Some(p)
-                if p.get_opt(b"Type").and_then(|t| t.as_name().ok()) == Some(b"StructTreeRoot") =>
-            {
-                return true;
-            }
-            Some(p)
-                if matches!(
-                    p.get_opt(b"Type").and_then(|t| t.as_name().ok()),
-                    None | Some(b"StructElem")
-                ) =>
-            {
-                current = Some(p);
-            }
-            _ => return false,
+        let kind = node.dict.get_opt(b"Type").and_then(|t| t.as_name().ok());
+        if !matches!(kind, None | Some(b"StructElem")) {
+            return false;
         }
     }
     false

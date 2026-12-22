@@ -156,7 +156,7 @@ pub struct StructureModel<'a> {
     event: Cell<u32>,
     touches: Cell<u64>,
     earliest: RefCell<Vec<u32>>,
-    attached_memo: RefCell<crate::fasthash::FastMap<ObjectId, u16>>,
+    attached_memo: RefCell<crate::fasthash::FastMap<ObjectId, bool>>,
     chain_memo: RefCell<crate::fasthash::FastMap<(ObjectId, u8), bool>>,
     claims: Vec<u32>,
     /// Pages marked unparsable, with their diagnostic messages.
@@ -382,12 +382,30 @@ fn parse_id(id: &str) -> Option<ObjectId> {
     Some((n.parse().ok()?, g.parse().ok()?))
 }
 
-/// Logical parent of a structure element along `/P`, skipping `NonStruct` wrappers.
+/// A structure element on the way up to the root of the tree.
+#[derive(Clone, Copy)]
+pub struct Node<'a> {
+    /// Its index in the model, if the tree lists it.
+    pub index: Option<usize>,
+    pub dict: &'a Dictionary,
+}
+
+/// What a structure element is a kid of.
+pub enum Above<'a> {
+    Nothing,
+    Root,
+    Element(Node<'a>),
+}
+
+fn is_tree_root(dict: &Dictionary) -> bool {
+    dict.get_opt(b"Type").and_then(|t| t.as_name().ok()) == Some(b"StructTreeRoot")
+}
+
+/// Logical parent of a structure element, skipping `NonStruct` wrappers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LogicalParent {
-    /// No `/P` (or `/P` does not resolve to a dictionary).
+    /// The element is in no tree, and has no `/P` that is a dictionary.
     Missing,
-    /// `/P` is `/Type /StructTreeRoot`.
     Root,
     /// A structure element with mapped role (if `/S` is present) and model index (if reached).
     Element(Option<String>, Option<usize>),
@@ -833,73 +851,74 @@ impl<'a> StructureModel<'a> {
             })
     }
 
-    /// Returns whether `id` reaches the catalog's `StructTreeRoot` along `/P`.
+    /// The structure element `object`, which may be outside the tree.
+    pub fn node(&self, object: &'a Object) -> Option<Node<'a>> {
+        let id = object.as_reference().ok();
+        Some(Node {
+            index: id.and_then(|id| self.index_of.get(&id).copied()),
+            dict: get_dict(self.doc, object)?,
+        })
+    }
+
+    pub fn node_of(&self, index: usize) -> Node<'a> {
+        Node {
+            index: Some(index),
+            dict: self.dicts[index],
+        }
+    }
+
+    /// What `node` is a kid of. The tree decides this for the elements that it lists. A `/P` that
+    /// says something else is a defect of its own (`struct-parent`), and must not make the
+    /// content of the element look untagged as well.
+    pub fn above(&self, node: Node<'a>) -> Above<'a> {
+        if let Some(index) = node.index.filter(|&i| self.is_in_tree(i)) {
+            return match self.elements[index].parent {
+                Some(parent) => Above::Element(self.node_of(parent)),
+                None => Above::Root,
+            };
+        }
+        match node.dict.get_opt(b"P").and_then(|p| self.node(p)) {
+            None => Above::Nothing,
+            Some(parent) if is_tree_root(parent.dict) => Above::Root,
+            Some(parent) => Above::Element(parent),
+        }
+    }
+
+    /// `node` and the elements above it, without the root of the tree.
+    pub fn chain(&self, node: Node<'a>) -> impl Iterator<Item = Node<'a>> + '_ {
+        const MOST_LEVELS: usize = 256;
+        let above = |node: &Node<'a>| match self.above(*node) {
+            Above::Element(parent) => Some(parent),
+            Above::Root | Above::Nothing => None,
+        };
+        std::iter::successors(Some(node), above).take(MOST_LEVELS)
+    }
+
+    /// Whether the tree lists element `index`, and may be trusted over its `/P`.
+    fn is_in_tree(&self, index: usize) -> bool {
+        !self.hooks.rule_policy().follow_parent_entries && self.is_reached(index)
+    }
+
+    /// Whether the element `id` belongs to the structure tree: the tree lists it, or its `/P`
+    /// entries lead to the root or to an element that the tree lists.
     pub fn attached(&self, id: ObjectId) -> bool {
+        const MOST_LEVELS: usize = 255;
         let Some(root) = self.root else {
             return false;
         };
-        const UNREACHABLE: u16 = u16::MAX;
-        const DEPTH_LIMIT: u16 = 256;
-        if let Some(&d) = self.attached_memo.borrow().get(&id) {
-            return d < DEPTH_LIMIT;
+        if let Some(&known) = self.attached_memo.borrow().get(&id) {
+            return known;
         }
-        let mut path: Vec<ObjectId> = Vec::with_capacity(16);
-        let mut current = id;
-        let mut memo = self.attached_memo.borrow_mut();
-        for step in 0..256usize {
-            if let Some(&d) = memo.get(&current) {
-                if d < DEPTH_LIMIT {
-                    let reach = step + d as usize;
-                    let ok = reach < 256;
-                    for (j, &node) in path.iter().enumerate() {
-                        let dist = (step - j) + d as usize;
-                        if dist < 256 {
-                            memo.insert(node, dist as u16);
-                        }
-                    }
-                    if !ok {
-                        memo.insert(id, DEPTH_LIMIT);
-                    }
-                    return ok;
-                }
-                if d == UNREACHABLE {
-                    for &node in &path {
-                        memo.insert(node, UNREACHABLE);
-                    }
-                    return false;
-                }
-            }
-            path.push(current);
-            let Some(dict) = self
-                .doc
-                .get_object(current)
-                .ok()
-                .and_then(|o| get_dict(self.doc, o))
-            else {
-                for &node in &path {
-                    memo.insert(node, UNREACHABLE);
-                }
-                return false;
-            };
-            if std::ptr::eq(root, dict) {
-                let last = path.len() - 1;
-                for (j, &node) in path.iter().enumerate() {
-                    memo.insert(node, (last - j) as u16);
-                }
-                return true;
-            }
-            match dict.get(b"P") {
-                Ok(Object::Reference(parent)) => current = *parent,
-                _ => {
-                    for &node in &path {
-                        memo.insert(node, UNREACHABLE);
-                    }
-                    return false;
-                }
-            }
-        }
-        memo.insert(id, DEPTH_LIMIT);
-        false
+        let is_attached = |node: Node| {
+            let parent = || get_dict(self.doc, node.dict.get_opt(b"P")?);
+            node.index.is_some_and(|i| self.is_in_tree(i))
+                || parent().is_some_and(|parent| std::ptr::eq(parent, root))
+        };
+        let known = self
+            .node_at(id)
+            .is_some_and(|node| self.chain(node).take(MOST_LEVELS).any(is_attached));
+        self.attached_memo.borrow_mut().insert(id, known);
+        known
     }
 
     pub fn declared_parent_role(&self, index: usize) -> Option<String> {
@@ -1692,53 +1711,27 @@ impl<'a> StructureModel<'a> {
     }
 
     pub fn parent_element(&self, index: usize) -> Option<usize> {
-        let id = self.dicts.get(index)?.get_opt(b"P")?.as_reference().ok()?;
-        let parent = self
-            .doc
-            .get_object(id)
-            .ok()
-            .and_then(|o| get_dict(self.doc, o))?;
-        if parent.get_opt(b"Type").and_then(|t| t.as_name().ok()) == Some(b"StructTreeRoot") {
-            return None;
+        match self.above(self.node_of(index)) {
+            Above::Element(parent) => parent.index,
+            Above::Root | Above::Nothing => None,
         }
-        self.index_of.get(&id).copied()
     }
 
-    pub fn climb_detached(&self, from: usize) -> (bool, Option<u32>) {
+    /// The first page of an element above `from`, and whether there is an element above it.
+    pub fn climb(&self, from: usize) -> (bool, Option<u32>) {
         let mut climbed = false;
-        let mut seen = HashSet::new();
         let mut without_page = HashSet::new();
-        let mut next = self
-            .dicts
-            .get(from)
-            .and_then(|d| d.get_opt(b"P"))
-            .and_then(|p| p.as_reference().ok());
-        while let Some(id) = next {
-            if !seen.insert(id) || seen.len() > 256 {
-                break;
-            }
-            let Some(dict) = self
-                .doc
-                .get_object(id)
-                .ok()
-                .and_then(|o| get_dict(self.doc, o))
-            else {
-                break;
-            };
-            if dict.get_opt(b"Type").and_then(|t| t.as_name().ok()) == Some(b"StructTreeRoot") {
-                break;
-            }
+        for node in self.chain(self.node_of(from)).skip(1) {
             climbed = true;
-            let page = match self.index_of.get(&id) {
-                Some(&index) => crate::rules::text::first_page(self, index, false)
+            let page = match node.index {
+                Some(index) => crate::rules::text::first_page(self, index, false)
                     .ok()
                     .flatten(),
-                None => self.raw_first_page(dict, 0, &mut without_page),
+                None => self.raw_first_page(node.dict, 0, &mut without_page),
             };
             if page.is_some() {
                 return (climbed, page);
             }
-            next = dict.get_opt(b"P").and_then(|p| p.as_reference().ok());
         }
         (climbed, None)
     }
@@ -1846,79 +1839,62 @@ impl<'a> StructureModel<'a> {
     }
 
     fn chain_walk(&self, id: ObjectId, key: &[u8]) -> bool {
-        let mut current = self
-            .doc
-            .get_object(id)
-            .ok()
-            .and_then(|o| get_dict(self.doc, o));
-        for _ in 0..256 {
-            let Some(dict) = current else { return false };
-            if dict.get_opt(b"Type").and_then(|t| t.as_name().ok()) == Some(b"StructTreeRoot") {
-                return false;
-            }
-            if let Some(entry) = get_dict_entry(self.doc, dict, key) {
-                if matches!(entry, Object::String(..)) || get_str(entry).is_some() {
-                    return true;
-                }
-            }
-            current = dict.get_opt(b"P").and_then(|p| get_dict(self.doc, p));
-        }
-        false
+        self.node_at(id)
+            .is_some_and(|node| self.chain_has(node, key))
+    }
+
+    /// Whether `node` or an element above it has the text string `key`.
+    pub fn chain_has(&self, node: Node<'a>, key: &[u8]) -> bool {
+        self.chain(node).any(|node| {
+            get_dict_entry(self.doc, node.dict, key).is_some_and(|entry| {
+                matches!(entry, Object::String(..)) || get_str(entry).is_some()
+            })
+        })
     }
 
     pub fn owner_chain_role(&self, id: &str, role: &str) -> bool {
-        let mut current = parse_id(id)
-            .and_then(|id| self.doc.get_object(id).ok())
-            .and_then(|o| get_dict(self.doc, o));
-        for _ in 0..256 {
-            let Some(dict) = current else { return false };
-            if dict.get_opt(b"Type").and_then(|t| t.as_name().ok()) == Some(b"StructTreeRoot") {
-                return false;
-            }
-            if get_dict_entry(self.doc, dict, b"S")
-                .and_then(structure_type)
-                .is_some_and(|s| self.role_map.mapped(&s) == role)
-            {
-                return true;
-            }
-            current = dict.get_opt(b"P").and_then(|p| get_dict(self.doc, p));
-        }
-        false
+        let owner = parse_id(id).and_then(|id| self.node_at(id));
+        owner.is_some_and(|owner| {
+            self.chain(owner)
+                .any(|node| self.mapped_type(node.dict).as_deref() == Some(role))
+        })
+    }
+
+    fn node_at(&self, id: ObjectId) -> Option<Node<'a>> {
+        Some(Node {
+            index: self.index_of.get(&id).copied(),
+            dict: get_dict(self.doc, self.doc.get_object(id).ok()?)?,
+        })
+    }
+
+    fn mapped_type(&self, element: &Dictionary) -> Option<String> {
+        let role = get_dict_entry(self.doc, element, b"S").and_then(structure_type)?;
+        Some(self.role_map.mapped(&role).to_string())
     }
 
     pub fn owner_attached(&self, id: &str) -> bool {
         parse_id(id).is_some_and(|id| self.attached(id))
     }
 
-    /// Resolves the logical parent of `index` along `/P`, skipping `NonStruct` wrappers.
+    /// The closest element above `index` that is no `NonStruct` wrapper.
     pub fn logical_parent(&self, index: usize) -> LogicalParent {
         let strict_types = self.hooks.rule_policy().strict_structure_types;
-        let mut dict = self.dicts[index];
+        let mut node = self.node_of(index);
         for _ in 0..256 {
-            let Some(parent) = dict.get_opt(b"P").and_then(|p| get_dict(self.doc, p)) else {
-                return LogicalParent::Missing;
+            let parent = match self.above(node) {
+                Above::Nothing => return LogicalParent::Missing,
+                Above::Root => return LogicalParent::Root,
+                Above::Element(parent) => parent,
             };
-            match parent.get_opt(b"Type").and_then(|t| t.as_name().ok()) {
-                None | Some(b"StructElem") => {}
-                Some(b"StructTreeRoot") => return LogicalParent::Root,
-                Some(_) if strict_types => {
-                    return LogicalParent::Error(
-                        "Structure element ancestor has an unexpected /Type",
-                    )
-                }
-                Some(_) => {}
+            let kind = parent.dict.get_opt(b"Type").and_then(|t| t.as_name().ok());
+            if strict_types && !matches!(kind, None | Some(b"StructElem")) {
+                return LogicalParent::Error("Structure element ancestor has an unexpected /Type");
             }
-            let role = get_dict_entry(self.doc, parent, b"S")
-                .and_then(structure_type)
-                .map(|s| self.role_map.mapped(&s).to_string());
+            let role = self.mapped_type(parent.dict);
             if role.as_deref() != Some("NonStruct") {
-                let index = match dict.get(b"P") {
-                    Ok(Object::Reference(id)) => self.index_of.get(id).copied(),
-                    _ => None,
-                };
-                return LogicalParent::Element(role, index);
+                return LogicalParent::Element(role, parent.index);
             }
-            dict = parent;
+            node = parent;
         }
         LogicalParent::Missing
     }

@@ -1,0 +1,156 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "struct-wrong-parent-lang.pdf",
+    "pages": 1,
+    "sizeBytes": 7764
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 39,
+        "warned": 0,
+        "failed": 4
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 36,
+        "warned": 0,
+        "failed": 4
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 5,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "metadata-language/undetermined",
+      "caption": "Language of the title, description, or rights text in the metadata is not declared",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.2",
+        "Matterhorn 11-006"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {
+          "context": "dc:title names no language, and the catalog declares none"
+        }
+      ]
+    },
+    {
+      "id": "page-language/missing",
+      "caption": "Document does not declare its language (/Lang)",
+      "status": "failed",
+      "standards": [
+        "wcag"
+      ],
+      "references": [
+        "WCAG 2.2, 3.1.1"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {
+          "context": "The catalog has no /Lang"
+        }
+      ]
+    },
+    {
+      "id": "struct-parent/mismatch",
+      "caption": "Structure element names a parent (/P) that does not list it as a kid",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.1",
+        "ISO 32000-1:2008, Table 323"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 617.6,
+            "right": 230.39999999999998,
+            "top": 629.6
+          },
+          "context": "/P names object 9 0, but object 10 0 lists the element"
+        }
+      ]
+    },
+    {
+      "id": "text-language/undetermined",
+      "caption": "Language of this text is not declared",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.2",
+        "Matterhorn 11-001",
+        "WCAG 2.2, 3.1.2"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 657.6,
+            "right": 244.79999999999995,
+            "top": 669.6
+          }
+        }
+      ]
+    },
+    {
+      "id": "bookmark-language/undetermined",
+      "caption": "Language of the bookmark titles is not declared",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.2",
+        "Matterhorn 11-003",
+        "WCAG 2.2, 3.1.2"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {}
+      ]
+    }
+  ]
+}

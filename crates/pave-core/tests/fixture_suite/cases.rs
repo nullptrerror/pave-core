@@ -902,6 +902,16 @@ fixtures! { structure;
         let mut d = basic(); let h = d.kids[&d.document_elem][0].as_reference().unwrap();
         let p = d.para(None, 0, 620.0, "Misparented paragraph."); d.set(p, "P", h); d.finish()
     };
+    "struct-no-parent-link" => "a Link element without /P around a link annotation", || {
+        let mut d = basic(); let l = link(&mut d, 620.0, "Example site", Some("Example site")); d.elems.get_mut(&l).unwrap().remove(b"P"); d.finish()
+    };
+    "struct-wrong-parent-lang" => "a paragraph in a Div with /Lang, whose /P names a heading without it, in a document without a default language", || {
+        let mut d = Doc::new(); d.meta.lang = None;
+        let h = d.elem(None, "H1"); d.set(h, "Lang", text_string("en")); d.text(h, 0, 72.0, 700.0, 24.0, "Heading");
+        let other = d.elem(None, "P"); d.text(other, 0, 72.0, 660.0, 12.0, "Text without a language.");
+        let div = d.elem(None, "Div"); d.set(div, "Lang", text_string("en"));
+        let p = d.para(Some(div), 0, 620.0, "Misparented paragraph."); d.set(p, "P", other); d.finish()
+    };
     "struct-p-with-alt" => "a paragraph with alternate text", || {
         let mut d = basic(); let p = d.para(None, 0, 620.0, "Paragraph with Alt."); d.set(p, "Alt", text_string("Alternate text")); d.finish()
     };

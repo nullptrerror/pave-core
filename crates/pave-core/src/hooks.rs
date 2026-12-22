@@ -122,6 +122,9 @@ pub struct RulePolicy {
     pub report_extra_defects: bool,
     /// Report a wrong parent under two ids, and a wrong modification date twice.
     pub repeat_findings: bool,
+    /// Find what a structure element belongs to by its `/P` entry, even if the tree lists the
+    /// element somewhere else.
+    pub follow_parent_entries: bool,
     /// Record structure-traversal fatal errors in collector extension data.
     pub record_structure_traversal_failure: bool,
     /// Terminate document-parsability and title checks when catalog `/Metadata` is undecodable.
@@ -154,6 +157,7 @@ impl Default for RulePolicy {
             blank_when_no_page: false,
             report_extra_defects: true,
             repeat_findings: false,
+            follow_parent_entries: false,
             record_structure_traversal_failure: false,
             abort_on_undecodable_metadata: false,
             drop_unparsable_pages: false,

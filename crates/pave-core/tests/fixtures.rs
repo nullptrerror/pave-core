@@ -1105,6 +1105,29 @@ fn a_wrong_date_or_parent_is_reported_once() {
     }
 }
 
+/// A wrong `/P` is a defect, but the tree still says where the element belongs: its content is
+/// tagged, inherits from the elements that contain it, and is nested as the tree says.
+#[test]
+fn a_wrong_parent_entry_causes_no_other_findings() {
+    for (name, id) in [
+        ("struct-no-parent", "struct-parent/missing"),
+        ("struct-no-parent-link", "struct-parent/missing"),
+        ("struct-wrong-parent", "struct-parent/mismatch"),
+    ] {
+        let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+        let ids: Vec<&str> = report.issues.iter().map(|i| i.id.as_str()).collect();
+        assert_eq!(ids, [id], "{name}");
+    }
+    // Only the paragraph that `/P` names has no language.
+    let name = "struct-wrong-parent-lang";
+    let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+    let id = "text-language/undetermined";
+    let issue = report.issues.iter().find(|i| i.id == id).expect(id);
+    let bounds = issue.occurrences[0].bounds.as_ref().expect("bounds");
+    assert_eq!(issue.occurrence_count, 1);
+    assert!(bounds.bottom > 640.0);
+}
+
 /// ISO 14289-1, 7.6: an ordered list has a `ListNumbering` attribute. Labels that count upwards
 /// show that a list is ordered; bullets, years, and single items do not.
 #[test]

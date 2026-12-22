@@ -436,22 +436,6 @@ pub fn check_file_specifications(
     }
 }
 
-/// Returns whether `element` or one of its `/P` ancestors carries a text string `key`.
-fn chain_has(doc: &lopdf::Document, element: &Dictionary, key: &[u8]) -> bool {
-    let mut current = Some(element);
-    for _ in 0..256 {
-        let Some(dict) = current else { return false };
-        if dict.get_opt(b"Type").and_then(|t| t.as_name().ok()) == Some(b"StructTreeRoot") {
-            return false;
-        }
-        if get_dict_entry(doc, dict, key).and_then(get_str).is_some() {
-            return true;
-        }
-        current = dict.get_opt(b"P").and_then(|p| get_dict(doc, p));
-    }
-    false
-}
-
 /// formula-alt and note-in-paragraph, per structure element.
 pub fn check_element_extras(model: &StructureModel, collector: &mut IssueCollector) {
     for index in 0..model.elements.len() {
@@ -496,7 +480,11 @@ pub fn check_element_extras(model: &StructureModel, collector: &mut IssueCollect
 
 /// annotation-language: non-blank `/Contents` on visible on-page annotations need a
 /// determinable language via catalog `/Lang` or the owning element's `/P` chain.
-pub fn check_contents_language(ctx: &ValidationContext, collector: &mut IssueCollector) {
+pub fn check_contents_language(
+    ctx: &ValidationContext,
+    model: &StructureModel,
+    collector: &mut IssueCollector,
+) {
     let doc = ctx.doc;
     let document_lang = get_dict_entry(doc, ctx.catalog, b"Lang")
         .and_then(get_str)
@@ -520,14 +508,14 @@ pub fn check_contents_language(ctx: &ValidationContext, collector: &mut IssueCol
                 .get_opt(b"StructParent")
                 .and_then(|o| o.as_i64().ok())
                 .and_then(|key| ctx.parent_tree_get(key).ok().flatten())
-                .and_then(|entry| get_dict(doc, entry))
+                .and_then(|entry| model.node(entry))
             else {
                 continue;
             };
-            if chain_has(doc, owner, b"ActualText") {
+            if model.chain_has(owner, b"ActualText") {
                 continue;
             }
-            if document_lang || chain_has(doc, owner, b"Lang") {
+            if document_lang || model.chain_has(owner, b"Lang") {
                 collector.record_pass(UA_WCAG);
             } else {
                 collector.add_issue(
@@ -546,20 +534,20 @@ pub fn check_contents_language(ctx: &ValidationContext, collector: &mut IssueCol
 }
 
 /// field-name-language: terminal form fields whose widgets have a structure owner require
-/// catalog `/Lang` or `/Lang` on the owner's `/P` chain.
+/// catalog `/Lang` or `/Lang` on the owner or an element above it.
 pub fn tu_language(
     ctx: &ValidationContext,
     model: &StructureModel,
-    owner: Option<(usize, &Dictionary)>,
+    owner: Option<usize>,
     collector: &mut IssueCollector,
 ) {
-    let Some((index, element)) = owner else {
+    let Some(index) = owner else {
         return;
     };
     let document_lang = get_dict_entry(ctx.doc, ctx.catalog, b"Lang")
         .and_then(get_str)
         .is_some();
-    if document_lang || chain_has(ctx.doc, element, b"Lang") {
+    if document_lang || model.chain_has(model.node_of(index), b"Lang") {
         collector.record_pass(UA_WCAG);
     } else if collector.reaches("field-name-language", index) {
         collector.add_issue(

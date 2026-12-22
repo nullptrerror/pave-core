@@ -7,7 +7,7 @@
 
 use crate::collector::IssueCollector;
 use crate::rules::document::STANDARD_TYPES;
-use crate::structure_model::{Kid, LogicalParent, Placement, StructureModel};
+use crate::structure_model::{Above, Kid, LogicalParent, Placement, StructureModel};
 use std::collections::HashMap;
 
 const UA_WCAG: &[&str] = &["pdfua", "wcag"];
@@ -259,14 +259,7 @@ pub fn check_tag_use(
             }
         }
         "Document" => {
-            let at_root = model
-                .dict(index)
-                .and_then(|d| d.get_opt(b"P"))
-                .and_then(|p| crate::pdf_utils::get_dict(model.doc, p))
-                .is_some_and(|p| {
-                    p.get_opt(b"Type").and_then(|t| t.as_name().ok()) == Some(b"StructTreeRoot")
-                });
-            if at_root {
+            if matches!(model.above(model.node_of(index)), Above::Root) {
                 collector.record_pass(UA_WCAG)
             } else {
                 warn(
