@@ -1,13 +1,15 @@
 // Copyright 2026 Matias Miranda Noriega (NullPtrError)
 // SPDX-License-Identifier: MPL-2.0
 
-//! `toc-target` (Quality): checks that each `TOCI`'s link
-//! annotation resolves to a destination on a page whose heading or caption text matches
-//! the link text within 20 pt vertically (when a top coordinate is specified).
+//! `toc-target` (Quality): checks that each `TOCI`'s link annotation resolves to a destination
+//! that shows a heading or caption with the title in the entry: on the page, if the link goes
+//! to the page or its top, else within 20 pt or the first one below.
 
 use crate::collector::IssueCollector;
 use crate::content_model::PageContent;
+use crate::fasthash::FastMap;
 use crate::pdf_utils::{get_array, get_dict, get_dict_entry, get_name_string, get_number, get_str};
+use crate::rules::text::{is_unchecked, page_by_number};
 use crate::structure_model::{ContentRef, Kid, StructureModel};
 use lopdf::Object;
 use unicode_normalization::UnicodeNormalization;
@@ -107,6 +109,63 @@ fn common_substring(a: &[char], b: &[char]) -> usize {
 
 fn contains(haystack: &[char], needle: &[char]) -> bool {
     needle.is_empty() || haystack.windows(needle.len()).any(|w| w == needle)
+}
+
+/// The text of a table of contents entry without the page number at its end: `12`, `iv`, or
+/// `5-4` and `B-2` if chapters count their own pages.
+fn without_page_number(text: &str) -> &str {
+    let text = text.trim_end();
+    let apart = |rest: &str| rest.ends_with(|c: char| c == '.' || c.is_whitespace());
+    let digits = text.trim_end_matches(|c: char| c.is_ascii_digit());
+    let roman = text.trim_end_matches(|c: char| "ivxl".contains(c));
+    let number = if digits.len() < text.len() {
+        digits
+    } else {
+        roman
+    };
+    if let Some(chapter) = number.strip_suffix(['-', '\u{2010}', '\u{2011}', '\u{2013}']) {
+        let title = chapter.trim_end_matches(|c: char| c.is_ascii_alphanumeric());
+        if number.len() < text.len() && apart(title) {
+            return title;
+        }
+    }
+    if digits.len() < text.len() || apart(roman) {
+        number
+    } else {
+        text
+    }
+}
+
+/// What an entry calls its target: the visible text of its link, or of the whole entry if the
+/// link has no words, and the description of the link.
+fn titles(
+    model: &StructureModel,
+    toci: usize,
+    link: usize,
+    annot: &lopdf::Dictionary,
+    pages: &[PageContent],
+) -> Vec<String> {
+    let words = |text: &String| text.chars().any(char::is_alphabetic);
+    let of = |index| crate::rules::text::element_text(model, index, pages);
+    let visible = Some(of(link)).filter(words).unwrap_or_else(|| {
+        let kids = model.kid_elements(toci);
+        kids.filter(|&kid| model.elements[kid].mapped != "TOC")
+            .map(of)
+            .collect()
+    });
+    let contents = get_dict_entry(model.doc, annot, b"Contents").and_then(get_str);
+    let titles = [Some(visible), contents].into_iter().flatten();
+    titles.filter(words).collect()
+}
+
+/// The text of a page for matching, or none if there is no such page.
+fn page_text(pages: &[PageContent], page: u32) -> String {
+    let leaves = page_by_number(pages, page).into_iter();
+    let glyphs = leaves
+        .flat_map(|p| &p.leaves)
+        .flat_map(|l| l.strings.items());
+    let text: String = glyphs.filter_map(|g| g.text.as_deref()).collect();
+    normalize(&text).into_iter().collect()
 }
 
 fn toci_link(model: &StructureModel, index: usize) -> Option<usize> {
@@ -241,6 +300,7 @@ pub fn check_toci_destinations(
             ))
         })
         .collect();
+    let mut texts: FastMap<u32, String> = Default::default();
     for toci in (0..model.elements.len()).filter(|&i| model.elements[i].mapped == "TOCI") {
         let Some(link) = toci_link(model, toci) else {
             continue;
@@ -267,11 +327,19 @@ pub fn check_toci_destinations(
         let Some(destination) = link_destination_object(doc, annot) else {
             continue;
         };
-        let text = normalize(
-            &get_dict_entry(doc, annot, b"Contents")
-                .and_then(get_str)
-                .unwrap_or_else(|| crate::rules::text::element_text(model, link, pages)),
-        );
+        let titles: Vec<Vec<char>> = if strict_top {
+            let contents = get_dict_entry(doc, annot, b"Contents").and_then(get_str);
+            vec![normalize(&contents.unwrap_or_else(|| {
+                crate::rules::text::element_text(model, link, pages)
+            }))]
+        } else {
+            let titles = titles(model, toci, link, annot, pages);
+            let titles = titles.iter().map(|t| normalize(without_page_number(t)));
+            titles.collect()
+        };
+        if titles.is_empty() {
+            continue;
+        }
         let explicit = match resolve_destination(doc, catalog, destination) {
             Destination::Named => {
                 collector.add_element_issue(
@@ -325,27 +393,88 @@ pub fn check_toci_destinations(
             None if strict_top => (Some(0.0), None),
             _ => (None, Some(page)),
         };
-        let matched = headings
-            .iter()
-            .any(|(heading_page, heading_top, heading_text)| {
-                Some(*heading_page) == page
-                    && top.is_none_or(|top| (top - heading_top).abs() <= 20.0)
-                    && (contains(heading_text, &text)
-                        || contains(&text, heading_text)
-                        || common_substring(heading_text, &text) as f64
-                            >= (heading_text.len() as f64 * 0.4).ceil())
-            });
-        if matched {
+        let on_page = || headings.iter().filter(|h| Some(h.0) == page);
+        // The top of the page shows all of it, and a target above a heading shows the heading.
+        let page_top = page.and_then(|page| page_by_number(pages, page));
+        let page_top = page_top.and_then(|p| p.crop_box.or(p.media_box));
+        let page_top = page_top.map_or(f64::INFINITY, |b| b.top.max(b.bottom) - 1.0);
+        let first_below = top.map_or(f64::INFINITY, |top| {
+            let tops = on_page().map(|h| h.1).filter(|&heading| heading <= top);
+            tops.fold(f64::NEG_INFINITY, f64::max)
+        });
+        let shown = |heading: f64| {
+            top.is_none_or(|top| {
+                (top - heading).abs() <= 20.0
+                    || (!strict_top && (top >= page_top || heading == first_below))
+            })
+        };
+        let named = |heading: &[char]| {
+            (strict_top || !heading.is_empty())
+                && titles.iter().any(|text| {
+                    contains(heading, text)
+                        || contains(text, heading)
+                        || common_substring(heading, text) as f64
+                            >= (heading.len() as f64 * 0.4).ceil()
+                })
+        };
+        if on_page().any(|(_, top, text)| shown(*top) && named(text)) {
             collector.record_pass(&["quality"]);
-        } else if !page.is_some_and(|p| crate::rules::text::is_unchecked(pages, p)) {
-            collector.add_element_issue(
-                model,
-                toci,
-                &format!("{CHECK}/wrong-heading"),
+            continue;
+        }
+        if page.is_some_and(|page| is_unchecked(pages, page)) {
+            continue;
+        }
+        let page = page.filter(|_| !strict_top && !on_page().any(|h| named(&h.2)));
+        let untagged = page.is_some_and(|page| {
+            let text = texts.entry(page).or_insert_with(|| page_text(pages, page));
+            // The entry itself may be on that page.
+            let own = usize::from(model.location(toci).page_number == Some(page));
+            let titles = titles.iter().map(|t| t.iter().collect::<String>());
+            let mut titles = titles.filter(|title| !title.is_empty());
+            titles.any(|title| text.matches(&title).count() > own)
+        });
+        let (finding, caption) = if untagged {
+            (
+                "not-a-heading",
+                "Title that this table of contents entry leads to is not tagged as a heading or caption",
+            )
+        } else {
+            (
+                "wrong-heading",
                 "Table of contents entry does not lead to the matching heading",
-                "warning",
-                &["quality"],
-            );
+            )
+        };
+        collector.add_element_issue(
+            model,
+            toci,
+            &format!("{CHECK}/{finding}"),
+            caption,
+            "warning",
+            &["quality"],
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::without_page_number;
+
+    #[test]
+    fn page_numbers_are_told_from_the_title() {
+        for (entry, title) in [
+            ("1 Introduction . . . 12", "1 Introduction . . . "),
+            ("Introduction12", "Introduction"),
+            ("Preface iv", "Preface "),
+            ("5.1 Mitigation measures 5-4", "5.1 Mitigation measures "),
+            ("Tables B\u{2013}2 ", "Tables "),
+            ("Table of contents 5-i", "Table of contents "),
+            ("How to mix", "How to mix"),
+            ("Civil", "Civil"),
+            ("Part I", "Part I"),
+            ("Follow-up", "Follow-up"),
+            ("Phase-2", "Phase-"),
+        ] {
+            assert_eq!(without_page_number(entry), title, "{entry}");
         }
     }
 }
