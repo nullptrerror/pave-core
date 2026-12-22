@@ -86,6 +86,8 @@ pub fn wcag_contrast_ratio(a: [f64; 3], b: [f64; 3]) -> f64 {
 struct PageContrastOutput {
     passes: usize,
     issues: Vec<(bool, Occurrence)>,
+    /// The first text that was not checked, because the page needs too much work.
+    unchecked: Option<Occurrence>,
 }
 
 impl PageContrastOutput {
@@ -231,6 +233,13 @@ pub fn check_contrast(doc: &Document, pages: &[PageContent], collector: &mut Iss
 
     for res in results.into_iter().flatten() {
         collector.record_passes(WCAG, res.passes);
+        if let Some(first) = res.unchecked {
+            const CAPTION: &str =
+                "Text contrast could not be fully checked: the background is too complex";
+            let page = first.page_number.unwrap_or_default();
+            collector.unchecked.push(format!("Page {page}: {CAPTION}"));
+            collector.add_issue("text-contrast/not-checked", CAPTION, "failed", WCAG, first);
+        }
         for (is_aa_fail, occ) in res.issues {
             if is_aa_fail {
                 collector.add_issue(
@@ -326,8 +335,8 @@ fn evaluate_page_contrast(
     let page_box = page.crop_box.or(page.media_box);
     let mut text_roi: Option<Option<[f64; 4]>> = None;
     let mut bold_cache: HashMap<usize, bool> = HashMap::new();
-    let mut run_entries: Vec<usize> = Vec::new();
-    let mut cell_entries: Vec<usize> = Vec::new();
+    let mut run_entries: Vec<u32> = Vec::new();
+    let mut cell_entries: Vec<u32> = Vec::new();
 
     for (leaf_idx, leaf) in page.leaves.iter().enumerate() {
         if leaf.kind != LeafKind::Text {
@@ -352,6 +361,9 @@ fn evaluate_page_contrast(
             leaf,
             &mut out,
         );
+        if out.unchecked.is_some() {
+            break;
+        }
     }
     out
 }
@@ -427,8 +439,8 @@ fn check_text_leaf<'a>(
     shared_images: &Arc<SharedImageCache>,
     first_backdrop_idx: Option<usize>,
     bold_cache: &mut HashMap<usize, bool>,
-    run_entries: &mut Vec<usize>,
-    cell_entries: &mut Vec<usize>,
+    run_entries: &mut Vec<u32>,
+    cell_entries: &mut Vec<u32>,
     page_box: Option<Bounds>,
     leaf_idx: usize,
     leaf: &Leaf,
@@ -516,6 +528,7 @@ fn check_text_leaf<'a>(
         None
     };
 
+    let place = |run_idx| Occurrence::at(Some(page.page_number), leaf.reported(run_idx));
     for run_idx in 0..leaf.rects.len() {
         let Some(run_rect) = leaf.rects[run_idx] else {
             continue;
@@ -558,7 +571,12 @@ fn check_text_leaf<'a>(
                                     roi,
                                 )
                             });
-                            scene.uniform_backdrop_for_box(leaf_idx, &style, env)
+                            let uniform = scene.uniform_backdrop_for_box(leaf_idx, &style, env);
+                            if scene.gave_up() {
+                                out.unchecked = Some(place(run_idx));
+                                return;
+                            }
+                            uniform
                         };
                         if let Some(bg) = uniform_bg {
                             let ratio = match fixed_fg_lum {
@@ -609,6 +627,10 @@ fn check_text_leaf<'a>(
             has_clip_shapes,
             fixed_fg_lum,
         );
+        if scene.gave_up() {
+            out.unchecked = Some(place(run_idx));
+            return;
+        }
 
         let Some(ratio) = worst_ratio else {
             continue;
@@ -628,8 +650,8 @@ fn check_text_leaf<'a>(
 #[allow(clippy::too_many_arguments)]
 fn sample_run_contrast(
     scene: &BackdropScene<'_>,
-    run_entries: &[usize],
-    cell_entries: &mut Vec<usize>,
+    run_entries: &[u32],
+    cell_entries: &mut Vec<u32>,
     leaf_idx: usize,
     style: &TextPaintStyle,
     page_box: Option<Bounds>,
@@ -657,7 +679,7 @@ fn sample_run_contrast(
                     continue;
                 };
                 let sb = cell_sample_box(cell);
-                let active_entries: &[usize] = if filter_cells {
+                let active_entries: &[u32] = if filter_cells {
                     if let Some(sb) = sb {
                         scene.filter_entries_for_box(run_entries, sb, cell_entries);
                         cell_entries.as_slice()
@@ -729,7 +751,7 @@ fn sample_run_contrast(
 #[allow(clippy::too_many_arguments)]
 fn sample_cell_median_ratio(
     scene: &BackdropScene<'_>,
-    run_entries: &[usize],
+    run_entries: &[u32],
     leaf_idx: usize,
     style: &TextPaintStyle,
     cell: Bounds,
