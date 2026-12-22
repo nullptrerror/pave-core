@@ -814,7 +814,9 @@ fn stream_from_dict<'a>(
                     "Stream Length is {length}, but the unambiguous object boundary gives {} bytes; using the recovered length.",
                     data.len()
                 );
-                Ok((remaining, flag(Object::from(Stream::new(dict, data.to_vec())))))
+                let mut stream = Stream::new(dict, data.to_vec());
+                stream.wrong_length = true;
+                Ok((remaining, flag(Object::from(stream))))
             }
             Err(_) => Err(nom::Err::Failure(NomError::from_error_kind(i, ErrorKind::LengthValue))),
         };

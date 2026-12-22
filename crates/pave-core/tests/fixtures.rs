@@ -1673,6 +1673,19 @@ fn content_that_cannot_be_decoded_is_reported_and_not_guessed() {
     }
 }
 
+/// A stream is read to its end even if its length is wrong, and the report says that it is.
+#[test]
+fn a_wrong_stream_length_is_reported() {
+    let name = "stream-length-wrong";
+    let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+    assert!(report.scan.engine_completed);
+    let found = |id: &str| report.issues.iter().find(|i| i.id == id).expect(id);
+    assert_eq!(found("content-tagging/untagged-text").occurrence_count, 1);
+    let issue = found("file-syntax/stream-length");
+    let context = issue.occurrences[0].context.as_deref();
+    assert_eq!((issue.occurrence_count, context), (1, Some("Object 10 0")));
+}
+
 /// One fault on a page must not hide what follows it.
 #[test]
 fn content_after_a_fault_is_still_checked() {

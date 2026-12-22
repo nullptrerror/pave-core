@@ -3561,6 +3561,16 @@ fixtures! { contrast;
         d.draw(0, "BT /F1 12 Tf 72 560 Td (Untagged) Tj ET");
         d.finish()
     };
+    "stream-length-wrong" => "Page content whose /Length is too small: the content is checked, and file-syntax/stream-length names the object (ISO 32000-1, 7.3.8.2)", || {
+        let mut d = basic();
+        d.draw(0, "BT /F1 12 Tf 72 560 Td (Untagged) Tj ET % last");
+        let mut pdf = d.finish();
+        let find = |pdf: &[u8], what: &[u8]| pdf.windows(what.len()).rposition(|part| part == what).unwrap();
+        let content = find(&pdf, b"% last");
+        let length = find(&pdf[..content], b"/Length ") + b"/Length ".len();
+        pdf[length] -= 1;
+        pdf
+    };
     "damaged-stream-end" => "Page content whose endstream keyword is misspelled: the content is checked, and file-syntax/damaged-object names the object (ISO 32000-1, 7.3.8.1)", || {
         let mut d = basic();
         d.draw(0, "BT /F1 12 Tf 72 560 Td (Untagged) Tj ET % last");

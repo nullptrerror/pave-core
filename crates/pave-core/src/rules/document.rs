@@ -157,6 +157,24 @@ pub fn check_stream_defects(
     }
 }
 
+/// Reports streams whose `/Length` is wrong (ISO 32000-1, 7.3.8.2). They are read to their end.
+pub fn check_stream_lengths(doc: &lopdf::Document, collector: &mut IssueCollector) {
+    for (&(number, generation), object) in &doc.objects {
+        if matches!(object, lopdf::Object::Stream(stream) if stream.wrong_length) {
+            collector.add_issue(
+                "file-syntax/stream-length",
+                "Stream whose /Length is not the length of its data (ISO 32000-1, 7.3.8.2)",
+                "failed",
+                UA_WCAG,
+                Occurrence {
+                    context: Some(format!("Object {number} {generation}")),
+                    ..Occurrence::document()
+                },
+            );
+        }
+    }
+}
+
 /// Reports objects that are damaged, so that only a part of them was read (ISO 32000-1, 7.3).
 pub fn check_damaged_objects(doc: &lopdf::Document, collector: &mut IssueCollector) {
     for ((number, generation), damage) in &doc.damaged_objects {
