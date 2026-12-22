@@ -398,6 +398,16 @@ impl Scanner {
                             let mut c_mid = IssueCollector::new();
                             timed!("check_tags", check_tags(model, &mut c_mid));
                             timed!(
+                                "check_list_numbering",
+                                crate::rules::lists::check_list_numbering(
+                                    model, content, &mut c_mid
+                                )
+                            );
+                            timed!(
+                                "check_list_tagging",
+                                crate::rules::lists::check_list_tagging(model, content, &mut c_mid)
+                            );
+                            timed!(
                                 "check_toci_destinations",
                                 crate::rules::toci::check_toci_destinations(
                                     model,
@@ -549,6 +559,14 @@ impl Scanner {
                 );
                 timed!("check_tags", check_tags(model, &mut collector));
                 timed!(
+                    "check_list_numbering",
+                    crate::rules::lists::check_list_numbering(model, content, &mut collector)
+                );
+                timed!(
+                    "check_list_tagging",
+                    crate::rules::lists::check_list_tagging(model, content, &mut collector)
+                );
+                timed!(
                     "check_toci_destinations",
                     crate::rules::toci::check_toci_destinations(
                         model,
@@ -680,6 +698,14 @@ impl Scanner {
             check_fonts(doc, content, hooks, &mut collector)
         );
         timed!("check_tags", check_tags(model, &mut collector));
+        timed!(
+            "check_list_numbering",
+            crate::rules::lists::check_list_numbering(model, content, &mut collector)
+        );
+        timed!(
+            "check_list_tagging",
+            crate::rules::lists::check_list_tagging(model, content, &mut collector)
+        );
         timed!(
             "check_toci_destinations",
             crate::rules::toci::check_toci_destinations(

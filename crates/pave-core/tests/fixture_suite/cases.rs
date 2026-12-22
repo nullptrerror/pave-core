@@ -27,6 +27,30 @@ pub fn deflate(data: &[u8]) -> Vec<u8> {
     encoder.finish().expect("memory")
 }
 
+/// The attribute object of a list whose ListNumbering is `value`.
+fn list_numbering(value: &str) -> lopdf::Dictionary {
+    dictionary! { "O" => "List", "ListNumbering" => name(value) }
+}
+
+/// A list under `parent` with one item for each label, the first at height `y`.
+fn labelled_list(
+    d: &mut Doc,
+    parent: Option<lopdf::ObjectId>,
+    y: f32,
+    labels: &[&str],
+) -> lopdf::ObjectId {
+    let list = d.elem(parent, "L");
+    for (i, label) in labels.iter().enumerate() {
+        let y = y - 20.0 * i as f32;
+        let item = d.elem(Some(list), "LI");
+        let lbl = d.elem(Some(item), "Lbl");
+        d.text(lbl, 0, 72.0, y, 12.0, label);
+        let body = d.elem(Some(item), "LBody");
+        d.text(body, 0, 110.0, y, 12.0, "Item");
+    }
+    list
+}
+
 /// Draws a Form XObject with `data` and the entries `filters` on the first page.
 fn draw_form(d: &mut Doc, mut filters: lopdf::Dictionary, data: Vec<u8>) {
     filters.set("Type", name("XObject"));
@@ -881,8 +905,49 @@ fixtures! { structure;
         let mut d = basic(); d.role_map.set("P", "Span"); d.finish()
     };
     "struct-list-ok" => "a list: L, LI with Lbl and LBody", || {
+        let mut d = basic(); let l = labelled_list(&mut d, None, 620.0, &["1.", "2."]); d.set(l, "A", list_numbering("Decimal")); d.finish()
+    };
+    "list-numbering-missing" => "a list with the labels 1. and 2. that has no ListNumbering (ISO 14289-1, 7.6)", || {
+        let mut d = basic(); labelled_list(&mut d, None, 620.0, &["1.", "2."]); d.finish()
+    };
+    "list-numbering-missing-untagged-labels" => "a list without Lbl elements and ListNumbering whose items start with (a), (b), and (c) (ISO 14289-1, 7.6)", || {
         let mut d = basic(); let l = d.elem(None, "L");
-        for (i, y) in [(1, 620.0), (2, 600.0)] { let li = d.elem(Some(l), "LI"); let lbl = d.elem(Some(li), "Lbl"); d.text(lbl, 0, 72.0, y, 12.0, &format!("{i}.")); let b = d.elem(Some(li), "LBody"); d.text(b, 0, 90.0, y, 12.0, "Item"); }
+        for (text, y) in [("(a) First", 620.0), ("(b) Second", 600.0), ("(c) Third", 580.0)] { let li = d.elem(Some(l), "LI"); let b = d.elem(Some(li), "LBody"); d.text(b, 0, 72.0, y, 12.0, text); }
+        d.finish()
+    };
+    "list-numbering-disc" => "a list with the labels 1. and 2. whose ListNumbering is Disc (ISO 14289-1, 7.6)", || {
+        let mut d = basic(); let l = labelled_list(&mut d, None, 620.0, &["1.", "2."]); d.set(l, "A", list_numbering("Disc")); d.finish()
+    };
+    "list-numbering-other-style" => "a list with the labels i. and ii. whose ListNumbering is Decimal (ISO 32000-1, Table 347)", || {
+        let mut d = basic(); let l = labelled_list(&mut d, None, 620.0, &["i.", "ii."]); d.set(l, "A", list_numbering("Decimal")); d.finish()
+    };
+    "list-numbering-ok" => "lists whose ListNumbering comes from an attribute class or an outer list, and lists that need none: bullets, years, one item", || {
+        let mut d = basic(); d.class_map.set("Roman", list_numbering("UpperRoman"));
+        let l = labelled_list(&mut d, None, 620.0, &["IV.", "V.", "VI."]); d.set(l, "C", name("Roman"));
+        let outer = labelled_list(&mut d, None, 540.0, &["1)"]); d.set(outer, "A", vec![dictionary! { "O" => "Layout", "Placement" => "Block" }.into(), list_numbering("Decimal").into()]);
+        labelled_list(&mut d, Some(outer), 520.0, &["2)", "3)"]);
+        labelled_list(&mut d, None, 460.0, &["-", "-"]);
+        labelled_list(&mut d, None, 400.0, &["2019", "2020"]);
+        labelled_list(&mut d, None, 340.0, &["1."]);
+        d.finish()
+    };
+    "list-tagging-numbers" => "three paragraphs that start with 1., 2., and 3. instead of a list (Matterhorn 16-003)", || {
+        let mut d = basic(); for (i, y) in [(1, 620.0), (2, 600.0), (3, 580.0)] { d.para(None, 0, y, &format!("{i}. Item")); } d.finish()
+    };
+    "list-tagging-bullets" => "two paragraphs that start with a bullet instead of a list (Matterhorn 16-003)", || {
+        let mut d = basic(); for y in [620.0, 600.0] { let p = d.elem(None, "P"); let n = d.mcid(p, 0);
+            d.draw(0, &format!("/P <</MCID {n} /ActualText <FEFF20220020004900740065006D>>> BDC BT /F1 12 Tf 72 {y} Td (- Item) Tj ET EMC")); }
+        d.finish()
+    };
+    "list-tagging-split" => "a list with the labels 1. and 2. and right after it a list with the labels 3. and 4.", || {
+        let mut d = basic(); for (y, labels) in [(620.0, ["1.", "2."]), (580.0, ["3.", "4."])] { let l = labelled_list(&mut d, None, y, &labels); d.set(l, "A", list_numbering("Decimal")); } d.finish()
+    };
+    "list-tagging-ok" => "two numbered paragraphs, paragraphs with a decimal number, and lists that start again at 1 or go on after a paragraph", || {
+        let mut d = basic(); for (y, text) in [(640.0, "1. One"), (620.0, "2. Two"), (600.0, "1.5 mm"), (580.0, "2.5 mm"), (560.0, "3.5 mm")] { d.para(None, 0, y, text); }
+        for (y, labels) in [(540.0, ["1.", "2."]), (500.0, ["1.", "2."]), (440.0, ["3.", "4."])] {
+            if y == 440.0 { d.para(None, 0, 460.0, "A paragraph between two lists."); }
+            let l = labelled_list(&mut d, None, y, &labels); d.set(l, "A", list_numbering("Decimal"));
+        }
         d.finish()
     };
     "struct-li-two-bodies" => "a list item with two LBody elements", || {

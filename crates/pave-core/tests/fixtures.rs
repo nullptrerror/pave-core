@@ -1074,6 +1074,80 @@ fn fonts_agree_with_their_programs() {
     }
 }
 
+/// The ids and contexts of the findings of `rule`, each with its first place.
+fn findings_of(rule: &str, name: &str) -> Vec<(String, String)> {
+    let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+    let found = report.issues.iter().filter_map(|issue| {
+        let finding = issue.id.strip_prefix(rule)?.strip_prefix('/')?;
+        let context = issue.occurrences[0].context.clone();
+        Some((finding.to_string(), context.unwrap_or_default()))
+    });
+    found.collect()
+}
+
+/// ISO 14289-1, 7.6: an ordered list has a `ListNumbering` attribute. Labels that count upwards
+/// show that a list is ordered; bullets, years, and single items do not.
+#[test]
+fn ordered_lists_say_how_they_are_numbered() {
+    for (name, id, context) in [
+        (
+            "list-numbering-missing",
+            "missing",
+            "The labels start with 1. and 2.",
+        ),
+        (
+            "list-numbering-missing-untagged-labels",
+            "missing",
+            "The labels start with (a) and (b)",
+        ),
+        (
+            "list-numbering-disc",
+            "unnumbered",
+            "ListNumbering is Disc, but the labels start with 1. and 2.",
+        ),
+        (
+            "list-numbering-other-style",
+            "other-style",
+            "ListNumbering is Decimal, but the labels start with i. and ii.",
+        ),
+    ] {
+        let expected = [(id.to_string(), context.to_string())];
+        assert_eq!(findings_of("list-numbering", name), expected, "{name}");
+    }
+    for name in ["struct-list-ok", "list-numbering-ok"] {
+        assert_eq!(findings_of("list-numbering", name), [], "{name}");
+    }
+}
+
+/// Matterhorn 16-003: a list is tagged as one list. Bullets and numbers that count upwards show
+/// that paragraphs are a list, and that a list goes on in the next one.
+#[test]
+fn lists_that_are_not_tagged_as_one_are_found() {
+    for (name, id, context) in [
+        (
+            "list-tagging-numbers",
+            "paragraphs",
+            "The first of 3 paragraphs start with 1. and 2.",
+        ),
+        (
+            "list-tagging-bullets",
+            "paragraphs",
+            "2 paragraphs start with a bullet",
+        ),
+        (
+            "list-tagging-split",
+            "split",
+            "The second of 2 lists in a row goes on with 3.",
+        ),
+    ] {
+        let expected = [(id.to_string(), context.to_string())];
+        assert_eq!(findings_of("list-tagging", name), expected, "{name}");
+    }
+    for name in ["struct-list-ok", "list-numbering-ok", "list-tagging-ok"] {
+        assert_eq!(findings_of("list-tagging", name), [], "{name}");
+    }
+}
+
 /// What only a person can settle is a warning: an entry too many in `/CIDSet`, which the standard
 /// does not forbid, and a font program that cannot be read.
 #[test]
