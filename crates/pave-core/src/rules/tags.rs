@@ -19,7 +19,7 @@ const UA_WCAG: &[&str] = &["pdfua", "wcag"];
 pub fn check_tags(model: &StructureModel, collector: &mut IssueCollector) {
     let mut tag_use = crate::rules::tag_use::TagUse::default();
     for index in 0..model.elements.len() {
-        if model.visits(index) == 0 {
+        if !model.is_reached(index) {
             continue;
         }
         let element = &model.elements[index];
@@ -489,7 +489,6 @@ pub fn check_parent_tree(
     let mut reported_no_tree = false;
     let mut pages_without: HashSet<(Option<u32>, Option<lopdf::ObjectId>)> = HashSet::new();
     let mut keys_without = HashSet::new();
-    let trace = std::env::var_os("PAVE_TRACE_SPT").is_some();
     if let Some(defect) = &ctx.parent_tree_defect {
         collector.add_issue(
             &format!("{CHECK}/malformed"),
@@ -502,12 +501,6 @@ pub fn check_parent_tree(
         );
     }
     let report = |collector: &mut IssueCollector, index: usize, id: &str, caption: &str| {
-        if trace {
-            eprintln!(
-                "SPT {id} element {:?} content {:?}",
-                model.elements[index].id, model.elements[index].content
-            );
-        }
         collector.add_element_issue(
             model,
             index,
@@ -542,7 +535,7 @@ pub fn check_parent_tree(
         }
     };
     for (index, element) in model.elements.iter().enumerate() {
-        if model.visits(index) == 0 {
+        if !model.is_reached(index) {
             continue;
         }
         if !collector.reaches(CHECK, index) {

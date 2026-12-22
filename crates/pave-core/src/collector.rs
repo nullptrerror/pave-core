@@ -633,11 +633,9 @@ impl IssueCollector {
         if !self.locatable(model, index, id, standards) {
             return false;
         }
-        let visits = model.visits(visited);
         if self.terminated.contains_key(check) {
-            let occurrence = model.place(index);
-            for _ in 0..visits {
-                self.add_issue(id, caption, status, standards, occurrence.clone());
+            if model.is_reached(visited) {
+                self.add_issue(id, caption, status, standards, model.place(index));
             }
             return true;
         }
@@ -653,12 +651,11 @@ impl IssueCollector {
             return true;
         }
         match model.checked_location(index) {
-            Ok(occurrence) => {
+            Ok(occurrence) if model.is_reached(visited) => {
                 let occurrence = model.named(index, occurrence);
-                for _ in 0..visits {
-                    self.add_issue(id, caption, status, standards, occurrence.clone());
-                }
+                self.add_issue(id, caption, status, standards, occurrence);
             }
+            Ok(_) => {}
             Err(message) => self.terminate_at_element(model, check, message, standards, visited),
         }
         true
@@ -710,10 +707,6 @@ impl IssueCollector {
         if self.escaping.contains(message) {
             let check = rule_of(origin);
             return self.terminate_as(check, message, true, standards, Occurrence::document(), 0);
-        }
-        static TRACE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        if *TRACE.get_or_init(|| std::env::var_os("PAVE_CSI_TRACE").is_some()) {
-            eprintln!("CSI\t{origin}");
         }
         self.add_issue(
             "file-syntax/unlocatable",

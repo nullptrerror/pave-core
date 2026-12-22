@@ -16,7 +16,7 @@ use std::collections::HashMap;
 const UA_WCAG: &[&str] = &["pdfua", "wcag"];
 
 /// Runs pre-order structure enumeration checks (`text-alt`,
-/// `struct-parent`, `struct-integrity`, `parent-tree`,
+/// `struct-parent`, `parent-tree`,
 /// and destination location verification for headings/captions).
 pub fn enumerate_structure(
     model: &StructureModel,
@@ -51,8 +51,10 @@ pub fn enumerate_structure(
             "struct-integrity/mismatch",
         ),
     ];
+    let repeats = model.hooks.rule_policy().repeat_findings;
+    let parent_checks = &PARENT_CHECKS[..if repeats { 2 } else { 1 }];
     if let Some(root) = root {
-        for &(check, _, wrong_id) in &PARENT_CHECKS {
+        for &(check, _, wrong_id) in parent_checks {
             model.before_traversal(check);
             wrong_parents(
                 model,
@@ -66,14 +68,14 @@ pub fn enumerate_structure(
         }
     }
     for index in 0..model.elements.len() {
-        if model.visits(index) == 0 {
+        if !model.is_reached(index) {
             continue;
         }
         let parented = !matches!(
             model.declared_parent(index),
             DeclaredParent::Missing | DeclaredParent::Unresolved
         );
-        for &(check, no_parent_id, wrong_id) in &PARENT_CHECKS {
+        for &(check, no_parent_id, wrong_id) in parent_checks {
             if collector.is_terminated(check) {
                 continue;
             }
@@ -155,15 +157,13 @@ fn wrong_parents(
                         ..location
                     },
                 );
-                for _ in 0..parent.map_or(1, |p| model.visits(p)) {
-                    collector.add_issue(
-                        id,
-                        "Structure element names a parent (/P) that does not list it as a kid",
-                        "failed",
-                        UA_WCAG,
-                        location.clone(),
-                    )
-                }
+                collector.add_issue(
+                    id,
+                    "Structure element names a parent (/P) that does not list it as a kid",
+                    "failed",
+                    UA_WCAG,
+                    location,
+                )
             }
             Err(message) => {
                 match parent {
@@ -318,7 +318,7 @@ pub fn check_structure_tree(
     let (mut plain_heading, mut numbered_heading, mut mixed_at) = (false, false, None);
     let mut repeated_plain: HashMap<usize, bool> = HashMap::new();
     for index in 0..model.elements.len() {
-        if model.visits(index) == 0 {
+        if !model.is_reached(index) {
             continue;
         }
         let element = &model.elements[index];

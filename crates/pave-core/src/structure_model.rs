@@ -168,9 +168,8 @@ pub struct StructureModel<'a> {
     /// Elements whose kids lie below the depth limit and were not read.
     pub too_deep: Vec<usize>,
     roleless: Vec<(usize, Option<usize>, usize)>,
-    visit_count: Vec<u64>,
+    reached: Vec<bool>,
     index_of: crate::fasthash::FastMap<ObjectId, usize>,
-    topological: Vec<usize>,
     failing_below: std::cell::OnceCell<Vec<bool>>,
     /// Per element: its number among the kids of its parent with the same type, or 0 if it is
     /// the only one.
@@ -340,12 +339,6 @@ const VISITOR_ORDER: [&str; 128] = [
     "note-in-paragraph",
 ];
 
-/// Returns true when `PAVE_KIDLIST_TRACE` is set to trace kid-list materialization events.
-pub fn kid_list_trace() -> bool {
-    static TRACE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *TRACE.get_or_init(|| std::env::var_os("PAVE_KIDLIST_TRACE").is_some())
-}
-
 fn visitor_rank(check: &str) -> u32 {
     if check == TRAVERSAL {
         return 255;
@@ -496,9 +489,8 @@ impl<'a> StructureModel<'a> {
             repeated: Vec::new(),
             too_deep: Vec::new(),
             roleless: Vec::new(),
-            visit_count: Vec::new(),
+            reached: Vec::new(),
             index_of: crate::fasthash::FastMap::default(),
-            topological: Vec::new(),
             failing_below: std::cell::OnceCell::new(),
             ordinals: std::cell::OnceCell::new(),
             bounds_throws: RefCell::new(Vec::new()),
@@ -533,7 +525,7 @@ impl<'a> StructureModel<'a> {
             let none = vec![None; model.kid_error.len()];
             model.kid_defects = std::mem::replace(&mut model.kid_error, none);
         }
-        model.count_visits();
+        model.find_reached();
         model.locate(content);
         model.materialized = RefCell::new(vec![false; model.elements.len()]);
         model.any_pg_missing = model.kid_error.iter().any(Option::is_some);
@@ -542,65 +534,35 @@ impl<'a> StructureModel<'a> {
         model
     }
 
-    /// Computes reach counts for each element over the structure tree (capped at 100,000)
-    /// and a topological ordering used for bottom-up location aggregation.
-    fn count_visits(&mut self) {
-        const CAP: u64 = 100_000;
-        let n = self.elements.len();
+    /// Finds the elements that can be reached: all but those below a kid list that cannot be read
+    /// to its end and, if the policy says so, below `Private` elements. An element comes after its
+    /// parent, so one pass is enough.
+    fn find_reached(&mut self) {
         let private_opaque = self.hooks.rule_policy().opaque_private_elements;
-        let mut indegree = vec![0usize; n];
-        for e in &self.elements {
-            for kid in &e.kids {
-                if let Kid::Element(c) = *kid {
-                    indegree[c] += 1;
-                }
+        let mut reached = vec![false; self.elements.len()];
+        for &root in &self.roots {
+            reached[root] = true;
+        }
+        for (index, element) in self.elements.iter().enumerate() {
+            if !reached[index] || private_opaque && element.mapped == "Private" {
+                continue;
             }
-        }
-        let mut visits = vec![0u64; n];
-        for &r in &self.roots {
-            visits[r] = (visits[r] + 1).min(CAP);
-        }
-        let mut queue: std::collections::VecDeque<usize> =
-            (0..n).filter(|&i| indegree[i] == 0).collect();
-        let mut order = Vec::with_capacity(n);
-        while let Some(p) = queue.pop_front() {
-            order.push(p);
-            let e = &self.elements[p];
-            let cut = if private_opaque && e.mapped == "Private" {
-                0
-            } else if self.kid_error[p].is_some() {
-                self.kid_error_prefix[p].min(e.kids.len())
-            } else {
-                e.kids.len()
+            let readable = match self.kid_error[index] {
+                Some(_) => self.kid_error_prefix[index].min(element.kids.len()),
+                None => element.kids.len(),
             };
-            let vp = visits[p];
-            for kid in &e.kids[..cut] {
-                if let Kid::Element(c) = *kid {
-                    visits[c] = (visits[c] + vp).min(CAP);
-                }
-            }
-            for kid in &e.kids {
-                if let Kid::Element(c) = *kid {
-                    indegree[c] -= 1;
-                    if indegree[c] == 0 {
-                        queue.push_back(c);
-                    }
+            for kid in &element.kids[..readable] {
+                if let Kid::Element(kid) = *kid {
+                    reached[kid] = true;
                 }
             }
         }
-        if order.len() < n {
-            let mut seen = vec![false; n];
-            for &i in &order {
-                seen[i] = true;
-            }
-            order.extend((0..n).filter(|&i| !seen[i]));
-        }
-        self.visit_count = visits;
-        self.topological = order;
+        self.reached = reached;
     }
 
-    pub fn visits(&self, index: usize) -> u64 {
-        self.visit_count.get(index).copied().unwrap_or(1)
+    /// Whether element `index` can be reached from the root of the structure tree.
+    pub fn is_reached(&self, index: usize) -> bool {
+        self.reached.get(index).copied().unwrap_or(true)
     }
 
     pub fn kid_elements(&self, index: usize) -> impl Iterator<Item = usize> + '_ {
@@ -624,19 +586,6 @@ impl<'a> StructureModel<'a> {
             return Ok(());
         }
         done[index] = true;
-        if kid_list_trace() {
-            let rank = (event % 256) as usize;
-            eprintln!(
-                "KIDLIST\t{}\t{:?}\t{}",
-                event / 256,
-                self.elements[index].id,
-                if rank == 255 {
-                    "traversal"
-                } else {
-                    VISITOR_ORDER.get(rank).copied().unwrap_or("?")
-                }
-            );
-        }
         Err(message)
     }
 
@@ -765,7 +714,7 @@ impl<'a> StructureModel<'a> {
                     return (failures, Some(NULL_REFERENCE));
                 }
             }
-            if i == n || self.visits(i) == 0 {
+            if i == n || !self.is_reached(i) {
                 continue;
             }
             let private = std::iter::successors(Some(i), |&a| self.elements[a].parent)
@@ -1273,20 +1222,13 @@ impl<'a> StructureModel<'a> {
             }
         }
         self.own_locations = own.clone();
-        for &index in self.topological.iter().rev() {
+        // An element comes after its parent.
+        for index in (0..self.elements.len()).rev() {
             for kid in &self.elements[index].kids {
-                let Kid::Element(child) = *kid else { continue };
-                if child == index {
-                    continue;
+                if let Kid::Element(kid) = *kid {
+                    let (before, from_kid) = own.split_at_mut(kid);
+                    before[index].add_all(&from_kid[0]);
                 }
-                let (parent, child) = if index < child {
-                    let (left, right) = own.split_at_mut(child);
-                    (&mut left[index], &right[0])
-                } else {
-                    let (left, right) = own.split_at_mut(index);
-                    (&mut right[0], &left[child])
-                };
-                parent.add_all(child);
             }
         }
         self.locations = own;

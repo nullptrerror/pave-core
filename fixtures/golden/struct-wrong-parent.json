@@ -17,7 +17,7 @@
       "counts": {
         "passed": 39,
         "warned": 1,
-        "failed": 2
+        "failed": 1
       }
     },
     "wcag": {
@@ -25,7 +25,7 @@
       "counts": {
         "passed": 36,
         "warned": 1,
-        "failed": 2
+        "failed": 1
       }
     },
     "quality": {
@@ -49,35 +49,6 @@
       "references": [
         "ISO 14289-1:2014, 7.1",
         "ISO 32000-1:2008, Table 323"
-      ],
-      "occurrenceCount": 1,
-      "pages": {
-        "1": 1
-      },
-      "occurrences": [
-        {
-          "pageNumber": 1,
-          "bounds": {
-            "left": 72.0,
-            "bottom": 617.6,
-            "right": 230.39999999999998,
-            "top": 629.6
-          },
-          "context": "/P names object 8 0, but object 6 0 lists the element"
-        }
-      ]
-    },
-    {
-      "id": "struct-integrity/mismatch",
-      "caption": "Structure element names a parent (/P) that does not list it as a kid",
-      "status": "failed",
-      "standards": [
-        "pdfua",
-        "wcag"
-      ],
-      "references": [
-        "ISO 14289-1:2014, 7.1",
-        "ISO 32000-1:2008, 14.7.2"
       ],
       "occurrenceCount": 1,
       "pages": {

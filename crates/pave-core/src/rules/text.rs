@@ -482,7 +482,7 @@ pub fn check_whitespace_tags(
         .collect();
     for index in 0..model.elements.len() {
         if !WHITESPACE_ROLES.contains(&model.elements[index].mapped.as_str())
-            || model.visits(index) == 0
+            || !model.is_reached(index)
         {
             continue;
         }
@@ -512,12 +512,6 @@ pub fn check_whitespace_tags(
                 return;
             }
             Err(Stop::Invalid(message)) => {
-                if std::env::var_os("PAVE_TRACE_TTCOW").is_some() {
-                    eprintln!(
-                        "TTCOW-CSI {:?} {}",
-                        model.elements[index].id, model.elements[index].mapped
-                    );
-                }
                 collector.content_stream_invalid(CHECK, &message, &["quality"]);
                 continue;
             }
@@ -538,15 +532,6 @@ pub fn check_whitespace_tags(
             collector.record_pass(&["quality"]);
             continue;
         }
-        if std::env::var_os("PAVE_TRACE_TTCOW").is_some() {
-            eprintln!(
-                "TTCOW {:?} {} page {:?} visits {}",
-                model.elements[index].id,
-                model.elements[index].mapped,
-                page,
-                model.visits(index)
-            );
-        }
         if page.is_some() && !collector.is_terminated(CHECK) && model.bounds_walk_throws(index) {
             collector.terminate_at_element(
                 model,
@@ -558,17 +543,13 @@ pub fn check_whitespace_tags(
             return;
         }
         match page {
-            Some(page) if model.location(index).page_number.is_none() => {
-                for _ in 0..model.visits(index) {
-                    collector.add_issue(
-                        "blank-element/whitespace",
-                        "Structure element holds nothing but whitespace",
-                        "warning",
-                        &["quality"],
-                        Occurrence::page(page),
-                    )
-                }
-            }
+            Some(page) if model.location(index).page_number.is_none() => collector.add_issue(
+                "blank-element/whitespace",
+                "Structure element holds nothing but whitespace",
+                "warning",
+                &["quality"],
+                Occurrence::page(page),
+            ),
             Some(_) => collector.add_element_issue(
                 model,
                 index,
@@ -814,24 +795,22 @@ fn report_approximately(model: &StructureModel, index: usize, collector: &mut Is
         return collector.content_stream_invalid(CHECK, &message, &["quality"]);
     }
     let occurrence = page.map_or_else(Occurrence::document, Occurrence::page);
-    for _ in 0..model.visits(index) {
-        if climbed {
-            collector.add_issue(
-                "blank-element/whitespace-approximate",
-                "Structure element holds nothing but whitespace (approximate location)",
-                "warning",
-                &["quality"],
-                occurrence.clone(),
-            );
-        } else {
-            collector.add_issue(
-                "blank-element/whitespace",
-                "Structure element holds nothing but whitespace",
-                "warning",
-                &["quality"],
-                occurrence.clone(),
-            );
-        }
+    if climbed {
+        collector.add_issue(
+            "blank-element/whitespace-approximate",
+            "Structure element holds nothing but whitespace (approximate location)",
+            "warning",
+            &["quality"],
+            occurrence,
+        );
+    } else {
+        collector.add_issue(
+            "blank-element/whitespace",
+            "Structure element holds nothing but whitespace",
+            "warning",
+            &["quality"],
+            occurrence,
+        );
     }
 }
 
@@ -1417,7 +1396,7 @@ pub fn check_languages(
         "Language of the abbreviation expansion (/E) is not declared",
     );
     for index in 0..model.elements.len() {
-        if model.visits(index) == 0 {
+        if !model.is_reached(index) {
             continue;
         }
         let has_alt = model.has_text_entry(index, b"Alt");
@@ -1621,7 +1600,7 @@ pub fn check_marked_content_position(
     const CHECK: &str = "content-placement";
     let strict_missing_mcid = !model.hooks.rule_policy().report_extra_defects;
     for index in 0..model.elements.len() {
-        if model.visits(index) == 0 {
+        if !model.is_reached(index) {
             continue;
         }
         if !collector.reaches(CHECK, index) {

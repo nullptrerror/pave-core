@@ -225,9 +225,6 @@ impl Scanner {
             };
         }
 
-        if crate::structure_model::kid_list_trace() {
-            eprintln!("KIDLIST\tpass");
-        }
         let mut collector = IssueCollector::new();
         collector.escaping = content
             .iter()
