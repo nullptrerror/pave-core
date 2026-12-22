@@ -73,7 +73,9 @@
       "occurrenceCount": 1,
       "documentOccurrences": 1,
       "occurrences": [
-        {}
+        {
+          "context": "Structure element Document/P[2]"
+        }
       ]
     }
   ]

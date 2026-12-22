@@ -172,6 +172,9 @@ pub struct StructureModel<'a> {
     index_of: crate::fasthash::FastMap<ObjectId, usize>,
     topological: Vec<usize>,
     failing_below: std::cell::OnceCell<Vec<bool>>,
+    /// Per element: its number among the kids of its parent with the same type, or 0 if it is
+    /// the only one.
+    ordinals: std::cell::OnceCell<Vec<u32>>,
     bounds_throws: RefCell<Vec<Option<bool>>>,
     walk_pages: RefCell<Vec<Option<Option<u32>>>>,
     first_kid_pages: RefCell<Vec<FirstKidPage>>,
@@ -497,6 +500,7 @@ impl<'a> StructureModel<'a> {
             index_of: crate::fasthash::FastMap::default(),
             topological: Vec::new(),
             failing_below: std::cell::OnceCell::new(),
+            ordinals: std::cell::OnceCell::new(),
             bounds_throws: RefCell::new(Vec::new()),
             walk_pages: RefCell::new(Vec::new()),
             first_kid_pages: RefCell::new(Vec::new()),
@@ -1400,6 +1404,72 @@ impl<'a> StructureModel<'a> {
             Some(page) => Occurrence::at(Some(page), self.locations[index].total()),
             None => Occurrence::document(),
         }
+    }
+
+    /// Where a finding about element `index` is: its page and bounds, or else its name.
+    pub fn place(&self, index: usize) -> Occurrence {
+        self.named(index, self.location(index))
+    }
+
+    /// Says which element a finding is about, if `occurrence` has no bounds that show it.
+    pub fn named(&self, index: usize, mut occurrence: Occurrence) -> Occurrence {
+        if occurrence.bounds.is_none() {
+            let path = self.path(index);
+            occurrence.context = Some(match occurrence.context {
+                Some(context) => format!("{context} ({path})"),
+                None => format!("Structure element {path}"),
+            });
+        }
+        occurrence
+    }
+
+    /// The types from the structure tree root down to element `index`, each with its number
+    /// among the kids of the same type if there is more than one: `Document/Table[2]/TR[5]`.
+    fn path(&self, index: usize) -> String {
+        const LEVELS: usize = 8;
+        const TYPE_LENGTH: usize = 32;
+        let ordinals = self.ordinals.get_or_init(|| {
+            let mut ordinals = vec![0; self.elements.len()];
+            let parents = self.elements.iter().map(|element| &element.children);
+            for kids in parents.chain([&self.roots]) {
+                let mut last: HashMap<&str, (usize, u32)> = HashMap::new();
+                for &kid in kids {
+                    let role = self.elements[kid].role.as_str();
+                    match last.get_mut(role) {
+                        None => {
+                            last.insert(role, (kid, 1));
+                        }
+                        Some((before, _)) if *before == kid => {}
+                        Some((before, count)) => {
+                            ordinals[*before] = *count;
+                            *count += 1;
+                            ordinals[kid] = *count;
+                            *before = kid;
+                        }
+                    }
+                }
+            }
+            ordinals
+        });
+        let mut levels = Vec::new();
+        let mut at = Some(index);
+        while let Some(element) = at.filter(|_| levels.len() < LEVELS) {
+            let role: String = self.elements[element]
+                .role
+                .chars()
+                .take(TYPE_LENGTH)
+                .collect();
+            levels.push(match ordinals[element] {
+                0 => role,
+                number => format!("{role}[{number}]"),
+            });
+            at = self.elements[element].parent;
+        }
+        if at.is_some() {
+            levels.push("...".to_string());
+        }
+        levels.reverse();
+        levels.join("/")
     }
 
     /// Returns whether all content referenced by element `index` and its descendants lies

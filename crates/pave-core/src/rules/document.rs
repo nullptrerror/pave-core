@@ -355,7 +355,7 @@ pub fn check_structure_kids(
                     "Structure element is listed as a kid more than once (ISO 32000-1, Table 323)",
                 )
             };
-            let location = model.location(repeated.element);
+            let location = model.place(repeated.element);
             collector.add_issue(id, message, "failed", UA_WCAG, location);
         }
         for &index in &model.too_deep {
@@ -363,7 +363,7 @@ pub fn check_structure_kids(
             if collector.unchecked.last().map(String::as_str) != Some(CAPTION) {
                 collector.unchecked.push(CAPTION.to_string());
             }
-            let location = model.location(index);
+            let location = model.place(index);
             collector.add_issue(
                 "structure-tree/not-checked",
                 CAPTION,
@@ -374,7 +374,8 @@ pub fn check_structure_kids(
         }
         for (index, element) in model.elements.iter().enumerate() {
             for (id, message) in model.structure_defects(index) {
-                collector.add_issue(id, &message, "failed", UA_WCAG, model.location(index));
+                let location = model.place(index);
+                collector.add_issue(id, &message, "failed", UA_WCAG, location);
             }
             let missing = element.content.iter().find_map(|c| {
                 let crate::structure_model::ContentRef::Mcid {
@@ -405,7 +406,7 @@ pub fn check_structure_kids(
                     ),
                     "failed",
                     UA_WCAG,
-                    model.location(index),
+                    model.place(index),
                 );
             }
             if element.content.iter().any(|c| {
@@ -422,7 +423,7 @@ pub fn check_structure_kids(
                     "Object reference whose page (Pg) is not a page of the document (ISO 32000-1, 14.7.4.3)",
                     "failed",
                     UA_WCAG,
-                    model.location(index),
+                    model.place(index),
                 );
             }
         }
@@ -444,7 +445,8 @@ pub fn check_structure_kids(
             ),
             _ => continue,
         };
-        collector.add_issue(id, message, "failed", UA_WCAG, model.location(index));
+        let location = model.place(index);
+        collector.add_issue(id, message, "failed", UA_WCAG, location);
     }
 }
 
@@ -1088,14 +1090,18 @@ pub fn check_optional_content(ctx: &ValidationContext, collector: &mut IssueColl
         .flatten()
         .filter_map(|c| get_dict(doc, c))
         .collect();
-    let report = |collector: &mut IssueCollector, config: Option<&lopdf::Dictionary>| {
+    let report = |collector: &mut IssueCollector, config: Option<&lopdf::Dictionary>, key: &str| {
+        let place = || Occurrence {
+            context: Some(format!("Layer configuration {key} of /OCProperties")),
+            ..Occurrence::document()
+        };
         match config {
             Some(config) if config.has(b"AS") => collector.add_issue(
                 "layer-auto-state/present",
                 "Layer configuration switches layers automatically (/AS entry)",
                 "failed",
                 &["pdfua"],
-                Occurrence::document(),
+                place(),
             ),
             _ => collector.record_pass(&["pdfua"]),
         }
@@ -1111,16 +1117,17 @@ pub fn check_optional_content(ctx: &ValidationContext, collector: &mut IssueColl
                 "Layer configuration has no name",
                 "failed",
                 &["pdfua"],
-                Occurrence::document(),
+                place(),
             );
         }
     };
     report(
         collector,
         get_dict_entry(doc, properties, b"D").and_then(|d| get_dict(doc, d)),
+        "/D",
     );
-    for config in configs {
-        report(collector, Some(config));
+    for (i, config) in configs.into_iter().enumerate() {
+        report(collector, Some(config), &format!("/Configs[{i}]"));
     }
 }
 

@@ -52,7 +52,9 @@
       "occurrenceCount": 1,
       "documentOccurrences": 1,
       "occurrences": [
-        {}
+        {
+          "context": "Structure element Document/Table"
+        }
       ]
     },
     {
@@ -69,7 +71,9 @@
       "occurrenceCount": 1,
       "documentOccurrences": 1,
       "occurrences": [
-        {}
+        {
+          "context": "Structure element Document/L/LI"
+        }
       ]
     },
     {
@@ -87,7 +91,12 @@
       "occurrenceCount": 2,
       "documentOccurrences": 2,
       "occurrences": [
-        {}
+        {
+          "context": "Structure element Document/L/LI"
+        },
+        {
+          "context": "Structure element Document/Table/TR"
+        }
       ]
     }
   ]

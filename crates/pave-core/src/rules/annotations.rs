@@ -267,15 +267,15 @@ pub fn check_form_fields(
         .filter_map(|f| get_dict(ctx.doc, f))
         .collect();
     queue.reverse();
-    let page_of: std::collections::HashMap<*const Dictionary, lopdf::ObjectId> = ctx
+    let page_of: std::collections::HashMap<*const Dictionary, (u32, lopdf::ObjectId)> = ctx
         .pages
-        .values()
-        .filter_map(|&id| Some((id, get_dict(ctx.doc, ctx.doc.get_object(id).ok()?)?)))
-        .flat_map(|(id, page)| {
+        .iter()
+        .filter_map(|(&n, &id)| Some(((n, id), get_dict(ctx.doc, ctx.doc.get_object(id).ok()?)?)))
+        .flat_map(|(place, page)| {
             let annots = ctx.page_annotations(page).0;
-            annots
-                .into_iter()
-                .filter_map(move |item| Some((get_dict(ctx.doc, item)? as *const Dictionary, id)))
+            annots.into_iter().filter_map(move |item| {
+                Some((get_dict(ctx.doc, item)? as *const Dictionary, place))
+            })
         })
         .collect();
     let mut seen = std::collections::HashSet::new();
@@ -333,7 +333,7 @@ pub fn check_form_fields(
         let widget_described = |widget: &&Dictionary| {
             let shown = page_of
                 .get(&(*widget as *const Dictionary))
-                .is_none_or(|&page| shown_on_page(ctx, widget, page));
+                .is_none_or(|&(_, page)| shown_on_page(ctx, widget, page));
             let alt = widget
                 .get_opt(b"StructParent")
                 .and_then(|key| ctx.parent_tree_get(key.as_i64().ok()?).ok().flatten())
@@ -352,6 +352,20 @@ pub fn check_form_fields(
         if collector.is_terminated("field-name") {
             continue;
         }
+        // A field that no element on a page contains is where its first widget is.
+        let widget_place = || {
+            widgets.iter().find_map(|widget| {
+                let (number, _) = page_of.get(&(*widget as *const Dictionary))?;
+                let rect = get_dict_entry(ctx.doc, widget, b"Rect")
+                    .and_then(|rect| get_rect_resolved(ctx.doc, rect))
+                    .map(|r| crate::models::Bounds::new(r[0], r[1], r[2], r[3]));
+                Some(Occurrence::at(Some(*number), rect))
+            })
+        };
+        let or_widget = |at: Occurrence| match at.page_number {
+            Some(_) => at,
+            None => widget_place().unwrap_or(at),
+        };
         match owner {
             Some(index) if model.page_walk_throws(index) || model.bounds_walk_throws(index) => {
                 collector.count_lost("failed", UA_WCAG);
@@ -368,7 +382,7 @@ pub fn check_form_fields(
                         &message,
                         "failed",
                         UA_WCAG,
-                        model.field_location(index),
+                        or_widget(model.field_location(index)),
                     );
                 }
             }
@@ -376,6 +390,7 @@ pub fn check_form_fields(
                 let at = owner_dict
                     .and_then(|d| detached_owner_location(ctx, d))
                     .unwrap_or_else(Occurrence::document);
+                let at = or_widget(at);
                 collector.add_issue("field-name/missing", &message, "failed", UA_WCAG, at);
             }
         }
