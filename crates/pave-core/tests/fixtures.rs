@@ -1347,6 +1347,84 @@ fn shared_elements_do_not_drive_time() {
     assert_eq!(shared.map(|i| i.occurrence_count), Some(40));
 }
 
+/// Many elements that share one long value, or one parent, cost no more than each of them read
+/// once: the work must not grow with the product of the two.
+#[test]
+fn shared_values_do_not_drive_time() {
+    use fixture_suite::builder::{text_string, Doc};
+    use lopdf::{dictionary, Object};
+    const ELEMENTS: usize = 10_000;
+    fn many(d: &mut Doc, parent: lopdf::ObjectId, tag: &str, key: &str, value: &Object) {
+        for i in 0..ELEMENTS {
+            let e = d.elem(Some(parent), tag);
+            d.set(e, "ID", text_string(&format!("id{i}")));
+            d.set(e, key, value.clone());
+        }
+    }
+    let long = || text_string(&"a".repeat(2_000_000));
+    let layout = || Object::from(dictionary! { "O" => "Layout", "Placement" => "Block" });
+    type Change = Box<dyn Fn(&mut Doc)>;
+    let shared = |tag: &'static str, key: &'static str, value: Object| -> Change {
+        Box::new(move |d| {
+            let id = d.d.add_object(value.clone());
+            let parent = d.elem(None, "Sect");
+            many(d, parent, tag, key, &id.into());
+        })
+    };
+    let cases: Vec<(&str, Change)> = vec![
+        ("Alt", shared("Figure", "Alt", long())),
+        ("ID", shared("Note", "ID", long())),
+        ("A", shared("Span", "A", vec![layout(); ELEMENTS].into())),
+        (
+            "Headers",
+            Box::new(|d| {
+                let ids: Vec<Object> = (0..ELEMENTS)
+                    .map(|i| text_string(&format!("id{i}")))
+                    .collect();
+                let ids = d.d.add_object(ids);
+                let table = d.elem(None, "Table");
+                let row = d.elem(Some(table), "TR");
+                let attributes = dictionary! { "O" => "Table", "Headers" => ids };
+                many(d, row, "TH", "A", &attributes.clone().into());
+                many(d, row, "TD", "A", &attributes.into());
+            }),
+        ),
+        (
+            "THead",
+            Box::new(|d| {
+                let table = d.elem(None, "Table");
+                many(d, table, "THead", "T", &text_string("head"));
+            }),
+        ),
+        (
+            "role map",
+            Box::new(|d| {
+                let sect = d.elem(None, "Sect");
+                for i in 0..4 * ELEMENTS {
+                    d.role_map
+                        .set(format!("A{i}"), format!("A{}", i + 1).as_str());
+                    d.elem(Some(sect), &format!("A{i}"));
+                }
+            }),
+        ),
+    ];
+    let mut slow = Vec::new();
+    for (name, change) in cases {
+        let mut d = Doc::new();
+        change(&mut d);
+        let pdf = d.finish();
+        let (tell, told) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let report = Scanner::scan_bytes(&pdf, "shared.pdf", None).expect("scan");
+            let _ = tell.send(report.scan.engine_completed);
+        });
+        if told.recv_timeout(std::time::Duration::from_secs(20)) != Ok(true) {
+            slow.push(name);
+        }
+    }
+    assert!(slow.is_empty(), "{slow:?}");
+}
+
 /// What lies below the depth limit was not checked, so the document does not pass.
 #[test]
 fn structure_below_the_depth_limit_does_not_pass() {

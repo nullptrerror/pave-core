@@ -4,7 +4,7 @@
 //! Note checks: `note-id` (PDF/UA), `note-label`, and `note-reference` (Quality).
 
 use crate::collector::IssueCollector;
-use crate::pdf_utils::{get_dict, get_dict_entry, get_name_string};
+use crate::pdf_utils::{get_dict, get_dict_entry, get_name_string, string_key, StringKey};
 use crate::rules::toci::{
     destination_point, link_destination_object, resolve_destination, Destination,
 };
@@ -26,7 +26,7 @@ pub fn check_notes(
     type Rect = (f64, f64, f64, f64);
     let mut targets: BTreeMap<u32, Vec<Rect>> = BTreeMap::new();
     let mut notes: BTreeMap<u32, Vec<(Rect, usize)>> = BTreeMap::new();
-    let mut seen_note_ids: HashSet<Vec<u8>> = HashSet::new();
+    let mut seen_note_ids: HashSet<StringKey> = HashSet::new();
     for index in 0..model.elements.len() {
         if model.visits(index) == 0 {
             continue;
@@ -82,14 +82,14 @@ pub fn check_notes(
                 }
             }
             "Note" => {
-                let id_bytes = model
+                let id = model
                     .dict(index)
                     .and_then(|d| get_dict_entry(doc, d, b"ID"))
-                    .and_then(|i| i.as_str().ok())
-                    .filter(|s| !s.is_empty());
-                if let Some(bytes) = id_bytes {
+                    .and_then(string_key)
+                    .filter(|&(length, _)| length > 0);
+                if let Some(id) = id {
                     collector.record_pass(&["pdfua"]);
-                    if !seen_note_ids.insert(bytes.to_vec()) {
+                    if !seen_note_ids.insert(id) {
                         collector.add_element_issue(
                             model,
                             index,

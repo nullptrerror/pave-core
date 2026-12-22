@@ -74,9 +74,14 @@ const PDF_DOC_ENCODING: [u16; 256] = [
 /// Decodes a PDF text string (ISO 32000-1, 7.9.2.2): UTF-16BE after a `FE FF` byte order mark
 /// (stripping language escape sequences between `00 1B` delimiters), or PDFDocEncoding with
 /// trailing NUL characters removed. Names are read as UTF-8.
+/// Bytes of a text string that are read. The checks ask whether a text is blank or looks like a
+/// file name, which its start tells. Many objects can share one long string, and each decodes it.
+const MAX_TEXT_BYTES: usize = 4 << 10;
+
 pub fn get_str(obj: &Object) -> Option<String> {
     match obj {
         Object::String(bytes, _) => {
+            let bytes = &bytes[..bytes.len().min(MAX_TEXT_BYTES)];
             if bytes.len() >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF {
                 if bytes.len() % 2 != 0 {
                     let u16_chars: Vec<u16> = bytes[2..]
@@ -116,6 +121,15 @@ pub fn get_str(obj: &Object) -> Option<String> {
         Object::Name(name) => String::from_utf8(name.clone()).ok(),
         _ => None,
     }
+}
+
+/// A byte string, such as an `/ID`, for comparing it with others: its length and as much of its
+/// start as is read of a text string.
+pub type StringKey<'a> = (usize, &'a [u8]);
+
+pub fn string_key(obj: &Object) -> Option<StringKey<'_>> {
+    let bytes = obj.as_str().ok()?;
+    Some((bytes.len(), &bytes[..bytes.len().min(MAX_TEXT_BYTES)]))
 }
 
 pub fn get_bool(obj: &Object) -> Option<bool> {

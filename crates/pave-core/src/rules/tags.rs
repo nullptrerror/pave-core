@@ -7,7 +7,9 @@
 
 use crate::collector::IssueCollector;
 use crate::content_model::PageContent;
-use crate::pdf_utils::{get_array, get_dict_entry, get_name_string, get_rect, get_str};
+use crate::pdf_utils::{
+    get_array, get_dict_entry, get_name_string, get_rect, string_key, StringKey,
+};
 use crate::structure_model::{ContentRef, Kid, StructureModel};
 use lopdf::Object;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -318,30 +320,49 @@ fn check_table(model: &StructureModel, table: usize, collector: &mut IssueCollec
         model
             .dict(cell)
             .and_then(|d| get_dict_entry(model.doc, d, b"ID"))
-            .and_then(get_str)
+            .and_then(string_key)
     };
-    let header_ids: HashSet<String> = cells_in_rows
+    let header_ids: HashSet<StringKey> = cells_in_rows
         .iter()
         .filter(|&&c| role(c) == "TH")
         .filter_map(|&c| id_of(c))
         .collect();
+    // Cells can share one `/Headers` array, so each array is read once, for all of its cells.
+    let mut lists: Vec<(&Vec<Object>, Vec<usize>)> = Vec::new();
+    let mut list_of: HashMap<*const Object, usize> = HashMap::new();
     // Whether `/Headers` and `/ID` alone give every data cell its headers. Then no header cell
     // needs a `/Scope` (ISO 14289-1, 7.5).
     let mut headers_by_id = cells_in_rows.iter().any(|&c| role(c) == "TD");
-    let mut referenced: HashMap<String, Vec<usize>> = HashMap::new();
     for &c in &cells_in_rows {
-        let ids: Vec<String> = model
-            .owned_attribute(c, "Table", b"Headers")
-            .and_then(|h| get_array(model.doc, h))
-            .into_iter()
-            .flatten()
-            .filter_map(get_str)
-            .collect();
-        headers_by_id &=
-            role(c) != "TD" || (!ids.is_empty() && ids.iter().all(|id| header_ids.contains(id)));
-        for id in ids {
-            referenced.entry(id).or_default().push(c);
+        let headers = model.owned_attribute(c, "Table", b"Headers");
+        match headers.and_then(|h| get_array(model.doc, h)) {
+            Some(ids) => {
+                let list = *list_of.entry(ids.as_ptr()).or_insert(lists.len());
+                if list == lists.len() {
+                    lists.push((ids, Vec::new()));
+                }
+                lists[list].1.push(c);
+            }
+            None => headers_by_id &= role(c) != "TD",
         }
+    }
+    // The first two cells that name each header.
+    let mut referenced: HashMap<StringKey, [Option<usize>; 2]> = HashMap::new();
+    for (ids, cells) in &lists {
+        let mut ids = ids.iter().filter_map(string_key).peekable();
+        let mut all_found = ids.peek().is_some();
+        for id in ids {
+            all_found &= header_ids.contains(&id);
+            let by = referenced.entry(id).or_default();
+            for &cell in cells.iter().take(2) {
+                if by[0].is_none() {
+                    by[0] = Some(cell);
+                } else if by[1].is_none() && by[0] != Some(cell) {
+                    by[1] = Some(cell);
+                }
+            }
+        }
+        headers_by_id &= all_found || cells.iter().all(|&c| role(c) != "TD");
     }
     let strict_scope = model.hooks.rule_policy().strict_th_scope_abort;
     for &cell in cells_in_rows.iter().filter(|&&c| role(c) == "TH") {
@@ -352,7 +373,7 @@ fn check_table(model: &StructureModel, table: usize, collector: &mut IssueCollec
             || id_of(cell).is_some_and(|id| {
                 referenced
                     .get(&id)
-                    .is_some_and(|by| by.iter().any(|&c| c != cell))
+                    .is_some_and(|by| by.iter().flatten().any(|&c| c != cell))
             });
         let scope = model
             .owned_attribute(cell, "Table", b"Scope")

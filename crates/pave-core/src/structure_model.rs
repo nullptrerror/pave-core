@@ -320,6 +320,10 @@ pub enum DeclaredParent {
 /// Levels of structure elements that are read.
 pub const MAX_STRUCTURE_DEPTH: usize = 256;
 
+/// Entries that are read of an element's `/A` or `/C` array, or of a class in `/ClassMap`. Real
+/// elements have a few, and many elements can share one array.
+const MAX_ATTRIBUTE_OBJECTS: usize = 256;
+
 /// A second reference to a structure element.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Repeated {
@@ -1883,7 +1887,8 @@ impl<'a> StructureModel<'a> {
         {
             Ok(Object::Dictionary(d)) => out.push(d),
             Ok(Object::Array(items)) => {
-                out.extend(items.iter().filter_map(|i| match self.doc.dereference(i) {
+                let items = items.iter().take(MAX_ATTRIBUTE_OBJECTS);
+                out.extend(items.filter_map(|i| match self.doc.dereference(i) {
                     Ok((_, Object::Dictionary(d))) => Some(d),
                     _ => None,
                 }))
@@ -1901,6 +1906,7 @@ impl<'a> StructureModel<'a> {
                 Ok(Object::Name(name)) => vec![name.as_slice()],
                 Ok(Object::Array(items)) => items
                     .iter()
+                    .take(MAX_ATTRIBUTE_OBJECTS)
                     .filter_map(|i| match self.doc.dereference(i) {
                         Ok((_, Object::Name(n))) => Some(n.as_slice()),
                         _ => None,
@@ -1912,6 +1918,9 @@ impl<'a> StructureModel<'a> {
                 _ => Vec::new(),
             };
             for name in names {
+                if sources.len() >= MAX_ATTRIBUTE_OBJECTS {
+                    break;
+                }
                 if let Some(attributes) = class_map.and_then(|m| m.get(name).ok()) {
                     flatten(attributes, &mut sources);
                 }
@@ -2053,7 +2062,10 @@ impl<'a> StructureModel<'a> {
             .dict(index)
             .and_then(|d| get_dict_entry(self.doc, d, b"A"))?;
         let dicts: Vec<&Dictionary> = match a {
-            Object::Array(items) => items.iter().filter_map(|i| get_dict(self.doc, i)).collect(),
+            Object::Array(items) => {
+                let items = items.iter().take(MAX_ATTRIBUTE_OBJECTS);
+                items.filter_map(|i| get_dict(self.doc, i)).collect()
+            }
             other => get_dict(self.doc, other).into_iter().collect(),
         };
         dicts
@@ -2066,7 +2078,10 @@ impl<'a> StructureModel<'a> {
             .dict(index)
             .and_then(|d| get_dict_entry(self.doc, d, b"A"))?;
         let dicts: Vec<&Dictionary> = match a {
-            Object::Array(items) => items.iter().filter_map(|i| get_dict(self.doc, i)).collect(),
+            Object::Array(items) => {
+                let items = items.iter().take(MAX_ATTRIBUTE_OBJECTS);
+                items.filter_map(|i| get_dict(self.doc, i)).collect()
+            }
             other => get_dict(self.doc, other).into_iter().collect(),
         };
         let first = dicts.into_iter().find(|d| {
