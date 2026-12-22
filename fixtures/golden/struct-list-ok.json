@@ -4,7 +4,7 @@
   "document": {
     "fileName": "struct-list-ok.pdf",
     "pages": 1,
-    "sizeBytes": 8410
+    "sizeBytes": 8447
   },
   "scan": {
     "status": "completed",
@@ -15,7 +15,7 @@
     "pdfua": {
       "status": "passed",
       "counts": {
-        "passed": 67,
+        "passed": 68,
         "warned": 0,
         "failed": 0
       }

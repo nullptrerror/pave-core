@@ -1,0 +1,629 @@
+// Copyright 2026 Matias Miranda Noriega (NullPtrError)
+// SPDX-License-Identifier: MPL-2.0
+
+//! `list-numbering`: an ordered list has an explicit `ListNumbering` attribute (ISO 14289-1, 7.6)
+//! that names the style of its labels (ISO 32000-1, Table 347).
+//!
+//! No entry of the file says that a list is ordered, so the labels have to show it: every item of
+//! the list has one, and they count upwards one by one in the same style.
+//!
+//! `list-tagging`: the same labels show where a list is not tagged as one (Matterhorn 16-003).
+
+use crate::collector::IssueCollector;
+use crate::content_model::PageContent;
+use crate::models::Occurrence;
+use crate::pdf_utils::{get_dict_entry, get_name_string};
+use crate::rules::text::{page_by_number, sequence_text_with, Extent};
+use crate::structure_model::{ContentRef, Kid, StructureModel};
+
+const PDFUA: &[&str] = &["pdfua"];
+const QUALITY: &[&str] = &["quality"];
+/// How far to look for a label. It stands at the start of an element, and a file may nest many
+/// elements around the same content.
+const LABEL_KIDS: usize = 500;
+const LABEL_EXTENT: Extent = Extent {
+    bytes: LABEL_LENGTH,
+    leaves: 100,
+};
+/// Two numbered paragraphs in a row may be chance.
+const FEWEST_NUMBERED: usize = 3;
+const FEWEST_BULLETED: usize = 2;
+/// Longer text is no label. The longest Roman number below 4000 has 15 letters.
+const LABEL_LENGTH: usize = 24;
+
+/// The numbering styles of `ListNumbering`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Style {
+    Decimal,
+    UpperRoman,
+    LowerRoman,
+    UpperAlpha,
+    LowerAlpha,
+}
+
+impl Style {
+    const ALL: [Style; 5] = [
+        Style::Decimal,
+        Style::UpperRoman,
+        Style::LowerRoman,
+        Style::UpperAlpha,
+        Style::LowerAlpha,
+    ];
+
+    fn name(self) -> &'static str {
+        match self {
+            Style::Decimal => "Decimal",
+            Style::UpperRoman => "UpperRoman",
+            Style::LowerRoman => "LowerRoman",
+            Style::UpperAlpha => "UpperAlpha",
+            Style::LowerAlpha => "LowerAlpha",
+        }
+    }
+
+    /// The value of `number` in this style. `I` is 1 in one style and 9 in another.
+    fn value(self, number: &str) -> Option<u32> {
+        let all = |test: fn(&u8) -> bool| !number.is_empty() && number.as_bytes().iter().all(test);
+        match self {
+            Style::Decimal => (number.len() <= 4 && all(u8::is_ascii_digit))
+                .then(|| number.parse().ok())
+                .flatten(),
+            Style::UpperRoman if all(u8::is_ascii_uppercase) => roman(number),
+            Style::LowerRoman if all(u8::is_ascii_lowercase) => roman(&number.to_ascii_uppercase()),
+            Style::UpperAlpha if number.len() == 1 && all(u8::is_ascii_uppercase) => {
+                Some(u32::from(number.as_bytes()[0] - b'A') + 1)
+            }
+            Style::LowerAlpha if number.len() == 1 && all(u8::is_ascii_lowercase) => {
+                Some(u32::from(number.as_bytes()[0] - b'a') + 1)
+            }
+            _ => None,
+        }
+    }
+}
+
+/// The value of a Roman number in capital letters, if it is written in the usual way.
+fn roman(number: &str) -> Option<u32> {
+    const DIGITS: [(&str, u32); 13] = [
+        ("M", 1000),
+        ("CM", 900),
+        ("D", 500),
+        ("CD", 400),
+        ("C", 100),
+        ("XC", 90),
+        ("L", 50),
+        ("XL", 40),
+        ("X", 10),
+        ("IX", 9),
+        ("V", 5),
+        ("IV", 4),
+        ("I", 1),
+    ];
+    let (mut rest, mut value) = (number, 0);
+    for (digit, worth) in DIGITS {
+        let most = if digit.len() == 1 && !matches!(worth, 5 | 50 | 500) {
+            3
+        } else {
+            1
+        };
+        for _ in 0..most {
+            let Some(after) = rest.strip_prefix(digit) else {
+                break;
+            };
+            rest = after;
+            value += worth;
+        }
+    }
+    (rest.is_empty() && value > 0).then_some(value)
+}
+
+fn is_opening(c: char) -> bool {
+    matches!(c, '(' | '[')
+}
+
+fn is_closing(c: char) -> bool {
+    matches!(c, '.' | ')' | ']' | ':')
+}
+
+/// The label of a list item.
+struct Label {
+    text: String,
+    /// The range of `text` without the punctuation around it.
+    number: std::ops::Range<usize>,
+}
+
+impl Label {
+    /// Reads the text of an `Lbl` element, which is the label and nothing else.
+    fn tagged(text: &str) -> Option<Label> {
+        let text = trimmed(text);
+        let start = text.len() - text.trim_start_matches(is_opening).len();
+        let end = text.trim_end_matches(is_closing).len();
+        (start < end && text.len() < LABEL_LENGTH).then(|| Label {
+            text: text.to_string(),
+            number: start..end,
+        })
+    }
+
+    /// Reads the label at the start of an item without an `Lbl` element. Punctuation has to end
+    /// it: in "3.5 mm" and "A dog" nothing is a label. A colon ends the number of a program line.
+    fn untagged(text: &str) -> Option<Label> {
+        let text = trimmed(text);
+        let start = text.len() - text.trim_start_matches(is_opening).len();
+        let end = start + text[start..].find(is_closing)?;
+        let after = text[end..].trim_start_matches(is_closing);
+        let ends = if text[end..].starts_with(':') {
+            false
+        } else if text[start..end].bytes().all(|b| b.is_ascii_digit()) {
+            !after.starts_with(|c: char| c.is_ascii_digit())
+        } else {
+            after.starts_with(char::is_whitespace)
+        };
+        (start < end && ends).then(|| Label {
+            text: text[..text.len() - after.len()].to_string(),
+            number: start..end,
+        })
+    }
+
+    fn number(&self) -> &str {
+        &self.text[self.number.clone()]
+    }
+
+    fn has_punctuation(&self) -> bool {
+        self.number.len() < self.text.len()
+    }
+}
+
+/// `text` without white space and invisible characters around it.
+fn trimmed(text: &str) -> &str {
+    text.trim_matches(|c: char| {
+        c.is_whitespace() || matches!(c, '\0' | '\u{ad}' | '\u{200b}'..='\u{200f}' | '\u{feff}')
+    })
+}
+
+/// Labels that count upwards one by one, in every style in which they can be read.
+#[derive(Clone, Copy)]
+struct Count {
+    /// The first and the last value in each of the styles.
+    values: [Option<(u32, u32)>; Style::ALL.len()],
+    labels: usize,
+    punctuated: bool,
+}
+
+impl Count {
+    fn starting_with(label: &Label) -> Option<Count> {
+        let values = Style::ALL.map(|style| style.value(label.number()).map(|v| (v, v)));
+        values.iter().any(Option::is_some).then(|| Count {
+            values,
+            labels: 1,
+            punctuated: label.has_punctuation(),
+        })
+    }
+
+    /// Adds the next label. Returns `false`, and changes nothing, if it does not go on counting.
+    fn add(&mut self, label: &Label) -> bool {
+        let mut values = self.values;
+        for (style, value) in Style::ALL.into_iter().zip(&mut values) {
+            *value = value.and_then(|(first, last)| {
+                (style.value(label.number())? == last + 1).then_some((first, last + 1))
+            });
+        }
+        if values.iter().all(Option::is_none) {
+            return false;
+        }
+        self.values = values;
+        self.labels += 1;
+        self.punctuated &= label.has_punctuation();
+        true
+    }
+
+    fn of(labels: &[Label]) -> Option<Count> {
+        let mut count = Count::starting_with(labels.first()?)?;
+        labels[1..].iter().all(|l| count.add(l)).then_some(count)
+    }
+
+    /// The style of at least two labels. Numbers without punctuation have to start at 1, because
+    /// 2019 and 2020 are years.
+    fn style(&self) -> Option<Style> {
+        let mut read = Style::ALL.into_iter().zip(self.values);
+        read.find_map(|(style, value)| {
+            let (first, _) = value?;
+            (self.labels >= 2 && (self.punctuated || first == 1)).then_some(style)
+        })
+    }
+}
+
+/// The start of the text of element `index`, long enough for a label. The text of inner lists
+/// belongs to their own items.
+fn opening_text(model: &StructureModel, index: usize, pages: &[PageContent]) -> String {
+    let mut text = String::new();
+    let mut kids_left = LABEL_KIDS;
+    add_text(model, index, pages, &mut text, &mut kids_left);
+    text
+}
+
+fn add_text(
+    model: &StructureModel,
+    index: usize,
+    pages: &[PageContent],
+    text: &mut String,
+    kids_left: &mut usize,
+) {
+    let element = &model.elements[index];
+    for kid in &element.kids {
+        if *kids_left == 0 || trimmed(text).len() >= LABEL_LENGTH {
+            return;
+        }
+        *kids_left -= 1;
+        match *kid {
+            Kid::Element(kid) if model.elements[kid].mapped != "L" => {
+                add_text(model, kid, pages, text, kids_left);
+            }
+            Kid::Element(_) => {}
+            Kid::Content(at) => {
+                let Some(ContentRef::Mcid {
+                    page: Some(page),
+                    stream,
+                    mcid,
+                    ..
+                }) = element.content.get(at)
+                else {
+                    continue;
+                };
+                if let Some(page) = page_by_number(pages, *page) {
+                    let stream = stream.map(|(n, g)| format!("{n}:{g}"));
+                    let start = sequence_text_with(page, stream, *mcid, LABEL_EXTENT, &mut None);
+                    text.push_str(&start);
+                }
+            }
+        }
+    }
+}
+
+/// The labels of the list `index`, if all of its items have one.
+fn labels(model: &StructureModel, index: usize, pages: &[PageContent]) -> Option<Vec<Label>> {
+    let is = |kid: &usize, tag: &str| model.elements[*kid].mapped == tag;
+    let mut tagged = None;
+    model
+        .kid_elements(index)
+        .filter(|kid| is(kid, "LI"))
+        .map(|item| {
+            let label = model.kid_elements(item).find(|kid| is(kid, "Lbl"));
+            if *tagged.get_or_insert(label.is_some()) != label.is_some() {
+                return None;
+            }
+            let text = opening_text(model, label.unwrap_or(item), pages);
+            match label {
+                Some(_) => Label::tagged(&text),
+                None => Label::untagged(&text),
+            }
+        })
+        .collect()
+}
+
+/// The value of `ListNumbering` on element `index` itself.
+fn own_numbering(model: &StructureModel, index: usize) -> Option<String> {
+    let entry =
+        |attributes, key| get_dict_entry(model.doc, attributes, key).and_then(get_name_string);
+    let sources = model.attribute_sources(index).ok()?;
+    let mut of_lists = sources
+        .into_iter()
+        .rev()
+        .filter(|a| entry(a, b"O").as_deref() == Some("List"));
+    of_lists.find_map(|a| entry(a, b"ListNumbering"))
+}
+
+/// The value of `ListNumbering` that holds for element `index`: its own or an inherited one.
+fn numbering(model: &StructureModel, index: usize) -> Option<(String, bool)> {
+    if let Some(own) = own_numbering(model, index) {
+        return Some((own, true));
+    }
+    std::iter::successors(model.elements[index].parent, |&p| model.elements[p].parent)
+        .find_map(|p| own_numbering(model, p))
+        .map(|inherited| (inherited, false))
+}
+
+pub fn check_list_numbering(
+    model: &StructureModel,
+    pages: &[PageContent],
+    collector: &mut IssueCollector,
+) {
+    if !model.hooks.rule_policy().report_extra_defects {
+        return;
+    }
+    for (index, element) in model.elements.iter().enumerate() {
+        if element.mapped != "L" {
+            continue;
+        }
+        let Some(labels) = labels(model, index, pages) else {
+            continue;
+        };
+        let Some(style) = Count::of(&labels).and_then(|c| c.style()) else {
+            continue;
+        };
+        let start = format!(
+            "labels start with {} and {}",
+            labels[0].text, labels[1].text
+        );
+        let given = numbering(model, index);
+        let (id, caption, status, context) = match given {
+            Some((value, _)) if value == style.name() || value == "Ordered" => {
+                collector.record_pass(PDFUA);
+                continue;
+            }
+            Some((value, true)) => {
+                let numbered = Style::ALL.iter().any(|s| s.name() == value);
+                let context = format!("ListNumbering is {value}, but the {start}");
+                if numbered {
+                    (
+                        "list-numbering/other-style",
+                        "Numbered list states another style than its labels have",
+                        "warning",
+                        context,
+                    )
+                } else {
+                    (
+                        "list-numbering/unnumbered",
+                        "Numbered list does not state that it is numbered",
+                        "failed",
+                        context,
+                    )
+                }
+            }
+            Some((_, false)) | None => (
+                "list-numbering/missing",
+                "Numbered list has no ListNumbering attribute",
+                "failed",
+                format!("The {start}"),
+            ),
+        };
+        let place = Occurrence {
+            context: Some(context),
+            ..model.location(index)
+        };
+        collector.add_issue(id, caption, status, PDFUA, model.named(index, place));
+    }
+}
+
+/// Whether `c` is drawn in front of list items and nowhere else in running text. Fonts for symbols
+/// use the private characters.
+fn is_bullet(c: char) -> bool {
+    matches!(
+        c,
+        '\u{b7}'
+            | '\u{2022}'
+            | '\u{2023}'
+            | '\u{25a0}'
+            | '\u{25aa}'
+            | '\u{25ab}'
+            | '\u{25c6}'
+            | '\u{25cb}'
+            | '\u{25cf}'
+            | '\u{25e6}'
+            | '\u{2756}'
+            | '\u{27a2}'
+            | '\u{27a4}'
+            | '\u{f0a7}'
+            | '\u{f0b7}'
+            | '\u{f0d8}'
+    )
+}
+
+/// What shows that neighbours in the structure tree belong to one list.
+enum Mark {
+    /// The paragraph starts with this bullet.
+    Bullet(char),
+    /// The label of a paragraph.
+    Number(Label),
+    /// The labels of a list.
+    List(Vec<Label>),
+}
+
+impl Mark {
+    fn of(model: &StructureModel, index: usize, pages: &[PageContent]) -> Option<Mark> {
+        match model.elements[index].mapped.as_str() {
+            "P" => {
+                let text = opening_text(model, index, pages);
+                let text = trimmed(&text);
+                match text.chars().next()? {
+                    c if is_bullet(c) && text.len() > c.len_utf8() => Some(Mark::Bullet(c)),
+                    _ => Label::untagged(text).map(Mark::Number),
+                }
+            }
+            "L" => labels(model, index, pages).map(Mark::List),
+            _ => None,
+        }
+    }
+}
+
+/// Neighbours in the structure tree that belong to one list.
+struct Run {
+    first: usize,
+    members: usize,
+    /// The mark of the first member.
+    mark: Mark,
+    count: Option<Count>,
+    /// The first label of the second member.
+    next: String,
+}
+
+impl Run {
+    fn starting_with(first: usize, mark: Mark) -> Option<Run> {
+        let count = match &mark {
+            Mark::Bullet(_) => None,
+            Mark::Number(label) => Some(Count::starting_with(label)?),
+            Mark::List(labels) => Some(Count::of(labels)?),
+        };
+        Some(Run {
+            first,
+            members: 1,
+            mark,
+            count,
+            next: String::new(),
+        })
+    }
+
+    /// Adds the next neighbour. Returns `false`, and changes nothing, if it is not part of the
+    /// same list.
+    fn add(&mut self, mark: &Mark) -> bool {
+        let labels = match (&self.mark, mark) {
+            (Mark::Bullet(first), Mark::Bullet(next)) if first == next => &[],
+            (Mark::Number(_), Mark::Number(label)) => std::slice::from_ref(label),
+            (Mark::List(_), Mark::List(labels)) if !labels.is_empty() => labels,
+            _ => return false,
+        };
+        let mut count = self.count;
+        if let Some(count) = &mut count {
+            if !labels.iter().all(|label| count.add(label)) {
+                return false;
+            }
+        }
+        if let (1, Some(label)) = (self.members, labels.first()) {
+            self.next.clone_from(&label.text);
+        }
+        self.count = count;
+        self.members += 1;
+        true
+    }
+
+    /// The id, the caption, and the context of the finding, if the run is long enough for one.
+    fn finding(&self) -> Option<(&'static str, &'static str, String)> {
+        const PARAGRAPHS: (&str, &str) = (
+            "list-tagging/paragraphs",
+            "Paragraphs look like a list but are not tagged as one",
+        );
+        const SPLIT: (&str, &str) = (
+            "list-tagging/split",
+            "List goes on in a separate list element",
+        );
+        let Run { members, next, .. } = self;
+        let is_numbered = self.count.is_some_and(|c| c.style().is_some());
+        let ((id, caption), context) = match &self.mark {
+            Mark::Bullet(_) if *members >= FEWEST_BULLETED => (
+                PARAGRAPHS,
+                format!("{members} paragraphs start with a bullet"),
+            ),
+            Mark::Number(Label { text, .. }) if is_numbered && *members >= FEWEST_NUMBERED => (
+                PARAGRAPHS,
+                format!("The first of {members} paragraphs start with {text} and {next}"),
+            ),
+            Mark::List(_) if is_numbered && *members >= 2 => (
+                SPLIT,
+                format!("The second of {members} lists in a row goes on with {next}"),
+            ),
+            _ => return None,
+        };
+        Some((id, caption, context))
+    }
+}
+
+/// Reports lists that are not tagged as one: paragraphs with bullets or with numbers that count
+/// upwards, and lists that go on counting where the list before them ends.
+pub fn check_list_tagging(
+    model: &StructureModel,
+    pages: &[PageContent],
+    collector: &mut IssueCollector,
+) {
+    if !model.hooks.rule_policy().report_extra_defects {
+        return;
+    }
+    let mut report = |run: Option<Run>| {
+        let Some((run, finding)) = run.and_then(|r| r.finding().map(|f| (r, f))) else {
+            return;
+        };
+        let (id, caption, context) = finding;
+        let place = Occurrence {
+            context: Some(context),
+            ..model.location(run.first)
+        };
+        let place = model.named(run.first, place);
+        collector.add_issue(id, caption, "warning", QUALITY, place);
+    };
+    let roots: Vec<Kid> = model.roots.iter().map(|&r| Kid::Element(r)).collect();
+    let inner = model.elements.iter().map(|e| e.kids.as_slice());
+    for kids in std::iter::once(roots.as_slice()).chain(inner) {
+        let mut run: Option<Run> = None;
+        for kid in kids {
+            let marked = match *kid {
+                Kid::Element(kid) => Mark::of(model, kid, pages).map(|mark| (kid, mark)),
+                Kid::Content(_) => None,
+            };
+            if let (Some(run), Some((_, mark))) = (&mut run, &marked) {
+                if run.add(mark) {
+                    continue;
+                }
+            }
+            report(run.take());
+            run = marked.and_then(|(kid, mark)| Run::starting_with(kid, mark));
+        }
+        report(run);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn style(labels: &[&str], read: fn(&str) -> Option<Label>) -> Option<Style> {
+        let labels: Option<Vec<Label>> = labels.iter().map(|text| read(text)).collect();
+        Count::of(&labels?)?.style()
+    }
+
+    #[test]
+    fn labels_that_count_upwards_have_a_style() {
+        for (labels, expected) in [
+            (&["1.", "2.", "3."][..], Some(Style::Decimal)),
+            (&["1", "2"], Some(Style::Decimal)),
+            (&["(9)", "(10)"], Some(Style::Decimal)),
+            (&["01.", "02."], Some(Style::Decimal)),
+            (&[" 1.\u{a0}", "\u{feff}2. "], Some(Style::Decimal)),
+            (&["I.", "II."], Some(Style::UpperRoman)),
+            (&["iii)", "iv)", "v)"], Some(Style::LowerRoman)),
+            (&["A", "B"], Some(Style::UpperAlpha)),
+            (&["i.", "j."], Some(Style::LowerAlpha)),
+            (&["c.", "d."], Some(Style::LowerAlpha)),
+            (&["2019", "2020"], None),
+            (&["1.", "3."], None),
+            (&["2.", "1."], None),
+            (&["1.", "b."], None),
+            (&["1."], None),
+            (&["1.1", "1.2"], None),
+            (&["-", "-"], None),
+            (&["\u{2022}", "\u{2022}"], None),
+            (&["", ""], None),
+        ] {
+            assert_eq!(style(labels, Label::tagged), expected, "{labels:?}");
+        }
+    }
+
+    #[test]
+    fn labels_without_a_tag_end_with_punctuation() {
+        for (items, expected) in [
+            (&["1. One", "2. Two"][..], Some(Style::Decimal)),
+            (&["1.One", "2.Two"], Some(Style::Decimal)),
+            (&["(a) One", "(b) Two"], Some(Style::LowerAlpha)),
+            (&["1.5 mm", "2.5 mm"], None),
+            (&["1 egg", "2 apples"], None),
+            (&["1: x := 0", "2: return x"], None),
+            (&["A dog", "B side"], None),
+            (&["a.m.", "b.c."], None),
+        ] {
+            assert_eq!(style(items, Label::untagged), expected, "{items:?}");
+        }
+    }
+
+    #[test]
+    fn roman_numbers_are_read_as_written_usually() {
+        for (number, value) in [
+            ("I", Some(1)),
+            ("IV", Some(4)),
+            ("XLIX", Some(49)),
+            ("MMMDCCCLXXXVIII", Some(3888)),
+            ("IIII", None),
+            ("VV", None),
+            ("IC", None),
+            ("MIX", Some(1009)),
+            ("DOG", None),
+            ("", None),
+        ] {
+            assert_eq!(roman(number), value, "{number}");
+        }
+    }
+}

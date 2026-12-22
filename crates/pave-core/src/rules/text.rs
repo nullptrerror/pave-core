@@ -636,7 +636,7 @@ fn page_index_by_number(pages: &[PageContent], page: u32) -> Option<usize> {
 }
 
 #[inline]
-fn page_by_number(pages: &[PageContent], page: u32) -> Option<&PageContent> {
+pub(crate) fn page_by_number(pages: &[PageContent], page: u32) -> Option<&PageContent> {
     page_index_by_number(pages, page).map(|i| &pages[i])
 }
 
@@ -835,10 +835,28 @@ fn report_approximately(model: &StructureModel, index: usize, collector: &mut Is
     }
 }
 
-fn sequence_text_with(
+/// How much of the text of a marked-content sequence to read.
+#[derive(Clone, Copy)]
+pub(crate) struct Extent {
+    /// Stops after so many bytes of text.
+    pub bytes: usize,
+    /// Stops after so many drawing operations, whether they show text or not.
+    pub leaves: usize,
+}
+
+impl Extent {
+    pub const ALL: Extent = Extent {
+        bytes: usize::MAX,
+        leaves: usize::MAX,
+    };
+}
+
+/// The text of a marked-content sequence within `extent`.
+pub(crate) fn sequence_text_with(
     pc: &PageContent,
     stream: Option<String>,
     mcid: i64,
+    extent: Extent,
     error: &mut Option<&'static str>,
 ) -> String {
     let key = (stream, mcid);
@@ -850,7 +868,10 @@ fn sequence_text_with(
     };
     let mut text = String::new();
     let mut emitted = HashSet::new();
-    for &l in leaves {
+    for &l in leaves.iter().take(extent.leaves) {
+        if text.len() >= extent.bytes {
+            break;
+        }
         let leaf = &pc.leaves[l];
         let Some(depth) = leaf.marks.iter().rposition(|m| m.mcid == Some(mcid)) else {
             continue;
@@ -914,6 +935,7 @@ fn element_text_with(
                             pc,
                             stream.map(|(n, g)| format!("{n}:{g}")),
                             *mcid,
+                            Extent::ALL,
                             error,
                         ));
                     }

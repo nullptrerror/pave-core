@@ -77,6 +77,7 @@ pub struct Doc {
     pub tagged: bool,
     pub catalog_extra: Dictionary,
     pub role_map: Dictionary,
+    pub class_map: Dictionary,
     /// Entries added to the Info dictionary (written when there is a title or any entry).
     pub info_extra: Dictionary,
     /// Kids of the StructTreeRoot after the Document element.
@@ -147,6 +148,7 @@ impl Doc {
             tagged: true,
             catalog_extra: Dictionary::new(),
             role_map: Dictionary::new(),
+            class_map: Dictionary::new(),
             info_extra: Dictionary::new(),
             root_kids: vec![],
             fields: vec![],
@@ -515,6 +517,9 @@ impl Doc {
                 )
             };
             let mut root = dictionary! { "Type" => "StructTreeRoot", "K" => k, "ParentTree" => parent_tree, "ParentTreeNextKey" => self.next_parent };
+            if !self.class_map.is_empty() {
+                root.set("ClassMap", self.class_map.clone());
+            }
             if !self.role_map.is_empty() {
                 root.set("RoleMap", self.role_map.clone());
             }
