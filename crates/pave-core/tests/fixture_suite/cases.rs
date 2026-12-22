@@ -636,6 +636,23 @@ fixtures! { basics;
         d.draw(0, &format!("/Artifact BMC /P <</MCID {mcid}>> BDC BT /F1 12 Tf 72 620 Td {} Tj ET EMC EMC", pdf_str("Tagged text in an artifact.")));
         d.finish()
     };
+    "content-artifact-page-design" => "three pages, each with the same artifacts: a line of text upwards in the left margin and a word across the middle", || {
+        let mut d = basic();
+        for page in 0..3 {
+            if page > 0 { d.add_page(); d.para(None, page, 700.0, "The next page."); }
+            d.draw(page, "/Artifact BMC BT /F1 8 Tf 0 1 -1 0 30 250 Tm (Free of charge from example.com) Tj ET EMC");
+            d.draw(page, "/Artifact BMC BT /F1 60 Tf 200 400 Td (DRAFT) Tj ET EMC");
+        }
+        d.finish()
+    };
+    "content-artifact-text-each-page" => "three pages, each with another sentence of body text that is marked as an artifact, in the same place", || {
+        let mut d = basic();
+        for (page, text) in ["The first sentence.", "Another sentence.", "The last sentence."].into_iter().enumerate() {
+            if page > 0 { d.add_page(); d.para(None, page, 700.0, "The next page."); }
+            d.artifact_text(page, 72.0, 620.0, text);
+        }
+        d.finish()
+    };
     "content-artifact-text-body" => "body text marked as a pagination artifact", || {
         let mut d = basic(); d.artifact_text(0, 72.0, 620.0, "This sentence is body text but marked as an artifact."); d.finish()
     };
@@ -921,6 +938,9 @@ fixtures! { structure;
     "struct-nonstandard-mapped" => "an element of type Custom mapped to P", || {
         let mut d = basic(); d.role_map.set("Custom", "P"); let c = d.elem(None, "Custom"); d.text(c, 0, 72.0, 620.0, 12.0, "Custom element."); d.finish()
     };
+    "struct-standard-to-itself" => "the RoleMap maps the standard type P to P", || {
+        let mut d = basic(); d.role_map.set("P", "P"); d.finish()
+    };
     "struct-standard-remapped" => "the RoleMap maps the standard type P to Span", || {
         let mut d = basic(); d.role_map.set("P", "Span"); d.finish()
     };
@@ -1018,6 +1038,15 @@ fixtures! { structure;
         for (r, y) in [(0, 620.0), (1, 600.0)] { let tr = d.elem(Some(t), "TR"); for c in 0..2 {
             let cell = d.elem(Some(tr), if r == 0 { "TH" } else { "TD" }); if r == 0 { d.set(cell, "A", dictionary! { "O" => "Table", "Scope" => if c == 0 { "Diagonal" } else { "Column" } }); }
             d.text(cell, 0, 72.0 + 120.0 * c as f32, y, 12.0, if r == 0 { "Head" } else { "Cell" }); } }
+        d.finish()
+    };
+    "struct-table-title-row" => "a table whose first row is a title in one cell without a ColSpan, above four rows of three cells", || {
+        let mut d = basic(); let t = d.elem(None, "Table"); let mut y = 630.0;
+        for cells in [1, 3, 3, 3, 3] {
+            let tr = d.elem(Some(t), "TR");
+            for c in 0..cells { let td = d.elem(Some(tr), "TD"); d.text(td, 0, 72.0 + 120.0 * c as f32, y, 10.0, "Cell"); }
+            y -= 14.0;
+        }
         d.finish()
     };
     "struct-table-irregular" => "a table whose second row has one cell fewer", || {
@@ -1309,6 +1338,18 @@ fixtures! { annotations;
     "annot-url-text-no-link" => "a URL written as text with no link annotation", || { let mut d = basic(); d.para(None, 0, 620.0, "See https://example.com/ for more."); d.finish() };
     "annot-field-ok" => "a text field with TU in a Form element", || { let mut d = basic(); text_field(&mut d, 600.0, Some("Your name"), true); d.finish() };
     "annot-field-no-tu" => "a text field without TU in a Form element", || { let mut d = basic(); text_field(&mut d, 600.0, None, true); d.finish() };
+    "annot-fields-no-tu" => "two text fields without TU, both kids of a field named person", || {
+        let mut d = basic();
+        let kids = [("first", 600.0), ("last", 560.0)].map(|(title, y)| {
+            let id = text_field(&mut d, y, None, true);
+            d.d.get_dictionary_mut(id).unwrap().set("T", text_string(title));
+            id
+        });
+        let parent = d.d.add_object(dictionary! { "T" => text_string("person"), "Kids" => kids.map(Object::from).to_vec() });
+        for id in kids { d.d.get_dictionary_mut(id).unwrap().set("Parent", parent); }
+        d.fields = vec![parent.into()];
+        d.finish()
+    };
     "annot-field-alt-only" => "a text field without TU whose Form element has an Alt", || {
         let mut d = basic(); let form = d.elem(None, "Form"); d.set(form, "Alt", text_string("Your name"));
         text_field_in(&mut d, 600.0, None, Some(form)); d.finish()

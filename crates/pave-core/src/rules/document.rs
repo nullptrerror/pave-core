@@ -418,14 +418,16 @@ pub fn check_structure_kids(
                 let place = stream.map_or(format!("the content of page {page}"), |s| {
                     format!("content stream {} on page {page}", s.replace(':', " "))
                 });
+                let at = Occurrence {
+                    context: Some(format!("Identifier {mcid} is not in {place}")),
+                    ..model.location(index)
+                };
                 collector.add_issue(
                     "file-syntax/marked-content-missing",
-                    &format!(
-                        "Structure element whose marked-content identifier {mcid} is not in {place} (ISO 32000-1, 14.7.4.2)"
-                    ),
+                    "Structure element whose marked content is missing (ISO 32000-1, 14.7.4.2)",
                     "failed",
                     UA_WCAG,
-                    model.place(index),
+                    model.named(index, at),
                 );
             }
             if element.content.iter().any(|c| {
@@ -974,8 +976,10 @@ fn check_role_map(ctx: &ValidationContext, collector: &mut IssueCollector) {
         .collect();
 
     let circular = names_on_cycles(&map);
+    let repeats = ctx.hooks.rule_policy().repeat_findings;
     for (from, to) in &entries {
-        if STANDARD_TYPES.contains(&from.as_str()) {
+        // A type that is mapped to itself is on a cycle, but keeps its meaning.
+        if STANDARD_TYPES.contains(&from.as_str()) && (from != to || repeats) {
             collector.add_issue(
                 "role-map-standard/remapped",
                 &format!("Role map changes the meaning of standard type \"{from}\" to \"{to}\""),

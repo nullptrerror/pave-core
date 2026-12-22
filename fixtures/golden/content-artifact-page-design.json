@@ -1,0 +1,41 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "content-artifact-page-design.pdf",
+    "pages": 3,
+    "sizeBytes": 8805
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "passed",
+      "counts": {
+        "passed": 73,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "passed",
+      "counts": {
+        "passed": 71,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 9,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": []
+}

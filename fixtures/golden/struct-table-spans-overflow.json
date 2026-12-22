@@ -62,7 +62,8 @@
             "bottom": 597.6,
             "right": 220.8,
             "top": 609.6
-          }
+          },
+          "context": "Spans 9223372036854775808 columns instead of 18446744073709551614"
         }
       ]
     }

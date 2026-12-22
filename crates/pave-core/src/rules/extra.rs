@@ -216,16 +216,15 @@ pub fn check_file_specifications(
                                 );
                             }
                             if invalid_types.insert(owner) {
-                                let place = owner
-                                    .map_or(String::new(), |(n, g)| format!(" of object {n} {g}"));
                                 collector.add_issue(
                                     "file-syntax/type-entry",
-                                    &format!(
-                                        "Dictionary{place} whose /Type is no name (ISO 32000-1, 7.3.7)"
-                                    ),
+                                    "Dictionary whose /Type is no name (ISO 32000-1, 7.3.7)",
                                     "failed",
                                     UA_WCAG,
-                                    Occurrence::document(),
+                                    Occurrence {
+                                        context: owner.map(|(n, g)| format!("Object {n} {g}")),
+                                        ..Occurrence::document()
+                                    },
                                 );
                             }
                             for (_, v) in dict.iter() {

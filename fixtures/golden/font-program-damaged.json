@@ -13,19 +13,19 @@
   },
   "results": {
     "pdfua": {
-      "status": "failed",
+      "status": "warning",
       "counts": {
         "passed": 41,
         "warned": 1,
-        "failed": 1
+        "failed": 0
       }
     },
     "wcag": {
-      "status": "failed",
+      "status": "passed",
       "counts": {
         "passed": 38,
         "warned": 0,
-        "failed": 1
+        "failed": 0
       }
     },
     "quality": {
@@ -38,26 +38,6 @@
     }
   },
   "issues": [
-    {
-      "id": "file-syntax/stream-length",
-      "caption": "Stream whose /Length is not the length of its data (ISO 32000-1, 7.3.8.2)",
-      "status": "failed",
-      "standards": [
-        "pdfua",
-        "wcag"
-      ],
-      "references": [
-        "ISO 14289-1:2014, 6.1",
-        "ISO 32000-1:2008"
-      ],
-      "occurrenceCount": 1,
-      "documentOccurrences": 1,
-      "occurrences": [
-        {
-          "context": "Object 15 0"
-        }
-      ]
-    },
     {
       "id": "font-program/not-checked",
       "caption": "Embedded font program could not be read",

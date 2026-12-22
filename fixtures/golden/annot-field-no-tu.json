@@ -40,7 +40,7 @@
   "issues": [
     {
       "id": "field-name/missing",
-      "caption": "Form field \"name\" has no accessible name (/TU or /Alt)",
+      "caption": "Form field has no accessible name (/TU or /Alt)",
       "status": "failed",
       "standards": [
         "pdfua",
@@ -63,7 +63,8 @@
             "bottom": 600.0,
             "right": 272.0,
             "top": 620.0
-          }
+          },
+          "context": "Field name"
         }
       ]
     },

@@ -62,7 +62,8 @@
             "bottom": 597.6,
             "right": 100.8,
             "top": 609.6
-          }
+          },
+          "context": "Spans 1 column instead of 2"
         }
       ]
     }

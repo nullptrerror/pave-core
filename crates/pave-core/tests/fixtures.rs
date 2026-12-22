@@ -932,6 +932,42 @@ fn annotations_need_a_description_that_says_something() {
     assert_eq!(failures("link-no-contents", "wcag"), [""; 0]);
 }
 
+/// One kind of mistake is one entry in the report. Each occurrence says where and which.
+#[test]
+fn findings_of_one_kind_are_one_entry() {
+    let cases: [(&str, &str, &[&str]); 5] = [
+        (
+            "annot-fields-no-tu",
+            "field-name/missing",
+            &["Field person.first", "Field person.last"],
+        ),
+        ("annot-field-no-tu", "field-name/missing", &["Field name"]),
+        (
+            "text-mcid-missing",
+            "file-syntax/marked-content-missing",
+            &["Identifier 9 is not in the content of page 1 (Document/P[2])"],
+        ),
+        (
+            "doc-embedded-file-type-string",
+            "file-syntax/type-entry",
+            &["Object 11 0"],
+        ),
+        ("struct-standard-to-itself", "role-map-", &[]),
+    ];
+    for (name, id, contexts) in cases {
+        let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+        let entries: Vec<_> = report
+            .issues
+            .iter()
+            .filter(|i| i.id.starts_with(id))
+            .collect();
+        assert_eq!(entries.len(), 1, "{name}: {entries:#?}");
+        let found = entries[0].occurrences.iter();
+        let found: Vec<&str> = found.filter_map(|o| o.context.as_deref()).collect();
+        assert_eq!(found, contexts, "{name}");
+    }
+}
+
 /// ISO 14289-1, 5, 7.1, 7.10, 7.11, and 7.18.6.2: entries that a conforming document must have.
 #[test]
 fn required_document_entries_are_checked() {
@@ -1188,6 +1224,22 @@ fn lists_that_are_not_tagged_as_one_are_found() {
     }
     for name in ["struct-list-ok", "list-numbering-ok", "list-tagging-ok"] {
         assert_eq!(findings_of("list-tagging", name), [], "{name}");
+    }
+}
+
+/// The row that differs is the one that is unlike most others, not every row unlike the first.
+#[test]
+fn irregular_rows_are_told_by_the_width_that_most_rows_have() {
+    for (name, expected) in [
+        ("struct-table-title-row", "Spans 1 column instead of 3"),
+        ("struct-table-irregular", "Spans 1 column instead of 2"),
+    ] {
+        let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+        let issue = |i: &&pave_core::models::IssueGroup| i.id == "table-shape/irregular-row";
+        let issue = report.issues.iter().find(issue).expect(name);
+        assert_eq!(issue.occurrence_count, 1, "{name}");
+        let found = issue.occurrences[0].context.as_deref();
+        assert_eq!(found, Some(expected), "{name}");
     }
 }
 
@@ -1684,6 +1736,22 @@ fn a_wrong_stream_length_is_reported() {
     let issue = found("file-syntax/stream-length");
     let context = issue.occurrences[0].context.as_deref();
     assert_eq!((issue.occurrence_count, context), (1, Some("Object 10 0")));
+}
+
+/// Text in the margins and text that pages repeat belongs to the design of the pages.
+#[test]
+fn body_text_as_an_artifact_is_told_from_page_design() {
+    for (name, expected) in [
+        ("content-artifact-page-design", 0),
+        ("content-artifact-text-each-page", 3),
+        ("content-artifact-text-body", 1),
+    ] {
+        let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+        let found = report.issues.iter();
+        let found = found.filter(|i| i.id == "artifact-text/in-body");
+        let count: usize = found.map(|i| i.occurrence_count).sum();
+        assert_eq!(count, expected, "{name}");
+    }
 }
 
 /// One fault on a page must not hide what follows it.
