@@ -1077,3 +1077,149 @@ fn long_role_maps_do_not_drive_time() {
         .find(|i| i.id == "role-map-cycle/circular");
     assert!(circular.is_some());
 }
+
+/// Adds a chain of `count` forms, each drawing the next, and draws the first on page 0. The last
+/// one draws the form at `back_to`, if given.
+fn draw_form_chain(d: &mut fixture_suite::builder::Doc, count: usize, back_to: Option<usize>) {
+    draw_forms(d, count, back_to, b"/Fm0 Do")
+}
+
+/// Like the chain, but each form draws the next one twice: `2^count` drawings.
+fn draw_form_tree(d: &mut fixture_suite::builder::Doc, count: usize) {
+    draw_forms(d, count, None, b"/Fm0 Do /Fm0 Do")
+}
+
+fn draw_forms(
+    d: &mut fixture_suite::builder::Doc,
+    count: usize,
+    back_to: Option<usize>,
+    draw_next: &[u8],
+) {
+    use lopdf::{dictionary, Object};
+    let forms: Vec<_> = (0..count).map(|_| d.d.new_object_id()).collect();
+    for (i, id) in forms.iter().enumerate() {
+        let next = forms.get(i + 1).or(back_to.map(|b| &forms[b]));
+        let mut dict = dictionary! {
+            "Type" => "XObject",
+            "Subtype" => "Form",
+            "BBox" => vec![0.into(), 0.into(), 300.into(), 300.into()],
+        };
+        let body: &[u8] = match next {
+            Some(next) => {
+                let forms = dictionary! { "Fm0" => Object::Reference(*next) };
+                dict.set("Resources", dictionary! { "XObject" => forms });
+                draw_next
+            }
+            None => b"0 0 10 10 re f",
+        };
+        d.d.objects
+            .insert(*id, lopdf::Stream::new(dict, body.to_vec()).into());
+    }
+    d.resources[0].set(
+        "XObject",
+        dictionary! { "Fm0" => Object::Reference(forms[0]) },
+    );
+    d.contents[0].extend_from_slice(b"\n/Artifact BMC q /Fm0 Do Q EMC");
+}
+
+/// A page whose analysis stops early was not checked, so it must not count as conforming.
+#[test]
+fn a_page_that_cannot_be_checked_does_not_pass() {
+    type Change = fn(&mut fixture_suite::builder::Doc);
+    let cases: [(&str, &str, Change); 7] = [
+        ("deep forms", "Form nesting limit", |d| {
+            draw_form_chain(d, 80, None)
+        }),
+        ("cyclic form", "cyclic Form XObject", |d| {
+            draw_form_chain(d, 2, Some(0))
+        }),
+        ("deep q", "graphics state nesting limit", |d| {
+            d.contents[0].extend_from_slice(&b"\nq".repeat(5_000))
+        }),
+        ("deep BMC", "marked content nesting limit", |d| {
+            d.contents[0].extend_from_slice(&b"\n/Artifact BMC".repeat(5_000))
+        }),
+        ("forms drawn twice each", "page record limit", |d| {
+            draw_form_tree(d, 40)
+        }),
+        ("shapes under many marks", "page record limit", |d| {
+            d.contents[0].extend_from_slice(&b"\n/Artifact BMC".repeat(4_000));
+            d.contents[0].extend_from_slice(&b"\n0 0 9 9 re f".repeat(4_000));
+        }),
+        ("texts under many marks", "page record limit", |d| {
+            d.contents[0].extend_from_slice(&b"\n/Span <</Alt (x)>> BDC".repeat(4_000));
+        }),
+    ];
+    let mut silent = Vec::new();
+    for (name, reason, change) in cases {
+        let mut d = fixture_suite::builder::Doc::new();
+        d.para(None, 0, 700.0, "Text");
+        change(&mut d);
+        // Without optimisation, 64 nested forms need more than the 2 MB of a test thread.
+        let bytes = d.finish();
+        let report = std::thread::Builder::new()
+            .stack_size(16 << 20)
+            .spawn(move || Scanner::scan_bytes(&bytes, "page.pdf", None).expect("scan"))
+            .expect("thread")
+            .join()
+            .expect("no panic");
+        let failed = |standard: &str| {
+            report
+                .issues
+                .iter()
+                .any(|i| i.status == "failed" && i.standards.iter().any(|s| s == standard))
+        };
+        let named = report.scan.errors == [format!("Page 1: {reason}")];
+        if !failed("pdfua") || !failed("wcag") || report.scan.engine_completed || !named {
+            silent.push((name, report.scan, report.issues));
+        }
+    }
+    assert!(silent.is_empty(), "{silent:#?}");
+}
+
+/// Content that was not read is unknown, not absent: apart from saying so, the report of a file
+/// with unreadable pages holds no finding that the readable file lacks.
+#[test]
+fn an_unchecked_page_adds_no_other_finding() {
+    let mut extra = Vec::new();
+    for fixture in fixture_suite::all() {
+        let bytes = (fixture.build)();
+        let Ok(mut doc) = lopdf::Document::load_mem(&bytes) else {
+            continue;
+        };
+        let deep = doc.add_object(lopdf::Stream::new(
+            lopdf::Dictionary::new(),
+            b"\nq".repeat(5_000),
+        ));
+        for page in doc.get_pages().into_values() {
+            let Ok(page) = doc.get_dictionary_mut(page) else {
+                continue;
+            };
+            let mut contents = match page.get(b"Contents") {
+                Ok(lopdf::Object::Array(items)) => items.clone(),
+                Ok(one) => vec![one.clone()],
+                Err(_) => Vec::new(),
+            };
+            contents.push(deep.into());
+            page.set("Contents", contents);
+        }
+        let mut broken = Vec::new();
+        if doc.save_to(&mut broken).is_err() {
+            continue;
+        }
+        let scan = |bytes: &[u8]| Scanner::scan_bytes(bytes, "f.pdf", None);
+        let (Ok(before), Ok(after)) = (scan(&bytes), scan(&broken)) else {
+            continue;
+        };
+        for issue in &after.issues {
+            let known = before.issues.iter().any(|i| i.id == issue.id);
+            if !known && issue.id != "page-content/not-checked" {
+                extra.push(format!(
+                    "{}: {} ({})",
+                    fixture.name, issue.id, issue.caption
+                ));
+            }
+        }
+    }
+    assert!(extra.is_empty(), "{}", extra.join("\n"));
+}

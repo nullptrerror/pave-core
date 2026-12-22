@@ -494,6 +494,10 @@ pub const RULES: &[(&str, &[&str])] = &[
     ),
     ("note-reference", &["Matterhorn 19-002", "WCAG 2.2, 2.4.4"]),
     ("off-page-content", &["Matterhorn 01-001"]),
+    (
+        "page-content",
+        &["ISO 14289-1:2014, 6.1", "ISO 32000-1:2008, 7.8"],
+    ),
     ("page-language", &["WCAG 2.2, 3.1.1"]),
     (
         "parent-tree",

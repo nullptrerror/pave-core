@@ -8,8 +8,11 @@
   },
   "scan": {
     "status": "completed",
-    "engineCompleted": true,
-    "durationSeconds": 0.0
+    "engineCompleted": false,
+    "durationSeconds": 0.0,
+    "errors": [
+      "Page 1: couldn't decompress stream"
+    ]
   },
   "results": {
     "pdfua": {

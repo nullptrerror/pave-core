@@ -140,6 +140,8 @@ pub struct IssueCollector {
     /// Messages of unparsable content streams that terminate checks rather than emitting
     /// `file-syntax/unlocatable`.
     pub escaping: HashSet<String>,
+    /// Why pages were left out of the analysis, one message per page.
+    pub unchecked: Vec<String>,
     /// Extension metadata populated by strict policies or `ScanHooks` implementations.
     pub ext: CollectorExtensionData,
     /// Listed findings `(group, occurrence_idx)` awaiting deferred image XObject preview encoding.
@@ -167,6 +169,7 @@ impl IssueCollector {
             aborted: HashSet::new(),
             listed: Vec::new(),
             escaping: HashSet::new(),
+            unchecked: Vec::new(),
             ext: CollectorExtensionData::default(),
             images: Vec::new(),
         }
@@ -966,9 +969,9 @@ impl IssueCollector {
             document: doc_info,
             scan: ScanInfo {
                 status: "completed".to_string(),
-                engine_completed: true,
+                engine_completed: self.unchecked.is_empty(),
                 duration_seconds,
-                errors: Vec::new(),
+                errors: self.unchecked,
                 extensions: ext.extra.clone(),
             },
             results,
