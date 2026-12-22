@@ -6,6 +6,7 @@
 use crate::color::{parse_space, to_rgb, Space};
 use crate::pdf_utils::{get_array, get_bool, get_dict_entry, get_number, resolve};
 use flate2::{Decompress, FlushDecompress, Status};
+use lopdf::filters::RowLayout;
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream};
 use serde_json::Value;
 use std::sync::OnceLock;
@@ -1906,23 +1907,13 @@ fn apply_predictor(doc: &Document, parms: &Dictionary, data: Vec<u8>) -> Option<
     if predictor <= 1 {
         return Some(data);
     }
-    let colors = get_dict_entry(doc, parms, b"Colors")
-        .and_then(|o| o.as_i64().ok())
-        .unwrap_or(1)
-        .max(1) as usize;
-    let bpc = get_dict_entry(doc, parms, b"BitsPerComponent")
-        .and_then(|o| o.as_i64().ok())
-        .unwrap_or(8)
-        .max(1) as usize;
-    let columns = get_dict_entry(doc, parms, b"Columns")
-        .and_then(|o| o.as_i64().ok())
-        .unwrap_or(1)
-        .max(1) as usize;
-    let bpp = (colors * bpc).div_ceil(8).max(1);
-    let row_len = (columns * colors * bpc).div_ceil(8);
-    if row_len == 0 {
-        return Some(data);
-    }
+    let RowLayout {
+        colors,
+        bits: bpc,
+        row_bytes: row_len,
+        pixel_bytes: bpp,
+        ..
+    } = RowLayout::from_params(|key| get_dict_entry(doc, parms, key)?.as_i64().ok());
 
     if predictor == 2 {
         // TIFF horizontal differencing.
@@ -1934,7 +1925,7 @@ fn apply_predictor(doc: &Document, parms: &Dictionary, data: Vec<u8>) -> Option<
                 }
             }
         } else if bpc == 16 {
-            let stride = colors * 2;
+            let stride = colors.saturating_mul(2);
             for row in out.chunks_mut(row_len) {
                 for i in (stride..row.len()).step_by(2) {
                     if i + 1 < row.len() {
@@ -1951,7 +1942,7 @@ fn apply_predictor(doc: &Document, parms: &Dictionary, data: Vec<u8>) -> Option<
     }
 
     if (10..=15).contains(&predictor) {
-        let stride = row_len + 1;
+        let stride = row_len.saturating_add(1);
         let rows = data.len() / stride;
         let mut out = vec![0u8; rows * row_len];
         for r in 0..rows {
@@ -2279,6 +2270,19 @@ mod tests {
         let pred_data = vec![1, 10, 5, 2, 2, 1, 1, 1];
         let out = apply_predictor(&doc, &parms, pred_data).unwrap();
         assert_eq!(out, vec![10, 15, 17, 11, 16, 18]);
+        // A declared row longer than the data never sizes an allocation or wraps to a short row.
+        for (predictor, expected) in [(2, vec![1, 10, 5, 2]), (12, vec![])] {
+            for bits in [1, 2, 4, 8, 16] {
+                let parms = dictionary! {
+                    "Predictor" => predictor,
+                    "Colors" => i64::MAX,
+                    "BitsPerComponent" => bits,
+                    "Columns" => i64::MAX,
+                };
+                let out = apply_predictor(&doc, &parms, vec![1, 10, 5, 2]).unwrap();
+                assert_eq!(out, expected, "predictor {predictor}, bits {bits}");
+            }
+        }
         let _ = &mut doc;
     }
 

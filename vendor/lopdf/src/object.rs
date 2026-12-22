@@ -5,7 +5,6 @@ use crate::error::DecompressError;
 use crate::{Document, Error, Result};
 use indexmap::IndexMap;
 use log::warn;
-use std::cmp::max;
 use std::collections::HashSet;
 use std::fmt;
 use std::str;
@@ -1386,30 +1385,23 @@ impl Stream {
     }
 
     fn decompress_predictor(mut data: Vec<u8>, params: Option<&Dictionary>) -> Result<Vec<u8>> {
-        use crate::filters::png;
+        use crate::filters::{RowLayout, png};
 
         if let Some(params) = params {
+            let layout = RowLayout::from_params(|key| params.get(key).and_then(Object::as_i64).ok());
             let predictor = params.get(b"Predictor").and_then(Object::as_i64).unwrap_or(1);
             if predictor == 2 {
                 // TIFF Predictor 2 (horizontal differencing). Distinct from the PNG
                 // predictors below and previously ignored, so `/Predictor 2` streams
                 // silently decoded to the un-differenced (wrong) bytes.
-                let columns = max(1, params.get(b"Columns").and_then(Object::as_i64).unwrap_or(1)) as usize;
-                let colors = max(1, params.get(b"Colors").and_then(Object::as_i64).unwrap_or(1)) as usize;
-                let bits = max(1, params.get(b"BitsPerComponent").and_then(Object::as_i64).unwrap_or(8)) as usize;
-                data = Self::reverse_tiff_predictor2(data, columns, colors, bits)?;
+                data = Self::reverse_tiff_predictor2(data, layout)?;
             } else if (10..=15).contains(&predictor) {
                 // PNG predictors 10-15. Rows are packed to a byte boundary, so a
                 // sub-byte component depth still occupies ceil(Columns*Colors*bits/8)
                 // bytes per row; the old max(8, bits) width over-read and failed on
                 // valid 1/2/4-bit images. The filter's left reference is whole bytes,
                 // rounded up to one.
-                let columns = max(1, params.get(b"Columns").and_then(Object::as_i64).unwrap_or(1)) as usize;
-                let colors = max(1, params.get(b"Colors").and_then(Object::as_i64).unwrap_or(1)) as usize;
-                let bits = max(1, params.get(b"BitsPerComponent").and_then(Object::as_i64).unwrap_or(8)) as usize;
-                let bytes_per_row = (columns * colors * bits).div_ceil(8);
-                let bpp = (colors * bits).div_ceil(8);
-                data = png::decode_frame(data.as_slice(), bpp, bytes_per_row)?;
+                data = png::decode_frame(data.as_slice(), layout.pixel_bytes, layout.row_bytes)?;
             }
             Ok(data)
         } else {
@@ -1423,37 +1415,29 @@ impl Stream {
     /// `BitsPerComponent` bits; sums wrap modulo `2^BitsPerComponent`. The 1-, 2-,
     /// 4-, 8- and 16-bit depths PDF allows are all supported; sub-byte samples are
     /// unpacked, summed and repacked (see [`reverse_tiff_predictor2_subbyte`]).
-    fn reverse_tiff_predictor2(mut data: Vec<u8>, columns: usize, colors: usize, bits: usize) -> Result<Vec<u8>> {
-        match bits {
+    fn reverse_tiff_predictor2(mut data: Vec<u8>, layout: crate::filters::RowLayout) -> Result<Vec<u8>> {
+        let colors = layout.colors;
+        match layout.bits {
             8 => {
-                let stride = columns * colors;
-                if stride > 0 {
-                    for row in data.chunks_mut(stride) {
-                        for i in colors..row.len() {
-                            row[i] = row[i].wrapping_add(row[i - colors]);
-                        }
+                for row in data.chunks_mut(layout.row_bytes) {
+                    for i in colors..row.len() {
+                        row[i] = row[i].wrapping_add(row[i - colors]);
                     }
                 }
             }
             16 => {
-                let stride = columns * colors * 2;
-                if stride > 0 {
-                    for row in data.chunks_mut(stride) {
-                        let samples = row.len() / 2;
-                        for s in colors..samples {
-                            let prev = u16::from_be_bytes([row[(s - colors) * 2], row[(s - colors) * 2 + 1]]);
-                            let cur = u16::from_be_bytes([row[s * 2], row[s * 2 + 1]]);
-                            row[s * 2..s * 2 + 2].copy_from_slice(&cur.wrapping_add(prev).to_be_bytes());
-                        }
+                for row in data.chunks_mut(layout.row_bytes) {
+                    let samples = row.len() / 2;
+                    for s in colors..samples {
+                        let prev = u16::from_be_bytes([row[(s - colors) * 2], row[(s - colors) * 2 + 1]]);
+                        let cur = u16::from_be_bytes([row[s * 2], row[s * 2 + 1]]);
+                        row[s * 2..s * 2 + 2].copy_from_slice(&cur.wrapping_add(prev).to_be_bytes());
                     }
                 }
             }
             1 | 2 | 4 => {
-                let stride = (columns * colors * bits).div_ceil(8);
-                if stride > 0 {
-                    for row in data.chunks_mut(stride) {
-                        Self::reverse_tiff_predictor2_subbyte(row, columns, colors, bits);
-                    }
+                for row in data.chunks_mut(layout.row_bytes) {
+                    Self::reverse_tiff_predictor2_subbyte(row, layout);
                 }
             }
             _ => {
@@ -1469,10 +1453,12 @@ impl Stream {
     /// Reverse TIFF Predictor 2 for one sub-byte (1/2/4-bit) packed row in place.
     /// Samples are unpacked MSB-first, summed per colour component modulo
     /// `2^bits`, then repacked MSB-first; the row's trailing padding bits are kept.
-    fn reverse_tiff_predictor2_subbyte(row: &mut [u8], columns: usize, colors: usize, bits: usize) {
+    fn reverse_tiff_predictor2_subbyte(row: &mut [u8], layout: crate::filters::RowLayout) {
+        let (colors, bits) = (layout.colors, layout.bits);
         let mask = (1u16 << bits) - 1;
-        let samples = (columns * colors).min(row.len() * 8 / bits);
-        let mut acc = vec![0u16; colors];
+        let samples = layout.samples.min(row.len() * 8 / bits);
+        // PAVE: `/Colors` comes from the file; a row uses no more accumulators than it has samples.
+        let mut acc = vec![0u16; colors.min(samples)];
         let mut out = vec![0u8; row.len()];
         let mut in_bit = 0usize;
         let mut out_buf = 0u32;
@@ -1704,6 +1690,42 @@ mod test {
             Stream::decompress_predictor(vec![1, 108, 48, 72, 4, 175, 202, 241], Some(&params(3, 4, 2))).unwrap(),
             vec![108, 156, 228, 27, 54, 141]
         );
+    }
+
+    #[test]
+    fn predictor_parameters_never_size_an_allocation() {
+        use crate::Dictionary;
+
+        // PAVE: `/Columns`, `/Colors`, and `/BitsPerComponent` come straight from the file, so a
+        // few bytes can declare a row of any length. No row that long can be complete in the data.
+        fn params(predictor: i64, colors: i64, columns: i64, bits: i64) -> Dictionary {
+            let mut p = Dictionary::new();
+            p.set("Predictor", predictor);
+            p.set("Colors", colors);
+            p.set("Columns", columns);
+            p.set("BitsPerComponent", bits);
+            p
+        }
+
+        const HUGE: i64 = 1 << 50;
+        // PNG: the data holds no complete row, so nothing is decoded.
+        for (colors, columns, bits) in [(1, HUGE, 8), (HUGE, 1, 8), (i64::MAX, i64::MAX, 16)] {
+            assert_eq!(
+                Stream::decompress_predictor(vec![2, 1, 2, 3], Some(&params(12, colors, columns, bits))).unwrap(),
+                Vec::<u8>::new(),
+                "colors {colors}, columns {columns}, bits {bits}"
+            );
+        }
+        // TIFF: every sample is the first of its colour component, so the bytes are unchanged.
+        for bits in [1, 2, 4, 8, 16] {
+            for (colors, columns) in [(HUGE, 1), (i64::MAX, i64::MAX)] {
+                assert_eq!(
+                    Stream::decompress_predictor(vec![9, 8, 7, 6], Some(&params(2, colors, columns, bits))).unwrap(),
+                    vec![9, 8, 7, 6],
+                    "colors {colors}, columns {columns}, bits {bits}"
+                );
+            }
+        }
     }
 
     #[test]
