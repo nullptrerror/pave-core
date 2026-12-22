@@ -2,6 +2,7 @@ use super::{Dictionary, Object, ObjectId, Reader, Stream, StringFormat};
 use crate::Error;
 use crate::content::*;
 use crate::error;
+use crate::limits;
 use crate::xref::*;
 use std::cell::Cell;
 use std::collections::HashSet;
@@ -553,8 +554,12 @@ fn array_with(
     };
     let mut rest = skip_space_bytes(rest);
     let mut items = Vec::new();
+    let mut counted = 0;
     loop {
         if let Some(after) = rest.strip_prefix(b"]") {
+            if !count_values(items.len() - counted, shrink) {
+                return Err(nom::Err::Failure(NomError::from_error_kind(rest, ErrorKind::TooLarge)));
+            }
             if shrink && items.capacity().saturating_sub(items.len()) >= 4 {
                 items.shrink_to_fit();
             }
@@ -567,6 +572,12 @@ fn array_with(
                 }
                 items.push(obj);
                 rest = next;
+                if items.len() - counted == 1024 {
+                    if !count_values(1024, shrink) {
+                        return Err(nom::Err::Failure(NomError::from_error_kind(rest, ErrorKind::TooLarge)));
+                    }
+                    counted = items.len();
+                }
             }
             Err(nom::Err::Error(_)) => {
                 return Err(nom::Err::Error(NomError::from_error_kind(rest, ErrorKind::Tag)));
@@ -574,6 +585,13 @@ fn array_with(
             Err(e) => return Err(e),
         }
     }
+}
+
+/// PAVE: counts values of an object, or of an operation in a content stream (these are not
+/// shrunk). `false` if there are too many.
+#[inline]
+fn count_values(count: usize, of_object: bool) -> bool {
+    if of_object { limits::values(count) } else { limits::operation_values(count) }
 }
 
 pub(crate) fn dictionary(input: ParserInput) -> NomResult<Dictionary> {
@@ -634,6 +652,9 @@ fn inner_dictionary_into_with<'a>(
             Ok((next, value)) => {
                 dict.set(key, value);
                 rest = next;
+                if !count_values(1, shrink) {
+                    return Err(nom::Err::Failure(NomError::from_error_kind(rest, ErrorKind::TooLarge)));
+                }
             }
             Err(nom::Err::Error(_)) => break,
             Err(e) => return Err(e),
@@ -1049,7 +1070,25 @@ pub(crate) fn direct_object_with_real(
     input: ParserInput,
     custom_real: Option<RealParser>,
 ) -> Option<Object> {
-    strip_nom(_direct_object_with(input, crate::reader::MAX_NESTING_DEPTH, custom_real, true))
+    direct_object_and_length(input, custom_real).0
+}
+
+/// PAVE: a direct object, and how many bytes were read, also if there is none.
+pub(crate) fn direct_object_and_length(
+    input: ParserInput, custom_real: Option<RealParser>,
+) -> (Option<Object>, usize) {
+    let read = _direct_object_with(input, crate::reader::MAX_NESTING_DEPTH, custom_real, true);
+    let length = input.len() - rest_of(&read).len();
+    (strip_nom(read), length)
+}
+
+/// PAVE: what a parser has not read, or where it gave up.
+fn rest_of<'a, O>(read: &NomResult<'a, O>) -> ParserInput<'a> {
+    match read {
+        Ok((rest, _)) => rest,
+        Err(nom::Err::Error(error) | nom::Err::Failure(error)) => error.input,
+        Err(nom::Err::Incomplete(_)) => &[],
+    }
 }
 
 #[allow(dead_code)]
@@ -1090,6 +1129,14 @@ fn object<'a>(
 /// PAVE: fast byte-level parser for `<u32> <u16> obj` indirect object headers.
 #[inline]
 pub(crate) fn parse_indirect_header(input: ParserInput) -> Option<(ParserInput, ObjectId)> {
+    // Many offsets can lead to the same long comment.
+    fn skip_space_bytes(input: ParserInput) -> ParserInput {
+        let rest = crate::parser::skip_space_bytes(input);
+        // A comment that does not end is not skipped, but was read.
+        let unread = if rest.first() == Some(&b'%') { 0 } else { rest.len() };
+        limits::read(input.len() - unread);
+        rest
+    }
     let rest = skip_space_bytes(input);
     let mut i = 0;
     let mut num: u64 = 0;
@@ -1147,6 +1194,7 @@ pub fn indirect_object(
         Err(Error::IndirectObject { .. }) if recover && !reader.strict => {
             let end = end.unwrap_or(input.len()).max(offset);
             let (body, id) = parse_indirect_header(&input[offset..end]).ok_or(Error::IndirectObject { offset })?;
+            limits::read(body.len());
             // Objects read for the `/Length` are not recovered in turn, so none is read twice.
             let mut seen = HashSet::from([id]);
             let (object, damage) = damaged::object(body, real_parser(), |dict| match dict.get(b"Length").ok()? {
@@ -1185,8 +1233,9 @@ fn _indirect_object<'a>(
         return Ok((object_id, Object::Null));
     }
     let inserted = already_seen.insert(object_id);
-    let parsed = object(i, reader, already_seen, recover_stream_length, recovery_bound)
-        .map_err(|_| Error::IndirectObject { offset });
+    let read = object(i, reader, already_seen, recover_stream_length, recovery_bound);
+    let kept = limits::values(1) & limits::read(i.len() - rest_of(&read).len());
+    let parsed = read.ok().filter(|_| kept).ok_or(Error::IndirectObject { offset });
     if inserted {
         already_seen.remove(&object_id);
     }
@@ -1518,6 +1567,8 @@ fn operation_into_with<'a>(
     custom_real: Option<RealParser>,
     reusable_stream: Option<&mut Option<Box<Stream>>>,
 ) -> NomResult<'a, std::borrow::Cow<'static, str>> {
+    limits::begin_operation();
+    let start = operands.len();
     // A comment consumes its end-of-line marker, so also skip any
     // white space that follows it (e.g. an indented next line).
     while input.first() == Some(&b'%') {
@@ -1537,6 +1588,9 @@ fn operation_into_with<'a>(
     let mut rest = input;
     loop {
         let Some(&first) = rest.first() else { break };
+        if operands.len() - start > limits::OPERATION_VALUES {
+            return Err(nom::Err::Failure(NomError::from_error_kind(rest, ErrorKind::TooLarge)));
+        }
         match first {
             b'0'..=b'9' | b'-' | b'+' | b'.' => match number_with(rest, custom_real) {
                 Ok((next, object)) => {

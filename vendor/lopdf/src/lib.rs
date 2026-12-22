@@ -26,6 +26,7 @@ mod processor;
 mod toc;
 mod writer;
 
+mod limits;
 mod load_options;
 mod object_stream;
 mod parser;

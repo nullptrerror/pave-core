@@ -1,3 +1,4 @@
+use crate::limits;
 use crate::parser;
 use crate::{Document, Error, Object, ObjectDamage, ObjectId, Result, Stream};
 use std::collections::BTreeMap;
@@ -92,12 +93,12 @@ impl ObjectStream {
         out: &mut Vec<(ObjectId, Object)>,
         damaged: &mut Vec<(ObjectId, ObjectDamage)>,
     ) -> Result<()> {
-        let content = match max_decompressed_size {
-            // Object streams are decoded while the document is loaded, so
-            // enforcing the limit here bounds the memory a single stream can use.
-            Some(max) => stream.get_plain_content_with_limit(max)?,
-            None => stream.get_plain_content()?,
-        };
+        // Object streams are decoded while the document is loaded, so
+        // enforcing the limit here bounds the memory a single stream can use.
+        let content = limits::decoded(max_decompressed_size, |max| match max {
+            Some(max) => stream.get_plain_content_with_limit(max),
+            None => stream.get_plain_content(),
+        })?;
 
         if content.is_empty() {
             return Ok(());
@@ -155,6 +156,10 @@ impl ObjectStream {
                 }
                 idx_pos += 1;
             }
+            // They take little memory, compared to other values.
+            if numbers.len() % 8 == 7 && !limits::values(1) {
+                return Err(Error::LoadLimit);
+            }
             if all_digits && idx_pos > tok_start {
                 numbers.push(u32::try_from(val).ok());
             } else {
@@ -184,11 +189,18 @@ impl ObjectStream {
                 continue;
             }
             let start = skip_ws_and_comments(&content, offset);
+            if !limits::read(start - offset) {
+                return Err(Error::LoadLimit);
+            }
             if start >= content.len() {
                 warn!("only whitespace after offset in object stream");
                 continue;
             }
-            if let Some(object) = parser::direct_object_with_real(&content[start..], custom_real) {
+            let (object, length) = parser::direct_object_and_length(&content[start..], custom_real);
+            if !(limits::values(1) & limits::read(length)) {
+                return Err(Error::LoadLimit);
+            }
+            if let Some(object) = object {
                 out.push(((id, 0), object));
             } else {
                 // PAVE: keep what can be read of it, up to the next object.
@@ -200,6 +212,9 @@ impl ObjectStream {
                 });
                 let next = starts.partition_point(|&at| at <= start);
                 let end = starts.get(next).map_or(content.len(), |&end| end.min(content.len()));
+                if !limits::read(end - start) {
+                    return Err(Error::LoadLimit);
+                }
                 let (object, damage) = parser::damaged::direct_object(&content[start..end], custom_real);
                 out.push(((id, 0), object));
                 damaged.push(((id, 0), damage));

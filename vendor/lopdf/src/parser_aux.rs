@@ -542,10 +542,11 @@ pub fn decode_xref_stream_with_limit(
     mut stream: Stream, max_decompressed_size: Option<usize>,
 ) -> Result<(Xref, Dictionary)> {
     if stream.is_compressed() {
-        match max_decompressed_size {
-            Some(max) => stream.decompress_with_limit(max)?,
-            None => stream.decompress()?,
-        }
+        let content = crate::limits::decoded(max_decompressed_size, |max| match max {
+            Some(max) => stream.decompressed_content_with_limit(max),
+            None => stream.decompressed_content(),
+        })?;
+        stream.set_plain_content(content);
     }
     let mut dict = stream.dict;
     let mut reader = Cursor::new(stream.content);
@@ -605,6 +606,9 @@ pub fn decode_xref_stream_with_limit(
         const MIN_ENTRY_WIDTH: usize = 2;
         if index_entries > reader.get_ref().len() / entry_width.max(MIN_ENTRY_WIDTH) {
             return Err(ParseError::InvalidXref.into());
+        }
+        if !crate::limits::values(index_entries) {
+            return Err(crate::Error::LoadLimit);
         }
 
         let mut bytes1 = vec![0_u8; field_widths[0] as usize];
