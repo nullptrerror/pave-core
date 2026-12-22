@@ -5,9 +5,11 @@
 //! font `/CIDToGIDMap`, evaluated once per font at its first painted text string. The checks
 //! that need the font program are in `font_programs`.
 
+use crate::cmap::CMaps;
 use crate::collector::IssueCollector;
 use crate::content_model::{Leaf, LeafKind, PageContent};
 use crate::fasthash::FastSet;
+use crate::font_values::FontValues;
 use crate::hooks::ScanHooks;
 use crate::models::Occurrence;
 use crate::pdf_utils::*;
@@ -28,6 +30,7 @@ pub fn check_fonts(
     collector: &mut IssueCollector,
 ) {
     let policy = hooks.rule_policy();
+    let values = FontValues::default();
     let mut seen_embedded: FastSet<Arc<str>> = FastSet::default();
     let mut seen_symbolic: FastSet<Arc<str>> = FastSet::default();
     let mut seen_type2: FastSet<Arc<str>> = FastSet::default();
@@ -152,17 +155,12 @@ pub fn check_fonts(
 
                     // ISO 14289-1, 7.21.6: Every glyph name in a non-symbolic TrueType font's
                     // /Encoding /Differences array shall be listed in the Adobe Glyph List.
-                    if let Some(diffs) = enc_dict_ref
-                        .and_then(|enc| get_dict_entry(doc, enc, b"Differences"))
-                        .and_then(|o| get_array(doc, o))
-                    {
-                        let has_non_agl = diffs.iter().any(|item| {
-                            if let Ok(raw_name) = item.as_name() {
-                                let name = std::str::from_utf8(raw_name).unwrap_or("");
+                    if let Some(encoding) = enc_dict_ref {
+                        let has_non_agl = difference_items(doc, encoding).any(|item| {
+                            item.as_name().is_ok_and(|name| {
+                                let name = std::str::from_utf8(name).unwrap_or("");
                                 !crate::text::is_adobe_glyph_list_name(name)
-                            } else {
-                                false
-                            }
+                            })
                         });
                         if has_non_agl {
                             collector.add_issue(
@@ -180,7 +178,7 @@ pub fn check_fonts(
             // cid-to-gid-map (ISO 14289-1, 7.21.3.2) and Type 0 CMap consistency (7.21.3.1, 7.21.3.3).
             if check_type2 {
                 if let Some(font) = font_dict.filter(|_| subtype == "Type0") {
-                    check_type0_cmap_consistency(doc, font, &location, collector);
+                    check_type0_cmap_consistency(doc, font, &values.cmaps, &location, collector);
                 }
             }
             if let Some(descendant) = font_dict
@@ -204,7 +202,7 @@ pub fn check_fonts(
             }
         }
     }
-    super::font_programs::check_font_programs(doc, pages, hooks, collector);
+    super::font_programs::check_font_programs(doc, pages, &values, hooks, collector);
 }
 
 /// Checks whether a font program is embedded per ISO 14289-1, 7.21.4.1 and ISO 32000-1, 9.9.
@@ -307,6 +305,7 @@ fn is_table118_predefined_cmap(name: &str) -> bool {
 fn check_type0_cmap_consistency(
     doc: &Document,
     font: &lopdf::Dictionary,
+    cmaps: &CMaps,
     location: &Occurrence,
     collector: &mut IssueCollector,
 ) {
@@ -368,11 +367,8 @@ fn check_type0_cmap_consistency(
     let dict_wmode = get_dict_entry(doc, &cmap_stream.dict, b"WMode")
         .and_then(|o| o.as_i64().ok())
         .unwrap_or(0);
-    let data = crate::pdf_utils::decompress_stream_or_raw(
-        cmap_stream,
-        crate::pdf_utils::MAX_AUX_DECOMPRESSED_BYTES,
-    );
-    if let Some(stream_wmode) = parse_cmap_stream_wmode(&data) {
+    let cmap = cmaps.embedded(doc, font, b"Encoding");
+    if let Some(stream_wmode) = cmap.and_then(|cmap| cmap.writing_mode) {
         if stream_wmode != dict_wmode {
             collector.add_issue(
                 "cmap-writing-mode/mismatch",
@@ -457,37 +453,4 @@ fn check_cid_system_info_compatibility(
             );
         }
     }
-}
-
-/// Parses `/WMode <int> def` from a PostScript CMap stream body.
-fn parse_cmap_stream_wmode(data: &[u8]) -> Option<i64> {
-    let needle = b"/WMode";
-    let mut i = 0;
-    while i + needle.len() < data.len() {
-        if &data[i..i + needle.len()] == needle {
-            let after = i + needle.len();
-            if data[after].is_ascii_whitespace() {
-                let mut j = after;
-                while j < data.len() && data[j].is_ascii_whitespace() {
-                    j += 1;
-                }
-                let start = j;
-                if j < data.len() && data[j] == b'-' {
-                    j += 1;
-                }
-                while j < data.len() && data[j].is_ascii_digit() {
-                    j += 1;
-                }
-                if j > start {
-                    if let Ok(s) = std::str::from_utf8(&data[start..j]) {
-                        if let Ok(v) = s.parse::<i64>() {
-                            return Some(v);
-                        }
-                    }
-                }
-            }
-        }
-        i += 1;
-    }
-    None
 }

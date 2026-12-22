@@ -13,6 +13,7 @@ use crate::collector::IssueCollector;
 use crate::content_model::{LeafKind, PageContent};
 use crate::fasthash::{FastMap, FastSet};
 use crate::font_program::{cff::Cff, truetype::TrueType, FontProgram};
+use crate::font_values::FontValues;
 use crate::hooks::ScanHooks;
 use crate::models::Occurrence;
 use crate::pdf_utils::*;
@@ -66,9 +67,11 @@ struct Outcome {
 pub fn check_font_programs(
     doc: &Document,
     pages: &[PageContent],
+    values: &FontValues,
     hooks: &dyn ScanHooks,
     collector: &mut IssueCollector,
 ) {
+    let scan = &Scan { doc, values, hooks };
     let fonts = used_fonts(doc, pages);
     let sources: Vec<Option<Source>> = fonts.iter().map(|f| Source::of(doc, f.font)).collect();
     // Fonts that share a program follow each other, so that it is read once.
@@ -91,7 +94,7 @@ pub fn check_font_programs(
         for &i in group {
             let source = sources[i].as_ref().expect("filtered");
             outcomes[i] = match &program {
-                Some(program) => check_font(doc, hooks, &fonts[i], source, program),
+                Some(program) => check_font(scan, &fonts[i], source, program),
                 None => Outcome {
                     passed: 0,
                     findings: vec![Finding {
@@ -202,6 +205,7 @@ struct Source<'a> {
     subtype: &'a [u8],
     /// The CIDFont of a composite font.
     descendant: Option<&'a Dictionary>,
+    descendant_id: Option<ObjectId>,
     descriptor: &'a Dictionary,
     program: &'a Stream,
     program_id: Option<ObjectId>,
@@ -211,10 +215,12 @@ impl<'a> Source<'a> {
     fn of(doc: &'a Document, font: &'a Dictionary) -> Option<Self> {
         let name = |dict| get_dict_entry(doc, dict, b"Subtype").and_then(|s| s.as_name().ok());
         let mut subtype = name(font)?;
-        let mut descendant = None;
+        let (mut descendant, mut descendant_id) = (None, None);
         if subtype == b"Type0" {
             let fonts = get_dict_entry(doc, font, b"DescendantFonts")?;
-            let first = get_dict(doc, get_array(doc, fonts)?.first()?)?;
+            let first = get_array(doc, fonts)?.first()?;
+            descendant_id = first.as_reference().ok();
+            let first = get_dict(doc, first)?;
             subtype = name(first)?;
             descendant = Some(first);
         }
@@ -226,6 +232,7 @@ impl<'a> Source<'a> {
                 Some(Self {
                     subtype,
                     descendant,
+                    descendant_id,
                     descriptor,
                     program: get_dict_entry(doc, descriptor, key)?.as_stream().ok()?,
                     program_id: descriptor.get(key).ok()?.as_reference().ok(),
@@ -322,18 +329,19 @@ enum Shown {
     Unknown,
 }
 
-fn check_font(
-    doc: &Document,
-    hooks: &dyn ScanHooks,
-    font: &UsedFont,
-    source: &Source,
-    program: &Program,
-) -> Outcome {
+struct Scan<'a> {
+    doc: &'a Document,
+    values: &'a FontValues,
+    hooks: &'a dyn ScanHooks,
+}
+
+fn check_font(scan: &Scan, font: &UsedFont, source: &Source, program: &Program) -> Outcome {
+    let doc = scan.doc;
     let mut outcome = Outcome::default();
     let start = font.codes[0].place;
     match source.descendant {
         Some(descendant) => {
-            check_composite(doc, hooks, font, source, descendant, program, &mut outcome);
+            check_composite(scan, font, source, descendant, program, &mut outcome);
         }
         None => check_simple(doc, font, source, program, &mut outcome),
     }
@@ -463,21 +471,21 @@ impl Outcome {
 }
 
 fn check_composite(
-    doc: &Document,
-    hooks: &dyn ScanHooks,
+    scan: &Scan,
     font: &UsedFont,
     source: &Source,
     descendant: &Dictionary,
     program: &Program,
     outcome: &mut Outcome,
 ) {
+    let Scan { doc, values, hooks } = *scan;
     // A CMap that builds on an embedded one is not followed.
     let own_parent = get_dict_entry(doc, font.font, b"Encoding")
         .and_then(|e| e.as_stream().ok())
         .and_then(|s| get_dict_entry(doc, &s.dict, b"UseCMap"))
         .is_some_and(|parent| parent.as_stream().is_ok());
     let Some(cid_of) = (!own_parent)
-        .then(|| crate::walker::cid_finder(doc, font.font, hooks))
+        .then(|| crate::walker::cid_finder(doc, font.font, &values.cmaps, hooks))
         .flatten()
     else {
         return;
@@ -501,11 +509,8 @@ fn check_composite(
         0 => Shown::Notdef,
         cid => glyph_of(cid),
     };
-    let widths = crate::walker::cid_widths(doc, descendant).ok();
-    let declared = |code| {
-        let (widths, default) = widths.as_ref()?;
-        Some(widths.get(&cid_of(code)).copied().unwrap_or(*default))
-    };
+    let widths = values.cid_widths(doc, source.descendant_id, descendant);
+    let declared = |code| Some(widths.as_ref().ok()?.get(cid_of(code)));
     outcome.check_codes(font, program, shown, declared);
 }
 
@@ -577,19 +582,8 @@ fn code_names<'a>(
         Some(Object::Name(name)) => named(name),
         _ => vec![default; 256],
     };
-    let differences = get_dict_entry(doc, encoding, b"Differences").and_then(|d| get_array(doc, d));
-    let mut code = 0;
-    for item in differences.into_iter().flatten() {
-        match resolve(doc, item) {
-            Some(Object::Integer(n)) => code = usize::try_from(*n).unwrap_or(usize::MAX),
-            Some(Object::Name(name)) => {
-                if let Some(slot) = names.get_mut(code) {
-                    *slot = CodeName::Name(name);
-                }
-                code = code.saturating_add(1);
-            }
-            _ => {}
-        }
+    for (code, name) in differences(doc, encoding) {
+        names[code] = CodeName::Name(name);
     }
     names
 }
@@ -772,10 +766,10 @@ fn check_cmaps(
             "Embedded program of a non-symbolic TrueType font has no non-symbolic character map",
         )
     }));
-    let differences = get_dict_entry(doc, font.font, b"Encoding")
+    let has_differences = get_dict_entry(doc, font.font, b"Encoding")
         .and_then(|e| e.as_dict().ok())
         .is_some_and(|e| e.has(b"Differences"));
-    if differences && !only_symbol {
+    if has_differences && !only_symbol {
         outcome.add((!has(1)).then(|| {
             finding(
                 "truetype-cmap/no-unicode",

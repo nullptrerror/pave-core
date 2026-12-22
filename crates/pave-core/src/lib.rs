@@ -4,6 +4,8 @@
 #![forbid(unsafe_code)]
 
 pub mod cjk;
+pub mod cmap;
+mod code_ranges;
 pub mod collector;
 pub mod color;
 pub mod content_model;
@@ -11,6 +13,7 @@ pub mod context;
 pub mod encodings;
 pub mod fasthash;
 pub mod font_program;
+pub mod font_values;
 pub mod hooks;
 pub mod issues;
 pub mod leaf_export;

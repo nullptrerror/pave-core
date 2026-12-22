@@ -1527,11 +1527,19 @@ fn shared_values_do_not_drive_time() {
             }),
         ),
     ];
-    let mut slow = Vec::new();
-    for (name, change) in cases {
+    let cases = cases.into_iter().map(|(name, change)| {
         let mut d = Doc::new();
         change(&mut d);
-        let pdf = d.finish();
+        (name, d.finish())
+    });
+    let slow = slow_scans(cases);
+    assert!(slow.is_empty(), "{slow:?}");
+}
+
+/// The names of the documents that take too long.
+fn slow_scans<'a>(cases: impl Iterator<Item = (&'a str, Vec<u8>)>) -> Vec<&'a str> {
+    let mut slow = Vec::new();
+    for (name, pdf) in cases {
         let (tell, told) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let report = Scanner::scan_bytes(&pdf, "shared.pdf", None).expect("scan");
@@ -1541,6 +1549,133 @@ fn shared_values_do_not_drive_time() {
             slow.push(name);
         }
     }
+    slow
+}
+
+/// Fonts that share one long value cost no more than each of them read once, and a range of codes
+/// no more than its few bytes.
+#[test]
+fn values_of_fonts_do_not_drive_time() {
+    use fixture_suite::builder::{name, Doc};
+    use lopdf::{dictionary, Dictionary, Object, ObjectId, Stream};
+    const FONTS: usize = 3000;
+    const ENTRIES: usize = 300_000;
+    let cmap = |start: &str, entry: &str, end: &str| {
+        let codespace = "1 begincodespacerange <0000><FFFF> endcodespacerange";
+        let program = format!(
+            "begincmap {codespace} 100 {start} {} {end}",
+            entry.repeat(ENTRIES)
+        );
+        Object::from(Stream::new(
+            dictionary! { "Type" => "CMap" },
+            program.into_bytes(),
+        ))
+    };
+    let number = |n: i64| Object::Integer(n);
+    let shows = |d: &mut Doc, fonts: &[ObjectId], text: &str| {
+        let p = d.elem(None, "P");
+        let mcid = d.mcid(p, 0);
+        let mut ops = format!("/P <</MCID {mcid}>> BDC BT 72 600 Td ");
+        for (i, font) in fonts.iter().enumerate() {
+            d.add_font(0, &format!("S{i}"), *font);
+            ops += &format!("/S{i} 1 Tf {text} Tj ");
+        }
+        d.draw(0, &(ops + "ET EMC"));
+    };
+    // `count` copies of a font in which one entry is `value`, of its own or shared.
+    let copies = |composite: bool, key: &str, value: Object, count: usize, own: bool| {
+        let mut d = Doc::new();
+        let base = if composite {
+            d.type0_font(Some(name("Identity")))
+        } else {
+            d.font
+        };
+        let base = d.d.get_dictionary(base).unwrap().clone();
+        let descendant = composite.then(|| {
+            let fonts = base.get(b"DescendantFonts").unwrap().as_array().unwrap();
+            let id = fonts[0].as_reference().unwrap();
+            d.d.get_dictionary(id).unwrap().clone()
+        });
+        let value = if own {
+            value
+        } else {
+            d.d.add_object(value).into()
+        };
+        let set = |font: &Dictionary| {
+            let mut font = font.clone();
+            font.set(key, value.clone());
+            font
+        };
+        let fonts: Vec<ObjectId> = (0..count)
+            .map(|_| match &descendant {
+                Some(descendant) if key == "W" || key == "W2" => {
+                    let id = d.d.add_object(set(descendant));
+                    let mut font = base.clone();
+                    font.set("DescendantFonts", vec![id.into()]);
+                    if key == "W2" {
+                        font.set("Encoding", "Identity-V");
+                    }
+                    d.d.add_object(font)
+                }
+                _ => d.d.add_object(set(&base)),
+            })
+            .collect();
+        shows(&mut d, &fonts, if composite { "<0003>" } else { "(A)" });
+        d.finish()
+    };
+    let list = |value: i64| Object::from(vec![number(3), vec![number(value); ENTRIES].into()]);
+    let range = |values: &[i64]| {
+        let all = [0, 65_535].iter().chain(values);
+        Object::from(all.map(|&n| number(n)).collect::<Vec<_>>())
+    };
+    let mut names = vec![number(65)];
+    names.resize(ENTRIES, name("A"));
+    let names = dictionary! { "Type" => "Encoding", "Differences" => names };
+    let to_unicode = cmap("beginbfchar", "<41><0041> ", "endbfchar");
+    let cases = [
+        (
+            "Encoding",
+            true,
+            cmap("begincidchar", "<0003> 3 ", "endcidchar"),
+            FONTS,
+            false,
+        ),
+        ("ToUnicode", false, to_unicode, FONTS, false),
+        ("W", true, list(600), FONTS, false),
+        ("W2", true, list(500), FONTS, false),
+        ("W", true, range(&[600]), FONTS, true),
+        ("W2", true, range(&[-900, 300, 700]), FONTS, true),
+        ("Encoding", false, names.into(), FONTS, false),
+        (
+            "Widths",
+            false,
+            vec![number(600); ENTRIES].into(),
+            FONTS,
+            false,
+        ),
+        // Every range has every code.
+        (
+            "ToUnicode",
+            true,
+            cmap("beginbfrange", "<0000><FFFF><0041> ", "endbfrange"),
+            1,
+            false,
+        ),
+        (
+            "Encoding",
+            true,
+            cmap("begincidrange", "<0000><FFFF> 0 ", "endcidrange"),
+            1,
+            false,
+        ),
+    ];
+    let slow = slow_scans(
+        cases
+            .into_iter()
+            .map(|(key, composite, value, count, own)| {
+                (key, copies(composite, key, value, count, own))
+            }),
+    );
     assert!(slow.is_empty(), "{slow:?}");
 }
 
