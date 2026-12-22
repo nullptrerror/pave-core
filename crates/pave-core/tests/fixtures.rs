@@ -1038,3 +1038,42 @@ fn table_spans_do_not_drive_memory_or_time() {
         assert_eq!(shape, ["warning"], "{name}");
     }
 }
+
+/// No number in a file may cause a panic or a hang. Debug builds also check for overflow. The
+/// `hostile_numbers` example runs many more cases, each under a memory limit.
+#[test]
+fn extreme_numbers_never_cause_a_panic_or_a_hang() {
+    let mut count = 0;
+    let mut problems = Vec::new();
+    fixture_suite::hostile::cases(false, &mut |name, build| {
+        count += 1;
+        let bytes = build();
+        let began = std::time::Instant::now();
+        let result = std::panic::catch_unwind(|| Scanner::scan_bytes(&bytes, "case.pdf", None));
+        if result.is_err() || began.elapsed().as_secs() >= 10 {
+            problems.push(name);
+        }
+    });
+    assert!(count > 3000, "only {count} cases");
+    assert!(problems.is_empty(), "{problems:#?}");
+}
+
+/// A long chain in `/RoleMap` costs one walk, not one for each of its names.
+#[test]
+fn long_role_maps_do_not_drive_time() {
+    let mut d = fixture_suite::builder::Doc::new();
+    for i in 0..40_000 {
+        let (from, to) = (format!("A{i}"), format!("A{}", (i + 1) % 40_000));
+        d.role_map.set(from, fixture_suite::builder::name(&to));
+    }
+    let p = d.elem(None, "A0");
+    d.text(p, 0, 72.0, 700.0, 12.0, "Text");
+    let began = std::time::Instant::now();
+    let report = Scanner::scan_bytes(&d.finish(), "roles.pdf", None).expect("scan");
+    assert!(began.elapsed().as_secs() < 10, "{:?}", began.elapsed());
+    let circular = report
+        .issues
+        .iter()
+        .find(|i| i.id == "role-map-cycle/circular");
+    assert!(circular.is_some());
+}

@@ -5,5 +5,6 @@
 pub mod builder;
 pub mod cases;
 pub mod font;
+pub mod hostile;
 
 pub use cases::all;

@@ -9,7 +9,9 @@ use crate::content_model::PageContent;
 use crate::context::ValidationContext;
 use crate::models::Occurrence;
 use crate::pdf_utils::*;
-use crate::structure_model::{ContentRef, DeclaredParent, Kid, LogicalParent, StructureModel};
+use crate::structure_model::{
+    ContentRef, DeclaredParent, Kid, LogicalParent, StructureModel, MAX_ROLE_STEPS,
+};
 use lopdf::ObjectId;
 
 const UA_WCAG: &[&str] = &["pdfua", "wcag"];
@@ -41,7 +43,7 @@ fn heading_level(
     let mut found = numbered(first).then_some(first.as_str());
     let (mut text, mut seen) = (first.as_str(), std::collections::HashSet::new());
     while let Some(next) = role_map.get(text) {
-        if next == first || !seen.insert(text) {
+        if next == first || seen.len() == MAX_ROLE_STEPS || !seen.insert(text) {
             return if next == first {
                 None
             } else {

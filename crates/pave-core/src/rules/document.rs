@@ -8,7 +8,7 @@ use crate::collector::IssueCollector;
 use crate::context::ValidationContext;
 use crate::models::Occurrence;
 use crate::pdf_utils::*;
-use crate::structure_model::StructureModel;
+use crate::structure_model::{StructureModel, MAX_ROLE_STEPS};
 use lopdf::Dictionary;
 use std::collections::HashSet;
 
@@ -854,6 +854,7 @@ fn check_role_map(ctx: &ValidationContext, collector: &mut IssueCollector) {
         .map(|(k, v)| (k.as_str(), v.as_str()))
         .collect();
 
+    let circular = names_on_cycles(&map);
     for (from, to) in &entries {
         if STANDARD_TYPES.contains(&from.as_str()) {
             collector.add_issue(
@@ -864,36 +865,43 @@ fn check_role_map(ctx: &ValidationContext, collector: &mut IssueCollector) {
                 Occurrence::document(),
             );
         }
-        // Detect circular mapping cycles (`from -> ... -> from`, including self-mappings).
-        let mut cur = to.as_str();
-        let mut seen = HashSet::new();
-        while !cur.is_empty() {
-            if cur == from.as_str() {
-                collector.add_issue(
-                    "role-map-cycle/circular",
-                    &format!("Role map sends structure type \"{from}\" back to itself"),
-                    "failed",
-                    UA_WCAG,
-                    Occurrence::document(),
-                );
-                break;
-            }
-            if !seen.insert(cur) {
-                break;
-            }
-            match map.get(cur) {
-                Some(&next) => cur = next,
-                None => break,
-            }
+        if circular.contains(from.as_str()) {
+            collector.add_issue(
+                "role-map-cycle/circular",
+                &format!("Role map sends structure type \"{from}\" back to itself"),
+                "failed",
+                UA_WCAG,
+                Occurrence::document(),
+            );
         }
     }
+}
+
+/// The names that a chain of mappings leads back to. Each name has one mapping, so walking on
+/// until a name that an earlier walk has seen finds every cycle in one pass.
+fn names_on_cycles<'m>(map: &std::collections::HashMap<&'m str, &'m str>) -> HashSet<&'m str> {
+    let mut walked = HashSet::new();
+    let mut circular = HashSet::new();
+    for &start in map.keys() {
+        let mut path = Vec::new();
+        let mut name = start;
+        while let Some(&next) = map.get(name).filter(|_| walked.insert(name)) {
+            path.push(name);
+            name = next;
+        }
+        // The walk ended on a name of its own path: the path from there on is a cycle.
+        if let Some(at) = path.iter().position(|&seen| seen == name) {
+            circular.extend(&path[at..]);
+        }
+    }
+    circular
 }
 
 /// Checks that non-standard structure types map transitively to a standard PDF 1.7 structure type.
 fn check_unmapped_types(model: &StructureModel, collector: &mut IssueCollector) {
     let resolves = |role: &str| {
         let mut role = role;
-        for _ in 0..=model.role_map.len() {
+        for _ in 0..=MAX_ROLE_STEPS {
             if STANDARD_TYPES.contains(&role) {
                 return true;
             }

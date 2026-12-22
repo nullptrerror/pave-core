@@ -458,7 +458,7 @@ pub fn to_rgb_with_hooks(
         Space::Lab { white, range } => {
             if let Some(t) = hooks.lab_transform() {
                 let v = |i: usize, lo: f64, hi: f64| {
-                    components.get(i).copied().unwrap_or(0.).clamp(lo, hi)
+                    within(components.get(i).copied().unwrap_or(0.), lo, hi)
                 };
                 let bytes = [
                     v(0, 0., 100.) * 2.55,
@@ -515,20 +515,18 @@ pub fn to_rgb_with_hooks(
     }
 }
 
+/// Limits `value` to the interval between two numbers from the file, given in either order.
+fn within(value: f64, a: f64, b: f64) -> f64 {
+    value.max(a.min(b)).min(a.max(b))
+}
+
 /// Converts CIE L*a*b* (ISO 32000-1, 8.6.5.4) to sRGB via CIE XYZ and Bradford D50->D65
 /// chromatic adaptation.
 fn lab_to_srgb(components: &[f64], white: &[f64; 3], range: &[f64; 4]) -> Rgb {
     let l = components.first().copied().unwrap_or(0.).clamp(0., 100.);
-    let a = components
-        .get(1)
-        .copied()
-        .unwrap_or(0.)
-        .clamp(range[0], range[1]);
-    let b = components
-        .get(2)
-        .copied()
-        .unwrap_or(0.)
-        .clamp(range[2], range[3]);
+    let component = |i: usize| components.get(i).copied().unwrap_or(0.);
+    let a = within(component(1), range[0], range[1]);
+    let b = within(component(2), range[2], range[3]);
     let g = |x: f64| {
         if x >= 6. / 29. {
             x * x * x
@@ -699,6 +697,14 @@ impl CalRgb {
     }
 }
 
+/// The most outputs a function may have. A color space has up to 32 colorants (ISO 32000-1,
+/// Table C.1).
+const MAX_OUTPUTS: usize = 32;
+
+/// The most values on the stack of a calculator function. ISO 32000-1, 7.10.5.1 asks readers for
+/// 100.
+const MAX_PS_STACK: usize = 1000;
+
 /// Evaluates a PDF function of type 0 (sampled), 2 (exponential), 3 (stitching), or 4
 /// (PostScript calculator), or an array of functions (concatenating outputs), per ISO 32000-1, 7.10.
 pub fn evaluate(
@@ -712,6 +718,11 @@ pub fn evaluate(
     }
     let function = resolve(doc, function);
     if let Object::Array(items) = function {
+        // Only a caller's own list is a list of functions. One inside a function could hold
+        // itself, at a cost that grows with every level.
+        if depth > 0 || items.len() > MAX_OUTPUTS {
+            return None;
+        }
         let mut out = Vec::new();
         for item in items {
             out.extend(evaluate(doc, item, input, depth + 1)?);
@@ -732,10 +743,9 @@ pub fn evaluate(
     };
     let x = input.first().copied().unwrap_or(0.);
     let domain = array(b"Domain").unwrap_or(vec![0., 1.]);
-    let x = x.clamp(
-        domain.first().copied().unwrap_or(0.),
-        domain.get(1).copied().unwrap_or(1.),
-    );
+    let first = domain.first().copied().unwrap_or(0.);
+    let last = domain.get(1).copied().unwrap_or(1.);
+    let x = within(x, first, last);
     let interpolate = |x: f64, x0: f64, x1: f64, y0: f64, y1: f64| {
         if x1 != x0 {
             y0 + (x - x0) * (y1 - y0) / (x1 - x0)
@@ -775,7 +785,7 @@ pub fn evaluate(
                 .and_then(|b| b.as_i64().ok())
                 .filter(|b| matches!(b, 1 | 2 | 4 | 8 | 12 | 16 | 24 | 32))?
                 as usize;
-            if m == 0 || n == 0 || m > 8 || domain.len() < 2 * m {
+            if m == 0 || n == 0 || m > 8 || n > MAX_OUTPUTS || domain.len() < 2 * m {
                 return None;
             }
             let encode = array(b"Encode")
@@ -787,37 +797,31 @@ pub fn evaluate(
             let e: Vec<f64> = (0..m)
                 .map(|i| {
                     let (d0, d1) = (domain[2 * i], domain[2 * i + 1]);
-                    let x = input
-                        .get(i)
-                        .copied()
-                        .unwrap_or(0.)
-                        .clamp(d0.min(d1), d0.max(d1));
+                    let x = within(input.get(i).copied().unwrap_or(0.), d0, d1);
                     interpolate(x, d0, d1, encode[2 * i], encode[2 * i + 1])
                         .clamp(0., (size[i] - 1) as f64)
                 })
                 .collect();
             let sample = |index: usize, j: usize| -> Option<f64> {
-                let start = (index * n + j) * bits;
+                let start = index.checked_mul(n)?.checked_add(j)?.checked_mul(bits)?;
                 let mut value = 0u64;
-                for bit in start..start + bits {
+                for bit in start..start.checked_add(bits)? {
                     value = value << 1 | ((*data.get(bit / 8)? >> (7 - bit % 8)) & 1) as u64;
                 }
                 Some(value as f64)
             };
             let mut out = vec![0.; n];
             for corner in 0..1usize << m {
-                let (mut weight, mut index, mut stride) = (1., 0, 1);
+                let (mut weight, mut index, mut stride) = (1., 0usize, 1usize);
                 for i in 0..m {
                     let low = e[i].floor() as usize;
                     let frac = e[i] - low as f64;
                     let high = corner >> i & 1 == 1;
                     weight *= if high { frac } else { 1. - frac };
-                    index += if high {
-                        (low + 1).min(size[i] - 1)
-                    } else {
-                        low
-                    } * stride;
-                    stride *= size[i];
+                    let step = if high { low + 1 } else { low }.min(size[i] - 1);
+                    index = index.checked_add(step.checked_mul(stride)?)?;
+                    // Too large a stride only matters when a later input needs it.
+                    stride = stride.saturating_mul(size[i]);
                 }
                 if weight == 0. {
                     continue;
@@ -831,10 +835,8 @@ pub fn evaluate(
                 out.iter()
                     .enumerate()
                     .map(|(j, &v)| {
-                        interpolate(v, 0., max, decode[2 * j], decode[2 * j + 1]).clamp(
-                            range[2 * j].min(range[2 * j + 1]),
-                            range[2 * j].max(range[2 * j + 1]),
-                        )
+                        let value = interpolate(v, 0., max, decode[2 * j], decode[2 * j + 1]);
+                        within(value, range[2 * j], range[2 * j + 1])
                     })
                     .collect(),
             )
@@ -862,11 +864,8 @@ pub fn evaluate(
                 .take_while(|&&b| x >= b)
                 .count()
                 .min(functions.len().saturating_sub(1));
-            let low = if k == 0 { domain[0] } else { bounds[k - 1] };
-            let high = bounds
-                .get(k)
-                .copied()
-                .unwrap_or(domain.get(1).copied().unwrap_or(1.));
+            let low = if k == 0 { first } else { bounds[k - 1] };
+            let high = bounds.get(k).copied().unwrap_or(last);
             let (e0, e1) = (
                 encode.get(2 * k).copied().unwrap_or(0.),
                 encode.get(2 * k + 1).copied().unwrap_or(1.),
@@ -994,8 +993,8 @@ fn ps_parse(text: &[u8]) -> Option<Vec<Ps>> {
                 t => match t.parse::<i64>() {
                     Ok(i) => out.push(Ps::Push(PsValue::Int(i))),
                     Err(_) => match t.parse::<f64>() {
-                        Ok(r) => out.push(Ps::Push(PsValue::Real(r))),
-                        Err(_) => out.push(Ps::Op(t.to_string())),
+                        Ok(r) if r.is_finite() => out.push(Ps::Push(PsValue::Real(r))),
+                        _ => out.push(Ps::Op(t.to_string())),
                     },
                 },
             }
@@ -1020,10 +1019,13 @@ fn ps_parse(text: &[u8]) -> Option<Vec<Ps>> {
 /// Evaluates a parsed PostScript calculator program on `stack` in IEEE-754 double precision.
 fn ps_run(program: &[Ps], stack: &mut Vec<PsValue>, depth: usize) -> Option<()> {
     use PsValue::*;
-    if depth > 32 || stack.len() > 1000 {
+    if depth > 32 {
         return None;
     }
     for p in program {
+        if stack.len() > MAX_PS_STACK {
+            return None;
+        }
         match p {
             Ps::Push(v) => stack.push(*v),
             Ps::Proc(_) => return None,
@@ -1072,29 +1074,23 @@ fn ps_run(program: &[Ps], stack: &mut Vec<PsValue>, depth: usize) -> Option<()> 
                     }
                     "idiv" => {
                         let (b, a) = (int(stack)?, int(stack)?);
-                        if b == 0 {
-                            return None;
-                        }
-                        stack.push(Int(a / b));
+                        stack.push(Int(a.checked_div(b)?));
                     }
                     "mod" => {
                         let (b, a) = (int(stack)?, int(stack)?);
-                        if b == 0 {
-                            return None;
-                        }
-                        stack.push(Int(a % b));
+                        stack.push(Int(a.checked_rem(b)?));
                     }
                     "neg" => {
                         let a = pop(stack)?;
                         stack.push(match a {
-                            Int(i) => Int(-i),
+                            Int(i) => i.checked_neg().map_or(Real(-(i as f64)), Int),
                             v => Real(-v.number()?),
                         });
                     }
                     "abs" => {
                         let a = pop(stack)?;
                         stack.push(match a {
-                            Int(i) => Int(i.abs()),
+                            Int(i) => i.checked_abs().map_or(Real((i as f64).abs()), Int),
                             v => Real(v.number()?.abs()),
                         });
                     }
@@ -1199,9 +1195,12 @@ fn ps_run(program: &[Ps], stack: &mut Vec<PsValue>, depth: usize) -> Option<()> 
                     "bitshift" => {
                         let (s, a) = (int(stack)?, int(stack)?);
                         stack.push(Int(if s >= 0 {
-                            a.wrapping_shl(s as u32)
+                            u32::try_from(s)
+                                .ok()
+                                .and_then(|s| a.checked_shl(s))
+                                .unwrap_or(0)
                         } else {
-                            a.wrapping_shr((-s) as u32)
+                            a >> s.unsigned_abs().min(63)
                         }));
                     }
                     "pop" => {
@@ -1219,28 +1218,19 @@ fn ps_run(program: &[Ps], stack: &mut Vec<PsValue>, depth: usize) -> Option<()> 
                         stack.push(a);
                     }
                     "copy" => {
-                        let n = int(stack)?;
-                        if n < 0 || n as usize > stack.len() {
-                            return None;
-                        }
-                        let s = stack.len() - n as usize;
+                        let n = usize::try_from(int(stack)?).ok()?;
+                        let s = stack.len().checked_sub(n)?;
                         stack.extend_from_within(s..);
                     }
                     "index" => {
-                        let n = int(stack)?;
-                        if n < 0 || n as usize >= stack.len() {
-                            return None;
-                        }
-                        let v = stack[stack.len() - 1 - n as usize];
+                        let n = usize::try_from(int(stack)?).ok()?;
+                        let v = *stack.iter().rev().nth(n)?;
                         stack.push(v);
                     }
                     "roll" => {
                         let (j, n) = (int(stack)?, int(stack)?);
-                        if n < 0 || n as usize > stack.len() {
-                            return None;
-                        }
+                        let s = stack.len().checked_sub(usize::try_from(n).ok()?)?;
                         if n > 0 {
-                            let s = stack.len() - n as usize;
                             let k = j.rem_euclid(n) as usize;
                             stack[s..].rotate_right(k);
                         }
@@ -1257,6 +1247,81 @@ fn ps_run(program: &[Ps], stack: &mut Vec<PsValue>, depth: usize) -> Option<()> 
 mod tests {
     use super::*;
     use lopdf::dictionary;
+
+    /// A damaged function gives no color or a color from the values it has. It never panics and
+    /// never costs more than its size.
+    #[test]
+    fn damaged_functions_are_bounded() {
+        let mut doc = Document::with_version("1.7");
+        let ramp = |domain: Vec<Object>| {
+            Object::Dictionary(dictionary! {
+                "FunctionType" => 2, "Domain" => domain, "C0" => vec![0.into()], "C1" => vec![1.into()], "N" => 1
+            })
+        };
+        // The limits of the domain are the wrong way round, or missing.
+        let reversed = ramp(vec![1.into(), 0.into()]);
+        assert_eq!(evaluate(&doc, &reversed, &[0.5], 0), Some(vec![0.5]));
+        assert_eq!(evaluate(&doc, &ramp(vec![]), &[0.5], 0), Some(vec![0.5]));
+        let stitched = Object::Dictionary(dictionary! {
+            "FunctionType" => 3, "Domain" => Vec::<Object>::new(), "Bounds" => Vec::<Object>::new(),
+            "Encode" => vec![0.into(), 1.into()], "Functions" => vec![ramp(vec![0.into(), 1.into()])]
+        });
+        assert_eq!(evaluate(&doc, &stitched, &[0.5], 0), Some(vec![0.5]));
+
+        // A list of functions that holds itself 100 times would take 100^8 steps.
+        let id = doc.new_object_id();
+        doc.set_object(id, vec![Object::Reference(id); 100]);
+        let list = Object::Reference(id);
+        assert_eq!(evaluate(&doc, &list, &[0.5], 0), None);
+
+        // The sample table is larger than any address, so there is no sample to read.
+        let size: Vec<Object> = vec![i64::MAX.into(), i64::MAX.into()];
+        let sampled = Object::from(lopdf::Stream::new(
+            dictionary! {
+                "FunctionType" => 0, "BitsPerSample" => 32, "Range" => vec![0.into(), 1.into()],
+                "Domain" => vec![0.into(), 1.into(), 0.into(), 1.into()],
+                "Size" => size
+            },
+            vec![0; 64],
+        ));
+        assert_eq!(evaluate(&doc, &sampled, &[1., 1.], 0), None);
+
+        let calculator = |program: &str| {
+            let dict = dictionary! {
+                "FunctionType" => 4, "Domain" => vec![0.into(), 1.into()], "Range" => vec![0.into(), 1.into()]
+            };
+            let stream = lopdf::Stream::new(dict, program.as_bytes().to_vec());
+            evaluate(&doc, &Object::from(stream), &[0.5], 0)
+        };
+        // The smallest integer has no positive counterpart, and dividing it by -1 overflows.
+        let least = i64::MIN;
+        assert_eq!(calculator(&format!("{{{least} -1 idiv}}")), None);
+        assert_eq!(calculator(&format!("{{{least} -1 mod}}")), None);
+        assert_eq!(
+            calculator(&format!("{{{least} neg}}")),
+            Some(vec![2f64.powi(63)])
+        );
+        assert_eq!(
+            calculator(&format!("{{{least} abs}}")),
+            Some(vec![2f64.powi(63)])
+        );
+        assert_eq!(calculator("{1 4294967296 bitshift}"), Some(vec![0.]));
+        assert_eq!(
+            calculator(&format!("{{-8 {least} bitshift}}")),
+            Some(vec![-1.])
+        );
+        // These are words in the language, not numbers.
+        assert_eq!(calculator("{nan}"), None);
+        assert_eq!(calculator("{infinity}"), None);
+        // Each step doubles the stack. Without a limit, 40 steps need terabytes.
+        let doubling: String = (0..40).map(|n| format!("{} copy ", 1u64 << n)).collect();
+        assert_eq!(calculator(&format!("{{{doubling}}}")), None);
+
+        // Lab limits the wrong way round.
+        let range = [100., -100., 100., -100.];
+        let lab = lab_to_srgb(&[50., 0., 0.], &[0.9505, 1., 1.089], &range);
+        assert!(lab.iter().all(|v| v.is_finite()), "{lab:?}");
+    }
 
     #[test]
     fn device_and_separation_colors() {

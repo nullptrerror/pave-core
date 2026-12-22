@@ -1949,7 +1949,8 @@ fn parse_fast_num(input: ParserInput) -> Option<(ParserInput, f64)> {
         if d > 9 {
             break;
         }
-        int_val = int_val * 10 + d as u64;
+        // A number with too many digits wraps here and is turned down below.
+        int_val = int_val.wrapping_mul(10).wrapping_add(d as u64);
         end += 1;
     }
     let sig_digits = end - nonzero_start;
@@ -1971,7 +1972,7 @@ fn parse_fast_num(input: ParserInput) -> Option<(ParserInput, f64)> {
                 if d > 9 {
                     break;
                 }
-                mantissa = mantissa * 10 + d as u64;
+                mantissa = mantissa.wrapping_mul(10).wrapping_add(d as u64);
                 frac_end += 1;
             }
             if frac_end - frac_nz > 15 {
@@ -1983,7 +1984,7 @@ fn parse_fast_num(input: ParserInput) -> Option<(ParserInput, f64)> {
                 if d > 9 {
                     break;
                 }
-                mantissa = mantissa * 10 + d as u64;
+                mantissa = mantissa.wrapping_mul(10).wrapping_add(d as u64);
                 frac_end += 1;
             }
             if sig_digits + (frac_end - frac_start) > 15 {
@@ -2470,6 +2471,17 @@ pub fn content_strict(input: ParserInput) -> Result<Content<Vec<Operation>>, err
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A number with more digits than a `u64` holds goes to the full parser, in every position.
+    #[test]
+    fn fast_numbers_turn_down_too_many_digits() {
+        let long = "9".repeat(40);
+        for text in [long.clone(), format!("0.{long}"), format!("1.{long}"), format!("-{long}.5")] {
+            assert!(parse_fast_num(text.as_bytes()).is_none(), "{text}");
+        }
+        let (_, value) = parse_fast_num(b"-12.5 ").unwrap();
+        assert_eq!(value, -12.5);
+    }
 
     // The content parser as it was before PAVE's (`operand`, `operation`, `operations`),
     // to compare with.
