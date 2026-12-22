@@ -1,0 +1,59 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "doc-embedded-file-names-empty.pdf",
+    "pages": 1,
+    "sizeBytes": 7739
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 29,
+        "warned": 0,
+        "failed": 1
+      }
+    },
+    "wcag": {
+      "status": "passed",
+      "counts": {
+        "passed": 29,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 4,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "embedded-file-name/blank",
+      "caption": "Embedded file name in /F or /UF is blank",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.11",
+        "Matterhorn 21-001"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {}
+      ]
+    }
+  ]
+}

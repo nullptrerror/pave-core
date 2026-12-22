@@ -1,0 +1,61 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "doc-pdfua-amd-prefix.pdf",
+    "pages": 1,
+    "sizeBytes": 7609
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 28,
+        "warned": 0,
+        "failed": 1
+      }
+    },
+    "wcag": {
+      "status": "passed",
+      "counts": {
+        "passed": 29,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 4,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "pdfua-identifier/wrong-prefix",
+      "caption": "PDF/UA amendment or corrigendum entry does not use the pdfuaid prefix",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 5",
+        "Matterhorn 06-002"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {
+          "context": "written with another prefix: amd"
+        }
+      ]
+    }
+  ]
+}

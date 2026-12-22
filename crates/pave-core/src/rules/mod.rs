@@ -8,6 +8,7 @@ pub mod contrast;
 pub mod document;
 pub mod extra;
 pub mod fonts;
+pub mod media;
 pub mod notes;
 pub mod structure;
 pub mod tag_use;

@@ -15,17 +15,17 @@
     "pdfua": {
       "status": "failed",
       "counts": {
-        "passed": 31,
+        "passed": 32,
         "warned": 0,
         "failed": 1
       }
     },
     "wcag": {
-      "status": "failed",
+      "status": "passed",
       "counts": {
         "passed": 29,
         "warned": 0,
-        "failed": 1
+        "failed": 0
       }
     },
     "quality": {
@@ -43,8 +43,7 @@
       "caption": "Layer configuration has no name",
       "status": "failed",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "ISO 14289-1:2014, 7.10",

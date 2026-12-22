@@ -926,3 +926,36 @@ fn annotations_need_a_description_that_says_something() {
     // The text inside a link names it for WCAG 2.x, 2.4.4.
     assert_eq!(failures("link-no-contents", "wcag"), [""; 0]);
 }
+
+/// ISO 14289-1, 5, 7.1, 7.10, 7.11, and 7.18.6.2: entries that a conforming document must have.
+#[test]
+fn required_document_entries_are_checked() {
+    for (name, expected) in [
+        ("clean", vec![]),
+        ("doc-pdfua-part-2", vec!["pdfua-identifier/other-part"]),
+        (
+            "doc-pdfua-amd-prefix",
+            vec!["pdfua-identifier/wrong-prefix"],
+        ),
+        ("doc-oc-config-no-name", vec!["layer-name/missing"]),
+        (
+            "doc-embedded-file-no-uf",
+            vec!["embedded-file-name/missing"],
+        ),
+        (
+            "doc-embedded-file-names-empty",
+            vec!["embedded-file-name/blank"],
+        ),
+        ("annot-media-clip-ok", vec![]),
+        (
+            "annot-media-clip-bare",
+            vec!["media-clip-type/missing", "media-clip-alt/missing"],
+        ),
+        ("annot-media-clip-type-empty", vec![]),
+        ("annot-media-clip-alt-empty", vec!["media-clip-alt/blank"]),
+    ] {
+        assert_eq!(failures(name, "pdfua"), expected, "{name}");
+    }
+    assert!(failures("doc-structure-tree-missing", "pdfua")
+        .contains(&"structure-tree/missing".to_string()));
+}

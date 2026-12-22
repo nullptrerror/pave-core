@@ -41,7 +41,7 @@ pub fn check_encryption(doc: &lopdf::Document, collector: &mut IssueCollector) {
 }
 
 /// embedded-file-name (ISO 14289-1, 7.11): every reachable file specification dictionary
-/// containing `/EF` must include both `/F` and `/UF`.
+/// containing `/EF` must have a name in both `/F` and `/UF`.
 pub fn check_file_specifications(
     doc: &lopdf::Document,
     catalog: &Dictionary,
@@ -246,16 +246,28 @@ pub fn check_file_specifications(
                             continue;
                         };
                         if name == b"Filespec" && dict.has(b"EF") {
-                            if dict.has(b"UF") && dict.has(b"F") {
-                                collector.record_pass(&["pdfua"]);
+                            let blank = |key: &[u8]| {
+                                get_dict_entry(doc, dict, key)
+                                    .and_then(get_str)
+                                    .is_none_or(|name| name.trim().is_empty())
+                            };
+                            let finding = if !dict.has(b"UF") || !dict.has(b"F") {
+                                Some(("missing", "Embedded file lacks a file name in /F or /UF"))
+                            } else if blank(b"UF") || blank(b"F") {
+                                Some(("blank", "Embedded file name in /F or /UF is blank"))
                             } else {
+                                None
+                            };
+                            if let Some((finding, caption)) = finding {
                                 collector.add_issue(
-                                    "embedded-file-name/missing",
-                                    "Embedded file lacks a file name in /F or /UF",
+                                    &format!("{CHECK}/{finding}"),
+                                    caption,
                                     "failed",
                                     &["pdfua"],
                                     Occurrence::document(),
                                 );
+                            } else {
+                                collector.record_pass(&["pdfua"]);
                             }
                         }
                     }

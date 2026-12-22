@@ -13,11 +13,11 @@
   },
   "results": {
     "pdfua": {
-      "status": "passed",
+      "status": "failed",
       "counts": {
         "passed": 30,
         "warned": 0,
-        "failed": 0
+        "failed": 1
       }
     },
     "wcag": {
@@ -37,5 +37,24 @@
       }
     }
   },
-  "issues": []
+  "issues": [
+    {
+      "id": "layer-name/missing",
+      "caption": "Layer configuration has no name",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.10",
+        "Matterhorn 20-001",
+        "Matterhorn 20-002"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {}
+      ]
+    }
+  ]
 }

@@ -15,7 +15,7 @@
     "pdfua": {
       "status": "failed",
       "counts": {
-        "passed": 28,
+        "passed": 29,
         "warned": 0,
         "failed": 1
       }
@@ -23,7 +23,7 @@
     "wcag": {
       "status": "failed",
       "counts": {
-        "passed": 28,
+        "passed": 29,
         "warned": 0,
         "failed": 1
       }

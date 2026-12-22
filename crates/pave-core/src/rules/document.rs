@@ -1005,7 +1005,6 @@ pub fn check_optional_content(ctx: &ValidationContext, collector: &mut IssueColl
         .flatten()
         .filter_map(|c| get_dict(doc, c))
         .collect();
-    let require_name = !configs.is_empty();
     let report = |collector: &mut IssueCollector, config: Option<&lopdf::Dictionary>| {
         match config {
             Some(config) if config.has(b"AS") => collector.add_issue(
@@ -1017,20 +1016,20 @@ pub fn check_optional_content(ctx: &ValidationContext, collector: &mut IssueColl
             ),
             _ => collector.record_pass(&["pdfua"]),
         }
-        if require_name {
-            let has_name = config
-                .and_then(|config| get_dict_entry(doc, config, b"Name"))
-                .and_then(get_str)
-                .is_some_and(|s| !s.trim().is_empty());
-            if !has_name {
-                collector.add_issue(
-                    "layer-name/missing",
-                    "Layer configuration has no name",
-                    "failed",
-                    UA_WCAG,
-                    Occurrence::document(),
-                );
-            }
+        let has_name = config
+            .and_then(|config| get_dict_entry(doc, config, b"Name"))
+            .and_then(get_str)
+            .is_some_and(|s| !s.trim().is_empty());
+        if has_name {
+            collector.record_pass(&["pdfua"]);
+        } else {
+            collector.add_issue(
+                "layer-name/missing",
+                "Layer configuration has no name",
+                "failed",
+                &["pdfua"],
+                Occurrence::document(),
+            );
         }
     };
     report(

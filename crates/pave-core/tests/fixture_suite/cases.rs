@@ -20,6 +20,30 @@ pub fn basic() -> Doc {
     d
 }
 
+/// A described Screen annotation that plays a media clip.
+fn media_clip(content_type: Option<&str>, alt: Option<&[&str]>) -> Vec<u8> {
+    let mut d = basic();
+    let mut clip =
+        dictionary! { "Type" => "MediaClip", "S" => "MCD", "D" => text_string("film.mp4") };
+    if let Some(content_type) = content_type {
+        clip.set("CT", text_string(content_type));
+    }
+    if let Some(alt) = alt {
+        clip.set(
+            "Alt",
+            alt.iter().map(|t| text_string(t)).collect::<Vec<_>>(),
+        );
+    }
+    let clip = d.d.add_object(clip);
+    let rendition =
+        d.d.add_object(dictionary! { "Type" => "Rendition", "S" => "MR", "C" => clip });
+    let p = d.elem(None, "P");
+    let a = d.elem(Some(p), "Annot");
+    d.annot(0, dictionary! { "Subtype" => "Screen", "Rect" => rect([72.0, 500.0, 172.0, 560.0]), "Contents" => text_string("Film"),
+        "A" => dictionary! { "S" => "Rendition", "OP" => 0, "R" => rendition } }, Some(a));
+    d.finish()
+}
+
 /// Two paragraphs that each declare their language, in a document that does not.
 fn language_on_elements() -> Doc {
     let mut d = Doc::new();
@@ -488,6 +512,28 @@ fixtures! { document;
             "AS" => vec![Object::Dictionary(dictionary! { "Event" => "View", "Category" => vec![name("View")], "OCGs" => vec![ocg.into()] })] } });
         d.finish()
     };
+    "doc-embedded-file-names-empty" => "an embedded file whose file specification has an empty /F and /UF", || {
+        let mut d = basic(); let ef = d.d.add_object(lopdf::Stream::new(dictionary! { "Type" => "EmbeddedFile" }, b"hello".to_vec()));
+        let fs = d.d.add_object(dictionary! { "Type" => "Filespec", "F" => text_string(""), "UF" => text_string(""), "EF" => dictionary! { "F" => ef } });
+        d.catalog_extra.set("Names", dictionary! { "EmbeddedFiles" => dictionary! { "Names" => vec![text_string("hello"), fs.into()] } }); d.finish()
+    };
+    "doc-structure-tree-missing" => "marked as tagged, but the catalog has no structure tree", || {
+        let mut d = basic();
+        d.patches.push(Box::new(|doc| {
+            let root = doc.trailer.get(b"Root").unwrap().as_reference().unwrap();
+            doc.get_dictionary_mut(root).unwrap().remove(b"StructTreeRoot");
+        }));
+        d.finish()
+    };
+    "doc-pdfua-amd-prefix" => "a PDF/UA amendment property written with another prefix for the PDF/UA namespace", || {
+        let mut d = basic();
+        let x = super::builder::xmp(Some("ADA fixture"), Some(1)).replace("</pdfuaid:part>", "</pdfuaid:part><ua:amd xmlns:ua=\"http://www.aiim.org/pdfua/ns/id/\">2014</ua:amd>");
+        d.meta.xmp_raw = Some(Some(x)); d.finish()
+    };
+    "annot-media-clip-ok" => "a Screen annotation whose media clip has a content type and alternate text", || media_clip(Some("video/mp4"), Some(&["en-US", "A short film"]));
+    "annot-media-clip-bare" => "a Screen annotation whose media clip has neither a content type nor alternate text", || media_clip(None, None);
+    "annot-media-clip-type-empty" => "a Screen annotation whose media clip has an empty content type, which 7.18.6.2 does not forbid", || media_clip(Some(""), Some(&["en-US", "A short film"]));
+    "annot-media-clip-alt-empty" => "a Screen annotation whose media clip has only empty alternate texts", || media_clip(Some("video/mp4"), Some(&["", ""]));
     "doc-embedded-file-no-uf" => "an embedded file whose file specification has /F but no /UF", || {
         let mut d = basic(); let ef = d.d.add_object(lopdf::Stream::new(dictionary! { "Type" => "EmbeddedFile" }, b"hello".to_vec()));
         let fs = d.d.add_object(dictionary! { "Type" => "Filespec", "F" => text_string("hello.txt"), "EF" => dictionary! { "F" => ef } });
@@ -2418,6 +2464,7 @@ fixtures! { contrast;
                 dictionary! {
                     "OCGs" => vec![Object::Reference(ocg_on), Object::Reference(ocg_off)],
                     "D" => dictionary! {
+                        "Name" => text_string("Default"),
                         "ON" => vec![Object::Reference(ocg_on)],
                         "OFF" => vec![Object::Reference(ocg_off)],
                     },
