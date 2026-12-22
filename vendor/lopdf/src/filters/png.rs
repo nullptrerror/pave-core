@@ -1,6 +1,5 @@
 use std::convert::{TryFrom, TryInto};
-use std::io::{Error, ErrorKind, Read, Result, Write};
-use std::mem;
+use std::io::{Error, ErrorKind, Result};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FilterType {
@@ -85,38 +84,28 @@ pub fn decode_row(filter: FilterType, bpp: usize, previous: &[u8], current: &mut
     }
 }
 
+/// PAVE: `bytes_per_row` comes from the file, so no buffer depends on it alone. The last row may be
+/// shorter than the others.
 pub fn decode_frame(content: &[u8], bpp: usize, bytes_per_row: usize) -> Result<Vec<u8>> {
-    // PAVE: the row length comes from the file, so check that the data holds a complete row before
-    // allocating one. Both row buffers are then no longer than the data.
-    if content.len() <= bytes_per_row {
-        return Ok(Vec::new());
-    }
-    let mut previous = Vec::new();
-    previous.try_reserve(bytes_per_row)?;
-    previous.resize(bytes_per_row, 0_u8);
-    let mut current = Vec::new();
-    current.try_reserve(bytes_per_row)?;
-    current.resize(bytes_per_row, 0_u8);
+    let first_above = vec![0_u8; bytes_per_row.min(content.len())];
     let mut decoded = Vec::new();
-    let mut pos = 0;
-    while pos < content.len() {
-        // PAVE: tolerate truncated PNG-predicted streams by stopping cleanly at a trailing
-        // partial row rather than failing the whole stream.
-        if content.len() - pos <= bytes_per_row { break; }
-        if let Ok(filter) = content[pos].try_into() {
-            pos += 1;
-            (&content[pos..]).read_exact(current.as_mut_slice())?;
-            pos += bytes_per_row;
-
-            decode_row(filter, bpp, previous.as_slice(), current.as_mut_slice());
-            decoded.write_all(current.as_slice())?;
-            mem::swap(&mut previous, &mut current);
-        } else {
+    decoded.try_reserve(content.len())?;
+    for row in content.chunks(bytes_per_row.saturating_add(1)) {
+        let Ok(filter) = row[0].try_into() else {
+            // What follows the last row need not be one.
+            if row.len() <= bytes_per_row && !decoded.is_empty() {
+                break;
+            }
             return Err(Error::new(
                 ErrorKind::InvalidData,
-                format!("invalid PNG filter type ({})", content[pos]),
+                format!("invalid PNG filter type ({})", row[0]),
             ));
-        }
+        };
+        let start = decoded.len();
+        decoded.extend_from_slice(&row[1..]);
+        let (done, current) = decoded.split_at_mut(start);
+        let above = if start == 0 { &first_above } else { &done[start - bytes_per_row..] };
+        decode_row(filter, bpp, above, current);
     }
     Ok(decoded)
 }

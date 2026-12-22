@@ -1080,9 +1080,9 @@ impl Stream {
                 b"FlateDecode" | b"Fl" => Self::decompress_zlib(input, params, limit)?,
                 b"BrotliDecode" => (Self::decompress_brotli(input, limit)?, true),
                 b"LZWDecode" | b"LZW" => Self::decompress_lzw(input, params, limit)?,
-                b"ASCII85Decode" | b"A85" => (Self::decode_ascii85(input, limit)?, true),
+                b"ASCII85Decode" | b"A85" => Self::decode_ascii85(input, limit)?,
                 b"ASCIIHexDecode" | b"AHx" => (Self::decode_ascii_hex(input, limit)?, true),
-                b"RunLengthDecode" | b"RL" => (Self::decode_run_length(input, limit)?, true),
+                b"RunLengthDecode" | b"RL" => Self::decode_run_length(input, limit)?,
                 // PAVE: the content is decrypted when the document is loaded.
                 b"Crypt" => (input.to_vec(), true),
                 other => {
@@ -1281,14 +1281,20 @@ impl Stream {
                     // encrypted PDFs). Retry with raw deflate, skipping the 2-byte
                     // zlib header and ignoring the checksum.
                     // PAVE: also when there is output, to tell a wrong or missing checksum from
-                    // damaged data.
+                    // damaged data. If the header is wrong too, this is not compressed data unless
+                    // it can be read to its end: any bytes give some output.
                     let mut raw = Vec::new();
-                    complete = inflate_into(&mut dec, false, &input[2..], &mut raw, limit).unwrap_or_else(|err| {
+                    let ended = inflate_into(&mut dec, false, &input[2..], &mut raw, limit).unwrap_or_else(|err| {
                         warn!("raw deflate fallback also failed: {err}");
                         false
                     });
-                    if raw.len() > output.len() {
-                        output = raw;
+                    let has_header = input[0] & 0x0f == 8 && u16::from_be_bytes([input[0], input[1]]) % 31 == 0;
+                    let over_limit = limit.is_some_and(|max| raw.len() > max);
+                    if has_header || over_limit || ended && dec.total_in() as usize >= input.len() / 2 {
+                        complete = ended;
+                        if raw.len() > output.len() {
+                            output = raw;
+                        }
                     }
                 }
             });
@@ -1301,8 +1307,10 @@ impl Stream {
         Ok((Self::decompress_predictor(output, params)?, complete))
     }
 
-    fn decode_ascii85(input: &[u8], limit: Option<usize>) -> Result<Vec<u8>> {
+    /// PAVE: also returns whether the data goes on to its end marker or, without one, to its end.
+    fn decode_ascii85(input: &[u8], limit: Option<usize>) -> Result<(Vec<u8>, bool)> {
         let mut output = vec![];
+        let mut complete = true;
         let mut buffer: u32 = 0;
         let mut count = 0;
         // Check for EOD marker
@@ -1312,7 +1320,7 @@ impl Stream {
             log::warn!("ASCII85 stream is missing its EOD marker");
             input
         };
-        for &ch in input_no_eod {
+        for (at, &ch) in input_no_eod.iter().enumerate() {
             // ASCII85 can amplify up to 4x (each `z` expands to four zero bytes),
             // so bound the output here rather than only after the fact; each
             // iteration appends at most 4 bytes, so output never exceeds max + 4.
@@ -1329,11 +1337,13 @@ impl Stream {
                 continue;
             }
 
-            if ch.is_ascii_whitespace() {
+            if crate::parser::is_whitespace(ch) {
                 continue;
             }
 
             if !(b'!'..=b'u').contains(&ch) {
+                let mut rest = input_no_eod[at + 1..].iter().filter(|&&ch| !crate::parser::is_whitespace(ch));
+                complete = ch == b'~' && rest.next().is_none_or(|&ch| ch == b'>');
                 break;
             }
             // A base-85 group encodes a value in 0..2^32; reject any group whose
@@ -1365,7 +1375,7 @@ impl Stream {
             output.extend_from_slice(&bytes[..count - 1]);
         }
 
-        Ok(output)
+        Ok((output, complete))
     }
 
     /// ASCIIHexDecode (PDF 32000-1:2008, 7.4.2): each byte is two hexadecimal
@@ -1383,7 +1393,7 @@ impl Stream {
             if ch == b'>' {
                 break;
             }
-            if ch.is_ascii_whitespace() {
+            if crate::parser::is_whitespace(ch) {
                 continue;
             }
             let nibble = (ch as char)
@@ -1404,8 +1414,10 @@ impl Stream {
     /// `0..=127` copies the next `l + 1` bytes literally, `129..=255` repeats the
     /// next byte `257 - l` times, and `128` marks the end of data. A stream that
     /// ends mid-run is decoded best-effort rather than treated as fatal.
-    fn decode_run_length(input: &[u8], limit: Option<usize>) -> Result<Vec<u8>> {
+    /// PAVE: also returns whether the last run is whole.
+    fn decode_run_length(input: &[u8], limit: Option<usize>) -> Result<(Vec<u8>, bool)> {
         let mut output = vec![];
+        let mut complete = true;
         let mut i = 0;
         while i < input.len() {
             if let Some(max) = limit
@@ -1417,19 +1429,26 @@ impl Stream {
             i += 1;
             match length {
                 128 => break,
+                // PAVE: the line break before `endstream`.
+                b'\r' | b'\n' if i == input.len() => break,
                 0..=127 => {
-                    let end = (i + length as usize + 1).min(input.len());
+                    let end = i + length as usize + 1;
+                    complete = end <= input.len();
+                    let end = end.min(input.len());
                     output.extend_from_slice(&input[i..end]);
                     i = end;
                 }
                 _ => {
-                    let Some(&byte) = input.get(i) else { break };
+                    let Some(&byte) = input.get(i) else {
+                        complete = false;
+                        break;
+                    };
                     output.resize(output.len() + (257 - length as usize), byte);
                     i += 1;
                 }
             }
         }
-        Ok(output)
+        Ok((output, complete))
     }
 
     fn decompress_predictor(mut data: Vec<u8>, params: Option<&Dictionary>) -> Result<Vec<u8>> {
@@ -1449,7 +1468,8 @@ impl Stream {
                 // bytes per row; the old max(8, bits) width over-read and failed on
                 // valid 1/2/4-bit images. The filter's left reference is whole bytes,
                 // rounded up to one.
-                data = png::decode_frame(data.as_slice(), layout.pixel_bytes, layout.row_bytes)?;
+                data = png::decode_frame(data.as_slice(), layout.pixel_bytes, layout.row_bytes)
+                    .map_err(|_| DecompressError::Predictor("a row has an unknown filter type"))?;
             }
             Ok(data)
         } else {
@@ -1576,7 +1596,7 @@ mod test {
             DId<j@<?3r@:F%a+D58'ATD4$Bl@l3De:,-DJs`8ARoFb/0JMK@qB4^F!,R<AKZ&-DfTqBG%G>u
             D.RTpAKYo'+CT/5+Cei#DII?(E,9)oF*2M7/c~>"#;
         let expected = "Man is distinguished, not only by his reason, but by this singular passion from other animals, which is a lust of the mind, that by a perseverance of delight in the continued and indefatigable generation of knowledge, exceeds the short vehemence of any carnal pleasure.";
-        let output = Stream::decode_ascii85(input.as_bytes(), None).unwrap();
+        let output = Stream::decode_ascii85(input.as_bytes(), None).unwrap().0;
         println!("{}", String::from_utf8(output.clone()).unwrap());
         assert_eq!(&output, expected.as_bytes());
     }
@@ -1597,7 +1617,7 @@ mod test {
         // is in range and must still decode.
         assert_eq!(
             Stream::decode_ascii85(b"s8W-!~>", None).unwrap(),
-            vec![255, 255, 255, 255]
+            (vec![255, 255, 255, 255], true)
         );
 
         for input in [
@@ -1627,7 +1647,7 @@ mod test {
         ];
         for (input, expected) in cases {
             assert_eq!(
-                &Stream::decode_ascii85(input, None).unwrap(),
+                &Stream::decode_ascii85(input, None).unwrap().0,
                 expected,
                 "input {input:?}"
             );
@@ -1756,11 +1776,11 @@ mod test {
         }
 
         const HUGE: i64 = 1 << 50;
-        // PNG: the data holds no complete row, so nothing is decoded.
+        // PNG: the data is one short row.
         for (colors, columns, bits) in [(1, HUGE, 8), (HUGE, 1, 8), (i64::MAX, i64::MAX, 16)] {
             assert_eq!(
                 Stream::decompress_predictor(vec![2, 1, 2, 3], Some(&params(12, colors, columns, bits))).unwrap(),
-                Vec::<u8>::new(),
+                vec![1, 2, 3],
                 "colors {colors}, columns {columns}, bits {bits}"
             );
         }
@@ -1865,6 +1885,51 @@ mod test {
     }
 
     #[test]
+    fn data_that_does_not_fit_its_filter_is_not_complete() {
+        use crate::Dictionary;
+        let decode = |filter: &str, content: &[u8]| {
+            let stream = Stream::new(crate::dictionary! { "Filter" => filter }, content.to_vec());
+            stream.plain_content_and_completeness(1 << 20).unwrap()
+        };
+        let cases: [(&str, &[u8], &[u8], bool); 13] = [
+            ("ASCII85Decode", b"87cURDZ~>", b"Hello", true),
+            ("ASCII85Decode", b"87cUR\0DZ ~ >\r\n", b"Hello", true),
+            ("ASCII85Decode", b"87cURDZ", b"Hello", true),
+            ("ASCII85Decode", b"87cURDZ~", b"Hello", true),
+            ("ASCII85Decode", b"87cURDZ{87cURDZ~>", b"Hello", false),
+            ("ASCII85Decode", b"87cURDZ~87cURDZ~>", b"Hello", false),
+            ("RunLengthDecode", b"\x01Hi\n", b"Hi", true),
+            ("RunLengthDecode", b"\x04Hi", b"Hi", false),
+            ("RunLengthDecode", b"\x01Hi\xff", b"Hi", false),
+            ("FlateDecode", b"BT /F1 12 Tf 72 500 Td (Text that is not compressed) Tj ET", b"", false),
+            ("FlateDecode", b"garbage, and more of it, garbage, and more of it", b"", false),
+            // An end marker that the first bytes happen to give.
+            ("FlateDecode", b"\x00\x00\x03\x00 and then much more that is not read at all", b"", false),
+            // Sound data after a wrong header.
+            ("FlateDecode", b"\x00\x00\xf3\x48\xcd\xc9\xc9\x07\x00", b"Hello", true),
+        ];
+        for (filter, content, expected, complete) in cases {
+            let decoded = decode(filter, content);
+            assert_eq!(decoded, (expected.to_vec(), complete), "{filter} {content:?}");
+        }
+
+        // Rows of three bytes, each after its filter type.
+        let rows = |data: &[u8]| {
+            let mut params = Dictionary::new();
+            params.set("Predictor", 12);
+            params.set("Columns", 3);
+            Stream::decompress_predictor(data.to_vec(), Some(&params))
+        };
+        assert_eq!(rows(&[2, 1, 2, 3, 2, 1, 1]).unwrap(), [1, 2, 3, 2, 3]);
+        assert_eq!(rows(&[2, 1, 2, 3, b'\n']).unwrap(), [1, 2, 3]);
+        assert_eq!(rows(&[]).unwrap(), []);
+        for wrong in [&b"q 1 0 0 1 0 0 cm"[..], b"q", &[2, 1, 2, 3, 9, 1, 2, 3]] {
+            let result = rows(wrong);
+            assert!(matches!(result, Err(Error::Decompress(DecompressError::Predictor(_)))), "{wrong:?}");
+        }
+    }
+
+    #[test]
     fn test_uncompressed_stream_returns_raw_content() {
         use crate::Dictionary;
 
@@ -1929,7 +1994,7 @@ mod test {
         input.extend_from_slice(b"~>");
 
         let full = Stream::decode_ascii85(&input, None).unwrap();
-        assert_eq!(full.len(), 4 * 1024 * 1024, "unbounded ASCII85 amplifies 4x");
+        assert_eq!(full.0.len(), 4 * 1024 * 1024, "unbounded ASCII85 amplifies 4x");
 
         assert!(matches!(
             Stream::decode_ascii85(&input, Some(1024 * 1024)),
@@ -2021,8 +2086,8 @@ mod test {
         ];
         for (input, expected) in cases {
             assert_eq!(
-                &Stream::decode_run_length(input, None).unwrap(),
-                expected,
+                Stream::decode_run_length(input, None).unwrap(),
+                (expected.clone(), true),
                 "input {input:?}"
             );
         }
@@ -2030,7 +2095,7 @@ mod test {
         // Run-length can amplify up to 128x, so an over-limit stream must be
         // rejected instead of allocating the full expansion (bomb guard).
         let bomb: Vec<u8> = std::iter::repeat_n([0x81u8, b'x'], 4096).flatten().collect();
-        assert_eq!(Stream::decode_run_length(&bomb, None).unwrap().len(), 128 * 4096);
+        assert_eq!(Stream::decode_run_length(&bomb, None).unwrap().0.len(), 128 * 4096);
         assert!(matches!(
             Stream::decode_run_length(&bomb, Some(64 * 1024)),
             Err(Error::Decompress(DecompressError::MemoryLimitExceeded { limit })) if limit == 64 * 1024

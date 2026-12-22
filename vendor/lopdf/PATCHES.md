@@ -30,7 +30,7 @@
    - Added a 256-byte `CHAR_CLASS` lookup table, direct byte-loop `space()`, `literal_string()` (with unescaped fast path), single-allocation unescaped `name()`, `array_with()`, and `inner_dictionary_with()` / `inner_dictionary_into_with()` (avoiding `shrink_to_fit()` reallocations on transient content-stream arrays and reusing a single `Box<Stream>` + dictionary/pixel buffers across streaming `BI` inline images in `content_strict_each`), first-byte operand loop dispatch in `operation_into_with`, and filter-first zero-error-alloc (`get_opt`) inline-image handling with an 8-byte SWAR `EI` scanner in `inline_image_impl_with()`.
    - Added `Operations::for_each_strict_fast` (`FastOp::Numeric`, `FastOp::InlineImage`, `FastOp::General`) with branch-light `parse_fast_num`, single-byte operator fast path, and `InlineImageFast::raw_dict` slice exposure for zero-allocation repeated inline-image dictionary caching.
 5. **Defensive predictor decoding (`src/filters/mod.rs`, `src/filters/png.rs`, `src/object.rs`):**
-   - Stop cleanly at a trailing partial row (`content.len() - pos < bytes_per_row + 1`) instead of failing the whole stream on truncated PNG-predicted image streams.
+   - Decode a last PNG row that is shorter than the others, as viewers do, instead of failing the whole stream. Fail with `DecompressError::Predictor` when the first row has no valid filter type.
    - Compute PNG and TIFF row sizes once in `RowLayout` with saturating arithmetic, and compare the declared row with the data before allocating row buffers, so `/Columns`, `/Colors`, and `/BitsPerComponent` cannot size an allocation or wrap (`ISO 32000-1`, 7.4.4.4, Table 8).
 6. **Direct `/Encrypt` dictionaries, lenient stream framing, empty indirect objects, and xref collision safety (`src/document.rs`, `src/parser/mod.rs`, `src/reader.rs`):**
    - Accept a direct `/Encrypt` dictionary in the file trailer alongside an indirect reference (`ISO 32000-1`, Table 15).
@@ -56,6 +56,9 @@
    - Find a stream's own crypt filter also when `/DecodeParms` is an array, and use Identity when there are no parameters (`ISO 32000-1`, 7.4.10, Table 14).
    - Use the Identity crypt filter when `/StmF` or `/StrF` names it or is missing (`ISO 32000-1`, Tables 20 & 26), instead of decrypting with RC4. Refuse a document whose crypt filter is not defined or uses an unknown method (`Error::UnsupportedCryptFilter`), because its content would be read as if it were not encrypted.
    - Tell complete `FlateDecode` and `LZWDecode` data from data that ends early or is damaged (`Stream::plain_content_and_completeness`). A wrong or missing checksum, a missing LZW end code, and a stream of only white space count as complete.
+   - Do the same for `ASCII85Decode` data with other characters in it and for `RunLengthDecode` data that ends within a run. Skip NUL as white space in `ASCII85Decode` and `ASCIIHexDecode` data (`ISO 32000-1`, 7.2.2).
+   - Give no output for `FlateDecode` data that has no valid header and cannot be read to its end. Before, bytes that are not compressed data at all gave a few random ones.
+   - Show the cause in the text of `Error::Decompress`.
    - Name the filter in the error for a filter that cannot be decoded, and do not send readers of a report to the upstream issue tracker.
    - Parse the first object number of a cross-reference section as `u64`, so that 32-bit and 64-bit builds read the same tables (`ISO 32000-1`, 7.5.4).
 9. **Finding the pages of damaged and encrypted files (`src/document.rs`, `src/reader.rs`, `src/object_stream.rs`, `src/encryption.rs`, `src/encryption/algorithms.rs`):**

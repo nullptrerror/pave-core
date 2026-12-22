@@ -26,7 +26,7 @@ pub enum Error {
     #[error("invalid character encoding")]
     CharacterEncoding,
     /// The stream couldn't be decompressed.
-    #[error("couldn't decompress stream")]
+    #[error("{0}")]
     Decompress(#[from] DecompressError),
     /// Failed to parse input.
     #[error("couldn't parse input")]
