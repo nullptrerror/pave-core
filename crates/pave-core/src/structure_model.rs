@@ -8,6 +8,7 @@ use crate::content_model::{union, LeafKind, PageContent};
 use crate::hooks::{DefaultHooks, ScanHooks};
 use crate::models::{Bounds, Occurrence};
 use crate::pdf_utils::*;
+use crate::role_map::{structure_type, RoleMap};
 use lopdf::{Dictionary, Document, Object, ObjectId};
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -78,7 +79,7 @@ pub struct StructureModel<'a> {
     pub elements: Vec<Element>,
     /// Elements directly under `StructTreeRoot`.
     pub roots: Vec<usize>,
-    pub role_map: HashMap<String, String>,
+    pub role_map: RoleMap,
     pub hooks: &'a dyn ScanHooks,
     page_numbers: HashMap<ObjectId, u32>,
     /// Per element: page -> bounds (text, images, and Form XObject paths).
@@ -327,33 +328,6 @@ pub struct Repeated {
     pub above: bool,
 }
 
-/// The most `/RoleMap` entries that lead from one structure type to its standard type. Real files
-/// use one or two. The limit keeps a long chain from being walked again for every element.
-pub const MAX_ROLE_STEPS: usize = 256;
-
-/// Resolves a structure type through `/RoleMap` until a standard PDF 1.7 type, an unmapped
-/// name, a cycle, or the limit is reached. Standard types return themselves directly.
-pub fn mapped_role(role_map: &HashMap<String, String>, role: &str) -> String {
-    let standard = |r: &str| crate::rules::document::STANDARD_TYPES.contains(&r);
-    if standard(role) {
-        return role.to_string();
-    }
-    let Some(mut current) = role_map.get(role).cloned() else {
-        return role.to_string();
-    };
-    let mut seen = HashSet::new();
-    while !standard(&current) {
-        let Some(next) = role_map.get(&current) else {
-            break;
-        };
-        if *next == current || seen.len() == MAX_ROLE_STEPS || !seen.insert(current.clone()) {
-            break;
-        }
-        current = next.clone();
-    }
-    current
-}
-
 fn parse_id(id: &str) -> Option<ObjectId> {
     let (n, g) = id.split_once(':')?;
     Some((n.parse().ok()?, g.parse().ok()?))
@@ -390,7 +364,7 @@ impl<'a> StructureModel<'a> {
     pub fn new(
         doc: &'a Document,
         root: Option<&'a Dictionary>,
-        role_map: HashMap<String, String>,
+        role_map: RoleMap,
         pages: &BTreeMap<u32, ObjectId>,
         content: &[PageContent],
     ) -> Self {
@@ -408,7 +382,7 @@ impl<'a> StructureModel<'a> {
     pub fn new_with(
         doc: &'a Document,
         root: Option<&'a Dictionary>,
-        role_map: HashMap<String, String>,
+        role_map: RoleMap,
         pages: &BTreeMap<u32, ObjectId>,
         content: &[PageContent],
         unparsable: &HashMap<ObjectId, String>,
@@ -427,7 +401,7 @@ impl<'a> StructureModel<'a> {
     pub fn new_with_hooks(
         doc: &'a Document,
         root: Option<&'a Dictionary>,
-        role_map: HashMap<String, String>,
+        role_map: RoleMap,
         pages: &BTreeMap<u32, ObjectId>,
         content: &[PageContent],
         unparsable: &HashMap<ObjectId, String>,
@@ -932,8 +906,8 @@ impl<'a> StructureModel<'a> {
             .ok()
             .and_then(|o| get_dict(self.doc, o))?;
         get_dict_entry(self.doc, dict, b"S")
-            .and_then(get_name_string)
-            .map(|s| mapped_role(&self.role_map, &s))
+            .and_then(structure_type)
+            .map(|s| self.role_map.mapped(&s).to_string())
     }
 
     pub fn declared_parent(&self, index: usize) -> DeclaredParent {
@@ -1041,7 +1015,7 @@ impl<'a> StructureModel<'a> {
             return None;
         }
         let role = get_dict_entry(self.doc, dict, b"S")
-            .and_then(get_name_string)
+            .and_then(structure_type)
             .unwrap_or_default();
         let page = self.page_of(dict).or(inherited_page);
         let page_obj = Self::page_object_of(dict).or(inherited_page_obj);
@@ -1051,7 +1025,7 @@ impl<'a> StructureModel<'a> {
         }
         self.elements.push(Element {
             id,
-            mapped: mapped_role(&self.role_map, &role),
+            mapped: self.role_map.mapped(&role).to_string(),
             role,
             parent,
             children: Vec::new(),
@@ -1853,8 +1827,8 @@ impl<'a> StructureModel<'a> {
                 return false;
             }
             if get_dict_entry(self.doc, dict, b"S")
-                .and_then(get_name_string)
-                .is_some_and(|s| mapped_role(&self.role_map, &s) == role)
+                .and_then(structure_type)
+                .is_some_and(|s| self.role_map.mapped(&s) == role)
             {
                 return true;
             }
@@ -1886,8 +1860,8 @@ impl<'a> StructureModel<'a> {
                 Some(_) => {}
             }
             let role = get_dict_entry(self.doc, parent, b"S")
-                .and_then(get_name_string)
-                .map(|s| mapped_role(&self.role_map, &s));
+                .and_then(structure_type)
+                .map(|s| self.role_map.mapped(&s).to_string());
             if role.as_deref() != Some("NonStruct") {
                 let index = match dict.get(b"P") {
                     Ok(Object::Reference(id)) => self.index_of.get(id).copied(),

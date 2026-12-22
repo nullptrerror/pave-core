@@ -3,6 +3,7 @@
 
 use crate::hooks::{DefaultHooks, ScanHooks};
 use crate::pdf_utils::*;
+use crate::role_map::{structure_type, type_name, RoleMap};
 use lopdf::{Dictionary, Document, Object, ObjectId};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -12,7 +13,7 @@ pub struct ValidationContext<'a> {
     pub doc: &'a Document,
     pub catalog: &'a Dictionary,
     pub pages: BTreeMap<u32, ObjectId>,
-    pub role_map: HashMap<String, String>,
+    pub role_map: RoleMap,
     pub struct_tree_root_id: Option<ObjectId>,
     pub struct_tree_root: Option<&'a Dictionary>,
     pub parent_tree: HashMap<i64, Vec<Option<ObjectId>>>,
@@ -244,7 +245,7 @@ impl<'a> ValidationContext<'a> {
             }
         }
 
-        let mut role_map = HashMap::new();
+        let mut role_map: HashMap<String, String> = HashMap::new();
         if let Some(st_dict) = struct_tree_root {
             if let Some(rm_obj) = get_dict_entry(doc, st_dict, b"RoleMap") {
                 if let Some(rm_dict) = get_dict(doc, rm_obj) {
@@ -253,11 +254,8 @@ impl<'a> ValidationContext<'a> {
                             lopdf::Object::Reference(id) => doc.get_object(*id).ok(),
                             other => Some(other),
                         };
-                        if let Some(lopdf::Object::Name(target)) = resolved {
-                            role_map.insert(
-                                String::from_utf8_lossy(custom).into_owned(),
-                                String::from_utf8_lossy(target).into_owned(),
-                            );
+                        if let Some(target) = resolved.and_then(structure_type) {
+                            role_map.insert(type_name(custom), target);
                         }
                     }
                 }
@@ -325,7 +323,7 @@ impl<'a> ValidationContext<'a> {
             doc,
             catalog,
             pages,
-            role_map,
+            role_map: RoleMap::new(role_map),
             struct_tree_root_id,
             struct_tree_root,
             parent_tree,
@@ -387,19 +385,5 @@ impl<'a> ValidationContext<'a> {
             return Ok(None);
         };
         self.hooks.parent_tree_lookup(self.doc, root, key)
-    }
-
-    /// Resolves custom tags through the RoleMap to their standard PDF/UA tag name.
-    pub fn resolve_tag<'s>(&'s self, tag: &'s str) -> &'s str {
-        let mut current = tag;
-        let mut depth = 0;
-        while let Some(mapped) = self.role_map.get(current) {
-            current = mapped.as_str();
-            depth += 1;
-            if depth > 16 {
-                break;
-            }
-        }
-        current
     }
 }

@@ -8,7 +8,8 @@ use crate::collector::IssueCollector;
 use crate::context::ValidationContext;
 use crate::models::Occurrence;
 use crate::pdf_utils::*;
-use crate::structure_model::{StructureModel, MAX_ROLE_STEPS};
+use crate::role_map::{structure_type, type_name};
+use crate::structure_model::StructureModel;
 use lopdf::Dictionary;
 use std::collections::HashSet;
 
@@ -889,8 +890,8 @@ fn check_role_map(ctx: &ValidationContext, collector: &mut IssueCollector) {
     let mut entries: Vec<(String, String)> = role_map
         .iter()
         .map(|(key, value)| {
-            let from = String::from_utf8_lossy(key).into_owned();
-            let to = get_name_string(ctx.doc.dereference(value).map(|(_, o)| o).unwrap_or(value))
+            let from = type_name(key);
+            let to = structure_type(ctx.doc.dereference(value).map(|(_, o)| o).unwrap_or(value))
                 .unwrap_or_default();
             (from, to)
         })
@@ -947,32 +948,10 @@ fn names_on_cycles<'m>(map: &std::collections::HashMap<&'m str, &'m str>) -> Has
 
 /// Checks that non-standard structure types map transitively to a standard PDF 1.7 structure type.
 fn check_unmapped_types(model: &StructureModel, collector: &mut IssueCollector) {
-    let resolves = |role: &str| {
-        let mut role = role;
-        for _ in 0..=MAX_ROLE_STEPS {
-            if STANDARD_TYPES.contains(&role) {
-                return true;
-            }
-            match model.role_map.get(role) {
-                Some(next) if next != role => role = next,
-                _ => return false,
-            }
-        }
-        false
-    };
     // Every /RoleMap entry (from -> to) must map to a standard PDF 1.7 structure type
     // or to another key in /RoleMap (ISO 14289-1, 7.1). Circular mappings among /RoleMap
     // keys are reported by check_role_map (role-map-cycle) and on used elements below.
-    let mut keys: Vec<&String> = model
-        .role_map
-        .iter()
-        .filter(|(_, to)| {
-            !STANDARD_TYPES.contains(&to.as_str()) && !model.role_map.contains_key(*to)
-        })
-        .map(|(from, _)| from)
-        .collect();
-    keys.sort();
-    for key in keys {
+    for key in model.role_map.dead_ends() {
         collector.add_issue(
             "role-map-custom/unmapped",
             &format!("Custom structure type \"{key}\" is not mapped to a standard type"),
@@ -988,7 +967,7 @@ fn check_unmapped_types(model: &StructureModel, collector: &mut IssueCollector) 
         if STANDARD_TYPES.contains(&element.role.as_str()) {
             continue;
         }
-        if resolves(&element.role) {
+        if model.role_map.is_mapped_to_standard(&element.role) {
             collector.record_pass(UA_WCAG);
         } else {
             collector.add_element_issue(
