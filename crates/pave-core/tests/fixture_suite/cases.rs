@@ -1572,7 +1572,8 @@ fixtures! { fonts;
             let file = d.d.get_dictionary(desc).unwrap().get(b"FontFile").unwrap().as_reference().unwrap();
             let file = d.d.get_object_mut(file).unwrap().as_stream_mut().unwrap();
             let clear = file.dict.get(b"Length1").unwrap().as_i64().unwrap() as usize;
-            file.content.truncate(clear);
+            let clear = file.content[..clear].to_vec();
+            file.set_content(clear);
         })
     };
     "font-cmap-symbol" => "the box font as a symbolic font with the character maps (1,0) and (3,0)", || box_font_cmaps(4, &[(1, 0), (3, 0)]).finish();
