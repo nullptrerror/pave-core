@@ -255,7 +255,10 @@ fn check_table(model: &StructureModel, table: usize, collector: &mut IssueCollec
             .kid_elements(r)
             .filter(|&c| matches!(role(c), "TD" | "TH"))
         {
-            shape.add_cell(i, span(c, b"RowSpan"), span(c, b"ColSpan"));
+            // Some producers list a merged cell once for each column it covers.
+            let columns = i64::from(model.elements[c].listings);
+            let columns = columns.saturating_mul(span(c, b"ColSpan"));
+            shape.add_cell(i, span(c, b"RowSpan"), columns);
         }
     }
     let (widths, even_below) = shape.widths(rows.len());

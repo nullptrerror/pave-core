@@ -60,6 +60,8 @@ pub struct Element {
     /// Standard structure type after following `/RoleMap`.
     pub mapped: String,
     pub parent: Option<usize>,
+    /// How often `parent` lists the element. It has one place all the same.
+    pub listings: u32,
     pub children: Vec<usize>,
     pub content: Vec<ContentRef>,
     /// Kids in `/K` order as element index or content reference index.
@@ -1002,6 +1004,9 @@ impl<'a> StructureModel<'a> {
                     let above = std::iter::successors(parent, |&p| self.elements[p].parent)
                         .any(|p| p == element);
                     self.repeated.push(Repeated { element, above });
+                    if parent == self.elements[element].parent {
+                        self.elements[element].listings += 1;
+                    }
                 }
                 return None;
             }
@@ -1032,6 +1037,7 @@ impl<'a> StructureModel<'a> {
             mapped: self.role_map.mapped(&role).to_string(),
             role,
             parent,
+            listings: 1,
             children: Vec::new(),
             content: Vec::new(),
             kids: Vec::new(),

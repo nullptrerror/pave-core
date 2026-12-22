@@ -1347,6 +1347,28 @@ fn shared_elements_do_not_drive_time() {
     assert_eq!(shared.map(|i| i.occurrence_count), Some(40));
 }
 
+/// Some producers list a merged cell once for each column it covers. That is one defect, not a
+/// table of uneven rows.
+#[test]
+fn a_cell_listed_twice_covers_two_columns() {
+    let mut d = fixture_suite::builder::Doc::new();
+    let table = d.elem(None, "Table");
+    for (y, texts) in [(700.0, &["a", "b"][..]), (680.0, &["merged"][..])] {
+        let row = d.elem(Some(table), "TR");
+        for (text, x) in texts.iter().zip([72.0, 200.0]) {
+            let cell = d.elem(Some(row), "TD");
+            d.text(cell, 0, x, y, 12.0, text);
+            if texts.len() == 1 {
+                d.kids.entry(row).or_default().push(cell.into());
+            }
+        }
+    }
+    let report = Scanner::scan_bytes(&d.finish(), "merged.pdf", None).expect("scan");
+    let ids: Vec<&str> = report.issues.iter().map(|i| i.id.as_str()).collect();
+    assert!(ids.contains(&"file-syntax/structure-parents"), "{ids:?}");
+    assert!(!ids.contains(&"table-shape/irregular-row"), "{ids:?}");
+}
+
 /// Many elements that share one long value, or one parent, cost no more than each of them read
 /// once: the work must not grow with the product of the two.
 #[test]
