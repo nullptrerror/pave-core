@@ -39,12 +39,16 @@
   },
   "issues": [
     {
-      "id": "PDFParsable-InvalidColorOperands",
+      "id": "file-syntax/colour-operands",
       "caption": "Color operator 'rg' has 2 operands where its color space (DeviceRGB) needs 3 (ISO 32000-1, 8.6.8)",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 6.1",
+        "ISO 32000-1:2008"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -57,12 +61,16 @@
       ]
     },
     {
-      "id": "PDFParsable-InvalidContentStream",
+      "id": "file-syntax/content-stream",
       "caption": "Operator 'rg' with the wrong number of operands (ISO 32000-1, Annex A)",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 6.1",
+        "ISO 32000-1:2008"
       ],
       "occurrenceCount": 1,
       "pages": {

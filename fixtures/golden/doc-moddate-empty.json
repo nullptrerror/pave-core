@@ -39,12 +39,16 @@
   },
   "issues": [
     {
-      "id": "PDFParsable-InvalidPdfDate",
-      "caption": "The date '' is not a valid pdf date. See ISO 32000-2 7.9.4 for more details.'",
+      "id": "file-syntax/date",
+      "caption": "Date '' does not follow the PDF date format (ISO 32000-1, 7.9.4)",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 6.1",
+        "ISO 32000-1:2008"
       ],
       "occurrenceCount": 2,
       "documentOccurrences": 2,

@@ -39,17 +39,21 @@
   },
   "issues": [
     {
-      "id": "DocumentHasHeadings-NoHeadings",
-      "caption": "Document does not contain headings",
+      "id": "headings/none",
+      "caption": "Document has no headings",
       "status": "warning",
       "standards": [
         "quality"
+      ],
+      "references": [
+        "Matterhorn 14-001",
+        "WCAG 2.2, 2.4.6"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,
       "occurrences": [
         {
-          "context": "Document does not contain headings"
+          "context": "Document has no headings"
         }
       ]
     }

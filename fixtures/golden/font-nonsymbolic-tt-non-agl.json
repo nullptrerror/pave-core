@@ -39,12 +39,16 @@
   },
   "issues": [
     {
-      "id": "NonSymbolicTTFontContainsOnlyAdobeGlyphNames-NonSymbolicGlyphNames",
-      "caption": "Glyph names in non-symbolic TrueType not listed in Adobe Glyph List",
+      "id": "truetype-glyph-names/unlisted",
+      "caption": "TrueType /Differences array uses glyph names outside the Adobe Glyph List",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.21.6",
+        "Matterhorn 31-022"
       ],
       "occurrenceCount": 1,
       "pages": {

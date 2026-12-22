@@ -39,12 +39,18 @@
   },
   "issues": [
     {
-      "id": "DisplayDocTitleIsTrue-NotSet",
-      "caption": "\"DisplayDocTitle\" entry is not set",
+      "id": "title-display/off",
+      "caption": "Window shows the file name instead of the document title",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.1",
+        "Matterhorn 07-001",
+        "Matterhorn 07-002",
+        "WCAG 2.2, 2.4.2"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,

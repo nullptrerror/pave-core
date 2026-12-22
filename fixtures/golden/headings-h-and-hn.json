@@ -39,12 +39,16 @@
   },
   "issues": [
     {
-      "id": "HeadingStructureTypesNotMixed-MixedStructureElements",
-      "caption": "\"H\" and \"Hn\" structure elements found",
+      "id": "heading-style/mixed",
+      "caption": "Document mixes unnumbered (H) and numbered (H1, H2, ...) headings",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.4.4",
+        "Matterhorn 14-007"
       ],
       "occurrenceCount": 1,
       "pages": {

@@ -39,12 +39,16 @@
   },
   "issues": [
     {
-      "id": "PDFParsable-InvalidTypeEntry",
+      "id": "file-syntax/type-entry",
       "caption": "Dictionary of object 11 0 whose /Type is no name (ISO 32000-1, 7.3.7)",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 6.1",
+        "ISO 32000-1:2008"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,

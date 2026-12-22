@@ -39,24 +39,15 @@
   },
   "issues": [
     {
-      "id": "ValidLanguageCheck-SyntaxError",
-      "caption": "Document language metadata contains a syntax error",
+      "id": "document-language/malformed",
+      "caption": "Document language is missing or is not a valid language tag",
       "status": "failed",
       "standards": [
         "pdfua"
       ],
-      "occurrenceCount": 1,
-      "documentOccurrences": 1,
-      "occurrences": [
-        {}
-      ]
-    },
-    {
-      "id": "WCAG2LanguageOfPageCheckSet-SyntaxError",
-      "caption": "Document language metadata contains a syntax error",
-      "status": "failed",
-      "standards": [
-        "wcag"
+      "references": [
+        "ISO 14289-1:2014, 7.2",
+        "Matterhorn 11-006"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,
@@ -65,12 +56,33 @@
       ]
     },
     {
-      "id": "TextContentHasLanguage-UnknownLanguage",
-      "caption": "Natural language for text object cannot be determined",
+      "id": "page-language/malformed",
+      "caption": "Document language is missing or is not a valid language tag",
+      "status": "failed",
+      "standards": [
+        "wcag"
+      ],
+      "references": [
+        "WCAG 2.2, 3.1.1"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {}
+      ]
+    },
+    {
+      "id": "text-language/undetermined",
+      "caption": "Language of this text is not declared",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.2",
+        "Matterhorn 11-001",
+        "WCAG 2.2, 3.1.2"
       ],
       "occurrenceCount": 3,
       "pages": {
@@ -107,12 +119,17 @@
       ]
     },
     {
-      "id": "ExpansionTextHasLanguage-NaturalLanguageUnknown",
-      "caption": "Natural language of expansion text cannot be determined",
+      "id": "expansion-language/undetermined",
+      "caption": "Language of the abbreviation expansion (/E) is not declared",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.2",
+        "Matterhorn 11-002",
+        "WCAG 2.2, 3.1.2"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -131,12 +148,17 @@
       ]
     },
     {
-      "id": "OutlineItemHasLanguage-UnknownLanguage",
-      "caption": "Natural language of a bookmark (outline item) cannot be determined",
+      "id": "bookmark-language/undetermined",
+      "caption": "Language of the bookmark titles is not declared",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.2",
+        "Matterhorn 11-003",
+        "WCAG 2.2, 3.1.2"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,

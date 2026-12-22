@@ -39,12 +39,16 @@
   },
   "issues": [
     {
-      "id": "PDFParsable-InvalidContentStream",
+      "id": "file-syntax/content-stream",
       "caption": "Page /MediaBox entry must be an array of four numbers (ISO 32000-1, 7.9.5 & Table 30)",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 6.1",
+        "ISO 32000-1:2008"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -57,11 +61,14 @@
       ]
     },
     {
-      "id": "TextTagContainsOnlyWhitespace-OnlyWhitespaces",
-      "caption": "Tagged text consists of only whitespace",
+      "id": "blank-element/whitespace",
+      "caption": "Structure element holds nothing but whitespace",
       "status": "warning",
       "standards": [
         "quality"
+      ],
+      "references": [
+        "Matterhorn 01-006"
       ],
       "occurrenceCount": 2,
       "pages": {

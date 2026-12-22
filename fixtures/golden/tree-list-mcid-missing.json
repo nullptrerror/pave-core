@@ -39,12 +39,16 @@
   },
   "issues": [
     {
-      "id": "StructuralParentTree-MCIDEntryMissing",
-      "caption": "Entry for given \"MCID\" missing",
+      "id": "parent-tree/mcid-missing",
+      "caption": "Parent tree has no entry for this marked-content identifier",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.1",
+        "ISO 32000-1:2008, 14.7.4.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -63,12 +67,16 @@
       ]
     },
     {
-      "id": "PDFParsable-MarkedContentNotFound",
+      "id": "file-syntax/marked-content-missing",
       "caption": "Structure element whose marked-content identifier 9 is not in the content of page 1 (ISO 32000-1, 14.7.4.2)",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 6.1",
+        "ISO 32000-1:2008"
       ],
       "occurrenceCount": 1,
       "pages": {

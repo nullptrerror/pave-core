@@ -39,11 +39,14 @@
   },
   "issues": [
     {
-      "id": "TOCILinksPointToCorrectDestination-IncorrectDestination",
-      "caption": "\"TOCI\" element links to an incorrect destination",
+      "id": "toc-target/wrong-heading",
+      "caption": "Table of contents entry does not lead to the matching heading",
       "status": "warning",
       "standards": [
         "quality"
+      ],
+      "references": [
+        "WCAG 2.2, 2.4.4"
       ],
       "occurrenceCount": 1,
       "pages": {

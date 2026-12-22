@@ -39,11 +39,14 @@
   },
   "issues": [
     {
-      "id": "TextTagContainsOnlyWhitespace-OnlyWhitespaces",
-      "caption": "Tagged text consists of only whitespace",
+      "id": "blank-element/whitespace",
+      "caption": "Structure element holds nothing but whitespace",
       "status": "warning",
       "standards": [
         "quality"
+      ],
+      "references": [
+        "Matterhorn 01-006"
       ],
       "occurrenceCount": 1,
       "pages": {

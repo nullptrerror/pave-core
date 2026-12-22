@@ -39,12 +39,16 @@
   },
   "issues": [
     {
-      "id": "SymbolicTTFontContainsNoEncoding-ContainsEncoding",
-      "caption": "Symbolic TrueType font contains encoding entry",
+      "id": "symbolic-truetype/has-encoding",
+      "caption": "Symbolic TrueType font must not have an /Encoding entry",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.21.6",
+        "Matterhorn 31-024"
       ],
       "occurrenceCount": 1,
       "pages": {

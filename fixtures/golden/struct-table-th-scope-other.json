@@ -39,12 +39,17 @@
   },
   "issues": [
     {
-      "id": "THHasAssociatedCells-NoSubcells",
-      "caption": "Table header cell has no associated subcells",
+      "id": "header-cells/unassociated",
+      "caption": "Header cell does not apply to any data cell",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.5",
+        "Matterhorn 15-003",
+        "WCAG 2.2, 1.3.1"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -63,12 +68,16 @@
       ]
     },
     {
-      "id": "PDFParsable-InvalidAttributeValue",
+      "id": "file-syntax/attribute-value",
       "caption": "Unknown /Scope value Diagonal (ISO 32000-1, 14.8.5.7)",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 6.1",
+        "ISO 32000-1:2008"
       ],
       "occurrenceCount": 1,
       "pages": {

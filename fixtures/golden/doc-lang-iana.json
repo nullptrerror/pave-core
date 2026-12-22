@@ -39,11 +39,15 @@
   },
   "issues": [
     {
-      "id": "ValidLanguageCheck-IANANotRecommended",
-      "caption": "IANA-defined registrations are not recommended for document language metadata",
+      "id": "document-language/irregular",
+      "caption": "Document language uses an old \"i-\" registration that few tools support",
       "status": "warning",
       "standards": [
         "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.2",
+        "Matterhorn 11-006"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,
@@ -52,11 +56,14 @@
       ]
     },
     {
-      "id": "WCAG2LanguageOfPageCheckSet-IANANotRecommended",
-      "caption": "IANA-defined registrations are not recommended for document language metadata",
+      "id": "page-language/irregular",
+      "caption": "Document language uses an old \"i-\" registration that few tools support",
       "status": "warning",
       "standards": [
         "wcag"
+      ],
+      "references": [
+        "WCAG 2.2, 3.1.1"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,

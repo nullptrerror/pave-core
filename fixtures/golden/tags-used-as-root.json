@@ -39,12 +39,16 @@
   },
   "issues": [
     {
-      "id": "HeadingStructureTypesNotMixed-MixedStructureElements",
-      "caption": "\"H\" and \"Hn\" structure elements found",
+      "id": "heading-style/mixed",
+      "caption": "Document mixes unnumbered (H) and numbered (H1, H2, ...) headings",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.4.4",
+        "Matterhorn 14-007"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -63,12 +67,16 @@
       ]
     },
     {
-      "id": "PartTag-PartAsRoot",
-      "caption": "\"Part\" structure element used as root element",
+      "id": "nesting-Part/at-root",
+      "caption": "Part element is not inside any other structure element",
       "status": "warning",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -87,12 +95,16 @@
       ]
     },
     {
-      "id": "ArtTag-UsedAsRoot",
-      "caption": "\"Art\" structure element used as root element",
+      "id": "nesting-Art/at-root",
+      "caption": "Art element is not inside any other structure element",
       "status": "warning",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -111,12 +123,16 @@
       ]
     },
     {
-      "id": "BlockQuoteTag-UsedAsRoot",
-      "caption": "\"BlockQuote\" structure element used as root element",
+      "id": "nesting-BlockQuote/at-root",
+      "caption": "BlockQuote element is not inside any other structure element",
       "status": "warning",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -135,12 +151,16 @@
       ]
     },
     {
-      "id": "DivTag-UsedAsRoot",
-      "caption": "\"Div\" structure element used as root element",
+      "id": "nesting-Div/at-root",
+      "caption": "Div element is not inside any other structure element",
       "status": "warning",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -159,12 +179,16 @@
       ]
     },
     {
-      "id": "HTag-UsedAsRoot",
-      "caption": "\"H\" structure element used as root element",
+      "id": "nesting-H/at-root",
+      "caption": "H element is not inside any other structure element",
       "status": "warning",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -183,12 +207,16 @@
       ]
     },
     {
-      "id": "H1Tag-UsedAsRoot",
-      "caption": "\"H1\" structure element used as root element",
+      "id": "nesting-H1/at-root",
+      "caption": "H1 element is not inside any other structure element",
       "status": "warning",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -207,12 +235,16 @@
       ]
     },
     {
-      "id": "H2Tag-UsedAsRoot",
-      "caption": "\"H2\" structure element used as root element",
+      "id": "nesting-H2/at-root",
+      "caption": "H2 element is not inside any other structure element",
       "status": "warning",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -231,12 +263,16 @@
       ]
     },
     {
-      "id": "H3Tag-UsedAsRoot",
-      "caption": "\"H3\" structure element used as root element",
+      "id": "nesting-H3/at-root",
+      "caption": "H3 element is not inside any other structure element",
       "status": "warning",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -255,12 +291,16 @@
       ]
     },
     {
-      "id": "H4Tag-UsedAsRoot",
-      "caption": "\"H4\" structure element used as root element",
+      "id": "nesting-H4/at-root",
+      "caption": "H4 element is not inside any other structure element",
       "status": "warning",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -279,12 +319,16 @@
       ]
     },
     {
-      "id": "H5Tag-UsedAsRoot",
-      "caption": "\"H5\" structure element used as root element",
+      "id": "nesting-H5/at-root",
+      "caption": "H5 element is not inside any other structure element",
       "status": "warning",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -303,12 +347,16 @@
       ]
     },
     {
-      "id": "H6Tag-UsedAsRoot",
-      "caption": "\"H6\" structure element used as root element",
+      "id": "nesting-H6/at-root",
+      "caption": "H6 element is not inside any other structure element",
       "status": "warning",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -327,12 +375,16 @@
       ]
     },
     {
-      "id": "CaptionTag-UsedAsRoot",
-      "caption": "\"Caption\" structure element used as root element",
+      "id": "nesting-Caption/at-root",
+      "caption": "Caption element is not inside any other structure element",
       "status": "warning",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -351,12 +403,16 @@
       ]
     },
     {
-      "id": "LblTag-UsedAsRoot",
-      "caption": "\"Lbl\" structure element used as root element",
+      "id": "nesting-Lbl/at-root",
+      "caption": "Lbl element is not inside any other structure element",
       "status": "warning",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-005",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -375,12 +431,16 @@
       ]
     },
     {
-      "id": "FigureTag-UsedAsRoot",
-      "caption": "\"Figure\" structure element used as root element",
+      "id": "nesting-Figure/at-root",
+      "caption": "Figure element is not inside any other structure element",
       "status": "warning",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -399,13 +459,17 @@
       ]
     },
     {
-      "id": "FigureHasBBox-NoBoundingBox",
-      "caption": "\"Figure\" element on a single page with no bounding box",
+      "id": "figure-bbox/missing",
+      "caption": "Figure on a single page has no bounding box (/BBox)",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
       ],
+      "references": [
+        "ISO 14289-1:2014, 7.3",
+        "ISO 32000-1:2008, 14.8.5.4.3"
+      ],
       "occurrenceCount": 1,
       "pages": {
         "1": 1
@@ -423,12 +487,16 @@
       ]
     },
     {
-      "id": "FormulaTag-UsedAsRoot",
-      "caption": "\"Formula\" structure element used as root element",
+      "id": "nesting-Formula/at-root",
+      "caption": "Formula element is not inside any other structure element",
       "status": "warning",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -447,12 +515,16 @@
       ]
     },
     {
-      "id": "LinkTag-UsedAsRoot",
-      "caption": "\"Link\" structure element used as root element",
+      "id": "nesting-Link/at-root",
+      "caption": "Link element is not inside any other structure element",
       "status": "warning",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -471,12 +543,16 @@
       ]
     },
     {
-      "id": "AnnotTag-UsedAsRoot",
-      "caption": "\"Annot\" structure element used as root element",
+      "id": "nesting-Annot/at-root",
+      "caption": "Annot element is not inside any other structure element",
       "status": "warning",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -495,12 +571,16 @@
       ]
     },
     {
-      "id": "ReferenceTag-UsedAsRoot",
-      "caption": "\"Reference\" structure element used as root element",
+      "id": "nesting-Reference/at-root",
+      "caption": "Reference element is not inside any other structure element",
       "status": "warning",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -519,12 +599,16 @@
       ]
     },
     {
-      "id": "QuoteTag-UsedAsRoot",
-      "caption": "\"Quote\" structure element used as root element",
+      "id": "nesting-Quote/at-root",
+      "caption": "Quote element is not inside any other structure element",
       "status": "warning",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -543,12 +627,16 @@
       ]
     },
     {
-      "id": "CodeTag-UsedAsRoot",
-      "caption": "\"Code\" structure element used as root element",
+      "id": "nesting-Code/at-root",
+      "caption": "Code element is not inside any other structure element",
       "status": "warning",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -567,12 +655,16 @@
       ]
     },
     {
-      "id": "FormTag-UsedAsRoot",
-      "caption": "\"Form\" structure element used as root element",
+      "id": "nesting-Form/at-root",
+      "caption": "Form element is not inside any other structure element",
       "status": "warning",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -591,12 +683,16 @@
       ]
     },
     {
-      "id": "BibEntryTag-UsedAsRoot",
-      "caption": "\"BibEntry\" structure element used as root element",
+      "id": "nesting-BibEntry/at-root",
+      "caption": "BibEntry element is not inside any other structure element",
       "status": "warning",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -615,12 +711,16 @@
       ]
     },
     {
-      "id": "TableTag-UsedAsRoot",
-      "caption": "\"Table\" structure element used as root element",
+      "id": "nesting-Table/at-root",
+      "caption": "Table element is not inside any other structure element",
       "status": "warning",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-004",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -639,12 +739,16 @@
       ]
     },
     {
-      "id": "CompleteTables-PossiblyIncompleteTable",
-      "caption": "\"Table\" structure is possibly incomplete due to a missing \"TH\" or \"TD\" element",
+      "id": "table-cells/missing",
+      "caption": "Table has no header cells or no data cells",
       "status": "warning",
       "standards": [
         "quality"
       ],
+      "references": [
+        "Matterhorn 15-001",
+        "WCAG 2.2, 1.3.1"
+      ],
       "occurrenceCount": 1,
       "pages": {
         "1": 1
@@ -662,12 +766,16 @@
       ]
     },
     {
-      "id": "LTag-UsedAsRoot",
-      "caption": "\"L\" structure element used as root element",
+      "id": "nesting-L/at-root",
+      "caption": "L element is not inside any other structure element",
       "status": "warning",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-005",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -686,35 +794,16 @@
       ]
     },
     {
-      "id": "TOCTag-UsedAsRoot",
-      "caption": "\"TOC\" structure element used as root element",
+      "id": "nesting-TOC/at-root",
+      "caption": "TOC element is not inside any other structure element",
       "status": "warning",
       "standards": [
         "pdfua",
         "wcag"
       ],
-      "occurrenceCount": 1,
-      "pages": {
-        "1": 1
-      },
-      "occurrences": [
-        {
-          "pageNumber": 1,
-          "bounds": {
-            "left": 72.0,
-            "bottom": 292.0,
-            "right": 126.0,
-            "top": 302.0
-          }
-        }
-      ]
-    },
-    {
-      "id": "TOCIContainsLink-LinkMissing",
-      "caption": "\"TOCI\" element does not contain a \"Link\" element that points to another element",
-      "status": "warning",
-      "standards": [
-        "quality"
+      "references": [
+        "Matterhorn 09-006",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -733,11 +822,42 @@
       ]
     },
     {
-      "id": "MarkedContentIsInLegalPosition-PossibleInadmissibleLocation",
-      "caption": "Content in a possibly inadmissible location",
+      "id": "toc-link/missing",
+      "caption": "Table of contents entry has no link",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "WCAG 2.2, 2.4.5"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 292.0,
+            "right": 126.0,
+            "top": 302.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "content-placement/questionable",
+      "caption": "Content sits directly in a grouping element instead of a paragraph or similar",
       "status": "warning",
       "standards": [
         "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.1",
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 3,
       "pages": {

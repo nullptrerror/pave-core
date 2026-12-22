@@ -39,12 +39,16 @@
   },
   "issues": [
     {
-      "id": "PDFParsable-InvalidContentStream",
+      "id": "file-syntax/content-stream",
       "caption": "Operator 'q' with the wrong number of operands (ISO 32000-1, Annex A)",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 6.1",
+        "ISO 32000-1:2008"
       ],
       "occurrenceCount": 1,
       "pages": {

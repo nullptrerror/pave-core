@@ -70,6 +70,9 @@ pub struct IssueGroup {
     pub caption: String,
     pub status: String, // "failed", "warning"
     pub standards: Vec<String>,
+    /// Standards clauses behind the rule (see [`crate::issues`]).
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub references: Vec<String>,
     pub occurrence_count: usize,
     #[serde(skip_serializing_if = "BTreeMap::is_empty", default)]
     pub pages: BTreeMap<String, usize>,
@@ -556,6 +559,10 @@ impl ScanReport {
             serde_json::to_writer(&mut *out, &group.status).map_err(map_json)?;
             out.write_all(b",\"standards\":")?;
             serde_json::to_writer(&mut *out, &group.standards).map_err(map_json)?;
+            if !group.references.is_empty() {
+                out.write_all(b",\"references\":")?;
+                serde_json::to_writer(&mut *out, &group.references).map_err(map_json)?;
+            }
             out.write_all(b",\"occurrenceCount\":")?;
             serde_json::to_writer(&mut *out, &group.occurrence_count).map_err(map_json)?;
             if !group.pages.is_empty() {
@@ -823,30 +830,33 @@ mod tests {
             },
             issues: vec![
                 IssueGroup {
-                    id: "SmallIssue-One".to_string(),
+                    id: "small/one".to_string(),
                     caption: "Small \"issue\"".to_string(),
                     status: "failed".to_string(),
                     standards: vec!["pdfua".to_string()],
+                    references: vec!["Matterhorn 01-005".to_string()],
                     occurrence_count: 1,
                     pages: BTreeMap::new(),
                     document_occurrences: 1,
                     occurrences: vec![Occurrence::document()],
                 },
                 IssueGroup {
-                    id: "MediumIssue-Context".to_string(),
+                    id: "medium/context".to_string(),
                     caption: "Medium issue".to_string(),
                     status: "warning".to_string(),
                     standards: vec!["wcag".to_string()],
+                    references: vec!["Matterhorn 01-005".to_string()],
                     occurrence_count: medium_occs.len(),
                     pages: BTreeMap::new(),
                     document_occurrences: 0,
                     occurrences: medium_occs,
                 },
                 IssueGroup {
-                    id: "SnippetIssue-Images".to_string(),
+                    id: "snippet/images".to_string(),
                     caption: "Image snippets".to_string(),
                     status: "failed".to_string(),
                     standards: vec!["pdfua".to_string()],
+                    references: vec!["Matterhorn 01-005".to_string()],
                     occurrence_count: 3,
                     pages: BTreeMap::new(),
                     document_occurrences: 0,
@@ -887,10 +897,11 @@ mod tests {
                     ],
                 },
                 IssueGroup {
-                    id: "LargeIssue-Many".to_string(),
+                    id: "large/many".to_string(),
                     caption: "Large issue".to_string(),
                     status: "failed".to_string(),
                     standards: vec!["pdfua".to_string(), "wcag".to_string()],
+                    references: vec!["Matterhorn 01-005".to_string()],
                     occurrence_count: 17_000,
                     pages,
                     document_occurrences: 0,

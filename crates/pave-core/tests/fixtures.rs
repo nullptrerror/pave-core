@@ -136,8 +136,8 @@ fn inline_flate_nul_ei_fixture_has_no_syntax_defect() {
         !report
             .issues
             .iter()
-            .any(|i| i.id == "PDFParsable-InvalidContentStream"),
-        "FlateDecode inline image containing NUL-EI-NUL must not emit PDFParsable-InvalidContentStream: {:?}",
+            .any(|i| i.id == "file-syntax/content-stream"),
+        "FlateDecode inline image containing NUL-EI-NUL must not emit file-syntax/content-stream: {:?}",
         report.issues
     );
     assert_eq!(report.results.pdfua.status, "passed");
@@ -160,8 +160,8 @@ fn contrast_fixtures_enforce_wcag_aa_and_aaa() {
             .map(|g| g.occurrence_count)
             .sum()
     };
-    const AA: &str = "TextContentHasValidContrast-NotEnoughContrast";
-    const AAA: &str = "TextContentHasValidContrast-NotEnoughEnhancedContrast";
+    const AA: &str = "text-contrast/below-aa";
+    const AAA: &str = "text-contrast/below-aaa";
 
     // Low-contrast normal text on white fails AA.
     let r = scan("contrast-aa-fail-white");
@@ -249,104 +249,104 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
 
     assert!(has_issue(
         "meta-pdfua-wrong-prefix",
-        "DocumentContainsPDFUAIdentification-PdfUaMissing"
+        "pdfua-identifier/missing"
     ));
     assert!(has_issue(
         "struct-circular-rolemap",
-        "NoCircularMappings-CircularMappings"
+        "role-map-cycle/circular"
     ));
     assert!(has_issue(
         "struct-note-duplicate-id",
-        "NoteTagHasUniqueID-IdNotUnique"
+        "note-id-unique/duplicate"
     ));
     assert!(has_issue(
         "doc-oc-configs-missing-name",
-        "OCConfDictHasName-NoName"
+        "layer-name/missing"
     ));
     assert!(has_issue(
         "xobject-reference-ref",
-        "DocumentContainsNoReferenceXObjects-ExternalObjectPresent"
+        "reference-xobject/present"
     ));
     assert!(has_issue(
         "text-bdc-expansion-no-lang",
-        "ExpansionTextHasLanguage-NaturalLanguageUnknown"
+        "expansion-language/undetermined"
     ));
     assert!(has_issue(
         "text-type0-cmap-mismatch",
-        "WModeInDictAndStreamIdentical-DifferentCMapDefVsCmapData"
+        "cmap-writing-mode/mismatch"
     ));
     assert!(has_issue(
         "text-type0-cmap-mismatch",
-        "FontType0RegistryIsIdentical-RegistryNotIdentical"
+        "cid-registry/mismatch"
     ));
     assert!(has_issue(
         "text-type0-cmap-mismatch",
-        "FontType0OrderingIsIdentical-OrderingNotIdentical"
+        "cid-ordering/mismatch"
     ));
     assert!(has_issue(
         "text-type0-cmap-mismatch",
-        "FontType0SupplementIsNotLess-CMapSupplementIncompatible"
+        "cid-supplement/too-low"
     ));
     assert!(has_issue(
         "doc-dynamic-xfa-needs-rendering",
-        "XFAIsNotDynamic-DynamicXFAFormContained"
+        "xfa-form/dynamic"
     ));
     assert!(has_issue(
         "font-nonsymbolic-tt-non-agl",
-        "NonSymbolicTTFontContainsOnlyAdobeGlyphNames-NonSymbolicGlyphNames"
+        "truetype-glyph-names/unlisted"
     ));
     assert!(has_issue(
         "annot-missing-rect-preserves-page-text",
-        "ContentIsTaggedOrArtifacted-TextNotTagged"
+        "content-tagging/untagged-text"
     ));
     assert!(has_issue(
         "annot-missing-rect-preserves-page-text",
-        "TextContentHasLanguage-UnknownLanguage"
+        "text-language/undetermined"
     ));
     assert!(has_issue(
         "font-type0-unembedded-non-table118-cmap",
-        "CMapEmbedded-CMapNotEmbedded"
+        "cmap-embedding/not-embedded"
     ));
     assert!(has_issue(
         "struct-standard-remapped-to-unmapped",
-        "StandardStructureTypeIsNotRemapped-StandardTypeRemapped"
+        "role-map-standard/remapped"
     ));
     assert!(has_issue(
         "struct-standard-remapped-to-unmapped",
-        "NonStandardStructureTypeIsRemapped-NotMapped"
+        "role-map-custom/unmapped"
     ));
     assert!(has_issue(
         "font-type0-usecmap-custom-stream",
-        "CMapOnlyReferencesToPredefinedCMaps-ReferenceInvalid"
+        "cmap-parent/not-predefined"
     ));
     assert!(!has_issue(
         "font-type0-usecmap-predefined-valid",
-        "CMapOnlyReferencesToPredefinedCMaps-ReferenceInvalid"
+        "cmap-parent/not-predefined"
     ));
     assert!(!has_issue(
         "struct-circular-rolemap",
-        "NonStandardStructureTypeIsRemapped-NotMapped"
+        "role-map-custom/unmapped"
     ));
     assert!(has_issue(
         "struct-rolemap-chain-unmapped",
-        "NonStandardStructureTypeIsRemapped-NotMapped"
+        "role-map-custom/unmapped"
     ));
     assert!(has_issue(
         "meta-pdfuaid-dual-prefix-wrong",
-        "DocumentContainsPDFUAIdentification-PdfUaMissing"
+        "pdfua-identifier/missing"
     ));
     assert!(!has_issue(
         "text-type0-truncated-trailing-byte",
-        "CharactersUnicodeMappable-CannotBeMappedToUnicode"
+        "unicode-mapping/unmapped"
     ));
-    assert!(has_issue("doc-outlines-cycle", "PDFParsable-NotParsable"));
+    assert!(has_issue("doc-outlines-cycle", "file-syntax/unreadable"));
 
     // ISO 14289-1 7.20: Reference XObject drawn on page 1 must report pageNumber: 1.
     let ref_report = scan("xobject-reference-ref");
     let ref_issue = ref_report
         .issues
         .iter()
-        .find(|i| i.id == "DocumentContainsNoReferenceXObjects-ExternalObjectPresent")
+        .find(|i| i.id == "reference-xobject/present")
         .expect("xobject-reference-ref finding");
     assert_eq!(ref_issue.occurrences[0].page_number, Some(1));
 
@@ -355,7 +355,7 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
     let f2_issue = pdf20_report
         .issues
         .iter()
-        .find(|i| i.id == "FontsAreEmbedded-FontNotEmbedded")
+        .find(|i| i.id == "font-embedding/not-embedded")
         .expect("unembedded Helvetica finding");
     let bounds = f2_issue.occurrences[0]
         .bounds
@@ -394,11 +394,11 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
     // ISO 14289-1 7.2 / BCP 47: unassigned two-letter primary language subtag (JP).
     assert!(has_issue(
         "meta-lang-unknown-primary-2letter",
-        "ValidLanguageCheck-PrimarySubtagUnknown"
+        "document-language/unknown"
     ));
     assert!(has_issue(
         "meta-lang-unknown-primary-2letter",
-        "WCAG2LanguageOfPageCheckSet-PrimarySubtagUnknown"
+        "page-language/unknown"
     ));
 
     // ISO 32000-1 7.3.5 / ISO 14289-1 7.1: invalid UTF-8 RoleMap target preserved & reported.
@@ -406,24 +406,24 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
     let rm_issue = rm_report
         .issues
         .iter()
-        .find(|i| i.id == "NonStandardStructureTypeIsRemapped-NotMapped")
+        .find(|i| i.id == "role-map-custom/unmapped")
         .expect("invalid UTF-8 RoleMap finding");
     assert_eq!(rm_issue.occurrence_count, 2);
 
     // ISO 32000-1 7.3.9: /StructTreeRoot null treated as omitted; page content still walked.
     assert!(has_issue(
         "doc-struct-tree-root-null",
-        "ContentIsTaggedOrArtifacted-TextNotTagged"
+        "content-tagging/untagged-text"
     ));
     assert!(has_issue(
         "doc-struct-tree-root-null",
-        "ContentIsTaggedOrArtifacted-PathNotTagged"
+        "content-tagging/untagged-path"
     ));
 
     // ISO 32000-1 7.3.8.1: horizontal space before endstream recovered in lenient mode.
     assert!(has_issue(
         "parse-stream-space-before-endstream",
-        "ContentIsTaggedOrArtifacted-PathNotTagged"
+        "content-tagging/untagged-path"
     ));
 
     // ISO 32000-1 7.5.4: mis-numbered object header does not clobber /Catalog.
@@ -432,7 +432,7 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
     assert!(xref_report
         .issues
         .iter()
-        .any(|i| i.id == "ContentIsTaggedOrArtifacted-PathNotTagged"));
+        .any(|i| i.id == "content-tagging/untagged-path"));
 
     // ISO 32000-1 7.3.10: empty indirect object (n g obj endobj) loads as null.
     let empty_bytes = std::fs::read(
@@ -446,7 +446,7 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
     assert_eq!(empty_doc.get_object((5, 0)).unwrap(), &lopdf::Object::Null);
     assert!(has_issue(
         "parse-empty-indirect-object",
-        "ContentIsTaggedOrArtifacted-PathNotTagged"
+        "content-tagging/untagged-path"
     ));
 
     // ISO 32000-1 7.5.4: stray out-of-xref object header resolves under its xref entry.
@@ -455,7 +455,7 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
     assert!(stray_report
         .issues
         .iter()
-        .any(|i| i.id == "ContentIsTaggedOrArtifacted-PathNotTagged"));
+        .any(|i| i.id == "content-tagging/untagged-path"));
 
     // ISO 32000-1 7.5.4: shifted xref table preserves declared header IDs.
     let shifted_report = scan("parse-xref-shifted-by-one");
@@ -463,18 +463,18 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
     assert!(shifted_report
         .issues
         .iter()
-        .any(|i| i.id == "ContentIsTaggedOrArtifacted-PathNotTagged"));
+        .any(|i| i.id == "content-tagging/untagged-path"));
 
     // ISO 32000-1 Table 30: non-stream entry in page /Contents array reports InvalidContentStream.
     assert!(has_issue(
         "parse-page-contents-non-stream",
-        "PDFParsable-InvalidContentStream"
+        "file-syntax/content-stream"
     ));
 
     // ISO 32000-1 7.3.10 & Table 5: indirect /Filter stream resolves cleanly for decompression.
     assert!(has_issue(
         "parse-stream-indirect-filter",
-        "ContentIsTaggedOrArtifacted-PathNotTagged"
+        "content-tagging/untagged-path"
     ));
 
     // ISO 32000-1 Table 58: ExtGState /Font [font_ref size] updates active font size.
@@ -482,7 +482,7 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
     let gs_occ = gs_font_report
         .issues
         .iter()
-        .find(|i| i.id == "ContentIsTaggedOrArtifacted-TextNotTagged")
+        .find(|i| i.id == "content-tagging/untagged-text")
         .and_then(|i| i.occurrences.first())
         .and_then(|o| o.bounds)
         .expect("text-extgstate-font reports untagged text bounds");
@@ -496,29 +496,29 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
     // ISO 32000-1 Table 322: missing /ParentTree when structure elements hold MCIDs.
     assert!(has_issue(
         "struct-missing-parent-tree",
-        "StructuralParentTree-NoParentTree"
+        "parent-tree/absent"
     ));
 
     // ISO 32000-1 Table 109: invalid TJ element reports InvalidContentStream while keeping valid text.
     assert!(has_issue(
         "content-tj-invalid-element",
-        "PDFParsable-InvalidContentStream"
+        "file-syntax/content-stream"
     ));
     assert!(has_issue(
         "content-tj-invalid-element",
-        "ContentIsTaggedOrArtifacted-TextNotTagged"
+        "content-tagging/untagged-text"
     ));
 
     // ISO 32000-1 8.10: shared /Resources dictionary across Form XObjects terminates in O(N).
     assert!(has_issue(
         "xobject-shared-resources-dag",
-        "ContentIsTaggedOrArtifacted-TextNotTagged"
+        "content-tagging/untagged-text"
     ));
 
     // ISO 32000-1 7.3.10 & 7.6.1: indirect /O inside /Encrypt decrypts and scans cleanly.
     assert!(has_issue(
         "parse-encrypt-indirect-o",
-        "ContentIsTaggedOrArtifacted-PathNotTagged"
+        "content-tagging/untagged-path"
     ));
 
     // ISO 32000-1 7.2.3 & 7.5.7: PDF comments in ObjStm header and before objects parse cleanly.
@@ -527,45 +527,42 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
     assert!(objstm_report
         .issues
         .iter()
-        .any(|i| i.id == "ContentIsTaggedOrArtifacted-PathNotTagged"));
+        .any(|i| i.id == "content-tagging/untagged-path"));
 
     // ISO 32000-1 7.3.5: non-UTF-8 Name /Box#c2 mapped to /Figure in /RoleMap resolves cleanly.
     assert!(has_issue(
         "struct-non-utf8-rolemap-name",
-        "FigureHasAltText-AltTextMissing"
+        "figure-alt/missing"
     ));
     assert!(!has_issue(
         "struct-non-utf8-rolemap-name",
-        "NonStandardStructureTypeIsRemapped-NotMapped"
+        "role-map-custom/unmapped"
     ));
 
     // ISO 32000-1 14.7.4.2 & 14.7.4.4: orphaned /Page dictionary with /Parent -> /Kids does not
     // report StructurePageMissing, and is still checked for /StructParents in ParentTree.
     assert!(!has_issue(
         "struct-orphan-page-pg",
-        "PDFParsable-StructurePageMissing"
+        "file-syntax/structure-page-missing"
     ));
     assert!(has_issue(
         "struct-orphan-page-pg",
-        "StructuralParentTree-PageWithNoStructParents"
+        "parent-tree/page-key-missing"
     ));
 
     // ISO 32000-1 7.9.5: inverted annotation /Rect [150 250 50 200] intersects page CropBox.
     assert!(has_issue(
         "annot-inverted-rect",
-        "AnnotationsInAnnotTag-NotUsed"
+        "annotation-tagging/untagged"
     ));
-    assert!(has_issue(
-        "annot-inverted-rect",
-        "AnnotationHasAltText-AltDescriptionMissing"
-    ));
+    assert!(has_issue("annot-inverted-rect", "annotation-alt/missing"));
 
     // ISO 32000-1 Table 122 / 9.4.4: zero-height descriptor preserves horizontal /Widths bounds.
     let zh_report = scan("font-zero-ascent-descent");
     let zh_bounds = zh_report
         .issues
         .iter()
-        .find(|i| i.id == "ContentIsTaggedOrArtifacted-TextNotTagged")
+        .find(|i| i.id == "content-tagging/untagged-text")
         .and_then(|i| i.occurrences.first())
         .and_then(|o| o.bounds)
         .expect("font-zero-ascent-descent preserves horizontal baseline bounds");
@@ -580,7 +577,7 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
     let rect_bounds = rect_cmap
         .issues
         .iter()
-        .find(|i| i.id == "ContentIsTaggedOrArtifacted-TextNotTagged")
+        .find(|i| i.id == "content-tagging/untagged-text")
         .and_then(|i| i.occurrences.first())
         .and_then(|o| o.bounds)
         .expect("cmap-rectangular-codespace reports untagged text bounds");
@@ -592,7 +589,7 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
     assert!(rect_cmap
         .issues
         .iter()
-        .any(|i| i.id == "CharactersUnicodeMappable-CannotBeMappedToUnicode"));
+        .any(|i| i.id == "unicode-mapping/unmapped"));
 
     // ISO 32000-1 9.7.5.3: /Identity-V usecmap inherits 2-byte codespace and identity mapping
     // while child cidchar overrides <0001> -> CID 5 (4 pt + 10 pt = 14 pt total).
@@ -600,7 +597,7 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
     let uc_bounds = uc_report
         .issues
         .iter()
-        .find(|i| i.id == "ContentIsTaggedOrArtifacted-TextNotTagged")
+        .find(|i| i.id == "content-tagging/untagged-text")
         .and_then(|i| i.occurrences.first())
         .and_then(|o| o.bounds)
         .expect("cmap-usecmap-identity-v reports untagged text bounds");
@@ -616,7 +613,7 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
     assert!(cycle_report
         .issues
         .iter()
-        .any(|i| i.id == "ContentIsTaggedOrArtifacted-PathNotTagged"));
+        .any(|i| i.id == "content-tagging/untagged-path"));
 
     // ISO 32000-1 7.5.7 & 7.5.8.2: Type 2 xref container with non-standard /Type loads leniently.
     let nonstd_report = scan("parse-objstm-nonstandard-type");
@@ -624,7 +621,7 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
     assert!(nonstd_report
         .issues
         .iter()
-        .any(|i| i.id == "ContentIsTaggedOrArtifacted-PathNotTagged"));
+        .any(|i| i.id == "content-tagging/untagged-path"));
 
     // ISO 32000-1 8.11.2.2 & 8.11.3.3: Form XObjects hidden via /OC (indirect OCMD and /VE)
     // do not pollute the visible contrast backdrop behind black text on white paper.
@@ -635,7 +632,7 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
         !oc_report
             .issues
             .iter()
-            .any(|i| i.id.starts_with("TextContentHasValidContrast")),
+            .any(|i| i.id.starts_with("text-contrast")),
         "hidden Form XObject /OC layers must not cause contrast failures: {:?}",
         oc_report.issues
     );
@@ -647,7 +644,7 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
     let smask_fail = smask_report
         .issues
         .iter()
-        .find(|i| i.id == "TextContentHasValidContrast-NotEnoughContrast")
+        .find(|i| i.id == "text-contrast/below-aa")
         .expect("0.2 luminosity /SMask text must fail AA contrast");
     assert_eq!(
         smask_fail.occurrence_count, 1,
@@ -661,7 +658,7 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
     let pat_fail = pat_report
         .issues
         .iter()
-        .find(|i| i.id == "TextContentHasValidContrast-NotEnoughContrast")
+        .find(|i| i.id == "text-contrast/below-aa")
         .expect("yellow text-filled tiling pattern must fail AA contrast");
     assert_eq!(
         pat_fail.occurrence_count, 1,
@@ -674,7 +671,7 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
     let pat_alpha_fail = pat_alpha_report
         .issues
         .iter()
-        .find(|i| i.id == "TextContentHasValidContrast-NotEnoughContrast")
+        .find(|i| i.id == "text-contrast/below-aa")
         .expect("0.15-alpha black tiling pattern on white must fail AA contrast");
     assert_eq!(pat_alpha_fail.occurrence_count, 1);
 
@@ -684,13 +681,13 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
     let sup_issue = cmap_csi_report
         .issues
         .iter()
-        .find(|i| i.id == "FontType0SupplementIsNotLess-CMapSupplementIncompatible")
+        .find(|i| i.id == "cid-supplement/too-low")
         .expect("UniJIS-UCS2-H with CIDFont Supplement 2 < 4 must fail");
     assert_eq!(sup_issue.occurrence_count, 1);
     let ord_issue = cmap_csi_report
         .issues
         .iter()
-        .find(|i| i.id == "FontType0OrderingIsIdentical-OrderingNotIdentical")
+        .find(|i| i.id == "cid-ordering/mismatch")
         .expect("GBK-EUC-H (GB1) with CIDFont Ordering Japan1 must fail");
     assert_eq!(ord_issue.occurrence_count, 1);
 
@@ -701,7 +698,7 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
     let smask_sh_fail = smask_sh_report
         .issues
         .iter()
-        .find(|i| i.id == "TextContentHasValidContrast-NotEnoughContrast")
+        .find(|i| i.id == "text-contrast/below-aa")
         .expect("0.25-gray shaded SMask inside tiling pattern must fail AA contrast");
     assert_eq!(smask_sh_fail.occurrence_count, 1);
 
@@ -711,13 +708,13 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
     let inc = orphan_pt
         .issues
         .iter()
-        .find(|i| i.id == "StructuralParentTree-InconsistentEntry")
+        .find(|i| i.id == "parent-tree/entry-mismatch")
         .expect("orphan page MCID 0 pointing to wrong owner must fail");
     assert_eq!(inc.occurrence_count, 1);
     let mis = orphan_pt
         .issues
         .iter()
-        .find(|i| i.id == "StructuralParentTree-MCIDEntryMissing")
+        .find(|i| i.id == "parent-tree/mcid-missing")
         .expect("orphan page MCID 1 past ParentTree array must fail");
     assert_eq!(mis.occurrence_count, 1);
 
@@ -729,7 +726,7 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
         !split_str
             .issues
             .iter()
-            .any(|i| i.id == "CharactersUnicodeMappable-CannotBeMappedToUnicode"),
+            .any(|i| i.id == "unicode-mapping/unmapped"),
         "split literal string across /Contents streams must not inject unmapped LF"
     );
 
@@ -742,19 +739,13 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
     // /NeedsRendering true or config/dynamicRender = required.
     let xfa_nr = scan("doc-dynamic-xfa-needs-rendering");
     assert!(
-        xfa_nr
-            .issues
-            .iter()
-            .any(|i| i.id == "XFAIsNotDynamic-DynamicXFAFormContained"),
-        "/AcroForm /XFA with /NeedsRendering true must fail XFAIsNotDynamic"
+        xfa_nr.issues.iter().any(|i| i.id == "xfa-form/dynamic"),
+        "/AcroForm /XFA with /NeedsRendering true must fail xfa-form"
     );
     let no_xfa_nr = scan("doc-needs-rendering-without-xfa");
     assert_eq!(no_xfa_nr.results.pdfua.status, "passed");
     assert!(
-        !no_xfa_nr
-            .issues
-            .iter()
-            .any(|i| i.id == "XFAIsNotDynamic-DynamicXFAFormContained"),
+        !no_xfa_nr.issues.iter().any(|i| i.id == "xfa-form/dynamic"),
         "/NeedsRendering true without /AcroForm /XFA must not report dynamic XFA"
     );
     let xfa_cfg_req = scan("doc-dynamic-xfa-config-required");
@@ -762,17 +753,14 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
         xfa_cfg_req
             .issues
             .iter()
-            .any(|i| i.id == "XFAIsNotDynamic-DynamicXFAFormContained"),
-        "/AcroForm /XFA with <dynamicRender>required</dynamicRender> must fail XFAIsNotDynamic"
+            .any(|i| i.id == "xfa-form/dynamic"),
+        "/AcroForm /XFA with <dynamicRender>required</dynamicRender> must fail xfa-form"
     );
     let xfa_static = scan("doc-static-xfa-ok");
     assert_eq!(xfa_static.results.pdfua.status, "passed");
     assert!(
-        !xfa_static
-            .issues
-            .iter()
-            .any(|i| i.id == "XFAIsNotDynamic-DynamicXFAFormContained"),
-        "static XFA (<dynamicRender>forbidden</dynamicRender>) must pass XFAIsNotDynamic"
+        !xfa_static.issues.iter().any(|i| i.id == "xfa-form/dynamic"),
+        "static XFA (<dynamicRender>forbidden</dynamicRender>) must pass xfa-form"
     );
 
     // ISO 32000-1 7.5.8.2: Incremental XRef stream with /W [0 2 0] loads cleanly.
@@ -780,14 +768,11 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
     assert_eq!(xref2.results.pdfua.status, "passed");
 
     // ISO 14289-1 7.10 & ISO 32000-1 Table 98: Missing /D when /Configs is non-empty fails
-    // OCConfDictHasName-NoName.
+    // layer-name/missing.
     let oc_no_d = scan("doc-oc-configs-missing-default");
     assert!(
-        oc_no_d
-            .issues
-            .iter()
-            .any(|i| i.id == "OCConfDictHasName-NoName"),
-        "OCProperties with /Configs and omitted /D must fail OCConfDictHasName-NoName"
+        oc_no_d.issues.iter().any(|i| i.id == "layer-name/missing"),
+        "OCProperties with /Configs and omitted /D must fail layer-name/missing"
     );
 
     // ISO 32000-1 8.5.2.1 Table 59: Consecutive `m` overrides the previous `m` with zero vestige.
@@ -795,7 +780,7 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
     let path_issue = moveto
         .issues
         .iter()
-        .find(|i| i.id == "ContentIsTaggedOrArtifacted-PathNotTagged")
+        .find(|i| i.id == "content-tagging/untagged-path")
         .expect("untagged Form path must fail PathNotTagged");
     let b = path_issue
         .occurrences
@@ -817,33 +802,33 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
         no_mb
             .issues
             .iter()
-            .any(|i| i.id == "ContentIsTaggedOrArtifacted-TextNotTagged"),
+            .any(|i| i.id == "content-tagging/untagged-text"),
         "page omitting /MediaBox with /CropBox must still report untagged text"
     );
     assert!(
         no_mb
             .issues
             .iter()
-            .any(|i| i.id == "TextContentHasValidContrast-NotEnoughContrast"),
+            .any(|i| i.id == "text-contrast/below-aa"),
         "page omitting /MediaBox with /CropBox must still evaluate WCAG contrast"
     );
 
     // ISO 32000-1 §7.4.8 & §8.9.7: DCTDecode inline image whose JPEG EOI (0xFF 0xD9) is
     // followed directly by EI without intervening white space must parse cleanly without
-    // emitting PDFParsable-InvalidContentStream and must report the untagged image.
+    // emitting file-syntax/content-stream and must report the untagged image.
     let dct_ei = scan("content-inline-dct-eoi-ei");
     assert!(
         !dct_ei
             .issues
             .iter()
-            .any(|i| i.id == "PDFParsable-InvalidContentStream"),
+            .any(|i| i.id == "file-syntax/content-stream"),
         "DCTDecode inline image ending with 0xFF 0xD9 EI must not emit InvalidContentStream"
     );
     assert!(
         dct_ei
             .issues
             .iter()
-            .any(|i| i.id == "ContentIsTaggedOrArtifacted-ImageNotTagged"),
+            .any(|i| i.id == "content-tagging/untagged-image"),
         "untagged DCTDecode inline image ending with 0xFF 0xD9 EI must report ImageNotTagged"
     );
 
@@ -860,10 +845,11 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
     // rather than silently passing the page.
     let bad_mb = scan("page-invalid-mediabox-array");
     assert!(
-        bad_mb.issues.iter().any(|i| {
-            i.id == "PDFParsable-InvalidContentStream" && i.caption.contains("/MediaBox")
-        }),
-        "malformed 3-number /MediaBox must report PDFParsable-InvalidContentStream: {:?}",
+        bad_mb
+            .issues
+            .iter()
+            .any(|i| { i.id == "file-syntax/content-stream" && i.caption.contains("/MediaBox") }),
+        "malformed 3-number /MediaBox must report file-syntax/content-stream: {:?}",
         bad_mb.issues
     );
 }

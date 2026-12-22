@@ -3,6 +3,7 @@
 
 use crate::fasthash::FastMap;
 use crate::hooks::CollectorExtensionData;
+use crate::issues::{references, rule_of, INCOMPLETE};
 use crate::models::*;
 use crate::structure_model::StructureModel;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -137,7 +138,7 @@ pub struct IssueCollector {
     /// Per group, distinct locations already listed, partitioned by page number.
     listed: Vec<GroupListed>,
     /// Messages of unparsable content streams that terminate checks rather than emitting
-    /// `PDFParsable-ContentStreamInvalid`.
+    /// `file-syntax/unlocatable`.
     pub escaping: HashSet<String>,
     /// Extension metadata populated by strict policies or `ScanHooks` implementations.
     pub ext: CollectorExtensionData,
@@ -310,7 +311,7 @@ impl IssueCollector {
         self.last = None;
     }
 
-    /// Returns whether `check` (the prefix before the first `-`) has been terminated.
+    /// Returns whether `check` (the rule part of an issue id) has been terminated.
     pub fn is_terminated(&self, check: &str) -> bool {
         !self.terminated.is_empty() && self.terminated.contains_key(check)
     }
@@ -324,7 +325,7 @@ impl IssueCollector {
                 .is_none_or(|&from| from != usize::MAX && index < from)
     }
 
-    /// Terminates a check, keeping findings collected so far, emitting one `<check>-Unknown`
+    /// Terminates a check, keeping findings collected so far, emitting one `<rule>/incomplete`
     /// terminated entry, and marking its standards profiles as terminated.
     pub fn terminate(
         &mut self,
@@ -334,7 +335,7 @@ impl IssueCollector {
         occurrence: Occurrence,
         from: usize,
     ) {
-        const GENERIC: &[&str] = &["TextTagHasAltText", "FSDictsContainsFAndUF"];
+        const GENERIC: &[&str] = &["text-alt", "embedded-file-name"];
         self.terminate_as(
             check,
             message,
@@ -358,7 +359,7 @@ impl IssueCollector {
             return;
         }
         let message = if generic {
-            "An internal error has occurred, and this check could not be performed."
+            "The file is damaged in a way that stopped this check early"
         } else {
             message
         };
@@ -369,7 +370,7 @@ impl IssueCollector {
             }
         }
         let _ = self.push(
-            &format!("{check}-Unknown"),
+            &format!("{check}/{INCOMPLETE}"),
             message,
             "terminated",
             standards,
@@ -527,7 +528,7 @@ impl IssueCollector {
         status: &str,
         standards: &[&str],
     ) -> bool {
-        let check = id.split('-').next().unwrap_or(id);
+        let check = rule_of(id);
         if !self.reaches(check, visited) {
             return true;
         }
@@ -589,7 +590,7 @@ impl IssueCollector {
         id: &str,
         standards: &[&str],
     ) -> bool {
-        let check = id.split('-').next().unwrap_or(id);
+        let check = rule_of(id);
         if self.aborted.contains(&(check.to_string(), index)) {
             return false;
         }
@@ -606,7 +607,7 @@ impl IssueCollector {
     /// the check if the message is marked escaping.
     pub fn content_stream_invalid(&mut self, origin: &str, message: &str, standards: &[&str]) {
         if self.escaping.contains(message) {
-            let check = origin.split('-').next().unwrap_or(origin);
+            let check = rule_of(origin);
             return self.terminate_as(check, message, true, standards, Occurrence::document(), 0);
         }
         static TRACE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -614,7 +615,7 @@ impl IssueCollector {
             eprintln!("CSI\t{origin}");
         }
         self.add_issue(
-            "PDFParsable-ContentStreamInvalid",
+            "file-syntax/unlocatable",
             message,
             "failed",
             &["pdfua", "wcag"],
@@ -707,9 +708,7 @@ impl IssueCollector {
         if count == 0 {
             return;
         }
-        if !self.terminated.is_empty()
-            && self.terminated.get(id.split('-').next().unwrap_or(id)) == Some(&usize::MAX)
-        {
+        if !self.terminated.is_empty() && self.terminated.get(rule_of(id)) == Some(&usize::MAX) {
             return;
         }
         for std in standards {
@@ -845,9 +844,7 @@ impl IssueCollector {
         standards: &[&str],
         occurrence: Occurrence,
     ) -> Option<(usize, usize)> {
-        if !self.terminated.is_empty()
-            && self.terminated.get(id.split('-').next().unwrap_or(id)) == Some(&usize::MAX)
-        {
+        if !self.terminated.is_empty() && self.terminated.get(rule_of(id)) == Some(&usize::MAX) {
             return None;
         }
         for std in standards {
@@ -910,6 +907,7 @@ impl IssueCollector {
                 caption: caption.to_string(),
                 status: status.to_string(),
                 standards: standards.iter().map(|s| s.to_string()).collect(),
+                references: references(id).iter().map(|s| s.to_string()).collect(),
                 occurrence_count: 0,
                 pages: BTreeMap::new(),
                 document_occurrences: 0,
@@ -1005,7 +1003,7 @@ mod tests {
             seed
         };
         let values = [0.0, -0.0, 1.5, f64::NAN, 2.0, -3.25, 1e-300, 7.0];
-        let ids = ["A-One", "A-Two", "B-One"];
+        let ids = ["a/one", "a/two", "b/one"];
         type ExpectedGroup = (
             Vec<String>,
             crate::fasthash::FastSet<(Option<u32>, BoundsKey)>,

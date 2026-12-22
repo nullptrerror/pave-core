@@ -39,12 +39,17 @@
   },
   "issues": [
     {
-      "id": "FontType2HasCIDToGIDMap-InvalidEntryInType2",
-      "caption": "Invalid \"CIDToGIDMap\" entry in Type 2 CID font",
+      "id": "cid-to-gid-map/invalid",
+      "caption": "Embedded TrueType CID font lacks a usable /CIDToGIDMap (a stream or Identity)",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.21.3.2",
+        "Matterhorn 31-004",
+        "Matterhorn 31-005"
       ],
       "occurrenceCount": 1,
       "pages": {

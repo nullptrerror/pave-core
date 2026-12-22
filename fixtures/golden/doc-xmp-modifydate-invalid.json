@@ -39,12 +39,16 @@
   },
   "issues": [
     {
-      "id": "PDFParsable-InvalidXmpDate",
-      "caption": "The date '0000-00-266T04:00:31703-36054:46' is not a valid XMP date.",
+      "id": "file-syntax/xmp-date",
+      "caption": "Date '0000-00-266T04:00:31703-36054:46' does not follow the XMP date format",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 6.1",
+        "ISO 32000-1:2008"
       ],
       "occurrenceCount": 2,
       "documentOccurrences": 2,

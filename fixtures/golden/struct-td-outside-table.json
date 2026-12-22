@@ -39,12 +39,16 @@
   },
   "issues": [
     {
-      "id": "TDTag-InvalidUse",
-      "caption": "Invalid use of a \"TD\" structure element",
+      "id": "nesting-TD/not-allowed",
+      "caption": "TD element is not allowed inside its parent element",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-004",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {

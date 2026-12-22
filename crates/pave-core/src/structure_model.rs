@@ -15,12 +15,12 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 static DEFAULT_HOOKS: DefaultHooks = DefaultHooks;
 
 /// Diagnostic raised when an integer MCID kid has no page (`/Pg`) on its owning element.
-pub const PG_NOT_SET: &str = "Pg Entry of Structure Element with MCIDs not set.";
+pub const PG_NOT_SET: &str = "Structure element has marked content but no page (/Pg)";
 /// Diagnostic raised when a marked-content reference (`MCR`) and its parent element both lack `/Pg`.
 pub const MCR_PG_NULL: &str =
-    "Pg entry of marked-content reference and of parent structure element is null.";
+    "Marked-content reference has no page (/Pg), and neither has its structure element";
 /// Diagnostic raised for a `/K` entry that is neither an integer MCID nor a valid kid dictionary.
-pub const INVALID_KID: &str = "Invalid kid in structure element.";
+pub const INVALID_KID: &str = "Structure element has a kid (/K) of an unusable type";
 /// Diagnostic message used under strict null-reference termination policies.
 pub const NULL_REFERENCE: &str = "Missing required PDF object reference.";
 
@@ -154,134 +154,134 @@ pub const TRAVERSAL: &str = "";
 
 /// Deterministic check registration order used for strict kid-list first-touch settlement.
 const VISITOR_ORDER: [&str; 128] = [
-    "PDFParsable",
-    "StructureElementHasParentKey",
-    "StructureHasCorruptElements",
-    "StructuralParentTree",
-    "FontType0RegistryIsIdentical",
-    "FontType0OrderingIsIdentical",
-    "FontType0SupplementIsNotLess",
-    "FontType2HasCIDToGIDMap",
-    "CMapPredefinedOrEmbedded",
-    "WModeInDictAndStreamIdentical",
-    "CMapOnlyReferencesToPredefinedCMaps",
-    "FontsAreEmbedded",
-    "NonSymbolicTTFontContainsEncoding",
-    "SymbolicTTFontContainsNoEncoding",
-    "NonSymbolicTTFontContainsOnlyAdobeGlyphNames",
-    "ContentIsTaggedOrArtifacted",
-    "NoArtifactInTaggedContent",
-    "NoTaggedContentInArtifact",
-    "CharactersUnicodeMappable",
-    "DocumentContainsNoReferenceXObjects",
-    "OCConfDictHasName",
-    "OCConfDictHasNoAS",
-    "FSDictsContainsFAndUF",
-    "ValidLanguageCheck",
-    "TextContentHasLanguage",
-    "AltTextHasLanguage",
-    "ActualTextHasLanguage",
-    "ExpansionTextHasLanguage",
-    "OutlineItemHasLanguage",
-    "ContentsEntryHasLanguage",
-    "TUEntryHasLanguage",
-    "HeadingStructureTypesNotMixed",
-    "FirstHeadingIsH1",
-    "NoHeadingsSkipped",
-    "OnlyOneHPerNode",
-    "NoteTagHasID",
-    "NoteTagHasUniqueID",
-    "DocumentHasNoTrapNetAnnots",
-    "WidgetAnnotationsInFormTag",
-    "LinkAnnotationsInLinkTag",
-    "AnnotationsInAnnotTag",
-    "PrinterMarkAnnotationsNotTagged",
-    "FigureHasBBox",
-    "TablesAreRegular",
-    "THHasAssociatedCells",
-    "DocumentTag",
-    "PartTag",
-    "ArtTag",
-    "SectTag",
-    "DivTag",
-    "BlockQuoteTag",
-    "CaptionTag",
-    "TOCTag",
-    "TOCITag",
-    "IndexTag",
-    "PrivateTag",
-    "HTag",
-    "H1Tag",
-    "H2Tag",
-    "H3Tag",
-    "H4Tag",
-    "H5Tag",
-    "H6Tag",
-    "PTag",
-    "LTag",
-    "LITag",
-    "LblTag",
-    "LBodyTag",
-    "TableTag",
-    "TRTag",
-    "THTag",
-    "TDTag",
-    "THeadTag",
-    "TBodyTag",
-    "TFootTag",
-    "SpanTag",
-    "QuoteTag",
-    "NoteTag",
-    "ReferenceTag",
-    "BibEntryTag",
-    "CodeTag",
-    "LinkTag",
-    "AnnotTag",
-    "RubyTag",
-    "RBTag",
-    "RTTag",
-    "RPTag",
-    "WarichuTag",
-    "WPTag",
-    "WTTag",
-    "FigureTag",
-    "FormulaTag",
-    "FormTag",
-    "MarkedContentIsInLegalPosition",
-    "StandardStructureTypeIsNotRemapped",
-    "NonStandardStructureTypeIsRemapped",
-    "NoCircularMappings",
-    "FigureHasAltText",
-    "FormulaHasAltText",
-    "FormFieldHasTUKey",
-    "AnnotationHasAltText",
-    "MetadataInCatalogExists",
-    "DocumentContainsPDFUAIdentification",
-    "DocumentContainsTitle",
-    "DisplayDocTitleIsTrue",
-    "SuspectsIsFalse",
-    "MarkedIsTrue",
-    "XFAIsNotDynamic",
-    "AccessibleEncryptionSettings",
-    "PagesWithAnnotsHaveTabOrderS",
-    "TextContentHasValidContrast",
-    "WCAG2LanguageOfPageCheckSet",
-    "DocumentTitleIsNotGenerated",
-    "ArtifactedBodyParagraphs",
-    "TextTagContainsOnlyWhitespace",
-    "TaggedContentFoundOutsidePage",
-    "DocumentHasHeadings",
-    "OutlineIsPresent",
-    "TOCIContainsLink",
-    "TOCILinksPointToCorrectDestination",
-    "AltTextsAreNotGenerated",
-    "TextTagHasAltText",
-    "MissingLinkTags",
-    "LIContainsExactlyOneBody",
-    "CompleteTables",
-    "NoteHasReferringLinkOnPage",
-    "NoteContainsLink",
-    "NoteTagInsidePTagCheck",
+    "file-syntax",
+    "struct-parent",
+    "struct-integrity",
+    "parent-tree",
+    "cid-registry",
+    "cid-ordering",
+    "cid-supplement",
+    "cid-to-gid-map",
+    "cmap-embedding",
+    "cmap-writing-mode",
+    "cmap-parent",
+    "font-embedding",
+    "truetype-encoding",
+    "symbolic-truetype",
+    "truetype-glyph-names",
+    "content-tagging",
+    "artifact-nesting",
+    "tagged-nesting",
+    "unicode-mapping",
+    "reference-xobject",
+    "layer-name",
+    "layer-auto-state",
+    "embedded-file-name",
+    "document-language",
+    "text-language",
+    "alt-language",
+    "actual-text-language",
+    "expansion-language",
+    "bookmark-language",
+    "annotation-language",
+    "field-name-language",
+    "heading-style",
+    "heading-start",
+    "heading-levels",
+    "heading-per-section",
+    "note-id",
+    "note-id-unique",
+    "trap-network",
+    "widget-tagging",
+    "link-tagging",
+    "annotation-tagging",
+    "printer-mark",
+    "figure-bbox",
+    "table-shape",
+    "header-cells",
+    "nesting-Document",
+    "nesting-Part",
+    "nesting-Art",
+    "nesting-Sect",
+    "nesting-Div",
+    "nesting-BlockQuote",
+    "nesting-Caption",
+    "nesting-TOC",
+    "nesting-TOCI",
+    "nesting-Index",
+    "nesting-Private",
+    "nesting-H",
+    "nesting-H1",
+    "nesting-H2",
+    "nesting-H3",
+    "nesting-H4",
+    "nesting-H5",
+    "nesting-H6",
+    "nesting-P",
+    "nesting-L",
+    "nesting-LI",
+    "nesting-Lbl",
+    "nesting-LBody",
+    "nesting-Table",
+    "nesting-TR",
+    "nesting-TH",
+    "nesting-TD",
+    "nesting-THead",
+    "nesting-TBody",
+    "nesting-TFoot",
+    "nesting-Span",
+    "nesting-Quote",
+    "nesting-Note",
+    "nesting-Reference",
+    "nesting-BibEntry",
+    "nesting-Code",
+    "nesting-Link",
+    "nesting-Annot",
+    "nesting-Ruby",
+    "nesting-RB",
+    "nesting-RT",
+    "nesting-RP",
+    "nesting-Warichu",
+    "nesting-WP",
+    "nesting-WT",
+    "nesting-Figure",
+    "nesting-Formula",
+    "nesting-Form",
+    "content-placement",
+    "role-map-standard",
+    "role-map-custom",
+    "role-map-cycle",
+    "figure-alt",
+    "formula-alt",
+    "field-name",
+    "annotation-alt",
+    "xmp-metadata",
+    "pdfua-identifier",
+    "document-title",
+    "title-display",
+    "tag-suspects",
+    "tagged-flag",
+    "xfa-form",
+    "encryption-access",
+    "tab-order",
+    "text-contrast",
+    "page-language",
+    "title-quality",
+    "artifact-text",
+    "blank-element",
+    "off-page-content",
+    "headings",
+    "bookmarks",
+    "toc-link",
+    "toc-target",
+    "alt-quality",
+    "text-alt",
+    "url-text",
+    "list-body",
+    "table-cells",
+    "note-reference",
+    "note-label",
+    "note-in-paragraph",
 ];
 
 /// Returns true when `PAVE_KIDLIST_TRACE` is set to trace kid-list materialization events.
@@ -748,7 +748,7 @@ impl<'a> StructureModel<'a> {
         };
         match class {
             Object::Name(_) | Object::Array(_) => None,
-            _ => Some("Unknown type."),
+            _ => Some("Structure attribute (/A or /C) has an unusable type"),
         }
     }
 
@@ -1381,7 +1381,7 @@ impl<'a> StructureModel<'a> {
     /// Returns whether all content referenced by element `index` and its descendants lies
     /// on a single page.
     pub fn single_page(&self, index: usize) -> Result<bool, &'static str> {
-        const PG: &str = "Pg Entry of Structure Element with MCIDs not set.";
+        const PG: &str = "Structure element has marked content but no page (/Pg)";
         fn first(model: &StructureModel, index: usize) -> Result<Option<u32>, &'static str> {
             model.materialize(index)?;
             let strict_objr = model.hooks.rule_policy().strict_objr_placement;
@@ -1873,7 +1873,9 @@ impl<'a> StructureModel<'a> {
                 None | Some(b"StructElem") => {}
                 Some(b"StructTreeRoot") => return LogicalParent::Root,
                 Some(_) if strict_types => {
-                    return LogicalParent::Error("Invalid structure element type.")
+                    return LogicalParent::Error(
+                        "Structure element ancestor has an unexpected /Type",
+                    )
                 }
                 Some(_) => {}
             }
@@ -1924,7 +1926,9 @@ impl<'a> StructureModel<'a> {
                         _ => None,
                     })
                     .collect(),
-                _ if strict_attrs => return Err("Unknown type."),
+                _ if strict_attrs => {
+                    return Err("Structure attribute (/A or /C) has an unusable type")
+                }
                 _ => Vec::new(),
             };
             for name in names {
@@ -1936,11 +1940,13 @@ impl<'a> StructureModel<'a> {
         if let Some(a) = self.dicts[index].get_opt(b"A") {
             match self.doc.dereference(a).map(|(_, o)| o) {
                 Ok(Object::Stream(_)) if strict_attrs => {
-                    return Err("The method or operation is not implemented.")
+                    return Err("Structure attribute (/A) is a stream")
                 }
                 Ok(Object::Stream(stream)) => sources.push(&stream.dict),
                 Ok(Object::Dictionary(_) | Object::Array(_)) => flatten(a, &mut sources),
-                _ if strict_attrs => return Err("Unknown type."),
+                _ if strict_attrs => {
+                    return Err("Structure attribute (/A or /C) has an unusable type")
+                }
                 _ => {}
             }
         }
@@ -1966,7 +1972,7 @@ impl<'a> StructureModel<'a> {
                 b"End" => Placement::End,
                 other if strict_attrs => {
                     return Err(format!(
-                        "Unknown Placement: {}",
+                        "Unrecognised /Placement value {}",
                         String::from_utf8_lossy(other)
                     ))
                 }
@@ -1989,7 +1995,7 @@ impl<'a> StructureModel<'a> {
         if let Some(Ok(Object::Name(t))) = resolved(b"Type") {
             if t != b"StructElem" {
                 defects.push((
-                    "PDFParsable-InvalidStructureElementType",
+                    "file-syntax/structure-type",
                     format!(
                         "Structure element whose /Type is {} rather than StructElem (ISO 32000-1, Table 323)",
                         String::from_utf8_lossy(t)
@@ -2002,7 +2008,7 @@ impl<'a> StructureModel<'a> {
             None | Some(Ok(Object::Name(_) | Object::Array(_)))
         ) {
             defects.push((
-                "PDFParsable-InvalidAttributeValue",
+                "file-syntax/attribute-value",
                 "Structure element whose /C is no name or array (ISO 32000-1, Table 323)"
                     .to_string(),
             ));
@@ -2014,7 +2020,7 @@ impl<'a> StructureModel<'a> {
                 | Object::Array(_)))
         ) {
             defects.push((
-                "PDFParsable-InvalidAttributeValue",
+                "file-syntax/attribute-value",
                 "Structure element whose /A is no attribute object or array (ISO 32000-1, Table 323)"
                     .to_string(),
             ));
@@ -2033,7 +2039,7 @@ impl<'a> StructureModel<'a> {
                     b"Block" | b"Inline" | b"Before" | b"Start" | b"End"
                 ) {
                     defects.push((
-                        "PDFParsable-InvalidAttributeValue",
+                        "file-syntax/attribute-value",
                         format!(
                             "Unknown /Placement value {} (ISO 32000-1, Table 343)",
                             String::from_utf8_lossy(placement)
@@ -2045,14 +2051,14 @@ impl<'a> StructureModel<'a> {
                 match value(b"Scope").map(|s| s.as_name()) {
                     None | Some(Ok(b"Row" | b"Column" | b"Both")) => {}
                     Some(Ok(other)) => defects.push((
-                        "PDFParsable-InvalidAttributeValue",
+                        "file-syntax/attribute-value",
                         format!(
                             "Unknown /Scope value {} (ISO 32000-1, 14.8.5.7)",
                             String::from_utf8_lossy(other)
                         ),
                     )),
                     Some(Err(_)) => defects.push((
-                        "PDFParsable-InvalidAttributeValue",
+                        "file-syntax/attribute-value",
                         "Table attribute /Scope that is no name (ISO 32000-1, 14.8.5.7)"
                             .to_string(),
                     )),

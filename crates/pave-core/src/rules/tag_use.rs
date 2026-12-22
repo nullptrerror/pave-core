@@ -1,7 +1,7 @@
 // Copyright 2026 Matias Miranda Noriega (NullPtrError)
 // SPDX-License-Identifier: MPL-2.0
 
-//! Standard PDF 1.7 structure-type containment rules (`<Tag>Tag` checks, ISO 32000-1, 14.8.4),
+//! Standard PDF 1.7 structure-type containment rules (`nesting-<type>` rules, ISO 32000-1, 14.8.4),
 //! judged by each element's logical parent (`/P`, looking through `NonStruct`), sibling kids,
 //! and `/Placement` attribute.
 
@@ -61,24 +61,15 @@ const INLINE_LEVEL: &[&str] = &[
 ];
 
 fn as_root(role: &str) -> String {
-    format!("\"{role}\" structure element used as root element")
+    format!("{role} element is not inside any other structure element")
 }
 
-fn invalid(role: &str) -> String {
-    let article = match role {
-        "Annot" | "H" | "H1" | "H2" | "H3" | "H4" | "H5" | "H6" | "Index" | "Lbl" | "LBody"
-        | "LI" | "L" | "RB" | "RT" => "an",
-        _ => "a",
-    };
-    format!("Invalid use of {article} \"{role}\" structure element")
+fn not_allowed(role: &str) -> String {
+    format!("{role} element is not allowed inside its parent element")
 }
 
-fn inappropriate(role: &str) -> String {
-    let article = match role {
-        "Annot" | "Art" | "H" | "H1" | "H2" | "H3" | "H4" | "H5" | "H6" | "Index" => "an",
-        _ => "a",
-    };
-    format!("Possibly inappropriate use of {article} \"{role}\" structure element")
+fn unusual(role: &str) -> String {
+    format!("{role} element is unusual inside its parent element")
 }
 
 /// Per-parent row count cache reused across sibling `TR` checks within one pass.
@@ -96,7 +87,7 @@ pub fn check_tag_use(
 ) {
     let role = model.elements[index].mapped.clone();
     let role = role.as_str();
-    let check = format!("{role}Tag");
+    let check = format!("nesting-{role}");
     if !STANDARD_TYPES.contains(&role) || !collector.reaches(&check, index) {
         return;
     }
@@ -118,7 +109,7 @@ pub fn check_tag_use(
         collector.add_element_issue(
             model,
             index,
-            &format!("{check}-{id}"),
+            &format!("{check}/{id}"),
             message,
             "warning",
             UA_WCAG,
@@ -128,7 +119,7 @@ pub fn check_tag_use(
         collector.add_element_issue(
             model,
             index,
-            &format!("{check}-{id}"),
+            &format!("{check}/{id}"),
             message,
             "failed",
             UA_WCAG,
@@ -147,16 +138,11 @@ pub fn check_tag_use(
 
     if INLINE_LEVEL.contains(&role) {
         if orphan {
-            return warn(collector, "UsedAsRoot", &as_root(role));
+            return warn(collector, "at-root", &as_root(role));
         }
         let block = match parent_role {
             Some(p) if NO_INLINE_KIDS.contains(&p) => {
-                let message = if role == "Note" {
-                    as_root(role)
-                } else {
-                    invalid(role)
-                };
-                return fail(collector, "InvalidUse", &message);
+                return fail(collector, "not-allowed", &not_allowed(role));
             }
             Some(p) if GROUPING.contains(&p) || PARAGRAPH.contains(&p) || INLINE.contains(&p) => {
                 match model.placement(index) {
@@ -176,17 +162,9 @@ pub fn check_tag_use(
         };
         let grouping = parent_role.is_some_and(|p| GROUPING.contains(&p));
         if grouping && !block {
-            warn(
-                collector,
-                "PossibleInappropriateUseParagraph",
-                &inappropriate(role),
-            )
+            warn(collector, "block-context", &unusual(role))
         } else if !grouping && block {
-            warn(
-                collector,
-                "PossibleInappropriateUseInline",
-                &inappropriate(role),
-            )
+            warn(collector, "inline-context", &unusual(role))
         } else {
             collector.record_pass(UA_WCAG)
         }
@@ -196,24 +174,16 @@ pub fn check_tag_use(
     match role {
         "Art" | "BlockQuote" | "Div" | "Sect" => {
             if root {
-                return warn(collector, "UsedAsRoot", &as_root(role));
+                return warn(collector, "at-root", &as_root(role));
             }
             let Some(p) = parent_role else { return };
             if NO_INLINE_KIDS.contains(&p) {
-                fail(collector, "InvalidUse", &invalid(role))
+                fail(collector, "not-allowed", &not_allowed(role))
             } else if PARAGRAPH.contains(&p) {
-                warn(
-                    collector,
-                    "PossibleInappropriateUseParagraph",
-                    &inappropriate(role),
-                )
+                warn(collector, "block-context", &unusual(role))
             } else if INLINE.contains(&p) {
                 if parent_block(collector) == Some(false) {
-                    warn(
-                        collector,
-                        "PossibleInappropriateUseInline",
-                        &inappropriate(role),
-                    )
+                    warn(collector, "inline-context", &unusual(role))
                 }
             } else {
                 collector.record_pass(UA_WCAG)
@@ -221,28 +191,20 @@ pub fn check_tag_use(
         }
         "H" | "H1" | "H2" | "H3" | "H4" | "H5" | "H6" | "Index" | "L" | "Table" => {
             if orphan {
-                return warn(collector, "UsedAsRoot", &as_root(role));
+                return warn(collector, "at-root", &as_root(role));
             }
             let p = parent_role;
             if p.is_some_and(|p| NO_INLINE_KIDS.contains(&p)) {
                 if role == "L" && p == Some("L") {
                     collector.record_pass(UA_WCAG)
                 } else {
-                    fail(collector, "InvalidUse", &invalid(role))
+                    fail(collector, "not-allowed", &not_allowed(role))
                 }
             } else if p.is_some_and(|p| PARAGRAPH.contains(&p)) {
-                warn(
-                    collector,
-                    "PossibleInappropriateUseParagraph",
-                    &inappropriate(role),
-                )
+                warn(collector, "block-context", &unusual(role))
             } else if p.is_some_and(|p| INLINE.contains(&p)) {
                 if parent_block(collector) == Some(false) {
-                    warn(
-                        collector,
-                        "PossibleInappropriateUseInline",
-                        &inappropriate(role),
-                    )
+                    warn(collector, "inline-context", &unusual(role))
                 }
             } else {
                 collector.record_pass(UA_WCAG)
@@ -251,7 +213,7 @@ pub fn check_tag_use(
         "LI" | "LBody" | "TR" | "TH" | "TD" | "THead" | "TFoot" | "RB" | "RT" | "RP" | "WT"
         | "WP" => match parts(model, role, parent_role, parent_index, tag_use) {
             Ok(true) => collector.record_pass(UA_WCAG),
-            Ok(false) => fail(collector, "InvalidUse", &invalid(role)),
+            Ok(false) => fail(collector, "not-allowed", &not_allowed(role)),
             Err(()) => collector.terminate(
                 &check,
                 "Structure element child index is out of range.",
@@ -262,7 +224,7 @@ pub fn check_tag_use(
         },
         "Caption" => {
             if orphan {
-                return warn(collector, "UsedAsRoot", &as_root(role));
+                return warn(collector, "at-root", &as_root(role));
             }
             let Some(p) = parent_role else { return };
             if NO_INLINE_KIDS.contains(&p) {
@@ -281,13 +243,13 @@ pub fn check_tag_use(
                 if allowed {
                     collector.record_pass(UA_WCAG)
                 } else {
-                    fail(collector, "InvalidUse", &invalid(role))
+                    fail(collector, "not-allowed", &not_allowed(role))
                 }
             } else if PARAGRAPH.contains(&p) {
-                warn(collector, "InappropriateUseOfCaption", &inappropriate(role))
+                warn(collector, "unusual", &unusual(role))
             } else if INLINE.contains(&p) {
                 if parent_block(collector) == Some(false) {
-                    warn(collector, "InappropriateUseOfCaption", &inappropriate(role))
+                    warn(collector, "unusual", &unusual(role))
                 }
             } else {
                 collector.record_pass(UA_WCAG)
@@ -306,33 +268,33 @@ pub fn check_tag_use(
             } else {
                 warn(
                     collector,
-                    "DocumentNotRoot",
-                    "\"Document\" structure element found which is not a root element",
+                    "not-root",
+                    "Document element is nested inside another structure element",
                 )
             }
         }
         "Lbl" => {
             if orphan {
-                return warn(collector, "UsedAsRoot", &as_root(role));
+                return warn(collector, "at-root", &as_root(role));
             }
             if parent_role.is_some_and(|p| NO_INLINE_KIDS.contains(&p)) {
-                fail(collector, "InvalidUseOfLbl", &invalid(role))
+                fail(collector, "not-allowed", &not_allowed(role))
             } else {
                 collector.record_pass(UA_WCAG)
             }
         }
         "P" => {
             if orphan {
-                return warn(collector, "UsedAsRoot", &as_root(role));
+                return warn(collector, "at-root", &as_root(role));
             }
             let p = parent_role;
             if p.is_some_and(|p| NO_INLINE_KIDS.contains(&p)) {
-                fail(collector, "InvalidUse", &invalid(role))
+                fail(collector, "not-allowed", &not_allowed(role))
             } else if p.is_some_and(|p| PARAGRAPH.contains(&p)) {
-                warn(collector, "PossibleInappropriateUse", &inappropriate(role))
+                warn(collector, "unusual", &unusual(role))
             } else if p.is_some_and(|p| INLINE.contains(&p) && p != "Note") {
                 if parent_block(collector) == Some(false) {
-                    warn(collector, "PossibleInappropriateUse", &inappropriate(role))
+                    warn(collector, "unusual", &unusual(role))
                 }
             } else {
                 collector.record_pass(UA_WCAG)
@@ -340,14 +302,14 @@ pub fn check_tag_use(
         }
         "Part" => {
             if orphan {
-                return warn(collector, "PartAsRoot", &as_root(role));
+                return warn(collector, "at-root", &as_root(role));
             }
             match parent_role {
                 Some("Document") => collector.record_pass(UA_WCAG),
                 Some(p) if NO_INLINE_KIDS.contains(&p) => {
-                    fail(collector, "InvalidUse", &invalid(role))
+                    fail(collector, "not-allowed", &not_allowed(role))
                 }
-                Some(_) => warn(collector, "PossibleInappropriateUse", &inappropriate(role)),
+                Some(_) => warn(collector, "unusual", &unusual(role)),
                 None => {}
             }
         }
@@ -357,7 +319,7 @@ pub fn check_tag_use(
             }
             match parent_role {
                 Some(p) if NO_INLINE_KIDS.contains(&p) => {
-                    fail(collector, "InvalidUse", &invalid(role))
+                    fail(collector, "not-allowed", &not_allowed(role))
                 }
                 Some(_) => collector.record_pass(UA_WCAG),
                 None => {}
@@ -365,37 +327,37 @@ pub fn check_tag_use(
         }
         "TBody" => {
             if parent_role != Some("Table") {
-                return fail(collector, "InvalidUseTBody", &invalid(role));
+                return fail(collector, "not-allowed", &not_allowed(role));
             }
             match previous_element(model, index).map(|e| model.elements[e].mapped.as_str()) {
-                None | Some("Caption") => warn(collector, "InvalidUseTBody", &invalid(role)),
+                None | Some("Caption") => warn(collector, "not-allowed", &not_allowed(role)),
                 Some("THead" | "TBody") => collector.record_pass(UA_WCAG),
-                Some(_) => fail(collector, "InvalidUseTBody", &invalid(role)),
+                Some(_) => fail(collector, "not-allowed", &not_allowed(role)),
             }
         }
         "TOCI" => {
             if parent_role == Some("TOC") {
                 collector.record_pass(UA_WCAG)
             } else {
-                fail(collector, "InvalidUse", &invalid(role))
+                fail(collector, "not-allowed", &not_allowed(role))
             }
         }
         "TOC" => {
             if orphan {
-                return warn(collector, "UsedAsRoot", &as_root(role));
+                return warn(collector, "at-root", &as_root(role));
             }
             let Some(p) = parent_role else { return };
             if NO_INLINE_KIDS.contains(&p) {
                 if p == "TOC" {
                     collector.record_pass(UA_WCAG)
                 } else {
-                    fail(collector, "InvalidUse", &invalid(role))
+                    fail(collector, "not-allowed", &not_allowed(role))
                 }
             } else if PARAGRAPH.contains(&p) {
-                warn(collector, "PossibleInappropriateUse", &inappropriate(role))
+                warn(collector, "unusual", &unusual(role))
             } else if INLINE.contains(&p) {
                 if parent_block(collector) == Some(false) {
-                    warn(collector, "PossibleInappropriateUse", &inappropriate(role))
+                    warn(collector, "unusual", &unusual(role))
                 }
             } else {
                 collector.record_pass(UA_WCAG)

@@ -39,11 +39,15 @@
   },
   "issues": [
     {
-      "id": "DocumentHasNoTrapNetAnnots-TrapnetPresent",
-      "caption": "\"TrapNet\" annotation present",
+      "id": "trap-network/present",
+      "caption": "Page has a trap network annotation, which PDF/UA forbids",
       "status": "failed",
       "standards": [
         "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.18.2",
+        "Matterhorn 28-007"
       ],
       "occurrenceCount": 1,
       "pages": {

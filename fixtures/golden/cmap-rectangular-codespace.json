@@ -39,12 +39,17 @@
   },
   "issues": [
     {
-      "id": "ContentIsTaggedOrArtifacted-TextNotTagged",
-      "caption": "Text object not tagged",
+      "id": "content-tagging/untagged-text",
+      "caption": "Text is neither tagged nor marked as an artifact",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.1",
+        "Matterhorn 01-005",
+        "WCAG 2.2, 1.3.1"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -63,12 +68,16 @@
       ]
     },
     {
-      "id": "FontsAreEmbedded-FontNotEmbedded",
-      "caption": "Font not embedded",
+      "id": "font-embedding/not-embedded",
+      "caption": "Font program is not embedded in the file",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.21.4.1",
+        "Matterhorn 31-009"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -87,12 +96,17 @@
       ]
     },
     {
-      "id": "CharactersUnicodeMappable-CannotBeMappedToUnicode",
-      "caption": "Characters in a text object cannot be mapped to Unicode",
+      "id": "unicode-mapping/unmapped",
+      "caption": "Text uses characters with no Unicode value, so it cannot be read aloud or searched",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.21.7",
+        "Matterhorn 10-001",
+        "Matterhorn 31-027"
       ],
       "occurrenceCount": 1,
       "pages": {

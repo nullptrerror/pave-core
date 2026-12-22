@@ -39,11 +39,15 @@
   },
   "issues": [
     {
-      "id": "CompleteTables-PossiblyIncompleteTable",
-      "caption": "\"Table\" structure is possibly incomplete due to a missing \"TH\" or \"TD\" element",
+      "id": "table-cells/missing",
+      "caption": "Table has no header cells or no data cells",
       "status": "warning",
       "standards": [
         "quality"
+      ],
+      "references": [
+        "Matterhorn 15-001",
+        "WCAG 2.2, 1.3.1"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -62,12 +66,16 @@
       ]
     },
     {
-      "id": "PTag-InvalidUse",
-      "caption": "Invalid use of a \"P\" structure element",
+      "id": "nesting-P/not-allowed",
+      "caption": "P element is not allowed inside its parent element",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {

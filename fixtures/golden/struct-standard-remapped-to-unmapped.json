@@ -39,12 +39,16 @@
   },
   "issues": [
     {
-      "id": "StandardStructureTypeIsNotRemapped-StandardTypeRemapped",
-      "caption": "Standard structure type \"Document\" is remapped to \"Book\"",
+      "id": "role-map-standard/remapped",
+      "caption": "Role map changes the meaning of standard type \"Document\" to \"Book\"",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.1",
+        "Matterhorn 02-004"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,
@@ -53,12 +57,16 @@
       ]
     },
     {
-      "id": "NonStandardStructureTypeIsRemapped-NotMapped",
-      "caption": "Non-standard structure type \"Document\" is neither mapped to a standard structure type nor to another non-standard structure type",
+      "id": "role-map-custom/unmapped",
+      "caption": "Custom structure type \"Document\" is not mapped to a standard type",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.1",
+        "Matterhorn 02-001"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,

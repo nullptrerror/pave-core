@@ -39,12 +39,16 @@
   },
   "issues": [
     {
-      "id": "PDFParsable-StructurePageMissing",
+      "id": "file-syntax/structure-page-missing",
       "caption": "Structure element with marked-content kids has no page (Pg) (ISO 32000-1, 14.7.4.2)",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 6.1",
+        "ISO 32000-1:2008"
       ],
       "occurrenceCount": 2,
       "pages": {

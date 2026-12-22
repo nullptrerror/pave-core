@@ -158,7 +158,7 @@ fn stream_decode_weight(doc: &Document, id: ObjectId) -> usize {
 /// Evaluates WCAG 2.1/2.2 SC 1.4.3 (AA) and SC 1.4.6 (AAA) contrast for all visible painted
 /// text runs across `pages`.
 pub fn check_contrast(doc: &Document, pages: &[PageContent], collector: &mut IssueCollector) {
-    let cutoff = collector.content_cutoff_for("TextContentHasValidContrast");
+    let cutoff = collector.content_cutoff_for("text-contrast");
     let active_pages: Vec<usize> = pages
         .iter()
         .enumerate()
@@ -234,16 +234,16 @@ pub fn check_contrast(doc: &Document, pages: &[PageContent], collector: &mut Iss
         for (is_aa_fail, occ) in res.issues {
             if is_aa_fail {
                 collector.add_issue(
-                    "TextContentHasValidContrast-NotEnoughContrast",
-                    "Text does not have sufficient contrast",
+                    "text-contrast/below-aa",
+                    "Text contrast is below the WCAG AA minimum",
                     "failed",
                     WCAG,
                     occ,
                 );
             } else {
                 collector.add_issue(
-                    "TextContentHasValidContrast-NotEnoughEnhancedContrast",
-                    "Text does not meet enhanced contrast (WCAG 1.4.6 AAA)",
+                    "text-contrast/below-aaa",
+                    "Text contrast is below the WCAG AAA level",
                     "warning",
                     WCAG,
                     occ,

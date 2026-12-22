@@ -1,7 +1,7 @@
 // Copyright 2026 Matias Miranda Noriega (NullPtrError)
 // SPDX-License-Identifier: MPL-2.0
 
-//! Note checks: `NoteTagHasID` (PDF/UA), `NoteContainsLink`, and `NoteHasReferringLinkOnPage` (Quality).
+//! Note checks: `note-id` (PDF/UA), `note-label`, and `note-reference` (Quality).
 
 use crate::collector::IssueCollector;
 use crate::pdf_utils::{get_dict, get_dict_entry, get_name_string};
@@ -21,7 +21,7 @@ pub fn check_notes(
     catalog: &lopdf::Dictionary,
     collector: &mut IssueCollector,
 ) {
-    const REFERRED: &str = "NoteHasReferringLinkOnPage";
+    const REFERRED: &str = "note-reference";
     let doc = model.doc;
     type Rect = (f64, f64, f64, f64);
     let mut targets: BTreeMap<u32, Vec<Rect>> = BTreeMap::new();
@@ -93,8 +93,8 @@ pub fn check_notes(
                         collector.add_element_issue(
                             model,
                             index,
-                            "NoteTagHasUniqueID-IdNotUnique",
-                            "ID entry in \"Note\" structure element is not unique",
+                            "note-id-unique/duplicate",
+                            "Two or more notes share the same /ID",
                             "failed",
                             &["pdfua", "wcag"],
                         );
@@ -103,8 +103,8 @@ pub fn check_notes(
                     collector.add_element_issue(
                         model,
                         index,
-                        "NoteTagHasID-NoID",
-                        "ID missing in \"Note\" structure element",
+                        "note-id/missing",
+                        "Note has no /ID",
                         "failed",
                         &["pdfua"],
                     );
@@ -115,8 +115,8 @@ pub fn check_notes(
                     collector.add_element_issue(
                         model,
                         index,
-                        "NoteContainsLink-NoteMissingLbl",
-                        "\"Note\" element does not contain a \"Lbl\" element",
+                        "note-label/missing",
+                        "Note has no label (Lbl)",
                         "warning",
                         &["quality"],
                     );
@@ -156,8 +156,8 @@ pub fn check_notes(
                 collector.add_element_issue(
                     model,
                     index,
-                    "NoteHasReferringLinkOnPage-NotReferenced",
-                    "\"Note\" element is not referenced by a \"Link\" element",
+                    "note-reference/none",
+                    "Nothing on the page links to this note",
                     "warning",
                     &["quality"],
                 );

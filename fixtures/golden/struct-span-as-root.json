@@ -39,12 +39,16 @@
   },
   "issues": [
     {
-      "id": "SpanTag-UsedAsRoot",
-      "caption": "\"Span\" structure element used as root element",
+      "id": "nesting-Span/at-root",
+      "caption": "Span element is not inside any other structure element",
       "status": "warning",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {

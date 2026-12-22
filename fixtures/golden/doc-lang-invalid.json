@@ -39,11 +39,15 @@
   },
   "issues": [
     {
-      "id": "ValidLanguageCheck-SyntaxError",
-      "caption": "Document language metadata contains a syntax error",
+      "id": "document-language/malformed",
+      "caption": "Document language is missing or is not a valid language tag",
       "status": "failed",
       "standards": [
         "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.2",
+        "Matterhorn 11-006"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,
@@ -52,11 +56,14 @@
       ]
     },
     {
-      "id": "WCAG2LanguageOfPageCheckSet-SyntaxError",
-      "caption": "Document language metadata contains a syntax error",
+      "id": "page-language/malformed",
+      "caption": "Document language is missing or is not a valid language tag",
       "status": "failed",
       "standards": [
         "wcag"
+      ],
+      "references": [
+        "WCAG 2.2, 3.1.1"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,

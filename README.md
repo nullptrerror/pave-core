@@ -29,6 +29,26 @@ wasm-pack build crates/pave-wasm --target web --release --out-dir pkg
 node scripts/prepare-npm-pkg.mjs --pkg-dir crates/pave-wasm/pkg
 ```
 
+## Reading a report
+
+Each entry in `issues` names one problem and lists where it occurs:
+
+```json
+{
+  "id": "heading-levels/skipped",
+  "caption": "Heading is more than one level below the heading before it",
+  "status": "failed",
+  "standards": ["pdfua", "wcag"],
+  "references": ["ISO 14289-1:2014, 7.4.2", "Matterhorn 14-003", "WCAG 2.2, 1.3.1"],
+  "occurrenceCount": 1,
+  "occurrences": [{ "pageNumber": 3, "context": "Heading jumped from H1 to H3" }]
+}
+```
+
+- `id` is `<rule>/<finding>`. Match on it in scripts; captions may be reworded.
+- `<rule>/incomplete` means the rule stopped early because the file is damaged.
+- `references` lists the clauses the rule comes from. The full list of rules is in [`issues.rs`](crates/pave-core/src/issues.rs).
+
 See [docs/release.md](docs/release.md) for the release and distribution workflow (npm trusted publishing with provenance, GitHub Releases CLI binaries, and crates.io prerequisites).
 
 ## Licence

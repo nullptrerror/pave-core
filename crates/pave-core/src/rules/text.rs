@@ -131,8 +131,8 @@ fn check_text_leaf_slice(
                     page_passes += 1;
                 } else {
                     collector.add_issue(
-                        "CharactersUnicodeMappable-CannotBeMappedToUnicode",
-                        "Characters in a text object cannot be mapped to Unicode",
+                        "unicode-mapping/unmapped",
+                        "Text uses characters with no Unicode value, so it cannot be read aloud or searched",
                         "failed",
                         UA_WCAG,
                         Occurrence::at(Some(page_number), leaf.reported(i)),
@@ -146,8 +146,8 @@ fn check_text_leaf_slice(
                 page_passes += 1;
             } else {
                 collector.add_issue(
-                    "TextContentHasLanguage-UnknownLanguage",
-                    "Natural language for text object cannot be determined",
+                    "text-language/undetermined",
+                    "Language of this text is not declared",
                     "failed",
                     UA_WCAG,
                     Occurrence::at(Some(page_number), leaf.reported(i)),
@@ -169,8 +169,8 @@ pub fn check_text(
         .rule_policy()
         .fail_empty_composite_without_tounicode;
     let need_lang = document_lang.is_none();
-    let cut_mappable = collector.content_cutoff_for("CharactersUnicodeMappable");
-    let cut_lang = collector.content_cutoff_for("TextContentHasLanguage");
+    let cut_mappable = collector.content_cutoff_for("unicode-mapping");
+    let cut_lang = collector.content_cutoff_for("text-language");
 
     #[cfg(not(target_arch = "wasm32"))]
     if cut_mappable.is_none() && cut_lang.is_none() && pages.len() >= 2 {
@@ -332,8 +332,8 @@ pub fn check_text(
                         page_passes += 1;
                     } else {
                         collector.add_issue(
-                            "CharactersUnicodeMappable-CannotBeMappedToUnicode",
-                            "Characters in a text object cannot be mapped to Unicode",
+                            "unicode-mapping/unmapped",
+                            "Text uses characters with no Unicode value, so it cannot be read aloud or searched",
                             "failed",
                             UA_WCAG,
                             Occurrence::at(Some(page.page_number), leaf.reported(i)),
@@ -347,8 +347,8 @@ pub fn check_text(
                     page_passes += 1;
                 } else {
                     collector.add_issue(
-                        "TextContentHasLanguage-UnknownLanguage",
-                        "Natural language for text object cannot be determined",
+                        "text-language/undetermined",
+                        "Language of this text is not declared",
                         "failed",
                         UA_WCAG,
                         Occurrence::at(Some(page.page_number), leaf.reported(i)),
@@ -428,14 +428,14 @@ const WHITESPACE_ROLES: &[&str] = &[
     "BlockQuote",
 ];
 
-/// `TextTagContainsOnlyWhitespace` (Quality): warns on text-bearing structure elements
+/// `blank-element` (Quality): warns on text-bearing structure elements
 /// whose content consists solely of whitespace.
 pub fn check_whitespace_tags(
     model: &StructureModel,
     pages: &[PageContent],
     collector: &mut IssueCollector,
 ) {
-    const CHECK: &str = "TextTagContainsOnlyWhitespace";
+    const CHECK: &str = "blank-element";
     let blank_when_no_page = model.hooks.rule_policy().blank_when_no_page;
     let page_has_replacements: Vec<bool> = pages
         .iter()
@@ -522,8 +522,8 @@ pub fn check_whitespace_tags(
             Some(page) if model.location(index).page_number.is_none() => {
                 for _ in 0..model.visits(index) {
                     collector.add_issue(
-                        "TextTagContainsOnlyWhitespace-OnlyWhitespaces",
-                        "Tagged text consists of only whitespace",
+                        "blank-element/whitespace",
+                        "Structure element holds nothing but whitespace",
                         "warning",
                         &["quality"],
                         Occurrence::page(page),
@@ -533,8 +533,8 @@ pub fn check_whitespace_tags(
             Some(_) => collector.add_element_issue(
                 model,
                 index,
-                "TextTagContainsOnlyWhitespace-OnlyWhitespaces",
-                "Tagged text consists of only whitespace",
+                "blank-element/whitespace",
+                "Structure element holds nothing but whitespace",
                 "warning",
                 &["quality"],
             ),
@@ -713,7 +713,7 @@ fn blank_leaf(leaf: &Leaf, mcid: i64) -> Result<bool, &'static str> {
 }
 
 fn report_approximately(model: &StructureModel, index: usize, collector: &mut IssueCollector) {
-    const CHECK: &str = "TextTagContainsOnlyWhitespace";
+    const CHECK: &str = "blank-element";
     if !collector.reaches(CHECK, index) {
         return;
     }
@@ -772,16 +772,16 @@ fn report_approximately(model: &StructureModel, index: usize, collector: &mut Is
     for _ in 0..model.visits(index) {
         if climbed {
             collector.add_issue(
-                "TextTagContainsOnlyWhitespace-OnlyWhitespaces-Approx",
-                "Tagged text consists of only whitespace, and its location can only be approximated",
+                "blank-element/whitespace-approximate",
+                "Structure element holds nothing but whitespace (approximate location)",
                 "warning",
                 &["quality"],
                 occurrence.clone(),
             );
         } else {
             collector.add_issue(
-                "TextTagContainsOnlyWhitespace-OnlyWhitespaces",
-                "Tagged text consists of only whitespace",
+                "blank-element/whitespace",
+                "Structure element holds nothing but whitespace",
                 "warning",
                 &["quality"],
                 occurrence.clone(),
@@ -939,7 +939,7 @@ fn contains_link(text: &str) -> bool {
     })
 }
 
-/// Evaluates one page for `MissingLinkTags` when `cutoff` is absent and no text leaf throws
+/// Evaluates one page for `url-text` when `cutoff` is absent and no text leaf throws
 /// on Unicode decoding, returning `(owner, bounds)` candidates for link-role checking on the
 /// calling thread.
 #[cfg(not(target_arch = "wasm32"))]
@@ -1058,7 +1058,7 @@ fn collect_link_candidates_on_page<'a>(
     }
 }
 
-/// `MissingLinkTags` (Quality): checks that URLs or e-mail addresses inside tagged,
+/// `url-text` (Quality): checks that URLs or e-mail addresses inside tagged,
 /// on-page marked-content sequences reside inside a `Link` structure element.
 pub fn check_link_text(
     model: &StructureModel,
@@ -1066,7 +1066,7 @@ pub fn check_link_text(
     collector: &mut IssueCollector,
 ) {
     let stream_local = model.hooks.rule_policy().stream_local_geometry;
-    let cutoff = collector.content_cutoff_for("MissingLinkTags");
+    let cutoff = collector.content_cutoff_for("url-text");
 
     #[cfg(not(target_arch = "wasm32"))]
     if cutoff.is_none() && pages.len() >= 2 {
@@ -1134,8 +1134,8 @@ pub fn check_link_text(
                             collector.record_pass(&["quality"]);
                         } else {
                             collector.add_issue(
-                                "MissingLinkTags-LinkNoLinkElement",
-                                "Link in text does not have a \"Link\" element",
+                                "url-text/no-link",
+                                "Web address in the text is not a link",
                                 "failed",
                                 &["quality"],
                                 Occurrence::at(Some(page_number), bounds),
@@ -1210,7 +1210,7 @@ pub fn check_link_text(
                     .find_map(|(leaf, _)| leaf.decode_throws);
                 if let Some(message) = throws {
                     return collector.terminate_in_content(
-                        "MissingLinkTags",
+                        "url-text",
                         message,
                         &["quality"],
                         (pc.page_number, leaves[0].0),
@@ -1305,8 +1305,8 @@ pub fn check_link_text(
                     .map_or(b, |p| crate::content_model::place(p, b))
             });
             collector.add_issue(
-                "MissingLinkTags-LinkNoLinkElement",
-                "Link in text does not have a \"Link\" element",
+                "url-text/no-link",
+                "Web address in the text is not a link",
                 "failed",
                 &["quality"],
                 Occurrence::at(Some(pc.page_number), bounds),
@@ -1330,7 +1330,7 @@ fn mark_scope(model: &StructureModel, marks: &[crate::content_model::Mark], key:
     })
 }
 
-/// Checks `AltTextHasLanguage`, `ActualTextHasLanguage`, and `ExpansionTextHasLanguage`.
+/// Checks `alt-language`, `actual-text-language`, and `expansion-language`.
 pub fn check_languages(
     model: &StructureModel,
     pages: &[PageContent],
@@ -1338,16 +1338,16 @@ pub fn check_languages(
     collector: &mut IssueCollector,
 ) {
     const ALT: (&str, &str) = (
-        "AltTextHasLanguage-LangDetectionFailed",
-        "Natural language of alternative text cannot be determined",
+        "alt-language/undetermined",
+        "Language of the alternative text is not declared",
     );
     const ACTUAL: (&str, &str) = (
-        "ActualTextHasLanguage-LangDetectionFailed",
-        "Natural language of actual text cannot be determined",
+        "actual-text-language/undetermined",
+        "Language of the replacement text (/ActualText) is not declared",
     );
     const EXPANSION: (&str, &str) = (
-        "ExpansionTextHasLanguage-NaturalLanguageUnknown",
-        "Natural language of expansion text cannot be determined",
+        "expansion-language/undetermined",
+        "Language of the abbreviation expansion (/E) is not declared",
     );
     for index in 0..model.elements.len() {
         if model.visits(index) == 0 {
@@ -1524,14 +1524,14 @@ pub fn check_unicode_decoding(
                 let mappable = !mark_scope(model, &leaf.marks, b"ActualText");
                 if mappable {
                     collector.terminate_in_content(
-                        "CharactersUnicodeMappable",
+                        "unicode-mapping",
                         message,
                         UA_WCAG,
                         (page.page_number, index),
                     );
                 }
                 collector.terminate_in_content(
-                    "TextContentHasValidContrast",
+                    "text-contrast",
                     message,
                     &["wcag"],
                     (page.page_number, index),
@@ -1544,14 +1544,14 @@ pub fn check_unicode_decoding(
     }
 }
 
-/// `MarkedContentIsInLegalPosition` (ISO 14289-1): flags direct marked-content kids of
+/// `content-placement` (ISO 14289-1): flags direct marked-content kids of
 /// container/grouping structure elements (`TOC`, `Table`, `TR`, `L`, `Document`, `Div`, etc.).
 pub fn check_marked_content_position(
     model: &StructureModel,
     pages: &[PageContent],
     collector: &mut IssueCollector,
 ) {
-    const CHECK: &str = "MarkedContentIsInLegalPosition";
+    const CHECK: &str = "content-placement";
     let strict_missing_mcid = !model.hooks.rule_policy().report_extra_defects;
     for index in 0..model.elements.len() {
         if model.visits(index) == 0 {
@@ -1639,16 +1639,16 @@ pub fn check_marked_content_position(
             let occurrence = Occurrence::at(Some(*page), bounds);
             if fail {
                 collector.add_issue(
-                    "MarkedContentIsInLegalPosition-InadmissibleLocation",
-                    "Content in an inadmissible location",
+                    "content-placement/not-allowed",
+                    "Content sits directly in an element that may only hold other elements",
                     "failed",
                     &["pdfua"],
                     occurrence,
                 );
             } else {
                 collector.add_issue(
-                    "MarkedContentIsInLegalPosition-PossibleInadmissibleLocation",
-                    "Content in a possibly inadmissible location",
+                    "content-placement/questionable",
+                    "Content sits directly in a grouping element instead of a paragraph or similar",
                     "warning",
                     &["pdfua"],
                     occurrence,
@@ -1745,14 +1745,14 @@ fn collect_outside_page_findings(
     }
 }
 
-/// `TaggedContentFoundOutsidePage` (Quality): warns on non-artifact marked-content
+/// `off-page-content` (Quality): warns on non-artifact marked-content
 /// sequences whose non-blank content lies entirely outside the page crop/media box.
 pub fn check_content_outside_page(
     model: &StructureModel,
     pages: &[PageContent],
     collector: &mut IssueCollector,
 ) {
-    const CHECK: &str = "TaggedContentFoundOutsidePage";
+    const CHECK: &str = "off-page-content";
     let stream_local = model.hooks.rule_policy().stream_local_geometry;
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -1805,8 +1805,8 @@ pub fn check_content_outside_page(
                 for chunk in chunks {
                     for (page_number, located) in chunk {
                         collector.add_issue(
-                            "TaggedContentFoundOutsidePage-OutsidePage",
-                            "Tagged content exists outside of the page boundary",
+                            "off-page-content/tagged",
+                            "Tagged content lies outside the visible page",
                             "warning",
                             &["quality"],
                             Occurrence::at(Some(page_number), Some(located)),
@@ -1912,8 +1912,8 @@ pub fn check_content_outside_page(
                 continue;
             }
             collector.add_issue(
-                "TaggedContentFoundOutsidePage-OutsidePage",
-                "Tagged content exists outside of the page boundary",
+                "off-page-content/tagged",
+                "Tagged content lies outside the visible page",
                 "warning",
                 &["quality"],
                 Occurrence::at(Some(pc.page_number), Some(located)),

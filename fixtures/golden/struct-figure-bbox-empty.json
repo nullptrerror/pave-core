@@ -39,12 +39,16 @@
   },
   "issues": [
     {
-      "id": "FigureHasBBox-NoBoundingBox",
-      "caption": "\"Figure\" element on a single page with no bounding box",
+      "id": "figure-bbox/missing",
+      "caption": "Figure on a single page has no bounding box (/BBox)",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.3",
+        "ISO 32000-1:2008, 14.8.5.4.3"
       ],
       "occurrenceCount": 1,
       "pages": {

@@ -39,12 +39,16 @@
   },
   "issues": [
     {
-      "id": "PDFParsable-NotParsable",
-      "caption": "Error while parsing the PDF Document (PDF contains a cyclic reference in the outlines (bookmarks))",
+      "id": "file-syntax/unreadable",
+      "caption": "Part of the file could not be read: the bookmark outline loops back on itself (ISO 32000-1, 12.3.3)",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 6.1",
+        "ISO 32000-1:2008"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,

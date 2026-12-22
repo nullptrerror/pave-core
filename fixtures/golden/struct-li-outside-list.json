@@ -39,12 +39,16 @@
   },
   "issues": [
     {
-      "id": "LITag-InvalidUse",
-      "caption": "Invalid use of an \"LI\" structure element",
+      "id": "nesting-LI/not-allowed",
+      "caption": "LI element is not allowed inside its parent element",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-005",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {

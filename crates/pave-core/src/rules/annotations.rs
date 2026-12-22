@@ -55,11 +55,11 @@ pub fn check_annotations(ctx: &ValidationContext, collector: &mut IssueCollector
                 )
             };
 
-            // DocumentHasNoTrapNetAnnots and PrinterMarkAnnotationsNotTagged judge every annotation.
+            // trap-network and printer-mark judge every annotation.
             if subtype == "TrapNet" {
                 collector.add_issue(
-                    "DocumentHasNoTrapNetAnnots-TrapnetPresent",
-                    "\"TrapNet\" annotation present",
+                    "trap-network/present",
+                    "Page has a trap network annotation, which PDF/UA forbids",
                     "failed",
                     &["pdfua"],
                     occurrence(),
@@ -70,8 +70,8 @@ pub fn check_annotations(ctx: &ValidationContext, collector: &mut IssueCollector
             if subtype == "PrinterMark" {
                 if owner.is_some_and(|o| owner_attached(ctx, o)) {
                     collector.add_issue(
-                        "PrinterMarkAnnotationsNotTagged-ReferencedByLogicalStructure",
-                        "\"PrinterMark\" annotation referenced by the logical structure",
+                        "printer-mark/tagged",
+                        "Printer's mark is tagged as content; it must be an artifact",
                         "failed",
                         UA_WCAG,
                         occurrence(),
@@ -81,23 +81,23 @@ pub fn check_annotations(ctx: &ValidationContext, collector: &mut IssueCollector
                 }
             }
 
-            // Nesting checks: LinkAnnotationsInLinkTag, WidgetAnnotationsInFormTag, and AnnotationsInAnnotTag.
+            // Nesting checks: link-tagging, widget-tagging, and annotation-tagging.
             let (check, tag, message) = match subtype.as_str() {
                 "Link" => (
-                    "LinkAnnotationsInLinkTag",
+                    "link-tagging",
                     "Link",
-                    "\"Link\" annotation is not nested inside a \"Link\" structure element",
+                    "Link is outside any Link structure element",
                 ),
                 "Widget" => (
-                    "WidgetAnnotationsInFormTag",
+                    "widget-tagging",
                     "Form",
-                    "\"Widget\" annotation not nested inside a \"Form\" structure element",
+                    "Form field is outside any Form structure element",
                 ),
                 "PrinterMark" | "TrapNet" => ("", "", ""),
                 _ => (
-                    "AnnotationsInAnnotTag",
+                    "annotation-tagging",
                     "Annot",
-                    "Annotation is not nested inside an \"Annot\" structure element",
+                    "Annotation is outside any Annot structure element",
                 ),
             };
             let hidden = get_dict_entry(ctx.doc, annot, b"F")
@@ -122,7 +122,7 @@ pub fn check_annotations(ctx: &ValidationContext, collector: &mut IssueCollector
                 let attached = owner.is_some_and(|o| owner_attached(ctx, o));
                 if !attached {
                     collector.add_issue(
-                        &format!("{check}-NotUsed"),
+                        &format!("{check}/untagged"),
                         message,
                         "failed",
                         UA_WCAG,
@@ -132,7 +132,7 @@ pub fn check_annotations(ctx: &ValidationContext, collector: &mut IssueCollector
                     collector.record_pass(UA_WCAG);
                 } else {
                     collector.add_issue(
-                        &format!("{check}-NotInCorrectTag"),
+                        &format!("{check}/wrong-element"),
                         message,
                         "failed",
                         UA_WCAG,
@@ -141,7 +141,7 @@ pub fn check_annotations(ctx: &ValidationContext, collector: &mut IssueCollector
                 }
             }
 
-            // AnnotationHasAltText: visible annotations on the page except Popup, Widget, PrinterMark, TrapNet.
+            // annotation-alt: visible annotations on the page except Popup, Widget, PrinterMark, TrapNet.
             if hidden
                 || !on_page
                 || matches!(subtype.as_str(), "Widget" | "PrinterMark" | "TrapNet")
@@ -161,16 +161,16 @@ pub fn check_annotations(ctx: &ValidationContext, collector: &mut IssueCollector
                 && blank(alt.clone())
             {
                 collector.add_issue(
-                    "AnnotationHasAltText-ContentsIsWhiteSpace",
-                    "\"Contents\" entry on an annotation exists, but is only comprised of whitespace.",
+                    "annotation-alt/blank",
+                    "Annotation description (/Contents) is blank",
                     "warning",
                     UA_WCAG,
                     occurrence(),
                 );
             } else if contents.is_none() && alt.is_none() {
                 collector.add_issue(
-                    "AnnotationHasAltText-AltDescriptionMissing",
-                    "Alternative description missing for an annotation",
+                    "annotation-alt/missing",
+                    "Annotation has no description",
                     "failed",
                     UA_WCAG,
                     occurrence(),
@@ -233,7 +233,7 @@ fn field_kids<'a>(ctx: &ValidationContext<'a>, dict: &'a Dictionary) -> Vec<&'a 
         .collect()
 }
 
-/// FormFieldHasTUKey: each terminal form field with widget kids needs an alternate name (`/TU`).
+/// field-name: each terminal form field with widget kids needs an alternate name (`/TU`).
 pub fn check_form_fields(
     ctx: &ValidationContext,
     model: &crate::structure_model::StructureModel,
@@ -309,23 +309,23 @@ pub fn check_form_fields(
         let name = get_dict_entry(ctx.doc, field, b"T")
             .and_then(get_str)
             .unwrap_or_default();
-        let message = format!("Alternate field name entry missing in form field \"{name}\"");
-        if collector.is_terminated("FormFieldHasTUKey") {
+        let message = format!("Form field \"{name}\" has no accessible name (/TU)");
+        if collector.is_terminated("field-name") {
             continue;
         }
         match owner {
             Some(index) if model.page_walk_throws(index) || model.bounds_walk_throws(index) => {
                 collector.count_lost("failed", UA_WCAG);
                 collector.terminate_generic(
-                    "FormFieldHasTUKey",
+                    "field-name",
                     crate::structure_model::NULL_REFERENCE,
                     UA_WCAG,
                 );
             }
             Some(index) => {
-                if collector.reaches("FormFieldHasTUKey", index) {
+                if collector.reaches("field-name", index) {
                     collector.add_issue(
-                        "FormFieldHasTUKey-AlternateFieldNameMissing",
+                        "field-name/missing",
                         &message,
                         "failed",
                         UA_WCAG,
@@ -337,13 +337,7 @@ pub fn check_form_fields(
                 let at = owner_dict
                     .and_then(|d| detached_owner_location(ctx, d))
                     .unwrap_or_else(Occurrence::document);
-                collector.add_issue(
-                    "FormFieldHasTUKey-AlternateFieldNameMissing",
-                    &message,
-                    "failed",
-                    UA_WCAG,
-                    at,
-                );
+                collector.add_issue("field-name/missing", &message, "failed", UA_WCAG, at);
             }
         }
     }

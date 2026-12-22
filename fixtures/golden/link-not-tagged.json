@@ -39,12 +39,17 @@
   },
   "issues": [
     {
-      "id": "LinkAnnotationsInLinkTag-NotUsed",
-      "caption": "\"Link\" annotation is not nested inside a \"Link\" structure element",
+      "id": "link-tagging/untagged",
+      "caption": "Link is outside any Link structure element",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.18.5",
+        "Matterhorn 28-011",
+        "WCAG 2.2, 1.3.1"
       ],
       "occurrenceCount": 1,
       "pages": {

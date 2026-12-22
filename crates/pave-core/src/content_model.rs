@@ -1660,7 +1660,10 @@ pub fn lone_cr_streams(doc: &Document, bytes: &[u8]) -> HashMap<ObjectId, String
         while bytes.get(cr).is_some_and(|&b| matches!(b, b' ' | 9)) {
             cr += 1;
         }
-        failing.insert(id, format!("line feed expected ({})", cr + 2));
+        failing.insert(
+            id,
+            format!("missing line feed after stream keyword ({})", cr + 2),
+        );
     }
     failing
 }
@@ -1730,9 +1733,9 @@ pub fn content_defects(
     }
     if let Some(violation) = state_violation {
         let operator = violation.split('\'').nth(1).unwrap_or("?");
-        defects.push(if violation.ends_with("operand(s).") {
+        defects.push(if violation.contains("' needs ") {
             format!("Operator '{operator}' with the wrong number of operands (ISO 32000-1, Annex A)")
-        } else if violation.starts_with("Operand ") {
+        } else if violation.contains(" of the wrong type; ") {
             format!("Operator '{operator}' with an operand of the wrong type (ISO 32000-1, Annex A)")
         } else {
             format!(

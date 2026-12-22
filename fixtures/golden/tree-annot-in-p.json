@@ -39,12 +39,17 @@
   },
   "issues": [
     {
-      "id": "AnnotationsInAnnotTag-NotInCorrectTag",
-      "caption": "Annotation is not nested inside an \"Annot\" structure element",
+      "id": "annotation-tagging/wrong-element",
+      "caption": "Annotation is outside any Annot structure element",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.18.1",
+        "Matterhorn 28-002",
+        "WCAG 2.2, 1.3.1"
       ],
       "occurrenceCount": 1,
       "pages": {

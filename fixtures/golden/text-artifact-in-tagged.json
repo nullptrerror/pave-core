@@ -39,12 +39,16 @@
   },
   "issues": [
     {
-      "id": "NoArtifactInTaggedContent-ArtifactInTaggedContent",
-      "caption": "Artifact present inside tagged content",
+      "id": "artifact-nesting/inside-tagged",
+      "caption": "Artifact sits inside tagged content",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.1",
+        "Matterhorn 01-003"
       ],
       "occurrenceCount": 1,
       "pages": {

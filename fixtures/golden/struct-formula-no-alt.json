@@ -39,12 +39,17 @@
   },
   "issues": [
     {
-      "id": "FormulaHasAltText-AltTextMissing",
-      "caption": "Alternative text missing for \"Formula\" structure element",
+      "id": "formula-alt/missing",
+      "caption": "Formula has no alternative text",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.7",
+        "Matterhorn 17-002",
+        "WCAG 2.2, 1.1.1"
       ],
       "occurrenceCount": 1,
       "pages": {

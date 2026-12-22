@@ -39,12 +39,16 @@
   },
   "issues": [
     {
-      "id": "MarkedIsTrue-NotMarked",
-      "caption": "Document is not marked as tagged",
+      "id": "tagged-flag/off",
+      "caption": "Document does not declare itself as tagged",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 6.2",
+        "WCAG 2.2, 1.3.1"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,
@@ -55,27 +59,36 @@
       ]
     },
     {
-      "id": "DocumentHasHeadings-NoHeadings",
-      "caption": "Document does not contain headings",
+      "id": "headings/none",
+      "caption": "Document has no headings",
       "status": "warning",
       "standards": [
         "quality"
+      ],
+      "references": [
+        "Matterhorn 14-001",
+        "WCAG 2.2, 2.4.6"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,
       "occurrences": [
         {
-          "context": "Document does not contain headings"
+          "context": "Document has no headings"
         }
       ]
     },
     {
-      "id": "ContentIsTaggedOrArtifacted-TextNotTagged",
-      "caption": "Text object not tagged",
+      "id": "content-tagging/untagged-text",
+      "caption": "Text is neither tagged nor marked as an artifact",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.1",
+        "Matterhorn 01-005",
+        "WCAG 2.2, 1.3.1"
       ],
       "occurrenceCount": 1,
       "pages": {

@@ -15,7 +15,7 @@ use std::collections::HashSet;
 
 const UA_WCAG: &[&str] = &["pdfua", "wcag"];
 
-/// AccessibleEncryptionSettings (ISO 14289-1, 7.16): revision 2 requires copy permission
+/// encryption-access (ISO 14289-1, 7.16): revision 2 requires copy permission
 /// (bit 5); revision 3+ requires accessibility extraction permission (bit 10).
 pub fn check_encryption(doc: &lopdf::Document, collector: &mut IssueCollector) {
     let Some(state) = doc.encryption_state.as_ref() else {
@@ -31,8 +31,8 @@ pub fn check_encryption(doc: &lopdf::Document, collector: &mut IssueCollector) {
         collector.record_pass(UA_WCAG);
     } else {
         collector.add_issue(
-            "AccessibleEncryptionSettings-RestrictedPermissions",
-            "Security settings block assistive technologies from accessing document's content",
+            "encryption-access/blocked",
+            "Security settings keep assistive technology from reading the text",
             "failed",
             UA_WCAG,
             Occurrence::document(),
@@ -40,7 +40,7 @@ pub fn check_encryption(doc: &lopdf::Document, collector: &mut IssueCollector) {
     }
 }
 
-/// FSDictsContainsFAndUF (ISO 14289-1, 7.11): every reachable file specification dictionary
+/// embedded-file-name (ISO 14289-1, 7.11): every reachable file specification dictionary
 /// containing `/EF` must include both `/F` and `/UF`.
 pub fn check_file_specifications(
     doc: &lopdf::Document,
@@ -49,7 +49,7 @@ pub fn check_file_specifications(
     policy: RulePolicy,
     collector: &mut IssueCollector,
 ) {
-    const CHECK: &str = "FSDictsContainsFAndUF";
+    const CHECK: &str = "embedded-file-name";
     let skip_streams = !policy.walk_stream_dicts_for_fs;
     let strict_abort = !policy.report_extra_defects;
     let mut invalid_types: HashSet<Option<lopdf::ObjectId>> = HashSet::new();
@@ -219,7 +219,7 @@ pub fn check_file_specifications(
                                 let place = owner
                                     .map_or(String::new(), |(n, g)| format!(" of object {n} {g}"));
                                 collector.add_issue(
-                                    "PDFParsable-InvalidTypeEntry",
+                                    "file-syntax/type-entry",
                                     &format!(
                                         "Dictionary{place} whose /Type is no name (ISO 32000-1, 7.3.7)"
                                     ),
@@ -250,8 +250,8 @@ pub fn check_file_specifications(
                                 collector.record_pass(&["pdfua"]);
                             } else {
                                 collector.add_issue(
-                                    "FSDictsContainsFAndUF-FOrUfMissing",
-                                    "\"F\" or \"UF\" key missing in file specification",
+                                    "embedded-file-name/missing",
+                                    "Embedded file lacks a file name in /F or /UF",
                                     "failed",
                                     &["pdfua"],
                                     Occurrence::document(),
@@ -289,7 +289,7 @@ pub fn check_file_specifications(
                         if strict_abort && matches!(target, Object::Stream(s) if s.lone_cr_eol) {
                             return collector.terminate(
                                 CHECK,
-                                "line feed expected",
+                                "missing line feed after stream keyword",
                                 &["pdfua"],
                                 Occurrence::document(),
                                 usize::MAX,
@@ -440,7 +440,7 @@ fn chain_has(doc: &lopdf::Document, element: &Dictionary, key: &[u8]) -> bool {
     false
 }
 
-/// FormulaHasAltText and NoteTagInsidePTagCheck, per structure element.
+/// formula-alt and note-in-paragraph, per structure element.
 pub fn check_element_extras(model: &StructureModel, collector: &mut IssueCollector) {
     for index in 0..model.elements.len() {
         if model.visits(index) == 0 {
@@ -457,8 +457,8 @@ pub fn check_element_extras(model: &StructureModel, collector: &mut IssueCollect
                     collector.add_element_issue(
                         model,
                         index,
-                        "FormulaHasAltText-AltTextMissing",
-                        "Alternative text missing for \"Formula\" structure element",
+                        "formula-alt/missing",
+                        "Formula has no alternative text",
                         "failed",
                         UA_WCAG,
                     );
@@ -470,8 +470,8 @@ pub fn check_element_extras(model: &StructureModel, collector: &mut IssueCollect
                     collector.add_element_issue(
                         model,
                         index,
-                        "NoteTagInsidePTagCheck-NoteTagInsidePTag",
-                        "\"Note\" element is a child of a \"P\" element",
+                        "note-in-paragraph/nested",
+                        "Note is nested inside a paragraph",
                         "warning",
                         &["quality"],
                     );
@@ -482,7 +482,7 @@ pub fn check_element_extras(model: &StructureModel, collector: &mut IssueCollect
     }
 }
 
-/// ContentsEntryHasLanguage: non-blank `/Contents` on visible on-page annotations need a
+/// annotation-language: non-blank `/Contents` on visible on-page annotations need a
 /// determinable language via catalog `/Lang` or the owning element's `/P` chain.
 pub fn check_contents_language(ctx: &ValidationContext, collector: &mut IssueCollector) {
     let doc = ctx.doc;
@@ -524,8 +524,8 @@ pub fn check_contents_language(ctx: &ValidationContext, collector: &mut IssueCol
                 collector.record_pass(UA_WCAG);
             } else {
                 collector.add_issue(
-                    "ContentsEntryHasLanguage-NaturalLanguageUnknown",
-                    "Natural language of Contents entry cannot be determined",
+                    "annotation-language/undetermined",
+                    "Language of the annotation description (/Contents) is not declared",
                     "failed",
                     UA_WCAG,
                     Occurrence::at(
@@ -538,7 +538,7 @@ pub fn check_contents_language(ctx: &ValidationContext, collector: &mut IssueCol
     }
 }
 
-/// TUEntryHasLanguage: terminal form fields whose widgets have a structure owner require
+/// field-name-language: terminal form fields whose widgets have a structure owner require
 /// catalog `/Lang` or `/Lang` on the owner's `/P` chain.
 pub fn tu_language(
     ctx: &ValidationContext,
@@ -554,10 +554,10 @@ pub fn tu_language(
         .is_some();
     if document_lang || chain_has(ctx.doc, element, b"Lang") {
         collector.record_pass(UA_WCAG);
-    } else if collector.reaches("TUEntryHasLanguage", index) {
+    } else if collector.reaches("field-name-language", index) {
         collector.add_issue(
-            "TUEntryHasLanguage-NaturalLanguageUnknown",
-            "Natural language of an alternate name of a form field cannot be determined",
+            "field-name-language/undetermined",
+            "Language of the form field description (/TU) is not declared",
             "failed",
             UA_WCAG,
             model.field_location(index),

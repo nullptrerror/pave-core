@@ -39,11 +39,14 @@
   },
   "issues": [
     {
-      "id": "TextTagHasAltText-AltTextFound",
-      "caption": "Text has alternative text set",
+      "id": "text-alt/present",
+      "caption": "Text element has alternative text, which can hide the text itself from assistive technology",
       "status": "warning",
       "standards": [
         "quality"
+      ],
+      "references": [
+        "WCAG 2.2, 1.1.1"
       ],
       "occurrenceCount": 1,
       "pages": {

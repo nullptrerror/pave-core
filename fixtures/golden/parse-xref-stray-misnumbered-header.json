@@ -39,12 +39,16 @@
   },
   "issues": [
     {
-      "id": "MarkedIsTrue-NotMarked",
-      "caption": "Document is not marked as tagged",
+      "id": "tagged-flag/off",
+      "caption": "Document does not declare itself as tagged",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 6.2",
+        "WCAG 2.2, 1.3.1"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,
@@ -55,24 +59,15 @@
       ]
     },
     {
-      "id": "ValidLanguageCheck-SyntaxError",
-      "caption": "Document language metadata contains a syntax error",
+      "id": "document-language/malformed",
+      "caption": "Document language is missing or is not a valid language tag",
       "status": "failed",
       "standards": [
         "pdfua"
       ],
-      "occurrenceCount": 1,
-      "documentOccurrences": 1,
-      "occurrences": [
-        {}
-      ]
-    },
-    {
-      "id": "WCAG2LanguageOfPageCheckSet-SyntaxError",
-      "caption": "Document language metadata contains a syntax error",
-      "status": "failed",
-      "standards": [
-        "wcag"
+      "references": [
+        "ISO 14289-1:2014, 7.2",
+        "Matterhorn 11-006"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,
@@ -81,12 +76,34 @@
       ]
     },
     {
-      "id": "DisplayDocTitleIsTrue-NotSet",
-      "caption": "\"DisplayDocTitle\" entry is not set",
+      "id": "page-language/malformed",
+      "caption": "Document language is missing or is not a valid language tag",
+      "status": "failed",
+      "standards": [
+        "wcag"
+      ],
+      "references": [
+        "WCAG 2.2, 3.1.1"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {}
+      ]
+    },
+    {
+      "id": "title-display/off",
+      "caption": "Window shows the file name instead of the document title",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.1",
+        "Matterhorn 07-001",
+        "Matterhorn 07-002",
+        "WCAG 2.2, 2.4.2"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,
@@ -97,12 +114,16 @@
       ]
     },
     {
-      "id": "MetadataInCatalogExists-XmpMetadataMissing",
-      "caption": "XMP metadata missing in document",
+      "id": "xmp-metadata/missing",
+      "caption": "Document has no XMP metadata",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.1",
+        "Matterhorn 06-001"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,
@@ -111,27 +132,15 @@
       ]
     },
     {
-      "id": "DocumentContainsPDFUAIdentification-PdfUaMissing",
-      "caption": "PDF/UA identifier missing",
+      "id": "pdfua-identifier/missing",
+      "caption": "Document does not declare itself as PDF/UA-1 in its XMP metadata",
       "status": "failed",
       "standards": [
         "pdfua"
       ],
-      "occurrenceCount": 1,
-      "documentOccurrences": 1,
-      "occurrences": [
-        {
-          "context": "Catalog /Metadata stream is missing"
-        }
-      ]
-    },
-    {
-      "id": "DocumentContainsTitle-TitleMissingInXmp",
-      "caption": "Title missing in document's XMP metadata",
-      "status": "failed",
-      "standards": [
-        "pdfua",
-        "wcag"
+      "references": [
+        "ISO 14289-1:2014, 5",
+        "Matterhorn 06-002"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,
@@ -142,27 +151,57 @@
       ]
     },
     {
-      "id": "DocumentHasHeadings-NoHeadings",
-      "caption": "Document does not contain headings",
+      "id": "document-title/missing",
+      "caption": "Document has no title (dc:title) in its XMP metadata",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.1",
+        "Matterhorn 06-003",
+        "WCAG 2.2, 2.4.2"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {
+          "context": "Catalog /Metadata stream is missing"
+        }
+      ]
+    },
+    {
+      "id": "headings/none",
+      "caption": "Document has no headings",
       "status": "warning",
       "standards": [
         "quality"
       ],
+      "references": [
+        "Matterhorn 14-001",
+        "WCAG 2.2, 2.4.6"
+      ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,
       "occurrences": [
         {
-          "context": "Document does not contain headings"
+          "context": "Document has no headings"
         }
       ]
     },
     {
-      "id": "ContentIsTaggedOrArtifacted-PathNotTagged",
-      "caption": "Path object not tagged",
+      "id": "content-tagging/untagged-path",
+      "caption": "Line art is neither tagged nor marked as an artifact",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.1",
+        "Matterhorn 01-005",
+        "WCAG 2.2, 1.3.1"
       ],
       "occurrenceCount": 1,
       "pages": {

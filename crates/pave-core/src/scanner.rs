@@ -246,13 +246,13 @@ impl Scanner {
         if meta_bad {
             if policy.abort_on_undecodable_metadata {
                 collector.terminate_generic(
-                    "PDFParsable",
+                    "file-syntax",
                     crate::structure_model::NULL_REFERENCE,
                     &["pdfua", "wcag"],
                 );
             } else {
                 collector.add_issue(
-                    "PDFParsable-InvalidMetadataStream",
+                    "file-syntax/metadata-stream",
                     "Metadata stream whose data is no FlateDecode (zlib) data, as its /Filter says (ISO 32000-1, 7.4.4)",
                     "failed",
                     &["pdfua", "wcag"],

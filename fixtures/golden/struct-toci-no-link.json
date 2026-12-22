@@ -39,11 +39,14 @@
   },
   "issues": [
     {
-      "id": "TOCIContainsLink-LinkMissing",
-      "caption": "\"TOCI\" element does not contain a \"Link\" element that points to another element",
+      "id": "toc-link/missing",
+      "caption": "Table of contents entry has no link",
       "status": "warning",
       "standards": [
         "quality"
+      ],
+      "references": [
+        "WCAG 2.2, 2.4.5"
       ],
       "occurrenceCount": 1,
       "pages": {

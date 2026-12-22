@@ -39,11 +39,14 @@
   },
   "issues": [
     {
-      "id": "TaggedContentFoundOutsidePage-OutsidePage",
-      "caption": "Tagged content exists outside of the page boundary",
+      "id": "off-page-content/tagged",
+      "caption": "Tagged content lies outside the visible page",
       "status": "warning",
       "standards": [
         "quality"
+      ],
+      "references": [
+        "Matterhorn 01-001"
       ],
       "occurrenceCount": 1,
       "pages": {

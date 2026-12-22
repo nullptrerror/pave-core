@@ -39,11 +39,15 @@
   },
   "issues": [
     {
-      "id": "ArtifactedBodyParagraphs-ContainsTextTaggedArtifact",
-      "caption": "The page body contains marked content that contains text and is tagged as an artifact.",
+      "id": "artifact-text/in-body",
+      "caption": "Body text is marked as an artifact, so assistive technology skips it",
       "status": "warning",
       "standards": [
         "quality"
+      ],
+      "references": [
+        "Matterhorn 01-002",
+        "WCAG 2.2, 1.3.1"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -62,12 +66,16 @@
       ]
     },
     {
-      "id": "NoTaggedContentInArtifact-TaggedContentInArtifact",
-      "caption": "Tagged content present inside an artifact",
+      "id": "tagged-nesting/inside-artifact",
+      "caption": "Tagged content sits inside an artifact",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.1",
+        "Matterhorn 01-004"
       ],
       "occurrenceCount": 1,
       "pages": {

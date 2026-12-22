@@ -39,11 +39,15 @@
   },
   "issues": [
     {
-      "id": "OCConfDictHasNoAS-NoASKey",
-      "caption": "OCCD (optional content configuration dictionary) contains AS key",
+      "id": "layer-auto-state/present",
+      "caption": "Layer configuration switches layers automatically (/AS entry)",
       "status": "failed",
       "standards": [
         "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.10",
+        "Matterhorn 20-003"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,
