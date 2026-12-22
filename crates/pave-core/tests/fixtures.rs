@@ -1528,6 +1528,87 @@ fn data_that_ends_early_is_reported() {
     );
 }
 
+/// Content that cannot be decoded is named as such. Its raw bytes are not content, so they cause no
+/// findings of their own.
+#[test]
+fn content_that_cannot_be_decoded_is_reported_and_not_guessed() {
+    use lopdf::{dictionary, Object};
+    let text = b"BT /F1 12 Tf 72 500 Td (Untagged text) Tj ET 72 300 m 200 400 l S";
+    let wide = dictionary! { "Predictor" => 12, "Columns" => 99999 };
+    let packed = fixture_suite::cases::deflate(text);
+    let flate = || Object::from("FlateDecode");
+    let cases: [(&str, Object, Vec<u8>, &str); 7] = [
+        (
+            "unknown filter",
+            "NoSuchDecode".into(),
+            packed.clone(),
+            "NoSuchDecode",
+        ),
+        (
+            "image filter",
+            "JBIG2Decode".into(),
+            packed.clone(),
+            "JBIG2Decode",
+        ),
+        (
+            "no hexadecimal digits",
+            "ASCIIHexDecode".into(),
+            b"zz qq>".to_vec(),
+            "hexadecimal",
+        ),
+        (
+            "no base-85 digits",
+            "ASCII85Decode".into(),
+            b"zz{}|~>".to_vec(),
+            "damaged",
+        ),
+        ("no compressed data", flate(), text.repeat(4), "damaged"),
+        ("wrong predictor", flate(), packed.clone(), "predictor"),
+        (
+            "run that is cut",
+            "RunLengthDecode".into(),
+            b"\x7fBT ET".to_vec(),
+            "damaged",
+        ),
+    ];
+    for (name, filter, data, reason) in cases {
+        for in_form in [false, true] {
+            let mut d = fixture_suite::cases::basic();
+            let mut entries = dictionary! { "Filter" => filter.clone() };
+            if name == "wrong predictor" {
+                entries.set("DecodeParms", wide.clone());
+            }
+            let data = data.clone();
+            if in_form {
+                fixture_suite::cases::draw_form(&mut d, entries, data);
+            } else {
+                d.patches.push(Box::new(move |doc| {
+                    let page = doc.get_pages()[&1];
+                    let id = doc.get_page_contents(page)[0];
+                    *doc.get_object_mut(id).unwrap() = lopdf::Stream::new(entries, data).into();
+                }));
+            }
+            let report = Scanner::scan_bytes(&d.finish(), "case.pdf", None).expect("scan");
+            let name = format!("{name}, in a form: {in_form}");
+            assert!(!report.scan.engine_completed, "{name}");
+            let errors = report.scan.errors.join("; ");
+            assert!(errors.contains(reason), "{name}: {errors}");
+            for issue in &report.issues {
+                assert!(
+                    !issue.id.starts_with("content-tagging/"),
+                    "{name}: {}",
+                    issue.id
+                );
+                assert!(
+                    !issue.caption.contains("syntax error"),
+                    "{name}: {}",
+                    issue.caption
+                );
+            }
+        }
+    }
+}
+
 /// One fault on a page must not hide what follows it.
 #[test]
 fn content_after_a_fault_is_still_checked() {

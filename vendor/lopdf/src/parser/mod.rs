@@ -119,7 +119,7 @@ const CHAR_CLASS: [u8; 256] = {
 };
 
 #[inline]
-fn is_whitespace(c: u8) -> bool {
+pub(crate) fn is_whitespace(c: u8) -> bool {
     CHAR_CLASS[c as usize] & 1 != 0
 }
 

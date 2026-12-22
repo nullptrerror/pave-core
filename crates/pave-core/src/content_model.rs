@@ -3396,7 +3396,7 @@ impl PageBuilder {
                     }
                     None if !drop_unparsable && !contents.is_empty() => {
                         let mut data = Vec::new();
-                        let mut bomb = false;
+                        let mut defect = None;
                         for (i, &c) in contents.iter().enumerate() {
                             if i > 0 {
                                 data.push(b'\n');
@@ -3410,28 +3410,23 @@ impl PageBuilder {
                                     Err(lopdf::Error::Decompress(
                                         lopdf::DecompressError::MemoryLimitExceeded { .. },
                                     )) => {
-                                        bomb = true;
+                                        defect = Some(
+                                            "Content stream exceeds decompression limit (ISO 32000-1, 7.4)"
+                                                .to_string(),
+                                        );
                                         break;
                                     }
-                                    Err(_) if s.content.len() <= remaining => {
-                                        data.extend_from_slice(&s.content);
-                                    }
-                                    Err(_) => {
-                                        bomb = true;
+                                    Err(reason) => {
+                                        defect = Some(format!(
+                                            "Content stream cannot be decoded: {reason} (ISO 32000-1, 7.4)"
+                                        ));
                                         break;
                                     }
                                 }
                             }
                         }
-                        let defects = if bomb {
-                            vec![
-                                "Content stream exceeds decompression limit (ISO 32000-1, 7.4)"
-                                    .to_string(),
-                            ]
-                        } else {
-                            content_syntax_defect(&data).into_iter().collect()
-                        };
-                        (None, false, defects)
+                        let defect = defect.or_else(|| content_syntax_defect(&data));
+                        (None, false, defect.into_iter().collect())
                     }
                     None => (None, false, Vec::new()),
                 };

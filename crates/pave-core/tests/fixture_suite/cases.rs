@@ -62,7 +62,7 @@ fn doubled(
 }
 
 /// Draws a Form XObject with `data` and the entries `filters` on the first page.
-fn draw_form(d: &mut Doc, mut filters: lopdf::Dictionary, data: Vec<u8>) {
+pub fn draw_form(d: &mut Doc, mut filters: lopdf::Dictionary, data: Vec<u8>) {
     filters.set("Type", name("XObject"));
     filters.set("Subtype", name("Form"));
     filters.set("BBox", rect([0.0, 0.0, 612.0, 792.0]));
