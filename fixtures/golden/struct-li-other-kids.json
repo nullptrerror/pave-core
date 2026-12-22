@@ -1,0 +1,181 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "struct-li-other-kids.pdf",
+    "pages": 1,
+    "sizeBytes": 8651
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 68,
+        "warned": 0,
+        "failed": 4
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 73,
+        "warned": 0,
+        "failed": 4
+      }
+    },
+    "quality": {
+      "status": "failed",
+      "counts": {
+        "passed": 10,
+        "warned": 0,
+        "failed": 1
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "nesting-P/not-allowed",
+      "caption": "P element is not allowed inside its parent element",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 90.0,
+            "bottom": 597.6,
+            "right": 118.8,
+            "top": 609.6
+          }
+        }
+      ]
+    },
+    {
+      "id": "nesting-Span/not-allowed",
+      "caption": "Span element is not allowed inside its parent element",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 90.0,
+            "bottom": 577.6,
+            "right": 118.8,
+            "top": 589.6
+          }
+        }
+      ]
+    },
+    {
+      "id": "nesting-Caption/not-allowed",
+      "caption": "Caption element is not allowed inside its parent element",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 90.0,
+            "bottom": 557.6,
+            "right": 118.8,
+            "top": 569.6
+          }
+        }
+      ]
+    },
+    {
+      "id": "nesting-L/not-allowed",
+      "caption": "L element is not allowed inside its parent element",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-005",
+        "ISO 32000-1:2008, 14.8.4"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 108.0,
+            "bottom": 537.6,
+            "right": 187.20000000000002,
+            "top": 549.6
+          }
+        }
+      ]
+    },
+    {
+      "id": "list-body/not-one",
+      "caption": "List item does not have exactly one body (LBody)",
+      "status": "failed",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 09-005",
+        "ISO 32000-1:2008, Table 336"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 537.6,
+            "right": 187.20000000000002,
+            "top": 629.6
+          }
+        }
+      ]
+    }
+  ]
+}

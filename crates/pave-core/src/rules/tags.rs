@@ -10,7 +10,7 @@ use crate::content_model::PageContent;
 use crate::pdf_utils::{get_array, get_dict_entry, get_name_string, get_rect, get_str};
 use crate::structure_model::{ContentRef, Kid, StructureModel};
 use lopdf::Object;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 const UA_WCAG: &[&str] = &["pdfua", "wcag"];
 
@@ -159,6 +159,52 @@ fn check_toci_links(model: &StructureModel, index: usize, collector: &mut IssueC
     }
 }
 
+/// The columns that each row of a table covers, with cells that span down from earlier rows.
+/// Spans are numbers from the file, so this stores where each span starts and ends and never
+/// walks the rows between.
+#[derive(Default)]
+struct TableShape {
+    /// Change in covering cells and covered columns, by row.
+    edges: BTreeMap<i64, (i64, i128)>,
+}
+
+impl TableShape {
+    fn add_cell(&mut self, row: usize, rows: i64, columns: i64) {
+        if rows <= 0 {
+            return;
+        }
+        let first = row as i64;
+        for (at, sign) in [(first, 1), (first.saturating_add(rows), -1)] {
+            let edge = self.edges.entry(at).or_default();
+            edge.0 += sign;
+            edge.1 += i128::from(sign) * i128::from(columns);
+        }
+    }
+
+    /// The width of each of the table's `rows`, and whether every row that spans reach below the
+    /// last one is as wide as the first row.
+    fn widths(self, rows: usize) -> (Vec<i128>, bool) {
+        let mut edges = self.edges.into_iter().peekable();
+        let (mut cells, mut columns) = (0, 0);
+        let mut advance = |row: i64| {
+            while let Some((_, change)) = edges.next_if(|&(at, _)| at <= row) {
+                cells += change.0;
+                columns += change.1;
+            }
+            (cells, columns, edges.peek().map(|&(at, _)| at))
+        };
+        let widths: Vec<i128> = (0..rows as i64).map(|row| advance(row).1).collect();
+        let first = widths.first().copied().unwrap_or(0);
+        let (mut even, mut next) = (true, Some(rows as i64));
+        while let Some(row) = next {
+            let (cells, columns, following) = advance(row);
+            even &= cells == 0 || columns == first;
+            next = following;
+        }
+        (widths, even)
+    }
+}
+
 /// Table checks: `table-shape`, `header-cells`, and `table-cells`.
 fn check_table(model: &StructureModel, table: usize, collector: &mut IssueCollector) {
     let role = |i: usize| model.elements[i].mapped.as_str();
@@ -201,23 +247,16 @@ fn check_table(model: &StructureModel, table: usize, collector: &mut IssueCollec
             .and_then(|v| v.as_i64().ok())
             .unwrap_or(1)
     };
-    let mut reached: HashMap<i64, i64> = HashMap::new();
-    let widths: Vec<i64> = rows
-        .iter()
-        .enumerate()
-        .map(|(i, &r)| {
-            for c in model
-                .kid_elements(r)
-                .filter(|&c| matches!(role(c), "TD" | "TH"))
-            {
-                let (rows_spanned, columns) = (span(c, b"RowSpan"), span(c, b"ColSpan"));
-                for k in 0..rows_spanned.max(0) {
-                    *reached.entry(i as i64 + k).or_insert(0) += columns;
-                }
-            }
-            reached.get(&(i as i64)).copied().unwrap_or(0)
-        })
-        .collect();
+    let mut shape = TableShape::default();
+    for (i, &r) in rows.iter().enumerate() {
+        for c in model
+            .kid_elements(r)
+            .filter(|&c| matches!(role(c), "TD" | "TH"))
+        {
+            shape.add_cell(i, span(c, b"RowSpan"), span(c, b"ColSpan"));
+        }
+    }
+    let (widths, even_below) = shape.widths(rows.len());
     let mut irregular = false;
     for (i, &row) in rows.iter().enumerate() {
         if live {
@@ -231,16 +270,6 @@ fn check_table(model: &StructureModel, table: usize, collector: &mut IssueCollec
             continue;
         }
         irregular = true;
-        if std::env::var_os("PAVE_TRACE_ROWS").is_some() {
-            let l = model.location(row);
-            eprintln!(
-                "ROW {:?} table {:?} page {:?} bounds {}",
-                model.elements[row].id,
-                model.elements[table].id,
-                l.page_number,
-                l.bounds.is_some()
-            );
-        }
         if !collector.try_issue_visiting(
             model,
             table,
@@ -254,7 +283,7 @@ fn check_table(model: &StructureModel, table: usize, collector: &mut IssueCollec
         }
     }
     if !rows.is_empty() && !irregular {
-        if reached.values().all(|&w| w == widths[0]) {
+        if even_below {
             collector.record_pass(UA_WCAG);
         } else {
             collector.add_element_issue(
@@ -285,15 +314,32 @@ fn check_table(model: &StructureModel, table: usize, collector: &mut IssueCollec
         }
         stack.extend(model.kid_elements(e).collect::<Vec<_>>().into_iter().rev());
     }
+    let id_of = |cell: usize| {
+        model
+            .dict(cell)
+            .and_then(|d| get_dict_entry(model.doc, d, b"ID"))
+            .and_then(get_str)
+    };
+    let header_ids: HashSet<String> = cells_in_rows
+        .iter()
+        .filter(|&&c| role(c) == "TH")
+        .filter_map(|&c| id_of(c))
+        .collect();
+    // Whether `/Headers` and `/ID` alone give every data cell its headers. Then no header cell
+    // needs a `/Scope` (ISO 14289-1, 7.5).
+    let mut headers_by_id = cells_in_rows.iter().any(|&c| role(c) == "TD");
     let mut referenced: HashMap<String, Vec<usize>> = HashMap::new();
     for &c in &cells_in_rows {
-        for id in model
+        let ids: Vec<String> = model
             .owned_attribute(c, "Table", b"Headers")
             .and_then(|h| get_array(model.doc, h))
             .into_iter()
             .flatten()
             .filter_map(get_str)
-        {
+            .collect();
+        headers_by_id &=
+            role(c) != "TD" || (!ids.is_empty() && ids.iter().all(|id| header_ids.contains(id)));
+        for id in ids {
             referenced.entry(id).or_default().push(c);
         }
     }
@@ -302,11 +348,8 @@ fn check_table(model: &StructureModel, table: usize, collector: &mut IssueCollec
         if collector.is_terminated(ASSOCIATED) {
             break;
         }
-        let named = model
-            .dict(cell)
-            .and_then(|d| get_dict_entry(model.doc, d, b"ID"))
-            .and_then(get_str)
-            .is_some_and(|id| {
+        let named = headers_by_id
+            || id_of(cell).is_some_and(|id| {
                 referenced
                     .get(&id)
                     .is_some_and(|by| by.iter().any(|&c| c != cell))

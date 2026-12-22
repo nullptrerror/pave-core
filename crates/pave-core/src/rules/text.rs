@@ -8,6 +8,7 @@ use crate::collector::IssueCollector;
 use crate::content_model::{union, union_all, Leaf, LeafKind, PageContent};
 use crate::models::{Bounds, Occurrence};
 use crate::structure_model::{ContentRef, Kid, StructureModel};
+use crate::text::Glyph;
 use std::collections::HashSet;
 
 const UA_WCAG: &[&str] = &["pdfua", "wcag"];
@@ -83,6 +84,60 @@ fn mark_scope_of<'p>(
     })
 }
 
+/// Whether `text` holds a value that stands for no character: U+0000, U+FEFF, or U+FFFE.
+fn has_invalid_value(text: &str) -> bool {
+    // The UTF-8 forms of U+FEFF and U+FFFE start with 0xEF, so most text needs no second look.
+    text.bytes().any(|b| matches!(b, 0 | 0xEF)) && text.contains(['\0', '\u{FEFF}', '\u{FFFE}'])
+}
+
+/// unicode-mapping (ISO 14289-1, 7.21.7): judges one painted string. Returns whether it passes.
+/// `/ActualText` gives readers other text, so it makes up for a missing value. An invalid value
+/// still breaks PDF/UA-1, which has no such exception.
+fn check_mapping(
+    leaf: &Leaf,
+    glyphs: &[Glyph],
+    actual_text: bool,
+    fail_empty_composite: bool,
+    at: impl Fn() -> Occurrence,
+    collector: &mut IssueCollector,
+) -> bool {
+    let unmapped = if !glyphs.is_empty() {
+        !glyphs.iter().all(|g| g.text.is_some())
+    } else if leaf.font["subtype"].as_str() == Some("Type0") {
+        !leaf.to_unicode && fail_empty_composite
+    } else {
+        return false;
+    };
+    let (finding, caption, standards) = if unmapped && !actual_text {
+        (
+            "unmapped",
+            "Text uses characters with no Unicode value, so it cannot be read aloud or searched",
+            UA_WCAG,
+        )
+    } else if leaf.to_unicode
+        && glyphs
+            .iter()
+            .filter_map(|g| g.text.as_deref())
+            .any(has_invalid_value)
+    {
+        (
+            "invalid",
+            "Text maps to a Unicode value that stands for no character (U+0000, U+FEFF, or U+FFFE)",
+            if actual_text { &["pdfua"] } else { UA_WCAG },
+        )
+    } else {
+        return true;
+    };
+    collector.add_issue(
+        &format!("unicode-mapping/{finding}"),
+        caption,
+        "failed",
+        standards,
+        at(),
+    );
+    false
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 fn check_text_leaf_slice(
     page_number: u32,
@@ -121,23 +176,15 @@ fn check_text_leaf_slice(
         for i in 0..leaf.rects.len() {
             let glyphs = leaf.strings.get(i);
             if let Some(glyphs) = glyphs.as_ref() {
-                let unmapped = if glyphs.is_empty() {
-                    !leaf.to_unicode && fail_empty_composite
-                } else {
-                    !glyphs.iter().all(|g| g.text.is_some())
-                };
-                if glyphs.is_empty() && leaf.font["subtype"].as_str() != Some("Type0") {
-                } else if actual_text || !unmapped {
-                    page_passes += 1;
-                } else {
-                    collector.add_issue(
-                        "unicode-mapping/unmapped",
-                        "Text uses characters with no Unicode value, so it cannot be read aloud or searched",
-                        "failed",
-                        UA_WCAG,
-                        Occurrence::at(Some(page_number), leaf.reported(i)),
-                    );
-                }
+                let at = || Occurrence::at(Some(page_number), leaf.reported(i));
+                page_passes += usize::from(check_mapping(
+                    leaf,
+                    glyphs,
+                    actual_text,
+                    fail_empty_composite,
+                    at,
+                    collector,
+                ));
             }
             if !no_actual_scope || glyphs.is_none() {
                 continue;
@@ -322,23 +369,15 @@ pub fn check_text(
             for i in 0..leaf.rects.len() {
                 let glyphs = leaf.strings.get(i);
                 if let Some(glyphs) = glyphs.as_ref().filter(|_| mappable) {
-                    let unmapped = if glyphs.is_empty() {
-                        !leaf.to_unicode && fail_empty_composite
-                    } else {
-                        !glyphs.iter().all(|g| g.text.is_some())
-                    };
-                    if glyphs.is_empty() && leaf.font["subtype"].as_str() != Some("Type0") {
-                    } else if actual_text || !unmapped {
-                        page_passes += 1;
-                    } else {
-                        collector.add_issue(
-                            "unicode-mapping/unmapped",
-                            "Text uses characters with no Unicode value, so it cannot be read aloud or searched",
-                            "failed",
-                            UA_WCAG,
-                            Occurrence::at(Some(page.page_number), leaf.reported(i)),
-                        );
-                    }
+                    let at = || Occurrence::at(Some(page.page_number), leaf.reported(i));
+                    page_passes += usize::from(check_mapping(
+                        leaf,
+                        glyphs,
+                        actual_text,
+                        fail_empty_composite,
+                        at,
+                        collector,
+                    ));
                 }
                 if !language || glyphs.is_none() {
                     continue;
