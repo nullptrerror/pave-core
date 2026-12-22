@@ -82,8 +82,8 @@ pub fn check_fonts(
             match font_dict.filter(|_| check_embedded).map(embedded) {
                 Some(Ok(true)) => collector.record_pass(UA_WCAG),
                 Some(Ok(false)) => collector.add_issue(
-                    "FontsAreEmbedded-FontNotEmbedded",
-                    "Font not embedded",
+                    "font-embedding/not-embedded",
+                    "Font program is not embedded in the file",
                     "failed",
                     UA_WCAG,
                     location.clone(),
@@ -91,7 +91,7 @@ pub fn check_fonts(
                 _ => {}
             }
 
-            // SymbolicTTFontContainsNoEncoding & NonSymbolicTTFontContainsEncoding (ISO 14289-1, 7.21.6).
+            // symbolic-truetype & truetype-encoding (ISO 14289-1, 7.21.6).
             if check_symbolic && subtype == "TrueType" {
                 let symbolic = font_dict
                     .and_then(|f| get_dict_entry(doc, f, b"FontDescriptor"))
@@ -102,8 +102,8 @@ pub fn check_fonts(
                 if symbolic {
                     if font_dict.is_some_and(|f| f.has(b"Encoding")) {
                         collector.add_issue(
-                            "SymbolicTTFontContainsNoEncoding-ContainsEncoding",
-                            "Symbolic TrueType font contains encoding entry",
+                            "symbolic-truetype/has-encoding",
+                            "Symbolic TrueType font must not have an /Encoding entry",
                             "failed",
                             UA_WCAG,
                             location.clone(),
@@ -140,8 +140,8 @@ pub fn check_fonts(
                     match valid {
                         Some(true) => collector.record_pass(UA_WCAG),
                         Some(false) => collector.add_issue(
-                            "NonSymbolicTTFontContainsEncoding-InvalidEncoding",
-                            "Non-symbolic TrueType font contains invalid encoding",
+                            "truetype-encoding/unsupported",
+                            "Non-symbolic TrueType font is not based on MacRomanEncoding or WinAnsiEncoding",
                             "failed",
                             UA_WCAG,
                             location.clone(),
@@ -165,8 +165,8 @@ pub fn check_fonts(
                         });
                         if has_non_agl {
                             collector.add_issue(
-                                "NonSymbolicTTFontContainsOnlyAdobeGlyphNames-NonSymbolicGlyphNames",
-                                "Glyph names in non-symbolic TrueType not listed in Adobe Glyph List",
+                                "truetype-glyph-names/unlisted",
+                                "TrueType /Differences array uses glyph names outside the Adobe Glyph List",
                                 "failed",
                                 UA_WCAG,
                                 location.clone(),
@@ -176,7 +176,7 @@ pub fn check_fonts(
                 }
             }
 
-            // FontType2HasCIDToGIDMap (ISO 14289-1, 7.21.3.2) and Type 0 CMap consistency (7.21.3.1, 7.21.3.3).
+            // cid-to-gid-map (ISO 14289-1, 7.21.3.2) and Type 0 CMap consistency (7.21.3.1, 7.21.3.3).
             if check_type2 {
                 if let Some(font) = font_dict.filter(|_| subtype == "Type0") {
                     check_type0_cmap_consistency(doc, font, &location, collector);
@@ -193,8 +193,8 @@ pub fn check_fonts(
                     collector.record_pass(UA_WCAG);
                 } else {
                     collector.add_issue(
-                        "FontType2HasCIDToGIDMap-InvalidEntryInType2",
-                        "Invalid \"CIDToGIDMap\" entry in Type 2 CID font",
+                        "cid-to-gid-map/invalid",
+                        "Embedded TrueType CID font lacks a usable /CIDToGIDMap (a stream or Identity)",
                         "failed",
                         UA_WCAG,
                         location,
@@ -317,8 +317,8 @@ fn check_type0_cmap_consistency(
             let cmap_name = String::from_utf8_lossy(name);
             if !is_table118_predefined_cmap(&cmap_name) {
                 collector.add_issue(
-                    "CMapEmbedded-CMapNotEmbedded",
-                    "CMap is not embedded and not a predefined CMap from ISO 32000-1 Table 118",
+                    "cmap-embedding/not-embedded",
+                    "Font uses a CMap that is neither embedded nor predefined (ISO 32000-1, Table 118)",
                     "failed",
                     UA_WCAG,
                     location.clone(),
@@ -353,8 +353,8 @@ fn check_type0_cmap_consistency(
         };
         if !is_valid_predefined {
             collector.add_issue(
-                "CMapOnlyReferencesToPredefinedCMaps-ReferenceInvalid",
-                "CMap references other CMap which is not pre-defined",
+                "cmap-parent/not-predefined",
+                "Embedded CMap builds on another CMap that is not predefined (ISO 32000-1, Table 118)",
                 "failed",
                 UA_WCAG,
                 location.clone(),
@@ -373,8 +373,8 @@ fn check_type0_cmap_consistency(
     if let Some(stream_wmode) = parse_cmap_stream_wmode(&data) {
         if stream_wmode != dict_wmode {
             collector.add_issue(
-                "WModeInDictAndStreamIdentical-DifferentCMapDefVsCmapData",
-                "\"WMode\" entry different in CMap definition versus CMap data",
+                "cmap-writing-mode/mismatch",
+                "Embedded CMap declares one writing mode in its dictionary and another in its data",
                 "failed",
                 UA_WCAG,
                 location.clone(),
@@ -426,8 +426,8 @@ fn check_cid_system_info_compatibility(
     let cid_reg = get_dict_entry(doc, cid_csi, b"Registry").and_then(|o| o.as_str().ok());
     if cmap_reg.is_some() && cid_reg.is_some() && cmap_reg != cid_reg {
         collector.add_issue(
-            "FontType0RegistryIsIdentical-RegistryNotIdentical",
-            "Type 0 font with encoding other than \"Identity-H\" or \"Identity-V\" has differing values for \"Registry\" entries",
+            "cid-registry/mismatch",
+            "CID font and its CMap name different character collection registries",
             "failed",
             UA_WCAG,
             location.clone(),
@@ -436,8 +436,8 @@ fn check_cid_system_info_compatibility(
     let cid_ord = get_dict_entry(doc, cid_csi, b"Ordering").and_then(|o| o.as_str().ok());
     if cmap_ord.is_some() && cid_ord.is_some() && cmap_ord != cid_ord {
         collector.add_issue(
-            "FontType0OrderingIsIdentical-OrderingNotIdentical",
-            "Type 0 font with encoding other than \"Identity-H\" or \"Identity-V\" has differing values for \"Ordering\" entries",
+            "cid-ordering/mismatch",
+            "CID font and its CMap name different character collection orderings",
             "failed",
             UA_WCAG,
             location.clone(),
@@ -447,8 +447,8 @@ fn check_cid_system_info_compatibility(
     if let (Some(cs), Some(fs)) = (cmap_sup, cid_sup) {
         if fs < cs {
             collector.add_issue(
-                "FontType0SupplementIsNotLess-CMapSupplementIncompatible",
-                "CMap \"Supplement\" entries are incompatible",
+                "cid-supplement/too-low",
+                "CID font supports an older character collection supplement than its CMap needs",
                 "failed",
                 UA_WCAG,
                 location.clone(),

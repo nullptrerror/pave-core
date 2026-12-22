@@ -39,11 +39,15 @@
   },
   "issues": [
     {
-      "id": "XFAIsNotDynamic-DynamicXFAFormContained",
-      "caption": "PDF contains a dynamic XFA form",
+      "id": "xfa-form/dynamic",
+      "caption": "Document is a dynamic XFA form, which PDF/UA forbids",
       "status": "failed",
       "standards": [
         "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.15",
+        "Matterhorn 25-001"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,

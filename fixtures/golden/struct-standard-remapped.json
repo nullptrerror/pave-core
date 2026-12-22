@@ -39,12 +39,16 @@
   },
   "issues": [
     {
-      "id": "StandardStructureTypeIsNotRemapped-StandardTypeRemapped",
-      "caption": "Standard structure type \"P\" is remapped to \"Span\"",
+      "id": "role-map-standard/remapped",
+      "caption": "Role map changes the meaning of standard type \"P\" to \"Span\"",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.1",
+        "Matterhorn 02-004"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,

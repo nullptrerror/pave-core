@@ -39,12 +39,16 @@
   },
   "issues": [
     {
-      "id": "DocumentContainsNoReferenceXObjects-ExternalObjectPresent",
-      "caption": "Referenced external object present",
+      "id": "reference-xobject/present",
+      "caption": "Page content is imported from another file (reference XObject)",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.20",
+        "Matterhorn 30-001"
       ],
       "occurrenceCount": 1,
       "pages": {

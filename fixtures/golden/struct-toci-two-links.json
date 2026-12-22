@@ -39,11 +39,14 @@
   },
   "issues": [
     {
-      "id": "TOCIContainsLink-MultipleLinks",
-      "caption": "\"TOCI\" element contains multiple \"Link\" elements",
+      "id": "toc-link/multiple",
+      "caption": "Table of contents entry has more than one link",
       "status": "warning",
       "standards": [
         "quality"
+      ],
+      "references": [
+        "WCAG 2.2, 2.4.5"
       ],
       "occurrenceCount": 1,
       "pages": {

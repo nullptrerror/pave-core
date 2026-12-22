@@ -39,12 +39,16 @@
   },
   "issues": [
     {
-      "id": "NoCircularMappings-CircularMappings",
-      "caption": "Structure type \"CustomA\" is mapped in a circular fashion",
+      "id": "role-map-cycle/circular",
+      "caption": "Role map sends structure type \"CustomA\" back to itself",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.1",
+        "Matterhorn 02-003"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,
@@ -53,12 +57,16 @@
       ]
     },
     {
-      "id": "NoCircularMappings-CircularMappings",
-      "caption": "Structure type \"CustomB\" is mapped in a circular fashion",
+      "id": "role-map-cycle/circular",
+      "caption": "Role map sends structure type \"CustomB\" back to itself",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.1",
+        "Matterhorn 02-003"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,

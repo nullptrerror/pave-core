@@ -1715,7 +1715,7 @@ fn operand_violation(operator: &str, operands: &[Object], hooks: &dyn ScanHooks)
     };
     if operands.len() != kinds.len() {
         return Some(format!(
-            "'{operator}' operator must have {} operand(s).",
+            "Operator '{operator}' needs {} operand(s)",
             kinds.len()
         ));
     }
@@ -1725,7 +1725,7 @@ fn operand_violation(operator: &str, operands: &[Object], hooks: &dyn ScanHooks)
         .position(|(k, o)| !k.accepts(o))
         .map(|i| {
             format!(
-                "Operand {} of operator '{operator}' must be of type '{}'.",
+                "Operator '{operator}' has operand {} of the wrong type; expected {}",
                 i + 1,
                 kinds[i].type_name(hooks)
             )
@@ -4487,7 +4487,7 @@ impl Walker<'_> {
                     lopdf::content::FastOp::InlineImage(img) => {
                         if objects.0 & 1 == 0 {
                             if let Err(operator) = objects.next("BI") {
-                                self.state_violation.get_or_insert_with(||format!("Operator '{operator}' not allowed in this current state. See ISO 32000-2 Figure 9 for an overview of allowed operator states."));
+                                self.state_violation.get_or_insert_with(||format!("Operator '{operator}' is not permitted at this point (ISO 32000-2, Figure 9)"));
                             }
                         }
                         if self.hooks.walker_policy().check_inline_ei_state {
@@ -4502,7 +4502,7 @@ impl Walker<'_> {
                                         && (i + 2 == n || white(d[i + 2]))
                                 })
                             {
-                                self.state_violation.get_or_insert_with(||"Operator 'EI' not allowed in this current state. See ISO 32000-2 Figure 9 for an overview of allowed operator states.".to_string());
+                                self.state_violation.get_or_insert_with(||"Operator 'EI' is not permitted at this point (ISO 32000-2, Figure 9)".to_string());
                             }
                         }
                         let mut stencil = false;
@@ -5079,7 +5079,7 @@ impl Walker<'_> {
                         }
                     }
                     if let Err(operator) = objects.next(op.operator) {
-                        self.state_violation.get_or_insert_with(||format!("Operator '{operator}' not allowed in this current state. See ISO 32000-2 Figure 9 for an overview of allowed operator states."));
+                        self.state_violation.get_or_insert_with(||format!("Operator '{operator}' is not permitted at this point (ISO 32000-2, Figure 9)"));
                     }
                     if self.state_violation.is_none() {
                         self.state_violation =
@@ -5098,7 +5098,7 @@ impl Walker<'_> {
                                         && (i + 2 == n || white(d[i + 2]))
                                 })
                             {
-                                self.state_violation.get_or_insert_with(||"Operator 'EI' not allowed in this current state. See ISO 32000-2 Figure 9 for an overview of allowed operator states.".to_string());
+                                self.state_violation.get_or_insert_with(||"Operator 'EI' is not permitted at this point (ISO 32000-2, Figure 9)".to_string());
                             }
                         }
                     }
@@ -8853,7 +8853,7 @@ mod tests {
         let result = inventory(&doc, &[page], 0).unwrap();
         assert_eq!(
             result["operatorStateViolation"],
-            "Operand 1 of operator 'Tj' must be of type 'string'."
+            "Operator 'Tj' has operand 1 of the wrong type; expected string"
         );
         let mut map = HashMap::new();
         let bad = dictionary! {"Nums"=>vec![1.into(),Object::Null,1.into(),Object::Null]};

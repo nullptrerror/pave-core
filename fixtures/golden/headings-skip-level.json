@@ -39,11 +39,16 @@
   },
   "issues": [
     {
-      "id": "NoHeadingsSkipped-HeadingLevelSkipped",
-      "caption": "Numbered heading skips one or more heading levels",
+      "id": "heading-levels/skipped",
+      "caption": "Heading is more than one level below the heading before it",
       "status": "failed",
       "standards": [
         "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.4.2",
+        "Matterhorn 14-003",
+        "WCAG 2.2, 1.3.1"
       ],
       "occurrenceCount": 1,
       "pages": {

@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: MPL-2.0
 
 //! Artifact checks:
-//! - `ArtifactedBodyParagraphs` (quality): text marked as an artifact in the page body
+//! - `artifact-text` (quality): text marked as an artifact in the page body
 //!   (crop/media box excluding top and bottom 15% margins), unless inside a described Figure.
-//! - `NoArtifactInTaggedContent` and `NoTaggedContentInArtifact` (PDF/UA & WCAG).
+//! - `artifact-nesting` and `tagged-nesting` (PDF/UA & WCAG).
 
 use crate::collector::IssueCollector;
 use crate::content_model::{union, LeafKind, PageContent};
@@ -13,7 +13,7 @@ use crate::models::{Bounds, Occurrence};
 use crate::pdf_utils::get_rect;
 use crate::structure_model::{ContentRef, Kid, StructureModel};
 
-const CHECK: &str = "ArtifactedBodyParagraphs";
+const CHECK: &str = "artifact-text";
 const QUALITY: &[&str] = &["quality"];
 
 /// Strict positive-area rectangle intersection.
@@ -212,8 +212,8 @@ pub fn check_artifacted_body_paragraphs(
                         collector.record_pass(QUALITY);
                     } else {
                         collector.add_issue(
-                            "ArtifactedBodyParagraphs-ContainsTextTaggedArtifact",
-                            "The page body contains marked content that contains text and is tagged as an artifact.",
+                            "artifact-text/in-body",
+                            "Body text is marked as an artifact, so assistive technology skips it",
                             "warning",
                             QUALITY,
                             Occurrence::at(
@@ -239,7 +239,7 @@ fn nested_artifact<'m>(
         .then(|| marks[k])
 }
 
-/// Checks `NoArtifactInTaggedContent` and `NoTaggedContentInArtifact` across marked-content
+/// Checks `artifact-nesting` and `tagged-nesting` across marked-content
 /// sequences (ISO 14289-1, 7.1).
 pub fn check_artifacts_in_tagged_content(
     model: &StructureModel,
@@ -247,7 +247,7 @@ pub fn check_artifacts_in_tagged_content(
     collector: &mut IssueCollector,
 ) {
     const STANDARDS: &[&str] = &["pdfua", "wcag"];
-    let cutoff = collector.content_cutoff_for("NoArtifactInTaggedContent");
+    let cutoff = collector.content_cutoff_for("artifact-nesting");
     for page in pages {
         if page.marked.is_empty() {
             continue;
@@ -312,8 +312,8 @@ pub fn check_artifacts_in_tagged_content(
                         .is_some_and(|o| o.iter().any(attached))
                 {
                     collector.add_issue(
-                        "NoArtifactInTaggedContent-ArtifactInTaggedContent",
-                        "Artifact present inside tagged content",
+                        "artifact-nesting/inside-tagged",
+                        "Artifact sits inside tagged content",
                         "failed",
                         STANDARDS,
                         Occurrence::at(Some(page.page_number), bounds(id)),
@@ -325,8 +325,8 @@ pub fn check_artifacts_in_tagged_content(
             if tagged {
                 if seq["inArtifact"] == true {
                     collector.add_issue(
-                        "NoTaggedContentInArtifact-TaggedContentInArtifact",
-                        "Tagged content present inside an artifact",
+                        "tagged-nesting/inside-artifact",
+                        "Tagged content sits inside an artifact",
                         "failed",
                         STANDARDS,
                         Occurrence::at(Some(page.page_number), bounds(id)),

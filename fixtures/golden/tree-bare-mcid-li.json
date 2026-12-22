@@ -39,11 +39,15 @@
   },
   "issues": [
     {
-      "id": "LIContainsExactlyOneBody-MultipleBodies",
-      "caption": "\"LI\" element must contain exactly one \"LBody\" element and may contain \"Lbl\" elements",
+      "id": "list-body/not-one",
+      "caption": "List item does not have exactly one body (LBody)",
       "status": "failed",
       "standards": [
         "quality"
+      ],
+      "references": [
+        "Matterhorn 09-005",
+        "ISO 32000-1:2008, Table 336"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,
@@ -52,12 +56,16 @@
       ]
     },
     {
-      "id": "PDFParsable-StructurePageMissing",
+      "id": "file-syntax/structure-page-missing",
       "caption": "Structure element with marked-content kids has no page (Pg) (ISO 32000-1, 14.7.4.2)",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 6.1",
+        "ISO 32000-1:2008"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,

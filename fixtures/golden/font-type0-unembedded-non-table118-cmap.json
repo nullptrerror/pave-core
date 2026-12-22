@@ -39,12 +39,16 @@
   },
   "issues": [
     {
-      "id": "CMapEmbedded-CMapNotEmbedded",
-      "caption": "CMap is not embedded and not a predefined CMap from ISO 32000-1 Table 118",
+      "id": "cmap-embedding/not-embedded",
+      "caption": "Font uses a CMap that is neither embedded nor predefined (ISO 32000-1, Table 118)",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.21.3.3",
+        "Matterhorn 31-006"
       ],
       "occurrenceCount": 1,
       "pages": {

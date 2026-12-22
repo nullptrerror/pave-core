@@ -39,12 +39,16 @@
   },
   "issues": [
     {
-      "id": "NonSymbolicTTFontContainsEncoding-InvalidEncoding",
-      "caption": "Non-symbolic TrueType font contains invalid encoding",
+      "id": "truetype-encoding/unsupported",
+      "caption": "Non-symbolic TrueType font is not based on MacRomanEncoding or WinAnsiEncoding",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.21.6",
+        "Matterhorn 31-021"
       ],
       "occurrenceCount": 1,
       "pages": {

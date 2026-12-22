@@ -39,11 +39,15 @@
   },
   "issues": [
     {
-      "id": "TextContentHasValidContrast-NotEnoughEnhancedContrast",
-      "caption": "Text does not meet enhanced contrast (WCAG 1.4.6 AAA)",
+      "id": "text-contrast/below-aaa",
+      "caption": "Text contrast is below the WCAG AAA level",
       "status": "warning",
       "standards": [
         "wcag"
+      ],
+      "references": [
+        "WCAG 2.2, 1.4.3",
+        "WCAG 2.2, 1.4.6"
       ],
       "occurrenceCount": 1,
       "pages": {

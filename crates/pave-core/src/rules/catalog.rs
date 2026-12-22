@@ -26,8 +26,8 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
         collector.record_pass(standards);
     } else {
         collector.add_issue(
-            "MarkedIsTrue-NotMarked",
-            "Document is not marked as tagged",
+            "tagged-flag/off",
+            "Document does not declare itself as tagged",
             "failed",
             standards,
             Occurrence {
@@ -39,7 +39,7 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
         );
     }
 
-    // 1b. SuspectsIsFalse: /MarkInfo /Suspects true fails (ISO 14289-1, 7.1).
+    // 1b. tag-suspects: /MarkInfo /Suspects true fails (ISO 14289-1, 7.1).
     let suspects = get_dict_entry(ctx.doc, ctx.catalog, b"MarkInfo")
         .and_then(|m| get_dict(ctx.doc, m))
         .and_then(|m| get_dict_entry(ctx.doc, m, b"Suspects"))
@@ -47,23 +47,23 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
         == Some(true);
     if suspects {
         collector.add_issue(
-            "SuspectsIsFalse-SuspectEntryIsSet",
-            "\"Suspects\" entry is set",
+            "tag-suspects/present",
+            "Document says its own tagging may be wrong (/Suspects true)",
             "failed",
             standards,
             Occurrence::document(),
         );
     }
 
-    // 1c. XFAIsNotDynamic (ISO 14289-1, 7.15; ISO 32000-1, 7.7.2 Table 28 & 12.7.8 Table 218):
+    // 1c. xfa-form (ISO 14289-1, 7.15; ISO 32000-1, 7.7.2 Table 28 & 12.7.8 Table 218):
     // Dynamic XFA forms are prohibited in PDF/UA-1. A document without `/AcroForm /XFA` does not
     // contain an XFA form even when `/NeedsRendering true` is present; when `/AcroForm /XFA` is
     // present, the form is dynamic if `/NeedsRendering` is `true` or the XFA `config` packet
     // requests `<dynamicRender>required</dynamicRender>`.
     if has_dynamic_xfa(ctx.doc, ctx.catalog) {
         collector.add_issue(
-            "XFAIsNotDynamic-DynamicXFAFormContained",
-            "PDF contains a dynamic XFA form",
+            "xfa-form/dynamic",
+            "Document is a dynamic XFA form, which PDF/UA forbids",
             "failed",
             &["pdfua"],
             Occurrence::document(),
@@ -84,14 +84,14 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
         }
         Some((suffix, caption, status)) => {
             collector.add_issue(
-                &format!("ValidLanguageCheck-{suffix}"),
+                &format!("document-language/{suffix}"),
                 caption,
                 status,
                 &["pdfua"],
                 Occurrence::document(),
             );
             collector.add_issue(
-                &format!("WCAG2LanguageOfPageCheckSet-{suffix}"),
+                &format!("page-language/{suffix}"),
                 caption,
                 status,
                 &["wcag"],
@@ -116,8 +116,8 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
         collector.record_pass(standards);
     } else {
         collector.add_issue(
-            "DisplayDocTitleIsTrue-NotSet",
-            "\"DisplayDocTitle\" entry is not set",
+            "title-display/off",
+            "Window shows the file name instead of the document title",
             "failed",
             standards,
             Occurrence {
@@ -187,8 +187,8 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
                 collector.record_pass(&["pdfua"]);
             } else {
                 collector.add_issue(
-                    "DocumentContainsPDFUAIdentification-PdfUaMissing",
-                    "PDF/UA identifier missing",
+                    "pdfua-identifier/missing",
+                    "Document does not declare itself as PDF/UA-1 in its XMP metadata",
                     "failed",
                     &["pdfua"],
                     Occurrence {
@@ -211,8 +211,8 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
                 collector.record_pass(standards);
             } else {
                 collector.add_issue(
-                    "DocumentContainsTitle-TitleMissingInXmp",
-                    "Title missing in document's XMP metadata",
+                    "document-title/missing",
+                    "Document has no title (dc:title) in its XMP metadata",
                     "failed",
                     standards,
                     Occurrence {
@@ -226,15 +226,15 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
         }
     } else {
         collector.add_issue(
-            "MetadataInCatalogExists-XmpMetadataMissing",
-            "XMP metadata missing in document",
+            "xmp-metadata/missing",
+            "Document has no XMP metadata",
             "failed",
             standards,
             Occurrence::document(),
         );
         collector.add_issue(
-            "DocumentContainsPDFUAIdentification-PdfUaMissing",
-            "PDF/UA identifier missing",
+            "pdfua-identifier/missing",
+            "Document does not declare itself as PDF/UA-1 in its XMP metadata",
             "failed",
             &["pdfua"],
             Occurrence {
@@ -245,8 +245,8 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
             },
         );
         collector.add_issue(
-            "DocumentContainsTitle-TitleMissingInXmp",
-            "Title missing in document's XMP metadata",
+            "document-title/missing",
+            "Document has no title (dc:title) in its XMP metadata",
             "failed",
             standards,
             Occurrence {
@@ -282,8 +282,8 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
             collector.record_pass(standards);
         } else {
             collector.add_issue(
-                "PagesWithAnnotsHaveTabOrderS-TabOrderNotS",
-                "Tab order entry in page with annotations not set to \"S\" (structure)",
+                "tab-order/not-structure",
+                "Page has annotations, but its tab order does not follow the structure (/Tabs is not S)",
                 "failed",
                 standards,
                 Occurrence::page(page_num),
@@ -301,7 +301,7 @@ fn check_title_generated(ctx: &ValidationContext, collector: &mut IssueCollector
         .unwrap_or_else(|| metadata_undecodable(ctx.doc));
     if ctx.hooks.rule_policy().abort_on_undecodable_metadata && meta_bad {
         collector.terminate_generic(
-            "DocumentTitleIsNotGenerated",
+            "title-quality",
             crate::structure_model::NULL_REFERENCE,
             &["quality"],
         );
@@ -386,8 +386,8 @@ fn check_title_generated(ctx: &ValidationContext, collector: &mut IssueCollector
     };
     if crate::rules::tags::looks_generated(title.trim()) {
         collector.add_issue(
-            "DocumentTitleIsNotGenerated-Autogenerated",
-            "Document metadata title may have been automatically generated (path or file name)",
+            "title-quality/looks-generated",
+            "Document title looks like a file name or path",
             "warning",
             &["quality"],
             Occurrence::document(),
@@ -600,13 +600,13 @@ fn document_language_finding(
     lang: Option<&str>,
 ) -> Option<(&'static str, &'static str, &'static str)> {
     const SYNTAX: (&str, &str, &str) = (
-        "SyntaxError",
-        "Document language metadata contains a syntax error",
+        "malformed",
+        "Document language is missing or is not a valid language tag",
         "failed",
     );
     const UNKNOWN: (&str, &str, &str) = (
-        "PrimarySubtagUnknown",
-        "Document language metadata primary subtag is unknown",
+        "unknown",
+        "Document language is not a registered language code",
         "failed",
     );
     let Some(tag) = lang else {
@@ -626,13 +626,13 @@ fn document_language_finding(
     }
     match primary.len() {
         1 if primary.eq_ignore_ascii_case("i") => Some((
-            "IANANotRecommended",
-            "IANA-defined registrations are not recommended for document language metadata",
+            "irregular",
+            "Document language uses an old \"i-\" registration that few tools support",
             "warning",
         )),
         1 if primary.eq_ignore_ascii_case("x") => Some((
-            "PrivateUseSubtags",
-            "Private use subtags are not allowed for document language metadata",
+            "private",
+            "Document language is a private \"x-\" code that other software cannot interpret",
             "failed",
         )),
         2 => {

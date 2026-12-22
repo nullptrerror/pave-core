@@ -39,12 +39,16 @@
   },
   "issues": [
     {
-      "id": "NoteTag-PossibleInappropriateUseParagraph",
-      "caption": "Possibly inappropriate use of a \"Note\" structure element",
+      "id": "nesting-Note/block-context",
+      "caption": "Note element is unusual inside its parent element",
       "status": "warning",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 2,
       "pages": {
@@ -72,12 +76,16 @@
       ]
     },
     {
-      "id": "NoteContainsLink-NoteMissingLbl",
-      "caption": "\"Note\" element does not contain a \"Lbl\" element",
+      "id": "note-label/missing",
+      "caption": "Note has no label (Lbl)",
       "status": "warning",
       "standards": [
         "quality"
       ],
+      "references": [
+        "Matterhorn 19-001",
+        "ISO 32000-1:2008, Table 338"
+      ],
       "occurrenceCount": 2,
       "pages": {
         "1": 2
@@ -104,12 +112,16 @@
       ]
     },
     {
-      "id": "NoteTagHasUniqueID-IdNotUnique",
-      "caption": "ID entry in \"Note\" structure element is not unique",
+      "id": "note-id-unique/duplicate",
+      "caption": "Two or more notes share the same /ID",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.9",
+        "Matterhorn 19-004"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -128,11 +140,15 @@
       ]
     },
     {
-      "id": "NoteHasReferringLinkOnPage-NotReferenced",
-      "caption": "\"Note\" element is not referenced by a \"Link\" element",
+      "id": "note-reference/none",
+      "caption": "Nothing on the page links to this note",
       "status": "warning",
       "standards": [
         "quality"
+      ],
+      "references": [
+        "Matterhorn 19-002",
+        "WCAG 2.2, 2.4.4"
       ],
       "occurrenceCount": 2,
       "pages": {

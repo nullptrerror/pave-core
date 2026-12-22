@@ -39,11 +39,14 @@
   },
   "issues": [
     {
-      "id": "MissingLinkTags-LinkNoLinkElement",
-      "caption": "Link in text does not have a \"Link\" element",
+      "id": "url-text/no-link",
+      "caption": "Web address in the text is not a link",
       "status": "failed",
       "standards": [
         "quality"
+      ],
+      "references": [
+        "WCAG 2.2, 2.4.4"
       ],
       "occurrenceCount": 1,
       "pages": {

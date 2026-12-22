@@ -39,12 +39,16 @@
   },
   "issues": [
     {
-      "id": "SpanTag-PossibleInappropriateUseParagraph",
-      "caption": "Possibly inappropriate use of a \"Span\" structure element",
+      "id": "nesting-Span/block-context",
+      "caption": "Span element is unusual inside its parent element",
       "status": "warning",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 2,
       "pages": {
@@ -72,12 +76,16 @@
       ]
     },
     {
-      "id": "AnnotTag-PossibleInappropriateUseParagraph",
-      "caption": "Possibly inappropriate use of an \"Annot\" structure element",
+      "id": "nesting-Annot/block-context",
+      "caption": "Annot element is unusual inside its parent element",
       "status": "warning",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -96,12 +104,16 @@
       ]
     },
     {
-      "id": "QuoteTag-PossibleInappropriateUseParagraph",
-      "caption": "Possibly inappropriate use of a \"Quote\" structure element",
+      "id": "nesting-Quote/block-context",
+      "caption": "Quote element is unusual inside its parent element",
       "status": "warning",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -120,12 +132,16 @@
       ]
     },
     {
-      "id": "FormulaTag-PossibleInappropriateUseParagraph",
-      "caption": "Possibly inappropriate use of a \"Formula\" structure element",
+      "id": "nesting-Formula/block-context",
+      "caption": "Formula element is unusual inside its parent element",
       "status": "warning",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -144,12 +160,16 @@
       ]
     },
     {
-      "id": "ReferenceTag-PossibleInappropriateUseParagraph",
-      "caption": "Possibly inappropriate use of a \"Reference\" structure element",
+      "id": "nesting-Reference/block-context",
+      "caption": "Reference element is unusual inside its parent element",
       "status": "warning",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -168,12 +188,16 @@
       ]
     },
     {
-      "id": "CodeTag-PossibleInappropriateUseParagraph",
-      "caption": "Possibly inappropriate use of a \"Code\" structure element",
+      "id": "nesting-Code/block-context",
+      "caption": "Code element is unusual inside its parent element",
       "status": "warning",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -192,12 +216,16 @@
       ]
     },
     {
-      "id": "BibEntryTag-PossibleInappropriateUseParagraph",
-      "caption": "Possibly inappropriate use of a \"BibEntry\" structure element",
+      "id": "nesting-BibEntry/block-context",
+      "caption": "BibEntry element is unusual inside its parent element",
       "status": "warning",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -216,12 +244,16 @@
       ]
     },
     {
-      "id": "FigureTag-PossibleInappropriateUseParagraph",
-      "caption": "Possibly inappropriate use of a \"Figure\" structure element",
+      "id": "nesting-Figure/block-context",
+      "caption": "Figure element is unusual inside its parent element",
       "status": "warning",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -240,13 +272,17 @@
       ]
     },
     {
-      "id": "FigureHasBBox-NoBoundingBox",
-      "caption": "\"Figure\" element on a single page with no bounding box",
+      "id": "figure-bbox/missing",
+      "caption": "Figure on a single page has no bounding box (/BBox)",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
       ],
+      "references": [
+        "ISO 14289-1:2014, 7.3",
+        "ISO 32000-1:2008, 14.8.5.4.3"
+      ],
       "occurrenceCount": 1,
       "pages": {
         "1": 1
@@ -264,12 +300,16 @@
       ]
     },
     {
-      "id": "NoteTag-PossibleInappropriateUseParagraph",
-      "caption": "Possibly inappropriate use of a \"Note\" structure element",
+      "id": "nesting-Note/block-context",
+      "caption": "Note element is unusual inside its parent element",
       "status": "warning",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -288,34 +328,15 @@
       ]
     },
     {
-      "id": "NoteTagHasID-NoID",
-      "caption": "ID missing in \"Note\" structure element",
+      "id": "note-id/missing",
+      "caption": "Note has no /ID",
       "status": "failed",
       "standards": [
         "pdfua"
       ],
-      "occurrenceCount": 1,
-      "pages": {
-        "1": 1
-      },
-      "occurrences": [
-        {
-          "pageNumber": 1,
-          "bounds": {
-            "left": 72.0,
-            "bottom": 502.0,
-            "right": 126.0,
-            "top": 512.0
-          }
-        }
-      ]
-    },
-    {
-      "id": "NoteContainsLink-NoteMissingLbl",
-      "caption": "\"Note\" element does not contain a \"Lbl\" element",
-      "status": "warning",
-      "standards": [
-        "quality"
+      "references": [
+        "ISO 14289-1:2014, 7.9",
+        "Matterhorn 19-003"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -334,11 +355,42 @@
       ]
     },
     {
-      "id": "NoteHasReferringLinkOnPage-NotReferenced",
-      "caption": "\"Note\" element is not referenced by a \"Link\" element",
+      "id": "note-label/missing",
+      "caption": "Note has no label (Lbl)",
       "status": "warning",
       "standards": [
         "quality"
+      ],
+      "references": [
+        "Matterhorn 19-001",
+        "ISO 32000-1:2008, Table 338"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 502.0,
+            "right": 126.0,
+            "top": 512.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "note-reference/none",
+      "caption": "Nothing on the page links to this note",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 19-002",
+        "WCAG 2.2, 2.4.4"
       ],
       "occurrenceCount": 1,
       "pages": {

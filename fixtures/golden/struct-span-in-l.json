@@ -39,12 +39,16 @@
   },
   "issues": [
     {
-      "id": "SpanTag-InvalidUse",
-      "caption": "Invalid use of a \"Span\" structure element",
+      "id": "nesting-Span/not-allowed",
+      "caption": "Span element is not allowed inside its parent element",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {

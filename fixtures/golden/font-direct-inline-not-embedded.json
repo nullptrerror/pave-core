@@ -39,12 +39,16 @@
   },
   "issues": [
     {
-      "id": "FontsAreEmbedded-FontNotEmbedded",
-      "caption": "Font not embedded",
+      "id": "font-embedding/not-embedded",
+      "caption": "Font program is not embedded in the file",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.21.4.1",
+        "Matterhorn 31-009"
       ],
       "occurrenceCount": 1,
       "pages": {

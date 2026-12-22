@@ -11,6 +11,7 @@ pub mod context;
 pub mod encodings;
 pub mod fasthash;
 pub mod hooks;
+pub mod issues;
 pub mod leaf_export;
 pub mod leafcode;
 pub mod models;

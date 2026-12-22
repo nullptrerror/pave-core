@@ -39,12 +39,16 @@
   },
   "issues": [
     {
-      "id": "AccessibleEncryptionSettings-RestrictedPermissions",
-      "caption": "Security settings block assistive technologies from accessing document's content",
+      "id": "encryption-access/blocked",
+      "caption": "Security settings keep assistive technology from reading the text",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.16",
+        "Matterhorn 26-002"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,

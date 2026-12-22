@@ -39,24 +39,15 @@
   },
   "issues": [
     {
-      "id": "ValidLanguageCheck-SyntaxError",
-      "caption": "Document language metadata contains a syntax error",
+      "id": "document-language/malformed",
+      "caption": "Document language is missing or is not a valid language tag",
       "status": "failed",
       "standards": [
         "pdfua"
       ],
-      "occurrenceCount": 1,
-      "documentOccurrences": 1,
-      "occurrences": [
-        {}
-      ]
-    },
-    {
-      "id": "WCAG2LanguageOfPageCheckSet-SyntaxError",
-      "caption": "Document language metadata contains a syntax error",
-      "status": "failed",
-      "standards": [
-        "wcag"
+      "references": [
+        "ISO 14289-1:2014, 7.2",
+        "Matterhorn 11-006"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,
@@ -65,30 +56,32 @@
       ]
     },
     {
-      "id": "FigureTag-PossibleInappropriateUseParagraph",
-      "caption": "Possibly inappropriate use of a \"Figure\" structure element",
+      "id": "page-language/malformed",
+      "caption": "Document language is missing or is not a valid language tag",
+      "status": "failed",
+      "standards": [
+        "wcag"
+      ],
+      "references": [
+        "WCAG 2.2, 3.1.1"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {}
+      ]
+    },
+    {
+      "id": "nesting-Figure/block-context",
+      "caption": "Figure element is unusual inside its parent element",
       "status": "warning",
       "standards": [
         "pdfua",
         "wcag"
       ],
-      "occurrenceCount": 1,
-      "pages": {
-        "1": 1
-      },
-      "occurrences": [
-        {
-          "pageNumber": 1
-        }
-      ]
-    },
-    {
-      "id": "FigureHasBBox-NoBoundingBox",
-      "caption": "\"Figure\" element on a single page with no bounding box",
-      "status": "failed",
-      "standards": [
-        "pdfua",
-        "wcag"
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -101,12 +94,16 @@
       ]
     },
     {
-      "id": "FigureHasAltText-AltTextMissing",
-      "caption": "Alternative text missing for \"Figure\" structure element",
+      "id": "figure-bbox/missing",
+      "caption": "Figure on a single page has no bounding box (/BBox)",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.3",
+        "ISO 32000-1:2008, 14.8.5.4.3"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -119,12 +116,40 @@
       ]
     },
     {
-      "id": "TextContentHasLanguage-UnknownLanguage",
-      "caption": "Natural language for text object cannot be determined",
+      "id": "figure-alt/missing",
+      "caption": "Figure has no alternative text",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.3",
+        "Matterhorn 13-004",
+        "WCAG 2.2, 1.1.1"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1
+        }
+      ]
+    },
+    {
+      "id": "text-language/undetermined",
+      "caption": "Language of this text is not declared",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.2",
+        "Matterhorn 11-001",
+        "WCAG 2.2, 3.1.2"
       ],
       "occurrenceCount": 3,
       "pages": {
@@ -161,12 +186,17 @@
       ]
     },
     {
-      "id": "ActualTextHasLanguage-LangDetectionFailed",
-      "caption": "Natural language of actual text cannot be determined",
+      "id": "actual-text-language/undetermined",
+      "caption": "Language of the replacement text (/ActualText) is not declared",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.2",
+        "Matterhorn 11-002",
+        "WCAG 2.2, 3.1.2"
       ],
       "occurrenceCount": 2,
       "pages": {
@@ -188,12 +218,17 @@
       ]
     },
     {
-      "id": "OutlineItemHasLanguage-UnknownLanguage",
-      "caption": "Natural language of a bookmark (outline item) cannot be determined",
+      "id": "bookmark-language/undetermined",
+      "caption": "Language of the bookmark titles is not declared",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.2",
+        "Matterhorn 11-003",
+        "WCAG 2.2, 3.1.2"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,

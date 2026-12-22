@@ -39,12 +39,16 @@
   },
   "issues": [
     {
-      "id": "PrinterMarkAnnotationsNotTagged-ReferencedByLogicalStructure",
-      "caption": "\"PrinterMark\" annotation referenced by the logical structure",
+      "id": "printer-mark/tagged",
+      "caption": "Printer's mark is tagged as content; it must be an artifact",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.18.8",
+        "Matterhorn 28-017"
       ],
       "occurrenceCount": 1,
       "pages": {

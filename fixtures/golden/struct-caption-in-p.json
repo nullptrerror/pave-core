@@ -39,12 +39,16 @@
   },
   "issues": [
     {
-      "id": "CaptionTag-InappropriateUseOfCaption",
-      "caption": "Possibly inappropriate use of a \"Caption\" structure element",
+      "id": "nesting-Caption/unusual",
+      "caption": "Caption element is unusual inside its parent element",
       "status": "warning",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {

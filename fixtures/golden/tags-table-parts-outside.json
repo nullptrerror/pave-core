@@ -39,12 +39,16 @@
   },
   "issues": [
     {
-      "id": "TRTag-InvalidUse",
-      "caption": "Invalid use of a \"TR\" structure element",
+      "id": "nesting-TR/not-allowed",
+      "caption": "TR element is not allowed inside its parent element",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-004",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -63,12 +67,16 @@
       ]
     },
     {
-      "id": "THeadTag-InvalidUse",
-      "caption": "Invalid use of a \"THead\" structure element",
+      "id": "nesting-THead/not-allowed",
+      "caption": "THead element is not allowed inside its parent element",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-004",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -87,12 +95,16 @@
       ]
     },
     {
-      "id": "TBodyTag-InvalidUseTBody",
-      "caption": "Invalid use of a \"TBody\" structure element",
+      "id": "nesting-TBody/not-allowed",
+      "caption": "TBody element is not allowed inside its parent element",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-004",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -111,12 +123,16 @@
       ]
     },
     {
-      "id": "TFootTag-InvalidUse",
-      "caption": "Invalid use of a \"TFoot\" structure element",
+      "id": "nesting-TFoot/not-allowed",
+      "caption": "TFoot element is not allowed inside its parent element",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-004",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -135,12 +151,16 @@
       ]
     },
     {
-      "id": "TOCITag-InvalidUse",
-      "caption": "Invalid use of a \"TOCI\" structure element",
+      "id": "nesting-TOCI/not-allowed",
+      "caption": "TOCI element is not allowed inside its parent element",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-006",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -159,12 +179,15 @@
       ]
     },
     {
-      "id": "TOCIContainsLink-LinkMissing",
-      "caption": "\"TOCI\" element does not contain a \"Link\" element that points to another element",
+      "id": "toc-link/missing",
+      "caption": "Table of contents entry has no link",
       "status": "warning",
       "standards": [
         "quality"
       ],
+      "references": [
+        "WCAG 2.2, 2.4.5"
+      ],
       "occurrenceCount": 1,
       "pages": {
         "1": 1
@@ -182,12 +205,16 @@
       ]
     },
     {
-      "id": "THTag-InvalidUse",
-      "caption": "Invalid use of a \"TH\" structure element",
+      "id": "nesting-TH/not-allowed",
+      "caption": "TH element is not allowed inside its parent element",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-004",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {

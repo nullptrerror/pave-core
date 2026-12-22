@@ -56,8 +56,8 @@ fn heading_level(
     found.and_then(level)
 }
 
-/// Runs pre-order structure enumeration checks (`TextTagHasAltText`,
-/// `StructureElementHasParentKey`, `StructureHasCorruptElements`, `StructuralParentTree`,
+/// Runs pre-order structure enumeration checks (`text-alt`,
+/// `struct-parent`, `struct-integrity`, `parent-tree`,
 /// and destination location verification for headings/captions).
 pub fn enumerate_structure(
     model: &StructureModel,
@@ -65,41 +65,31 @@ pub fn enumerate_structure(
     pages: &[PageContent],
     collector: &mut IssueCollector,
 ) {
-    model.before_traversal("TextTagHasAltText");
+    model.before_traversal("text-alt");
     match text_tags_with_alt(model, &model.roots, pages, collector) {
-        Err(message) => collector.terminate(
-            "TextTagHasAltText",
-            message,
-            &["quality"],
-            Occurrence::document(),
-            0,
-        ),
+        Err(message) => {
+            collector.terminate("text-alt", message, &["quality"], Occurrence::document(), 0)
+        }
         Ok(true) => {
             if let Some(Err(message)) = (0..model.elements.len())
                 .map(|i| model.materialize(i))
                 .find(Result::is_err)
             {
-                collector.terminate(
-                    "TextTagHasAltText",
-                    message,
-                    &["quality"],
-                    Occurrence::document(),
-                    0,
-                );
+                collector.terminate("text-alt", message, &["quality"], Occurrence::document(), 0);
             }
         }
         Ok(false) => {}
     }
     const PARENT_CHECKS: [(&str, &str, &str); 2] = [
         (
-            "StructureElementHasParentKey",
-            "StructureElementHasParentKey-NoParent",
-            "StructureElementHasParentKey-WrongParent",
+            "struct-parent",
+            "struct-parent/missing",
+            "struct-parent/mismatch",
         ),
         (
-            "StructureHasCorruptElements",
-            "StructureHasCorruptElements-NoParent",
-            "StructureHasCorruptElements-WrongParent",
+            "struct-integrity",
+            "struct-integrity/orphan",
+            "struct-integrity/mismatch",
         ),
     ];
     if let Some(root) = root {
@@ -134,11 +124,11 @@ pub fn enumerate_structure(
                     model,
                     index,
                     no_parent_id,
-                    "Structure element has no parent",
+                    "Structure element does not name its parent (/P)",
                     "failed",
                     UA_WCAG,
                 );
-                if collector.is_terminated(check) || check == "StructureElementHasParentKey" {
+                if collector.is_terminated(check) || check == "struct-parent" {
                     continue;
                 }
             }
@@ -159,11 +149,11 @@ pub fn enumerate_structure(
                 );
             }
         }
-        if !collector.is_terminated("StructuralParentTree") {
-            model.at(index, "StructuralParentTree");
+        if !collector.is_terminated("parent-tree") {
+            model.at(index, "parent-tree");
             if let Err(message) = model.materialize(index) {
                 let occurrence = model.failure_location(index);
-                collector.terminate("StructuralParentTree", message, UA_WCAG, occurrence, index);
+                collector.terminate("parent-tree", message, UA_WCAG, occurrence, index);
             }
         }
         locate_destination(model, index, collector);
@@ -195,7 +185,7 @@ fn wrong_parents(
                 for _ in 0..parent.map_or(1, |p| model.visits(p)) {
                     collector.add_issue(
                         id,
-                        "Structure element refers to a different parent than the actual parent",
+                        "Structure element names a parent (/P) that does not list it as a kid",
                         "failed",
                         UA_WCAG,
                         Occurrence {
@@ -221,7 +211,7 @@ fn wrong_parents(
     }
 }
 
-/// TextTagHasAltText (Quality): warns when a text-role element with non-blank content
+/// text-alt (Quality): warns when a text-role element with non-blank content
 /// carries an `/Alt` override.
 fn text_tags_with_alt(
     model: &StructureModel,
@@ -229,7 +219,7 @@ fn text_tags_with_alt(
     pages: &[PageContent],
     collector: &mut IssueCollector,
 ) -> Result<bool, &'static str> {
-    const CHECK: &str = "TextTagHasAltText";
+    const CHECK: &str = "text-alt";
     const ROLES: &[&str] = &[
         "H",
         "H1",
@@ -280,8 +270,8 @@ fn text_tags_with_alt(
                 .all(char::is_whitespace)
             {
                 collector.add_issue(
-                    "TextTagHasAltText-AltTextFound",
-                    "Text has alternative text set",
+                    "text-alt/present",
+                    "Text element has alternative text, which can hide the text itself from assistive technology",
                     "warning",
                     &["quality"],
                     model.location(index),
@@ -304,9 +294,9 @@ fn text_tags_with_alt(
     Ok(true)
 }
 
-/// Validates destination location walk for headings and captions (`TOCILinksPointToCorrectDestination`).
+/// Validates destination location walk for headings and captions (`toc-target`).
 fn locate_destination(model: &StructureModel, index: usize, collector: &mut IssueCollector) {
-    const CHECK: &str = "TOCILinksPointToCorrectDestination";
+    const CHECK: &str = "toc-target";
     if collector.is_terminated(CHECK)
         || !matches!(
             model.elements[index].mapped.as_str(),
@@ -345,12 +335,12 @@ pub fn check_structure_tree(
 ) {
     if ctx.struct_tree_root.is_none() {
         collector.add_issue(
-            "DocumentHasHeadings-NoHeadings",
-            "Document does not contain headings",
+            "headings/none",
+            "Document has no headings",
             "warning",
             &["quality"],
             Occurrence {
-                context: Some("Document does not contain headings".to_string()),
+                context: Some("Document has no headings".to_string()),
                 ..Occurrence::document()
             },
         );
@@ -388,8 +378,8 @@ pub fn check_structure_tree(
                     collector.add_element_issue(
                         model,
                         index,
-                        "OnlyOneHPerNode-OnlyOneHPerNode",
-                        "More than one \"H\" structure element inside parent structure element",
+                        "heading-per-section/repeated",
+                        "Section has more than one unnumbered heading (H)",
                         "failed",
                         UA_WCAG,
                     );
@@ -406,12 +396,12 @@ pub fn check_structure_tree(
         if let Some(level) = heading_level(&model.role_map, &element.role, &element.mapped) {
             let located = match previous_heading {
                 None if level != 1 => {
-                    if collector.visit_subtree(model, index, "FirstHeadingIsH1", &["pdfua"]) {
+                    if collector.visit_subtree(model, index, "heading-start", &["pdfua"]) {
                         collector.add_located(
                             model,
                             index,
-                            "FirstHeadingIsH1-H1NotFirstLevel",
-                            "First heading is not on the first level",
+                            "heading-start/not-h1",
+                            "Document does not start with a level 1 heading",
                             "failed",
                             &["pdfua"],
                             Occurrence {
@@ -423,12 +413,12 @@ pub fn check_structure_tree(
                     true
                 }
                 Some(prev) if level > prev + 1 => {
-                    collector.visit_subtree(model, index, "NoHeadingsSkipped", &["pdfua"])
+                    collector.visit_subtree(model, index, "heading-levels", &["pdfua"])
                         && collector.add_located(
                             model,
                             index,
-                            "NoHeadingsSkipped-HeadingLevelSkipped",
-                            "Numbered heading skips one or more heading levels",
+                            "heading-levels/skipped",
+                            "Heading is more than one level below the heading before it",
                             "failed",
                             &["pdfua"],
                             Occurrence {
@@ -456,8 +446,8 @@ pub fn check_structure_tree(
             collector.add_located(
                 model,
                 index,
-                "HeadingStructureTypesNotMixed-MixedStructureElements",
-                "\"H\" and \"Hn\" structure elements found",
+                "heading-style/mixed",
+                "Document mixes unnumbered (H) and numbered (H1, H2, ...) headings",
                 "failed",
                 UA_WCAG,
                 model.location(index),
@@ -473,12 +463,12 @@ pub fn check_structure_tree(
         )
     }) {
         collector.add_issue(
-            "DocumentHasHeadings-NoHeadings",
-            "Document does not contain headings",
+            "headings/none",
+            "Document has no headings",
             "warning",
             &["quality"],
             Occurrence {
-                context: Some("Document does not contain headings".to_string()),
+                context: Some("Document has no headings".to_string()),
                 ..Occurrence::document()
             },
         );
@@ -491,8 +481,8 @@ pub fn check_structure_tree(
         collector.record_pass(&["quality"]);
     } else {
         collector.add_issue(
-            "OutlineIsPresent-HeadingsMissingBookmarks",
-            "Headings are present without bookmarks (document outline)",
+            "bookmarks/missing",
+            "Document has headings but no bookmarks",
             "failed",
             &["quality"],
             Occurrence::document(),

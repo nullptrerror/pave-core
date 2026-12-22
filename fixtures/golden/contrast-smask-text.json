@@ -39,11 +39,15 @@
   },
   "issues": [
     {
-      "id": "TextContentHasValidContrast-NotEnoughContrast",
-      "caption": "Text does not have sufficient contrast",
+      "id": "text-contrast/below-aa",
+      "caption": "Text contrast is below the WCAG AA minimum",
       "status": "failed",
       "standards": [
         "wcag"
+      ],
+      "references": [
+        "WCAG 2.2, 1.4.3",
+        "WCAG 2.2, 1.4.6"
       ],
       "occurrenceCount": 1,
       "pages": {

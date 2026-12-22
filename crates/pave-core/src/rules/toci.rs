@@ -1,7 +1,7 @@
 // Copyright 2026 Matias Miranda Noriega (NullPtrError)
 // SPDX-License-Identifier: MPL-2.0
 
-//! `TOCILinksPointToCorrectDestination` (Quality): checks that each `TOCI`'s link
+//! `toc-target` (Quality): checks that each `TOCI`'s link
 //! annotation resolves to a destination on a page whose heading or caption text matches
 //! the link text within 20 pt vertically (when a top coordinate is specified).
 
@@ -12,7 +12,7 @@ use crate::structure_model::{ContentRef, Kid, StructureModel};
 use lopdf::Object;
 use unicode_normalization::UnicodeNormalization;
 
-const CHECK: &str = "TOCILinksPointToCorrectDestination";
+const CHECK: &str = "toc-target";
 const HEADINGS: &[&str] = &["H", "H1", "H2", "H3", "H4", "H5", "H6", "Caption"];
 
 /// Unicode punctuation categories (`Pc`, `Pd`, `Ps`, `Pe`, `Pi`, `Pf`, `Po`) over common ranges.
@@ -277,8 +277,8 @@ pub fn check_toci_destinations(
                 collector.add_element_issue(
                     model,
                     toci,
-                    &format!("{CHECK}-UnsupportedSyntax"),
-                    "\"TOCI\" element and/or \"Link\" element use an unsupported PDF syntax",
+                    &format!("{CHECK}/unsupported"),
+                    "Target of this table of contents entry could not be checked",
                     "warning",
                     &["quality"],
                 );
@@ -288,8 +288,8 @@ pub fn check_toci_destinations(
                 collector.add_element_issue(
                     model,
                     toci,
-                    &format!("{CHECK}-FormallyIncorrect"),
-                    "\"Link\" element inside of \"TOCI\" element is not formally correct",
+                    &format!("{CHECK}/invalid"),
+                    "Link of this table of contents entry has no valid target",
                     "warning",
                     &["quality"],
                 );
@@ -305,8 +305,8 @@ pub fn check_toci_destinations(
                 collector.add_element_issue(
                     model,
                     toci,
-                    &format!("{CHECK}-FormallyIncorrect"),
-                    "\"Link\" element inside of \"TOCI\" element is not formally correct",
+                    &format!("{CHECK}/invalid"),
+                    "Link of this table of contents entry has no valid target",
                     "warning",
                     &["quality"],
                 );
@@ -341,8 +341,8 @@ pub fn check_toci_destinations(
             collector.add_element_issue(
                 model,
                 toci,
-                &format!("{CHECK}-IncorrectDestination"),
-                "\"TOCI\" element links to an incorrect destination",
+                &format!("{CHECK}/wrong-heading"),
+                "Table of contents entry does not lead to the matching heading",
                 "warning",
                 &["quality"],
             );

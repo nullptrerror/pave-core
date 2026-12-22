@@ -39,12 +39,17 @@
   },
   "issues": [
     {
-      "id": "CharactersUnicodeMappable-CannotBeMappedToUnicode",
-      "caption": "Characters in a text object cannot be mapped to Unicode",
+      "id": "unicode-mapping/unmapped",
+      "caption": "Text uses characters with no Unicode value, so it cannot be read aloud or searched",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.21.7",
+        "Matterhorn 10-001",
+        "Matterhorn 31-027"
       ],
       "occurrenceCount": 1,
       "pages": {

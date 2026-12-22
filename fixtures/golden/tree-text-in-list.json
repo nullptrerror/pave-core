@@ -39,11 +39,16 @@
   },
   "issues": [
     {
-      "id": "MarkedContentIsInLegalPosition-InadmissibleLocation",
-      "caption": "Content in an inadmissible location",
+      "id": "content-placement/not-allowed",
+      "caption": "Content sits directly in an element that may only hold other elements",
       "status": "failed",
       "standards": [
         "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.1",
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -62,11 +67,16 @@
       ]
     },
     {
-      "id": "MarkedContentIsInLegalPosition-PossibleInadmissibleLocation",
-      "caption": "Content in a possibly inadmissible location",
+      "id": "content-placement/questionable",
+      "caption": "Content sits directly in a grouping element instead of a paragraph or similar",
       "status": "warning",
       "standards": [
         "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.1",
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {

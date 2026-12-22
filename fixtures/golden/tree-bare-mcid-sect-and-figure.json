@@ -39,26 +39,16 @@
   },
   "issues": [
     {
-      "id": "FigureTag-PossibleInappropriateUseParagraph",
-      "caption": "Possibly inappropriate use of a \"Figure\" structure element",
+      "id": "nesting-Figure/block-context",
+      "caption": "Figure element is unusual inside its parent element",
       "status": "warning",
       "standards": [
         "pdfua",
         "wcag"
       ],
-      "occurrenceCount": 1,
-      "documentOccurrences": 1,
-      "occurrences": [
-        {}
-      ]
-    },
-    {
-      "id": "FigureHasBBox-NoBoundingBox",
-      "caption": "\"Figure\" element on a single page with no bounding box",
-      "status": "failed",
-      "standards": [
-        "pdfua",
-        "wcag"
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,
@@ -67,12 +57,34 @@
       ]
     },
     {
-      "id": "PDFParsable-StructurePageMissing",
+      "id": "figure-bbox/missing",
+      "caption": "Figure on a single page has no bounding box (/BBox)",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.3",
+        "ISO 32000-1:2008, 14.8.5.4.3"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {}
+      ]
+    },
+    {
+      "id": "file-syntax/structure-page-missing",
       "caption": "Structure element with marked-content kids has no page (Pg) (ISO 32000-1, 14.7.4.2)",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 6.1",
+        "ISO 32000-1:2008"
       ],
       "occurrenceCount": 2,
       "documentOccurrences": 2,

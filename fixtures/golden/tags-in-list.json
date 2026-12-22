@@ -39,12 +39,16 @@
   },
   "issues": [
     {
-      "id": "FigureTag-InvalidUse",
-      "caption": "Invalid use of a \"Figure\" structure element",
+      "id": "nesting-Figure/not-allowed",
+      "caption": "Figure element is not allowed inside its parent element",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -63,12 +67,16 @@
       ]
     },
     {
-      "id": "FigureHasBBox-NoBoundingBox",
-      "caption": "\"Figure\" element on a single page with no bounding box",
+      "id": "figure-bbox/missing",
+      "caption": "Figure on a single page has no bounding box (/BBox)",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.3",
+        "ISO 32000-1:2008, 14.8.5.4.3"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -87,12 +95,16 @@
       ]
     },
     {
-      "id": "DivTag-InvalidUse",
-      "caption": "Invalid use of a \"Div\" structure element",
+      "id": "nesting-Div/not-allowed",
+      "caption": "Div element is not allowed inside its parent element",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -111,12 +123,16 @@
       ]
     },
     {
-      "id": "SectTag-InvalidUse",
-      "caption": "Invalid use of a \"Sect\" structure element",
+      "id": "nesting-Sect/not-allowed",
+      "caption": "Sect element is not allowed inside its parent element",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -135,12 +151,16 @@
       ]
     },
     {
-      "id": "ArtTag-InvalidUse",
-      "caption": "Invalid use of a \"Art\" structure element",
+      "id": "nesting-Art/not-allowed",
+      "caption": "Art element is not allowed inside its parent element",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -159,12 +179,16 @@
       ]
     },
     {
-      "id": "TableTag-InvalidUse",
-      "caption": "Invalid use of a \"Table\" structure element",
+      "id": "nesting-Table/not-allowed",
+      "caption": "Table element is not allowed inside its parent element",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-004",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -183,12 +207,16 @@
       ]
     },
     {
-      "id": "CompleteTables-PossiblyIncompleteTable",
-      "caption": "\"Table\" structure is possibly incomplete due to a missing \"TH\" or \"TD\" element",
+      "id": "table-cells/missing",
+      "caption": "Table has no header cells or no data cells",
       "status": "warning",
       "standards": [
         "quality"
       ],
+      "references": [
+        "Matterhorn 15-001",
+        "WCAG 2.2, 1.3.1"
+      ],
       "occurrenceCount": 1,
       "pages": {
         "1": 1
@@ -206,12 +234,16 @@
       ]
     },
     {
-      "id": "H1Tag-InvalidUse",
-      "caption": "Invalid use of an \"H1\" structure element",
+      "id": "nesting-H1/not-allowed",
+      "caption": "H1 element is not allowed inside its parent element",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -230,12 +262,16 @@
       ]
     },
     {
-      "id": "H2Tag-InvalidUse",
-      "caption": "Invalid use of an \"H2\" structure element",
+      "id": "nesting-H2/not-allowed",
+      "caption": "H2 element is not allowed inside its parent element",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -254,12 +290,16 @@
       ]
     },
     {
-      "id": "H3Tag-InvalidUse",
-      "caption": "Invalid use of an \"H3\" structure element",
+      "id": "nesting-H3/not-allowed",
+      "caption": "H3 element is not allowed inside its parent element",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -278,12 +318,16 @@
       ]
     },
     {
-      "id": "H4Tag-InvalidUse",
-      "caption": "Invalid use of an \"H4\" structure element",
+      "id": "nesting-H4/not-allowed",
+      "caption": "H4 element is not allowed inside its parent element",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -302,12 +346,16 @@
       ]
     },
     {
-      "id": "H5Tag-InvalidUse",
-      "caption": "Invalid use of an \"H5\" structure element",
+      "id": "nesting-H5/not-allowed",
+      "caption": "H5 element is not allowed inside its parent element",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -326,12 +374,16 @@
       ]
     },
     {
-      "id": "H6Tag-InvalidUse",
-      "caption": "Invalid use of an \"H6\" structure element",
+      "id": "nesting-H6/not-allowed",
+      "caption": "H6 element is not allowed inside its parent element",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -350,12 +402,16 @@
       ]
     },
     {
-      "id": "LinkTag-InvalidUse",
-      "caption": "Invalid use of a \"Link\" structure element",
+      "id": "nesting-Link/not-allowed",
+      "caption": "Link element is not allowed inside its parent element",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -374,12 +430,16 @@
       ]
     },
     {
-      "id": "ReferenceTag-InvalidUse",
-      "caption": "Invalid use of a \"Reference\" structure element",
+      "id": "nesting-Reference/not-allowed",
+      "caption": "Reference element is not allowed inside its parent element",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -398,12 +458,16 @@
       ]
     },
     {
-      "id": "AnnotTag-InvalidUse",
-      "caption": "Invalid use of an \"Annot\" structure element",
+      "id": "nesting-Annot/not-allowed",
+      "caption": "Annot element is not allowed inside its parent element",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -422,12 +486,16 @@
       ]
     },
     {
-      "id": "QuoteTag-InvalidUse",
-      "caption": "Invalid use of a \"Quote\" structure element",
+      "id": "nesting-Quote/not-allowed",
+      "caption": "Quote element is not allowed inside its parent element",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -446,12 +514,16 @@
       ]
     },
     {
-      "id": "LBodyTag-InvalidUse",
-      "caption": "Invalid use of an \"LBody\" structure element",
+      "id": "nesting-LBody/not-allowed",
+      "caption": "LBody element is not allowed inside its parent element",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-005",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -470,12 +542,16 @@
       ]
     },
     {
-      "id": "LblTag-InvalidUseOfLbl",
-      "caption": "Invalid use of an \"Lbl\" structure element",
+      "id": "nesting-Lbl/not-allowed",
+      "caption": "Lbl element is not allowed inside its parent element",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-005",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -494,12 +570,16 @@
       ]
     },
     {
-      "id": "TOCTag-InvalidUse",
-      "caption": "Invalid use of a \"TOC\" structure element",
+      "id": "nesting-TOC/not-allowed",
+      "caption": "TOC element is not allowed inside its parent element",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-006",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -518,11 +598,14 @@
       ]
     },
     {
-      "id": "TOCIContainsLink-LinkMissing",
-      "caption": "\"TOCI\" element does not contain a \"Link\" element that points to another element",
+      "id": "toc-link/missing",
+      "caption": "Table of contents entry has no link",
       "status": "warning",
       "standards": [
         "quality"
+      ],
+      "references": [
+        "WCAG 2.2, 2.4.5"
       ],
       "occurrenceCount": 2,
       "pages": {
@@ -550,12 +633,16 @@
       ]
     },
     {
-      "id": "TOCITag-InvalidUse",
-      "caption": "Invalid use of a \"TOCI\" structure element",
+      "id": "nesting-TOCI/not-allowed",
+      "caption": "TOCI element is not allowed inside its parent element",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-006",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -574,12 +661,16 @@
       ]
     },
     {
-      "id": "PartTag-InvalidUse",
-      "caption": "Invalid use of a \"Part\" structure element",
+      "id": "nesting-Part/not-allowed",
+      "caption": "Part element is not allowed inside its parent element",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -598,12 +689,16 @@
       ]
     },
     {
-      "id": "PTag-InvalidUse",
-      "caption": "Invalid use of a \"P\" structure element",
+      "id": "nesting-P/not-allowed",
+      "caption": "P element is not allowed inside its parent element",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -622,11 +717,16 @@
       ]
     },
     {
-      "id": "MarkedContentIsInLegalPosition-PossibleInadmissibleLocation",
-      "caption": "Content in a possibly inadmissible location",
+      "id": "content-placement/questionable",
+      "caption": "Content sits directly in a grouping element instead of a paragraph or similar",
       "status": "warning",
       "standards": [
         "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.1",
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 4,
       "pages": {

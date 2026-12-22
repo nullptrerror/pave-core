@@ -39,12 +39,17 @@
   },
   "issues": [
     {
-      "id": "FormFieldHasTUKey-AlternateFieldNameMissing",
-      "caption": "Alternate field name entry missing in form field \"name\"",
+      "id": "field-name/missing",
+      "caption": "Form field \"name\" has no accessible name (/TU)",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.18.1",
+        "Matterhorn 28-005",
+        "WCAG 2.2, 4.1.2"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -63,12 +68,16 @@
       ]
     },
     {
-      "id": "FormTag-PossibleInappropriateUseParagraph",
-      "caption": "Possibly inappropriate use of a \"Form\" structure element",
+      "id": "nesting-Form/block-context",
+      "caption": "Form element is unusual inside its parent element",
       "status": "warning",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {

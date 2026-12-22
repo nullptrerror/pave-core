@@ -39,11 +39,15 @@
   },
   "issues": [
     {
-      "id": "ValidLanguageCheck-PrimarySubtagUnknown",
-      "caption": "Document language metadata primary subtag is unknown",
+      "id": "document-language/unknown",
+      "caption": "Document language is not a registered language code",
       "status": "failed",
       "standards": [
         "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.2",
+        "Matterhorn 11-006"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,
@@ -52,11 +56,14 @@
       ]
     },
     {
-      "id": "WCAG2LanguageOfPageCheckSet-PrimarySubtagUnknown",
-      "caption": "Document language metadata primary subtag is unknown",
+      "id": "page-language/unknown",
+      "caption": "Document language is not a registered language code",
       "status": "failed",
       "standards": [
         "wcag"
+      ],
+      "references": [
+        "WCAG 2.2, 3.1.1"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,

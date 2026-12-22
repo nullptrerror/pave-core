@@ -39,12 +39,16 @@
   },
   "issues": [
     {
-      "id": "OnlyOneHPerNode-OnlyOneHPerNode",
-      "caption": "More than one \"H\" structure element inside parent structure element",
+      "id": "heading-per-section/repeated",
+      "caption": "Section has more than one unnumbered heading (H)",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.4.4",
+        "Matterhorn 14-006"
       ],
       "occurrenceCount": 2,
       "pages": {

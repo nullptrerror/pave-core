@@ -39,12 +39,17 @@
   },
   "issues": [
     {
-      "id": "FigureHasAltText-AltTextMissing",
-      "caption": "Alternative text missing for \"Figure\" structure element",
+      "id": "figure-alt/missing",
+      "caption": "Figure has no alternative text",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.3",
+        "Matterhorn 13-004",
+        "WCAG 2.2, 1.1.1"
       ],
       "occurrenceCount": 1,
       "pages": {

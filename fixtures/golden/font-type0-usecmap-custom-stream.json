@@ -39,12 +39,16 @@
   },
   "issues": [
     {
-      "id": "CMapOnlyReferencesToPredefinedCMaps-ReferenceInvalid",
-      "caption": "CMap references other CMap which is not pre-defined",
+      "id": "cmap-parent/not-predefined",
+      "caption": "Embedded CMap builds on another CMap that is not predefined (ISO 32000-1, Table 118)",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.21.3.3",
+        "Matterhorn 31-008"
       ],
       "occurrenceCount": 1,
       "pages": {

@@ -72,8 +72,8 @@ pub fn check_parsable(pages: &[crate::content_model::PageContent], collector: &m
     for page in pages {
         match &page.unparsable {
             Some(message) => collector.add_issue(
-                "PDFParsable-NotParsable",
-                &format!("Error while parsing the PDF Document ({message})"),
+                "file-syntax/unreadable",
+                &format!("Part of the file could not be read: {message}"),
                 "failed",
                 UA_WCAG,
                 Occurrence::document(),
@@ -96,8 +96,8 @@ pub fn check_annotations_parsable(ctx: &ValidationContext, collector: &mut Issue
         };
         if let (_, Some(message)) = ctx.page_annotations(page) {
             collector.add_issue(
-                "PDFParsable-NotParsable",
-                &format!("Error while parsing the PDF Document ({message})"),
+                "file-syntax/unreadable",
+                &format!("Part of the file could not be read: {message}"),
                 "failed",
                 UA_WCAG,
                 Occurrence::document(),
@@ -116,7 +116,7 @@ pub fn check_colour_operands(
         for message in &page.invalid_colours {
             if seen.insert(message) {
                 collector.add_issue(
-                    "PDFParsable-InvalidColorOperands",
+                    "file-syntax/colour-operands",
                     message,
                     "failed",
                     UA_WCAG,
@@ -145,7 +145,7 @@ pub fn check_stream_defects(
         let message = crate::content_model::lone_cr_defect(id);
         if !reported.contains(message.as_str()) {
             collector.add_issue(
-                "PDFParsable-InvalidStream",
+                "file-syntax/stream",
                 &message,
                 "failed",
                 UA_WCAG,
@@ -164,7 +164,7 @@ pub fn check_content_defects(
         let mut seen = HashSet::new();
         for message in page.content_defects.iter().filter(|m| seen.insert(*m)) {
             collector.add_issue(
-                "PDFParsable-InvalidContentStream",
+                "file-syntax/content-stream",
                 message,
                 "failed",
                 UA_WCAG,
@@ -176,15 +176,15 @@ pub fn check_content_defects(
 
 /// Checks whose content visitors resolve marked-content owners through the ParentTree.
 const PARENT_RESOLVING: [(&str, &[&str]); 9] = [
-    ("ContentIsTaggedOrArtifacted", UA_WCAG),
-    ("NoArtifactInTaggedContent", UA_WCAG),
-    ("NoTaggedContentInArtifact", UA_WCAG),
-    ("CharactersUnicodeMappable", UA_WCAG),
-    ("TextContentHasLanguage", UA_WCAG),
-    ("AltTextHasLanguage", UA_WCAG),
-    ("ActualTextHasLanguage", UA_WCAG),
-    ("ExpansionTextHasLanguage", UA_WCAG),
-    ("MissingLinkTags", &["quality"]),
+    ("content-tagging", UA_WCAG),
+    ("artifact-nesting", UA_WCAG),
+    ("tagged-nesting", UA_WCAG),
+    ("unicode-mapping", UA_WCAG),
+    ("text-language", UA_WCAG),
+    ("alt-language", UA_WCAG),
+    ("actual-text-language", UA_WCAG),
+    ("expansion-language", UA_WCAG),
+    ("url-text", &["quality"]),
 ];
 
 /// Verifies ParentTree lookups and (under strict ancestor typing) `/Type` validity on
@@ -234,7 +234,7 @@ pub fn check_parent_lookups(
                         for (check, standards) in &PARENT_RESOLVING[..8] {
                             collector.terminate_in_content(
                                 check,
-                                "Invalid structure element type.",
+                                "Structure element ancestor has an unexpected /Type",
                                 standards,
                                 (page.page_number, i),
                             );
@@ -281,8 +281,8 @@ pub fn check_structure_parsable(model: &StructureModel, collector: &mut IssueCol
     let (failures, end) = model.traversal();
     for message in failures {
         collector.add_issue(
-            "PDFParsable-NotParsable",
-            &format!("Error while parsing the PDF Document ({message})"),
+            "file-syntax/unreadable",
+            &format!("Part of the file could not be read: {message}"),
             "failed",
             UA_WCAG,
             Occurrence::document(),
@@ -334,7 +334,7 @@ pub fn check_structure_kids(
                     format!("content stream {} on page {page}", s.replace(':', " "))
                 });
                 collector.add_issue(
-                    "PDFParsable-MarkedContentNotFound",
+                    "file-syntax/marked-content-missing",
                     &format!(
                         "Structure element whose marked-content identifier {mcid} is not in {place} (ISO 32000-1, 14.7.4.2)"
                     ),
@@ -353,7 +353,7 @@ pub fn check_structure_kids(
                 )
             }) {
                 collector.add_issue(
-                    "PDFParsable-StructurePageNotInDocument",
+                    "file-syntax/structure-page-unlisted",
                     "Object reference whose page (Pg) is not a page of the document (ISO 32000-1, 14.7.4.3)",
                     "failed",
                     UA_WCAG,
@@ -366,15 +366,15 @@ pub fn check_structure_kids(
     for (index, defect) in model.kid_defects() {
         let (id, message) = match defect {
             PG_NOT_SET => (
-                "PDFParsable-StructurePageMissing",
+                "file-syntax/structure-page-missing",
                 "Structure element with marked-content kids has no page (Pg) (ISO 32000-1, 14.7.4.2)",
             ),
             MCR_PG_NULL => (
-                "PDFParsable-StructurePageMissing",
+                "file-syntax/structure-page-missing",
                 "Marked-content reference without a page (Pg) in a structure element without one (ISO 32000-1, 14.7.4.2)",
             ),
             INVALID_KID => (
-                "PDFParsable-InvalidStructureKid",
+                "file-syntax/structure-kid",
                 "Structure element kid that is no marked-content identifier, structure element, marked-content reference or object reference (ISO 32000-1, 14.7.2)",
             ),
             _ => continue,
@@ -391,12 +391,11 @@ pub fn check_dates(doc: &lopdf::Document, collector: &mut IssueCollector) {
         .and_then(get_str)
     {
         if !is_pdf_date(&date) {
-            let caption = format!(
-                "The date '{date}' is not a valid pdf date. See ISO 32000-2 7.9.4 for more details.'"
-            );
+            let caption =
+                format!("Date '{date}' does not follow the PDF date format (ISO 32000-1, 7.9.4)");
             for _ in 0..2 {
                 collector.add_issue(
-                    "PDFParsable-InvalidPdfDate",
+                    "file-syntax/date",
                     &caption,
                     "failed",
                     UA_WCAG,
@@ -413,10 +412,10 @@ pub fn check_dates(doc: &lopdf::Document, collector: &mut IssueCollector) {
     if is_xmp_date(&date) {
         return;
     }
-    let caption = format!("The date '{date}' is not a valid XMP date.");
+    let caption = format!("Date '{date}' does not follow the XMP date format");
     for _ in 0..2 {
         collector.add_issue(
-            "PDFParsable-InvalidXmpDate",
+            "file-syntax/xmp-date",
             &caption,
             "failed",
             UA_WCAG,
@@ -749,8 +748,8 @@ fn check_reference_xobjects(ctx: &ValidationContext, collector: &mut IssueCollec
         for id in found {
             located.insert(id);
             collector.add_issue(
-                "DocumentContainsNoReferenceXObjects-ExternalObjectPresent",
-                "Referenced external object present",
+                "reference-xobject/present",
+                "Page content is imported from another file (reference XObject)",
                 "failed",
                 UA_WCAG,
                 Occurrence::page(page_num),
@@ -760,8 +759,8 @@ fn check_reference_xobjects(ctx: &ValidationContext, collector: &mut IssueCollec
     for id in ids {
         if !located.contains(&id) {
             collector.add_issue(
-                "DocumentContainsNoReferenceXObjects-ExternalObjectPresent",
-                "Referenced external object present",
+                "reference-xobject/present",
+                "Page content is imported from another file (reference XObject)",
                 "failed",
                 UA_WCAG,
                 Occurrence::document(),
@@ -793,8 +792,8 @@ fn check_outline_language(ctx: &ValidationContext, collector: &mut IssueCollecto
             if !cycle_reported {
                 cycle_reported = true;
                 collector.add_issue(
-                    "PDFParsable-NotParsable",
-                    "Error while parsing the PDF Document (PDF contains a cyclic reference in the outlines (bookmarks))",
+                    "file-syntax/unreadable",
+                    "Part of the file could not be read: the bookmark outline loops back on itself (ISO 32000-1, 12.3.3)",
                     "failed",
                     UA_WCAG,
                     Occurrence::document(),
@@ -809,8 +808,8 @@ fn check_outline_language(ctx: &ValidationContext, collector: &mut IssueCollecto
             collector.record_pass(UA_WCAG);
         } else {
             collector.add_issue(
-                "OutlineItemHasLanguage-UnknownLanguage",
-                "Natural language of a bookmark (outline item) cannot be determined",
+                "bookmark-language/undetermined",
+                "Language of the bookmark titles is not declared",
                 "failed",
                 UA_WCAG,
                 Occurrence::document(),
@@ -858,8 +857,8 @@ fn check_role_map(ctx: &ValidationContext, collector: &mut IssueCollector) {
     for (from, to) in &entries {
         if STANDARD_TYPES.contains(&from.as_str()) {
             collector.add_issue(
-                "StandardStructureTypeIsNotRemapped-StandardTypeRemapped",
-                &format!("Standard structure type \"{from}\" is remapped to \"{to}\""),
+                "role-map-standard/remapped",
+                &format!("Role map changes the meaning of standard type \"{from}\" to \"{to}\""),
                 "failed",
                 UA_WCAG,
                 Occurrence::document(),
@@ -871,8 +870,8 @@ fn check_role_map(ctx: &ValidationContext, collector: &mut IssueCollector) {
         while !cur.is_empty() {
             if cur == from.as_str() {
                 collector.add_issue(
-                    "NoCircularMappings-CircularMappings",
-                    &format!("Structure type \"{from}\" is mapped in a circular fashion"),
+                    "role-map-cycle/circular",
+                    &format!("Role map sends structure type \"{from}\" back to itself"),
                     "failed",
                     UA_WCAG,
                     Occurrence::document(),
@@ -907,7 +906,7 @@ fn check_unmapped_types(model: &StructureModel, collector: &mut IssueCollector) 
     };
     // Every /RoleMap entry (from -> to) must map to a standard PDF 1.7 structure type
     // or to another key in /RoleMap (ISO 14289-1, 7.1). Circular mappings among /RoleMap
-    // keys are reported by check_role_map (NoCircularMappings) and on used elements below.
+    // keys are reported by check_role_map (role-map-cycle) and on used elements below.
     let mut keys: Vec<&String> = model
         .role_map
         .iter()
@@ -919,10 +918,8 @@ fn check_unmapped_types(model: &StructureModel, collector: &mut IssueCollector) 
     keys.sort();
     for key in keys {
         collector.add_issue(
-            "NonStandardStructureTypeIsRemapped-NotMapped",
-            &format!(
-                "Non-standard structure type \"{key}\" is neither mapped to a standard structure type nor to another non-standard structure type"
-            ),
+            "role-map-custom/unmapped",
+            &format!("Custom structure type \"{key}\" is not mapped to a standard type"),
             "failed",
             UA_WCAG,
             Occurrence::document(),
@@ -941,9 +938,9 @@ fn check_unmapped_types(model: &StructureModel, collector: &mut IssueCollector) 
             collector.add_element_issue(
                 model,
                 index,
-                "NonStandardStructureTypeIsRemapped-NotMapped",
+                "role-map-custom/unmapped",
                 &format!(
-                    "Non-standard structure type \"{}\" is neither mapped to a standard structure type nor to another non-standard structure type",
+                    "Custom structure type \"{}\" is not mapped to a standard type",
                     element.role
                 ),
                 "failed",
@@ -962,7 +959,7 @@ fn check_list_items(model: &StructureModel, collector: &mut IssueCollector) {
         if element.mapped != "LI" {
             continue;
         }
-        if !collector.visit_subtree(model, index, "LIContainsExactlyOneBody", &["quality"]) {
+        if !collector.visit_subtree(model, index, "list-body", &["quality"]) {
             return;
         }
         fn bodies(model: &StructureModel, index: usize, path: &mut Vec<usize>) -> usize {
@@ -984,8 +981,8 @@ fn check_list_items(model: &StructureModel, collector: &mut IssueCollector) {
             collector.add_element_issue(
                 model,
                 index,
-                "LIContainsExactlyOneBody-MultipleBodies",
-                "\"LI\" element must contain exactly one \"LBody\" element and may contain \"Lbl\" elements",
+                "list-body/not-one",
+                "List item does not have exactly one body (LBody)",
                 "failed",
                 &["quality"],
             );
@@ -1012,8 +1009,8 @@ pub fn check_optional_content(ctx: &ValidationContext, collector: &mut IssueColl
     let report = |collector: &mut IssueCollector, config: Option<&lopdf::Dictionary>| {
         match config {
             Some(config) if config.has(b"AS") => collector.add_issue(
-                "OCConfDictHasNoAS-NoASKey",
-                "OCCD (optional content configuration dictionary) contains AS key",
+                "layer-auto-state/present",
+                "Layer configuration switches layers automatically (/AS entry)",
                 "failed",
                 &["pdfua"],
                 Occurrence::document(),
@@ -1027,8 +1024,8 @@ pub fn check_optional_content(ctx: &ValidationContext, collector: &mut IssueColl
                 .is_some_and(|s| !s.trim().is_empty());
             if !has_name {
                 collector.add_issue(
-                    "OCConfDictHasName-NoName",
-                    "OCCD (optional content configuration dictionary) has no name though at least one non-default configuration is present",
+                    "layer-name/missing",
+                    "Layer configuration has no name",
                     "failed",
                     UA_WCAG,
                     Occurrence::document(),

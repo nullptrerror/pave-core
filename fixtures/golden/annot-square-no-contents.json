@@ -39,12 +39,17 @@
   },
   "issues": [
     {
-      "id": "AnnotationHasAltText-AltDescriptionMissing",
-      "caption": "Alternative description missing for an annotation",
+      "id": "annotation-alt/missing",
+      "caption": "Annotation has no description",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.18.1",
+        "Matterhorn 28-004",
+        "WCAG 2.2, 1.1.1"
       ],
       "occurrenceCount": 1,
       "pages": {

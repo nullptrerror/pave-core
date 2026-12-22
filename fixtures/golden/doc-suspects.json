@@ -39,12 +39,16 @@
   },
   "issues": [
     {
-      "id": "SuspectsIsFalse-SuspectEntryIsSet",
-      "caption": "\"Suspects\" entry is set",
+      "id": "tag-suspects/present",
+      "caption": "Document says its own tagging may be wrong (/Suspects true)",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.1",
+        "Matterhorn 01-007"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,

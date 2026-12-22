@@ -39,12 +39,16 @@
   },
   "issues": [
     {
-      "id": "PDFParsable-InvalidContentStream",
+      "id": "file-syntax/content-stream",
       "caption": "Embedded CMap of font 14 0 holds an indirect reference (ISO 32000-1, 9.7.5.3)",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 6.1",
+        "ISO 32000-1:2008"
       ],
       "occurrenceCount": 1,
       "pages": {

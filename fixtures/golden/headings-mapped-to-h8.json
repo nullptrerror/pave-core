@@ -39,11 +39,16 @@
   },
   "issues": [
     {
-      "id": "NoHeadingsSkipped-HeadingLevelSkipped",
-      "caption": "Numbered heading skips one or more heading levels",
+      "id": "heading-levels/skipped",
+      "caption": "Heading is more than one level below the heading before it",
       "status": "failed",
       "standards": [
         "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.4.2",
+        "Matterhorn 14-003",
+        "WCAG 2.2, 1.3.1"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -63,12 +68,16 @@
       ]
     },
     {
-      "id": "NonStandardStructureTypeIsRemapped-NotMapped",
-      "caption": "Non-standard structure type \"Heading 8\" is neither mapped to a standard structure type nor to another non-standard structure type",
+      "id": "role-map-custom/unmapped",
+      "caption": "Custom structure type \"Heading 8\" is not mapped to a standard type",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.1",
+        "Matterhorn 02-001"
       ],
       "occurrenceCount": 2,
       "pages": {

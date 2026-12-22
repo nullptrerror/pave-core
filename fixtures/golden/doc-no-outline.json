@@ -39,11 +39,14 @@
   },
   "issues": [
     {
-      "id": "OutlineIsPresent-HeadingsMissingBookmarks",
-      "caption": "Headings are present without bookmarks (document outline)",
+      "id": "bookmarks/missing",
+      "caption": "Document has headings but no bookmarks",
       "status": "failed",
       "standards": [
         "quality"
+      ],
+      "references": [
+        "WCAG 2.2, 2.4.5"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,

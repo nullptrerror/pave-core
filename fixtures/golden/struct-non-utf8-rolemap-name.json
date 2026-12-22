@@ -39,45 +39,35 @@
   },
   "issues": [
     {
-      "id": "DocumentHasHeadings-NoHeadings",
-      "caption": "Document does not contain headings",
+      "id": "headings/none",
+      "caption": "Document has no headings",
       "status": "warning",
       "standards": [
         "quality"
+      ],
+      "references": [
+        "Matterhorn 14-001",
+        "WCAG 2.2, 2.4.6"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,
       "occurrences": [
         {
-          "context": "Document does not contain headings"
+          "context": "Document has no headings"
         }
       ]
     },
     {
-      "id": "FigureTag-PossibleInappropriateUseParagraph",
-      "caption": "Possibly inappropriate use of a \"Figure\" structure element",
+      "id": "nesting-Figure/block-context",
+      "caption": "Figure element is unusual inside its parent element",
       "status": "warning",
       "standards": [
         "pdfua",
         "wcag"
       ],
-      "occurrenceCount": 1,
-      "pages": {
-        "1": 1
-      },
-      "occurrences": [
-        {
-          "pageNumber": 1
-        }
-      ]
-    },
-    {
-      "id": "FigureHasBBox-NoBoundingBox",
-      "caption": "\"Figure\" element on a single page with no bounding box",
-      "status": "failed",
-      "standards": [
-        "pdfua",
-        "wcag"
+      "references": [
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -90,12 +80,39 @@
       ]
     },
     {
-      "id": "FigureHasAltText-AltTextMissing",
-      "caption": "Alternative text missing for \"Figure\" structure element",
+      "id": "figure-bbox/missing",
+      "caption": "Figure on a single page has no bounding box (/BBox)",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.3",
+        "ISO 32000-1:2008, 14.8.5.4.3"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1
+        }
+      ]
+    },
+    {
+      "id": "figure-alt/missing",
+      "caption": "Figure has no alternative text",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.3",
+        "Matterhorn 13-004",
+        "WCAG 2.2, 1.1.1"
       ],
       "occurrenceCount": 1,
       "pages": {

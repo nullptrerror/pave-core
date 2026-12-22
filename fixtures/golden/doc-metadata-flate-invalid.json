@@ -39,12 +39,16 @@
   },
   "issues": [
     {
-      "id": "PDFParsable-InvalidMetadataStream",
+      "id": "file-syntax/metadata-stream",
       "caption": "Metadata stream whose data is no FlateDecode (zlib) data, as its /Filter says (ISO 32000-1, 7.4.4)",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 6.1",
+        "ISO 32000-1:2008"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,
@@ -53,11 +57,15 @@
       ]
     },
     {
-      "id": "DocumentContainsPDFUAIdentification-PdfUaMissing",
-      "caption": "PDF/UA identifier missing",
+      "id": "pdfua-identifier/missing",
+      "caption": "Document does not declare itself as PDF/UA-1 in its XMP metadata",
       "status": "failed",
       "standards": [
         "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 5",
+        "Matterhorn 06-002"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,
@@ -68,12 +76,17 @@
       ]
     },
     {
-      "id": "DocumentContainsTitle-TitleMissingInXmp",
-      "caption": "Title missing in document's XMP metadata",
+      "id": "document-title/missing",
+      "caption": "Document has no title (dc:title) in its XMP metadata",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.1",
+        "Matterhorn 06-003",
+        "WCAG 2.2, 2.4.2"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,

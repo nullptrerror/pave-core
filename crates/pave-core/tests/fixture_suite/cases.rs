@@ -1461,7 +1461,7 @@ fixtures! { contrast;
         d.text_in(p, 0, "C1", 72.0, 600.0, 12.0, "(#)");
         d.finish()
     };
-    "doc-outlines-cycle" => "Catalog /Outlines containing a cyclic /Next loop between two outline items reports PDFParsable-NotParsable (ISO 32000-1, 12.3.3)", || {
+    "doc-outlines-cycle" => "Catalog /Outlines containing a cyclic /Next loop between two outline items reports file-syntax/unreadable (ISO 32000-1, 12.3.3)", || {
         let mut d = basic();
         d.meta.outline = None;
         let outlines = d.d.new_object_id();
@@ -1700,7 +1700,7 @@ fixtures! { contrast;
         );
         d.finish()
     };
-    "struct-missing-parent-tree" => "Tagged document whose StructTreeRoot omits /ParentTree while structure elements contain MCIDs reports StructuralParentTree-NoParentTree (ISO 32000-1, Table 322)", || {
+    "struct-missing-parent-tree" => "Tagged document whose StructTreeRoot omits /ParentTree while structure elements contain MCIDs reports parent-tree/absent (ISO 32000-1, Table 322)", || {
         let mut d = basic();
         let root_id = d.root;
         d.patches.push(Box::new(move |doc| {
@@ -1866,7 +1866,7 @@ fixtures! { contrast;
         d.contents[0].extend_from_slice(b"/Figure << /MCID 0 >> BDC 0 0 0 rg 50 700 50 50 re f EMC\n");
         d.finish()
     };
-    "struct-orphan-page-pg" => "Structure element with MCID kid referencing an orphaned /Page dictionary via /Pg does not emit PDFParsable-StructurePageMissing (ISO 32000-1, 14.7.4.2)", || {
+    "struct-orphan-page-pg" => "Structure element with MCID kid referencing an orphaned /Page dictionary via /Pg does not emit file-syntax/structure-page-missing (ISO 32000-1, 14.7.4.2)", || {
         let mut d = basic();
         let doc_el = d.document_elem;
         let orphan_page = d.d.add_object(dictionary! {
@@ -2878,7 +2878,7 @@ fixtures! { contrast;
         base.extend_from_slice(format!("\nendstream\nendobj\nstartxref\n{xref_off}\n%%EOF\n").as_bytes());
         base
     };
-    "doc-oc-configs-missing-default" => "OCProperties with non-default /Configs array and omitted /D default configuration fails OCConfDictHasName (ISO 14289-1, 7.10)", || {
+    "doc-oc-configs-missing-default" => "OCProperties with non-default /Configs array and omitted /D default configuration fails layer-name (ISO 14289-1, 7.10)", || {
         let mut d = basic();
         let ocg = d.d.add_object(dictionary! { "Type" => "OCG", "Name" => text_string("Layer") });
         let alt = dictionary! { "Name" => text_string("Print"), "Order" => vec![ocg.into()] };
@@ -2990,7 +2990,7 @@ fixtures! { contrast;
         out.extend_from_slice(&base[xref_pos + trailer_rel..]);
         out
     };
-    "page-invalid-mediabox-array" => "Page with malformed 3-number /MediaBox array reports PDFParsable-InvalidContentStream instead of silently passing (ISO 32000-1, 7.9.5 & Table 30)", || {
+    "page-invalid-mediabox-array" => "Page with malformed 3-number /MediaBox array reports file-syntax/content-stream instead of silently passing (ISO 32000-1, 7.9.5 & Table 30)", || {
         let mut d = basic();
         let page_id = d.pages[0];
         d.patches.push(Box::new(move |doc| {

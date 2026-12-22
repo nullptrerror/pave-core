@@ -39,11 +39,15 @@
   },
   "issues": [
     {
-      "id": "ValidLanguageCheck-PrivateUseSubtags",
-      "caption": "Private use subtags are not allowed for document language metadata",
+      "id": "document-language/private",
+      "caption": "Document language is a private \"x-\" code that other software cannot interpret",
       "status": "failed",
       "standards": [
         "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.2",
+        "Matterhorn 11-006"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,
@@ -52,11 +56,14 @@
       ]
     },
     {
-      "id": "WCAG2LanguageOfPageCheckSet-PrivateUseSubtags",
-      "caption": "Private use subtags are not allowed for document language metadata",
+      "id": "page-language/private",
+      "caption": "Document language is a private \"x-\" code that other software cannot interpret",
       "status": "failed",
       "standards": [
         "wcag"
+      ],
+      "references": [
+        "WCAG 2.2, 3.1.1"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,

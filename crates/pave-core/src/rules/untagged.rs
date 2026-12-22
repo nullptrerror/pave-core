@@ -1,7 +1,7 @@
 // Copyright 2026 Matias Miranda Noriega (NullPtrError)
 // SPDX-License-Identifier: MPL-2.0
 
-//! `ContentIsTaggedOrArtifacted` (Matterhorn 01-005): every painted text string,
+//! `content-tagging` (Matterhorn 01-005): every painted text string,
 //! path, and image must belong to an attached tagged sequence (MCID) or an artifact.
 
 use crate::collector::IssueCollector;
@@ -60,8 +60,8 @@ fn check_untagged_slice(
                 } else {
                     for i in 0..leaf.rects.len() {
                         collector.add_issue(
-                            "ContentIsTaggedOrArtifacted-TextNotTagged",
-                            "Text object not tagged",
+                            "content-tagging/untagged-text",
+                            "Text is neither tagged nor marked as an artifact",
                             "failed",
                             STANDARDS,
                             Occurrence::at(Some(page_number), leaf.reported(i)),
@@ -79,8 +79,8 @@ fn check_untagged_slice(
                     .and_then(|id| id.split_once(':'))
                     .and_then(|(n, g)| Some((n.parse().ok()?, g.parse().ok()?)));
                 collector.add_image_issue(
-                    "ContentIsTaggedOrArtifacted-ImageNotTagged",
-                    "Image object not tagged",
+                    "content-tagging/untagged-image",
+                    "Image is neither tagged nor marked as an artifact",
                     "failed",
                     STANDARDS,
                     Occurrence::at(Some(page_number), leaf.reported(0)),
@@ -99,8 +99,8 @@ fn check_untagged_slice(
                     } else {
                         seen_untagged_page_path = true;
                         collector.add_issue(
-                            "ContentIsTaggedOrArtifacted-PathNotTagged",
-                            "Path object not tagged",
+                            "content-tagging/untagged-path",
+                            "Line art is neither tagged nor marked as an artifact",
                             "failed",
                             STANDARDS,
                             Occurrence::at(Some(page_number), None),
@@ -132,8 +132,8 @@ fn check_untagged_slice(
                     })
                 };
                 collector.add_issue(
-                    "ContentIsTaggedOrArtifacted-PathNotTagged",
-                    "Path object not tagged",
+                    "content-tagging/untagged-path",
+                    "Line art is neither tagged nor marked as an artifact",
                     "failed",
                     STANDARDS,
                     Occurrence::at(Some(page_number), bounds),
@@ -144,8 +144,8 @@ fn check_untagged_slice(
     }
     collector.record_passes(STANDARDS, page_passes);
     collector.add_issue_n(
-        "ContentIsTaggedOrArtifacted-PathNotTagged",
-        "Path object not tagged",
+        "content-tagging/untagged-path",
+        "Line art is neither tagged nor marked as an artifact",
         "failed",
         STANDARDS,
         Occurrence::at(Some(page_number), None),
@@ -159,7 +159,7 @@ pub fn check_untagged_content(
     hooks: &dyn ScanHooks,
     collector: &mut IssueCollector,
 ) {
-    let cutoff = collector.content_cutoff_for("ContentIsTaggedOrArtifacted");
+    let cutoff = collector.content_cutoff_for("content-tagging");
     let has_root = model.has_root();
     #[cfg(not(target_arch = "wasm32"))]
     if cutoff.is_none() {
@@ -334,8 +334,8 @@ pub fn check_untagged_content(
             if cutoff.is_some_and(|cut| (page.page_number, index) >= cut) {
                 collector.record_passes(STANDARDS, page_passes);
                 collector.add_issue_n(
-                    "ContentIsTaggedOrArtifacted-PathNotTagged",
-                    "Path object not tagged",
+                    "content-tagging/untagged-path",
+                    "Line art is neither tagged nor marked as an artifact",
                     "failed",
                     STANDARDS,
                     Occurrence::at(Some(page.page_number), None),
@@ -370,8 +370,8 @@ pub fn check_untagged_content(
                     } else {
                         for i in 0..leaf.rects.len() {
                             collector.add_issue(
-                                "ContentIsTaggedOrArtifacted-TextNotTagged",
-                                "Text object not tagged",
+                                "content-tagging/untagged-text",
+                                "Text is neither tagged nor marked as an artifact",
                                 "failed",
                                 STANDARDS,
                                 Occurrence::at(Some(page.page_number), leaf.reported(i)),
@@ -389,8 +389,8 @@ pub fn check_untagged_content(
                         .and_then(|id| id.split_once(':'))
                         .and_then(|(n, g)| Some((n.parse().ok()?, g.parse().ok()?)));
                     collector.add_image_issue(
-                        "ContentIsTaggedOrArtifacted-ImageNotTagged",
-                        "Image object not tagged",
+                        "content-tagging/untagged-image",
+                        "Image is neither tagged nor marked as an artifact",
                         "failed",
                         STANDARDS,
                         Occurrence::at(Some(page.page_number), leaf.reported(0)),
@@ -409,8 +409,8 @@ pub fn check_untagged_content(
                         } else {
                             seen_untagged_page_path = true;
                             collector.add_issue(
-                                "ContentIsTaggedOrArtifacted-PathNotTagged",
-                                "Path object not tagged",
+                                "content-tagging/untagged-path",
+                                "Line art is neither tagged nor marked as an artifact",
                                 "failed",
                                 STANDARDS,
                                 Occurrence::at(Some(page.page_number), None),
@@ -443,8 +443,8 @@ pub fn check_untagged_content(
                         })
                     };
                     collector.add_issue(
-                        "ContentIsTaggedOrArtifacted-PathNotTagged",
-                        "Path object not tagged",
+                        "content-tagging/untagged-path",
+                        "Line art is neither tagged nor marked as an artifact",
                         "failed",
                         STANDARDS,
                         Occurrence::at(Some(page.page_number), bounds),
@@ -455,8 +455,8 @@ pub fn check_untagged_content(
         }
         collector.record_passes(STANDARDS, page_passes);
         collector.add_issue_n(
-            "ContentIsTaggedOrArtifacted-PathNotTagged",
-            "Path object not tagged",
+            "content-tagging/untagged-path",
+            "Line art is neither tagged nor marked as an artifact",
             "failed",
             STANDARDS,
             Occurrence::at(Some(page.page_number), None),

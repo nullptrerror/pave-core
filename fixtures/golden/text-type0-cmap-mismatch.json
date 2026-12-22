@@ -39,12 +39,16 @@
   },
   "issues": [
     {
-      "id": "WModeInDictAndStreamIdentical-DifferentCMapDefVsCmapData",
-      "caption": "\"WMode\" entry different in CMap definition versus CMap data",
+      "id": "cmap-writing-mode/mismatch",
+      "caption": "Embedded CMap declares one writing mode in its dictionary and another in its data",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.21.3.3",
+        "Matterhorn 31-007"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -63,12 +67,16 @@
       ]
     },
     {
-      "id": "FontType0RegistryIsIdentical-RegistryNotIdentical",
-      "caption": "Type 0 font with encoding other than \"Identity-H\" or \"Identity-V\" has differing values for \"Registry\" entries",
+      "id": "cid-registry/mismatch",
+      "caption": "CID font and its CMap name different character collection registries",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.21.3.1",
+        "Matterhorn 31-001"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -87,12 +95,16 @@
       ]
     },
     {
-      "id": "FontType0OrderingIsIdentical-OrderingNotIdentical",
-      "caption": "Type 0 font with encoding other than \"Identity-H\" or \"Identity-V\" has differing values for \"Ordering\" entries",
+      "id": "cid-ordering/mismatch",
+      "caption": "CID font and its CMap name different character collection orderings",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.21.3.1",
+        "Matterhorn 31-002"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -111,12 +123,16 @@
       ]
     },
     {
-      "id": "FontType0SupplementIsNotLess-CMapSupplementIncompatible",
-      "caption": "CMap \"Supplement\" entries are incompatible",
+      "id": "cid-supplement/too-low",
+      "caption": "CID font supports an older character collection supplement than its CMap needs",
       "status": "failed",
       "standards": [
         "pdfua",
         "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.21.3.1",
+        "Matterhorn 31-003"
       ],
       "occurrenceCount": 1,
       "pages": {
