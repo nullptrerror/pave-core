@@ -363,6 +363,15 @@ impl<const N: usize> FieldPositionsCache<N> {
 }
 
 impl Raw {
+    /// Bytes of the packed fields of all leaves of the page, 0 if they are not packed.
+    pub fn page_bytes(&self) -> usize {
+        let Repr::Packed(page, _) = &self.0 else {
+            return 0;
+        };
+        let data = &page.data;
+        data.pool.len() + 4 * (data.starts.len() + data.ids.len()) + 8 * data.leaves.len()
+    }
+
     pub fn owned(value: Value) -> Raw {
         Raw(Repr::Owned(value))
     }

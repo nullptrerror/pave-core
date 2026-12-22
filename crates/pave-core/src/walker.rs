@@ -10,6 +10,7 @@ use crate::font_values::{simple_widths, CidWidths, FontValues, VerticalWidths};
 use crate::function::Functions;
 use crate::hooks::{CustomCMap, DefaultHooks, OperandKind, ScanHooks};
 use crate::leafcode::{Record, RecordBatch, RecordWriter};
+use crate::page_budget::{self, PageShare};
 use crate::pdf_utils::ReadOnce;
 use crate::standard_fonts::*;
 use lopdf::{content::Operations, dictionary, Dictionary, Document, Object, ObjectId};
@@ -33,6 +34,12 @@ const BYTE_LIMIT: &str = "decoded content byte limit";
 /// content multiply what a small file makes the walker keep.
 const MAX_RECORD_BYTES: usize = 256 << 20;
 const MAX_BYTES: usize = crate::pdf_utils::MAX_CONTENT_DECOMPRESSED_BYTES;
+const CONTENTS_LIMIT: &str = "page content byte limit";
+const PAGE_LIMIT: &str = "page content limit";
+/// Estimated bytes for a point of the path that is being built: it is kept in up to four forms.
+const PATH_POINT_BYTES: u64 = 150;
+/// Estimated bytes for a point of a clip path, which is kept as JSON.
+const CLIP_POINT_BYTES: u64 = 300;
 /// Work for the colours of one page, as `Space::cost` counts it: about a quarter of a second. The
 /// busiest of the pages in 12,188 files needs 173,439.
 const MAX_COLOR_WORK: u64 = 1 << 26;
@@ -2634,6 +2641,34 @@ impl StateSpace {
     }
 }
 
+/// A clip path as JSON. Its size counts for the page as long as something keeps it.
+struct ClipShape {
+    value: Value,
+    _size: ClipSize,
+}
+
+struct ClipSize {
+    bytes: u64,
+    total: std::rc::Rc<std::cell::Cell<u64>>,
+}
+
+impl ClipSize {
+    fn new(points: usize, total: &std::rc::Rc<std::cell::Cell<u64>>) -> Self {
+        let bytes = page_budget::RECORD_BYTES + points as u64 * CLIP_POINT_BYTES;
+        total.set(total.get() + bytes);
+        Self {
+            bytes,
+            total: total.clone(),
+        }
+    }
+}
+
+impl Drop for ClipSize {
+    fn drop(&mut self) {
+        self.total.set(self.total.get() - self.bytes);
+    }
+}
+
 /// Copy-on-write rarely-mutated graphics state (line style, dashes, patterns, soft masks,
 /// blend modes, clip shapes, transparency groups), lazily allocated only when mutated so
 /// default streams incur zero `Rc` refcount overhead on `q`/`Q` and zero indirection per leaf.
@@ -2656,7 +2691,7 @@ struct RareState {
     blend: bool,
     /// The clip paths that are not axis-aligned rectangles (those `clip` bounds exactly):
     /// device-space subpaths, flattened, and whether the even-odd rule applies.
-    clip_shapes: Option<std::rc::Rc<Vec<std::rc::Rc<Value>>>>,
+    clip_shapes: Option<std::rc::Rc<Vec<std::rc::Rc<ClipShape>>>>,
     /// Enclosing transparency groups (11.6.6): the soft masks, product of constant fill
     /// alphas and whether a blend mode was current when each was painted. They apply to
     /// the group's result, while its content starts without them.
@@ -3631,7 +3666,11 @@ struct Walker<'a> {
     hooks: &'a dyn ScanHooks,
     leaves: RecordBatch,
     /// Deduplicated table of non-rectangular clip shapes referenced by `clipShapeIds` on leaves.
-    clip_table: Vec<std::rc::Rc<Value>>,
+    clip_table: Vec<std::rc::Rc<ClipShape>>,
+    /// Estimated size of the clip paths that are kept.
+    clip_bytes: std::rc::Rc<std::cell::Cell<u64>>,
+    /// How often objects refer to clip paths: an object to every one that applies to it.
+    clip_uses: usize,
     clip_ids: HashMap<usize, usize>,
     /// Enclosing stream depth where an extension hook stopped painting subsequent operations.
     stream_unpainted: usize,
@@ -3643,6 +3682,14 @@ struct Walker<'a> {
     decoded_bytes: usize,
     /// Approximate size of the marks kept, in `sequences` as well.
     mark_bytes: usize,
+    /// Bytes of the strings shown, which is about the number of glyphs.
+    glyphs: u64,
+    /// Strings shown.
+    strings: u64,
+    /// Points of the path that is being built.
+    path_points: u64,
+    /// The page's part of what is read at the same time.
+    share: Option<&'a PageShare<'a>>,
     /// Work done for colours, up to `MAX_COLOR_WORK`.
     color_work: u64,
     /// Whether optional content is hidden, by the address of the dictionary that has the property
@@ -3745,6 +3792,32 @@ impl Walker<'_> {
             .or_insert(widths)
             .clone())
     }
+    /// Estimates what the content that was read takes in memory.
+    fn kept_bytes(&self) -> u64 {
+        self.leaves.len() as u64 * page_budget::RECORD_BYTES
+            + self.glyphs * page_budget::GLYPH_BYTES
+            + self.strings * page_budget::STRING_BYTES
+            + self.mark_bytes as u64
+            + self.clip_bytes.get()
+            + self.clip_uses as u64 * page_budget::CLIP_USE_BYTES
+            + self.path_points * PATH_POINT_BYTES
+    }
+    /// Waits for other pages if there is no room for what the page takes by now. An error if it
+    /// takes too much.
+    fn check_size(&self) -> Result<(), String> {
+        let kept = self.kept_bytes();
+        if kept > page_budget::MAX_PAGE_BYTES {
+            return Err(error(PAGE_LIMIT));
+        }
+        if let Some(share) = self.share {
+            // The records are decoded while they are still kept.
+            let bytes = kept + (self.decoded_bytes + 2 * self.leaves.byte_len()) as u64;
+            if !share.need(bytes) {
+                return Err(error(page_budget::DOCUMENT_LIMIT));
+            }
+        }
+        Ok(())
+    }
     /// Notes that part of the page was not read. `reported` says whether a syntax defect names
     /// the cause.
     fn leave_out(&mut self, reason: String, reported: bool) {
@@ -3783,7 +3856,7 @@ impl Walker<'_> {
     }
     /// The clip shapes table (`clipShapeIds` of a leaf index it).
     fn clip_values(&self) -> Vec<Value> {
-        self.clip_table.iter().map(|s| (**s).clone()).collect()
+        self.clip_table.iter().map(|s| s.value.clone()).collect()
     }
     /// Notes a limitation of the inventory (deduplicated).
     #[inline]
@@ -3846,6 +3919,7 @@ impl Walker<'_> {
         };
         let clip_ids = &mut self.clip_ids;
         let clip_table = &mut self.clip_table;
+        let clip_uses = &mut self.clip_uses;
         self.leaves.push_with(|r| {
             if full_fields || oc_hidden {
                 r.set_bool("ocHidden", oc_hidden);
@@ -4057,6 +4131,7 @@ impl Walker<'_> {
                     .and_then(|r| r.clip_shapes.as_deref())
                     .filter(|v| !v.is_empty())
                 {
+                    *clip_uses += cs.len();
                     r.set_written("clipShapeIds", |out| {
                         out.push(8);
                         crate::leafcode::length(cs.len(), out);
@@ -4262,9 +4337,15 @@ impl Walker<'_> {
             }
             if self.leaves.byte_len() + self.mark_bytes > MAX_RECORD_BYTES {
                 // What was recorded would take several times its size to decode.
+                if let Some(share) = self.share {
+                    share.add_extra(self.kept_bytes() - self.clip_bytes.get());
+                }
                 self.leaves = RecordBatch::default();
                 self.sequences = Vec::new();
                 return Err(StepErr::Stop(error("page record limit")));
+            }
+            if op_index.is_multiple_of(64) {
+                self.check_size().map_err(StepErr::Stop)?;
             }
             let (operator, fast_nums, general_ops): (&str, Option<&[f64]>, Option<&[Object]>) =
                 match fast_op {
@@ -4385,6 +4466,12 @@ impl Walker<'_> {
                     }
                     lopdf::content::FastOp::General(op) => (op.operator, None, Some(op.operands)),
                 };
+            self.path_points += match operator.as_bytes() {
+                b"m" | b"l" | b"h" => 1,
+                b"re" => 5,
+                b"c" | b"v" | b"y" => 8,
+                _ => 0,
+            };
             let hidden = self.xobject_oc_hidden;
             let res: Result<(), StepErr> = (|| {
                 // Single-dispatch fast path for the highest-frequency standard PDF operators
@@ -6262,7 +6349,12 @@ impl Walker<'_> {
                                     .rare_mut()
                                     .clip_shapes
                                     .get_or_insert_with(|| std::rc::Rc::new(Vec::new()));
-                                std::rc::Rc::make_mut(list).push(std::rc::Rc::new(json!({"evenOdd":clip_even_odd,"subpaths":&shape,"path":if retain_path_details && uops.len()<=self.outline_cap() {Some(&uops)} else {None},"ctm":ctm})));
+                                let points = shape.iter().map(Vec::len).sum();
+                                let _size = ClipSize::new(points, &self.clip_bytes);
+                                self.check_size().map_err(StepErr::Stop)?;
+                                let value = json!({"evenOdd":clip_even_odd,"subpaths":&shape,"path":if retain_path_details && uops.len()<=self.outline_cap() {Some(&uops)} else {None},"ctm":ctm});
+                                std::rc::Rc::make_mut(list)
+                                    .push(std::rc::Rc::new(ClipShape { value, _size }));
                             }
                         }
                         path_box = None;
@@ -6271,6 +6363,7 @@ impl Walker<'_> {
                         self.subpaths.keep(&mut shape, &mut user, &mut segments);
                         closed.clear();
                         uops.clear();
+                        self.path_points = 0;
                         curves = false;
                         if clip_pending {
                             state.clipped = true;
@@ -6508,13 +6601,13 @@ impl Walker<'_> {
                                 let remaining = MAX_BYTES
                                     .checked_sub(self.decoded_bytes)
                                     .ok_or_else(|| StepErr::Stop(error(BYTE_LIMIT)))?;
-                                let (child_bytes, complete) = x
-                                    .plain_content_and_completeness(remaining)
-                                    .map_err(|e| match e {
-                                        lopdf::Error::Decompress(
-                                            lopdf::DecompressError::MemoryLimitExceeded { .. },
-                                        ) => StepErr::Stop(error(BYTE_LIMIT)),
-                                        e => StepErr::Skip(error(e)),
+                                let (child_bytes, complete) =
+                                    decode_content(x, remaining, self.share).map_err(|e| {
+                                        if is_too_long(&e) {
+                                            StepErr::Stop(error(BYTE_LIMIT))
+                                        } else {
+                                            StepErr::Skip(error(e))
+                                        }
                                     })?;
                                 self.decoded_bytes += child_bytes.len();
                                 if !complete {
@@ -6641,6 +6734,12 @@ impl Walker<'_> {
                         } else if !matches!(show, Object::String(_, _)) {
                             return Err(error("invalid text show string").into());
                         }
+                        let shown = show.as_array().map_or(std::slice::from_ref(show), |a| a);
+                        for string in shown.iter().filter_map(|o| o.as_str().ok()) {
+                            self.strings += 1;
+                            self.glyphs += string.len() as u64;
+                        }
+                        self.check_size().map_err(StepErr::Stop)?;
                         if op.operator != "\"" && op.operands.len() != 1 {
                             return Err(error("invalid text show operands").into());
                         }
@@ -7408,6 +7507,7 @@ pub fn content_leaves_with_hooks(
         leaves: RecordBatch::default(),
         clip_table: Vec::new(),
         clip_ids: HashMap::new(),
+        clip_uses: 0,
         stream_unpainted: 0,
         xobject_oc_hidden: 0,
         limitations: HashSet::new(),
@@ -7415,6 +7515,11 @@ pub fn content_leaves_with_hooks(
         operations: 0,
         decoded_bytes: bytes.len(),
         mark_bytes: 0,
+        glyphs: 0,
+        strings: 0,
+        path_points: 0,
+        clip_bytes: Default::default(),
+        share: None,
         color_work: 0,
         oc_hidden: HashMap::new(),
         fonts: HashMap::new(),
@@ -7525,6 +7630,7 @@ fn stream_painted(
         leaves: RecordBatch::default(),
         clip_table: Vec::new(),
         clip_ids: HashMap::new(),
+        clip_uses: 0,
         stream_unpainted: 0,
         xobject_oc_hidden: 0,
         limitations: HashSet::new(),
@@ -7532,6 +7638,11 @@ fn stream_painted(
         operations: 0,
         decoded_bytes: bytes.len(),
         mark_bytes: 0,
+        glyphs: 0,
+        strings: 0,
+        path_points: 0,
+        clip_bytes: Default::default(),
+        share: None,
         color_work: 0,
         oc_hidden: HashMap::new(),
         fonts: HashMap::new(),
@@ -7596,6 +7707,7 @@ pub fn inventory(doc: &Document, pages: &[ObjectId], page_index: u32) -> Result<
         false,
         false,
         &DocumentReading::default(),
+        None,
         &DEFAULT_HOOKS,
     )
     .map(|(inventory, _, _)| inventory)
@@ -7615,6 +7727,7 @@ pub fn inventory_with_hooks(
         false,
         false,
         &DocumentReading::default(),
+        None,
         hooks,
     )
     .map(|(inventory, _, _)| inventory)
@@ -7635,6 +7748,7 @@ pub fn validator_inventory(
         false,
         false,
         &DocumentReading::default(),
+        None,
         &DEFAULT_HOOKS,
     )
     .map(|(inventory, _, _)| inventory)
@@ -7674,8 +7788,10 @@ pub fn validator_inventory_records_with_hooks(
     reading: &DocumentReading,
     hooks: &dyn ScanHooks,
 ) -> Result<(Value, Vec<Record>), String> {
-    inventory_with(doc, pages, page_index, false, true, false, reading, hooks)
-        .map(|(inventory, batch, _)| (inventory, batch.into_records()))
+    inventory_with(
+        doc, pages, page_index, false, true, false, reading, None, hooks,
+    )
+    .map(|(inventory, batch, _)| (inventory, batch.into_records()))
 }
 
 /// Internal batch variant avoiding per-leaf `Record` allocations when packing immediately.
@@ -7684,9 +7800,13 @@ pub(crate) fn validator_inventory_batch_with_hooks(
     pages: &[ObjectId],
     page_index: u32,
     reading: &DocumentReading,
+    share: &PageShare<'_>,
     hooks: &dyn ScanHooks,
 ) -> Result<(Value, RecordBatch, TextOperands), String> {
-    inventory_with(doc, pages, page_index, false, true, true, reading, hooks)
+    let share = Some(share);
+    inventory_with(
+        doc, pages, page_index, false, true, true, reading, share, hooks,
+    )
 }
 
 /// Document-wide cached readings shared across threads walking pages of the same document:
@@ -7736,6 +7856,7 @@ fn inventory_with(
     records: bool,
     sidecar_operands: bool,
     reading: &DocumentReading,
+    share: Option<&PageShare<'_>>,
     hooks: &dyn ScanHooks,
 ) -> Result<(Value, RecordBatch, TextOperands), String> {
     let page = *pages
@@ -7865,7 +7986,7 @@ fn inventory_with(
         Err(reason) if !strict_parent_tree => (Dictionary::new(), Some(reason)),
         resources => (resources?.cloned().unwrap_or_default(), None),
     };
-    let (bytes, complete) = checked_page_content(doc, page)?;
+    let (bytes, complete) = checked_page_content(doc, page, share)?;
     let key = page_dict
         .get_opt(b"StructParents")
         .and_then(|o| o.as_i64().ok());
@@ -7877,6 +7998,7 @@ fn inventory_with(
         leaves: RecordBatch::with_capacity_hint(bytes.len()),
         clip_table: Vec::new(),
         clip_ids: HashMap::new(),
+        clip_uses: 0,
         stream_unpainted: 0,
         xobject_oc_hidden: 0,
         limitations: HashSet::new(),
@@ -7884,6 +8006,10 @@ fn inventory_with(
         operations: 0,
         decoded_bytes: bytes.len(),
         mark_bytes: 0,
+        glyphs: 0,
+        strings: 0,
+        path_points: 0,
+        clip_bytes: Default::default(),
         color_work: 0,
         oc_hidden: HashMap::new(),
         fonts: HashMap::new(),
@@ -7910,6 +8036,7 @@ fn inventory_with(
         invalid_colours: Vec::new(),
         invalid_colour_count: 0,
         reading: Some(reading),
+        share,
         functions: &reading.functions,
     };
     if let Some(reason) = resources_error {
@@ -7936,6 +8063,10 @@ fn inventory_with(
     }
     if walker.color_work > MAX_COLOR_WORK {
         walker.leave_out(error("colour function limit"), false);
+    }
+    if let Some(share) = share {
+        share.add_work(page_budget::work(0, walker.operations));
+        share.add_extra(walker.clip_bytes.get());
     }
     let mut annotations = Vec::new();
     if let Ok(annots) = page_dict.get(b"Annots") {
@@ -8022,7 +8153,7 @@ fn inventory_with(
     let clip_shapes: Vec<Value> = walker
         .clip_table
         .into_iter()
-        .map(|s| std::rc::Rc::try_unwrap(s).unwrap_or_else(|r| (*r).clone()))
+        .map(|s| std::rc::Rc::try_unwrap(s).map_or_else(|r| r.value.clone(), |s| s.value))
         .collect();
     let mut inventory = json!({"version":1,"pageIndex":page_index,"pageObjectId":page_id,"page":{"pageIndex":page_index,"pageObjectId":page_id,"mediaBox":media,"cropBox":crop,"rotation":rotation,"userUnit":user_unit},"coordinateSystem":"PDF user space; unrotated left/bottom/right/top; no UserUnit scaling","mediaBox":media,"cropBox":crop,"rotation":rotation,"userUnit":user_unit,"roleMap":structure.role_map,"mcidOwners":owners,"operatorStateViolation":walker.state_violation,"unread":walker.unread,"streamSyntaxDefects":walker.stream_syntax_defects,"invalidColourOperands":walker.invalid_colours,"invalidColourOperandCount":walker.invalid_colour_count,"limitations":limitations,"glyphBoundsComplete":false,"parentTreeError":parent_tree_error,"structureError":structure_error});
     // The arrays of values are moved in (json! would serialize each into a copy of itself).
@@ -8306,14 +8437,59 @@ impl ContentStreamJoiner {
 /// Why content is not all there. Before the damage, everything is read.
 const DAMAGED_DATA: &str = "compressed content data ends early or is damaged";
 
+/// Whether a stream decodes to more than the limit.
+fn is_too_long(e: &lopdf::Error) -> bool {
+    use lopdf::{DecompressError, Error};
+    matches!(
+        e,
+        Error::Decompress(DecompressError::MemoryLimitExceeded { .. })
+    )
+}
+
+/// The content of a stream, and whether it is complete. If it is large, it is decoded in several
+/// tries, each once there is room for it next to the other pages that are read.
+fn decode_content(
+    stream: &lopdf::Stream,
+    limit: usize,
+    share: Option<&PageShare<'_>>,
+) -> lopdf::Result<(Vec<u8>, bool)> {
+    let Some(share) = share else {
+        return stream.plain_content_and_completeness(limit);
+    };
+    let size = |decoded: &lopdf::Result<(Vec<u8>, bool)>, limit: usize| match decoded {
+        Ok((content, _)) => content.len(),
+        Err(e) if is_too_long(e) => limit + 1,
+        Err(_) => 0,
+    };
+    let held = share.held();
+    let mut part = limit.min(page_budget::SHARE_STEP as usize);
+    let mut decoded = stream.plain_content_and_completeness(part);
+    while part < limit && size(&decoded, part) > part {
+        part = limit.min(4 * part);
+        // A buffer that grows is copied to one of twice the size.
+        if !share.need(held + 2 * part as u64) {
+            break;
+        }
+        decoded = stream.plain_content_and_completeness(part);
+    }
+    share.shrink(held + decoded.as_ref().map_or(0, |(content, _)| content.len()) as u64);
+    share.add_work(page_budget::work(size(&decoded, limit), 0));
+    decoded
+}
+
 /// The content of a page, and whether it is complete.
-fn checked_page_content(doc: &Document, page: ObjectId) -> Result<(Vec<u8>, bool), String> {
+fn checked_page_content(
+    doc: &Document,
+    page: ObjectId,
+    share: Option<&PageShare<'_>>,
+) -> Result<(Vec<u8>, bool), String> {
     fn collect(
         doc: &Document,
         o: &Object,
         (joiner, complete): (&mut ContentStreamJoiner, &mut bool),
         active: &mut HashSet<ObjectId>,
         depth: usize,
+        share: Option<&PageShare<'_>>,
     ) -> Result<(), String> {
         if depth >= MAX_DEPTH {
             return Err(error("page Contents depth limit"));
@@ -8331,8 +8507,14 @@ fn checked_page_content(doc: &Document, page: ObjectId) -> Result<(Vec<u8>, bool
             Object::Stream(s) => {
                 let remaining = MAX_BYTES
                     .checked_sub(joiner.len() + 1)
-                    .ok_or_else(|| error("page content byte limit"))?;
-                let (part, all) = s.plain_content_and_completeness(remaining).map_err(error)?;
+                    .ok_or_else(|| error(CONTENTS_LIMIT))?;
+                let (part, all) = decode_content(s, remaining, share).map_err(|e| {
+                    if is_too_long(&e) {
+                        error(CONTENTS_LIMIT)
+                    } else {
+                        error(e)
+                    }
+                })?;
                 joiner.push_owned(part);
                 *complete &= all;
             }
@@ -8344,7 +8526,7 @@ fn checked_page_content(doc: &Document, page: ObjectId) -> Result<(Vec<u8>, bool
                     }
                 }
                 for v in a {
-                    collect(doc, v, (joiner, complete), active, depth + 1)?;
+                    collect(doc, v, (joiner, complete), active, depth + 1, share)?;
                 }
                 if let Some(id) = id {
                     active.remove(&id);
@@ -8358,7 +8540,7 @@ fn checked_page_content(doc: &Document, page: ObjectId) -> Result<(Vec<u8>, bool
     let (mut joiner, mut complete) = (ContentStreamJoiner::new(), true);
     if let Ok(contents) = doc.get_dictionary(page).map_err(error)?.get(b"Contents") {
         let into = (&mut joiner, &mut complete);
-        collect(doc, contents, into, &mut HashSet::new(), 0)?;
+        collect(doc, contents, into, &mut HashSet::new(), 0, share)?;
     }
     Ok((joiner.into_bytes(), complete))
 }
