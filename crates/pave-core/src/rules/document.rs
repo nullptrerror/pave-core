@@ -6,6 +6,7 @@
 
 use crate::collector::IssueCollector;
 use crate::context::ValidationContext;
+use crate::hooks::RulePolicy;
 use crate::models::Occurrence;
 use crate::pdf_utils::*;
 use crate::role_map::{structure_type, type_name};
@@ -451,7 +452,8 @@ pub fn check_structure_kids(
 }
 
 /// Validates Info `/ModDate` (ISO 32000-2, 7.9.4) and XMP `xmp:ModifyDate` (ISO 8601).
-pub fn check_dates(doc: &lopdf::Document, collector: &mut IssueCollector) {
+pub fn check_dates(doc: &lopdf::Document, policy: RulePolicy, collector: &mut IssueCollector) {
+    let times = if policy.repeat_findings { 2 } else { 1 };
     let info = doc.trailer.get_opt(b"Info").and_then(|i| get_dict(doc, i));
     if let Some(date) = info
         .and_then(|i| get_dict_entry(doc, i, b"ModDate"))
@@ -460,7 +462,7 @@ pub fn check_dates(doc: &lopdf::Document, collector: &mut IssueCollector) {
         if !is_pdf_date(&date) {
             let caption =
                 format!("Date '{date}' does not follow the PDF date format (ISO 32000-1, 7.9.4)");
-            for _ in 0..2 {
+            for _ in 0..times {
                 collector.add_issue(
                     "file-syntax/date",
                     &caption,
@@ -480,7 +482,7 @@ pub fn check_dates(doc: &lopdf::Document, collector: &mut IssueCollector) {
         return;
     }
     let caption = format!("Date '{date}' does not follow the XMP date format");
-    for _ in 0..2 {
+    for _ in 0..times {
         collector.add_issue(
             "file-syntax/xmp-date",
             &caption,
@@ -729,7 +731,7 @@ pub fn check_document(
     collector: &mut IssueCollector,
 ) {
     check_page_tree(ctx, collector);
-    check_dates(ctx.doc, collector);
+    check_dates(ctx.doc, model.hooks.rule_policy(), collector);
     check_outline_language(ctx, collector);
     check_role_map(ctx, collector);
     check_unmapped_types(model, collector);
@@ -1011,7 +1013,7 @@ fn check_unmapped_types(model: &StructureModel, collector: &mut IssueCollector) 
         );
     }
     for (index, element) in model.elements.iter().enumerate() {
-        if model.visits(index) == 0 {
+        if !model.is_reached(index) {
             continue;
         }
         if STANDARD_TYPES.contains(&element.role.as_str()) {
@@ -1038,7 +1040,7 @@ fn check_unmapped_types(model: &StructureModel, collector: &mut IssueCollector) 
 /// Checks that every `LI` contains exactly one `LBody` (skipping nested `L` lists).
 fn check_list_items(model: &StructureModel, collector: &mut IssueCollector) {
     for (index, element) in model.elements.iter().enumerate() {
-        if model.visits(index) == 0 {
+        if !model.is_reached(index) {
             continue;
         }
         if element.mapped != "LI" {

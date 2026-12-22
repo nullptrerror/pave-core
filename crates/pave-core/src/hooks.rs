@@ -120,6 +120,8 @@ pub struct RulePolicy {
     pub blank_when_no_page: bool,
     /// Report leniently recovered PDF syntax/structure defects as explicit findings.
     pub report_extra_defects: bool,
+    /// Report a wrong parent under two ids, and a wrong modification date twice.
+    pub repeat_findings: bool,
     /// Record structure-traversal fatal errors in collector extension data.
     pub record_structure_traversal_failure: bool,
     /// Terminate document-parsability and title checks when catalog `/Metadata` is undecodable.
@@ -151,6 +153,7 @@ impl Default for RulePolicy {
             fail_empty_composite_without_tounicode: false,
             blank_when_no_page: false,
             report_extra_defects: true,
+            repeat_findings: false,
             record_structure_traversal_failure: false,
             abort_on_undecodable_metadata: false,
             drop_unparsable_pages: false,

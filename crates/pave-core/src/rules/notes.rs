@@ -28,7 +28,7 @@ pub fn check_notes(
     let mut notes: BTreeMap<u32, Vec<(Rect, usize)>> = BTreeMap::new();
     let mut seen_note_ids: HashSet<StringKey> = HashSet::new();
     for index in 0..model.elements.len() {
-        if model.visits(index) == 0 {
+        if !model.is_reached(index) {
             continue;
         }
         match model.elements[index].mapped.as_str() {

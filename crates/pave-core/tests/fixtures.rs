@@ -1085,6 +1085,26 @@ fn findings_of(rule: &str, name: &str) -> Vec<(String, String)> {
     found.collect()
 }
 
+/// A wrong date or parent is one finding, under one id.
+#[test]
+fn a_wrong_date_or_parent_is_reported_once() {
+    for (name, family, id) in [
+        ("doc-moddate-no-prefix", "file-syntax/", "file-syntax/date"),
+        (
+            "doc-xmp-modifydate-invalid",
+            "file-syntax/",
+            "file-syntax/xmp-date",
+        ),
+        ("struct-no-parent", "struct-", "struct-parent/missing"),
+        ("struct-wrong-parent", "struct-", "struct-parent/mismatch"),
+    ] {
+        let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+        let found = report.issues.iter().filter(|i| i.id.starts_with(family));
+        let found: Vec<_> = found.map(|i| (i.id.as_str(), i.occurrence_count)).collect();
+        assert_eq!(found, [(id, 1)], "{name}");
+    }
+}
+
 /// ISO 14289-1, 7.6: an ordered list has a `ListNumbering` attribute. Labels that count upwards
 /// show that a list is ordered; bullets, years, and single items do not.
 #[test]

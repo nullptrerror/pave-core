@@ -455,7 +455,7 @@ fn chain_has(doc: &lopdf::Document, element: &Dictionary, key: &[u8]) -> bool {
 /// formula-alt and note-in-paragraph, per structure element.
 pub fn check_element_extras(model: &StructureModel, collector: &mut IssueCollector) {
     for index in 0..model.elements.len() {
-        if model.visits(index) == 0 {
+        if !model.is_reached(index) {
             continue;
         }
         match model.elements[index].mapped.as_str() {

@@ -17,7 +17,7 @@
       "counts": {
         "passed": 36,
         "warned": 1,
-        "failed": 3
+        "failed": 2
       }
     },
     "wcag": {
@@ -25,7 +25,7 @@
       "counts": {
         "passed": 33,
         "warned": 1,
-        "failed": 3
+        "failed": 2
       }
     },
     "quality": {
@@ -49,34 +49,6 @@
       "references": [
         "ISO 14289-1:2014, 7.1",
         "ISO 32000-1:2008, Table 323"
-      ],
-      "occurrenceCount": 1,
-      "pages": {
-        "1": 1
-      },
-      "occurrences": [
-        {
-          "pageNumber": 1,
-          "bounds": {
-            "left": 72.0,
-            "bottom": 617.6,
-            "right": 194.40000000000003,
-            "top": 629.6
-          }
-        }
-      ]
-    },
-    {
-      "id": "struct-integrity/orphan",
-      "caption": "Structure element does not name its parent (/P)",
-      "status": "failed",
-      "standards": [
-        "pdfua",
-        "wcag"
-      ],
-      "references": [
-        "ISO 14289-1:2014, 7.1",
-        "ISO 32000-1:2008, 14.7.2"
       ],
       "occurrenceCount": 1,
       "pages": {

@@ -62,7 +62,7 @@ pub fn check_artifacted_body_paragraphs(
     // Collect Figure elements carrying `/Alt` and `/BBox`, grouped by page.
     let mut figures: FastMap<u32, Vec<Bounds>> = Default::default();
     for index in 0..model.elements.len() {
-        if model.visits(index) == 0 {
+        if !model.is_reached(index) {
             continue;
         }
         if model.elements[index].mapped != "Figure"
