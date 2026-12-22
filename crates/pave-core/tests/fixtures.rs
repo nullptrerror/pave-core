@@ -1532,12 +1532,16 @@ fn shared_values_do_not_drive_time() {
         change(&mut d);
         (name, d.finish())
     });
-    let slow = slow_scans(cases);
+    let slow = slow_scans(cases, &[]);
     assert!(slow.is_empty(), "{slow:?}");
 }
 
-/// The names of the documents that take too long.
-fn slow_scans<'a>(cases: impl Iterator<Item = (&'a str, Vec<u8>)>) -> Vec<&'a str> {
+/// The names of the documents that take too long, or that are read completely if and only if they
+/// are in `beyond_limits`.
+fn slow_scans<'a>(
+    cases: impl Iterator<Item = (&'a str, Vec<u8>)>,
+    beyond_limits: &[&str],
+) -> Vec<&'a str> {
     let mut slow = Vec::new();
     for (name, pdf) in cases {
         let (tell, told) = std::sync::mpsc::channel();
@@ -1545,7 +1549,8 @@ fn slow_scans<'a>(cases: impl Iterator<Item = (&'a str, Vec<u8>)>) -> Vec<&'a st
             let report = Scanner::scan_bytes(&pdf, "shared.pdf", None).expect("scan");
             let _ = tell.send(report.scan.engine_completed);
         });
-        if told.recv_timeout(std::time::Duration::from_secs(20)) != Ok(true) {
+        let complete = !beyond_limits.contains(&name);
+        if told.recv_timeout(std::time::Duration::from_secs(20)) != Ok(complete) {
             slow.push(name);
         }
     }
@@ -1675,7 +1680,162 @@ fn values_of_fonts_do_not_drive_time() {
             .map(|(key, composite, value, count, own)| {
                 (key, copies(composite, key, value, count, own))
             }),
+        &[],
     );
+    assert!(slow.is_empty(), "{slow:?}");
+}
+
+/// Resources that share one long value cost no more than each of them read once, and what one
+/// operator needs is limited for the page.
+#[test]
+fn values_of_resources_do_not_drive_time() {
+    use fixture_suite::builder::{name, text_string, Doc};
+    use lopdf::{dictionary, Dictionary, Object, ObjectId, Stream};
+    const USES: usize = 3000;
+    const ITEMS: usize = 300_000;
+    let numbers = |n: usize, value: fn(usize) -> f64| -> Object {
+        let numbers = (0..n).map(|i| Object::Real(value(i)));
+        numbers.collect::<Vec<_>>().into()
+    };
+    let calculator = |words: usize| {
+        let program = format!("{{{}dup dup}}", "1 add 1 sub ".repeat(words / 4));
+        let limits = |n: usize| numbers(2 * n, |i| (i % 2) as f64);
+        let dict = dictionary! { "FunctionType" => 4, "Domain" => limits(1), "Range" => limits(3) };
+        Object::from(Stream::new(dict, program.into_bytes()))
+    };
+    // `count` resources with the same value, and operators that use each of them.
+    let resources = |kind: &str, value: &dyn Fn(&mut Doc) -> Object, count: usize, ops: &str| {
+        let mut d = Doc::new();
+        let value = value(&mut d);
+        let resources: Dictionary = (0..count)
+            .map(|i| (format!("R{i}"), value.clone()))
+            .collect();
+        d.resources[0].set(kind, resources);
+        let group =
+            d.d.add_object(dictionary! { "Type" => "OCG", "Name" => text_string("x") });
+        let off = vec![Object::from(group)];
+        let settings = dictionary! { "OCGs" => off.clone(), "D" => dictionary! { "OFF" => off } };
+        d.catalog_extra.set("OCProperties", settings);
+        for i in 0..count {
+            d.draw(0, &ops.replace('#', &format!("R{i}")));
+        }
+        d.finish()
+    };
+    let separation = |f: ObjectId| -> Object {
+        vec![name("Separation"), name("X"), name("DeviceRGB"), f.into()].into()
+    };
+    let paint = "/# cs 0.5 scn 10 10 5 5 re f";
+    let member =
+        |groups: ObjectId| dictionary! { "Type" => "OCMD", "OCGs" => groups, "P" => "AllOn" };
+    let cases = [
+        (
+            "one calculator function for every colour",
+            resources(
+                "ColorSpace",
+                &|d| separation(d.d.add_object(calculator(16_000))),
+                1,
+                &format!("/# cs {}", "0.5 scn 10 10 5 5 re f ".repeat(ITEMS)),
+            ),
+        ),
+        (
+            "stitched functions",
+            resources(
+                "ColorSpace",
+                &|d| {
+                    let ramp = dictionary! { "FunctionType" => 2, "Domain" => vec![0.into(), 1.into()], "N" => 1 };
+                    let ramp = Object::from(d.d.add_object(ramp));
+                    let stitched = dictionary! {
+                        "FunctionType" => 3, "Domain" => vec![0.into(), 1.into()],
+                        "Functions" => vec![ramp; ITEMS],
+                        "Bounds" => numbers(ITEMS - 1, |i| (i + 1) as f64 / ITEMS as f64),
+                        "Encode" => numbers(2 * ITEMS, |i| (i % 2) as f64)
+                    };
+                    separation(d.d.add_object(stitched))
+                },
+                USES,
+                paint,
+            ),
+        ),
+        (
+            "colorants",
+            resources(
+                "ColorSpace",
+                &|d| {
+                    let function = d.d.add_object(calculator(4));
+                    let names = d.d.add_object(vec![name("A"); ITEMS]);
+                    let space = [
+                        name("DeviceN"),
+                        names.into(),
+                        name("DeviceRGB"),
+                        function.into(),
+                    ];
+                    d.d.add_object(space.to_vec()).into()
+                },
+                USES,
+                paint,
+            ),
+        ),
+        (
+            "colour table",
+            resources(
+                "ColorSpace",
+                &|d| {
+                    let table = Stream::new(Dictionary::new(), vec![128; 60_000_000]);
+                    let table = d.d.add_object(table);
+                    vec![name("Indexed"), name("DeviceRGB"), 255.into(), table.into()].into()
+                },
+                USES,
+                paint,
+            ),
+        ),
+        (
+            "replacement text in marks",
+            resources(
+                "Properties",
+                &|d| {
+                    let text = d.d.add_object(text_string(&"a".repeat(2_000_000)));
+                    d.d.add_object(dictionary! { "ActualText" => text, "Alt" => text })
+                        .into()
+                },
+                60,
+                "/Span /# BDC 10 10 5 5 re f",
+            ),
+        ),
+        (
+            "visibility expression",
+            resources(
+                "Properties",
+                &|d| {
+                    let mut inner = d.d.add_object(dictionary! { "Type" => "OCG" });
+                    for _ in 0..16 {
+                        let mut items = vec![Object::from(inner); 10];
+                        items.insert(0, name("And"));
+                        inner = d.d.add_object(items);
+                    }
+                    dictionary! { "Type" => "OCMD", "VE" => inner }.into()
+                },
+                1,
+                "/OC /# BDC 10 10 5 5 re f EMC",
+            ),
+        ),
+        (
+            "optional content groups",
+            resources(
+                "Properties",
+                &|d| {
+                    let group = Object::from(d.d.add_object(dictionary! { "Type" => "OCG" }));
+                    member(d.d.add_object(vec![group; ITEMS])).into()
+                },
+                USES,
+                "/OC /# BDC 10 10 5 5 re f EMC",
+            ),
+        ),
+    ];
+    let beyond_limits = [
+        "one calculator function for every colour",
+        "replacement text in marks",
+    ];
+    let slow = slow_scans(cases.into_iter(), &beyond_limits);
     assert!(slow.is_empty(), "{slow:?}");
 }
 

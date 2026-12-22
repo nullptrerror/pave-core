@@ -89,7 +89,6 @@ pub fn extract_page_leaves(
     max_pages: Option<usize>,
     explicit_pages: Option<&[usize]>,
 ) -> Result<PageLeavesDocument, String> {
-    crate::color::clear_caches();
     let doc = crate::pdf_utils::load_document_bounded(bytes)
         .map_err(|e| format!("Failed to parse PDF document: {e:?}"))?;
     Ok(extract_document_page_leaves(

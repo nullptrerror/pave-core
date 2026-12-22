@@ -14,6 +14,7 @@ pub mod encodings;
 pub mod fasthash;
 pub mod font_program;
 pub mod font_values;
+pub mod function;
 pub mod hooks;
 pub mod issues;
 pub mod leaf_export;
