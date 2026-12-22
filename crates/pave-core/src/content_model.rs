@@ -8,12 +8,12 @@ use crate::cmap::CMaps;
 use crate::hooks::{DefaultHooks, ScanHooks};
 use crate::models::Bounds;
 pub use crate::packed::Raw;
-use crate::page_budget::{self, PageBudget};
+use crate::page_budget::{self, PageBudget, PageShare, Reading};
 use crate::text::{Decoders, Glyph};
 use crate::walker::Unread;
 use lopdf::{Document, ObjectId};
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 static DEFAULT_HOOKS: DefaultHooks = DefaultHooks;
@@ -1884,36 +1884,34 @@ pub(crate) fn is_known_pdf_operator(op: &str) -> bool {
     )
 }
 
-/// Checks already-decoded content-stream operations for indirect references (`R`) or
-/// unknown operators outside `BX`/`EX` per ISO 32000-1, 7.8.2 and Annex A.
-pub fn operations_syntax_defect(content: &lopdf::content::Operations) -> Option<String> {
+/// Checks a content stream for strict PDF syntax errors, indirect references (`R`), and unknown
+/// operators outside `BX`/`EX`, per ISO 32000-1, 7.8.2 and Annex A.
+pub fn content_syntax_defect(data: &[u8]) -> Option<String> {
+    let cleaned = crate::walker::nul_as_whitespace(data);
     let mut compatibility = 0usize;
-    for op in content.iter() {
+    let mut unknown = None;
+    // The operations are not kept: those of a large stream would take many times its size.
+    let read = lopdf::content::Operations::for_each_strict::<()>(&cleaned, |op| {
         match op.operator {
             "BX" => compatibility += 1,
             "EX" => compatibility = compatibility.saturating_sub(1),
-            "R" if compatibility == 0 => {
-                return Some(
-                    "Indirect reference in a content stream (ISO 32000-1, 7.8.2)".to_string(),
-                )
-            }
-            operator if compatibility == 0 && !is_known_pdf_operator(operator) => {
-                return Some(format!(
-                    "Unknown operator '{operator}' outside a BX/EX section (ISO 32000-1, 7.8.2 and Annex A)"
-                ))
+            operator
+                if compatibility == 0 && unknown.is_none() && !is_known_pdf_operator(operator) =>
+            {
+                unknown = Some(if operator == "R" {
+                    "Indirect reference in a content stream (ISO 32000-1, 7.8.2)".to_string()
+                } else {
+                    format!(
+                        "Unknown operator '{operator}' outside a BX/EX section (ISO 32000-1, 7.8.2 and Annex A)"
+                    )
+                });
             }
             _ => {}
         }
-    }
-    None
-}
-
-/// Checks a content stream for strict PDF syntax errors or unknown operators outside `BX`/`EX`
-/// per ISO 32000-1, 7.8.2 and Annex A.
-pub fn content_syntax_defect(data: &[u8]) -> Option<String> {
-    let cleaned = crate::walker::nul_as_whitespace(data);
-    if let Ok(content) = lopdf::content::Operations::decode_strict(&cleaned) {
-        return operations_syntax_defect(&content);
+        Ok(())
+    });
+    if read.is_ok() {
+        return unknown;
     }
     let mut first = None;
     let _ = lopdf::content::Operations::for_each_fast::<()>(
@@ -2177,9 +2175,82 @@ pub fn load_with_hooks(
         failing,
         walk_threads(pages.len()),
         walk_budget(),
-        page_budget::MAX_KEPT_BYTES,
+        Limits {
+            kept_bytes: page_budget::MAX_KEPT_BYTES,
+            work: page_budget::max_work(stream_bytes(doc)),
+        },
         hooks,
     )
+}
+
+/// Limits for the content of all pages, see [`PageBudget`].
+#[derive(Clone, Copy)]
+struct Limits {
+    kept_bytes: u64,
+    work: u64,
+}
+
+/// The first pages, as long as they are within both limits.
+struct KeptPages {
+    memory: PageBudget,
+    work: PageBudget,
+    pages: BTreeMap<usize, std::thread::Result<PageContent>>,
+}
+
+impl KeptPages {
+    fn new(limits: Limits) -> Self {
+        Self {
+            memory: PageBudget::new(limits.kept_bytes),
+            work: PageBudget::new(limits.work),
+            pages: BTreeMap::new(),
+        }
+    }
+
+    fn end(&self) -> usize {
+        self.memory.end().min(self.work.end())
+    }
+
+    fn keeps(&self, page: usize) -> bool {
+        page < self.end()
+    }
+
+    fn wastes(&self) -> bool {
+        self.memory.wastes() || self.work.wastes()
+    }
+
+    /// Adds a page that was read. Returns the pages that are past a limit now.
+    #[must_use = "it takes time to drop them"]
+    fn add(
+        &mut self,
+        index: usize,
+        page: std::thread::Result<PageContent>,
+        cost: u64,
+        share: &PageShare<'_>,
+    ) -> BTreeMap<usize, std::thread::Result<PageContent>> {
+        self.memory.add(index, cost + share.extra());
+        self.work.add(index, share.work());
+        self.pages.insert(index, page);
+        self.pages.split_off(&self.end())
+    }
+
+    /// All `count` pages of the document. Those past a limit are empty.
+    fn into_pages(mut self, count: usize) -> Vec<PageContent> {
+        (0..count)
+            .map(|index| match self.pages.remove(&index) {
+                Some(page) => page.unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
+                None => {
+                    assert!(!self.keeps(index), "every page is read");
+                    PageContent::past_limit(index)
+                }
+            })
+            .collect()
+    }
+}
+
+/// Size of all streams in the file.
+fn stream_bytes(doc: &Document) -> u64 {
+    let streams = doc.objects.values().filter_map(|o| o.as_stream().ok());
+    streams.map(|s| s.content.len() as u64).sum()
 }
 
 fn load_pages(
@@ -2188,10 +2259,11 @@ fn load_pages(
     failing: &HashMap<ObjectId, String>,
     threads: usize,
     budget: usize,
-    kept_bytes: u64,
+    limits: Limits,
     hooks: &dyn ScanHooks,
 ) -> Vec<PageContent> {
-    let mut kept = PageBudget::new(kept_bytes);
+    let mut kept = KeptPages::new(limits);
+    let room = Reading::new(page_budget::MAX_READING_BYTES);
     let threads = if cfg!(target_arch = "wasm32") || pages.len() < 2 {
         0
     } else {
@@ -2201,30 +2273,26 @@ fn load_pages(
     let reading = crate::walker::DocumentReading::default();
     if threads == 0 {
         let mut builder = PageBuilder::new(&all_fonts, &reading.font_values.cmaps);
-        let mut loaded = Vec::with_capacity(pages.len());
         for index in 0..pages.len() {
             crate::wasm_memory::grow_ahead();
             if !kept.keeps(index) {
-                loaded.push(PageContent::past_limit(index));
-                continue;
+                break;
             }
+            let share = room.page(index);
             let walked = crate::walker::validator_inventory_batch_with_hooks(
                 doc,
                 pages,
                 index as u32,
                 &reading,
+                &share,
                 hooks,
             );
             let mut page = builder.build(doc, pages, failing, index, walked, hooks);
             page.leaves.shrink_to_fit();
-            kept.add(index, page_budget::cost(&page));
-            loaded.push(if kept.keeps(index) {
-                page
-            } else {
-                PageContent::past_limit(index)
-            });
+            let cost = page_budget::cost(&page);
+            drop(kept.add(index, Ok(page), cost, &share));
         }
-        return loaded;
+        return kept.into_pages(pages.len());
     }
     #[cfg(target_arch = "wasm32")]
     {
@@ -2235,22 +2303,9 @@ fn load_pages(
     {
         use std::sync::{Condvar, Mutex};
         let weights: Vec<usize> = pages.iter().map(|&page| page_weight(doc, page)).collect();
-        // Schedule heaviest pages first (LPT) so multi-megabyte vector/inline-image pages start
-        // at t=0 and overlap with all lighter pages instead of creating tail stalls.
-        let mut order: Vec<usize> = (0..pages.len()).collect();
-        order.sort_by(|&a, &b| weights[b].cmp(&weights[a]).then_with(|| a.cmp(&b)));
-        // Two-ended LPT + backfill queue: heavy pages launch from `front` while within `budget`,
-        // and if the next heavy page would exceed `budget`, idle workers backfill small pages
-        // (`<= small_limit`) from `back` so remaining cores never starve behind a giant page.
         let small_limit = budget / 32;
-        struct Queue {
-            front: usize,
-            back: usize,
-            working: usize,
-            in_flight_weight: usize,
-        }
         struct WalkGuard<'a> {
-            queue: &'a (Mutex<Queue>, Condvar),
+            queue: &'a (Mutex<PageQueue>, Condvar),
             weight: usize,
             released: bool,
         }
@@ -2274,129 +2329,175 @@ fn load_pages(
             }
         }
         let queue = (
-            Mutex::new(Queue {
-                front: 0,
-                back: order.len(),
-                working: 0,
-                in_flight_weight: 0,
-            }),
+            Mutex::new(PageQueue::new(weights, budget, small_limit)),
             Condvar::new(),
         );
         let builds = Builds::default();
         let kept = Mutex::new(kept);
         let real_parser = lopdf::real_parser();
-        let order_ref = &order;
-        let weights_ref = &weights;
-        let per_worker: Vec<Vec<(usize, std::thread::Result<PageContent>)>> =
-            std::thread::scope(|scope| {
-                let handles: Vec<_> = (0..threads)
-                    .map(|_| {
-                        let queue = &queue;
-                        let builds = &builds;
-                        let kept = &kept;
-                        let all_fonts = &all_fonts;
-                        let reading = &reading;
-                        scope.spawn(move || {
-                            lopdf::set_real_parser(real_parser);
-                            let mut builder =
-                                PageBuilder::new(all_fonts, &reading.font_values.cmaps);
-                            let mut mine: Vec<(usize, std::thread::Result<PageContent>)> =
-                                Vec::new();
-                            let mut seen_end = usize::MAX;
-                            let kept = || kept.lock().unwrap_or_else(|e| e.into_inner());
-                            let (lock, wake) = queue;
-                            loop {
-                                let (page_idx, w) = {
-                                    let mut q = lock.lock().unwrap_or_else(|e| e.into_inner());
-                                    loop {
-                                        if q.front >= q.back {
-                                            return mine;
+        std::thread::scope(|scope| {
+            let handles: Vec<_> = (0..threads)
+                .map(|_| {
+                    let queue = &queue;
+                    let builds = &builds;
+                    let kept = &kept;
+                    let room = &room;
+                    let all_fonts = &all_fonts;
+                    let reading = &reading;
+                    scope.spawn(move || {
+                        lopdf::set_real_parser(real_parser);
+                        let mut builder = PageBuilder::new(all_fonts, &reading.font_values.cmaps);
+                        let kept = || kept.lock().unwrap_or_else(|e| e.into_inner());
+                        let (lock, wake) = queue;
+                        loop {
+                            let from_first = kept().wastes();
+                            let (page_idx, w) = {
+                                let mut q = lock.lock().unwrap_or_else(|e| e.into_inner());
+                                loop {
+                                    match q.take(from_first) {
+                                        Next::Page(page, weight) => break (page, weight),
+                                        Next::Wait => {
+                                            q = wake.wait(q).unwrap_or_else(|e| e.into_inner());
                                         }
-                                        let front_page = order_ref[q.front];
-                                        let fw = weights_ref[front_page];
-                                        if q.working == 0
-                                            || q.in_flight_weight + fw <= budget
-                                            || (small_limit > 0 && fw <= small_limit)
-                                        {
-                                            q.front += 1;
-                                            q.working += 1;
-                                            q.in_flight_weight += fw;
-                                            break (front_page, fw);
-                                        }
-                                        let back_page = order_ref[q.back - 1];
-                                        let bw = weights_ref[back_page];
-                                        if small_limit > 0 && bw <= small_limit {
-                                            q.back -= 1;
-                                            q.working += 1;
-                                            q.in_flight_weight += bw;
-                                            break (back_page, bw);
-                                        }
-                                        q = wake.wait(q).unwrap_or_else(|e| e.into_inner());
+                                        Next::Done => return,
                                     }
-                                };
-                                let res =
-                                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                                        let mut guard = WalkGuard {
-                                            queue,
-                                            weight: w,
-                                            released: false,
-                                        };
-                                        if !kept().keeps(page_idx) {
-                                            return PageContent::past_limit(page_idx);
-                                        }
-                                        let walked =
-                                            crate::walker::validator_inventory_batch_with_hooks(
-                                                doc,
-                                                pages,
-                                                page_idx as u32,
-                                                reading,
-                                                hooks,
-                                            );
-                                        let mut page = {
-                                            let _slot = builds.enter(w, budget, small_limit);
-                                            guard.release();
-                                            builder
-                                                .build(doc, pages, failing, page_idx, walked, hooks)
-                                        };
-                                        page.leaves.shrink_to_fit();
-                                        page
-                                    }));
-                                let cost = res.as_ref().map_or(0, page_budget::cost);
-                                kept().add(page_idx, cost);
-                                mine.push((page_idx, res));
-                                let end = kept().end();
-                                if end < seen_end {
-                                    seen_end = end;
-                                    mine.retain(|&(index, _)| index < end);
                                 }
-                            }
-                        })
+                            };
+                            let share = room.page(page_idx);
+                            let res =
+                                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                                    let mut guard = WalkGuard {
+                                        queue,
+                                        weight: w,
+                                        released: false,
+                                    };
+                                    if !kept().keeps(page_idx) {
+                                        return PageContent::past_limit(page_idx);
+                                    }
+                                    let walked =
+                                        crate::walker::validator_inventory_batch_with_hooks(
+                                            doc,
+                                            pages,
+                                            page_idx as u32,
+                                            reading,
+                                            &share,
+                                            hooks,
+                                        );
+                                    if !kept().keeps(page_idx) {
+                                        return PageContent::past_limit(page_idx);
+                                    }
+                                    let mut page = {
+                                        let _slot = builds.enter(w, budget, small_limit);
+                                        guard.release();
+                                        builder.build(doc, pages, failing, page_idx, walked, hooks)
+                                    };
+                                    page.leaves.shrink_to_fit();
+                                    page
+                                }));
+                            let cost = res.as_ref().map_or(0, page_budget::cost);
+                            let past = kept().add(page_idx, res, cost, &share);
+                            // Before the pages that wait for this one go on.
+                            room.stop_at(kept().end());
+                            drop(past);
+                            drop(share);
+                        }
                     })
-                    .collect();
-                handles
-                    .into_iter()
-                    .map(|h| h.join().unwrap_or_else(|p| std::panic::resume_unwind(p)))
-                    .collect()
-            });
-        let mut slots: Vec<Option<std::thread::Result<PageContent>>> =
-            (0..pages.len()).map(|_| None).collect();
-        for chunk in per_worker {
-            for (page_idx, res) in chunk {
-                slots[page_idx] = Some(res);
+                })
+                .collect();
+            for handle in handles {
+                handle
+                    .join()
+                    .unwrap_or_else(|p| std::panic::resume_unwind(p));
             }
-        }
+        });
         let kept = kept.into_inner().unwrap_or_else(|e| e.into_inner());
-        slots
-            .into_iter()
-            .enumerate()
-            .map(|(index, slot)| {
-                if !kept.keeps(index) {
-                    return PageContent::past_limit(index);
-                }
-                slot.expect("every page walked")
-                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
-            })
-            .collect()
+        kept.into_pages(pages.len())
+    }
+}
+
+/// The pages still to read. The heaviest come first, so that they overlap with all lighter ones
+/// instead of ending last. While the next heavy page would exceed the budget, small ones are taken
+/// from the other end, so that no thread is idle behind a giant page.
+#[cfg(not(target_arch = "wasm32"))]
+struct PageQueue {
+    weights: Vec<usize>,
+    /// The pages by weight, of which `front..back` are left.
+    order: Vec<usize>,
+    front: usize,
+    back: usize,
+    taken: Vec<bool>,
+    /// The pages before this one are taken.
+    first: usize,
+    working: usize,
+    in_flight_weight: usize,
+    budget: usize,
+    small_limit: usize,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+enum Next {
+    /// A page and its weight.
+    Page(usize, usize),
+    /// Until another page is done.
+    Wait,
+    Done,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl PageQueue {
+    fn new(weights: Vec<usize>, budget: usize, small_limit: usize) -> Self {
+        let mut order: Vec<usize> = (0..weights.len()).collect();
+        order.sort_by(|&a, &b| weights[b].cmp(&weights[a]).then_with(|| a.cmp(&b)));
+        Self {
+            front: 0,
+            back: order.len(),
+            taken: vec![false; order.len()],
+            first: 0,
+            working: 0,
+            in_flight_weight: 0,
+            weights,
+            order,
+            budget,
+            small_limit,
+        }
+    }
+
+    /// `from_first`: takes the pages in their order. Once much was read in vain, because pages
+    /// past a limit were heavy and came first, this keeps the work within a few times the limit.
+    fn take(&mut self, from_first: bool) -> Next {
+        while self.front < self.back && self.taken[self.order[self.front]] {
+            self.front += 1;
+        }
+        while self.front < self.back && self.taken[self.order[self.back - 1]] {
+            self.back -= 1;
+        }
+        if self.front == self.back {
+            return Next::Done;
+        }
+        while self.taken[self.first] {
+            self.first += 1;
+        }
+        let small = |weight| self.small_limit > 0 && weight <= self.small_limit;
+        let fits = |weight| {
+            self.working == 0 || self.in_flight_weight + weight <= self.budget || small(weight)
+        };
+        let last = self.order[self.back - 1];
+        let next = if from_first {
+            self.first
+        } else {
+            self.order[self.front]
+        };
+        let page = if fits(self.weights[next]) {
+            next
+        } else if !from_first && small(self.weights[last]) {
+            last
+        } else {
+            return Next::Wait;
+        };
+        self.taken[page] = true;
+        self.working += 1;
+        self.in_flight_weight += self.weights[page];
+        Next::Page(page, self.weights[page])
     }
 }
 
@@ -3454,15 +3555,16 @@ mod tests {
     use crate::hooks::WalkerPolicy;
 
     fn squares(n: usize) -> (Document, Vec<ObjectId>) {
+        with_contents(n, |i| format!("q 0 0 {0} {0} re f Q", i + 1))
+    }
+
+    fn with_contents(n: usize, content: impl Fn(usize) -> String) -> (Document, Vec<ObjectId>) {
         use lopdf::{dictionary, Object, Stream};
         let mut doc = Document::with_version("1.7");
         let tree = doc.new_object_id();
         let pages: Vec<ObjectId> = (0..n)
             .map(|i| {
-                let content = doc.add_object(Stream::new(
-                    dictionary! {},
-                    format!("q 0 0 {0} {0} re f Q", i + 1).into_bytes(),
-                ));
+                let content = doc.add_object(Stream::new(dictionary! {}, content(i).into_bytes()));
                 doc.add_object(dictionary! {
                     "Type" => "Page",
                     "Parent" => tree,
@@ -3500,31 +3602,148 @@ mod tests {
             .collect()
     }
 
+    const UNLIMITED: Limits = Limits {
+        kept_bytes: u64::MAX,
+        work: u64::MAX,
+    };
+
+    /// Estimated bytes of the first page, and the work for it.
+    fn first_page(doc: &Document, pages: &[ObjectId]) -> (u64, u64) {
+        let room = Reading::new(u64::MAX);
+        let share = room.page(0);
+        let reading = Default::default();
+        let read = crate::walker::validator_inventory_batch_with_hooks(
+            doc,
+            pages,
+            0,
+            &reading,
+            &share,
+            &DEFAULT_HOOKS,
+        );
+        read.unwrap();
+        let page = &load_with_hooks(doc, &pages[..1], &HashMap::new(), &DEFAULT_HOOKS)[0];
+        (page_budget::cost(page) + share.extra(), share.work())
+    }
+
     #[test]
-    fn pages_past_the_limit_are_left_out_on_any_number_of_threads() {
+    fn clip_paths_and_their_uses_count_for_a_page() {
+        let bytes = |clips: usize, shapes: usize| {
+            let (doc, pages) = with_contents(1, |_| {
+                "0 0 m 90 0 l 50 90 l W n ".repeat(clips) + &"0 0 9 9 re f ".repeat(shapes)
+            });
+            first_page(&doc, &pages).0
+        };
+        let (none, some) = (bytes(0, 1), bytes(1000, 1));
+        assert!(some > none + 1_000_000, "{none} {some}");
+        // Every shape refers to all clip paths that apply to it.
+        let more = bytes(1000, 101) - bytes(0, 101);
+        assert_eq!(more, some - none + 100 * 1000 * page_budget::CLIP_USE_BYTES);
+    }
+
+    #[test]
+    fn pages_that_cannot_be_decompressed_take_no_work() {
+        let (mut doc, pages) = squares(40);
+        for page in &pages[..39] {
+            let contents = doc.get_dictionary(*page).unwrap().get(b"Contents").unwrap();
+            let contents = contents.as_reference().unwrap();
+            let stream = doc.get_object_mut(contents).unwrap();
+            let stream = stream.as_stream_mut().unwrap();
+            stream.dict.set("Filter", "ASCIIHexDecode");
+        }
+        let limits = Limits {
+            work: 10_000,
+            ..UNLIMITED
+        };
+        let load = |threads| {
+            load_pages(
+                &doc,
+                &pages,
+                &HashMap::new(),
+                threads,
+                usize::MAX,
+                limits,
+                &DEFAULT_HOOKS,
+            )
+        };
+        for threads in [0, 3] {
+            let read = load(threads);
+            assert!(!read[0].unread.is_empty());
+            assert_eq!(read[39].leaves.len(), 1, "{threads} threads");
+        }
+    }
+
+    #[test]
+    fn pages_past_a_limit_are_left_out_on_any_number_of_threads() {
         let (doc, pages) = squares(40);
-        let one = load_pages(&doc, &pages[..1], &HashMap::new(), 0, 0, 0, &DEFAULT_HOOKS);
-        assert_eq!(one[0].leaves.len(), 1);
-        let limit = 6 * page_budget::cost(&one[0]);
-        for threads in [0, 1, 3, 8] {
-            for _ in 0..10 {
-                let loaded = load_pages(
-                    &doc,
-                    &pages,
-                    &HashMap::new(),
-                    threads,
-                    usize::MAX,
-                    limit,
-                    &DEFAULT_HOOKS,
-                );
-                for (i, page) in loaded.iter().enumerate() {
-                    let read = i < 7;
-                    assert_eq!(page.page_number, i as u32 + 1);
-                    assert_eq!(page.leaves.len(), usize::from(read), "page {i}");
-                    assert_eq!(page.unread.is_empty(), read, "page {i}, {threads} threads");
+        let load = |count: usize, threads: usize, limits: Limits| {
+            load_pages(
+                &doc,
+                &pages[..count],
+                &HashMap::new(),
+                threads,
+                usize::MAX,
+                limits,
+                &DEFAULT_HOOKS,
+            )
+        };
+        let nothing = Limits {
+            kept_bytes: 0,
+            work: 0,
+        };
+        // The first page is always read.
+        assert_eq!(load(1, 0, nothing)[0].leaves.len(), 1);
+        let (memory, work) = first_page(&doc, &pages);
+        let (kept_bytes, work) = (6 * memory, 6 * work);
+        for limits in [
+            Limits {
+                kept_bytes,
+                ..UNLIMITED
+            },
+            Limits { work, ..UNLIMITED },
+            Limits {
+                kept_bytes,
+                work: 9 * work,
+            },
+            Limits {
+                kept_bytes: 9 * kept_bytes,
+                work,
+            },
+        ] {
+            for threads in [0, 1, 3, 8] {
+                for _ in 0..10 {
+                    for (i, page) in load(40, threads, limits).iter().enumerate() {
+                        let read = i < 7;
+                        assert_eq!(page.page_number, i as u32 + 1);
+                        assert_eq!(page.leaves.len(), usize::from(read), "page {i}");
+                        assert_eq!(page.unread.is_empty(), read, "page {i}, {threads} threads");
+                    }
                 }
             }
         }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn every_page_is_taken_once_in_both_orders() {
+        let mut queue = PageQueue::new(vec![1, 90, 2, 50, 3, 60, 40, 1], 100, 3);
+        let mut take = |from_first: bool, done: usize| {
+            queue.working -= usize::from(done > 0);
+            queue.in_flight_weight -= done;
+            match queue.take(from_first) {
+                Next::Page(page, _) => page as i32,
+                Next::Wait => -1,
+                Next::Done => -2,
+            }
+        };
+        assert_eq!(take(false, 0), 1);
+        // The next heavy page does not fit, so small ones come from the other end.
+        assert_eq!([take(false, 0), take(false, 0)], [7, 0]);
+        assert_eq!(take(true, 0), 2);
+        assert_eq!(take(true, 0), -1);
+        assert_eq!(take(true, 90), 3);
+        assert_eq!(take(false, 0), 4);
+        assert_eq!([take(false, 0), take(false, 50)], [-1, 5]);
+        assert_eq!([take(true, 60), take(true, 0), take(false, 0)], [6, -2, -2]);
     }
 
     #[test]
@@ -3536,7 +3755,7 @@ mod tests {
             &HashMap::new(),
             0,
             0,
-            u64::MAX,
+            UNLIMITED,
             &DEFAULT_HOOKS,
         );
         assert_eq!(alone.len(), 9);
@@ -3557,7 +3776,7 @@ mod tests {
                         &HashMap::new(),
                         threads,
                         budget,
-                        u64::MAX,
+                        UNLIMITED,
                         &DEFAULT_HOOKS
                     )),
                     summary(&alone),
@@ -3593,7 +3812,7 @@ mod tests {
             &HashMap::new(),
             3,
             usize::MAX,
-            u64::MAX,
+            UNLIMITED,
             &DEFAULT_HOOKS,
         );
         let fonts: Vec<&std::sync::Arc<Value>> = loaded.iter().map(|p| &p.leaves[0].font).collect();
@@ -3665,7 +3884,7 @@ mod tests {
                 &HashMap::new(),
                 threads,
                 usize::MAX,
-                u64::MAX,
+                UNLIMITED,
                 hooks,
             )
             .iter()
@@ -3764,7 +3983,7 @@ mod tests {
             &HashMap::new(),
             0,
             usize::MAX,
-            u64::MAX,
+            UNLIMITED,
             &DEFAULT_HOOKS,
         );
         let path_leaf = loaded[0]

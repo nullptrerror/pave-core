@@ -1223,7 +1223,7 @@ fn draw_forms(
 #[test]
 fn a_page_that_cannot_be_checked_does_not_pass() {
     type Change = fn(&mut fixture_suite::builder::Doc);
-    let cases: [(&str, &str, Change); 7] = [
+    let cases: [(&str, &str, Change); 10] = [
         ("deep forms", "Form nesting limit", |d| {
             draw_form_chain(d, 80, None)
         }),
@@ -1236,7 +1236,7 @@ fn a_page_that_cannot_be_checked_does_not_pass() {
         ("deep BMC", "marked content nesting limit", |d| {
             d.contents[0].extend_from_slice(&b"\n/Artifact BMC".repeat(5_000))
         }),
-        ("forms drawn twice each", "page record limit", |d| {
+        ("forms drawn twice each", "page content limit", |d| {
             draw_form_tree(d, 40)
         }),
         ("shapes under many marks", "page record limit", |d| {
@@ -1245,6 +1245,21 @@ fn a_page_that_cannot_be_checked_does_not_pass() {
         }),
         ("texts under many marks", "page record limit", |d| {
             d.contents[0].extend_from_slice(&b"\n/Span <</Alt (x)>> BDC".repeat(4_000));
+        }),
+        ("a string of 5 MB", "page content limit", |d| {
+            d.contents[0].extend_from_slice(b"\nBT /F0 9 Tf (");
+            d.contents[0].extend_from_slice(&b"a".repeat(5_000_000));
+            d.contents[0].extend_from_slice(b") Tj ET");
+        }),
+        ("many strings", "page content limit", |d| {
+            d.contents[0].extend_from_slice(b"\nBT /F0 9 Tf [");
+            d.contents[0].extend_from_slice(&b"(a)".repeat(900_000));
+            d.contents[0].extend_from_slice(b"] TJ ET");
+        }),
+        ("a path of many curves", "page content limit", |d| {
+            d.contents[0].extend_from_slice(b"\n0 0 m");
+            d.contents[0].extend_from_slice(&b"\n1 2 3 4 5 6 c".repeat(500_000));
+            d.contents[0].extend_from_slice(b"\nS");
         }),
     ];
     let mut silent = Vec::new();
