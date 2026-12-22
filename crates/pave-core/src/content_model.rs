@@ -2200,6 +2200,7 @@ fn load_pages(
         let mut builder = PageBuilder::new(&all_fonts);
         let mut loaded = Vec::with_capacity(pages.len());
         for index in 0..pages.len() {
+            crate::wasm_memory::grow_ahead();
             if !kept.keeps(index) {
                 loaded.push(PageContent::past_limit(index));
                 continue;

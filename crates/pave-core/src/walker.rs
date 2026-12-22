@@ -4530,6 +4530,9 @@ impl Walker<'_> {
                     return Err(StepErr::Stop(error(OPERATION_LIMIT)));
                 }
             }
+            if op_index.is_multiple_of(1024) {
+                crate::wasm_memory::grow_ahead();
+            }
             if self.leaves.byte_len() + self.mark_bytes > MAX_RECORD_BYTES {
                 // What was recorded would take several times its size to decode.
                 self.leaves = RecordBatch::default();

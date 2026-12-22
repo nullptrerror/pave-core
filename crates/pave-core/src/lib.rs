@@ -27,6 +27,7 @@ pub mod standard_fonts;
 pub mod structure_model;
 pub mod text;
 pub mod walker;
+pub mod wasm_memory;
 
 pub use hooks::{DefaultHooks, RulePolicy, ScanHooks, WalkerPolicy};
 pub use models::*;

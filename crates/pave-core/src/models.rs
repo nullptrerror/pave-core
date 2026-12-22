@@ -80,6 +80,8 @@ pub struct IssueGroup {
     /// Findings without a page (document-level occurrences).
     #[serde(skip_serializing_if = "is_zero", default)]
     pub document_occurrences: usize,
+    /// The distinct places found, in order. A report lists at most a million for all issues
+    /// together; `occurrence_count` and `pages` count every finding.
     pub occurrences: Vec<Occurrence>,
 }
 

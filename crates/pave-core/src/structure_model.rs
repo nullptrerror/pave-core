@@ -4,7 +4,7 @@
 //! Logical structure model: flat element tree with pre-order indices, RoleMap resolution,
 //! ParentTree attachment checks, and page/bounding-box location helpers.
 
-use crate::content_model::{union, LeafKind, PageContent};
+use crate::content_model::{union, union_all, LeafKind, PageContent};
 use crate::hooks::{DefaultHooks, ScanHooks};
 use crate::models::{Bounds, Occurrence};
 use crate::pdf_utils::*;
@@ -76,6 +76,53 @@ pub enum Kid {
     Content(usize),
 }
 
+/// The pages that an element lies on and its bounds on each, by page. Nearly every element lies on
+/// one page, so this is a sorted list and no tree.
+#[derive(Debug, Clone, Default)]
+pub struct Places(Vec<(u32, Option<Bounds>)>);
+
+impl Places {
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// The bounds on `page`, if the element lies on it and draws something there.
+    pub fn bounds_on(&self, page: u32) -> Option<Bounds> {
+        let at = self.0.binary_search_by_key(&page, |p| p.0).ok()?;
+        self.0[at].1
+    }
+
+    /// Adds `page`, and `bounds` to those on it.
+    fn add(&mut self, page: u32, bounds: Option<Bounds>) {
+        let at = self.0.binary_search_by_key(&page, |p| p.0);
+        let at = at.unwrap_or_else(|at| {
+            if self.0.is_empty() {
+                self.0.reserve_exact(1);
+            }
+            self.0.insert(at, (page, None));
+            at
+        });
+        if let Some(b) = bounds {
+            self.0[at].1 = union(self.0[at].1, b);
+        }
+    }
+
+    fn add_all(&mut self, other: &Places) {
+        for &(page, bounds) in &other.0 {
+            self.add(page, bounds);
+        }
+    }
+
+    /// The bounds on all pages together.
+    fn total(&self) -> Option<Bounds> {
+        union_all(self.0.iter().filter_map(|p| p.1))
+    }
+}
+
 pub struct StructureModel<'a> {
     pub doc: &'a Document,
     pub elements: Vec<Element>,
@@ -85,7 +132,7 @@ pub struct StructureModel<'a> {
     pub hooks: &'a dyn ScanHooks,
     page_numbers: HashMap<ObjectId, u32>,
     /// Per element: page -> bounds (text, images, and Form XObject paths).
-    locations: Vec<BTreeMap<u32, Option<Bounds>>>,
+    locations: Vec<Places>,
     /// Each element's dictionary (including direct dictionaries without an `ObjectId`).
     dicts: Vec<&'a Dictionary>,
     root: Option<&'a Dictionary>,
@@ -94,7 +141,7 @@ pub struct StructureModel<'a> {
     /// Annotations listed by orphan page dictionaries referenced via `/Pg`.
     orphan_annotations: RefCell<Option<HashSet<ObjectId>>>,
     /// Per element: page -> bounds of its own content (descendants excluded).
-    own_locations: Vec<BTreeMap<u32, Option<Bounds>>>,
+    own_locations: Vec<Places>,
     /// Per element: active strict kid-list failure message (populated only when
     /// `RulePolicy::abort_on_kid_list_errors` is true).
     kid_error: Vec<Option<&'static str>>,
@@ -1166,9 +1213,9 @@ impl<'a> StructureModel<'a> {
             pages.iter().map(|p| (p.page_number, p)).collect();
         let page_ids: HashMap<u32, ObjectId> =
             self.page_numbers.iter().map(|(&id, &n)| (n, id)).collect();
-        let mut own: Vec<BTreeMap<u32, Option<Bounds>>> =
-            vec![BTreeMap::new(); self.elements.len()];
+        let mut own = vec![Places::default(); self.elements.len()];
         for (index, element) in self.elements.iter().enumerate() {
+            crate::wasm_memory::grow_ahead();
             for content in &element.content {
                 match content {
                     ContentRef::Mcid {
@@ -1190,10 +1237,9 @@ impl<'a> StructureModel<'a> {
                             *mcid,
                         );
                         let Some(leaves) = pc.sequences.get(&key) else {
-                            own[index].entry(*page).or_insert(None);
+                            own[index].add(*page, None);
                             continue;
                         };
-                        let entry = own[index].entry(*page).or_insert(None);
                         let placement = leaves
                             .iter()
                             .find_map(|&l| {
@@ -1204,18 +1250,18 @@ impl<'a> StructureModel<'a> {
                                     .find(|m| m.mcid == Some(*mcid) && m.stream == key.0)
                             })
                             .and_then(|m| m.placement);
-                        if let Some(b) = node_bounds(pc, leaves, key.0.as_deref(), placement) {
-                            *entry = union(
-                                *entry,
-                                placement.map_or(b, |p| crate::content_model::place(p, b)),
-                            );
-                        }
+                        let bounds = node_bounds(pc, leaves, key.0.as_deref(), placement);
+                        let placed = |b| match placement {
+                            Some(p) => crate::content_model::place(p, b),
+                            None => b,
+                        };
+                        own[index].add(*page, bounds.map(placed));
                     }
                     ContentRef::Objr { page, object, .. } => {
                         if let Some(page) =
                             page.or_else(|| self.annotation_pages.get(object).copied())
                         {
-                            own[index].entry(page).or_insert(None);
+                            own[index].add(page, None);
                         }
                     }
                     _ => {}
@@ -1229,19 +1275,14 @@ impl<'a> StructureModel<'a> {
                 if child == index {
                     continue;
                 }
-                let (parent_map, child_map) = if index < child {
+                let (parent, child) = if index < child {
                     let (left, right) = own.split_at_mut(child);
                     (&mut left[index], &right[0])
                 } else {
                     let (left, right) = own.split_at_mut(index);
                     (&mut right[0], &left[child])
                 };
-                for (&page, &bounds) in child_map {
-                    let entry = parent_map.entry(page).or_insert(None);
-                    if let Some(b) = bounds {
-                        *entry = union(*entry, b);
-                    }
-                }
+                parent.add_all(child);
             }
         }
         self.locations = own;
@@ -1350,20 +1391,13 @@ impl<'a> StructureModel<'a> {
         self.unparsable_firsts.get_mut().clear();
     }
 
-    pub fn pages(&self, index: usize) -> &BTreeMap<u32, Option<Bounds>> {
+    pub fn pages(&self, index: usize) -> &Places {
         &self.locations[index]
     }
 
     pub fn location(&self, index: usize) -> Occurrence {
         match self.walk_page(index) {
-            Some(page) => Occurrence::at(
-                Some(page),
-                self.locations[index]
-                    .values()
-                    .flatten()
-                    .copied()
-                    .reduce(|a, b| union(Some(a), b).unwrap()),
-            ),
+            Some(page) => Occurrence::at(Some(page), self.locations[index].total()),
             None => Occurrence::document(),
         }
     }
@@ -1569,7 +1603,7 @@ impl<'a> StructureModel<'a> {
                     Kid::Content(k) => match element.content.get(k) {
                         Some(ContentRef::Mcid { page: Some(p), .. }) if *p == page && !own => {
                             own = true;
-                            model.own_locations[index].get(&page).copied().flatten()
+                            model.own_locations[index].bounds_on(page)
                         }
                         Some(ContentRef::Objr {
                             page: p, object, ..
@@ -1603,43 +1637,28 @@ impl<'a> StructureModel<'a> {
 
     pub fn failure_location(&self, index: usize) -> Occurrence {
         let element = &self.elements[index];
-        let mut pages: BTreeMap<u32, Option<Bounds>> = BTreeMap::new();
-        let mut merge = |from: &BTreeMap<u32, Option<Bounds>>| {
-            for (&page, &bounds) in from {
-                let entry = pages.entry(page).or_insert(None);
-                if let Some(b) = bounds {
-                    *entry = union(*entry, b);
-                }
-            }
-        };
+        let mut places = Places::default();
         for kid in &element.kids[..self.kid_error_prefix[index].min(element.kids.len())] {
             match *kid {
                 Kid::Element(child) => {
                     if self.checked_location(child).is_err() {
                         return Occurrence::document();
                     }
-                    merge(&self.locations[child]);
+                    places.add_all(&self.locations[child]);
                 }
-                Kid::Content(_) => merge(&self.own_locations[index]),
+                Kid::Content(_) => places.add_all(&self.own_locations[index]),
             }
         }
-        Self::occurrence(&pages)
+        Self::occurrence(&places)
     }
 
     pub fn own_location(&self, index: usize) -> Occurrence {
         Self::occurrence(&self.own_locations[index])
     }
 
-    fn occurrence(pages: &BTreeMap<u32, Option<Bounds>>) -> Occurrence {
-        match pages.keys().next() {
-            Some(page) => Occurrence::at(
-                Some(*page),
-                pages
-                    .values()
-                    .flatten()
-                    .copied()
-                    .reduce(|a, b| union(Some(a), b).unwrap()),
-            ),
+    fn occurrence(places: &Places) -> Occurrence {
+        match places.0.first() {
+            Some(&(page, _)) => Occurrence::at(Some(page), places.total()),
             None => Occurrence::document(),
         }
     }

@@ -12,14 +12,14 @@ pub fn init() {
     console_error_panic_hook::set_once();
 }
 
-/// Scans raw PDF bytes and returns the accessibility report as pretty-printed JSON.
+/// Scans raw PDF bytes and returns the accessibility report as compact JSON.
 #[wasm_bindgen]
 pub fn scan_pdf_json(pdf_bytes: &[u8], file_name: Option<String>) -> Result<String, JsValue> {
     let name = file_name.unwrap_or_else(|| "document.pdf".to_string());
     let report =
         Scanner::scan_bytes(pdf_bytes, &name, None).map_err(|err| JsValue::from_str(&err))?;
 
-    serde_json::to_string_pretty(&report)
+    serde_json::to_string(&report)
         .map_err(|err| JsValue::from_str(&format!("Serialization error: {err}")))
 }
 
