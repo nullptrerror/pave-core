@@ -3436,6 +3436,31 @@ fixtures! { contrast;
         d.byte_patches.push((b"% last\n\nendstream", b"% last\n\nendstraem"));
         d.finish()
     };
+    "content-after-syntax-error" => "Page content with a bracket that closes nothing and a number with two signs: the text after them is checked, and file-syntax/content-stream names the first error (ISO 32000-1, 7.8.2)", || {
+        let mut d = basic();
+        d.draw(0, "q ] Q --1 w BT /F1 12 Tf 72 560 Td (Untagged) Tj ET");
+        d.finish()
+    };
+    "content-operator-in-array" => "Text state operators between the strings of a TJ array: all its strings are checked, and file-syntax/content-stream reports the error (ISO 32000-1, 9.4.3)", || {
+        let mut d = basic();
+        d.draw(0, "BT /F1 12 Tf 72 560 Td [(Un) 0 Tc -20 (tagged) 0 Tc] TJ ET");
+        d.finish()
+    };
+    "content-inline-image-size" => "Inline image with more data than its size needs: the image and the text after it are checked (ISO 32000-1, 8.9.7)", || {
+        let mut d = basic();
+        d.draw(0, "q 20 0 0 20 72 600 cm BI /W 1 /H 1 /BPC 8 /CS /G ID xxxx EI Q BT /F1 12 Tf 72 560 Td (Untagged) Tj ET");
+        d.finish()
+    };
+    "content-unreadable" => "Page content that is a text and no content stream: the page counts as not checked (ISO 32000-1, 7.8.2)", || {
+        let mut d = basic();
+        d.contents[0] = b"This is a text. It is no content stream, so nothing on the page can be read!".to_vec();
+        d.finish()
+    };
+    "content-comment-between-operands" => "Comments and form feeds between operands are white space, so the page has no defect (ISO 32000-1, 7.2.2)", || {
+        let mut d = basic();
+        d.draw(0, "/Artifact BMC 0.2 % red\n0.2 0.2 rg\x0c72 500 % corner\n100 2 re f EMC % end");
+        d.finish()
+    };
     "page-tree-missing-page" => "Second entry of the page tree leads to an object that does not exist, so a page is missing from the check (ISO 32000-1, 7.7.3.2)", || {
         let mut d = basic();
         d.patches.push(Box::new(|doc| {

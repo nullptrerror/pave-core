@@ -2304,6 +2304,16 @@ fn parse_fast_inline_image<'a>(
 /// `operation_into_with` (`FastOp::General`) for all other operations or custom real parsers.
 pub fn content_strict_each_fast<'a, E>(
     input: ParserInput<'a>,
+    f: impl FnMut(crate::content::FastOp<'_>) -> std::result::Result<(), E>,
+) -> std::result::Result<(), crate::content::ContentEachError<'a, E>> {
+    content_each_fast(input, None, f)
+}
+
+/// PAVE: `content_strict_each_fast` that goes on after syntax errors if there is an `on_damage`.
+/// It gets each error, and whether the rest of the stream is lost with it.
+pub fn content_each_fast<'a, E>(
+    input: ParserInput<'a>,
+    mut on_damage: Option<&mut dyn FnMut(damaged::ObjectDamage, bool)>,
     mut f: impl FnMut(crate::content::FastOp<'_>) -> std::result::Result<(), E>,
 ) -> std::result::Result<(), crate::content::ContentEachError<'a, E>> {
     use crate::content::{ContentEachError, FastOp, Op};
@@ -2312,6 +2322,7 @@ pub fn content_strict_each_fast<'a, E>(
     let mut input = skip_content_space(input);
     let mut scratch: Vec<Object> = Vec::with_capacity(64);
     let mut reusable_stream: Option<Box<Stream>> = None;
+    let mut recovery = damaged::ContentRecovery::new(custom_real);
     loop {
         if custom_real.is_none() {
             if let Some(&first) = input.first() {
@@ -2439,6 +2450,20 @@ pub fn content_strict_each_fast<'a, E>(
                         error::ParseError::InvalidContentStream.into(),
                     ));
                 }
+                if let Err(err) = f(FastOp::General(Op {
+                    operator: &operator,
+                    operands: &scratch,
+                })) {
+                    return Err(ContentEachError::Callback(err, rest));
+                }
+                input = rest;
+            }
+            Err(_) if on_damage.is_some() => {
+                let read = recovery.operation(input, &mut scratch);
+                if let (Some(damage), Some(on_damage)) = (read.damage, on_damage.as_deref_mut()) {
+                    on_damage(damage, read.lost);
+                }
+                let Some((rest, operator)) = read.next else { return Ok(()) };
                 if let Err(err) = f(FastOp::General(Op {
                     operator: &operator,
                     operands: &scratch,

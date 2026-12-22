@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **330**
+Total fixtures: **335**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -42,16 +42,21 @@ Total fixtures: **330**
 | `pdfs/content-actualtext-images-no-lang.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no /Lang anywhere; marked-content sequences with /ActualText or /Alt: an image alone, a path alone with /Alt, a path beside an image |
 | `pdfs/content-actualtext-paths-no-lang.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no /Lang anywhere; marked-content sequences with /ActualText on a path alone, text alone, and a path beside text |
 | `pdfs/content-actualtext-shading-no-lang.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no /Lang anywhere; marked-content sequences with /ActualText: a clipped shading (sh) alone, and a shading beside text |
+| `pdfs/content-after-syntax-error.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page content with a bracket that closes nothing and a number with two signs: the text after them is checked, and file-syntax/content-stream names the first error (ISO 32000-1, 7.8.2) |
 | `pdfs/content-artifact-in-tagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a tagged paragraph nested inside an artifact |
 | `pdfs/content-artifact-text-body.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | body text marked as a pagination artifact |
+| `pdfs/content-comment-between-operands.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Comments and form feeds between operands are white space, so the page has no defect (ISO 32000-1, 7.2.2) |
 | `pdfs/content-decompression-bomb.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page /Contents stream with an 8-layer RunLengthDecode amplification chain is rejected cleanly under the bounded decompression limit without hanging or exhausting memory (ISO 32000-1, 7.4.5) |
 | `pdfs/content-image-not-tagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an image outside any marked content |
 | `pdfs/content-inline-dct-eoi-ei.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Untagged DCTDecode inline image whose JPEG EOI marker (0xFF 0xD9) is followed immediately by EI without intervening white space parses cleanly and reports ImageNotTagged (ISO 32000-1, 7.4.8 & 8.9.7) |
 | `pdfs/content-inline-flate-nul-ei.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a FlateDecode inline image whose valid compressed payload contains NUL-EI-NUL bytes before the real EI operator (ISO 32000-1, 8.9.7) |
+| `pdfs/content-inline-image-size.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Inline image with more data than its size needs: the image and the text after it are checked (ISO 32000-1, 8.9.7) |
+| `pdfs/content-operator-in-array.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Text state operators between the strings of a TJ array: all its strings are checked, and file-syntax/content-stream reports the error (ISO 32000-1, 9.4.3) |
 | `pdfs/content-path-not-tagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a filled rectangle outside any marked content |
 | `pdfs/content-text-not-tagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a line of text outside any marked content |
 | `pdfs/content-tj-invalid-element.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | TJ array containing a non-string/non-number element reports InvalidContentStream while continuing to walk valid text runs (ISO 32000-1, Table 109) |
 | `pdfs/content-unmatched-q-emc.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | stray unmatched Q and EMC operators in a page content stream do not discard painted objects during validation (ISO 32000-1, 8.4.2 and 14.6.1) |
+| `pdfs/content-unreadable.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page content that is a text and no content stream: the page counts as not checked (ISO 32000-1, 7.8.2) |
 | `pdfs/contrast-aa-fail-white.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | normal 12 pt light-gray text (#999999, ~2.85:1) on a white page fails WCAG 1.4.3 AA |
 | `pdfs/contrast-aaa-warning.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | normal 12 pt medium-gray text (#666666, ~5.74:1) on a white page passes WCAG 1.4.3 AA and warns on WCAG 1.4.6 AAA |
 | `pdfs/contrast-alpha-text.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | black 12 pt text with 0.25 fill opacity (rendered light gray ~1.84:1 on white) fails WCAG 1.4.3 AA |

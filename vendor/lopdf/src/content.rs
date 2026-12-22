@@ -129,6 +129,17 @@ impl Operations {
         crate::parser::content_strict_each_fast(data, f)
     }
 
+    /// PAVE: `for_each_strict_fast` that goes on after syntax errors if there is an `on_damage`:
+    /// what cannot be understood is left out. `on_damage` gets each error, and whether the rest
+    /// of the stream is lost with it.
+    pub fn for_each_fast<'a, E>(
+        data: &'a [u8],
+        on_damage: Option<&mut dyn FnMut(crate::ObjectDamage, bool)>,
+        f: impl FnMut(FastOp<'_>) -> std::result::Result<(), E>,
+    ) -> std::result::Result<(), ContentEachError<'a, E>> {
+        crate::parser::content_each_fast(data, on_damage, f)
+    }
+
     /// PAVE: validates the unparsed suffix of a content stream under strict syntax rules
     /// without allocating an `Operations` buffer.
     pub fn validate_strict_tail(data: &[u8]) -> Result<()> {
