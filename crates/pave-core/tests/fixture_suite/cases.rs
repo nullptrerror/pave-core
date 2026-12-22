@@ -636,6 +636,23 @@ fixtures! { basics;
         d.draw(0, &format!("/Artifact BMC /P <</MCID {mcid}>> BDC BT /F1 12 Tf 72 620 Td {} Tj ET EMC EMC", pdf_str("Tagged text in an artifact.")));
         d.finish()
     };
+    "content-artifact-page-design" => "three pages, each with the same artifacts: a line of text upwards in the left margin and a word across the middle", || {
+        let mut d = basic();
+        for page in 0..3 {
+            if page > 0 { d.add_page(); d.para(None, page, 700.0, "The next page."); }
+            d.draw(page, "/Artifact BMC BT /F1 8 Tf 0 1 -1 0 30 250 Tm (Free of charge from example.com) Tj ET EMC");
+            d.draw(page, "/Artifact BMC BT /F1 60 Tf 200 400 Td (DRAFT) Tj ET EMC");
+        }
+        d.finish()
+    };
+    "content-artifact-text-each-page" => "three pages, each with another sentence of body text that is marked as an artifact, in the same place", || {
+        let mut d = basic();
+        for (page, text) in ["The first sentence.", "Another sentence.", "The last sentence."].into_iter().enumerate() {
+            if page > 0 { d.add_page(); d.para(None, page, 700.0, "The next page."); }
+            d.artifact_text(page, 72.0, 620.0, text);
+        }
+        d.finish()
+    };
     "content-artifact-text-body" => "body text marked as a pagination artifact", || {
         let mut d = basic(); d.artifact_text(0, 72.0, 620.0, "This sentence is body text but marked as an artifact."); d.finish()
     };
