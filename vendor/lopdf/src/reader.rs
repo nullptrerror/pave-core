@@ -22,6 +22,7 @@ use crate::common_data_structures;
 use crate::encryption::{self, DecryptionError, EncryptionState};
 use crate::error::{ParseError, XrefError};
 use crate::document::LostPage;
+use crate::limits::{self, Meter};
 use crate::load_options::{FilterFunc, LoadOptions};
 use crate::object_stream::ObjectStream;
 use crate::parser;
@@ -607,6 +608,7 @@ impl<'a> Reader<'a> {
     pub fn read_metadata(mut self) -> Result<PdfMetadata> {
         let offset = self.buffer.windows(5).position(|w| w == b"%PDF-").unwrap_or(0);
         self.buffer = &self.buffer[offset..];
+        let _counting = limits::count_for(Some(Meter::new(self.buffer.len())));
 
         let version = parser::header(self.buffer, self.strict).ok_or(ParseError::InvalidFileHeader)?;
 
@@ -803,6 +805,7 @@ impl<'a> Reader<'a> {
     pub fn read(mut self, filter_func: Option<FilterFunc>) -> Result<Document> {
         let offset = self.buffer.windows(5).position(|w| w == b"%PDF-").unwrap_or(0);
         self.buffer = &self.buffer[offset..];
+        let _counting = limits::count_for(Some(Meter::new(self.buffer.len())));
 
         // The document structure can be expressed in PEG as:
         //   document <- header indirect_object* xref trailer xref_start
@@ -837,6 +840,7 @@ impl<'a> Reader<'a> {
         self.document.max_id = xref.size - 1;
         self.document.trailer = trailer;
         let xref = self.correct_object_offsets(xref);
+        limits::check()?;
         self.set_reference_table(xref);
 
         // Check if encrypted
@@ -891,6 +895,7 @@ impl<'a> Reader<'a> {
         }
 
         self.resolve_indirect_stream_filters();
+        limits::check()?;
         if !self.strict {
             self.document.make_pages_indirect();
             let mut damaged = std::mem::take(&mut *self.damaged_mut());
@@ -913,37 +918,46 @@ impl<'a> Reader<'a> {
                 _ => false,
             }
         }
-        fn resolve_entry(doc: &Document, obj: &Object) -> Option<Object> {
-            match obj {
-                Object::Reference(id) => {
-                    let mut cur = *id;
-                    let mut seen = HashSet::new();
-                    for _ in 0..MAX_NESTING_DEPTH {
-                        if !seen.insert(cur) {
-                            return None;
-                        }
-                        match doc.objects.get(&cur)? {
-                            Object::Reference(next) => cur = *next,
-                            Object::Array(items) => {
-                                let resolved = items
-                                    .iter()
-                                    .map(|item| resolve_entry(doc, item).unwrap_or_else(|| item.clone()))
-                                    .collect();
-                                return Some(Object::Array(resolved));
-                            }
-                            other => return Some(other.clone()),
-                        }
+        /// What a chain of references leads to.
+        fn target<'d>(doc: &'d Document, obj: &'d Object) -> Option<&'d Object> {
+            let mut cur = obj;
+            for _ in 0..=MAX_NESTING_DEPTH {
+                match cur {
+                    Object::Reference(id) => cur = doc.objects.get(id)?,
+                    other => return Some(other),
+                }
+            }
+            None
+        }
+        /// PAVE: a copy for the dictionary of one stream. `None` if it would take too much memory:
+        /// many streams can refer to the same large object.
+        fn copy(obj: &Object) -> Option<Object> {
+            fn count(obj: &Object) -> bool {
+                match obj {
+                    Object::Name(bytes) | Object::String(bytes, _) => limits::read(bytes.len()),
+                    Object::Array(items) => limits::values(items.len()) && items.iter().all(count),
+                    Object::Dictionary(dict) => {
+                        limits::values(dict.len()) && dict.iter().all(|(key, value)| limits::read(key.len()) && count(value))
                     }
-                    None
+                    Object::Stream(_) => false,
+                    _ => true,
                 }
+            }
+            count(obj).then(|| obj.clone())
+        }
+        /// PAVE: the items of an array are filter names, parameter dictionaries or null, so an
+        /// array among them stays as it is. Resolving it as well did not end for an array that
+        /// contains itself.
+        fn resolve_entry(doc: &Document, obj: &Object) -> Option<Object> {
+            match target(doc, obj)? {
                 Object::Array(items) => {
-                    let resolved = items
-                        .iter()
-                        .map(|item| resolve_entry(doc, item).unwrap_or_else(|| item.clone()))
-                        .collect();
-                    Some(Object::Array(resolved))
+                    let resolve = |item| match target(doc, item) {
+                        None | Some(Object::Array(_)) => copy(item),
+                        Some(target) => copy(target).or_else(|| copy(item)),
+                    };
+                    limits::values(items.len()).then(|| items.iter().map(resolve).collect::<Option<_>>().map(Object::Array))?
                 }
-                _ => None,
+                other => copy(other),
             }
         }
 
@@ -978,6 +992,7 @@ impl<'a> Reader<'a> {
     }
 
     fn load_encrypted_document(&mut self, _filter_func: Option<FilterFunc>) -> Result<()> {
+        let _counting = limits::count_for(Some(Meter::new(self.buffer.len())));
         // First, extract all raw object bytes without parsing
         let entries: Vec<_> = self
             .document
@@ -998,6 +1013,9 @@ impl<'a> Reader<'a> {
             .collect();
 
         for (obj_num, entry) in entries {
+            if !limits::kept() {
+                return Err(Error::LoadLimit);
+            }
             match entry {
                 XrefEntry::Normal { offset, .. } => {
                     if let Ok((obj_id, raw_bytes)) = self.extract_raw_object(offset as usize, &object_ends) {
@@ -1032,6 +1050,9 @@ impl<'a> Reader<'a> {
                 if encrypt_obj_ids.contains(obj_id) {
                     continue;
                 }
+                if !limits::kept() {
+                    return Err(Error::LoadLimit);
+                }
 
                 if let Ok((id, mut obj)) = self.parse_raw_object(raw_bytes) {
                     self.recover_stream_content(id, &mut obj, raw_bytes);
@@ -1050,6 +1071,9 @@ impl<'a> Reader<'a> {
             }
 
             for (container_id, objects_in_stream) in streams_to_process {
+                if !limits::kept() {
+                    return Err(Error::LoadLimit);
+                }
                 if let Some(container_obj) = self.document.objects.get(&(container_id, 0))
                     && let Ok(stream) = container_obj.as_stream()
                 {
@@ -1081,7 +1105,7 @@ impl<'a> Reader<'a> {
             self.document.trailer.remove(b"Encrypt");
         }
 
-        Ok(())
+        limits::check()
     }
 
     fn parse_raw_object(&self, raw_bytes: &[u8]) -> Result<(ObjectId, Object)> {
@@ -1109,6 +1133,8 @@ impl<'a> Reader<'a> {
 
     fn load_objects_raw(&mut self, filter_func: Option<FilterFunc>) -> Result<()> {
         self.damaged_mut().clear();
+        let meter = Meter::new(self.buffer.len());
+        let _counting = limits::count_for(Some(meter.clone()));
         let is_encrypted = self.document.trailer.get(b"Encrypt").is_ok();
         let mut zero_length_streams: Vec<ObjectId> = Vec::new();
         let mut object_streams: Vec<(ObjectId, Object)> = Vec::new();
@@ -1222,6 +1248,9 @@ impl<'a> Reader<'a> {
                         local_obj_streams: &mut Vec<(ObjectId, Object)>,
                         local_zero_len: &mut Vec<ObjectId>|
          -> Result<Option<LoadedEntry>> {
+            if !limits::kept() {
+                return Err(Error::LoadLimit);
+            }
             already_seen.clear();
             // PAVE: seed the current xref entry so indirect stream /Length lookups
             // pointing back into this object (directly or via a compressed /ObjStm)
@@ -1351,8 +1380,10 @@ impl<'a> Reader<'a> {
                                 let load_one = &load_one;
                                 let normal_entries = &normal_entries;
                                 let next_batch = &next_batch;
+                                let meter = meter.clone();
                                 scope.spawn(move || {
                                     crate::parser::set_real_parser(real_parser);
+                                    let _counting = limits::count_for(Some(meter));
                                     let mut seen = HashSet::new();
                                     let mut out = Vec::new();
                                     loop {
@@ -1497,6 +1528,9 @@ impl<'a> Reader<'a> {
                 all_header_nums.insert(header_id.0);
             }
             for (xref_id, generation, header_id, mut object) in mismatched {
+                if !limits::kept() {
+                    return Err(Error::LoadLimit);
+                }
                 let object_id = if objects.contains_key(&header_id)
                     || (!all_header_nums.contains(&xref_id)
                         && !self.document.reference_table.entries.contains_key(&header_id.0))
@@ -1559,6 +1593,9 @@ impl<'a> Reader<'a> {
         }
 
         for object_id in zero_length_streams {
+            if !limits::kept() {
+                return Err(Error::LoadLimit);
+            }
             // PAVE: without a usable `/Length`, the content ends at `endstream`.
             if self.read_stream_content(object_id).is_err()
                 && let Some(mut object) = self.document.objects.remove(&object_id)
@@ -1571,7 +1608,7 @@ impl<'a> Reader<'a> {
             }
         }
 
-        Ok(())
+        limits::check()
     }
 
     fn damaged_mut(&self) -> MutexGuard<'_, BTreeMap<ObjectId, ObjectDamage>> {
@@ -1598,6 +1635,7 @@ impl<'a> Reader<'a> {
             && let Some(body) = stream.start_position.and_then(|start| buffer.get(start..))
         {
             let (data, _) = parser::damaged::stream_data(body, None);
+            limits::read(data.len());
             stream.set_content(data.to_vec());
             self.note_damage(id, ObjectDamage::StreamLength);
         }
@@ -1624,6 +1662,7 @@ impl<'a> Reader<'a> {
             return Err(Error::InvalidStream("stream extends after document end.".to_string()));
         }
 
+        limits::read(length);
         stream.set_content(self.buffer[start..end].to_vec());
         Ok(())
     }
@@ -1861,6 +1900,7 @@ impl<'a> Reader<'a> {
         }
         pos += 3;
 
+        limits::read(pos);
         let next = object_ends.partition_point(|&end| end < offset + pos);
         let end = object_ends.get(next).copied().unwrap_or(self.buffer.len());
         let buffer: &'a [u8] = self.buffer;
@@ -1957,6 +1997,7 @@ impl<'a> Reader<'a> {
                 break;
             }
             already_seen.insert(prev);
+            limits::check()?;
             if prev < 0 || prev as usize > self.buffer.len() {
                 return Err(Error::Xref(XrefError::PrevStart));
             }
@@ -2106,6 +2147,10 @@ impl<'a> Reader<'a> {
             return xref;
         }
         let leads_to_header = |offset: usize| {
+            // Then the document is not read, and there is no use in going on.
+            if !limits::kept() {
+                return true;
+            }
             // An offset inside `12 0 obj` would read as `2 0 obj`.
             let inside_number = offset > 0
                 && self.buffer.get(offset).is_some_and(u8::is_ascii_digit)
@@ -3264,6 +3309,120 @@ mod recovery_tests {
         ] {
             let doc = Document::load_mem(pdf.as_bytes()).unwrap();
             assert!(doc.get_dictionary((3, 0)).unwrap().has(mark), "{pdf}");
+        }
+    }
+
+    fn compressed(dict: &str, data: &[u8]) -> Vec<u8> {
+        use std::io::Write;
+        let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::best());
+        encoder.write_all(data).unwrap();
+        let data = encoder.finish().unwrap();
+        let mut object = format!("<< {dict} /Filter /FlateDecode /Length {} >>\nstream\n", data.len()).into_bytes();
+        object.extend(data);
+        object.extend(b"\nendstream");
+        object
+    }
+
+    /// Without a table, so that it is rebuilt. The numbers begin at 1.
+    fn pdf_without_table(objects: &[&[u8]]) -> Vec<u8> {
+        let mut pdf = b"%PDF-1.7\n".to_vec();
+        for (i, object) in objects.iter().enumerate() {
+            pdf.extend(format!("{} 0 obj\n", i + 1).bytes().chain(object.iter().copied()).chain(*b"\nendobj\n"));
+        }
+        pdf.extend(b"trailer\n<< /Root 1 0 R >>\n");
+        pdf
+    }
+
+    /// Whether loading fails because the file would take too much memory.
+    fn is_too_much(pdf: &[u8]) -> bool {
+        match Document::load_mem(pdf) {
+            Ok(_) => false,
+            Err(err) => {
+                assert!(matches!(err, Error::LoadLimit), "{err}");
+                true
+            }
+        }
+    }
+
+    #[test]
+    fn a_small_file_cannot_expand_without_limit() {
+        // Arrays of many numbers, in object streams.
+        let array = |count: usize| {
+            let object = compressed("/Type /ObjStm /N 1 /First 5", format!("9 0  [{}]", "1 ".repeat(count)).as_bytes());
+            pdf_without_table(&[CATALOG.as_bytes(), PAGES.as_bytes(), PAGE.as_bytes(), &object])
+        };
+        assert!(!is_too_much(&array(1_000_000)));
+        assert!(is_too_much(&array(5_000_000)));
+
+        // One large object with many numbers.
+        let index: String = (10..5_010).map(|number| format!("{number} 0 ")).collect();
+        let dict = format!("/Type /ObjStm /N 5000 /First {}", index.len());
+        let object = compressed(&dict, format!("{index}({})", "a".repeat(100_000)).as_bytes());
+        assert!(is_too_much(&pdf_without_table(&[CATALOG.as_bytes(), PAGES.as_bytes(), PAGE.as_bytes(), &object])));
+
+        // A cross-reference stream with many entries.
+        let table = |count: usize| {
+            let rows = [1, 0, 9].repeat(count);
+            let mut pdf = format!("%PDF-1.7\n1 0 obj\n{CATALOG}\nendobj\n").into_bytes();
+            let start = pdf.len();
+            pdf.extend(b"2 0 obj\n");
+            pdf.extend(compressed(&format!("/Type /XRef /W [1 2 0] /Root 1 0 R /Size {count}"), &rows));
+            pdf.extend(format!("\nendobj\nstartxref\n{start}\n%%EOF\n").bytes());
+            pdf
+        };
+        assert!(!is_too_much(&table(100_000)));
+        assert!(is_too_much(&table(5_000_000)));
+    }
+
+    #[test]
+    fn many_entries_cannot_read_the_same_bytes_without_limit() {
+        // Every entry leads to the same object, or to the spaces or the comment before it.
+        let long = 300_000;
+        for object in [
+            format!("5 0 obj\n({})\nendobj\n", "a".repeat(long)),
+            format!("5 0 obj\n<{}", "0".repeat(long)),
+            format!("5 0 obj\n<< /Length {long} >>\nstream\n{}\nendstream\nendobj\n", "a".repeat(long)),
+            format!("{}5 0 obj\nnull\nendobj\n", " ".repeat(long)),
+            format!("%{}\n5 0 obj\nnull\nendobj\n", "a".repeat(long)),
+            format!("%{}", "a".repeat(long)),
+        ] {
+            let mut pdf = format!("%PDF-1.7\n1 0 obj\n{CATALOG}\nendobj\n");
+            let at = pdf.len();
+            pdf += &object;
+            let start = pdf.len();
+            pdf += "xref\n0 2002\n0000000000 65535 f \n0000000009 00000 n \n";
+            pdf += &format!("{at:010} 00000 n \n").repeat(2_000);
+            pdf += &format!("trailer\n<< /Size 2002 /Root 1 0 R >>\nstartxref\n{start}\n%%EOF\n");
+            assert!(is_too_much(pdf.as_bytes()), "{}", &object[..20]);
+        }
+    }
+
+    #[test]
+    fn an_indirect_filter_array_is_resolved_once() {
+        let load = |arrays: &[&str]| {
+            let stream = "<< /Filter 5 0 R /Length 3 >>\nstream\nq Q\nendstream";
+            Document::load_mem(&pdf_with_offsets(&[&[CATALOG, PAGES, PAGE, stream], arrays].concat(), |_| 0, "")).unwrap()
+        };
+        let filter = |doc: &Document| doc.get_object((4, 0)).unwrap().as_stream().unwrap().dict.get(b"Filter").cloned().unwrap();
+        let reference = |number: u32| Object::Reference((number, 0));
+
+        let doc = load(&["[6 0 R /LZWDecode 7 0 R]", "/FlateDecode", "6 0 R"]);
+        assert_eq!(filter(&doc), vec!["FlateDecode".into(), "LZWDecode".into(), "FlateDecode".into()].into());
+        // Arrays in the array have no meaning, and could contain themselves.
+        assert_eq!(filter(&load(&["[5 0 R]"])), vec![reference(5)].into());
+        assert_eq!(filter(&load(&["[6 0 R 6 0 R]", "[5 0 R 5 0 R]"])), vec![reference(6), reference(6)].into());
+        assert_eq!(filter(&load(&["6 0 R", "5 0 R"])), reference(5));
+
+        // Every stream would get its own copy.
+        let stream = "<< /Filter 5 0 R /Length 3 >>\nstream\nq Q\nendstream";
+        for (array, item) in [
+            (format!("[{}]", "/A ".repeat(10_000)), String::new()),
+            ("[6 0 R]".to_owned(), format!("<< /A [{}] >>", "1 ".repeat(10_000))),
+            ("[6 0 R]".to_owned(), format!("/{}", "a".repeat(300_000))),
+        ] {
+            let mut objects = vec![CATALOG, PAGES, PAGE, stream, &array, &item];
+            objects.resize(1_000, stream);
+            assert!(is_too_much(&pdf_with_offsets(&objects, |_| 0, "")), "{array:.9}");
         }
     }
 }

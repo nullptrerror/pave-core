@@ -65,6 +65,9 @@ pub enum Error {
     /// Invalid password provided for encrypted PDF.
     #[error("invalid password for encrypted PDF")]
     InvalidPassword,
+    /// PAVE: loading the document takes far more than a file of its size should need.
+    #[error("the objects of the file need far more memory than its size allows")]
+    LoadLimit,
     /// Missing xref entry.
     #[error("missing xref entry")]
     MissingXrefEntry,

@@ -44,6 +44,8 @@ pub enum ObjectDamage {
     NoOperator,
     /// An inline image without its `ID` or `EI`, or with more or less data than its size needs.
     InlineImage,
+    /// More values than are kept.
+    TooManyValues,
 }
 
 impl fmt::Display for ObjectDamage {
@@ -65,6 +67,7 @@ impl fmt::Display for ObjectDamage {
             Self::OperatorInArray => "operator inside an array",
             Self::NoOperator => "operands without an operator",
             Self::InlineImage => "inline image with an invalid beginning, size or end",
+            Self::TooManyValues => "too many values",
         })
     }
 }
@@ -179,9 +182,15 @@ impl ContentRecovery {
         let mut recovery = Recovery { content: true, ..Recovery::new(input, self.custom_real) };
         let mut lost = false;
         operands.clear();
+        limits::begin_operation();
         let next = loop {
             while let Some(operand) = recovery.value(crate::reader::MAX_NESTING_DEPTH) {
-                operands.push(operand);
+                // Apart from the values inside, so that an array with too many of them stays.
+                if operands.len() < limits::OPERATION_VALUES {
+                    operands.push(operand);
+                } else {
+                    recovery.note(ObjectDamage::TooManyValues);
+                }
             }
             let Ok((rest, name)) = operator(recovery.rest) else {
                 // The end, perhaps after a comment.
@@ -222,6 +231,15 @@ impl<'a> Recovery<'a> {
 
     fn note(&mut self, damage: ObjectDamage) {
         self.damage.get_or_insert(damage);
+    }
+
+    /// Counts a value. `false` if there are too many, so that it must be dropped.
+    fn keeps_value(&mut self) -> bool {
+        let keeps = count_values(1, !self.content);
+        if !keeps {
+            self.note(ObjectDamage::TooManyValues);
+        }
+        keeps
     }
 
     fn skip(&mut self, count: usize) {
@@ -320,7 +338,9 @@ impl<'a> Recovery<'a> {
         self.arrays += 1;
         let mut items = Vec::new();
         while let Some(item) = self.value(depth) {
-            items.push(item);
+            if self.keeps_value() {
+                items.push(item);
+            }
         }
         self.arrays -= 1;
         match self.rest.first() {
@@ -339,7 +359,8 @@ impl<'a> Recovery<'a> {
             if self.rest.first() == Some(&b'/') {
                 let key = self.name();
                 match self.value(depth) {
-                    Some(value) => dict.set(key, value),
+                    Some(value) if self.keeps_value() => dict.set(key, value),
+                    Some(_) => {}
                     None => self.note(ObjectDamage::NoValue),
                 }
             } else if self.rest.starts_with(b">>") {
@@ -729,6 +750,37 @@ mod tests {
             direct_object(content.as_bytes(), None);
             assert!(start.elapsed().as_secs() < 20, "{part}: {:?}", start.elapsed());
         }
+    }
+
+    #[test]
+    fn an_operation_keeps_a_limited_number_of_values() {
+        let count = limits::OPERATION_VALUES + 5;
+        let ints = "1 ".repeat(count);
+        for (content, kept) in [
+            (format!("{ints}w Q"), limits::OPERATION_VALUES),
+            (format!("[{ints}] TJ Q"), 1),
+            // Each array counts, also if it is empty.
+            (format!("[{}] TJ Q", "[] ".repeat(count)), 1),
+        ] {
+            let (mut operators, mut damages) = (Vec::new(), Vec::new());
+            let mut on_damage = |damage, lost| damages.push((damage, lost));
+            let read = content_each_fast::<()>(content.as_bytes(), Some(&mut on_damage), |op| {
+                let (operator, operands) = match op {
+                    crate::content::FastOp::General(op) => (op.operator, op.operands.len()),
+                    _ => ("Q", 0),
+                };
+                operators.push((operator.to_owned(), operands));
+                Ok(())
+            });
+            assert!(read.is_ok());
+            let operator = if kept == 1 { "TJ" } else { "w" };
+            assert_eq!(operators, [(operator.to_owned(), kept), ("Q".to_owned(), 0)]);
+            assert_eq!(damages, [(ObjectDamage::TooManyValues, false)]);
+            assert!(crate::content::Content::decode_strict(content.as_bytes()).is_err());
+        }
+        // The next operation begins to count again.
+        let half = "1 ".repeat(count / 2);
+        assert_eq!(read_content(format!("[{half}] TJ [{half}] TJ [{half}] TJ").as_bytes()).1, []);
     }
 
     #[test]
