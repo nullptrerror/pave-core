@@ -640,6 +640,11 @@ fn page_by_number(pages: &[PageContent], page: u32) -> Option<&PageContent> {
     page_index_by_number(pages, page).map(|i| &pages[i])
 }
 
+/// Whether the content of `page` could not be analysed, so that nothing is known about it.
+pub fn is_unchecked(pages: &[PageContent], page: u32) -> bool {
+    page_by_number(pages, page).is_some_and(|p| p.error.is_some())
+}
+
 fn blank_element(
     model: &StructureModel,
     index: usize,
@@ -692,7 +697,7 @@ fn blank_element(
                         all && (!page_has_replacements[pi]
                             || !replaced_text_in(pc, stream_id.as_deref(), *mcid))
                     }
-                    None => true,
+                    None => !is_unchecked(pages, page),
                 },
                 Some(ContentRef::Objr { .. }) => false,
                 Some(ContentRef::Mcid { page: None, .. }) if !blank_when_no_page => false,

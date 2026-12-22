@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **296**
+Total fixtures: **297**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -151,6 +151,7 @@ Total fixtures: **296**
 | `pdfs/meta-lang-unknown-primary-2letter.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Catalog /Lang set to an unassigned two-letter subtag (JP) reports unknown primary language subtag (ISO 14289-1, 7.2 / BCP 47) |
 | `pdfs/meta-pdfua-wrong-prefix.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | XMP metadata declaring pdfua:part with wrong XML prefix pdfuaia instead of pdfuaid (ISO 14289-1, Clause 5) |
 | `pdfs/meta-pdfuaid-dual-prefix-wrong.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | XMP declares both pdfuaid and pdfuadd for the PDF/UA namespace URI but writes pdfuadd:part instead of pdfuaid:part (ISO 14289-1, Clause 5) |
+| `pdfs/page-content-cyclic-form.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page whose two Form XObjects draw each other cannot be checked, which page-content/not-checked reports instead of passing the page (ISO 32000-1, 8.10) |
 | `pdfs/page-invalid-mediabox-array.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page with malformed 3-number /MediaBox array reports file-syntax/content-stream instead of silently passing (ISO 32000-1, 7.9.5 & Table 30) |
 | `pdfs/page-missing-mediabox-cropbox-fallback.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page omitting /MediaBox while providing /CropBox still walks content and reports accessibility defects (ISO 32000-1, Table 30) |
 | `pdfs/pages-tree-cycle.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Cyclic /Pages node referencing itself in /Kids terminates without duplicating pages (ISO 32000-1, 7.7.3.2) |

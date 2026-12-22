@@ -21,6 +21,9 @@ const MAX_DEPTH: usize = 64;
 pub(crate) const MAX_PAGE_TREE_DEPTH: usize = 1 << 16;
 // Safety limits sized far beyond ordinary documents (e.g. map pages with tens of thousands of paths).
 const MAX_ITEMS: usize = 20_000_000;
+/// Bytes of records kept for one page. Forms that draw each other and deeply nested marked
+/// content multiply what a small file makes the walker keep.
+const MAX_RECORD_BYTES: usize = 256 << 20;
 const MAX_BYTES: usize = crate::pdf_utils::MAX_CONTENT_DECOMPRESSED_BYTES;
 /// Graphics-state and marked-content nesting.
 const MAX_NESTING: usize = 4096;
@@ -3556,43 +3559,57 @@ fn encode_opt_f64_runs(runs: Option<&[Vec<f64>]>, out: &mut Vec<u8>) {
     }
 }
 
-/// Cached `leafcode`-encoded representation and flags for the current marked-content stack,
-/// refreshed only when `BMC`/`BDC`/`EMC` mutates `marks`.
+/// The current marked-content stack in `leafcode`, with its flags. `BMC`, `BDC`, and `EMC` add or
+/// drop one mark, whatever the depth.
 struct MarksCache {
     encoded: Vec<u8>,
-    is_empty: bool,
     artifact: bool,
     oc_hidden: bool,
+    /// For each mark, what `pop` goes back to: the encoded length and the two flags.
+    before: Vec<(usize, bool, bool)>,
 }
 
 impl MarksCache {
     fn from_marks(marks: &[Value]) -> Self {
         let mut cache = Self {
             encoded: Vec::with_capacity(64),
-            is_empty: true,
             artifact: false,
             oc_hidden: false,
+            before: Vec::with_capacity(marks.len() + 4),
         };
-        cache.refresh(marks);
+        cache.encoded.push(8);
+        crate::leafcode::length(0, &mut cache.encoded);
+        for mark in marks {
+            cache.push(mark);
+        }
         cache
     }
 
-    fn refresh(&mut self, marks: &[Value]) {
-        self.is_empty = marks.is_empty();
-        self.encoded.clear();
-        self.encoded.push(8);
-        crate::leafcode::length(marks.len(), &mut self.encoded);
-        self.artifact = false;
-        self.oc_hidden = false;
-        for m in marks {
-            if m["tag"] == "Artifact" {
-                self.artifact = true;
-            }
-            if m["ocHidden"] == true {
-                self.oc_hidden = true;
-            }
-            crate::leafcode::encode(m, &mut self.encoded);
+    fn is_empty(&self) -> bool {
+        self.before.is_empty()
+    }
+
+    fn push(&mut self, mark: &Value) {
+        self.before
+            .push((self.encoded.len(), self.artifact, self.oc_hidden));
+        self.artifact |= mark["tag"] == "Artifact";
+        self.oc_hidden |= mark["ocHidden"] == true;
+        crate::leafcode::encode(mark, &mut self.encoded);
+        self.write_count();
+    }
+
+    fn pop(&mut self) {
+        if let Some((length, artifact, oc_hidden)) = self.before.pop() {
+            self.encoded.truncate(length);
+            (self.artifact, self.oc_hidden) = (artifact, oc_hidden);
+            self.write_count();
         }
+    }
+
+    /// Writes the number of marks where `leafcode::length` put it, after the list's tag byte.
+    fn write_count(&mut self) {
+        let count = (self.before.len() as u32).to_le_bytes();
+        self.encoded[1..5].copy_from_slice(&count);
     }
 }
 
@@ -3896,6 +3913,8 @@ struct Walker<'a> {
     active_forms: HashSet<ObjectId>,
     operations: usize,
     decoded_bytes: usize,
+    /// Approximate size of the mark stacks kept with `sequences`.
+    mark_bytes: usize,
     /// Per font resource (resources pointer, name): cached widths and metadata record fields.
     fonts: HashMap<(usize, String), FontCacheEntry>,
     /// Per indirect font object selected via `ExtGState` `/Font`: cached widths and metadata.
@@ -4086,7 +4105,7 @@ impl Walker<'_> {
             if inventory_fields || stream.is_some() {
                 r.set_opt_str("streamObjectId", stream);
             }
-            if inventory_fields || !marks.is_empty {
+            if inventory_fields || !marks.is_empty() {
                 r.set_encoded("markedContent", &marks.encoded);
             }
             r.set_bool("artifact", artifact);
@@ -4478,6 +4497,9 @@ impl Walker<'_> {
                 if self.operations > MAX_ITEMS {
                     return Err(StepErr::Limit);
                 }
+            }
+            if self.leaves.byte_len() + self.mark_bytes > MAX_RECORD_BYTES {
+                return Err(StepErr::Walk(error("page record limit")));
             }
             let (operator, fast_nums, general_ops): (&str, Option<&[f64]>, Option<&[Object]>) =
                 match fast_op {
@@ -5177,11 +5199,19 @@ impl Walker<'_> {
                         let mark = json!({"seq":self.sequence_count+1,"ocHidden":oc_hidden,"tag":String::from_utf8_lossy(tag),"mcid":mcid,"ownerId":owner,"streamObjectId":stream,"lang":property(b"Lang"),"actualText":property(b"ActualText"),"alt":property(b"Alt"),"expansionText":property(b"E"),"type":name_property(b"Type"),"subtype":name_property(b"Subtype"),"placement":(state.base_ctm!=IDENTITY).then_some(state.base_ctm)});
                         // A sequence with replacement texts keeps its mark stack (enclosing marks, then its
                         // own): the validator evaluates those of sequences that paint nothing too.
+                        let keeps_stack = !mark["alt"].is_null()
+                            || !mark["actualText"].is_null()
+                            || !mark["expansionText"].is_null();
+                        let tagged_owners: Vec<Value> = marks
+                            .iter()
+                            .filter(|m| mcid.is_none() && !m["mcid"].is_null())
+                            .map(|m| m["ownerId"].clone())
+                            .collect();
+                        // About 1 KB for each mark kept as JSON, 64 bytes for each owner's name.
+                        let kept_marks = 1 + if keeps_stack { marks.len() + 1 } else { 0 };
+                        self.mark_bytes += 1024 * kept_marks + 64 * tagged_owners.len();
                         let stack = || {
-                            (!mark["alt"].is_null()
-                                || !mark["actualText"].is_null()
-                                || !mark["expansionText"].is_null())
-                            .then(|| {
+                            keeps_stack.then(|| {
                                 marks
                                     .iter()
                                     .cloned()
@@ -5191,16 +5221,16 @@ impl Walker<'_> {
                         };
                         if let Some(m) = mcid {
                             self.sequences.push(json!({"mcid":m,"tag":String::from_utf8_lossy(tag),"streamObjectId":stream,"ownerId":owner,"seq":self.sequence_count+1,
-                        "inArtifact":tag==b"Artifact" || marks.iter().any(|m|m["tag"]=="Artifact"),"alt":property(b"Alt"),"actualText":property(b"ActualText"),"marks":stack()}));
+                        "inArtifact":tag==b"Artifact" || marks_cache.artifact,"alt":property(b"Alt"),"actualText":property(b"ActualText"),"marks":stack()}));
                         }
                         // The validator also needs sequences without an MCID (artifact nesting), empty ones included.
                         else if self.lenient {
                             self.sequences.push(json!({"mcid":null,"tag":String::from_utf8_lossy(tag),"streamObjectId":stream,"seq":self.sequence_count+1,
-                        "taggedOwners":marks.iter().filter(|m|!m["mcid"].is_null()).map(|m|m["ownerId"].clone()).collect::<Vec<_>>(),"marks":stack()}));
+                        "taggedOwners":tagged_owners,"marks":stack()}));
                         }
                         self.sequence_count += 1;
+                        marks_cache.push(&mark);
                         marks.push(mark);
-                        marks_cache.refresh(&marks);
                     }
                     "EMC" => {
                         if marks.len() <= inherited_marks.len() {
@@ -5209,7 +5239,7 @@ impl Walker<'_> {
                             }
                         } else {
                             marks.pop();
-                            marks_cache.refresh(&marks);
+                            marks_cache.pop();
                         }
                     }
                     "m" | "l" => {
@@ -7479,6 +7509,7 @@ pub fn content_leaves_with_hooks(
         active_forms: HashSet::new(),
         operations: 0,
         decoded_bytes: bytes.len(),
+        mark_bytes: 0,
         fonts: HashMap::new(),
         fonts_by_id: HashMap::new(),
         last_font: None,
@@ -7570,6 +7601,7 @@ fn stream_leaves(
         active_forms: HashSet::from([form]),
         operations: 0,
         decoded_bytes: bytes.len(),
+        mark_bytes: 0,
         fonts: HashMap::new(),
         fonts_by_id: HashMap::new(),
         last_font: None,
@@ -7905,6 +7937,7 @@ fn inventory_with(
         active_forms: HashSet::new(),
         operations: 0,
         decoded_bytes: bytes.len(),
+        mark_bytes: 0,
         fonts: HashMap::new(),
         fonts_by_id: HashMap::new(),
         last_font: None,

@@ -171,6 +171,21 @@ pub fn check_content_defects(
                 Occurrence::page(page.page_number),
             );
         }
+        let Some(error) = &page.error else { continue };
+        let reason = error.trim_start_matches("SEMANTIC_PDF_INVALID: ");
+        collector
+            .unchecked
+            .push(format!("Page {}: {reason}", page.page_number));
+        // A defect above already names the cause.
+        if page.content_defects.is_empty() {
+            collector.add_issue(
+                "page-content/not-checked",
+                &format!("Page content could not be checked: {reason}"),
+                "failed",
+                UA_WCAG,
+                Occurrence::page(page.page_number),
+            );
+        }
     }
 }
 

@@ -337,7 +337,7 @@ pub fn check_toci_destinations(
             });
         if matched {
             collector.record_pass(&["quality"]);
-        } else {
+        } else if !page.is_some_and(|p| crate::rules::text::is_unchecked(pages, p)) {
             collector.add_element_issue(
                 model,
                 toci,

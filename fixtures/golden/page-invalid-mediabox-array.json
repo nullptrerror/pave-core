@@ -8,8 +8,11 @@
   },
   "scan": {
     "status": "completed",
-    "engineCompleted": true,
-    "durationSeconds": 0.0
+    "engineCompleted": false,
+    "durationSeconds": 0.0,
+    "errors": [
+      "Page 1: invalid page MediaBox"
+    ]
   },
   "results": {
     "pdfua": {
@@ -29,10 +32,10 @@
       }
     },
     "quality": {
-      "status": "warning",
+      "status": "passed",
       "counts": {
-        "passed": 2,
-        "warned": 2,
+        "passed": 4,
+        "warned": 0,
         "failed": 0
       }
     }
@@ -53,26 +56,6 @@
       "occurrenceCount": 1,
       "pages": {
         "1": 1
-      },
-      "occurrences": [
-        {
-          "pageNumber": 1
-        }
-      ]
-    },
-    {
-      "id": "blank-element/whitespace",
-      "caption": "Structure element holds nothing but whitespace",
-      "status": "warning",
-      "standards": [
-        "quality"
-      ],
-      "references": [
-        "Matterhorn 01-006"
-      ],
-      "occurrenceCount": 2,
-      "pages": {
-        "1": 2
       },
       "occurrences": [
         {

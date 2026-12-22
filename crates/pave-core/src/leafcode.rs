@@ -1251,6 +1251,12 @@ impl RecordBatch {
         self.entries.is_empty()
     }
 
+    /// Bytes of encoded fields held by the batch.
+    #[inline]
+    pub fn byte_len(&self) -> usize {
+        self.bytes.len()
+    }
+
     pub fn key_lists(&self) -> &[std::sync::Arc<[Key]>] {
         &self.key_lists
     }

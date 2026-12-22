@@ -30,6 +30,7 @@ pub struct DocumentInfo {
 #[serde(rename_all = "camelCase")]
 pub struct ScanInfo {
     pub status: String,
+    /// Whether every page could be analysed; `errors` names the pages that could not.
     pub engine_completed: bool,
     pub duration_seconds: f64,
     #[serde(skip_serializing_if = "Vec::is_empty", default)]

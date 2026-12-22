@@ -3162,4 +3162,24 @@ fixtures! { contrast;
         }));
         d.finish()
     };
+    "page-content-cyclic-form" => "Page whose two Form XObjects draw each other cannot be checked, which page-content/not-checked reports instead of passing the page (ISO 32000-1, 8.10)", || {
+        let mut d = basic();
+        let forms = [d.d.new_object_id(), d.d.new_object_id()];
+        for (id, other) in [(forms[0], forms[1]), (forms[1], forms[0])] {
+            let xobjects = dictionary! { "Fm1" => Object::Reference(other) };
+            let form = lopdf::Stream::new(
+                dictionary! {
+                    "Type" => "XObject",
+                    "Subtype" => "Form",
+                    "BBox" => vec![0.into(), 0.into(), 300.into(), 300.into()],
+                    "Resources" => dictionary! { "XObject" => xobjects },
+                },
+                b"/Fm1 Do".to_vec(),
+            );
+            d.d.objects.insert(id, form.into());
+        }
+        d.resources[0].set("XObject", dictionary! { "Fm1" => Object::Reference(forms[0]) });
+        d.contents[0].extend_from_slice(b" /Artifact BMC q /Fm1 Do Q EMC");
+        d.finish()
+    };
 }
