@@ -183,9 +183,9 @@ impl TableShape {
         }
     }
 
-    /// The width of each of the table's `rows`, and whether every row that spans reach below the
-    /// last one is as wide as the first row.
-    fn widths(self, rows: usize) -> (Vec<i128>, bool) {
+    /// The width of each of the table's `rows`, the width that most of them have, and whether
+    /// every row that spans reach below the last one has it too.
+    fn widths(self, rows: usize) -> (Vec<i128>, i128, bool) {
         let mut edges = self.edges.into_iter().peekable();
         let (mut cells, mut columns) = (0, 0);
         let mut advance = |row: i64| {
@@ -196,15 +196,27 @@ impl TableShape {
             (cells, columns, edges.peek().map(|&(at, _)| at))
         };
         let widths: Vec<i128> = (0..rows as i64).map(|row| advance(row).1).collect();
-        let first = widths.first().copied().unwrap_or(0);
+        let usual = most_common(&widths);
         let (mut even, mut next) = (true, Some(rows as i64));
         while let Some(row) = next {
             let (cells, columns, following) = advance(row);
-            even &= cells == 0 || columns == first;
+            even &= cells == 0 || columns == usual;
             next = following;
         }
-        (widths, even)
+        (widths, usual, even)
     }
+}
+
+/// The width that most rows with cells have. Of several, it is the one that comes first.
+fn most_common(widths: &[i128]) -> i128 {
+    let mut counts: HashMap<i128, usize> = HashMap::new();
+    for &width in widths {
+        *counts.entry(width).or_default() += 1;
+    }
+    counts.remove(&0);
+    let most = counts.values().max().copied();
+    let mut usual = widths.iter().filter(|w| counts.get(w).copied() == most);
+    usual.next().copied().unwrap_or(0)
 }
 
 /// Table checks: `table-shape`, `header-cells`, and `table-cells`.
@@ -261,7 +273,7 @@ fn check_table(model: &StructureModel, table: usize, collector: &mut IssueCollec
             shape.add_cell(i, span(c, b"RowSpan"), columns);
         }
     }
-    let (widths, even_below) = shape.widths(rows.len());
+    let (widths, usual, even_below) = shape.widths(rows.len());
     let mut irregular = false;
     for (i, &row) in rows.iter().enumerate() {
         if live {
@@ -271,10 +283,13 @@ fn check_table(model: &StructureModel, table: usize, collector: &mut IssueCollec
                 live = false;
             }
         }
-        if i == 0 || widths[i] == widths[0] {
+        let width = widths[i];
+        if width == usual {
             continue;
         }
         irregular = true;
+        let plural = if width == 1 { "" } else { "s" };
+        let context = format!("Spans {width} column{plural} instead of {usual}");
         if !collector.try_issue_visiting(
             model,
             table,
@@ -283,6 +298,7 @@ fn check_table(model: &StructureModel, table: usize, collector: &mut IssueCollec
             "Table row spans a different number of columns than the rest of the table",
             "warning",
             UA_WCAG,
+            Some(context),
         ) {
             break;
         }

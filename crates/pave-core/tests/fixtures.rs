@@ -1227,6 +1227,22 @@ fn lists_that_are_not_tagged_as_one_are_found() {
     }
 }
 
+/// The row that differs is the one that is unlike most others, not every row unlike the first.
+#[test]
+fn irregular_rows_are_told_by_the_width_that_most_rows_have() {
+    for (name, expected) in [
+        ("struct-table-title-row", "Spans 1 column instead of 3"),
+        ("struct-table-irregular", "Spans 1 column instead of 2"),
+    ] {
+        let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+        let issue = |i: &&pave_core::models::IssueGroup| i.id == "table-shape/irregular-row";
+        let issue = report.issues.iter().find(issue).expect(name);
+        assert_eq!(issue.occurrence_count, 1, "{name}");
+        let found = issue.occurrences[0].context.as_deref();
+        assert_eq!(found, Some(expected), "{name}");
+    }
+}
+
 /// The parts of tables, rubies and warichus are judged by ISO 32000-1, Tables 337 and 338. A part
 /// that is in its place is not reported because of another one that is not.
 #[test]

@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **355**
+Total fixtures: **356**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -267,6 +267,7 @@ Total fixtures: **355**
 | `pdfs/struct-table-spans-overflow.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | table cells whose spans are the largest and smallest integers |
 | `pdfs/struct-table-th-no-scope.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table with header cells in the first row and column, no Scope or Headers |
 | `pdfs/struct-table-th-scope-other.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a 2 x 2 table whose first header cell has a non-standard /Scope value /Diagonal (ISO 32000-1, Table 348) |
+| `pdfs/struct-table-title-row.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table whose first row is a title in one cell without a ColSpan, above four rows of three cells |
 | `pdfs/struct-td-outside-table.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a TD directly under the Document element |
 | `pdfs/struct-toc-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a TOC entry holding a Link to the heading |
 | `pdfs/struct-toci-no-link.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a TOC entry with text and no Link |
