@@ -313,8 +313,12 @@ pub enum DeclaredParent {
     Object(ObjectId),
 }
 
+/// The most `/RoleMap` entries that lead from one structure type to its standard type. Real files
+/// use one or two. The limit keeps a long chain from being walked again for every element.
+pub const MAX_ROLE_STEPS: usize = 256;
+
 /// Resolves a structure type through `/RoleMap` until a standard PDF 1.7 type, an unmapped
-/// name, or a cycle is reached. Standard types return themselves directly.
+/// name, a cycle, or the limit is reached. Standard types return themselves directly.
 pub fn mapped_role(role_map: &HashMap<String, String>, role: &str) -> String {
     let standard = |r: &str| crate::rules::document::STANDARD_TYPES.contains(&r);
     if standard(role) {
@@ -328,7 +332,7 @@ pub fn mapped_role(role_map: &HashMap<String, String>, role: &str) -> String {
         let Some(next) = role_map.get(&current) else {
             break;
         };
-        if *next == current || !seen.insert(current.clone()) {
+        if *next == current || seen.len() == MAX_ROLE_STEPS || !seen.insert(current.clone()) {
             break;
         }
         current = next.clone();

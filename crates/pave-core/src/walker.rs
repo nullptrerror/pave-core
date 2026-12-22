@@ -334,9 +334,9 @@ impl FontWidths {
                 .copied()
                 .unwrap_or(self.missing);
         }
-        usize::try_from(code as i64 - self.first_char)
-            .ok()
-            .and_then(|i| self.widths.get(i))
+        i64::from(code)
+            .checked_sub(self.first_char)
+            .and_then(|i| self.widths.get(usize::try_from(i).ok()?))
             .copied()
             .unwrap_or(self.missing)
     }
@@ -431,7 +431,8 @@ impl CidCMap {
             .rev()
             .find(|&&(l, lo, hi, _)| l == length && code >= lo && code <= hi)
         {
-            return cid + (code - lo);
+            // A CID past the largest number names no glyph, as CID 0 does.
+            return cid.checked_add(code - lo).unwrap_or(0);
         }
         if let Some(cmap) = &self.predefined {
             return cmap.cid(code).unwrap_or(0);
@@ -645,7 +646,8 @@ fn font_object_widths(
             .map(|o| number(doc, o))
             .transpose()?
         {
-            widths.truncate(usize::try_from(last as i64 - first_char + 1).unwrap_or(0));
+            let count = (last as i64).saturating_sub(first_char).saturating_add(1);
+            widths.truncate(usize::try_from(count).unwrap_or(0));
         }
         let descriptor = font
             .get_opt(b"FontDescriptor")
@@ -6388,6 +6390,12 @@ impl Walker<'_> {
                             };
                             let flat = |s: &Vec<[f64; 2]>| {
                                 let p0 = grid(&s[0]);
+                                let from_p0 = |p: (i64, i64)| {
+                                    (
+                                        i128::from(p.0.saturating_sub(p0.0)),
+                                        i128::from(p.1.saturating_sub(p0.1)),
+                                    )
+                                };
                                 let mut p1: Option<(i64, i64)> = None;
                                 for pt in &s[1..] {
                                     let p = grid(pt);
@@ -6395,8 +6403,8 @@ impl Walker<'_> {
                                         None if p != p0 => p1 = Some(p),
                                         None => {}
                                         Some(q)
-                                            if (q.0 - p0.0) as i128 * (p.1 - p0.1) as i128
-                                                != (q.1 - p0.1) as i128 * (p.0 - p0.0) as i128 =>
+                                            if from_p0(q).0 * from_p0(p).1
+                                                != from_p0(q).1 * from_p0(p).0 =>
                                         {
                                             return false;
                                         }
