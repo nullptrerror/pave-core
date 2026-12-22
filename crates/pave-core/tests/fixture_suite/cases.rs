@@ -44,6 +44,52 @@ fn media_clip(content_type: Option<&str>, alt: Option<&[&str]>) -> Vec<u8> {
     d.finish()
 }
 
+/// A table given as rows of cells, each a tag and its `/Table` attributes. An `ID` entry goes on
+/// the cell itself, where the standard puts it.
+fn table(rows: &[&[(&str, lopdf::Dictionary)]]) -> Vec<u8> {
+    let mut d = basic();
+    let table = d.elem(None, "Table");
+    for (r, cells) in rows.iter().enumerate() {
+        let row = d.elem(Some(table), "TR");
+        for (c, (tag, attributes)) in cells.iter().enumerate() {
+            let cell = d.elem(Some(row), tag);
+            let mut attributes = attributes.clone();
+            if let Some(id) = attributes.remove(b"ID") {
+                d.set(cell, "ID", id);
+            }
+            if !attributes.is_empty() {
+                attributes.set("O", "Table");
+                d.set(cell, "A", attributes);
+            }
+            let (x, y) = (72.0 + 120.0 * c as f32, 620.0 - 20.0 * r as f32);
+            d.text(cell, 0, x, y, 12.0, "Cell");
+        }
+    }
+    d.finish()
+}
+
+/// A paragraph with one glyph that `/ToUnicode` maps to `value`, given as UTF-16BE hex digits.
+fn glyph_mapped_to(value: &str, actual_text: Option<&str>) -> Vec<u8> {
+    let mut d = basic();
+    let font = d.type0_font(Some(name("Identity")));
+    d.add_font(0, "C1", font);
+    let cmap = format!(
+        "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Pave-UCS def /CMapType 2 def\n\
+         1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfchar <0003> <{value}> endbfchar endcmap\n\
+         CMapName currentdict /CMap defineresource pop end end"
+    );
+    let stream = lopdf::Stream::new(lopdf::Dictionary::new(), cmap.into_bytes());
+    let to_unicode = d.d.add_object(stream);
+    let font = d.d.get_dictionary_mut(font).unwrap();
+    font.set("ToUnicode", to_unicode);
+    let p = d.elem(None, "P");
+    if let Some(text) = actual_text {
+        d.set(p, "ActualText", text_string(text));
+    }
+    d.text_in(p, 0, "C1", 72.0, 620.0, 24.0, "<0003>");
+    d.finish()
+}
+
 /// Two paragraphs that each declare their language, in a document that does not.
 fn language_on_elements() -> Doc {
     let mut d = Doc::new();
@@ -676,6 +722,34 @@ fixtures! { structure;
     "struct-li-outside-list" => "an LI directly under the Document element", || {
         let mut d = basic(); let li = d.elem(None, "LI"); let b = d.elem(Some(li), "LBody"); d.text(b, 0, 72.0, 620.0, 12.0, "Loose item"); d.finish()
     };
+    "struct-li-other-kids" => "a list item whose label is followed by P, Span, Caption, and L elements instead of an LBody (ISO 32000-1, Table 336)", || {
+        let mut d = basic(); let l = d.elem(None, "L"); let li = d.elem(Some(l), "LI");
+        let lbl = d.elem(Some(li), "Lbl"); d.text(lbl, 0, 72.0, 620.0, 12.0, "1.");
+        for (tag, y) in [("P", 600.0), ("Span", 580.0), ("Caption", 560.0)] { let e = d.elem(Some(li), tag); d.text(e, 0, 90.0, y, 12.0, "Item"); }
+        let inner = d.elem(Some(li), "L"); let li = d.elem(Some(inner), "LI"); let b = d.elem(Some(li), "LBody"); d.text(b, 0, 108.0, 540.0, 12.0, "Nested item");
+        d.finish()
+    };
+    "struct-table-headers-ids" => "a table whose data cells all name their headers, with an unused corner header cell (ISO 14289-1, 7.5)", || table(&[
+        &[("TH", dictionary! { "ID" => text_string("corner") }), ("TH", dictionary! { "ID" => text_string("column") })],
+        &[("TH", dictionary! { "ID" => text_string("row") }), ("TD", dictionary! { "Headers" => vec![text_string("column"), text_string("row")] })],
+    ]);
+    "struct-table-headers-ids-partial" => "a table where one data cell names no headers and the corner header cell has no /Scope", || table(&[
+        &[("TH", dictionary! { "ID" => text_string("corner") }), ("TH", dictionary! { "ID" => text_string("column") })],
+        &[("TH", dictionary! { "ID" => text_string("row") }), ("TD", dictionary! { "Headers" => vec![text_string("column"), text_string("row")] })],
+        &[("TD", dictionary! {}), ("TD", dictionary! { "Headers" => vec![text_string("column")] })],
+    ]);
+    "struct-table-headers-unknown" => "a table whose data cell names a header that does not exist", || table(&[
+        &[("TH", dictionary! { "ID" => text_string("column") })],
+        &[("TD", dictionary! { "Headers" => vec![text_string("other")] })],
+    ]);
+    "struct-table-rowspan-huge" => "a table cell that spans four billion rows", || table(&[
+        &[("TH", dictionary! { "Scope" => "Column", "RowSpan" => 4_000_000_000_i64 }), ("TH", dictionary! { "Scope" => "Column" })],
+        &[("TD", dictionary! {})],
+    ]);
+    "struct-table-spans-overflow" => "table cells whose spans are the largest and smallest integers", || table(&[
+        &[("TH", dictionary! { "Scope" => "Column", "RowSpan" => i64::MAX, "ColSpan" => i64::MAX }), ("TH", dictionary! { "Scope" => "Column", "ColSpan" => i64::MAX })],
+        &[("TD", dictionary! { "RowSpan" => i64::MAX }), ("TD", dictionary! { "RowSpan" => i64::MIN, "ColSpan" => i64::MIN })],
+    ]);
     "struct-table-ok" => "a 2 x 2 table with a header row (TH /Scope /Column)", || {
         let mut d = basic(); let t = d.elem(None, "Table");
         for (r, y) in [(0, 620.0), (1, 600.0)] { let tr = d.elem(Some(t), "TR"); for c in 0..2 {
@@ -1056,6 +1130,9 @@ fixtures! { text;
         d.d.get_dictionary_mut(f).unwrap().set("ToUnicode", tu);
         let p = d.elem(None, "P"); d.text_in(p, 0, "C1", 72.0, 620.0, 24.0, "<0003>"); d.finish()
     };
+    "text-tounicode-byte-order-mark" => "a glyph that /ToUnicode maps to U+FEFF (ISO 14289-1, 7.21.7)", || glyph_mapped_to("FEFF", None);
+    "text-tounicode-noncharacter" => "a glyph that /ToUnicode maps to a letter and U+FFFE (ISO 14289-1, 7.21.7)", || glyph_mapped_to("0041FFFE", None);
+    "text-tounicode-nul-replaced" => "a glyph that /ToUnicode maps to U+0000, in a paragraph with /ActualText", || glyph_mapped_to("0000", Some("A"));
     "text-tounicode-name" => "a font whose /ToUnicode entry is a name (/Identity-H) instead of a CMap stream (ISO 32000-1, Table 111)", || {
         let mut d = basic(); let f = d.font; d.d.get_dictionary_mut(f).unwrap().set("ToUnicode", name("Identity-H")); d.finish()
     };

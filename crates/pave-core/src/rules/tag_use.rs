@@ -23,8 +23,9 @@ const GROUPING: &[&str] = &[
     "NonStruct",
     "Private",
 ];
-const NO_INLINE_KIDS: &[&str] = &[
-    "TOC", "Table", "TR", "THead", "TBody", "TFoot", "L", "Ruby", "Warichu",
+/// Types that hold only their own parts (ISO 32000-1, Tables 333 and 336 to 338).
+const PARTS_ONLY: &[&str] = &[
+    "TOC", "Table", "TR", "THead", "TBody", "TFoot", "L", "LI", "Ruby", "Warichu",
 ];
 const PARAGRAPH: &[&str] = &["H", "H1", "H2", "H3", "H4", "H5", "H6", "P"];
 const INLINE: &[&str] = &[
@@ -141,7 +142,7 @@ pub fn check_tag_use(
             return warn(collector, "at-root", &as_root(role));
         }
         let block = match parent_role {
-            Some(p) if NO_INLINE_KIDS.contains(&p) => {
+            Some(p) if PARTS_ONLY.contains(&p) => {
                 return fail(collector, "not-allowed", &not_allowed(role));
             }
             Some(p) if GROUPING.contains(&p) || PARAGRAPH.contains(&p) || INLINE.contains(&p) => {
@@ -177,7 +178,7 @@ pub fn check_tag_use(
                 return warn(collector, "at-root", &as_root(role));
             }
             let Some(p) = parent_role else { return };
-            if NO_INLINE_KIDS.contains(&p) {
+            if PARTS_ONLY.contains(&p) {
                 fail(collector, "not-allowed", &not_allowed(role))
             } else if PARAGRAPH.contains(&p) {
                 warn(collector, "block-context", &unusual(role))
@@ -194,7 +195,7 @@ pub fn check_tag_use(
                 return warn(collector, "at-root", &as_root(role));
             }
             let p = parent_role;
-            if p.is_some_and(|p| NO_INLINE_KIDS.contains(&p)) {
+            if p.is_some_and(|p| PARTS_ONLY.contains(&p)) {
                 if role == "L" && p == Some("L") {
                     collector.record_pass(UA_WCAG)
                 } else {
@@ -227,7 +228,7 @@ pub fn check_tag_use(
                 return warn(collector, "at-root", &as_root(role));
             }
             let Some(p) = parent_role else { return };
-            if NO_INLINE_KIDS.contains(&p) {
+            if PARTS_ONLY.contains(&p) {
                 let first = parent_index.and_then(|q| edge_element(model, q, true));
                 let last = parent_index.and_then(|q| edge_element(model, q, false));
                 let caption =
@@ -277,7 +278,7 @@ pub fn check_tag_use(
             if orphan {
                 return warn(collector, "at-root", &as_root(role));
             }
-            if parent_role.is_some_and(|p| NO_INLINE_KIDS.contains(&p)) {
+            if parent_role.is_some_and(|p| p != "LI" && PARTS_ONLY.contains(&p)) {
                 fail(collector, "not-allowed", &not_allowed(role))
             } else {
                 collector.record_pass(UA_WCAG)
@@ -288,7 +289,7 @@ pub fn check_tag_use(
                 return warn(collector, "at-root", &as_root(role));
             }
             let p = parent_role;
-            if p.is_some_and(|p| NO_INLINE_KIDS.contains(&p)) {
+            if p.is_some_and(|p| PARTS_ONLY.contains(&p)) {
                 fail(collector, "not-allowed", &not_allowed(role))
             } else if p.is_some_and(|p| PARAGRAPH.contains(&p)) {
                 warn(collector, "unusual", &unusual(role))
@@ -306,7 +307,7 @@ pub fn check_tag_use(
             }
             match parent_role {
                 Some("Document") => collector.record_pass(UA_WCAG),
-                Some(p) if NO_INLINE_KIDS.contains(&p) => {
+                Some(p) if PARTS_ONLY.contains(&p) => {
                     fail(collector, "not-allowed", &not_allowed(role))
                 }
                 Some(_) => warn(collector, "unusual", &unusual(role)),
@@ -318,7 +319,7 @@ pub fn check_tag_use(
                 return collector.record_pass(UA_WCAG);
             }
             match parent_role {
-                Some(p) if NO_INLINE_KIDS.contains(&p) => {
+                Some(p) if PARTS_ONLY.contains(&p) => {
                     fail(collector, "not-allowed", &not_allowed(role))
                 }
                 Some(_) => collector.record_pass(UA_WCAG),
@@ -347,7 +348,7 @@ pub fn check_tag_use(
                 return warn(collector, "at-root", &as_root(role));
             }
             let Some(p) = parent_role else { return };
-            if NO_INLINE_KIDS.contains(&p) {
+            if PARTS_ONLY.contains(&p) {
                 if p == "TOC" {
                     collector.record_pass(UA_WCAG)
                 } else {

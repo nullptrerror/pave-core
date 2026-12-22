@@ -854,13 +854,18 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
     );
 }
 
-/// The ids of the findings that fail `standard` in the named fixture.
-fn failures(name: &str, standard: &str) -> Vec<String> {
+/// The bytes of the named fixture.
+fn build(name: &str) -> Vec<u8> {
     let fixture = fixture_suite::all()
         .into_iter()
         .find(|f| f.name == name)
         .unwrap_or_else(|| panic!("no fixture {name}"));
-    let report = Scanner::scan_bytes(&(fixture.build)(), name, None).expect("scan");
+    (fixture.build)()
+}
+
+/// The ids of the findings that fail `standard` in the named fixture.
+fn failures(name: &str, standard: &str) -> Vec<String> {
+    let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
     report
         .issues
         .iter()
@@ -958,4 +963,78 @@ fn required_document_entries_are_checked() {
     }
     assert!(failures("doc-structure-tree-missing", "pdfua")
         .contains(&"structure-tree/missing".to_string()));
+}
+
+/// ISO 32000-1, Table 336: a list item holds only labels and bodies (Matterhorn 09-005).
+#[test]
+fn list_items_hold_only_labels_and_bodies() {
+    assert_eq!(failures("struct-list-ok", "pdfua"), Vec::<String>::new());
+    let mut found = failures("struct-li-other-kids", "pdfua");
+    found.sort();
+    assert_eq!(
+        found,
+        [
+            "nesting-Caption/not-allowed",
+            "nesting-L/not-allowed",
+            "nesting-P/not-allowed",
+            "nesting-Span/not-allowed",
+        ]
+    );
+}
+
+/// ISO 14289-1, 7.5: header cells need a `/Scope` only when `/Headers` and `/ID` do not already
+/// say which headers belong to each data cell.
+#[test]
+fn header_cells_need_a_scope_only_without_headers_and_ids() {
+    for (name, expected) in [
+        ("struct-table-headers-ids", vec![]),
+        (
+            "struct-table-headers-ids-partial",
+            vec!["header-cells/unassociated"],
+        ),
+        (
+            "struct-table-headers-unknown",
+            vec!["header-cells/unassociated"],
+        ),
+    ] {
+        assert_eq!(failures(name, "pdfua"), expected, "{name}");
+    }
+}
+
+/// ISO 14289-1, 7.21.7: a character maps to a real Unicode value, not to 0, U+FEFF, or U+FFFE
+/// (Matterhorn 31-028 and 31-029). `/ActualText` replaces the text for readers, but does not
+/// change the font.
+#[test]
+fn unicode_values_stand_for_characters() {
+    for name in [
+        "text-tounicode-nul",
+        "text-tounicode-byte-order-mark",
+        "text-tounicode-noncharacter",
+    ] {
+        for standard in ["pdfua", "wcag"] {
+            assert_eq!(
+                failures(name, standard),
+                ["unicode-mapping/invalid"],
+                "{name}"
+            );
+        }
+    }
+    let replaced = "text-tounicode-nul-replaced";
+    assert_eq!(failures(replaced, "pdfua"), ["unicode-mapping/invalid"]);
+    assert_eq!(failures(replaced, "wcag"), Vec::<String>::new());
+}
+
+/// A span is a number from the file, so the cost of a table must not depend on its size.
+#[test]
+fn table_spans_do_not_drive_memory_or_time() {
+    for name in ["struct-table-rowspan-huge", "struct-table-spans-overflow"] {
+        let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+        let shape: Vec<&str> = report
+            .issues
+            .iter()
+            .filter(|i| i.id.starts_with("table-shape/"))
+            .map(|i| i.status.as_str())
+            .collect();
+        assert_eq!(shape, ["warning"], "{name}");
+    }
 }
