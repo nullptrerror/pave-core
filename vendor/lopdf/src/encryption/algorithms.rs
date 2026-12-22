@@ -2,7 +2,7 @@ use super::DecryptionError;
 use super::rc4::Rc4;
 use crate::encodings;
 use crate::encryption::Permissions;
-use crate::{Document, Error, Object};
+use crate::{Dictionary, Document, Error, Object};
 use aes::cipher::{BlockModeDecrypt as _, BlockModeEncrypt as _, KeyInit as _, KeyIvInit as _};
 use md5::{Digest as _, Md5};
 use rand::RngExt as _;
@@ -58,6 +58,13 @@ impl TryFrom<&Document> for PasswordAlgorithm {
                 .ok()
                 .and_then(|obj| value.dereference(obj).ok().map(|(_, o)| o))
         };
+
+        // PAVE: other handlers, such as those for certificates, know no password.
+        if let Some(filter) = deref_entry(b"Filter").and_then(|filter| filter.as_name().ok())
+            && filter != b"Standard"
+        {
+            return Err(Error::UnsupportedSecurityHandler(filter.to_vec()));
+        }
 
         // Get the EncryptMetadata field.
         let encrypt_metadata = match encrypted.get(b"EncryptMetadata") {
@@ -143,8 +150,10 @@ impl TryFrom<&Document> for PasswordAlgorithm {
                 }
                 // The Length field should not be present if V is 4. However, if it is present it
                 // must be 128.
+                // PAVE: shorter RC4 keys occur, and viewers use them.
                 4 => {
-                    if length != 128 {
+                    let short = length % 8 == 0 && (40..128).contains(&length);
+                    if length != 128 && !(short && streams_use_rc4(value, encrypted)) {
                         Err(DecryptionError::InvalidKeyLength)?;
                     }
                 }
@@ -266,6 +275,25 @@ impl TryFrom<&Document> for PasswordAlgorithm {
     }
 }
 
+/// PAVE: the first file identifier. Producers that leave out `/ID`, which is required in an encrypted
+/// file (ISO 32000-1, Table 15), derive the key from an empty one, and viewers do the same.
+fn first_file_id(doc: &Document) -> &[u8] {
+    let id = doc.trailer.get(b"ID").and_then(|id| doc.dereference(id));
+    id.ok()
+        .and_then(|(_, id)| id.as_array().ok()?.first()?.as_str().ok())
+        .unwrap_or_default()
+}
+
+/// PAVE: whether the crypt filter for streams uses RC4 (ISO 32000-1, Table 25).
+fn streams_use_rc4(doc: &Document, encrypted: &Dictionary) -> bool {
+    let name = encrypted.get(b"StmF").and_then(|name| doc.dereference(name));
+    let Some(name) = name.ok().and_then(|(_, name)| name.as_name().ok()) else {
+        return false;
+    };
+    let filters = doc.get_crypt_filters();
+    filters.get(name).is_some_and(|filter| filter.method() == b"V2")
+}
+
 impl PasswordAlgorithm {
     /// Sanitize the password (revision 4 and earlier).
     ///
@@ -327,17 +355,7 @@ impl PasswordAlgorithm {
 
         // Pass the first element of the file's file identifier array (the value of the ID entry in the
         // document's trailer dictionary to the MD5 hash function.
-        let file_id_0 = doc
-            .trailer
-            .get(b"ID")
-            .map_err(|_| DecryptionError::MissingFileID)?
-            .as_array()
-            .map_err(|_| DecryptionError::InvalidType)?
-            .first()
-            .ok_or(DecryptionError::InvalidType)?
-            .as_str()
-            .map_err(|_| DecryptionError::InvalidType)?;
-        hasher.update(file_id_0);
+        hasher.update(first_file_id(doc));
 
         // (Security handlers of revision 4 or greater) If document metadata is not being encrypted,
         // pass 4 bytes with the value 0xFFFFFFFF to the MD5 hash function.
@@ -735,17 +753,7 @@ impl PasswordAlgorithm {
 
         // Pass the first element of the file's file identifier array (the value of the ID entry in the
         // document's trailer dictionary) to the hash function and finish the hash.
-        let file_id_0 = doc
-            .trailer
-            .get(b"ID")
-            .map_err(|_| DecryptionError::MissingFileID)?
-            .as_array()
-            .map_err(|_| DecryptionError::InvalidType)?
-            .first()
-            .ok_or(DecryptionError::InvalidType)?
-            .as_str()
-            .map_err(|_| DecryptionError::InvalidType)?;
-        hasher.update(file_id_0);
+        hasher.update(first_file_id(doc));
 
         let hash = hasher.finalize();
 

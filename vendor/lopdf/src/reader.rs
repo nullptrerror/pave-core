@@ -18,8 +18,9 @@ use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::pin;
 
 use crate::common_data_structures;
-use crate::encryption::{self, EncryptionState};
+use crate::encryption::{self, DecryptionError, EncryptionState};
 use crate::error::{ParseError, XrefError};
+use crate::document::LostPage;
 use crate::load_options::{FilterFunc, LoadOptions};
 use crate::object_stream::ObjectStream;
 use crate::parser;
@@ -597,6 +598,10 @@ impl<'a> Reader<'a> {
             Err(err) => match self.reconstruct_xref_and_trailer() {
                 Some(reconstructed) => {
                     warn!("cross-reference resolution failed ({err}); recovered by scanning for indirect objects");
+                    // deliberate: no on-disk table exists to point at. Zero marks the
+                    // offset "unknown" so `Document::new_from_prev` omits `/Prev` instead
+                    // of recording end-of-file; `object_end` clamps to the buffer either way.
+                    self.document.xref_start = 0;
                     reconstructed
                 }
                 None => return Err(err),
@@ -801,6 +806,10 @@ impl<'a> Reader<'a> {
             Err(err) => match self.reconstruct_xref_and_trailer() {
                 Some(reconstructed) => {
                     warn!("cross-reference resolution failed ({err}); recovered by scanning for indirect objects");
+                    // deliberate: no on-disk table exists to point at. Zero marks the
+                    // offset "unknown" so `Document::new_from_prev` omits `/Prev` instead
+                    // of recording end-of-file; `object_end` clamps to the buffer either way.
+                    self.document.xref_start = 0;
                     reconstructed
                 }
                 None => return Err(err),
@@ -822,29 +831,38 @@ impl<'a> Reader<'a> {
         } else {
             // For non-encrypted PDFs, use the normal loading
             self.load_objects_raw(filter_func)?;
-            // In lenient mode, if the cross-reference table parsed cleanly but its byte
-            // offsets were shifted (e.g. an edited or re-wrapped file) so the trailer's
-            // `/Root` catalog could not be loaded, reconstruct the cross-reference table
-            // by scanning for indirect object headers and reload.
+            // PAVE: in lenient mode, a table that does not lead to all pages is not trusted (its
+            // offsets may be shifted, or it may leave out objects). Rebuild it by scanning for
+            // object headers, and keep the result if it has more pages, or a catalog where there
+            // was none.
+            let pages = self.document.page_iter().count();
+            let missing = |lost: &LostPage| matches!(lost, LostPage::Missing(_));
             if !self.strict
                 && filter_func.is_none()
-                && self
-                    .document
-                    .trailer
-                    .get(b"Root")
-                    .and_then(Object::as_reference)
-                    .ok()
-                    .is_some_and(|root_id| !self.document.objects.contains_key(&root_id))
+                && (pages == 0 || self.document.lost_pages().iter().any(missing))
                 && let Some((xref, trailer)) = self.reconstruct_xref_and_trailer()
             {
-                warn!(
-                    "catalog missing after loading xref entries; recovered by scanning for indirect objects"
-                );
+                let had_catalog = self.document.catalog().is_ok();
+                // Only one set of objects is held at a time.
                 self.document.objects.clear();
-                self.document.max_id = xref.size.saturating_sub(1);
-                self.document.trailer = trailer;
+                let read = (
+                    std::mem::replace(&mut self.document.reference_table, xref.clone()),
+                    std::mem::replace(&mut self.document.trailer, trailer),
+                    std::mem::replace(&mut self.document.max_id, xref.size.saturating_sub(1)),
+                    std::mem::replace(&mut self.document.xref_start, 0),
+                );
                 self.set_reference_table(xref);
                 self.load_objects_raw(filter_func)?;
+                let more_pages = self.document.page_iter().count() > pages;
+                if more_pages || (!had_catalog && self.document.catalog().is_ok()) {
+                    warn!("the cross-reference table leaves out pages; recovered by scanning for indirect objects");
+                } else {
+                    let xref;
+                    (xref, self.document.trailer, self.document.max_id, self.document.xref_start) = read;
+                    self.document.objects.clear();
+                    self.set_reference_table(xref);
+                    self.load_objects_raw(filter_func)?;
+                }
             }
         }
 
@@ -856,6 +874,9 @@ impl<'a> Reader<'a> {
         }
 
         self.resolve_indirect_stream_filters();
+        if !self.strict {
+            self.document.make_pages_indirect();
+        }
 
         Ok(self.document)
     }
@@ -1677,7 +1698,14 @@ impl<'a> Reader<'a> {
     }
 
     fn authenticate_and_setup_encryption(&mut self, require_password: bool) -> Result<Option<String>> {
-        let password_to_use: Option<String> = if self.document.authenticate_password("").is_ok() {
+        let without_password = self.document.authenticate_password("");
+        // PAVE: only a wrong password asks for another one. Other errors say what is not supported.
+        match &without_password {
+            Ok(()) | Err(Error::Decryption(DecryptionError::IncorrectPassword)) => {}
+            Err(Error::NotEncrypted) => return Err(DecryptionError::MissingEncryptDictionary.into()),
+            Err(_) => return without_password.map(|()| None),
+        }
+        let password_to_use: Option<String> = if without_password.is_ok() {
             Some(String::new())
         } else if let Some(ref pwd) = self.password {
             if self.document.authenticate_password(pwd).is_ok() {
@@ -1847,7 +1875,13 @@ impl<'a> Reader<'a> {
         // Read previous Xrefs of linearized or incremental updated document.
         let mut already_seen = HashSet::new();
         let mut prev_xref_start = trailer.remove(b"Prev");
-        while let Some(prev) = prev_xref_start.and_then(|offset| offset.as_i64().ok()) {
+        // PAVE: some producers write the offset as a reference (`/Prev 1234 0 R`).
+        let strict = self.strict;
+        let number = |offset: Object| match offset {
+            Object::Reference((offset, 0)) if !strict => Some(i64::from(offset)),
+            offset => offset.as_i64().ok(),
+        };
+        while let Some(prev) = prev_xref_start.and_then(number) {
             if already_seen.contains(&prev) {
                 break;
             }
@@ -1878,7 +1912,7 @@ impl<'a> Reader<'a> {
     /// raw bytes for indirect-object headers and locating a trailer with a
     /// usable `/Root`. Returns `None` (caller keeps the original error) when
     /// strict mode forbids recovery or nothing usable was found.
-    fn reconstruct_xref_and_trailer(&mut self) -> Option<(Xref, Dictionary)> {
+    fn reconstruct_xref_and_trailer(&self) -> Option<(Xref, Dictionary)> {
         if self.strict {
             return None;
         }
@@ -1889,26 +1923,107 @@ impl<'a> Reader<'a> {
             return None;
         }
 
+        // PAVE: objects in object streams have no header of their own.
+        let streams = self.objects_of_type(&markers, b"ObjStm");
+        let mut streams = streams.iter().peekable();
         let mut xref = Xref::new(markers.len() as u32, XrefType::CrossReferenceTable);
-        for (offset, (number, generation)) in markers {
+        for &(offset, (number, generation)) in &markers {
             // Incremental updates append, so later revisions win.
             xref.insert(number, XrefEntry::Normal { offset, generation });
+            if let Some((_, stream)) = streams.next_if(|(at, _)| *at == offset)
+                && let Ok(stream) = stream.as_stream()
+            {
+                let inside = ObjectStream::object_numbers(stream, self.max_decompressed_size);
+                for (index, inner) in inside.unwrap_or_default().into_iter().enumerate() {
+                    if inner != number && inner <= MAX_RECONSTRUCTED_OBJECTS as u32 {
+                        let (container, index) = (number, index as u16);
+                        xref.insert(inner, XrefEntry::Compressed { container, index });
+                    }
+                }
+            }
         }
         // Normalize like `resolve_xref_and_trailer`: size spans object numbers
         // up to the highest, not physical copies across incremental updates.
         xref.size = xref.max_id().saturating_add(1);
 
-        let (_trailer_pos, trailer) = self.find_latest_trailer(&xref)?;
-        // deliberate: no on-disk table exists to point at. Zero marks the
-        // offset "unknown" so `Document::new_from_prev` omits `/Prev` instead
-        // of recording end-of-file; `object_end` clamps to the buffer either way.
-        self.document.xref_start = 0;
-
+        let trailer = match self.find_latest_trailer(&xref) {
+            Some((_, trailer)) => trailer,
+            None => self.trailer_from_objects(&markers, &xref)?,
+        };
         warn!(
             "reconstructed cross-reference table with {} objects by scanning for indirect objects",
             xref.entries.len()
         );
         Some((xref, trailer))
+    }
+
+    /// PAVE: the objects at `markers` whose `/Type` is `name`, with their offsets. Only objects in
+    /// which the name occurs are parsed, and each only up to the next marker.
+    fn objects_of_type(&self, markers: &[(u32, ObjectId)], name: &[u8]) -> Vec<(u32, Object)> {
+        let pattern = [b"/", name].concat();
+        let find = |bytes: &[u8], word: &[u8]| bytes.windows(word.len()).position(|window| window == word);
+        // Knows no other objects: the table that would lead to them is the one being rebuilt.
+        let mut part = Reader {
+            buffer: self.buffer,
+            document: Document::new(),
+            encryption_state: None,
+            raw_objects: BTreeMap::new(),
+            password: None,
+            strict: self.strict,
+            max_decompressed_size: self.max_decompressed_size,
+            normal_offsets: Vec::new(),
+        };
+        let mut found: Vec<(u32, Object)> = Vec::new();
+        for (i, &(offset, id)) in markers.iter().enumerate() {
+            let end = markers.get(i + 1).map_or(self.buffer.len(), |next| next.0 as usize);
+            let bytes = &self.buffer[offset as usize..end];
+            let dictionary = &bytes[..find(bytes, b"stream").unwrap_or(bytes.len())];
+            if find(dictionary, &pattern).is_none() {
+                continue;
+            }
+            part.buffer = &self.buffer[..end];
+            let object = part.read_object_to(offset as usize, end, Some(id), &mut HashSet::from([id]));
+            let Ok((_, mut object)) = object else { continue };
+            if object.type_name().is_ok_and(|found| found == name) {
+                // The `/Length` is in another object, so take everything up to `endstream`.
+                if let Object::Stream(stream) = &mut object
+                    && let Some(start) = stream.start_position
+                    && stream.content.is_empty()
+                    && let Some(length) = Self::search_substring(&part.buffer[start..], b"endstream", 0)
+                {
+                    stream.set_content(self.buffer[start..start + length].to_vec());
+                }
+                found.push((offset, object));
+            }
+        }
+        found
+    }
+
+    /// PAVE: a trailer for a file without a usable one: the dictionary of the last cross-reference
+    /// stream with a `/Root` that exists, or else the last catalog (ISO 32000-1, 7.5.5 and 7.5.8.2).
+    fn trailer_from_objects(&self, markers: &[(u32, ObjectId)], xref: &Xref) -> Option<Dictionary> {
+        let streams = self.objects_of_type(markers, b"XRef");
+        let from_stream = streams.into_iter().rev().find_map(|(_, object)| {
+            let mut dict = object.as_stream().ok()?.dict.clone();
+            let root = dict.get(b"Root").and_then(Object::as_reference).ok()?;
+            for key in [&b"Length"[..], b"W", b"Index", b"Filter", b"DecodeParms", b"Prev", b"Type"] {
+                dict.remove(key);
+            }
+            xref.entries.contains_key(&root.0).then_some(dict)
+        });
+        from_stream.or_else(|| {
+            // Without the encryption dictionary, strings and streams would be read as they are.
+            if self.buffer.windows(8).any(|window| window == b"/Encrypt") {
+                return None;
+            }
+            let last = |(offset, _): &(u32, Object)| {
+                let marker = &markers[markers.partition_point(|m| m.0 < *offset)];
+                let current = matches!(xref.get(marker.1.0), Some(XrefEntry::Normal { offset: at, .. }) if at == offset);
+                current.then_some(marker.1)
+            };
+            let root = self.objects_of_type(markers, b"Catalog").iter().rev().find_map(last)?;
+            Some(Dictionary::from_iter([("Root", Object::Reference(root))]))
+        })
     }
 
     /// PAVE: in lenient mode, point cross-reference entries whose offset leads to no object header
@@ -1970,6 +2085,8 @@ impl<'a> Reader<'a> {
         let mut at_line_start = true;
         // PAVE: false once no `endstream` follows, so that it is not looked for again.
         let mut streams_end = true;
+        // PAVE: up to here, no `/Length` was found.
+        let mut looked_at = 0;
         let mut pos = 0;
         while pos < buffer.len() {
             // Skip raw stream data: an uncompressed payload may embed
@@ -1977,6 +2094,8 @@ impl<'a> Reader<'a> {
             // override the genuine entries for those object numbers.
             if buffer[pos..].starts_with(STREAM_KEYWORD)
                 && !buffer[..pos].ends_with(b"end")
+                // PAVE: the keyword follows a dictionary. Elsewhere it is a word, as in a comment.
+                && buffer[..pos].trim_ascii_end().ends_with(b">>")
                 && matches!(buffer.get(pos + STREAM_KEYWORD.len()), Some(b'\r' | b'\n'))
             {
                 let after_keyword = pos + STREAM_KEYWORD.len();
@@ -1997,13 +2116,14 @@ impl<'a> Reader<'a> {
                 // dictionary's /Length hint so the payload cannot hide
                 // line-start pseudo headers, while objects written after it
                 // stay reachable.
-                if let Some(resume) = Self::payload_end_by_length(buffer, pos) {
+                if let Some(resume) = Self::payload_end_by_length(buffer, looked_at, pos) {
                     pos = resume;
                     at_line_start = false;
                     continue;
                 }
                 // Unusable /Length too: nothing bounds the payload, so keep
                 // scanning byte by byte rather than dropping what follows.
+                looked_at = after_keyword;
             }
             // Anchor at line starts so pseudo headers buried after another
             // token (string literal, comment) are never mistaken for markers.
@@ -2029,6 +2149,12 @@ impl<'a> Reader<'a> {
                     markers.push((pos as u32, id));
                 }
             }
+            // PAVE: some files put the next object on the same line.
+            if buffer[pos..].starts_with(b"endobj") {
+                pos += b"endobj".len();
+                at_line_start = true;
+                continue;
+            }
             match buffer[pos] {
                 b'\r' | b'\n' => at_line_start = true,
                 b' ' | b'\t' => {}
@@ -2047,15 +2173,15 @@ impl<'a> Reader<'a> {
     /// absent, indirect, or points outside the buffer — damaged files tend
     /// to carry wrong `/Length` values, so it must stay a hint, never a hard
     /// boundary.
-    fn payload_end_by_length(buffer: &[u8], stream_pos: usize) -> Option<usize> {
+    fn payload_end_by_length(buffer: &[u8], from: usize, stream_pos: usize) -> Option<usize> {
         const LENGTH_KEY: &[u8] = b"/Length";
         const OBJ_KEYWORD: &[u8] = b"obj";
         const STREAM_KEYWORD_LEN: usize = b"stream".len();
 
         // PAVE: a stream dictionary is short, and an unlimited search would be repeated for every
-        // `stream` keyword of a damaged file.
+        // `stream` keyword of a damaged file. For the same reason, look only after the last one.
         const MAX_DICT: usize = 4096;
-        let buffer_start = stream_pos.saturating_sub(MAX_DICT);
+        let buffer_start = stream_pos.saturating_sub(MAX_DICT).max(from);
         let head = &buffer[buffer_start..stream_pos];
         let obj_pos = head
             .windows(OBJ_KEYWORD.len())
@@ -2904,7 +3030,7 @@ fn objects_at_wrong_offsets_are_found_by_their_header() {
 fn scanning_for_objects_takes_linear_time() {
     let began = std::time::Instant::now();
     let mut pdf = b"%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n".to_vec();
-    pdf.extend(b"stream\n".repeat(100_000));
+    pdf.extend(b">>stream\n".repeat(100_000));
     pdf.extend(b"trailer\n<< /Root 1 0 R >>\n%%EOF\n");
     let _ = Document::load_mem(&pdf);
 
@@ -2920,4 +3046,92 @@ fn scanning_for_objects_takes_linear_time() {
     let pdf = format!("{body}xref\n0 60000\n{table}trailer\n<< /Size 60000 /Root 1 0 R /Encrypt << /Filter /Standard >> >>\nstartxref\n{start}\n%%EOF\n");
     let _ = Document::load_mem(pdf.as_bytes());
     assert!(began.elapsed().as_secs() < 20, "{:?}", began.elapsed());
+}
+
+#[cfg(all(test, not(feature = "async")))]
+mod recovery_tests {
+    use super::*;
+
+    const CATALOG: &str = "<< /Type /Catalog /Pages 2 0 R >>";
+    const PAGES: &str = "<< /Type /Pages /Kids [3 0 R] /Count 1 >>";
+    const PAGE: &str = "<< /Type /Page /Parent 2 0 R >>";
+
+    fn pages(pdf: &[u8]) -> usize {
+        Document::load_mem(pdf).map_or(0, |doc| doc.get_pages().len())
+    }
+
+    #[test]
+    fn a_table_without_the_pages_is_rebuilt() {
+        // The entry of the page tree leads to a wrong object, which has a valid header.
+        let pdf = pdf_with_offsets(&[CATALOG, PAGES, PAGE, "<< /Kids [] >>"], |_| 0, "");
+        let at = |n: usize| pdf.windows(7).position(|w| w == format!("{n} 0 obj").as_bytes()).unwrap();
+        let text = String::from_utf8(pdf.clone()).unwrap();
+        let wrong = text.replace(&format!("{:010} 00000 n", at(2)), &format!("{:010} 00000 n", at(4)));
+        assert_ne!(text, wrong);
+        assert_eq!(pages(wrong.as_bytes()), 1);
+
+        // One of two pages is not in the table.
+        let two = "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>";
+        let pdf = pdf_with_offsets(&[CATALOG, two, PAGE, PAGE], |_| 0, "");
+        let text = String::from_utf8(pdf).unwrap();
+        let start = text.rfind("xref\n0 5").unwrap();
+        let short = text[..start].to_string() + &text[start..].replacen("0 5", "0 4", 1).replacen(" 00000 n \ntrailer", " 00000 f \ntrailer", 1);
+        assert_eq!(pages(short.as_bytes()), 2);
+
+        // Nothing better is found for a document that has no pages.
+        let empty = "<< /Type /Pages /Kids [] /Count 0 >>";
+        let doc = Document::load_mem(&pdf_with_offsets(&[CATALOG, empty], |_| 0, "/Info 1 0 R")).unwrap();
+        assert!(doc.trailer.has(b"Info") && doc.xref_start > 0);
+        assert_eq!(doc.objects.len(), 2);
+    }
+
+    #[test]
+    fn an_older_table_is_found_through_a_reference() {
+        let mut pdf = pdf_with_offsets(&[CATALOG, PAGES, PAGE, "<< /Marker 1 >>"], |_| 0, "");
+        let old = pdf.windows(5).rposition(|w| w == b"\nxref").unwrap() + 1;
+        let (page, new) = (pdf.len(), pdf.len() + b"3 0 obj\n".len() + PAGE.len() + b"\nendobj\n".len());
+        pdf.extend(format!("3 0 obj\n{PAGE}\nendobj\nxref\n3 1\n{page:010} 00000 n \ntrailer\n<< /Size 5 /Root 1 0 R /Prev {old} 0 R >>\nstartxref\n{new}\n%%EOF\n").bytes());
+        let doc = Document::load_mem(&pdf).unwrap();
+        assert!(doc.has_object((4, 0)) && doc.xref_start == new);
+    }
+
+    #[test]
+    fn a_file_without_a_trailer_is_read_from_its_catalog() {
+        let body = format!("%PDF-1.7\n1 0 obj\n{CATALOG}\nendobj 2 0 obj\n{PAGES}\nendobj\n3 0 obj\n{PAGE}\nendobj\n");
+        assert_eq!(pages(body.as_bytes()), 1);
+        assert_eq!(pages(format!("{body}trailer\n<< /Size 4 >>\n").as_bytes()), 1);
+        // The strings of an encrypted file would not be decrypted.
+        assert!(Document::load_mem(format!("{body}trailer\n<< /Encrypt 9 0 R >>\n").as_bytes()).is_err());
+    }
+
+    #[test]
+    fn objects_in_object_streams_are_found_without_a_table() {
+        let inner = [(1, CATALOG), (2, PAGES), (3, PAGE)];
+        let (mut index, mut data) = (String::new(), String::new());
+        for (number, object) in inner {
+            index += &format!("{number} {} ", data.len());
+            data += &format!("{object} ");
+        }
+        let (first, length) = (index.len(), index.len() + data.len());
+        // The length is in an object after the stream, as producers that write in one pass do it.
+        let stream = format!(
+            "4 0 obj\n<< /Type /ObjStm /N 3 /First {first} /Length 5 0 R >>\nstream\n{index}{data}\nendstream\nendobj\n5 0 obj\n{length}\nendobj\n"
+        );
+        let trailer = "6 0 obj\n<< /Type /XRef /Size 7 /W [1 2 1] /Root 1 0 R /Marker 1 /Length 0 >>\nstream\n\nendstream\nendobj\n";
+        let comment = "% The word at the end is no keyword: stream\n";
+        let doc = Document::load_mem(format!("%PDF-1.7\n{comment}{stream}{trailer}").as_bytes()).unwrap();
+        assert_eq!(doc.get_pages().len(), 1);
+        assert!(doc.trailer.has(b"Marker") && !doc.trailer.has(b"W"));
+
+        // A later revision outside the stream wins, an earlier one does not.
+        let page = |mark: &str| format!("3 0 obj\n<< /Type /Page /{mark} 1 >>\nendobj\n");
+        let (old, new) = (page("Old"), page("New"));
+        for (pdf, mark) in [
+            (format!("%PDF-1.7\n{old}{stream}{trailer}"), &b"Parent"[..]),
+            (format!("%PDF-1.7\n{stream}{new}{trailer}"), b"New"),
+        ] {
+            let doc = Document::load_mem(pdf.as_bytes()).unwrap();
+            assert!(doc.get_dictionary((3, 0)).unwrap().has(mark), "{pdf}");
+        }
+    }
 }

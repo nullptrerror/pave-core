@@ -36,7 +36,7 @@ mod save_options;
 #[cfg(feature = "font_embedding")]
 mod font;
 
-pub use document::Document;
+pub use document::{Document, LostPage};
 pub use object::{Dictionary, DictionaryHasher, Object, ObjectId, Stream, StringFormat};
 pub use parser::{RealParser, real_parser, set_real_parser};
 

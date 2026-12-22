@@ -3419,6 +3419,29 @@ fixtures! { contrast;
         d.resources[0].set("XObject", dictionary! { "Fm1" => Object::Reference(forms[0]) });
         d.contents[0].extend_from_slice(b" /Artifact BMC q /Fm1 Do Q EMC");
         d.finish()
+    };    "page-tree-missing-page" => "Second entry of the page tree leads to an object that does not exist, so a page is missing from the check (ISO 32000-1, 7.7.3.2)", || {
+        let mut d = basic();
+        d.patches.push(Box::new(|doc| {
+            let pages = page_tree(doc);
+            let kids = pages.get_mut(b"Kids").unwrap().as_array_mut().unwrap();
+            kids.push(Object::Reference((9_999, 0)));
+        }));
+        d.finish()
+    };
+    "page-tree-no-pages" => "Page tree without entries: no content can be checked, so the document must not pass (ISO 32000-1, 7.7.3.2)", || {
+        let mut d = basic();
+        d.patches.push(Box::new(|doc| page_tree(doc).set("Kids", Vec::<Object>::new())));
+        d.finish()
+    };
+    "page-tree-untyped-nodes" => "Page and page tree node without /Type are checked like others, as viewers show them (ISO 32000-1, Tables 29 and 30)", || {
+        let mut d = basic();
+        d.patches.push(Box::new(|doc| {
+            let page = doc.get_pages()[&1];
+            doc.get_dictionary_mut(page).unwrap().remove(b"Type");
+            page_tree(doc).remove(b"Type");
+        }));
+        d.draw(0, "BT /F1 12 Tf 72 560 Td (Untagged) Tj ET");
+        d.finish()
     };
     "page-content-cut-data" => "Form XObject whose compressed data ends early: what comes before the end is checked, and page-content/not-checked says that the rest is missing (ISO 32000-1, 7.4.4)", || {
         let mut d = basic();
@@ -3450,4 +3473,10 @@ fixtures! { contrast;
         draw_form(&mut d, filters, (hex + ">").into_bytes());
         d.finish()
     };
+}
+
+fn page_tree(doc: &mut lopdf::Document) -> &mut lopdf::Dictionary {
+    let root = doc.catalog().unwrap().get(b"Pages").unwrap();
+    let root = root.as_reference().unwrap();
+    doc.get_dictionary_mut(root).unwrap()
 }

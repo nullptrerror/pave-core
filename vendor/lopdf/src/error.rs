@@ -32,7 +32,7 @@ pub enum Error {
     #[error("couldn't parse input")]
     Parse(#[from] ParseError),
     /// Error when decrypting the contents of the file
-    #[error("decryption error")]
+    #[error("{0}")]
     Decryption(#[from] encryption::DecryptionError),
     /// Dictionary key was not found.
     #[error("missing required dictionary key \"{0}\"")]
@@ -117,7 +117,7 @@ pub enum Error {
     #[error("unsupported crypt filter {0}")]
     UnsupportedCryptFilter(String),
     /// Encountered an unsupported security handler.
-    #[error("unsupported security handler")]
+    #[error("unsupported security handler {}", String::from_utf8_lossy(.0))]
     UnsupportedSecurityHandler(Vec<u8>),
     /// Encountered when a differences code is out of bounds.
     #[error("invalid encoding difference code: {code}")]
