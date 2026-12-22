@@ -79,6 +79,8 @@ enum ImagePixels {
     DeferredXObject {
         id: ObjectId,
         budget_bytes: usize,
+        /// The cost of the colour space, which must not depend on whether the pixels are decoded.
+        color_cost: usize,
         decoded: OnceLock<Option<Box<ImagePixels>>>,
         reading: Arc<DocumentReading>,
     },
@@ -248,6 +250,20 @@ impl DecodedImage {
                 + am.smask.as_ref().map_or(0, DecodedImage::byte_size)
         });
         base + extra
+    }
+
+    /// The most work that `sample` takes, as `Function::cost` counts it.
+    pub fn sample_cost(&self) -> usize {
+        let own = match &self.pixels {
+            ImagePixels::RawU8 { space, .. } => space.cost() as usize,
+            ImagePixels::DeferredXObject { color_cost, .. } => *color_cost,
+            _ => 0,
+        };
+        let masks = self.alpha_mask.as_ref().map_or(0, |masks| {
+            let masks = [&masks.mask, &masks.smask].into_iter().flatten();
+            masks.map(Self::sample_cost).sum()
+        });
+        4 * own + masks
     }
 
     /// Samples the image at normalized image-space coordinates `(u, v)` (`u` left-to-right,
@@ -527,6 +543,11 @@ pub fn decode_xobject(
                         let interpolate = get_dict_entry(doc, dict, b"Interpolate")
                             .and_then(get_bool)
                             .unwrap_or(false);
+                        let space = dict
+                            .get(b"ColorSpace")
+                            .ok()
+                            .map(|cs| parse_space(doc, cs, &reading.functions))
+                            .unwrap_or(Space::Rgb);
                         let matte = get_dict_entry(doc, &smask_stream.dict, b"Matte")
                             .and_then(|o| get_array(doc, o))
                             .and_then(|a| {
@@ -534,13 +555,7 @@ pub fn decode_xobject(
                                     .iter()
                                     .map(|o| resolve(doc, o).and_then(get_number))
                                     .collect();
-                                let vals = vals?;
-                                let space = dict
-                                    .get(b"ColorSpace")
-                                    .ok()
-                                    .map(|cs| parse_space(doc, cs, &reading.functions))
-                                    .unwrap_or(Space::Rgb);
-                                to_rgb(&space, &vals)
+                                to_rgb(&space, &vals?)
                             });
                         return Some(DecodedImage {
                             width: width as u32,
@@ -549,6 +564,7 @@ pub fn decode_xobject(
                             pixels: ImagePixels::DeferredXObject {
                                 id,
                                 budget_bytes: pixels_count * 3,
+                                color_cost: space.cost() as usize,
                                 decoded: OnceLock::new(),
                                 reading: Arc::clone(reading),
                             },

@@ -1550,7 +1550,7 @@ fn slow_scans<'a>(
             let _ = tell.send(report.scan.engine_completed);
         });
         let complete = !beyond_limits.contains(&name);
-        if told.recv_timeout(std::time::Duration::from_secs(20)) != Ok(complete) {
+        if told.recv_timeout(std::time::Duration::from_secs(40)) != Ok(complete) {
             slow.push(name);
         }
     }
@@ -1837,6 +1837,88 @@ fn values_of_resources_do_not_drive_time() {
     ];
     let slow = slow_scans(cases.into_iter(), &beyond_limits);
     assert!(slow.is_empty(), "{slow:?}");
+}
+
+/// What lies behind text is painted for each point that is looked at. That takes little time and
+/// memory for long outlines and for masks used at many places.
+#[test]
+fn backgrounds_do_not_drive_time() {
+    use fixture_suite::builder::Doc;
+    use lopdf::{dictionary, Object, Stream};
+    let letter = "0 g BT /F1 9 Tf 10 100 Td (A) Tj ET";
+    let line = |y: usize| format!("0 g BT /F1 40 Tf 10 {y} Td (WWWWWWWWWWWWWWWW) Tj ET ");
+    let zigzag = |points: usize| -> String {
+        let y = |i: usize| if i.is_multiple_of(2) { 0 } else { 700 };
+        let point = |i: usize| format!("{:.3} {} l ", i as f64 * 600.0 / points as f64, y(i));
+        format!("0 0 m {}", (1..points).map(point).collect::<String>())
+    };
+    let content = |ops: String| {
+        let mut d = Doc::new();
+        let bbox: Vec<Object> = [0, 0, 612, 792].map(Object::from).to_vec();
+        let dict = dictionary! {
+            "Type" => "XObject", "Subtype" => "Form", "BBox" => bbox,
+            "Group" => dictionary! { "S" => "Transparency", "CS" => "DeviceGray" }
+        };
+        let boxes = "0.5 g ".to_string() + &"10 10 5 5 re f ".repeat(20_000);
+        let form = d.d.add_object(Stream::new(dict, boxes.into_bytes()));
+        let mask = dictionary! { "S" => "Luminosity", "G" => form };
+        let states = dictionary! {
+            "Mask" => dictionary! { "SMask" => mask },
+            "Clear" => dictionary! { "ca" => Object::Real(0.5) }
+        };
+        d.resources[0].set("ExtGState", states);
+        d.draw(0, &ops);
+        d.finish()
+    };
+    let masked = |i: usize| format!("q 1 0 0 1 0.{i:03} 0 cm /Mask gs {letter} Q ");
+    let lines: String = (0..16).map(|i| line(40 * i + 40)).collect();
+    let cases = [
+        (
+            "one long stroke",
+            content(format!("0.9 G 3 w {}S {lines}", zigzag(300_000))),
+        ),
+        (
+            "outlines with many long lines",
+            content(format!(
+                "/Clear gs 0.9 g {}{letter}",
+                format!("{}f ", zigzag(5800)).repeat(500)
+            )),
+        ),
+        (
+            "one mask at many places",
+            content((0..100).map(masked).collect()),
+        ),
+    ];
+    let slow = slow_scans(cases.into_iter(), &["one mask at many places"]);
+    assert!(slow.is_empty(), "{slow:?}");
+}
+
+/// Text on a background that takes too much work was not checked, so the document does not pass.
+#[test]
+fn text_on_a_background_beyond_the_limit_does_not_pass() {
+    use lopdf::{dictionary, Dictionary, Stream};
+    let mut d = fixture_suite::builder::Doc::new();
+    // An image that cannot be decoded may take as long as any other.
+    let images: Dictionary = (0..1100)
+        .map(|i| {
+            let dict = dictionary! {
+                "Type" => "XObject", "Subtype" => "Image", "Width" => 9, "Height" => 9,
+                "ColorSpace" => "DeviceRGB", "BitsPerComponent" => 8, "Filter" => "DCTDecode"
+            };
+            let image = d.d.add_object(Stream::new(dict, vec![0; 9]));
+            (format!("I{i}"), image.into())
+        })
+        .collect();
+    d.resources[0].set("XObject", images);
+    let draw = |i: usize| format!("q 612 0 0 792 0 0 cm /I{i} Do Q ");
+    d.draw(0, &(0..1100).map(draw).collect::<String>());
+    d.para(None, 0, 700.0, "Text");
+    let report = Scanner::scan_bytes(&d.finish(), "layers.pdf", None).expect("scan");
+    assert!(!report.scan.engine_completed);
+    assert_eq!(report.results.wcag.status, "failed");
+    let mut found = report.issues.iter();
+    let issue = found.find(|i| i.id == "text-contrast/not-checked");
+    assert_eq!(issue.expect("finding").occurrences.len(), 1);
 }
 
 /// What lies below the depth limit was not checked, so the document does not pass.

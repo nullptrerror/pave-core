@@ -7254,17 +7254,41 @@ pub fn form_leaves_with_hooks(
     ctm: Matrix,
     hooks: &dyn ScanHooks,
 ) -> Result<(Vec<Value>, Vec<Value>), String> {
-    stream_leaves(doc, form, ctm, true, None, hooks)
+    stream_leaves(doc, form, ctm, true, hooks)
 }
 
-/// `form_leaves` for a form that uses the fonts and functions of others.
-pub(crate) fn form_leaves_with(
+/// What a form or a pattern's cell paints, as `validator_inventory_records` has it for a page.
+pub(crate) struct Painted {
+    pub leaves: RecordBatch,
+    pub clips: Vec<Value>,
+}
+
+/// What reading a form or a pattern's cell takes, also if it fails.
+#[derive(Default)]
+pub(crate) struct PaintCost {
+    pub bytes: usize,
+    pub operations: usize,
+    pub record_bytes: usize,
+}
+
+/// `form_leaves` for the renderer, for a form that uses the fonts and functions of others.
+pub(crate) fn form_painted(
     doc: &Document,
     form: ObjectId,
     ctm: Matrix,
     reading: &DocumentReading,
-) -> Result<(Vec<Value>, Vec<Value>), String> {
-    stream_leaves(doc, form, ctm, true, Some(reading), &DEFAULT_HOOKS)
+    cost: &mut PaintCost,
+) -> Result<Painted, String> {
+    stream_painted(
+        doc,
+        form,
+        ctm,
+        true,
+        false,
+        Some(reading),
+        &DEFAULT_HOOKS,
+        cost,
+    )
 }
 
 /// Leaves of a tiling pattern's cell (ISO 32000-1, 8.7.3.1) painted with `matrix` (default hooks).
@@ -7283,17 +7307,27 @@ pub fn pattern_leaves_with_hooks(
     matrix: Matrix,
     hooks: &dyn ScanHooks,
 ) -> Result<(Vec<Value>, Vec<Value>), String> {
-    stream_leaves(doc, pattern, matrix, false, None, hooks)
+    stream_leaves(doc, pattern, matrix, false, hooks)
 }
 
-/// `pattern_leaves` for a pattern that uses the fonts and functions of others.
-pub(crate) fn pattern_leaves_with(
+/// `pattern_leaves` for the renderer, for a pattern that uses the fonts and functions of others.
+pub(crate) fn pattern_painted(
     doc: &Document,
     pattern: ObjectId,
     matrix: Matrix,
     reading: &DocumentReading,
-) -> Result<(Vec<Value>, Vec<Value>), String> {
-    stream_leaves(doc, pattern, matrix, false, Some(reading), &DEFAULT_HOOKS)
+    cost: &mut PaintCost,
+) -> Result<Painted, String> {
+    stream_painted(
+        doc,
+        pattern,
+        matrix,
+        false,
+        false,
+        Some(reading),
+        &DEFAULT_HOOKS,
+        cost,
+    )
 }
 
 /// Content leaves parsed from raw stream bytes without resources, painted with `ctm` and clipped
@@ -7389,9 +7423,25 @@ fn stream_leaves(
     form: ObjectId,
     ctm: Matrix,
     apply_matrix: bool,
-    reading: Option<&DocumentReading>,
     hooks: &dyn ScanHooks,
 ) -> Result<(Vec<Value>, Vec<Value>), String> {
+    let mut cost = PaintCost::default();
+    let painted = stream_painted(doc, form, ctm, apply_matrix, true, None, hooks, &mut cost)?;
+    let leaves = painted.leaves.iter().map(|r| r.to_value()).collect();
+    Ok((leaves, painted.clips))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn stream_painted(
+    doc: &Document,
+    form: ObjectId,
+    ctm: Matrix,
+    apply_matrix: bool,
+    inventory_fields: bool,
+    reading: Option<&DocumentReading>,
+    hooks: &dyn ScanHooks,
+    cost: &mut PaintCost,
+) -> Result<Painted, String> {
     let stream = doc
         .get_object(form)
         .map_err(error)?
@@ -7419,9 +7469,12 @@ fn stream_leaves(
         .map(|b| rectangle(state.ctm, b));
     state.clipped = true;
     state.clip = intersect(None, bounds);
+    // What cannot be read may be as long as any other.
+    cost.bytes = MAX_BYTES;
     let bytes = stream
         .get_plain_content_with_limit(MAX_BYTES)
         .map_err(error)?;
+    cost.bytes = bytes.len();
     let parents = HashMap::new();
     let unshared = DocumentReading::default();
     let shared = reading.unwrap_or(&unshared);
@@ -7454,7 +7507,7 @@ fn stream_leaves(
         any_clipped: false,
         subpaths: Default::default(),
         codes_scratch: Vec::new(),
-        inventory_fields: true,
+        inventory_fields,
         sidecar_operands: false,
         text_operands: TextOperands::default(),
         sequences: Vec::new(),
@@ -7473,7 +7526,7 @@ fn stream_leaves(
         Some(_) => Some(ResourceOwner::ObjectWithResources(form)),
         None => None,
     };
-    walker.walk(
+    let walked = walker.walk(
         &bytes,
         &resources,
         resources_owner,
@@ -7482,9 +7535,17 @@ fn stream_leaves(
         state,
         &[],
         0,
-    )?;
-    let clips = walker.clip_values();
-    Ok((walker.leaves.iter().map(|r| r.to_value()).collect(), clips))
+    );
+    *cost = PaintCost {
+        bytes: walker.decoded_bytes,
+        operations: walker.operations,
+        record_bytes: walker.leaves.byte_len(),
+    };
+    walked?;
+    Ok(Painted {
+        clips: walker.clip_values(),
+        leaves: walker.leaves,
+    })
 }
 
 pub fn inventory(doc: &Document, pages: &[ObjectId], page_index: u32) -> Result<Value, String> {

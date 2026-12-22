@@ -382,6 +382,9 @@ impl Leaf {
     }
 }
 
+/// Rows of a `FillIndex` that an edge may be in on average.
+const MAX_ROWS_PER_EDGE: usize = 8;
+
 /// Flattened polygon edges bucketed into horizontal bands for fast scanline queries.
 #[derive(Debug)]
 pub struct FillIndex {
@@ -458,20 +461,30 @@ impl FillIndex {
             .iter()
             .map(|e| e.0 .1.max(e.1 .1))
             .fold(f64::NEG_INFINITY, f64::max);
-        let n = (edges.len() / 8).clamp(1, 4096);
-        let band = if top > bottom {
-            (top - bottom) / n as f64
-        } else {
-            1.
+        let height = |n: usize| {
+            if top > bottom {
+                (top - bottom) / n as f64
+            } else {
+                1.
+            }
         };
+        let rows_of = |e: &((f64, f64), (f64, f64)), n: usize| {
+            let row = |y| Self::row_of(bottom, height(n), n, y);
+            row(e.0 .1.min(e.1 .1))..=row(e.0 .1.max(e.1 .1))
+        };
+        // Long edges are in many rows. With fewer rows they take less memory, and a row has no more
+        // edges than before.
+        let mut n = (edges.len() / 8).clamp(1, 4096);
+        while n > 1
+            && edges.iter().map(|e| rows_of(e, n).count()).sum::<usize>()
+                > MAX_ROWS_PER_EDGE * edges.len()
+        {
+            n /= 2;
+        }
+        let band = height(n);
         let mut rows = vec![Vec::new(); n];
         for (k, e) in edges.iter().enumerate() {
-            let (lo, hi) = (e.0 .1.min(e.1 .1), e.0 .1.max(e.1 .1));
-            let (r0, r1) = (
-                Self::row_of(bottom, band, n, lo),
-                Self::row_of(bottom, band, n, hi),
-            );
-            for row in &mut rows[r0..=r1] {
+            for row in &mut rows[rows_of(e, n)] {
                 row.push(k as u32);
             }
         }
@@ -487,16 +500,20 @@ impl FillIndex {
         (((y - bottom) / band).floor().max(0.) as usize).min(n - 1)
     }
 
+    /// The edges that a horizontal line at `y` may meet.
     pub fn at(&self, y: f64) -> impl Iterator<Item = &((f64, f64), (f64, f64))> {
-        let rows = if self.edges.is_empty()
+        self.row(y).iter().map(move |&k| &self.edges[k as usize])
+    }
+
+    pub(crate) fn row(&self, y: f64) -> &[u32] {
+        if self.edges.is_empty()
             || y.partial_cmp(&(self.bottom - 1e-9))
                 .is_none_or(|o| o.is_lt())
         {
             &[][..]
         } else {
             &self.rows[Self::row_of(self.bottom, self.band, self.rows.len(), y)][..]
-        };
-        rows.iter().map(move |&k| &self.edges[k as usize])
+        }
     }
 }
 

@@ -170,6 +170,11 @@ impl Shading {
         })
     }
 
+    /// The most work that `sample` takes, as `Function::cost` counts it.
+    pub fn cost(&self) -> usize {
+        (self.function.cost() + self.space.cost()) as usize
+    }
+
     /// Evaluates the shading at point `(sx, sy)` in shading coordinate space.
     /// Returns `None` if `(sx, sy)` falls outside `/BBox` or the painted shading domain.
     pub fn sample(&self, sx: f64, sy: f64) -> Option<[f64; 3]> {

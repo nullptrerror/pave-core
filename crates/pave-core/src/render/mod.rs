@@ -17,22 +17,42 @@ use crate::color::{parse_space, to_rgb};
 use crate::content_model::{invert, FillIndex, Leaf, LeafKind, PageContent, IDENTITY};
 use crate::function::Function;
 use crate::models::Bounds;
+use crate::packed::Raw;
 use crate::pdf_utils::{get_array, get_dict, get_dict_entry, get_number, resolve};
-use crate::walker::DocumentReading;
+use crate::walker::{DocumentReading, PaintCost, Painted};
 use blend::{composite, composite_over_opaque, lum, remove_initial_backdrop, BlendMode};
 use image::DecodedImage;
 use lopdf::{Document, ObjectId};
 use serde_json::Value;
 use shading::Shading;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
+use std::rc::Rc;
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 
-const NUM_BANDS: usize = 256;
+/// Steps for the colours behind the text of one page.
+const MAX_WORK: u64 = 1 << 30;
+/// Steps that painting one leaf at one point counts for besides those of its geometry.
+const PAINT_WORK: usize = 32;
+/// Lines of a stroke that are looked at together.
+const STROKE_RUN: usize = 32;
+/// Bytes of an image that are decoded in the time of a step.
+const BYTES_PER_STEP: usize = 16;
+/// Steps for an image that cannot be decoded, which may show only at its end.
+const MAX_IMAGE_WORK: usize = 1 << 20;
+/// Rows that a page is divided into to find what lies at a height.
+const MAX_BANDS: usize = 256;
+/// Entries in all rows together. With more there are fewer rows.
+const MAX_BAND_ENTRIES: usize = 1 << 24;
 /// Maximum total decoded raster bytes cached on a single page scene.
 const MAX_SCENE_IMAGE_BYTES: usize = 128 * 1024 * 1024;
 /// Maximum total decoded raster bytes retained in a document-level `SharedImageCache`.
 const MAX_SHARED_IMAGE_BYTES: usize = 192 * 1024 * 1024;
+/// Estimated memory of the patterns and masks of a page that are kept for the next point, with
+/// their images.
+const MAX_SUB_SCENE_BYTES: usize = 256 * 1024 * 1024;
+/// Memory of a leaf of a pattern or mask besides its points.
+const BYTES_PER_LEAF: usize = 1024;
 /// Maximum recursion depth for nested tiling patterns and soft-mask forms.
 const MAX_SUBSCENE_DEPTH: usize = 4;
 
@@ -298,7 +318,7 @@ impl TextPaintStyle {
         }
         let mut cur_rgb = bg;
         let mut cur_alpha = 1.0;
-        let mut stack: Vec<GroupFrame> = Vec::with_capacity(self.groups.len());
+        let mut stack: Vec<GroupFrame<'_>> = Vec::with_capacity(self.groups.len());
         for spec in &self.groups {
             let parent_rgb = cur_rgb;
             let parent_alpha = cur_alpha;
@@ -308,7 +328,7 @@ impl TextPaintStyle {
                 cur_alpha = 0.0;
             }
             stack.push(GroupFrame {
-                spec: spec.clone(),
+                spec,
                 parent_rgb,
                 parent_alpha,
                 initial_backdrop,
@@ -360,10 +380,38 @@ struct SceneIndex {
     parsed_entries: Box<[OnceLock<ParsedLeaf>]>,
     y_min: f64,
     band_height: f64,
-    bands: Vec<Vec<usize>>,
+    bands: Vec<Vec<u32>>,
     cache: RefCell<SceneCache>,
     shared: Arc<SharedImageCache>,
+    work: Work,
     depth: usize,
+}
+
+/// Counts the steps for a page, its patterns and its masks. What takes long is counted, not
+/// measured, so the result does not depend on the computer.
+#[derive(Clone, Default)]
+struct Work {
+    steps: Rc<Cell<u64>>,
+    /// The memory of all patterns and masks that exist now.
+    sub_scene_bytes: Rc<Cell<usize>>,
+}
+
+impl Work {
+    /// Counts `steps` and returns whether there are any left.
+    #[inline]
+    fn add(&self, steps: usize) -> bool {
+        self.steps
+            .set(self.steps.get().saturating_add(steps as u64));
+        !self.is_over()
+    }
+    /// Counts what it takes to read the content of a pattern or a mask and prepare it.
+    fn add_reading(&self, cost: &PaintCost) {
+        self.add(cost.bytes + 4 * (cost.operations + cost.record_bytes));
+    }
+    #[inline]
+    fn is_over(&self) -> bool {
+        self.steps.get() > MAX_WORK
+    }
 }
 
 /// Page backdrop evaluator borrowing `PageContent` directly and reading packed leaf fields
@@ -494,7 +542,70 @@ struct PathPayload {
     half_width: f64,
     line_cap: i64,
     dash: Option<(Vec<f64>, f64)>,
-    stroke_subpaths: Vec<(Vec<[f64; 2]>, bool)>,
+    stroke_subpaths: Vec<StrokedSubpath>,
+}
+
+#[derive(Debug)]
+struct StrokedSubpath {
+    points: Vec<[f64; 2]>,
+    /// One for every `STROKE_RUN` lines, so that most lines need no look at a point far from them.
+    runs: Vec<StrokeRun>,
+    /// Whether a line leads from the last point to the first.
+    closed: bool,
+}
+
+#[derive(Debug)]
+struct StrokeRun {
+    bounds: [f64; 4],
+    /// The length of the subpath before the run.
+    start: f64,
+}
+
+impl StrokedSubpath {
+    fn new((points, closed): (Vec<[f64; 2]>, bool)) -> Self {
+        let mut subpath = StrokedSubpath {
+            points,
+            runs: Vec::new(),
+            closed,
+        };
+        let lines = subpath.lines();
+        let mut start = 0.0;
+        for first in (0..lines).step_by(STROKE_RUN) {
+            let mut bounds = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
+            let mut length = start;
+            for line in first..(first + STROKE_RUN).min(lines) {
+                let (a, b) = subpath.line(line);
+                bounds[0] = bounds[0].min(a[0]).min(b[0]);
+                bounds[1] = bounds[1].min(a[1]).min(b[1]);
+                bounds[2] = bounds[2].max(a[0]).max(b[0]);
+                bounds[3] = bounds[3].max(a[1]).max(b[1]);
+                length += line_length(a, b).unwrap_or(0.0);
+            }
+            subpath.runs.push(StrokeRun { bounds, start });
+            start = length;
+        }
+        subpath
+    }
+
+    fn lines(&self) -> usize {
+        match self.points.len() {
+            0 | 1 => 0,
+            n if self.closed => n,
+            n => n - 1,
+        }
+    }
+
+    fn line(&self, line: usize) -> ([f64; 2], [f64; 2]) {
+        let next = (line + 1) % self.points.len();
+        (self.points[line], self.points[next])
+    }
+}
+
+/// The length of a line, unless it is too short to have a direction.
+fn line_length(a: [f64; 2], b: [f64; 2]) -> Option<f64> {
+    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+    let squared = dx * dx + dy * dy;
+    (squared > 1e-12 || squared.is_nan()).then(|| squared.sqrt())
 }
 
 #[derive(Debug)]
@@ -522,6 +633,20 @@ enum LeafPayload {
     Empty,
 }
 
+impl LeafPayload {
+    /// The number of points and boxes.
+    fn size(&self) -> usize {
+        match self {
+            LeafPayload::Path(p) => {
+                let stroked = p.stroke_subpaths.iter().map(|s| s.points.len());
+                stroked.sum::<usize>() + p.fill_index.as_ref().map_or(0, |f| f.edges.len())
+            }
+            LeafPayload::Text { rects, .. } => rects.len(),
+            _ => 0,
+        }
+    }
+}
+
 enum ParsedPattern {
     Shading(Shading),
     Tiling {
@@ -529,9 +654,40 @@ enum ParsedPattern {
         y_step: f64,
         bbox: [f64; 4],
         uncolored_rgb: Option<[f64; 3]>,
-        page: Box<PageContent>,
-        index: Box<SceneIndex>,
+        scene: Box<SubScene>,
     },
+}
+
+/// What a pattern cell or a mask paints.
+struct SubScene {
+    page: PageContent,
+    index: SceneIndex,
+    /// Estimated memory, without images.
+    bytes: usize,
+}
+
+impl SubScene {
+    fn new(
+        painted: Painted,
+        bbox: Option<[f64; 4]>,
+        depth: usize,
+        shared: &Arc<SharedImageCache>,
+        work: &Work,
+    ) -> Self {
+        let bytes = painted.leaves.byte_len() * 4 + painted.leaves.len() * BYTES_PER_LEAF;
+        work.sub_scene_bytes.set(work.sub_scene_bytes.get() + bytes);
+        let page = page_content(painted, bbox);
+        let index = SceneIndex::new(&page, depth, Arc::clone(shared), work.clone(), None);
+        SubScene { page, index, bytes }
+    }
+}
+
+impl Drop for SubScene {
+    fn drop(&mut self) {
+        let images = self.index.cache.get_mut().image_bytes;
+        let bytes = &self.index.work.sub_scene_bytes;
+        bytes.set(bytes.get() - self.bytes - images);
+    }
 }
 
 struct ParsedSoftMask {
@@ -539,8 +695,7 @@ struct ParsedSoftMask {
     backdrop: [f64; 3],
     transfer: Option<Arc<Function>>,
     bbox: Option<[f64; 4]>,
-    page: PageContent,
-    index: SceneIndex,
+    scene: SubScene,
 }
 
 impl<'a> BackdropScene<'a> {
@@ -566,8 +721,13 @@ impl<'a> BackdropScene<'a> {
         shared: Arc<SharedImageCache>,
         roi: Option<[f64; 4]>,
     ) -> Self {
-        let index = SceneIndex::new(page, 0, shared, roi);
+        let index = SceneIndex::new(page, 0, shared, Work::default(), roi);
         Self { doc, page, index }
+    }
+
+    /// Whether the page needs more work than `MAX_WORK`. The colours found since are wrong.
+    pub fn gave_up(&self) -> bool {
+        self.index.work.is_over()
     }
 
     /// Fast-path check: returns `Some(rgb)` when `rect` has a provably uniform solid backdrop
@@ -588,17 +748,18 @@ impl<'a> BackdropScene<'a> {
     /// Collects all backdrop entry indices strictly before `before_leaf` whose bounds overlap
     /// `rect`, in ascending paint order without duplicates, so per-glyph queries across a text
     /// run scan only overlapping backdrop objects instead of the full page Y-band.
-    pub fn collect_run_entries(&self, before_leaf: usize, rect: Bounds, out: &mut Vec<usize>) {
+    pub fn collect_run_entries(&self, before_leaf: usize, rect: Bounds, out: &mut Vec<u32>) {
         self.index.collect_run_entries(before_leaf, rect, out);
     }
 
     /// Filters a pre-collected `entries` slice to those overlapping `rect` in paint order.
     #[inline]
-    pub fn filter_entries_for_box(&self, entries: &[usize], rect: Bounds, out: &mut Vec<usize>) {
+    pub fn filter_entries_for_box(&self, entries: &[u32], rect: Bounds, out: &mut Vec<u32>) {
         out.clear();
+        self.index.work.add(entries.len());
         let r = bounds_arr(rect);
         for &entry_idx in entries {
-            if rects_overlap(self.index.entries[entry_idx].bounds, r) {
+            if rects_overlap(self.index.entry(entry_idx).bounds, r) {
                 out.push(entry_idx);
             }
         }
@@ -608,7 +769,7 @@ impl<'a> BackdropScene<'a> {
     /// opaque solid colour across `rect` using a pre-collected overlapping entry slice.
     pub fn uniform_backdrop_in_entries(
         &self,
-        entries: &[usize],
+        entries: &[u32],
         style: &TextPaintStyle,
         rect: Bounds,
     ) -> Option<[f64; 3]> {
@@ -624,7 +785,7 @@ impl<'a> BackdropScene<'a> {
     #[allow(clippy::too_many_arguments)]
     pub fn sample_backdrop_and_text_in_entries(
         &self,
-        entries: &[usize],
+        entries: &[u32],
         style: &TextPaintStyle,
         fg_rgb: [f64; 3],
         fg_alpha: f64,
@@ -702,8 +863,10 @@ impl SceneIndex {
         page: &PageContent,
         depth: usize,
         shared: Arc<SharedImageCache>,
+        work: Work,
         roi: Option<[f64; 4]>,
     ) -> Self {
+        work.add(page.leaves.len());
         const OC_HIDDEN: usize = 0;
         const STREAM_UNPAINTED: usize = 1;
         const CLIP_NULL: usize = 2;
@@ -884,12 +1047,20 @@ impl SceneIndex {
             y_min = 0.0;
             y_max = 1.0;
         }
-        let band_height = ((y_max - y_min) / NUM_BANDS as f64).max(1e-6);
-        let mut bands = vec![Vec::new(); NUM_BANDS];
-        for (entry_idx, entry) in entries.iter().enumerate() {
-            let b0 = band_index(y_min, band_height, entry.bounds[1]);
-            let b1 = band_index(y_min, band_height, entry.bounds[3]);
-            for band in &mut bands[b0..=b1] {
+        let mut count = MAX_BANDS;
+        let (band_height, rows) = loop {
+            let height = ((y_max - y_min) / count as f64).max(1e-6);
+            let row = move |y| band_index(y_min, height, count, y);
+            let rows = move |entry: &BackdropEntry| row(entry.bounds[1])..=row(entry.bounds[3]);
+            let all = entries.iter().map(|e| rows(e).count()).sum::<usize>();
+            if all <= MAX_BAND_ENTRIES || count == 1 {
+                break (height, rows);
+            }
+            count /= 2;
+        };
+        let mut bands = vec![Vec::new(); count];
+        for (entry_idx, entry) in (0u32..).zip(&entries) {
+            for band in &mut bands[rows(entry)] {
                 band.push(entry_idx);
             }
         }
@@ -907,8 +1078,17 @@ impl SceneIndex {
             bands,
             cache: RefCell::new(SceneCache::default()),
             shared,
+            work,
             depth,
         }
+    }
+
+    fn band_index(&self, y: f64) -> usize {
+        band_index(self.y_min, self.band_height, self.bands.len(), y)
+    }
+
+    fn entry(&self, entry_idx: u32) -> &BackdropEntry {
+        &self.entries[entry_idx as usize]
     }
 
     fn uniform_backdrop_for_box(
@@ -921,19 +1101,20 @@ impl SceneIndex {
             return Some([1.0, 1.0, 1.0]);
         }
         let r = bounds_arr(rect);
-        let b0 = band_index(self.y_min, self.band_height, r[1]);
-        let b1 = band_index(self.y_min, self.band_height, r[3]);
+        let b0 = self.band_index(r[1]);
+        let b1 = self.band_index(r[3]);
 
-        let mut topmost: Option<usize> = None;
+        let mut topmost: Option<u32> = None;
         for band in &self.bands[b0..=b1] {
-            let limit = band.partition_point(|&e| self.entries[e].leaf_idx < before_leaf);
+            let limit = band.partition_point(|&e| self.entry(e).leaf_idx < before_leaf);
             for &entry_idx in band[..limit].iter().rev() {
+                self.work.add(1);
                 if let Some(best) = topmost {
                     if entry_idx <= best {
                         break;
                     }
                 }
-                if rects_overlap(self.entries[entry_idx].bounds, r) {
+                if rects_overlap(self.entry(entry_idx).bounds, r) {
                     topmost = Some(entry_idx);
                     break;
                 }
@@ -943,7 +1124,7 @@ impl SceneIndex {
         let Some(top_idx) = topmost else {
             return Some([1.0, 1.0, 1.0]);
         };
-        let entry = &self.entries[top_idx];
+        let entry = self.entry(top_idx);
         if entry.has_groups {
             return None;
         }
@@ -962,28 +1143,30 @@ impl SceneIndex {
         None
     }
 
-    fn collect_run_entries(&self, before_leaf: usize, rect: Bounds, out: &mut Vec<usize>) {
+    fn collect_run_entries(&self, before_leaf: usize, rect: Bounds, out: &mut Vec<u32>) {
         out.clear();
         if self.entries.is_empty() {
             return;
         }
         let r = bounds_arr(rect);
-        let b0 = band_index(self.y_min, self.band_height, r[1]);
-        let b1 = band_index(self.y_min, self.band_height, r[3]);
+        let b0 = self.band_index(r[1]);
+        let b1 = self.band_index(r[3]);
         if b0 == b1 {
             let band = &self.bands[b0];
-            let limit = band.partition_point(|&e| self.entries[e].leaf_idx < before_leaf);
+            let limit = band.partition_point(|&e| self.entry(e).leaf_idx < before_leaf);
+            self.work.add(limit);
             for &entry_idx in &band[..limit] {
-                if rects_overlap(self.entries[entry_idx].bounds, r) {
+                if rects_overlap(self.entry(entry_idx).bounds, r) {
                     out.push(entry_idx);
                 }
             }
             return;
         }
         for band in &self.bands[b0..=b1] {
-            let limit = band.partition_point(|&e| self.entries[e].leaf_idx < before_leaf);
+            let limit = band.partition_point(|&e| self.entry(e).leaf_idx < before_leaf);
+            self.work.add(limit);
             for &entry_idx in &band[..limit] {
-                if rects_overlap(self.entries[entry_idx].bounds, r) {
+                if rects_overlap(self.entry(entry_idx).bounds, r) {
                     out.push(entry_idx);
                 }
             }
@@ -995,16 +1178,17 @@ impl SceneIndex {
     fn uniform_backdrop_in_entries(
         &self,
         page: &PageContent,
-        entries: &[usize],
+        entries: &[u32],
         rect: Bounds,
     ) -> Option<[f64; 3]> {
         if entries.is_empty() {
             return Some([1.0, 1.0, 1.0]);
         }
         let r = bounds_arr(rect);
-        let mut topmost: Option<usize> = None;
+        let mut topmost: Option<u32> = None;
         for &entry_idx in entries.iter().rev() {
-            if rects_overlap(self.entries[entry_idx].bounds, r) {
+            self.work.add(1);
+            if rects_overlap(self.entry(entry_idx).bounds, r) {
                 topmost = Some(entry_idx);
                 break;
             }
@@ -1012,7 +1196,7 @@ impl SceneIndex {
         let Some(top_idx) = topmost else {
             return Some([1.0, 1.0, 1.0]);
         };
-        let entry = &self.entries[top_idx];
+        let entry = self.entry(top_idx);
         if entry.has_groups {
             return None;
         }
@@ -1043,8 +1227,8 @@ impl SceneIndex {
         x: f64,
         y: f64,
     ) -> ([f64; 3], [f64; 3]) {
-        let band = &self.bands[band_index(self.y_min, self.band_height, y)];
-        let limit = band.partition_point(|&e| self.entries[e].leaf_idx < before_leaf);
+        let band = &self.bands[self.band_index(y)];
+        let limit = band.partition_point(|&e| self.entry(e).leaf_idx < before_leaf);
         self.sample_backdrop_and_text_from_slice(
             doc,
             page,
@@ -1065,14 +1249,17 @@ impl SceneIndex {
         &self,
         doc: &Document,
         page: &PageContent,
-        slice: &[usize],
+        slice: &[u32],
         upto: usize,
         x: f64,
         y: f64,
     ) -> (usize, [f64; 3]) {
         for pos in (0..upto).rev() {
+            if !self.work.add(1) {
+                break;
+            }
             let entry_idx = slice[pos];
-            let entry = &self.entries[entry_idx];
+            let entry = self.entry(entry_idx);
             if entry.has_groups || !point_in_rect(entry.bounds, x, y) {
                 continue;
             }
@@ -1092,7 +1279,7 @@ impl SceneIndex {
         &self,
         doc: &Document,
         page: &PageContent,
-        slice: &[usize],
+        slice: &[u32],
         style: &TextPaintStyle,
         fg_rgb: [f64; 3],
         fg_alpha: f64,
@@ -1119,13 +1306,16 @@ impl SceneIndex {
             // backwards to the first opaque layer so no entry is ever evaluated twice.
             enum AboveStep {
                 Painted([f64; 3], f64, BlendMode),
-                Complex(usize),
+                Complex(u32),
             }
             let mut above: Vec<AboveStep> = Vec::new();
 
             for pos in (0..limit).rev() {
+                if !self.work.add(1) {
+                    break;
+                }
                 let entry_idx = slice[pos];
-                let entry = &self.entries[entry_idx];
+                let entry = self.entry(entry_idx);
                 if !point_in_rect(entry.bounds, x, y) {
                     continue;
                 }
@@ -1181,7 +1371,7 @@ impl SceneIndex {
                             );
                         }
                         AboveStep::Complex(entry_idx) => {
-                            let entry = &self.entries[entry_idx];
+                            let entry = self.entry(entry_idx);
                             let parsed = self.parsed_entry(page, entry_idx);
                             self.paint_leaf_into_frame(
                                 doc,
@@ -1208,11 +1398,14 @@ impl SceneIndex {
         // skip occluded layers below the topmost root-level opaque fill, composite remaining
         // backdrop leaves up to `before_leaf` once, then fork the active group stack.
         let (start, mut cur_rgb) = self.find_opaque_root_cutoff(doc, page, slice, limit, x, y);
-        let mut stack: Vec<GroupFrame> = Vec::new();
+        let mut stack: Vec<GroupFrame<'_>> = Vec::new();
         let mut cur_alpha = 1.0;
 
         for &entry_idx in &slice[start..] {
-            let entry = &self.entries[entry_idx];
+            if !self.work.add(1) {
+                break;
+            }
+            let entry = self.entry(entry_idx);
             if !point_in_rect(entry.bounds, x, y) {
                 continue;
             }
@@ -1277,7 +1470,7 @@ impl SceneIndex {
         y: f64,
         uncolored_rgb: Option<[f64; 3]>,
     ) -> ([f64; 3], f64) {
-        let band = &self.bands[band_index(self.y_min, self.band_height, y)];
+        let band = &self.bands[self.band_index(y)];
         self.composite_backdrop(
             doc,
             page,
@@ -1296,7 +1489,7 @@ impl SceneIndex {
         &self,
         doc: &Document,
         page: &PageContent,
-        band: &[usize],
+        band: &[u32],
         range: std::ops::Range<usize>,
         init_rgb: [f64; 3],
         init_alpha: f64,
@@ -1304,12 +1497,15 @@ impl SceneIndex {
         y: f64,
         uncolored_rgb: Option<[f64; 3]>,
     ) -> ([f64; 3], f64) {
-        let mut stack: Vec<GroupFrame> = Vec::new();
+        let mut stack: Vec<GroupFrame<'_>> = Vec::new();
         let mut cur_rgb = init_rgb;
         let mut cur_alpha = init_alpha;
 
         for &entry_idx in &band[range] {
-            let entry = &self.entries[entry_idx];
+            if !self.work.add(1) {
+                break;
+            }
+            let entry = self.entry(entry_idx);
             if !point_in_rect(entry.bounds, x, y) {
                 continue;
             }
@@ -1342,13 +1538,13 @@ impl SceneIndex {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn sync_groups(
+    fn sync_groups<'s>(
         &self,
         doc: &Document,
-        stack: &mut Vec<GroupFrame>,
+        stack: &mut Vec<GroupFrame<'s>>,
         cur_rgb: &mut [f64; 3],
         cur_alpha: &mut f64,
-        target: &[GroupSpec],
+        target: &'s [GroupSpec],
         x: f64,
         y: f64,
     ) {
@@ -1391,6 +1587,7 @@ impl SceneIndex {
             }
         }
 
+        self.work.add(common + PAINT_WORK * (target.len() - common));
         for spec in &target[common..] {
             let parent_rgb = *cur_rgb;
             let parent_alpha = *cur_alpha;
@@ -1400,7 +1597,7 @@ impl SceneIndex {
                 *cur_alpha = 0.0;
             }
             stack.push(GroupFrame {
-                spec: spec.clone(),
+                spec,
                 parent_rgb,
                 parent_alpha,
                 initial_backdrop,
@@ -1413,12 +1610,13 @@ impl SceneIndex {
         &self,
         doc: &Document,
         page: &PageContent,
-        entry_idx: usize,
+        entry_idx: u32,
         x: f64,
         y: f64,
         uncolored_rgb: Option<[f64; 3]>,
     ) -> PlainEval {
-        let leaf_idx = self.entries[entry_idx].leaf_idx;
+        self.work.add(PAINT_WORK);
+        let leaf_idx = self.entry(entry_idx).leaf_idx;
         let parsed = self.parsed_entry(page, entry_idx);
         let leaf = &page.leaves[leaf_idx];
         if let Some(cb) = parsed.clip_bounds {
@@ -1447,7 +1645,7 @@ impl SceneIndex {
                     let hit = p
                         .fill_index
                         .as_ref()
-                        .is_some_and(|idx| point_in_fill_index(idx, x, y, p.even_odd));
+                        .is_some_and(|idx| self.inside(idx, x, y, p.even_odd));
                     if !hit {
                         return PlainEval::Miss;
                     }
@@ -1527,6 +1725,7 @@ impl SceneIndex {
                 fill_pattern,
                 alpha,
             } => {
+                self.work.add(rects.len());
                 if *alpha <= 1e-6 || !rects.iter().any(|&r| point_in_rect(r, x, y)) {
                     return PlainEval::Miss;
                 }
@@ -1564,10 +1763,11 @@ impl SceneIndex {
         x: f64,
         y: f64,
         uncolored_rgb: Option<[f64; 3]>,
-        stack: &mut [GroupFrame],
+        stack: &mut [GroupFrame<'_>],
         cur_rgb: &mut [f64; 3],
         cur_alpha: &mut f64,
     ) {
+        self.work.add(PAINT_WORK);
         if let Some(cb) = parsed.clip_bounds {
             if !point_in_rect(cb, x, y) {
                 return;
@@ -1599,7 +1799,7 @@ impl SceneIndex {
                     } else {
                         p.fill_index
                             .as_ref()
-                            .is_some_and(|idx| point_in_fill_index(idx, x, y, p.even_odd))
+                            .is_some_and(|idx| self.inside(idx, x, y, p.even_odd))
                     };
                     if hit {
                         let color_and_a = if let Some(rgb) = uncolored_rgb {
@@ -1623,6 +1823,7 @@ impl SceneIndex {
                         p.half_width,
                         p.line_cap,
                         p.dash.as_ref(),
+                        &self.work,
                     );
                     if hit {
                         let color_and_a = if let Some(rgb) = uncolored_rgb {
@@ -1687,6 +1888,7 @@ impl SceneIndex {
                 fill_pattern,
                 alpha,
             } => {
+                self.work.add(rects.len());
                 if *alpha <= 1e-6 || !rects.iter().any(|&r| point_in_rect(r, x, y)) {
                     return;
                 }
@@ -1707,11 +1909,19 @@ impl SceneIndex {
     }
 
     #[inline]
-    fn parsed_entry(&self, page: &PageContent, entry_idx: usize) -> &ParsedLeaf {
-        self.parsed_entries[entry_idx].get_or_init(|| {
-            let leaf_idx = self.entries[entry_idx].leaf_idx;
-            parse_leaf(&page.leaves[leaf_idx], leaf_idx)
+    fn parsed_entry(&self, page: &PageContent, entry_idx: u32) -> &ParsedLeaf {
+        self.parsed_entries[entry_idx as usize].get_or_init(|| {
+            let leaf_idx = self.entry(entry_idx).leaf_idx;
+            let parsed = parse_leaf(&page.leaves[leaf_idx], leaf_idx);
+            self.work.add(parsed.payload.size());
+            parsed
         })
+    }
+
+    /// Whether a point is inside a filled path.
+    fn inside(&self, index: &FillIndex, x: f64, y: f64, even_odd: bool) -> bool {
+        self.work.add(index.row(y).len());
+        point_in_fill_index(index, x, y, even_odd)
     }
 
     fn inside_clip_shapes(&self, leaf: &Leaf, x: f64, y: f64) -> bool {
@@ -1719,6 +1929,7 @@ impl SceneIndex {
             return true;
         }
         for shape in &leaf.clip_shapes {
+            self.work.add(1);
             let ptr = Arc::as_ptr(shape) as usize;
             let clip = {
                 let existing = self.cache.borrow().clips.get(&ptr).cloned();
@@ -1726,13 +1937,14 @@ impl SceneIndex {
                     Some(c) => c,
                     None => {
                         let parsed = Arc::new(parse_clip_shape(shape));
+                        self.work.add(parsed.fill_index.edges.len());
                         self.cache.borrow_mut().clips.insert(ptr, parsed.clone());
                         parsed
                     }
                 }
             };
             if !point_in_rect(clip.bounds, x, y)
-                || !point_in_fill_index(&clip.fill_index, x, y, clip.even_odd)
+                || !self.inside(&clip.fill_index, x, y, clip.even_odd)
             {
                 return false;
             }
@@ -1750,15 +1962,20 @@ impl SceneIndex {
         v: f64,
         fill_rgb: [f64; 3],
     ) -> Option<([f64; 3], f64)> {
+        let sample = |image: &Option<Arc<DecodedImage>>| {
+            let image = image.as_ref()?;
+            self.work.add(image.sample_cost());
+            Some(image.sample(doc, u, v, fill_rgb))
+        };
         {
             let cache = self.cache.borrow();
             if let Some((last_key, last_val)) = &cache.last_image {
                 if last_key == key {
-                    return last_val.as_ref().map(|img| img.sample(doc, u, v, fill_rgb));
+                    return sample(last_val);
                 }
             }
             if let Some(cached) = cache.images.get(key) {
-                return cached.as_ref().map(|img| img.sample(doc, u, v, fill_rgb));
+                return sample(cached);
             }
         }
         let entry = match key {
@@ -1774,9 +1991,17 @@ impl SceneIndex {
                 }
             }
         };
+        // Another page may have decoded the image. It counts all the same, so that the result does
+        // not depend on the order of the pages.
+        self.work.add(match &entry {
+            Some(image) => image.byte_size() / BYTES_PER_STEP,
+            None => MAX_IMAGE_WORK,
+        });
+        let sampled = sample(&entry);
         let mut cache = self.cache.borrow_mut();
         if let Some(ref img) = entry {
             let need = img.byte_size();
+            let before = cache.image_bytes;
             while cache.image_bytes + need > MAX_SCENE_IMAGE_BYTES {
                 let Some(old_key) = cache.image_order.pop_front() else {
                     break;
@@ -1793,9 +2018,12 @@ impl SceneIndex {
                 }
             }
             cache.image_bytes += need;
+            if self.depth > 0 {
+                let bytes = &self.work.sub_scene_bytes;
+                bytes.set(bytes.get() - before + cache.image_bytes);
+            }
             cache.image_order.push_back(key.clone());
         }
-        let sampled = entry.as_ref().map(|img| img.sample(doc, u, v, fill_rgb));
         cache.images.insert(key.clone(), entry.clone());
         cache.last_image = Some((key.clone(), entry));
         sampled
@@ -1803,6 +2031,7 @@ impl SceneIndex {
 
     fn get_shading(&self, doc: &Document, source: &ResourceSource) -> Option<Arc<Shading>> {
         if let Some(cached) = self.cache.borrow().shadings.get(source) {
+            self.work.add(cached.as_ref().map_or(0, |s| s.cost()));
             return cached.clone();
         }
         let parsed = resolve_resource_object(doc, source, b"Shading")
@@ -1823,6 +2052,7 @@ impl SceneIndex {
         x: f64,
         y: f64,
     ) -> Option<([f64; 3], f64)> {
+        self.work.add(PAINT_WORK);
         let key = PatternKey {
             source: spec.source.clone(),
             matrix: spec.matrix_bits,
@@ -1835,8 +2065,9 @@ impl SceneIndex {
             match existing {
                 Some(p) => p?,
                 None => {
-                    let parsed =
-                        build_pattern(doc, spec, self.depth + 1, &self.shared).map(Arc::new);
+                    let parsed = build_pattern(doc, spec, self.depth + 1, &self.shared, &self.work)
+                        .map(Arc::new);
+                    self.make_room();
                     self.cache.borrow_mut().patterns.insert(key, parsed.clone());
                     parsed?
                 }
@@ -1844,14 +2075,16 @@ impl SceneIndex {
         };
         let (px, py) = apply_mat(spec.inv_matrix, x, y);
         match pat.as_ref() {
-            ParsedPattern::Shading(sh) => sh.sample(px, py).map(|rgb| (rgb, 1.0)),
+            ParsedPattern::Shading(sh) => {
+                self.work.add(sh.cost());
+                sh.sample(px, py).map(|rgb| (rgb, 1.0))
+            }
             ParsedPattern::Tiling {
                 x_step,
                 y_step,
                 bbox,
                 uncolored_rgb,
-                page,
-                index,
+                scene,
             } => {
                 let sx = x_step.abs();
                 let sy = y_step.abs();
@@ -1863,14 +2096,25 @@ impl SceneIndex {
                 if tx < bbox[0] || tx > bbox[2] || ty < bbox[1] || ty > bbox[3] {
                     return None;
                 }
-                let (rgb, a) = index.sample_whole(doc, page, tx, ty, *uncolored_rgb);
+                let (rgb, a) = scene
+                    .index
+                    .sample_whole(doc, &scene.page, tx, ty, *uncolored_rgb);
                 (a > 1e-6).then_some((rgb, a))
             }
         }
     }
 
+    /// Forgets the patterns and masks if the page has too much memory for them.
+    fn make_room(&self) {
+        if self.work.sub_scene_bytes.get() > MAX_SUB_SCENE_BYTES {
+            let mut cache = self.cache.borrow_mut();
+            cache.patterns.clear();
+            cache.soft_masks.clear();
+        }
+    }
+
     fn eval_soft_mask(&self, doc: &Document, spec: &SoftMaskSpec, x: f64, y: f64) -> f64 {
-        if self.depth >= MAX_SUBSCENE_DEPTH {
+        if self.depth >= MAX_SUBSCENE_DEPTH || !self.work.add(PAINT_WORK) {
             return 1.0;
         }
         let key = SoftMaskKey {
@@ -1889,7 +2133,9 @@ impl SceneIndex {
                 },
                 None => {
                     let parsed =
-                        build_soft_mask(doc, spec, self.depth + 1, &self.shared).map(Arc::new);
+                        build_soft_mask(doc, spec, self.depth + 1, &self.shared, &self.work)
+                            .map(Arc::new);
+                    self.make_room();
                     self.cache
                         .borrow_mut()
                         .soft_masks
@@ -1909,7 +2155,10 @@ impl SceneIndex {
                 0.0
             }
         } else {
-            let (rgb, alpha) = mask.index.sample_whole(doc, &mask.page, x, y, None);
+            let (rgb, alpha) = mask
+                .scene
+                .index
+                .sample_whole(doc, &mask.scene.page, x, y, None);
             if mask.is_luminosity {
                 let over_bc = composite_over_opaque(mask.backdrop, rgb, alpha, BlendMode::Normal);
                 lum(over_bc)
@@ -1918,7 +2167,10 @@ impl SceneIndex {
             }
         };
 
-        let transferred = mask.transfer.as_ref().and_then(|t| t.evaluate(&[value]));
+        let transferred = mask.transfer.as_ref().and_then(|t| {
+            self.work.add(t.cost() as usize);
+            t.evaluate(&[value])
+        });
         if let Some(&v) = transferred.iter().flatten().next() {
             value = v;
         }
@@ -1933,8 +2185,8 @@ enum PlainEval {
 }
 
 #[derive(Clone)]
-struct GroupFrame {
-    spec: GroupSpec,
+struct GroupFrame<'a> {
+    spec: &'a GroupSpec,
     parent_rgb: [f64; 3],
     parent_alpha: f64,
     initial_backdrop: [f64; 3],
@@ -1943,7 +2195,7 @@ struct GroupFrame {
 
 #[inline]
 fn apply_paint_step(
-    stack: &mut [GroupFrame],
+    stack: &mut [GroupFrame<'_>],
     cur_rgb: &mut [f64; 3],
     cur_alpha: &mut f64,
     src_rgb: [f64; 3],
@@ -1995,6 +2247,7 @@ fn build_pattern(
     spec: &PatternSpec,
     depth: usize,
     shared: &Arc<SharedImageCache>,
+    work: &Work,
 ) -> Option<ParsedPattern> {
     let obj = resolve_resource_object(doc, &spec.source, b"Pattern")?;
     let dict = get_dict(doc, obj)?;
@@ -2038,17 +2291,17 @@ fn build_pattern(
     } else {
         None
     };
-    let (leaves, clips) =
-        crate::walker::pattern_leaves_with(doc, pattern_id, IDENTITY, &shared.reading).ok()?;
-    let page = page_content_from_values(leaves, clips, Some(bbox_arr));
-    let index = SceneIndex::new(&page, depth, Arc::clone(shared), None);
+    let mut cost = PaintCost::default();
+    let painted =
+        crate::walker::pattern_painted(doc, pattern_id, IDENTITY, &shared.reading, &mut cost);
+    work.add_reading(&cost);
+    let painted = painted.ok()?;
     Some(ParsedPattern::Tiling {
         x_step,
         y_step,
         bbox: bbox_arr,
         uncolored_rgb,
-        page: Box::new(page),
-        index: Box::new(index),
+        scene: Box::new(SubScene::new(painted, Some(bbox_arr), depth, shared, work)),
     })
 }
 
@@ -2057,6 +2310,7 @@ fn build_soft_mask(
     spec: &SoftMaskSpec,
     depth: usize,
     shared: &Arc<SharedImageCache>,
+    work: &Work,
 ) -> Option<ParsedSoftMask> {
     let stream = doc.get_object(spec.group_id).ok()?.as_stream().ok()?;
     let mut ctm = spec.matrix;
@@ -2099,31 +2353,35 @@ fn build_soft_mask(
         [0.0; 3]
     };
 
-    let (leaves, clips) =
-        crate::walker::form_leaves_with(doc, spec.group_id, spec.matrix, &shared.reading).ok()?;
-    let page = page_content_from_values(leaves, clips, bbox);
-    let index = SceneIndex::new(&page, depth, Arc::clone(shared), None);
+    let mut cost = PaintCost::default();
+    let painted =
+        crate::walker::form_painted(doc, spec.group_id, spec.matrix, &shared.reading, &mut cost);
+    work.add_reading(&cost);
+    let painted = painted.ok()?;
     let transfer = spec.transfer.map(lopdf::Object::Reference);
     Some(ParsedSoftMask {
         is_luminosity: spec.is_luminosity,
         backdrop,
         transfer: transfer.and_then(|t| shared.reading.functions.read(doc, &t)),
         bbox,
-        page,
-        index,
+        scene: SubScene::new(painted, bbox, depth, shared, work),
     })
 }
 
-fn page_content_from_values(
-    leaves: Vec<Value>,
-    clips: Vec<Value>,
-    bbox: Option<[f64; 4]>,
-) -> PageContent {
-    let clip_arcs: Vec<Arc<Value>> = clips.into_iter().map(Arc::new).collect();
-    let typed_leaves: Vec<Leaf> = leaves
+/// The page that a pattern or a mask is, clipped to `bbox`.
+fn page_content(painted: Painted, bbox: Option<[f64; 4]>) -> PageContent {
+    let clip_arcs: Vec<Arc<Value>> = painted.clips.into_iter().map(Arc::new).collect();
+    let mut raws: Vec<Raw> = Vec::new();
+    raws.resize_with(painted.leaves.len(), Raw::default);
+    match crate::packed::encode_batch(&painted.leaves) {
+        Some(packing) => crate::packed::attach(packing, raws.iter_mut()),
+        None => crate::packed::restore(painted.leaves.into_records(), raws.iter_mut()),
+    }
+    let bounds = |b: [f64; 4]| Bounds::new(b[0], b[1], b[2], b[3]);
+    let typed_leaves: Vec<Leaf> = raws
         .into_iter()
-        .map(|val| {
-            let kind = match val["kind"].as_str() {
+        .map(|raw| {
+            let kind = match raw.get_str("kind") {
                 Some("text") => LeafKind::Text,
                 Some("path") => LeafKind::Path,
                 Some("image") => LeafKind::Image,
@@ -2131,32 +2389,22 @@ fn page_content_from_values(
                 _ => LeafKind::Form,
             };
             let rects = if kind == LeafKind::Text {
-                let runs: Vec<Option<Bounds>> = val["textRuns"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .map(|r| rect_arr(r).map(|b| Bounds::new(b[0], b[1], b[2], b[3])))
-                    .collect();
-                if runs.iter().any(Option::is_some) {
-                    crate::content_model::Rects::Many(runs)
-                } else {
-                    let tb =
-                        rect_arr(&val["textBounds"]).map(|b| Bounds::new(b[0], b[1], b[2], b[3]));
-                    crate::content_model::Rects::one(tb)
-                }
+                let runs = raw.decode_transient("textRuns");
+                let runs = runs.as_ref().and_then(Value::as_array);
+                let runs = runs.into_iter().flatten().map(|r| rect_arr(r).map(bounds));
+                crate::content_model::Rects::Many(runs.collect())
             } else {
-                let bounds = rect_arr(&val["bounds"]).map(|b| Bounds::new(b[0], b[1], b[2], b[3]));
-                crate::content_model::Rects::one(bounds)
+                crate::content_model::Rects::one(raw.get_rect("bounds").map(bounds))
             };
-            let clip_shapes: Vec<Arc<Value>> = val["clipShapeIds"]
-                .as_array()
+            let clip_ids = raw.decode_transient("clipShapeIds");
+            let clip_shapes: Vec<Arc<Value>> = clip_ids
+                .as_ref()
+                .and_then(Value::as_array)
                 .into_iter()
                 .flatten()
                 .filter_map(|id| clip_arcs.get(id.as_u64()? as usize).cloned())
                 .collect();
-            let operator = val["operator"]
-                .as_str()
-                .map(|s| std::borrow::Cow::Owned(s.to_string()));
+            let operator = raw.get_str("operator").map(lopdf::content::operator_name);
             Leaf {
                 kind,
                 rects,
@@ -2166,7 +2414,7 @@ fn page_content_from_values(
                 operator,
                 font_object: None,
                 font: Arc::new(Value::Null),
-                raw: crate::packed::Raw::owned(val),
+                raw,
                 clip_shapes,
                 strings: Default::default(),
                 glyph_rects: Default::default(),
@@ -2327,7 +2575,7 @@ fn parse_leaf(leaf: &Leaf, leaf_idx: usize) -> ParsedLeaf {
                 None
             };
 
-            let stroke_subpaths = if strokes {
+            let stroke_subpaths: Vec<(Vec<[f64; 2]>, bool)> = if strokes {
                 if let Some(subs_view) = leaf.raw.view("strokeSubpaths") {
                     let closed_flags: Vec<bool> = leaf
                         .raw
@@ -2407,7 +2655,10 @@ fn parse_leaf(leaf: &Leaf, leaf_idx: usize) -> ParsedLeaf {
                 half_width,
                 line_cap,
                 dash,
-                stroke_subpaths,
+                stroke_subpaths: stroke_subpaths
+                    .into_iter()
+                    .map(StrokedSubpath::new)
+                    .collect(),
             }))
         }
         LeafKind::Image => {
@@ -2785,95 +3036,96 @@ fn is_left(x0: f64, y0: f64, x1: f64, y1: f64, x: f64, y: f64) -> f64 {
 }
 
 fn point_in_stroke(
-    subpaths: &[(Vec<[f64; 2]>, bool)],
+    subpaths: &[StrokedSubpath],
     x: f64,
     y: f64,
     half_width: f64,
     line_cap: i64,
     dash: Option<&(Vec<f64>, f64)>,
+    work: &Work,
 ) -> bool {
     let hw_sq = half_width * half_width;
-    for (pts, closed) in subpaths {
-        let n = pts.len();
-        if n == 0 {
-            continue;
-        }
-        if n == 1 {
-            if line_cap == 1 {
-                let dx = x - pts[0][0];
-                let dy = y - pts[0][1];
-                if dx * dx + dy * dy <= hw_sq {
-                    return true;
-                }
+    let pad = half_width;
+    let misses =
+        |[x0, y0, x1, y1]: [f64; 4]| x < x0 - pad || x > x1 + pad || y < y0 - pad || y > y1 + pad;
+    for subpath in subpaths {
+        work.add(1 + subpath.runs.len());
+        if let ([p], 1) = (&subpath.points[..], line_cap) {
+            let (dx, dy) = (x - p[0], y - p[1]);
+            if dx * dx + dy * dy <= hw_sq {
+                return true;
             }
-            continue;
         }
-        let seg_count = if *closed { n } else { n - 1 };
-        let mut arc = 0.0;
-        for s in 0..seg_count {
-            let a = pts[s];
-            let b = pts[(s + 1) % n];
-            let dx = b[0] - a[0];
-            let dy = b[1] - a[1];
-            let len_sq = dx * dx + dy * dy;
-            if len_sq <= 1e-12 {
+        let lines = subpath.lines();
+        for (r, run) in subpath.runs.iter().enumerate() {
+            if misses(run.bounds) {
                 continue;
             }
-            let len = len_sq.sqrt();
-            let pad = half_width;
-            if x < a[0].min(b[0]) - pad
-                || x > a[0].max(b[0]) + pad
-                || y < a[1].min(b[1]) - pad
-                || y > a[1].max(b[1]) + pad
-            {
+            let of_run = (r * STROKE_RUN)..((r + 1) * STROKE_RUN).min(lines);
+            if !work.add(of_run.len()) {
+                return false;
+            }
+            let mut arc = run.start;
+            for s in of_run {
+                let (a, b) = subpath.line(s);
+                let Some(len) = line_length(a, b) else {
+                    continue;
+                };
+                let before = arc;
                 arc += len;
-                continue;
-            }
+                if misses([
+                    a[0].min(b[0]),
+                    a[1].min(b[1]),
+                    a[0].max(b[0]),
+                    a[1].max(b[1]),
+                ]) {
+                    continue;
+                }
+                let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+                let t_raw = ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy);
+                let is_start_open = !subpath.closed && s == 0;
+                let is_end_open = !subpath.closed && s + 1 == lines;
 
-            let t_raw = ((x - a[0]) * dx + (y - a[1]) * dy) / len_sq;
-            let is_start_open = !*closed && s == 0;
-            let is_end_open = !*closed && s + 1 == seg_count;
-
-            let hit_geometry = if (0.0..=1.0).contains(&t_raw) {
-                let px = a[0] + t_raw * dx - x;
-                let py = a[1] + t_raw * dy - y;
-                px * px + py * py <= hw_sq
-            } else if t_raw < 0.0 {
-                if !is_start_open || line_cap == 1 {
-                    let px = x - a[0];
-                    let py = y - a[1];
+                let hit_geometry = if (0.0..=1.0).contains(&t_raw) {
+                    let px = a[0] + t_raw * dx - x;
+                    let py = a[1] + t_raw * dy - y;
+                    px * px + py * py <= hw_sq
+                } else if t_raw < 0.0 {
+                    if !is_start_open || line_cap == 1 {
+                        let px = x - a[0];
+                        let py = y - a[1];
+                        px * px + py * py <= hw_sq
+                    } else if line_cap == 2 {
+                        let proj = t_raw * len;
+                        let perp = ((x - a[0]) * (-dy) + (y - a[1]) * dx).abs() / len;
+                        proj >= -half_width && perp <= half_width
+                    } else {
+                        false
+                    }
+                } else if !is_end_open || line_cap == 1 {
+                    let px = x - b[0];
+                    let py = y - b[1];
                     px * px + py * py <= hw_sq
                 } else if line_cap == 2 {
-                    let proj = t_raw * len;
+                    let proj = (t_raw - 1.0) * len;
                     let perp = ((x - a[0]) * (-dy) + (y - a[1]) * dx).abs() / len;
-                    proj >= -half_width && perp <= half_width
+                    proj <= half_width && perp <= half_width
                 } else {
                     false
-                }
-            } else if !is_end_open || line_cap == 1 {
-                let px = x - b[0];
-                let py = y - b[1];
-                px * px + py * py <= hw_sq
-            } else if line_cap == 2 {
-                let proj = (t_raw - 1.0) * len;
-                let perp = ((x - a[0]) * (-dy) + (y - a[1]) * dx).abs() / len;
-                proj <= half_width && perp <= half_width
-            } else {
-                false
-            };
+                };
 
-            if hit_geometry {
-                match dash {
-                    None => return true,
-                    Some((pattern, phase)) => {
-                        let dist = arc + t_raw.clamp(0.0, 1.0) * len;
-                        if dash_is_on(pattern, *phase, dist) {
-                            return true;
+                if hit_geometry {
+                    match dash {
+                        None => return true,
+                        Some((pattern, phase)) => {
+                            let dist = before + t_raw.clamp(0.0, 1.0) * len;
+                            if !work.add(pattern.len()) || dash_is_on(pattern, *phase, dist) {
+                                return true;
+                            }
                         }
                     }
                 }
             }
-            arc += len;
         }
     }
     false
@@ -2901,8 +3153,8 @@ fn dash_is_on(pattern: &[f64], phase: f64, dist: f64) -> bool {
 }
 
 #[inline]
-fn band_index(y_min: f64, band_height: f64, y: f64) -> usize {
-    (((y - y_min) / band_height).floor().max(0.0) as usize).min(NUM_BANDS - 1)
+fn band_index(y_min: f64, band_height: f64, bands: usize, y: f64) -> usize {
+    (((y - y_min) / band_height).floor().max(0.0) as usize).min(bands - 1)
 }
 
 #[inline]
