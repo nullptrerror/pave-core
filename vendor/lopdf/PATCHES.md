@@ -74,3 +74,9 @@
    - Find the end of a stream whose `/Length` or `endstream` is missing or wrong (`ISO 32000-1`, 7.3.8), and read a stream whose `stream` keyword has no line end after it. Before, such a stream was dropped, or had no content.
    - Do the same for the objects of an object stream, each up to where the next one begins.
    - List these objects and the first problem in each (`Document::damaged_objects`, `ObjectDamage`), so that a report can name them. Strict mode is unchanged.
+11. **Reading content streams past a syntax error (`src/parser/damaged.rs`, `src/parser/mod.rs`, `src/content.rs`):**
+   - Add `Operations::for_each_fast`, which can read an operation that the parser refuses a second time and then goes on with the next one (`ISO 32000-1`, 7.8.2). Before, one wrong character ended the content stream. Unknown words and extra brackets are left out, an operator ends an open array or dictionary, and text state operators inside an array are left out, as viewers do.
+   - Accept comments and form feeds between operands there, and an inline image whose `EI` ends the stream. These are not errors.
+   - Give up only at a string without its end, or an inline image without its `EI`, and say so.
+   - End a hexadecimal string without its `>` at the next delimiter, also in objects. Before, each one was searched to the end of the object, so many of them took quadratic time.
+   - The strict functions are unchanged.

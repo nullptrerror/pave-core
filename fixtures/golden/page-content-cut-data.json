@@ -11,8 +11,7 @@
     "engineCompleted": false,
     "durationSeconds": 0.0,
     "errors": [
-      "Page 1: compressed content data ends early or is damaged",
-      "Page 1: couldn't parse input"
+      "Page 1: compressed content data ends early or is damaged"
     ]
   },
   "results": {
@@ -44,7 +43,7 @@
   "issues": [
     {
       "id": "file-syntax/content-stream",
-      "caption": "Content stream syntax error: couldn't parse input (ISO 32000-1, 7.8.2)",
+      "caption": "Content stream syntax error: operands without an operator (ISO 32000-1, 7.8.2)",
       "status": "failed",
       "standards": [
         "pdfua",

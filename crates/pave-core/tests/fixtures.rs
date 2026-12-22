@@ -1280,7 +1280,7 @@ fn a_page_that_cannot_be_checked_does_not_pass() {
 fn an_unchecked_page_adds_no_other_finding() {
     let mut extra = Vec::new();
     // Past a limit, a syntax error, and an operator that fails: what surrounds them, up to all of
-    // the page, is unknown.
+    // the page, is unknown. (The string would end at an unbalanced `)`, so no fixture has one.)
     let faults: [(&str, Vec<u8>); 3] = [
         ("limit", b"\nq".repeat(5_000)),
         ("syntax", b"\n(open".to_vec()),

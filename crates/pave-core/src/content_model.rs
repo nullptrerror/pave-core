@@ -1912,15 +1912,23 @@ pub fn operations_syntax_defect(content: &lopdf::content::Operations) -> Option<
 /// per ISO 32000-1, 7.8.2 and Annex A.
 pub fn content_syntax_defect(data: &[u8]) -> Option<String> {
     let cleaned = crate::walker::nul_as_whitespace(data);
-    let content = match lopdf::content::Operations::decode_strict(&cleaned) {
-        Ok(content) => content,
-        Err(error) => {
-            return Some(format!(
-                "Content stream syntax error: {error} (ISO 32000-1, 7.8.2)"
-            ))
-        }
-    };
-    operations_syntax_defect(&content)
+    if let Ok(content) = lopdf::content::Operations::decode_strict(&cleaned) {
+        return operations_syntax_defect(&content);
+    }
+    let mut first = None;
+    let _ = lopdf::content::Operations::for_each_fast::<()>(
+        &cleaned,
+        Some(&mut |damage, _| {
+            first.get_or_insert(damage);
+        }),
+        |_| Ok(()),
+    );
+    first.map(syntax_error)
+}
+
+/// The finding about a content stream that breaks the syntax rules.
+pub(crate) fn syntax_error(damage: lopdf::ObjectDamage) -> String {
+    format!("Content stream syntax error: {damage} (ISO 32000-1, 7.8.2)")
 }
 
 /// Scans page content streams and Form XObject streams in parallel for ISO 32000-1 syntax

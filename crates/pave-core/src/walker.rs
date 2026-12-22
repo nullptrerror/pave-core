@@ -4151,7 +4151,8 @@ impl Walker<'_> {
         let mut clip_even_odd = false;
         let mut objects = ObjectState::PAGE;
         let (mut stream_stopped, mut stream_stop_pending) = (false, false);
-        let stream_mode = self.lenient || self.state_violation.is_none();
+        let tolerant = self.lenient;
+        let stream_mode = tolerant || self.state_violation.is_none();
         let predecoded = if !stream_mode {
             let content = Operations::decode_strict(&cleaned).map_err(error)?;
             self.operations += content.len();
@@ -7189,19 +7190,38 @@ impl Walker<'_> {
         };
         if stream_mode {
             let mut op_index = 0usize;
-            match Operations::for_each_strict_fast(&cleaned, |op| {
-                let r = step(op_index, op);
-                op_index += 1;
-                r
-            }) {
-                Ok(()) => {}
-                Err(lopdf::content::ContentEachError::Parse(e)) if self.lenient => {
-                    // The rest of this stream is lost, not the page that draws it.
-                    let defect = format!("Content stream syntax error: {e} (ISO 32000-1, 7.8.2)");
-                    self.stream_syntax_defects
-                        .insert(defect_key.to_string(), defect);
-                    self.leave_out(error(e), true);
+            let (mut damage, mut lost) = (None, None);
+            let mut on_damage = |found, rest_lost: bool| {
+                damage.get_or_insert(found);
+                if rest_lost {
+                    lost = Some(found);
                 }
+            };
+            // (One call for both modes, so that the compiler can put `step` into the loop.)
+            let read = Operations::for_each_fast(
+                &cleaned,
+                if tolerant { Some(&mut on_damage) } else { None },
+                |op| {
+                    let r = step(op_index, op);
+                    op_index += 1;
+                    r
+                },
+            );
+            if let Some(damage) = damage {
+                self.stream_syntax_defects.insert(
+                    defect_key.to_string(),
+                    crate::content_model::syntax_error(damage),
+                );
+                // The stream can lose its rest, or be no content at all. The page that draws it
+                // keeps the rest of its content.
+                if let Some(damage) = lost {
+                    self.leave_out(error(damage), true);
+                } else if mostly_unreadable(&cleaned) {
+                    self.leave_out(error("the content stream is mostly unreadable"), true);
+                }
+            }
+            match read {
+                Ok(()) => {}
                 Err(lopdf::content::ContentEachError::Parse(e)) => {
                     self.state_violation = None;
                     return Err(error(e));
@@ -7239,6 +7259,22 @@ impl Walker<'_> {
         }
         Ok(())
     }
+}
+
+/// Whether a content stream has more errors and unknown operators than operators.
+fn mostly_unreadable(content: &[u8]) -> bool {
+    use lopdf::content::FastOp;
+    let (mut errors, mut known, mut unknown) = (0usize, 0usize, 0usize);
+    let _ = Operations::for_each_fast::<()>(content, Some(&mut |_, _| errors += 1), |op| {
+        match op {
+            FastOp::General(op) if !crate::content_model::is_known_pdf_operator(op.operator) => {
+                unknown += 1
+            }
+            _ => known += 1,
+        }
+        Ok(())
+    });
+    errors + unknown > known
 }
 
 /// Content leaves of a Form XObject painted with `ctm` (using default hooks).
