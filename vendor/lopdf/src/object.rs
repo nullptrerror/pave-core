@@ -933,6 +933,18 @@ impl Stream {
         }
     }
 
+    /// PAVE: the filters, each with its own parameters (ISO 32000-1, Table 5). `/DecodeParms` is an
+    /// array when there are several filters. A dictionary beside several filters goes to all of them.
+    pub fn filters_with_params(&self) -> Result<Vec<(&[u8], Option<&Dictionary>)>> {
+        let params = self.dict.get_opt(b"DecodeParms");
+        let of = |filter: usize| match params? {
+            Object::Array(params) => params.get(filter)?.as_dict().ok(),
+            params => params.as_dict().ok(),
+        };
+        let filters = self.filters()?.into_iter().enumerate();
+        Ok(filters.map(|(i, name)| (name, of(i))).collect())
+    }
+
     pub fn set_content(&mut self, content: Vec<u8>) {
         self.content = content;
         self.dict.set("Length", self.content.len() as i64);
@@ -968,6 +980,15 @@ impl Stream {
         }
     }
 
+    /// PAVE: [`Stream::get_plain_content_with_limit`], and whether that is all of the content. It is
+    /// not if compressed data ends early or is damaged, which leaves what comes before.
+    pub fn plain_content_and_completeness(&self, max_output: usize) -> Result<(Vec<u8>, bool)> {
+        match self.filters() {
+            Ok(filters) if !filters.is_empty() => self.decode_filters(Some(max_output)),
+            _ => Ok((self.get_plain_content_with_limit(max_output)?, true)),
+        }
+    }
+
     pub fn compress(&mut self) -> Result<()> {
         use flate2::Compression;
         use flate2::write::ZlibEncoder;
@@ -997,7 +1018,7 @@ impl Stream {
     /// [`Stream::decompress_to_writer`], and load documents with
     /// [`crate::LoadOptions::max_decompressed_size`] set.
     pub fn decompressed_content(&self) -> Result<Vec<u8>> {
-        self.decode_filters(None)
+        Ok(self.decode_filters(None)?.0)
     }
 
     /// Decode this stream's content, rejecting the stream with
@@ -1010,7 +1031,7 @@ impl Stream {
     /// more than roughly `max_output` bytes per layer before being rejected,
     /// rather than expanding without limit.
     pub fn decompressed_content_with_limit(&self, max_output: usize) -> Result<Vec<u8>> {
-        self.decode_filters(Some(max_output))
+        Ok(self.decode_filters(Some(max_output))?.0)
     }
 
     /// Decode this stream's content into a caller-provided writer, rejecting the
@@ -1030,10 +1051,10 @@ impl Stream {
 
     /// Shared decoder for [`Stream::decompressed_content`] and its bounded
     /// variants. `limit` is `None` to decode without a size limit, or
-    /// `Some(max)` to cap the decoded output at `max` bytes per filter layer.
-    fn decode_filters(&self, limit: Option<usize>) -> Result<Vec<u8>> {
-        let params = self.dict.get(b"DecodeParms").and_then(Object::as_dict).ok();
-        let filters = match self.filters() {
+    /// `Some(max)` to cap the decoded output at `max` bytes per filter layer. Also returns whether
+    /// all compressed data could be decoded.
+    fn decode_filters(&self, limit: Option<usize>) -> Result<(Vec<u8>, bool)> {
+        let filters = match self.filters_with_params() {
             Ok(f) => f,
             // No /Filter key means the stream is uncompressed. The raw content is
             // already in memory, but still honor the caller's limit.
@@ -1043,24 +1064,34 @@ impl Stream {
                 {
                     return Err(DecompressError::MemoryLimitExceeded { limit: max }.into());
                 }
-                return Ok(self.content.clone());
+                return Ok((self.content.clone(), true));
             }
         };
 
         let mut input = self.content.as_slice();
         let mut output = vec![];
+        let mut complete = true;
 
         // Filters are in decoding order.
-        for filter in filters {
-            output = match filter {
-                b"FlateDecode" => Self::decompress_zlib(input, params, limit)?,
-                b"BrotliDecode" => Self::decompress_brotli(input, limit)?,
-                b"LZWDecode" => Self::decompress_lzw(input, params, limit)?,
-                b"ASCII85Decode" => Self::decode_ascii85(input, limit)?,
-                b"ASCIIHexDecode" => Self::decode_ascii_hex(input, limit)?,
-                b"RunLengthDecode" => Self::decode_run_length(input, limit)?,
-                _ => return Err(Error::Unimplemented("decompression algorithms")),
+        // PAVE: the short names are for inline images (ISO 32000-1, Table 94), but viewers accept
+        // them in every stream.
+        for (filter, params) in filters {
+            let (decoded, all) = match filter {
+                b"FlateDecode" | b"Fl" => Self::decompress_zlib(input, params, limit)?,
+                b"BrotliDecode" => (Self::decompress_brotli(input, limit)?, true),
+                b"LZWDecode" | b"LZW" => Self::decompress_lzw(input, params, limit)?,
+                b"ASCII85Decode" | b"A85" => (Self::decode_ascii85(input, limit)?, true),
+                b"ASCIIHexDecode" | b"AHx" => (Self::decode_ascii_hex(input, limit)?, true),
+                b"RunLengthDecode" | b"RL" => (Self::decode_run_length(input, limit)?, true),
+                // PAVE: the content is decrypted when the document is loaded.
+                b"Crypt" => (input.to_vec(), true),
+                other => {
+                    let name = String::from_utf8_lossy(&other[..other.len().min(32)]);
+                    return Err(Error::InvalidStream(format!("filter {name} cannot be read as text")));
+                }
             };
+            output = decoded;
+            complete &= all;
             if let Some(max) = limit
                 && output.len() > max
             {
@@ -1068,7 +1099,7 @@ impl Stream {
             }
             input = &output;
         }
-        Ok(output)
+        Ok((output, complete))
     }
 
     fn decompress_brotli(input: &[u8], limit: Option<usize>) -> Result<Vec<u8>> {
@@ -1116,7 +1147,7 @@ impl Stream {
         }
     }
 
-    fn decompress_lzw(input: &[u8], params: Option<&Dictionary>, limit: Option<usize>) -> Result<Vec<u8>> {
+    fn decompress_lzw(input: &[u8], params: Option<&Dictionary>, limit: Option<usize>) -> Result<(Vec<u8>, bool)> {
         use weezl::{BitOrder, decode::Decoder};
         const MIN_BITS: u8 = 9;
 
@@ -1132,16 +1163,18 @@ impl Stream {
             Decoder::new(BitOrder::Msb, MIN_BITS - 1)
         };
 
-        let output = Self::decompress_lzw_loop(input, &mut decoder, limit);
+        let (output, complete) = Self::decompress_lzw_loop(input, &mut decoder, limit);
         if let Some(max) = limit
             && output.len() > max
         {
             return Err(DecompressError::MemoryLimitExceeded { limit: max }.into());
         }
-        Self::decompress_predictor(output, params)
+        Ok((Self::decompress_predictor(output, params)?, complete))
     }
 
-    fn decompress_lzw_loop(input: &[u8], decoder: &mut weezl::decode::Decoder, limit: Option<usize>) -> Vec<u8> {
+    fn decompress_lzw_loop(
+        input: &[u8], decoder: &mut weezl::decode::Decoder, limit: Option<usize>,
+    ) -> (Vec<u8>, bool) {
         let mut output = vec![];
 
         // When a limit is set, decode into a writer that stops accepting bytes
@@ -1155,14 +1188,17 @@ impl Stream {
             }
             None => decoder.into_stream(&mut output).decode_all(input).status,
         };
+        // PAVE: many files leave out the end-of-data code, so data that just ends is complete.
+        let mut complete = true;
         if let Err(err) = status {
             warn!("{err}");
+            complete = err.kind() != std::io::ErrorKind::InvalidData;
         }
 
-        output
+        (output, complete)
     }
 
-    fn decompress_zlib(input: &[u8], params: Option<&Dictionary>, limit: Option<usize>) -> Result<Vec<u8>> {
+    fn decompress_zlib(input: &[u8], params: Option<&Dictionary>, limit: Option<usize>) -> Result<(Vec<u8>, bool)> {
         use flate2::{Decompress, FlushDecompress, Status};
         use std::cell::RefCell;
 
@@ -1170,26 +1206,27 @@ impl Stream {
             static INFLATER: RefCell<Decompress> = RefCell::new(Decompress::new(true));
         }
 
+        /// Returns whether the end of the compressed data was reached.
         fn inflate_into(
             dec: &mut Decompress,
             zlib_header: bool,
             input: &[u8],
             output: &mut Vec<u8>,
             limit: Option<usize>,
-        ) -> std::result::Result<(), flate2::DecompressError> {
+        ) -> std::result::Result<bool, flate2::DecompressError> {
             dec.reset(zlib_header);
             let mut in_pos = 0usize;
             loop {
                 if let Some(max) = limit
                     && output.len() > max
                 {
-                    return Ok(());
+                    return Ok(false);
                 }
                 if output.len() == output.capacity() {
                     let next_grow = if let Some(max) = limit {
                         let remaining = max.saturating_add(1).saturating_sub(output.len());
                         if remaining == 0 {
-                            return Ok(());
+                            return Ok(false);
                         }
                         remaining.min(output.len().clamp(4096, 4 << 20))
                     } else {
@@ -1205,7 +1242,7 @@ impl Stream {
                     FlushDecompress::None
                 };
                 match dec.decompress_vec(&input[in_pos..], output, flush) {
-                    Ok(Status::StreamEnd) => return Ok(()),
+                    Ok(Status::StreamEnd) => return Ok(true),
                     Ok(Status::Ok) | Ok(Status::BufError) => {
                         in_pos += (dec.total_in() - before_in) as usize;
                         if dec.total_in() == before_in && dec.total_out() == before_out {
@@ -1213,7 +1250,7 @@ impl Stream {
                                 continue;
                             }
                             // Input exhausted without reaching StreamEnd (truncated stream).
-                            return Ok(());
+                            return Ok(false);
                         }
                     }
                     Err(e) => return Err(e),
@@ -1229,18 +1266,29 @@ impl Stream {
         };
         let mut output = Vec::with_capacity(initial_capacity);
 
+        // PAVE: a stream of white space is an empty one with the line break before `endstream`.
+        let mut complete = input.iter().all(u8::is_ascii_whitespace);
         if !input.is_empty() {
             INFLATER.with(|cell| {
                 let mut dec = cell.borrow_mut();
-                if let Err(err) = inflate_into(&mut dec, true, input, &mut output, limit) {
+                complete |= inflate_into(&mut dec, true, input, &mut output, limit).unwrap_or_else(|err| {
                     warn!("{err}");
+                    false
+                });
+                let over_limit = limit.is_some_and(|max| output.len() > max);
+                if !complete && !over_limit && input.len() > 2 {
                     // Zlib decompression failed (e.g. corrupt adler32 checksum in
                     // encrypted PDFs). Retry with raw deflate, skipping the 2-byte
                     // zlib header and ignoring the checksum.
-                    if output.is_empty() && input.len() > 2
-                        && let Err(raw_err) = inflate_into(&mut dec, false, &input[2..], &mut output, limit)
-                    {
-                        warn!("raw deflate fallback also failed: {raw_err}");
+                    // PAVE: also when there is output, to tell a wrong or missing checksum from
+                    // damaged data.
+                    let mut raw = Vec::new();
+                    complete = inflate_into(&mut dec, false, &input[2..], &mut raw, limit).unwrap_or_else(|err| {
+                        warn!("raw deflate fallback also failed: {err}");
+                        false
+                    });
+                    if raw.len() > output.len() {
+                        output = raw;
                     }
                 }
             });
@@ -1250,7 +1298,7 @@ impl Stream {
         {
             return Err(DecompressError::MemoryLimitExceeded { limit: max }.into());
         }
-        Self::decompress_predictor(output, params)
+        Ok((Self::decompress_predictor(output, params)?, complete))
     }
 
     fn decode_ascii85(input: &[u8], limit: Option<usize>) -> Result<Vec<u8>> {
@@ -1750,7 +1798,70 @@ mod test {
 
         // Normal zlib should fail, but our fallback should recover
         let result = Stream::decompress_zlib(&compressed, None, None).unwrap();
-        assert_eq!(result, original);
+        assert_eq!(result, (original.to_vec(), true));
+    }
+
+    #[test]
+    fn filters_take_their_own_params() {
+        use crate::{Dictionary, Object};
+        let rows = [[2u8, 1, 2, 3], [2, 1, 1, 1]].concat();
+        let up = Object::from(crate::dictionary! { "Predictor" => 12, "Columns" => 3 });
+        let hex: String = {
+            let mut stream = Stream::new(Dictionary::new(), rows);
+            use flate2::{Compression, write::ZlibEncoder};
+            use std::io::Write;
+            let mut encoder = ZlibEncoder::new(Vec::new(), Compression::default());
+            encoder.write_all(&stream.content).unwrap();
+            stream.set_content(encoder.finish().unwrap());
+            stream.content.iter().map(|b| format!("{b:02x}")).collect()
+        };
+        let name = |n: &str| Object::Name(n.as_bytes().to_vec());
+        for names in [["ASCIIHexDecode", "FlateDecode"], ["AHx", "Fl"]] {
+            let dict = crate::dictionary! {
+                "Filter" => names.map(name).to_vec(),
+                "DecodeParms" => vec![Object::Null, up.clone()]
+            };
+            let stream = Stream::new(dict, hex.clone().into_bytes());
+            assert_eq!(stream.decompressed_content().unwrap(), [1, 2, 3, 2, 3, 4], "{names:?}");
+        }
+        // Decrypted on loading, so nothing is left to do.
+        let stream = Stream::new(crate::dictionary! { "Filter" => vec![name("Crypt")] }, b"plain".to_vec());
+        assert_eq!(stream.decompressed_content().unwrap(), b"plain");
+    }
+
+    #[test]
+    fn incomplete_compressed_data_is_told_from_a_wrong_checksum() {
+        use flate2::{Compression, write::ZlibEncoder};
+        use std::io::Write;
+        let original: Vec<u8> = (0..20_000u32).flat_map(|i| (i * i).to_string().into_bytes()).collect();
+        let mut encoder = ZlibEncoder::new(Vec::new(), Compression::default());
+        encoder.write_all(&original).unwrap();
+        let whole = encoder.finish().unwrap();
+        let decode = |content: &[u8]| {
+            let dict = crate::dictionary! { "Filter" => "FlateDecode" };
+            let stream = Stream::new(dict, content.to_vec());
+            stream.plain_content_and_completeness(1 << 20).unwrap()
+        };
+        let mut wrong_checksum = whole.clone();
+        *wrong_checksum.last_mut().unwrap() ^= 0xff;
+        let middle = whole.len() / 2;
+        // A stored block whose length does not match its complement cannot be decoded.
+        let mut damaged = {
+            let mut encoder = ZlibEncoder::new(Vec::new(), Compression::none());
+            encoder.write_all(&original).unwrap();
+            encoder.finish().unwrap()
+        };
+        let block = 2 + 5 + u16::from_le_bytes([damaged[3], damaged[4]]) as usize;
+        damaged[block + 1] ^= 0xff;
+        for (name, content) in [("whole", &whole[..]), ("no checksum", &whole[..whole.len() - 4]), ("wrong checksum", &wrong_checksum)] {
+            assert_eq!(decode(content), (original.clone(), true), "{name}");
+        }
+        for (name, content) in [("cut", &whole[..middle]), ("damaged", &damaged)] {
+            let (data, complete) = decode(content);
+            assert!(!complete, "{name}");
+            assert!(data.len() > 1000 && data[..1000] == original[..1000], "{name}: {}", data.len());
+        }
+        assert_eq!(decode(b"\r\n"), (Vec::new(), true));
     }
 
     #[test]

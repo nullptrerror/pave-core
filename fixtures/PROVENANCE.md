@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **323**
+Total fixtures: **325**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -176,6 +176,7 @@ Total fixtures: **323**
 | `pdfs/meta-lang-unknown-primary-2letter.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Catalog /Lang set to an unassigned two-letter subtag (JP) reports unknown primary language subtag (ISO 14289-1, 7.2 / BCP 47) |
 | `pdfs/meta-pdfua-wrong-prefix.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | XMP metadata declaring pdfua:part with wrong XML prefix pdfuaia instead of pdfuaid (ISO 14289-1, Clause 5) |
 | `pdfs/meta-pdfuaid-dual-prefix-wrong.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | XMP declares both pdfuaid and pdfuadd for the PDF/UA namespace URI but writes pdfuadd:part instead of pdfuaid:part (ISO 14289-1, Clause 5) |
+| `pdfs/page-content-cut-data.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Form XObject whose compressed data ends early: what comes before the end is checked, and page-content/not-checked says that the rest is missing (ISO 32000-1, 7.4.4) |
 | `pdfs/page-content-cyclic-form.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page whose two Form XObjects draw each other cannot be checked, which page-content/not-checked reports instead of passing the page (ISO 32000-1, 8.10) |
 | `pdfs/page-invalid-mediabox-array.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page with malformed 3-number /MediaBox array reports file-syntax/content-stream instead of silently passing (ISO 32000-1, 7.9.5 & Table 30) |
 | `pdfs/page-missing-mediabox-cropbox-fallback.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page omitting /MediaBox while providing /CropBox still walks content and reports accessibility defects (ISO 32000-1, Table 30) |
@@ -196,6 +197,7 @@ Total fixtures: **323**
 | `pdfs/parse-xref-wrong-offsets.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Cross-reference table whose offset is right for the catalog and two bytes too high for every other object; the objects are found by their headers, so the untagged text on the page is reported (ISO 32000-1, 7.5.4) |
 | `pdfs/path-consecutive-moveto-override.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Form XObject path with consecutive m operators overrides the first m with no vestige in reported bounds (ISO 32000-1, 8.5.2.1 Table 59) |
 | `pdfs/split-contents-literal-string.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page /Contents array splitting a literal string across streams concatenates without injecting spurious LF bytes inside string payloads (ISO 32000-1, 7.7.3.3) |
+| `pdfs/stream-filter-params-array.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Untagged text in a Form XObject whose filters have short names and their parameters in an array is found like any other (ISO 32000-1, Table 5) |
 | `pdfs/struct-caption-in-p.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Caption inside a paragraph |
 | `pdfs/struct-circular-rolemap.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | RoleMap containing a circular mapping CustomA -> CustomB -> CustomA (ISO 14289-1, 7.1) |
 | `pdfs/struct-div-in-p.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Div inside a paragraph |

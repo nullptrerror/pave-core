@@ -20,6 +20,25 @@ pub fn basic() -> Doc {
     d
 }
 
+pub fn deflate(data: &[u8]) -> Vec<u8> {
+    use std::io::Write;
+    let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+    encoder.write_all(data).expect("memory");
+    encoder.finish().expect("memory")
+}
+
+/// Draws a Form XObject with `data` and the entries `filters` on the first page.
+fn draw_form(d: &mut Doc, mut filters: lopdf::Dictionary, data: Vec<u8>) {
+    filters.set("Type", name("XObject"));
+    filters.set("Subtype", name("Form"));
+    filters.set("BBox", rect([0.0, 0.0, 612.0, 792.0]));
+    let font = d.resources[0].clone();
+    filters.set("Resources", font);
+    let form = d.d.add_object(lopdf::Stream::new(filters, data));
+    d.resources[0].set("XObject", dictionary! { "Fm1" => form });
+    d.contents[0].extend_from_slice(b" q /Fm1 Do Q");
+}
+
 /// A described Screen annotation that plays a media clip.
 fn media_clip(content_type: Option<&str>, alt: Option<&[&str]>) -> Vec<u8> {
     let mut d = basic();
@@ -3399,6 +3418,36 @@ fixtures! { contrast;
         }
         d.resources[0].set("XObject", dictionary! { "Fm1" => Object::Reference(forms[0]) });
         d.contents[0].extend_from_slice(b" /Artifact BMC q /Fm1 Do Q EMC");
+        d.finish()
+    };
+    "page-content-cut-data" => "Form XObject whose compressed data ends early: what comes before the end is checked, and page-content/not-checked says that the rest is missing (ISO 32000-1, 7.4.4)", || {
+        let mut d = basic();
+        let text = |y: usize| format!("BT /F1 12 Tf 72 {y} Td (Untagged line {y}) Tj ET\n");
+        let lines: String = (100..600).step_by(10).map(text).collect();
+        let mut data = deflate(lines.as_bytes());
+        data.truncate(data.len() / 2);
+        draw_form(&mut d, dictionary! { "Filter" => "FlateDecode" }, data);
+        d.finish()
+    };
+    "stream-filter-params-array" => "Untagged text in a Form XObject whose filters have short names and their parameters in an array is found like any other (ISO 32000-1, Table 5)", || {
+        let mut d = basic();
+        // Rows of 16 bytes, each the difference from the row above (PNG predictor Up).
+        let mut content = b"BT /F1 12 Tf 72 500 Td (Untagged text) Tj ET".to_vec();
+        content.resize(content.len().next_multiple_of(16), b' ');
+        let mut above = [0u8; 16];
+        let mut rows = Vec::new();
+        for row in content.chunks(16) {
+            rows.push(2);
+            rows.extend(row.iter().zip(above).map(|(byte, above)| byte.wrapping_sub(above)));
+            above.copy_from_slice(row);
+        }
+        let hex: String = deflate(&rows).iter().map(|b| format!("{b:02X}")).collect();
+        let up = dictionary! { "Predictor" => 12, "Columns" => 16 };
+        let filters = dictionary! {
+            "Filter" => vec![name("AHx"), name("Fl")],
+            "DecodeParms" => vec![Object::Null, up.into()],
+        };
+        draw_form(&mut d, filters, (hex + ">").into_bytes());
         d.finish()
     };
 }

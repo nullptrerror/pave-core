@@ -50,3 +50,11 @@
 7. **SIMD Flate decompression backend and reusable inflater (`Cargo.toml`, `src/object.rs`):**
    - Select `flate2`'s pure-Rust `zlib-rs` backend (`default-features = false, features = ["zlib-rs"]`) for SIMD-accelerated `FlateDecode` decompression across native and WebAssembly targets without requiring a C toolchain.
    - Reuse a thread-local `flate2::Decompress` state via `.reset()` and inflate directly into the target `Vec<u8>` in `Stream::decompress_zlib`, eliminating per-stream inflate-state and intermediate `BufReader` allocations on small font/CMap/object streams while keeping strict `MemoryLimitExceeded` bounds.
+8. **Stream filters and damaged data (`src/object.rs`, `src/encryption.rs`, `src/error.rs`, `src/parser/mod.rs`):**
+   - Give each filter its own entry of a `/DecodeParms` array (`Stream::filters_with_params`; `ISO 32000-1`, 7.3.8.2, Table 5). Before, an array was ignored.
+   - Accept the short filter names of inline images (`ISO 32000-1`, Table 94) in every stream, as viewers do. Pass `Crypt` through, because streams are decrypted when the document is loaded.
+   - Find a stream's own crypt filter also when `/DecodeParms` is an array, and use Identity when there are no parameters (`ISO 32000-1`, 7.4.10, Table 14).
+   - Use the Identity crypt filter when `/StmF` or `/StrF` names it or is missing (`ISO 32000-1`, Tables 20 & 26), instead of decrypting with RC4. Refuse a document whose crypt filter is not defined or uses an unknown method (`Error::UnsupportedCryptFilter`), because its content would be read as if it were not encrypted.
+   - Tell complete `FlateDecode` and `LZWDecode` data from data that ends early or is damaged (`Stream::plain_content_and_completeness`). A wrong or missing checksum, a missing LZW end code, and a stream of only white space count as complete.
+   - Name the filter in the error for a filter that cannot be decoded, and do not send readers of a report to the upstream issue tracker.
+   - Parse the first object number of a cross-reference section as `u64`, so that 32-bit and 64-bit builds read the same tables (`ISO 32000-1`, 7.5.4).

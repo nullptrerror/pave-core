@@ -1229,7 +1229,8 @@ fn xref(input: ParserInput, strict: bool) -> NomResult<Xref> {
     );
 
     let xref_section = pair(
-        separated_pair(unsigned_int::<usize>, tag(&b" "[..]), unsigned_int::<u32>),
+        // PAVE: `u64`, so that a 32-bit build reads the same tables as a 64-bit one.
+        separated_pair(unsigned_int::<u64>, tag(&b" "[..]), unsigned_int::<u32>),
         preceded(pair(opt(tag(&b" "[..])), eol), many0(xref_entry)),
     );
 
@@ -1247,7 +1248,7 @@ fn xref(input: ParserInput, strict: bool) -> NomResult<Xref> {
                         // `start` above u32::MAX would truncate into a valid-looking number
                         // that silently displaces a legitimate entry. Skip whatever cannot
                         // be represented, as an out-of-range generation is skipped above.
-                        match start.checked_add(index).and_then(|id| u32::try_from(id).ok()) {
+                        match start.checked_add(index as u64).and_then(|id| u32::try_from(id).ok()) {
                             Some(id) => xref.insert(id, XrefEntry::Normal { offset, generation }),
                             None => skipped += 1,
                         }
