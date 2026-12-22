@@ -472,7 +472,7 @@ pub struct Reader<'a> {
     pub buffer: &'a [u8],
     pub document: Document,
     pub encryption_state: Option<EncryptionState>,
-    pub raw_objects: BTreeMap<ObjectId, Vec<u8>>, // Store raw bytes for encrypted objects
+    pub raw_objects: BTreeMap<ObjectId, &'a [u8]>, // The bytes of encrypted objects
     pub password: Option<String>,                 // Password for encrypted PDFs
     pub strict: bool,                             // Reject non-conforming PDFs when true
     /// Maximum decompressed size, in bytes, allowed for any single stream
@@ -581,7 +581,7 @@ const STANDARD_INFO_KEYS: &[&[u8]] = &[
     b"Trapped",
 ];
 
-impl Reader<'_> {
+impl<'a> Reader<'a> {
     /// Read metadata (title and page count) without loading the entire document.
     /// This is much faster for large PDFs when you only need basic information.
     ///
@@ -810,6 +810,7 @@ impl Reader<'_> {
         self.document.version = version;
         self.document.max_id = xref.size - 1;
         self.document.trailer = trailer;
+        let xref = self.correct_object_offsets(xref);
         self.set_reference_table(xref);
 
         // Check if encrypted
@@ -946,11 +947,19 @@ impl Reader<'_> {
             .collect();
 
         let mut object_streams = Vec::new();
+        const END: &[u8] = b"endobj";
+        let object_ends: Vec<usize> = self
+            .buffer
+            .windows(END.len())
+            .enumerate()
+            .filter(|(_, window)| *window == END)
+            .map(|(at, _)| at + END.len())
+            .collect();
 
         for (obj_num, entry) in entries {
             match entry {
                 XrefEntry::Normal { offset, .. } => {
-                    if let Ok((obj_id, raw_bytes)) = self.extract_raw_object(offset as usize) {
+                    if let Ok((obj_id, raw_bytes)) = self.extract_raw_object(offset as usize, &object_ends) {
                         self.raw_objects.insert(obj_id, raw_bytes);
                     }
                 }
@@ -1702,7 +1711,12 @@ impl Reader<'_> {
         Ok(())
     }
 
-    fn extract_raw_object(&mut self, offset: usize) -> Result<(ObjectId, Vec<u8>)> {
+    /// The object at `offset` with its bytes up to the next of `object_ends`, the sorted offsets
+    /// that follow each `endobj`.
+    ///
+    /// PAVE: the bytes are borrowed and the ends found once. Copying each object up to its
+    /// `endobj` took quadratic memory in a file whose objects do not end.
+    fn extract_raw_object(&self, offset: usize, object_ends: &[usize]) -> Result<(ObjectId, &'a [u8])> {
         if offset > self.buffer.len() {
             return Err(Error::InvalidOffset(offset));
         }
@@ -1750,23 +1764,10 @@ impl Reader<'_> {
         }
         pos += 3;
 
-        // Find "endobj"
-        let endobj_pattern = b"endobj";
-        let mut end_pos = pos;
-        while end_pos + endobj_pattern.len() <= slice.len() {
-            if &slice[end_pos..end_pos + endobj_pattern.len()] == endobj_pattern {
-                end_pos += endobj_pattern.len();
-                break;
-            }
-            end_pos += 1;
-        }
-
-        if end_pos > slice.len() {
-            return Err(Error::Parse(ParseError::InvalidXref));
-        }
-
-        // Extract raw object bytes (including header and trailer)
-        let raw_bytes = slice[0..end_pos].to_vec();
+        let next = object_ends.partition_point(|&end| end < offset + pos);
+        let end = object_ends.get(next).copied().unwrap_or(self.buffer.len());
+        let buffer: &'a [u8] = self.buffer;
+        let raw_bytes = &buffer[offset..end];
 
         Ok(((obj_num, obj_gen), raw_bytes))
     }
@@ -1910,6 +1911,51 @@ impl Reader<'_> {
         Some((xref, trailer))
     }
 
+    /// PAVE: in lenient mode, point cross-reference entries whose offset leads to no object header
+    /// at the last header in the file with their number, as viewers do (ISO 32000-1, 7.5.4).
+    /// Entries that lead to the header of another object are left to `load_objects_raw`.
+    fn correct_object_offsets(&self, mut xref: Xref) -> Xref {
+        if self.strict || u32::try_from(self.buffer.len()).is_err() {
+            return xref;
+        }
+        let leads_to_header = |offset: usize| {
+            // An offset inside `12 0 obj` would read as `2 0 obj`.
+            let inside_number = offset > 0
+                && self.buffer.get(offset).is_some_and(u8::is_ascii_digit)
+                && self.buffer[offset - 1].is_ascii_digit();
+            !inside_number
+                && self
+                    .buffer
+                    .get(offset..)
+                    .is_some_and(|rest| parser::parse_indirect_header(rest).is_some())
+        };
+        let mut wrong: Vec<(&u32, &mut XrefEntry)> = xref
+            .entries
+            .iter_mut()
+            .filter(|(_, entry)| matches!(**entry, XrefEntry::Normal { offset, .. } if !leads_to_header(offset as usize)))
+            .collect();
+        if wrong.is_empty() {
+            return xref;
+        }
+        // Later revisions are appended, so the last header of a number wins.
+        let found: HashMap<u32, (u32, u16)> = Self::scan_object_markers(self.buffer)
+            .into_iter()
+            .map(|(offset, (number, generation))| (number, (offset, generation)))
+            .collect();
+        let mut corrected = 0;
+        for (number, entry) in &mut wrong {
+            if let Some(&(offset, generation)) = found.get(number) {
+                **entry = XrefEntry::Normal { offset, generation };
+                corrected += 1;
+            }
+        }
+        warn!(
+            "{} cross-reference entries lead to no object; found {corrected} of the objects by their header",
+            wrong.len()
+        );
+        xref
+    }
+
     /// Collect `(offset, id)` of every indirect-object header in one pass.
     /// Only headers starting a line (optional leading blanks allowed) count,
     /// stream payloads are skipped wholesale, and object numbers beyond
@@ -1922,6 +1968,8 @@ impl Reader<'_> {
         let mut markers = Vec::new();
         let mut oversized_number_warned = false;
         let mut at_line_start = true;
+        // PAVE: false once no `endstream` follows, so that it is not looked for again.
+        let mut streams_end = true;
         let mut pos = 0;
         while pos < buffer.len() {
             // Skip raw stream data: an uncompressed payload may embed
@@ -1932,10 +1980,15 @@ impl Reader<'_> {
                 && matches!(buffer.get(pos + STREAM_KEYWORD.len()), Some(b'\r' | b'\n'))
             {
                 let after_keyword = pos + STREAM_KEYWORD.len();
-                if let Some(relative) = buffer[after_keyword..]
-                    .windows(END_STREAM_KEYWORD.len())
-                    .position(|window| window == END_STREAM_KEYWORD)
-                {
+                let end = streams_end
+                    .then(|| {
+                        buffer[after_keyword..]
+                            .windows(END_STREAM_KEYWORD.len())
+                            .position(|window| window == END_STREAM_KEYWORD)
+                    })
+                    .flatten();
+                streams_end = end.is_some();
+                if let Some(relative) = end {
                     pos = after_keyword + relative + END_STREAM_KEYWORD.len();
                     at_line_start = false;
                     continue;
@@ -1999,11 +2052,15 @@ impl Reader<'_> {
         const OBJ_KEYWORD: &[u8] = b"obj";
         const STREAM_KEYWORD_LEN: usize = b"stream".len();
 
-        let head = &buffer[..stream_pos];
+        // PAVE: a stream dictionary is short, and an unlimited search would be repeated for every
+        // `stream` keyword of a damaged file.
+        const MAX_DICT: usize = 4096;
+        let buffer_start = stream_pos.saturating_sub(MAX_DICT);
+        let head = &buffer[buffer_start..stream_pos];
         let obj_pos = head
             .windows(OBJ_KEYWORD.len())
             .rposition(|window| window == OBJ_KEYWORD)?;
-        let dict_region = &buffer[obj_pos + OBJ_KEYWORD.len()..stream_pos];
+        let dict_region = &head[obj_pos + OBJ_KEYWORD.len()..];
         // Nearest `/Length` in this object's dictionary; parsing it validates
         // that the match really is a key with an integer value.
         let key_pos = dict_region
@@ -2804,4 +2861,63 @@ fn shifted_object_offsets_trigger_xref_reconstruction_in_lenient_mode() {
         },
     );
     assert!(strict.is_err());
+}
+
+#[cfg(all(test, not(feature = "async")))]
+fn pdf_with_offsets(objects: &[&str], shift: impl Fn(usize) -> usize, trailer: &str) -> Vec<u8> {
+    let mut body = String::from("%PDF-1.7\n");
+    let mut table = String::from("0000000000 65535 f \n");
+    for (i, object) in objects.iter().enumerate() {
+        let offset = body.len() + shift(i + 1);
+        table.push_str(&format!("{offset:010} 00000 n \n"));
+        body.push_str(&format!("{} 0 obj\n{object}\nendobj\n", i + 1));
+    }
+    let (size, start) = (objects.len() + 1, body.len());
+    format!("{body}xref\n0 {size}\n{table}trailer\n<< /Size {size} /Root 1 0 R {trailer} >>\nstartxref\n{start}\n%%EOF\n")
+        .into_bytes()
+}
+
+#[cfg(all(test, not(feature = "async")))]
+#[test]
+fn objects_at_wrong_offsets_are_found_by_their_header() {
+    let mut objects = vec![
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Resources 12 0 R >>",
+    ];
+    objects.resize(11, "null");
+    objects.push("<< /Marker /Twelve >>");
+    // Two bytes late: past the number. One byte late: in the middle of it, which reads as `2 0 obj`.
+    for late in [1, 2, 5, 30] {
+        let pdf = pdf_with_offsets(&objects, |n| if n == 12 { late } else { 0 }, "");
+        let doc = Document::load_mem(&pdf).expect("loads");
+        let found = doc.get_object((12, 0)).and_then(Object::as_dict);
+        assert!(found.is_ok_and(|d| d.has(b"Marker")), "{late} bytes late");
+        assert!(doc.get_object((2, 0)).unwrap().as_dict().unwrap().has(b"Kids"));
+        assert_eq!(doc.get_pages().len(), 1);
+    }
+}
+
+/// A damaged file must not cost more than time proportional to its size.
+#[cfg(all(test, not(feature = "async")))]
+#[test]
+fn scanning_for_objects_takes_linear_time() {
+    let began = std::time::Instant::now();
+    let mut pdf = b"%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n".to_vec();
+    pdf.extend(b"stream\n".repeat(100_000));
+    pdf.extend(b"trailer\n<< /Root 1 0 R >>\n%%EOF\n");
+    let _ = Document::load_mem(&pdf);
+
+    // 60,000 encrypted objects that only end with the last one.
+    let mut body = String::from("%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n");
+    let mut table = String::from("0000000000 65535 f \n0000000009 00000 n \n");
+    for n in 2..60_000 {
+        table.push_str(&format!("{:010} 00000 n \n", body.len()));
+        body.push_str(&format!("{n} 0 obj <</A 1>>\n"));
+    }
+    body.push_str("endobj\n");
+    let start = body.len();
+    let pdf = format!("{body}xref\n0 60000\n{table}trailer\n<< /Size 60000 /Root 1 0 R /Encrypt << /Filter /Standard >> >>\nstartxref\n{start}\n%%EOF\n");
+    let _ = Document::load_mem(pdf.as_bytes());
+    assert!(began.elapsed().as_secs() < 20, "{:?}", began.elapsed());
 }

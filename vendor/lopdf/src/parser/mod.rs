@@ -1079,7 +1079,7 @@ fn object<'a>(
 
 /// PAVE: fast byte-level parser for `<u32> <u16> obj` indirect object headers.
 #[inline]
-fn parse_indirect_header(input: ParserInput) -> Option<(ParserInput, ObjectId)> {
+pub(crate) fn parse_indirect_header(input: ParserInput) -> Option<(ParserInput, ObjectId)> {
     let rest = skip_space_bytes(input);
     let mut i = 0;
     let mut num: u64 = 0;
