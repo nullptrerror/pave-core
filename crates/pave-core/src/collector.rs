@@ -10,18 +10,24 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 const PROFILES: [&str; 3] = ["pdfua", "wcag", "quality"];
 
-/// Canonical bounds key for deduplicating listed occurrences within a page (`+0.0` folds `-0.0`).
-type BoundsKey = Option<[u64; 4]>;
-
-#[inline]
-fn bounds_key(occurrence: &Occurrence) -> BoundsKey {
-    occurrence
-        .bounds
-        .map(|b| [b.left, b.bottom, b.right, b.top].map(|v| (v + 0.0).to_bits()))
+/// What tells the listed occurrences of a page apart: their bounds (`+0.0` folds `-0.0`), or
+/// their context where there are none.
+#[derive(PartialEq, Eq, Hash)]
+enum Place<'a> {
+    Bounds([u64; 4]),
+    Context(Option<&'a str>),
 }
 
 #[inline]
-fn bounds_hash(key: &BoundsKey) -> u32 {
+fn place(occurrence: &Occurrence) -> Place<'_> {
+    match occurrence.bounds {
+        Some(b) => Place::Bounds([b.left, b.bottom, b.right, b.top].map(|v| (v + 0.0).to_bits())),
+        None => Place::Context(occurrence.context.as_deref()),
+    }
+}
+
+#[inline]
+fn place_hash(key: &Place) -> u32 {
     use std::hash::BuildHasher;
     std::hash::BuildHasherDefault::<crate::fasthash::FastHasher>::default().hash_one(key) as u32
 }
@@ -39,23 +45,35 @@ fn table_hash(hash: u32) -> u64 {
 struct PageListed {
     base: u32,
     table: hashbrown::HashTable<(u32, u32)>,
+    /// How many of them have no bounds.
+    without_bounds: usize,
 }
+
+/// How many occurrences without bounds a finding lists for one page or for the document. The rest
+/// is counted only.
+const MAX_WITHOUT_BOUNDS: usize = 10_000;
 
 impl PageListed {
     #[inline]
     fn insert_if_new(&mut self, occurrences: &[Occurrence], occurrence: &Occurrence) -> bool {
-        let key = bounds_key(occurrence);
-        let hash = bounds_hash(&key);
+        let key = place(occurrence);
+        let hash = place_hash(&key);
         let h64 = table_hash(hash);
         let base = self.base;
         if self
             .table
             .find(h64, |&(rel, h)| {
-                h == hash && bounds_key(&occurrences[(base + rel) as usize]) == key
+                h == hash && place(&occurrences[(base + rel) as usize]) == key
             })
             .is_some()
         {
             return false;
+        }
+        if occurrence.bounds.is_none() {
+            if self.without_bounds >= MAX_WITHOUT_BOUNDS {
+                return false;
+            }
+            self.without_bounds += 1;
         }
         let at = u32::try_from(occurrences.len()).expect("fewer than 2^32 locations in a group");
         if self.table.is_empty() {
@@ -116,7 +134,8 @@ impl GroupListed {
 
 /// Accumulates validation findings in PAVE's compact report shape: issues are grouped by
 /// id, caption, and status; every finding is counted (`occurrenceCount`, `pages`,
-/// `documentOccurrences`) while `occurrences` lists each distinct location once.
+/// `documentOccurrences`) while `occurrences` lists each distinct location once. Findings without
+/// bounds are told apart by their context.
 pub struct IssueCollector {
     groups: Vec<IssueGroup>,
     index: HashMap<(String, String, String), usize>,
@@ -564,8 +583,9 @@ impl IssueCollector {
         }
         let visits = model.visits(visited);
         if self.terminated.contains_key(check) {
+            let occurrence = model.place(index);
             for _ in 0..visits {
-                self.add_issue(id, caption, status, standards, model.location(index));
+                self.add_issue(id, caption, status, standards, occurrence.clone());
             }
             return true;
         }
@@ -582,6 +602,7 @@ impl IssueCollector {
         }
         match model.checked_location(index) {
             Ok(occurrence) => {
+                let occurrence = model.named(index, occurrence);
                 for _ in 0..visits {
                     self.add_issue(id, caption, status, standards, occurrence.clone());
                 }
@@ -606,6 +627,7 @@ impl IssueCollector {
         if !self.locatable(model, index, id, standards) {
             return false;
         }
+        let occurrence = model.named(index, occurrence);
         self.add_issue(id, caption, status, standards, occurrence);
         true
     }
@@ -1034,7 +1056,7 @@ mod tests {
         let ids = ["a/one", "a/two", "b/one"];
         type ExpectedGroup = (
             Vec<String>,
-            crate::fasthash::FastSet<(Option<u32>, BoundsKey)>,
+            HashSet<(Option<u32>, Option<[u64; 4]>, Option<String>)>,
         );
         let mut collector = IssueCollector::new();
         let mut expected: Vec<ExpectedGroup> = ids.iter().map(|_| Default::default()).collect();
@@ -1049,8 +1071,10 @@ mod tests {
                 right,
                 top,
             });
+            // Without bounds, the context tells findings apart.
+            let context = bounds.map_or(n % 50, |_| n).to_string();
             let occurrence = Occurrence {
-                context: Some(n.to_string()),
+                context: Some(context.clone()),
                 ..Occurrence::at(page, bounds)
             };
             let nan = bounds.is_some_and(|b| {
@@ -1059,8 +1083,11 @@ mod tests {
                     .any(|v| v.is_nan())
             });
             let (listed, seen) = &mut expected[group];
-            if nan || seen.insert((occurrence.page_number, bounds_key(&occurrence))) {
-                listed.push(n.to_string());
+            let bits =
+                bounds.map(|b| [b.left, b.bottom, b.right, b.top].map(|v| (v + 0.0).to_bits()));
+            let told_apart_by = bounds.is_none().then(|| context.clone());
+            if nan || seen.insert((page, bits, told_apart_by)) {
+                listed.push(context);
             }
             collector.add_issue(ids[group], "caption", "failed", &["pdfua"], occurrence);
         }
@@ -1087,6 +1114,39 @@ mod tests {
             );
             assert_eq!(&got, listed, "{id}");
         }
+    }
+
+    #[test]
+    fn findings_without_bounds_are_told_apart_by_their_context() {
+        let mut collector = IssueCollector::new();
+        let mut add = |page, context: Option<String>| {
+            let occurrence = Occurrence {
+                context,
+                ..Occurrence::at(page, None)
+            };
+            collector.add_issue("layer-name/missing", "c", "failed", &["pdfua"], occurrence);
+        };
+        for page in [None, Some(1)] {
+            for context in [None, Some("a"), Some("b"), None, Some("a")] {
+                add(page, context.map(str::to_string));
+            }
+        }
+        for n in 0..MAX_WITHOUT_BOUNDS + 5 {
+            add(Some(2), Some(n.to_string()));
+        }
+        let listed = |page| {
+            let of_page = |o: &&Occurrence| o.page_number == page;
+            let listed = collector.groups[0].occurrences.iter().filter(of_page);
+            listed.map(|o| o.context.as_deref()).collect::<Vec<_>>()
+        };
+        assert_eq!(listed(None), [None, Some("a"), Some("b")]);
+        assert_eq!(listed(Some(1)), [None, Some("a"), Some("b")]);
+        // The rest is counted only.
+        assert_eq!(listed(Some(2)).len(), MAX_WITHOUT_BOUNDS);
+        assert_eq!(
+            collector.groups[0].occurrence_count,
+            MAX_WITHOUT_BOUNDS + 15
+        );
     }
 
     #[test]

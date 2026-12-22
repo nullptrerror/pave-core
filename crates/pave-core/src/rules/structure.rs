@@ -141,19 +141,27 @@ fn wrong_parents(
         }
         match model.checked_location(kid) {
             Ok(location) => {
+                let lists = expected.map_or("an element without a number".to_string(), |(n, g)| {
+                    format!("object {n} {g}")
+                });
+                let names = format!(
+                    "/P names object {} {}, but {lists} lists the element",
+                    actual.0, actual.1
+                );
+                let location = model.named(
+                    kid,
+                    Occurrence {
+                        context: Some(names),
+                        ..location
+                    },
+                );
                 for _ in 0..parent.map_or(1, |p| model.visits(p)) {
                     collector.add_issue(
                         id,
                         "Structure element names a parent (/P) that does not list it as a kid",
                         "failed",
                         UA_WCAG,
-                        Occurrence {
-                            context: Some(format!(
-                                "Actual /P: {:?}, Expected: {:?}",
-                                actual, expected
-                            )),
-                            ..location.clone()
-                        },
+                        location.clone(),
                     )
                 }
             }
@@ -233,7 +241,7 @@ fn text_tags_with_alt(
                     "Text element has alternative text, which can hide the text itself from assistive technology",
                     "warning",
                     &["quality"],
-                    model.location(index),
+                    model.place(index),
                 );
             }
         }

@@ -63,7 +63,7 @@
             "right": 230.39999999999998,
             "top": 629.6
           },
-          "context": "Actual /P: (8, 0), Expected: Some((6, 0))"
+          "context": "/P names object 8 0, but object 6 0 lists the element"
         }
       ]
     },
@@ -92,7 +92,7 @@
             "right": 230.39999999999998,
             "top": 629.6
           },
-          "context": "Actual /P: (8, 0), Expected: Some((6, 0))"
+          "context": "/P names object 8 0, but object 6 0 lists the element"
         }
       ]
     },

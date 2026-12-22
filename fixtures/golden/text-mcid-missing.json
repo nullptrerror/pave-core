@@ -56,7 +56,8 @@
       },
       "occurrences": [
         {
-          "pageNumber": 1
+          "pageNumber": 1,
+          "context": "Structure element Document/P[2]"
         }
       ]
     },
@@ -76,7 +77,8 @@
       },
       "occurrences": [
         {
-          "pageNumber": 1
+          "pageNumber": 1,
+          "context": "Structure element Document/P[2]"
         }
       ]
     },
@@ -98,7 +100,8 @@
       },
       "occurrences": [
         {
-          "pageNumber": 1
+          "pageNumber": 1,
+          "context": "Structure element Document/P[2]"
         }
       ]
     }

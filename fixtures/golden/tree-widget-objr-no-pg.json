@@ -52,9 +52,19 @@
         "WCAG 2.2, 4.1.2"
       ],
       "occurrenceCount": 1,
-      "documentOccurrences": 1,
+      "pages": {
+        "1": 1
+      },
       "occurrences": [
-        {}
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 600.0,
+            "right": 272.0,
+            "top": 620.0
+          }
+        }
       ]
     },
     {
@@ -72,7 +82,9 @@
       "occurrenceCount": 1,
       "documentOccurrences": 1,
       "occurrences": [
-        {}
+        {
+          "context": "Structure element Document/Form"
+        }
       ]
     }
   ]

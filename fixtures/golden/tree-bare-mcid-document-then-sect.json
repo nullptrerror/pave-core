@@ -65,7 +65,9 @@
             "top": 719.2
           }
         },
-        {}
+        {
+          "context": "Structure element Document/Sect"
+        }
       ]
     }
   ]
