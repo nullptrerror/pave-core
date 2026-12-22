@@ -40,14 +40,14 @@
   "issues": [
     {
       "id": "document-language/malformed",
-      "caption": "Document language is missing or is not a valid language tag",
+      "caption": "Document language is not a valid language tag",
       "status": "failed",
       "standards": [
         "pdfua"
       ],
       "references": [
         "ISO 14289-1:2014, 7.2",
-        "Matterhorn 11-006"
+        "ISO 32000-1:2008, 14.9.2"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,
@@ -57,7 +57,7 @@
     },
     {
       "id": "page-language/malformed",
-      "caption": "Document language is missing or is not a valid language tag",
+      "caption": "Document language is not a valid language tag",
       "status": "failed",
       "standards": [
         "wcag"

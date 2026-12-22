@@ -15,9 +15,9 @@
     "pdfua": {
       "status": "failed",
       "counts": {
-        "passed": 1,
+        "passed": 2,
         "warned": 0,
-        "failed": 7
+        "failed": 6
       }
     },
     "wcag": {
@@ -59,25 +59,8 @@
       ]
     },
     {
-      "id": "document-language/malformed",
-      "caption": "Document language is missing or is not a valid language tag",
-      "status": "failed",
-      "standards": [
-        "pdfua"
-      ],
-      "references": [
-        "ISO 14289-1:2014, 7.2",
-        "Matterhorn 11-006"
-      ],
-      "occurrenceCount": 1,
-      "documentOccurrences": 1,
-      "occurrences": [
-        {}
-      ]
-    },
-    {
-      "id": "page-language/malformed",
-      "caption": "Document language is missing or is not a valid language tag",
+      "id": "page-language/missing",
+      "caption": "Document does not declare its language (/Lang)",
       "status": "failed",
       "standards": [
         "wcag"
@@ -88,7 +71,9 @@
       "occurrenceCount": 1,
       "documentOccurrences": 1,
       "occurrences": [
-        {}
+        {
+          "context": "The catalog has no /Lang"
+        }
       ]
     },
     {

@@ -135,7 +135,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     ),
     (
         "document-language",
-        &["ISO 14289-1:2014, 7.2", "Matterhorn 11-006"],
+        &["ISO 14289-1:2014, 7.2", "ISO 32000-1:2008, 14.9.2"],
     ),
     (
         "document-title",
@@ -261,6 +261,10 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "list-body",
         &["Matterhorn 09-005", "ISO 32000-1:2008, Table 336"],
+    ),
+    (
+        "metadata-language",
+        &["ISO 14289-1:2014, 7.2", "Matterhorn 11-006"],
     ),
     (
         "nesting-Annot",

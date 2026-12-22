@@ -1,0 +1,76 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "doc-lang-on-elements.pdf",
+    "pages": 1,
+    "sizeBytes": 7384
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "passed",
+      "counts": {
+        "passed": 28,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 27,
+        "warned": 0,
+        "failed": 1
+      }
+    },
+    "quality": {
+      "status": "failed",
+      "counts": {
+        "passed": 3,
+        "warned": 0,
+        "failed": 1
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "page-language/missing",
+      "caption": "Document does not declare its language (/Lang)",
+      "status": "failed",
+      "standards": [
+        "wcag"
+      ],
+      "references": [
+        "WCAG 2.2, 3.1.1"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {
+          "context": "The catalog has no /Lang"
+        }
+      ]
+    },
+    {
+      "id": "bookmarks/missing",
+      "caption": "Document has headings but no bookmarks",
+      "status": "failed",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "WCAG 2.2, 2.4.5"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {}
+      ]
+    }
+  ]
+}
