@@ -112,6 +112,44 @@ macro_rules! fixtures {
     };
 }
 
+/// `pdf` with `shift(object number)` added to each offset of its cross-reference table.
+fn shift_xref_offsets(pdf: &[u8], shift: impl Fn(usize) -> usize) -> Vec<u8> {
+    let start = pdf
+        .windows(6)
+        .rposition(|w| w == b"\nxref\n" || w == b"\nxref\r")
+        .map(|p| p + 1)
+        .expect("xref table");
+    let end = start
+        + pdf[start..]
+            .windows(7)
+            .position(|w| w == b"trailer")
+            .expect("trailer");
+    let table = std::str::from_utf8(&pdf[start..end]).expect("ASCII table");
+    let mut number = 0;
+    let mut shifted = String::with_capacity(table.len());
+    for line in table.split_inclusive('\n') {
+        let fields: Vec<&str> = line.split_whitespace().collect();
+        match fields[..] {
+            [offset, _, "n"] => {
+                let offset: usize = offset.parse().expect("offset");
+                shifted.push_str(&format!("{:010}{}", offset + shift(number), &line[10..]));
+                number += 1;
+            }
+            [_, _, "f"] => {
+                shifted.push_str(line);
+                number += 1;
+            }
+            [first, _] => {
+                number = first.parse().expect("subsection");
+                shifted.push_str(line);
+            }
+            _ => shifted.push_str(line),
+        }
+    }
+    assert_eq!(table.len(), shifted.len());
+    [&pdf[..start], shifted.as_bytes(), &pdf[end..]].concat()
+}
+
 pub fn all() -> Vec<Fixture> {
     [
         basics(),
@@ -3116,41 +3154,19 @@ fixtures! { contrast;
             doc.reference_table.cross_reference_type = lopdf::xref::XrefType::CrossReferenceTable;
         }));
         let base = d.finish();
-        let xref_pos = base
-            .windows(6)
-            .rposition(|w| w == b"\nxref\n" || w == b"\nxref\r")
-            .map(|p| p + 1)
-            .expect("base xref table");
-        let trailer_rel = base[xref_pos..]
-            .windows(7)
-            .position(|w| w == b"trailer")
-            .expect("base trailer");
-        let xref_section = std::str::from_utf8(&base[xref_pos..xref_pos + trailer_rel])
-            .expect("ascii xref");
-        let mut patched_xref = String::with_capacity(xref_section.len());
-        let mut shifted_count = 0usize;
-        for line in xref_section.split_inclusive('\n') {
-            let trimmed = line.trim_end_matches(['\r', '\n']);
-            let eol = &line[trimmed.len()..];
-            if trimmed.len() >= 18
-                && trimmed.as_bytes()[..10].iter().all(u8::is_ascii_digit)
-                && trimmed[10..].starts_with(" 00000 n")
-            {
-                let off: usize = trimmed[..10].parse().expect("xref offset");
-                let shifted = off + 20;
-                patched_xref.push_str(&format!("{shifted:010}{}{eol}", &trimmed[10..]));
-                shifted_count += 1;
-            } else {
-                patched_xref.push_str(line);
-            }
-        }
-        assert!(shifted_count > 0, "expected xref entries to shift");
-        assert_eq!(patched_xref.len(), xref_section.len());
-        let mut out = Vec::with_capacity(base.len());
-        out.extend_from_slice(&base[..xref_pos]);
-        out.extend_from_slice(patched_xref.as_bytes());
-        out.extend_from_slice(&base[xref_pos + trailer_rel..]);
-        out
+        shift_xref_offsets(&base, |_| 20)
+    };
+    "parse-xref-wrong-offsets" => "Cross-reference table whose offset is right for the catalog and two bytes too high for every other object; the objects are found by their headers, so the untagged text on the page is reported (ISO 32000-1, 7.5.4)", || {
+        let mut d = basic();
+        d.contents[0].extend_from_slice(b" BT /F1 12 Tf 72 600 Td (Untagged) Tj ET");
+        d.patches.push(Box::new(|doc| {
+            doc.reference_table.cross_reference_type = lopdf::xref::XrefType::CrossReferenceTable;
+        }));
+        let pdf = d.finish();
+        let root = lopdf::Document::load_mem(&pdf)
+            .and_then(|doc| doc.trailer.get(b"Root")?.as_reference())
+            .expect("root");
+        shift_xref_offsets(&pdf, |number| if number == root.0 as usize { 0 } else { 2 })
     };
     "page-invalid-mediabox-array" => "Page with malformed 3-number /MediaBox array reports file-syntax/content-stream instead of silently passing (ISO 32000-1, 7.9.5 & Table 30)", || {
         let mut d = basic();
