@@ -12,8 +12,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 
 /// Estimated bytes for the content of all pages. The largest of about 12,000 documents takes
-/// 648 MB, with what the checks add to it. WebAssembly can address 4 GB.
-pub const MAX_KEPT_BYTES: u64 = 1 << 30;
+/// 463 MB. At this limit, a scan in WebAssembly takes up to 2.5 GB of the 4 GB that it can address.
+pub const MAX_KEPT_BYTES: u64 = 3 << 29;
 
 /// Estimated bytes for the content of one page. The largest of the pages in about 12,000 files
 /// takes 83 MB.
@@ -29,11 +29,11 @@ pub const DOCUMENT_LIMIT: &str = "document content limit";
 pub const RECORD_BYTES: u64 = 1000;
 /// Estimated bytes for a glyph.
 pub const GLYPH_BYTES: u64 = 125;
-/// Estimated bytes for a string of a text operation: while its page is read, and in the checks.
+/// Estimated bytes for a string of a text operation: while its page is read, and later.
 pub const STRING_BYTES: u64 = 500;
 /// Bytes for an object's reference to a clip path that applies to it.
 pub const CLIP_USE_BYTES: u64 = 8;
-const KEPT_STRING_BYTES: u64 = 250;
+const KEPT_STRING_BYTES: u64 = 75;
 
 /// Memory that the content of `page` takes, roughly, without [`PageShare::extra`]. It only counts
 /// what the file draws, so it is the same on every platform.
