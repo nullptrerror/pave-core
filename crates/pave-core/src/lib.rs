@@ -17,6 +17,7 @@ pub mod leafcode;
 pub mod models;
 pub mod ordered;
 pub mod packed;
+pub mod page_budget;
 pub mod pdf_utils;
 pub mod render;
 pub mod role_map;
@@ -26,6 +27,7 @@ pub mod standard_fonts;
 pub mod structure_model;
 pub mod text;
 pub mod walker;
+pub mod wasm_memory;
 
 pub use hooks::{DefaultHooks, RulePolicy, ScanHooks, WalkerPolicy};
 pub use models::*;

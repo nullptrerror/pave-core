@@ -130,7 +130,7 @@ pub fn check_notes(
                 else {
                     continue;
                 };
-                let Some(bounds) = model.pages(index).get(&page).copied().flatten() else {
+                let Some(bounds) = model.pages(index).bounds_on(page) else {
                     continue;
                 };
                 let rect = (

@@ -233,7 +233,7 @@ pub fn check_toci_destinations(
             let page = crate::rules::text::first_page(model, i, false)
                 .ok()
                 .flatten()?;
-            let bounds = (*model.pages(i).get(&page)?)?;
+            let bounds = model.pages(i).bounds_on(page)?;
             Some((
                 page,
                 bounds.top.max(bounds.bottom),

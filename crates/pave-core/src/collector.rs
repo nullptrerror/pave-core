@@ -148,6 +148,29 @@ pub struct IssueCollector {
     images: Vec<((usize, usize), lopdf::ObjectId)>,
 }
 
+/// Occurrences that a report lists, for all issues together. A megabyte of PDF can hold hundreds of
+/// thousands, and JavaScript cannot hold a report of more than 512 MB as one string.
+const MAX_LISTED: usize = 1_000_000;
+
+/// Cuts the longest lists to one length, so that at most `most` occurrences are left. The counts
+/// stay as they are.
+fn limit_listed(groups: &mut [IssueGroup], most: usize) {
+    let mut lengths: Vec<usize> = groups.iter().map(|g| g.occurrences.len()).collect();
+    lengths.sort_unstable();
+    let (mut left, mut lists) = (most, lengths.len());
+    for length in lengths {
+        let share = left / lists;
+        if length > share {
+            for group in groups {
+                group.occurrences.truncate(share);
+            }
+            return;
+        }
+        left -= length;
+        lists -= 1;
+    }
+}
+
 impl Default for IssueCollector {
     fn default() -> Self {
         Self::new()
@@ -963,6 +986,7 @@ impl IssueCollector {
             wcag: summary("wcag"),
             quality: Some(summary("quality")),
         };
+        limit_listed(&mut self.groups, MAX_LISTED);
         let ext = self.ext;
         let report = ScanReport {
             schema_version: "2.0".to_string(),
@@ -1063,6 +1087,30 @@ mod tests {
             );
             assert_eq!(&got, listed, "{id}");
         }
+    }
+
+    #[test]
+    fn long_lists_are_cut_and_short_ones_kept() {
+        let listed = |lengths: &[u32], most: usize| -> Vec<(usize, usize)> {
+            let mut collector = IssueCollector::new();
+            for (i, &length) in lengths.iter().enumerate() {
+                for page in 1..=length {
+                    let id = format!("a/{i}");
+                    collector.add_issue(&id, "", "failed", &["pdfua"], Occurrence::page(page));
+                }
+            }
+            limit_listed(&mut collector.groups, most);
+            let groups = collector.groups.iter();
+            groups
+                .map(|g| (g.occurrences.len(), g.occurrence_count))
+                .collect()
+        };
+        assert_eq!(listed(&[], 0), []);
+        assert_eq!(listed(&[3, 4], 7), [(3, 3), (4, 4)]);
+        let cut = [(2, 2), (4, 50), (1, 1), (4, 9)];
+        assert_eq!(listed(&[2, 50, 1, 9], 11), cut);
+        assert_eq!(listed(&[2, 50, 1, 9], 12), cut);
+        assert_eq!(listed(&[5, 5], 0), [(0, 5), (0, 5)]);
     }
 
     #[test]
