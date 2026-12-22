@@ -3606,7 +3606,7 @@ fixtures! { contrast;
     "stream-length-wrong" => "Page content whose /Length is too small: the content is checked, and file-syntax/stream-length names the object (ISO 32000-1, 7.3.8.2)", || {
         let mut d = basic();
         d.draw(0, "BT /F1 12 Tf 72 560 Td (Untagged) Tj ET % last");
-        with_shorter_length(d.finish(), "% last", 1)
+        with_shorter_length(d.finish(), "% last", 2)
     };
     "damaged-stream-end" => "Page content whose endstream keyword is misspelled: the content is checked, and file-syntax/damaged-object names the object (ISO 32000-1, 7.3.8.1)", || {
         let mut d = basic();

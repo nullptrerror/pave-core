@@ -1738,7 +1738,7 @@ fn a_wrong_stream_length_is_reported() {
     assert_eq!((issue.occurrence_count, context), (1, Some("Object 10 0")));
 
     // Blank lines after the data that the length counts are no fault.
-    let mut d = fixture_suite::builder::Doc::new();
+    let mut d = fixture_suite::cases::basic();
     d.draw(0, "BT /F1 12 Tf 72 560 Td (Untagged) Tj ET\n\n\n");
     let pdf = fixture_suite::builder::with_shorter_length(d.finish(), "Untagged", 2);
     let report = Scanner::scan_bytes(&pdf, name, None).expect("scan");
