@@ -78,7 +78,7 @@ impl Scanner {
                 if let Some(report) = hooks.on_load_error(bytes, &error_text, doc_info) {
                     return Ok(report);
                 }
-                return Err(format!("Failed to parse PDF document: {error_text}"));
+                return Err(format!("The file cannot be read as a PDF: {e}"));
             }
         };
 

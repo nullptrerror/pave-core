@@ -67,6 +67,17 @@ impl ObjectStream {
         })
     }
 
+    /// PAVE: the numbers of the objects in the stream, in their order.
+    pub(crate) fn object_numbers(stream: &Stream, max_decompressed_size: Option<usize>) -> Result<Vec<u32>> {
+        let numbers = std::cell::RefCell::new(Vec::new());
+        let note = |number| {
+            numbers.borrow_mut().push(number);
+            false
+        };
+        Self::parse_into_with_limit(stream, max_decompressed_size, None, note, &mut Vec::new())?;
+        Ok(numbers.into_inner())
+    }
+
     /// PAVE: stream-parses embedded objects directly into `out`, skipping entries rejected
     /// by `keep(obj_num)` before parsing and avoiding an intermediate `BTreeMap` per `ObjStm`.
     pub(crate) fn parse_into_with_limit(

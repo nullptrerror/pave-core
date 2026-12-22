@@ -1981,3 +1981,39 @@ fn structure_below_the_depth_limit_does_not_pass() {
         .iter()
         .any(|i| i.id == "structure-tree/not-checked"));
 }
+
+/// A file that needs a password says so. Without its trailer, an unencrypted file is still read.
+#[test]
+fn files_that_cannot_be_read_as_usual() {
+    let pdf = fixture_suite::cases::basic().finish();
+    let mut doc = lopdf::Document::load_mem(&pdf).unwrap();
+    doc.trailer
+        .set("ID", vec![lopdf::Object::string_literal("a"); 2]);
+    let version = lopdf::EncryptionVersion::V2 {
+        document: &doc,
+        owner_password: "owner",
+        user_password: "secret",
+        key_length: 128,
+        permissions: lopdf::Permissions::all(),
+    };
+    doc.encrypt(&lopdf::EncryptionState::try_from(version).unwrap())
+        .unwrap();
+    let mut locked = Vec::new();
+    doc.save_to(&mut locked).unwrap();
+    let error = Scanner::scan_bytes(&locked, "f.pdf", None).unwrap_err();
+    assert!(error.contains("password"), "{error}");
+
+    let issues = |pdf: &[u8]| {
+        let report = Scanner::scan_bytes(pdf, "f.pdf", None).unwrap();
+        let issues = report.issues.iter().map(|i| i.id.clone());
+        (report.document.pages, issues.collect::<Vec<_>>())
+    };
+    let find = |word: &[u8]| pdf.windows(word.len()).rposition(|w| w == word).unwrap();
+    let whole = issues(&pdf);
+    // The cross-reference stream is there, but nothing leads to it.
+    assert_eq!(issues(&pdf[..find(b"startxref")]), whole);
+    // There is no cross-reference stream either.
+    let objects = &pdf[..find(b"/XRef")];
+    let last = objects.windows(6).rposition(|w| w == b"endobj").unwrap();
+    assert_eq!(issues(&pdf[..last + 6]), whole);
+}

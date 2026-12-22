@@ -6,7 +6,6 @@ use crate::xobject::PdfImage;
 use crate::xref::{Xref, XrefType};
 use crate::{DecompressError, Error, ObjectStream, Result, Stream};
 use log::debug;
-use std::cmp::max;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::str;
 use std::sync::Arc;
@@ -571,6 +570,53 @@ impl Document {
         PageTreeIter::new(self)
     }
 
+    /// PAVE: gives the pages and page tree nodes that are written directly in `/Kids` an object of
+    /// their own (ISO 32000-1, Table 29, requires references), so that they are found like others.
+    pub(crate) fn make_pages_indirect(&mut self) {
+        let root = self.catalog().and_then(|catalog| catalog.get(b"Pages"));
+        let mut nodes: Vec<ObjectId> = root.and_then(Object::as_reference).into_iter().collect();
+        let mut seen: HashSet<ObjectId> = nodes.iter().copied().collect();
+        while let Some(node) = nodes.pop() {
+            let Ok(kids) = self.get_dictionary(node).and_then(|node| node.get(b"Kids")) else {
+                continue;
+            };
+            let Ok((holder, Object::Array(kids))) = self.dereference(kids) else {
+                continue;
+            };
+            if kids.iter().any(|kid| matches!(kid, Object::Dictionary(_))) && self.max_id < u32::MAX {
+                let kids = kids.clone();
+                let mut references = Vec::with_capacity(kids.len());
+                for kid in kids {
+                    references.push(match kid {
+                        Object::Dictionary(_) if self.max_id < u32::MAX => self.add_object(kid).into(),
+                        kid => kid,
+                    });
+                }
+                let changed = match holder {
+                    Some(array) => self.get_object_mut(array).map(|array| *array = references.into()),
+                    None => self.get_dictionary_mut(node).map(|node| node.set("Kids", references)),
+                };
+                if changed.is_err() {
+                    continue;
+                }
+            }
+            if let Ok(kids) = self.get_dictionary(node).and_then(|node| node.get_deref(b"Kids", self))
+                && let Ok(kids) = kids.as_array()
+            {
+                let kids = kids.iter().filter_map(|kid| kid.as_reference().ok());
+                nodes.extend(kids.filter(|kid| seen.insert(*kid)));
+            }
+        }
+    }
+
+    /// PAVE: the entries of the page tree that lead to no page, so that a report can say that pages
+    /// are missing.
+    pub fn lost_pages(&self) -> Vec<LostPage> {
+        let mut pages = PageTreeIter::new(self);
+        while pages.next().is_some() {}
+        pages.lost
+    }
+
     /// Get content stream object ids of a page.
     pub fn get_page_contents(&self, page_id: ObjectId) -> Vec<ObjectId> {
         let mut streams = vec![];
@@ -886,41 +932,59 @@ impl Default for Document {
     }
 }
 
+/// An entry of the page tree that leads to no page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LostPage {
+    /// The entry refers to an object that is missing or not a dictionary.
+    Missing(ObjectId),
+    /// The entry is not a reference (ISO 32000-1, Table 29).
+    NotAReference,
+    /// The tree is too deep or has too many entries to follow all of them.
+    TooMany,
+}
+
+/// What an object in the page tree is.
+enum PageTreeNode {
+    Page,
+    Pages,
+}
+
 struct PageTreeIter<'a> {
     doc: &'a Document,
     stack: Vec<&'a [Object]>,
     kids: Option<&'a [Object]>,
     visited_nodes: HashSet<ObjectId>,
     iter_limit: usize,
+    lost: Vec<LostPage>,
 }
 
 impl<'a> PageTreeIter<'a> {
     const PAGE_TREE_DEPTH_LIMIT: usize = 256;
 
+    /// PAVE: starts at the `/Pages` entry of the catalog, so that the root is read like the nodes below it.
     fn new(doc: &'a Document) -> Self {
-        if let Ok(page_tree_id) = doc
-            .catalog()
-            .and_then(|cat| cat.get(b"Pages"))
-            .and_then(Object::as_reference)
-        {
-            let mut visited_nodes = HashSet::new();
-            visited_nodes.insert(page_tree_id);
-            Self {
-                doc,
-                kids: Self::kids(doc, page_tree_id),
-                stack: Vec::with_capacity(32),
-                visited_nodes,
-                iter_limit: doc.objects.len(),
-            }
-        } else {
-            Self {
-                doc,
-                kids: None,
-                stack: Vec::new(),
-                visited_nodes: HashSet::new(),
-                iter_limit: doc.objects.len(),
-            }
+        let root = doc.catalog().and_then(|catalog| catalog.get(b"Pages"));
+        Self {
+            doc,
+            kids: root.ok().map(std::slice::from_ref),
+            stack: Vec::with_capacity(32),
+            visited_nodes: HashSet::new(),
+            // A tree without repeated entries has fewer entries than the document has objects.
+            iter_limit: 2 * doc.objects.len() + 16,
+            lost: Vec::new(),
         }
+    }
+
+    /// PAVE: a node without a usable `/Type` is a page unless it has `/Kids`, as in viewers. Before,
+    /// such pages were left out.
+    fn node(doc: &Document, id: ObjectId) -> Option<PageTreeNode> {
+        let dict = doc.get_dictionary(id).ok()?;
+        Some(match dict.get_type() {
+            Ok(b"Page") => PageTreeNode::Page,
+            Ok(b"Pages") => PageTreeNode::Pages,
+            _ if dict.has(b"Kids") => PageTreeNode::Pages,
+            _ => PageTreeNode::Page,
+        })
     }
 
     fn kids(doc: &Document, page_tree_id: ObjectId) -> Option<&[Object]> {
@@ -932,6 +996,8 @@ impl<'a> PageTreeIter<'a> {
     }
 }
 
+/// PAVE: no `size_hint`. It added up the `/Count` entries, and `collect` reserved memory for that many
+/// pages, so a small file with a large count ended the process.
 impl Iterator for PageTreeIter<'_> {
     type Item = ObjectId;
 
@@ -939,33 +1005,36 @@ impl Iterator for PageTreeIter<'_> {
         loop {
             while let Some((kid, new_kids)) = self.kids.and_then(|k| k.split_first()) {
                 if self.iter_limit == 0 {
+                    self.lost.push(LostPage::TooMany);
+                    self.kids = None;
+                    self.stack.clear();
                     return None;
                 }
                 self.iter_limit -= 1;
 
                 self.kids = Some(new_kids);
 
-                if let Ok(kid_id) = kid.as_reference()
-                    && let Ok(type_name) = self.doc.get_dictionary(kid_id).and_then(Dictionary::get_type)
-                {
-                    match type_name {
-                        b"Page" => {
-                            return Some(kid_id);
-                        }
-                        b"Pages" if self.stack.len() < Self::PAGE_TREE_DEPTH_LIMIT => {
-                            // PAVE: ISO 32000-1 7.7.3.2 requires an acyclic page tree; skip
-                            // already-visited /Pages nodes so cycles cannot duplicate pages.
-                            if self.visited_nodes.insert(kid_id) {
-                                let kids = self.kids.unwrap();
-                                if !kids.is_empty() {
-                                    self.stack.push(kids);
-                                }
-                                self.kids = Self::kids(self.doc, kid_id);
-                            }
-                        }
-                        b"Pages" => {}
-                        _ => {}
+                let Ok(kid_id) = kid.as_reference() else {
+                    // Where a page was taken out, some producers leave `null`.
+                    if !kid.is_null() {
+                        self.lost.push(LostPage::NotAReference);
                     }
+                    continue;
+                };
+                match Self::node(self.doc, kid_id) {
+                    Some(PageTreeNode::Page) => return Some(kid_id),
+                    Some(PageTreeNode::Pages) if self.stack.len() < Self::PAGE_TREE_DEPTH_LIMIT => {
+                        // PAVE: ISO 32000-1 7.7.3.2 requires an acyclic page tree; skip
+                        // already-visited /Pages nodes so cycles cannot duplicate pages.
+                        if self.visited_nodes.insert(kid_id) {
+                            if !new_kids.is_empty() {
+                                self.stack.push(new_kids);
+                            }
+                            self.kids = Self::kids(self.doc, kid_id);
+                        }
+                    }
+                    Some(PageTreeNode::Pages) => self.lost.push(LostPage::TooMany),
+                    None => self.lost.push(LostPage::Missing(kid_id)),
                 }
             }
 
@@ -976,35 +1045,6 @@ impl Iterator for PageTreeIter<'_> {
                 return None;
             }
         }
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        let kids = self.kids.unwrap_or(&[]);
-
-        let nb_pages: usize = kids
-            .iter()
-            .chain(self.stack.iter().flat_map(|k| k.iter()))
-            .map(|kid| {
-                if let Ok(id) = kid.as_reference()
-                    && let Ok(dict) = self.doc.get_dictionary(id)
-                {
-                    if let Ok(b"Pages") = dict.get_type() {
-                        if self.visited_nodes.contains(&id) {
-                            return 0;
-                        }
-                        let count = dict.get_deref(b"Count", self.doc).and_then(Object::as_i64).unwrap_or(0);
-                        // Don't let page count go backwards in case of an invalid document.
-                        max(0, count) as usize
-                    } else {
-                        1
-                    }
-                } else {
-                    1
-                }
-            })
-            .sum();
-
-        (nb_pages, Some(nb_pages))
     }
 }
 
@@ -1060,5 +1100,59 @@ mod page_tree_tests {
         let pages: Vec<ObjectId> = doc.page_iter().collect();
         assert_eq!(pages, vec![p1, p2]);
         assert_eq!(doc.get_pages().len(), 2);
+        assert_eq!(doc.lost_pages(), []);
+    }
+
+    #[test]
+    fn a_wrong_page_count_reserves_no_memory() {
+        let mut doc = Document::with_version("1.7");
+        let page = doc.add_object(dictionary! { "Type" => "Page" });
+        let count = i64::MAX;
+        let node = doc.add_object(dictionary! { "Type" => "Pages", "Kids" => vec![page.into()], "Count" => count });
+        let kids = vec![Object::from(page), node.into()];
+        let root = doc.add_object(dictionary! { "Type" => "Pages", "Kids" => kids, "Count" => count });
+        let catalog = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => root });
+        doc.trailer.set("Root", catalog);
+        assert_eq!(doc.get_pages().len(), 2);
+    }
+
+    #[test]
+    fn nodes_without_a_type_are_told_apart_by_their_kids() {
+        let mut doc = Document::with_version("1.7");
+        let page = doc.add_object(dictionary! { "Contents" => Object::Null });
+        let wrong_type = doc.add_object(dictionary! { "Type" => "Font" });
+        let typed = doc.add_object(dictionary! { "Type" => "Page" });
+        let node = doc.add_object(dictionary! { "Kids" => vec![Object::from(page), wrong_type.into()] });
+        let not_a_dictionary = doc.add_object(7);
+        let missing = (99, 0);
+        let kids: Vec<Object> = vec![
+            node.into(),
+            missing.into(),
+            typed.into(),
+            not_a_dictionary.into(),
+            Object::Null,
+            dictionary! { "Type" => "Page" }.into(),
+        ];
+        let root = doc.add_object(dictionary! { "Kids" => kids });
+        let catalog = doc.add_object(dictionary! { "Pages" => root });
+        doc.trailer.set("Root", catalog);
+
+        assert_eq!(doc.page_iter().collect::<Vec<_>>(), [page, wrong_type, typed]);
+        use LostPage::{Missing, NotAReference};
+        assert_eq!(doc.lost_pages(), [Missing(missing), Missing(not_a_dictionary), NotAReference]);
+
+        // Loading a document gives direct pages an object of their own.
+        doc.make_pages_indirect();
+        assert_eq!(doc.get_pages().len(), 4);
+        assert_eq!(doc.lost_pages(), [Missing(missing), Missing(not_a_dictionary)]);
+
+        // A tree of one page, without a node above it.
+        doc.get_dictionary_mut(catalog).unwrap().set("Pages", typed);
+        assert_eq!(doc.page_iter().collect::<Vec<_>>(), [typed]);
+        // More entries than objects: the rest is not followed.
+        let many = vec![Object::from(typed); 50];
+        doc.get_dictionary_mut(root).unwrap().set("Kids", many);
+        doc.get_dictionary_mut(catalog).unwrap().set("Pages", root);
+        assert_eq!(doc.lost_pages(), [LostPage::TooMany]);
     }
 }

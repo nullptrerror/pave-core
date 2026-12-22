@@ -50,11 +50,11 @@ pub enum DecryptionError {
     #[error("the supplied password is incorrect")]
     IncorrectPassword,
 
-    #[error("the document uses an encryption scheme that is not implemented in lopdf")]
+    #[error("unsupported encryption scheme")]
     UnsupportedEncryption,
-    #[error("the encryption version is not implemented in lopdf")]
+    #[error("unsupported encryption version")]
     UnsupportedVersion,
-    #[error("the encryption revision is not implemented in lopdf")]
+    #[error("unsupported encryption revision")]
     UnsupportedRevision,
 
     #[error(transparent)]
@@ -1014,6 +1014,62 @@ mod tests {
         let reloaded = crate::Document::load_mem(&saved).unwrap();
         assert!(reloaded.catalog().is_ok());
         assert!(!reloaded.is_encrypted());
+    }
+
+    #[test]
+    fn files_without_an_id_and_with_short_keys_open() {
+        use crate::{Document, Error, Object};
+        let mut document = create_document();
+        document.trailer.remove(b"ID");
+        let save = |document: &Document| {
+            let mut pdf = Vec::new();
+            document.clone().save_to(&mut pdf).unwrap();
+            pdf
+        };
+        let rc4: Arc<dyn CryptFilter> = Arc::new(super::Rc4CryptFilter);
+        let aes: Arc<dyn CryptFilter> = Arc::new(Aes128CryptFilter);
+        for (filter, key_length, opens) in [(rc4.clone(), 128, true), (rc4, 40, true), (aes, 40, false)] {
+            let mut encrypted = document.clone();
+            let version = EncryptionVersion::V4 {
+                document: &encrypted,
+                encrypt_metadata: true,
+                crypt_filters: BTreeMap::from([(b"StdCF".to_vec(), filter)]),
+                stream_filter: b"StdCF".to_vec(),
+                string_filter: b"StdCF".to_vec(),
+                owner_password: "owner",
+                user_password: "",
+                permissions: Permissions::all(),
+            };
+            let mut state = EncryptionState::try_from(version).unwrap();
+            if key_length != 128 {
+                // The state above has a key of 128 bits, so derive the values again.
+                let mut algorithm = super::PasswordAlgorithm {
+                    encrypt_metadata: true,
+                    length: Some(key_length),
+                    version: 4,
+                    revision: 4,
+                    permissions: state.permissions,
+                    ..Default::default()
+                };
+                algorithm.owner_value = algorithm.compute_hashed_owner_password_r4(Some("owner"), "").unwrap();
+                algorithm.user_value = algorithm.compute_hashed_user_password_r3_r4(&encrypted, "").unwrap();
+                state.file_encryption_key = algorithm.compute_file_encryption_key_r4(&encrypted, "").unwrap();
+                state.key_length = Some(key_length);
+                (state.owner_value, state.user_value) = (algorithm.owner_value, algorithm.user_value);
+            }
+            let loaded = encrypted
+                .encrypt(&state)
+                .and_then(|()| Document::load_mem(&save(&encrypted)));
+            let pages = loaded.map(|doc| doc.get_pages().len());
+            assert_eq!(pages.ok(), opens.then_some(1), "{key_length}");
+        }
+
+        // A file for the holders of a certificate asks for no password.
+        document.trailer.set("Encrypt", crate::dictionary! { "Filter" => "Adobe.PubSec", "V" => 4 });
+        let error = Document::load_mem(&save(&document)).unwrap_err();
+        assert!(matches!(error, Error::UnsupportedSecurityHandler(_)), "{error}");
+        document.trailer.set("Encrypt", Object::Reference((99, 0)));
+        assert!(Document::load_mem(&save(&document)).is_err());
     }
 
     #[test]

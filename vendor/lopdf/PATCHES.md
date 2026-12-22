@@ -58,3 +58,14 @@
    - Tell complete `FlateDecode` and `LZWDecode` data from data that ends early or is damaged (`Stream::plain_content_and_completeness`). A wrong or missing checksum, a missing LZW end code, and a stream of only white space count as complete.
    - Name the filter in the error for a filter that cannot be decoded, and do not send readers of a report to the upstream issue tracker.
    - Parse the first object number of a cross-reference section as `u64`, so that 32-bit and 64-bit builds read the same tables (`ISO 32000-1`, 7.5.4).
+9. **Finding the pages of damaged and encrypted files (`src/document.rs`, `src/reader.rs`, `src/object_stream.rs`, `src/encryption.rs`, `src/encryption/algorithms.rs`):**
+   - Read a node of the page tree without a usable `/Type` as a page, or as a `/Pages` node when it has `/Kids`, as viewers do (`ISO 32000-1`, 7.7.3). Read the root like every other node.
+   - List the entries of the page tree that lead to no page (`Document::lost_pages`), so that a report can say that pages are missing.
+   - Drop `PageTreeIter::size_hint`. It added up `/Count`, and `collect` reserved memory for that many pages, so a small file could end the process.
+   - In lenient mode, rebuild the cross-reference table when it does not lead to all pages, not only when the catalog is missing, and keep the table of the file when the new one is no better.
+   - In lenient mode, accept a reference as the value of `/Prev` (`/Prev 1234 0 R`), which some producers write for the offset.
+   - Give pages and page tree nodes that are written directly in `/Kids` an object of their own (`Document::make_pages_indirect`; `ISO 32000-1`, Table 29).
+   - When rebuilding, also list the objects in object streams (`ISO 32000-1`, 7.5.7), and take the trailer from the last cross-reference stream or, without one, point it at the last catalog. A file that mentions `/Encrypt` needs its trailer, because its content cannot be read without the encryption dictionary.
+   - Find object headers that follow `endobj` on the same line, and do not take the word "stream" for the keyword unless it follows a dictionary. Look for the `/Length` of a stream without `endstream` only after the last one that was looked at.
+   - Use an empty file identifier when `/ID` is missing, and RC4 keys of less than 128 bits in version 4 files (`ISO 32000-1`, 7.6.3.3).
+   - Report an unsupported encryption handler, version, or key length as an error. Only a wrong password leaves the document without objects.

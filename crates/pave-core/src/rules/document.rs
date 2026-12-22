@@ -10,7 +10,7 @@ use crate::models::Occurrence;
 use crate::pdf_utils::*;
 use crate::role_map::{structure_type, type_name};
 use crate::structure_model::StructureModel;
-use lopdf::Dictionary;
+use lopdf::{Dictionary, LostPage};
 use std::collections::HashSet;
 
 const UA_WCAG: &[&str] = &["pdfua", "wcag"];
@@ -710,12 +710,44 @@ pub fn check_document(
     model: &StructureModel,
     collector: &mut IssueCollector,
 ) {
+    check_page_tree(ctx, collector);
     check_dates(ctx.doc, collector);
     check_outline_language(ctx, collector);
     check_role_map(ctx, collector);
     check_unmapped_types(model, collector);
     check_list_items(model, collector);
     check_reference_xobjects(ctx, collector);
+}
+
+/// Reports pages that cannot be found (ISO 32000-1, 7.7.3). No other rule sees them, so without
+/// this a document would pass although its content was not checked.
+fn check_page_tree(ctx: &ValidationContext, collector: &mut IssueCollector) {
+    const NO_PAGES: &str = "No page can be found, so no content was checked";
+    const MISSING: &str = "Pages could not be found and were not checked";
+    let mut report = |id, caption: &str, occurrences: Vec<Occurrence>| {
+        collector.unchecked.push(caption.to_string());
+        for occurrence in occurrences {
+            collector.add_issue(id, caption, "failed", UA_WCAG, occurrence);
+        }
+    };
+    let lost = ctx.doc.lost_pages();
+    if !lost.is_empty() {
+        let occurrence = |page: &LostPage| Occurrence {
+            context: Some(match page {
+                LostPage::Missing((n, g)) => {
+                    format!("Page tree entry {n} {g} R leads to no dictionary")
+                }
+                LostPage::NotAReference => "Page tree entry is not a reference".to_string(),
+                LostPage::TooMany => "Page tree is too deep or has too many entries".to_string(),
+            }),
+            ..Occurrence::document()
+        };
+        let occurrences = lost.iter().map(occurrence).collect();
+        report("page-tree/missing-page", MISSING, occurrences);
+    }
+    if ctx.pages.is_empty() {
+        report("page-tree/no-pages", NO_PAGES, vec![Occurrence::document()]);
+    }
 }
 
 /// Collects Form XObjects with `/Ref` referenced from a resource dictionary (recursively

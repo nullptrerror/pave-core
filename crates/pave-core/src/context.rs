@@ -228,9 +228,14 @@ impl<'a> ValidationContext<'a> {
     }
 
     pub fn new_with_hooks(doc: &'a Document, hooks: &'a dyn ScanHooks) -> Result<Self, String> {
-        let catalog = doc
-            .catalog()
-            .map_err(|e| format!("Missing document catalog: {:?}", e))?;
+        let catalog = doc.catalog().map_err(|e| {
+            // Decryption removes `/Encrypt`, so it is still there if the password is not known.
+            if doc.is_encrypted() {
+                "The file is protected with a password, so it cannot be checked".to_string()
+            } else {
+                format!("The file has no document catalog: {e}")
+            }
+        })?;
         let pages = doc.get_pages();
 
         let mut struct_tree_root_id = None;
