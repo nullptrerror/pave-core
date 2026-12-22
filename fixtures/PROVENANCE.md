@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **328**
+Total fixtures: **330**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -70,6 +70,8 @@ Total fixtures: **328**
 | `pdfs/contrast-tiling-pattern-text.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Colored PatternType 1 tiling patterns whose cell paints text contribute to both backdrop fills and pattern-filled text contrast evaluation (ISO 32000-1, 8.7.3) |
 | `pdfs/contrast-white-on-dark-fill.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | white 12 pt text over a dark navy filled rectangle (~17.5:1) passes WCAG 1.4.3 AA and 1.4.6 AAA |
 | `pdfs/contrast-xobject-oc-hidden.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Form XObjects hidden by /OC (indirect OCMD referencing an /OFF OCG, or direct OCMD with /VE [/Not ...]) are excluded from the visible contrast backdrop behind black text on white paper (ISO 32000-1, 8.11.2.2 and 8.11.3.3) |
+| `pdfs/damaged-page-object.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page dictionary with brackets and an unknown word in place of a value: the page is checked as far as it can be read, and file-syntax/damaged-object names the object (ISO 32000-1, 7.3) |
+| `pdfs/damaged-stream-end.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page content whose endstream keyword is misspelled: the content is checked, and file-syntax/damaged-object names the object (ISO 32000-1, 7.3.8.1) |
 | `pdfs/doc-annotation-unparsable.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a page whose first annotation has a malformed name (/#cu...) and then a link, no /Tabs |
 | `pdfs/doc-display-doc-title-false.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | ViewerPreferences /DisplayDocTitle false |
 | `pdfs/doc-display-doc-title-missing.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no ViewerPreferences |

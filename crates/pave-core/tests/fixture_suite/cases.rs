@@ -3419,7 +3419,24 @@ fixtures! { contrast;
         d.resources[0].set("XObject", dictionary! { "Fm1" => Object::Reference(forms[0]) });
         d.contents[0].extend_from_slice(b" /Artifact BMC q /Fm1 Do Q EMC");
         d.finish()
-    };    "page-tree-missing-page" => "Second entry of the page tree leads to an object that does not exist, so a page is missing from the check (ISO 32000-1, 7.7.3.2)", || {
+    };
+    "damaged-page-object" => "Page dictionary with brackets and an unknown word in place of a value: the page is checked as far as it can be read, and file-syntax/damaged-object names the object (ISO 32000-1, 7.3)", || {
+        let mut d = basic();
+        d.patches.push(Box::new(|doc| {
+            let page = doc.get_pages()[&1];
+            doc.get_dictionary_mut(page).unwrap().set("Extra", "Unique1");
+        }));
+        d.byte_patches.push((b"/Unique1", b" )) ##  "));
+        d.draw(0, "BT /F1 12 Tf 72 560 Td (Untagged) Tj ET");
+        d.finish()
+    };
+    "damaged-stream-end" => "Page content whose endstream keyword is misspelled: the content is checked, and file-syntax/damaged-object names the object (ISO 32000-1, 7.3.8.1)", || {
+        let mut d = basic();
+        d.draw(0, "BT /F1 12 Tf 72 560 Td (Untagged) Tj ET % last");
+        d.byte_patches.push((b"% last\n\nendstream", b"% last\n\nendstraem"));
+        d.finish()
+    };
+    "page-tree-missing-page" => "Second entry of the page tree leads to an object that does not exist, so a page is missing from the check (ISO 32000-1, 7.7.3.2)", || {
         let mut d = basic();
         d.patches.push(Box::new(|doc| {
             let pages = page_tree(doc);

@@ -1,5 +1,5 @@
 use super::encodings::Encoding;
-use super::{Bookmark, Dictionary, Object, ObjectId};
+use super::{Bookmark, Dictionary, Object, ObjectDamage, ObjectId};
 use crate::encryption::crypt_filters::*;
 use crate::encryption::{self, EncryptionState, PasswordAlgorithm};
 use crate::xobject::PdfImage;
@@ -54,6 +54,10 @@ pub struct Document {
     /// The encryption state stores the parameters that were used to decrypt this document if the
     /// document has been decrypted.
     pub encryption_state: Option<EncryptionState>,
+
+    /// PAVE: the objects that were read only in part because they are damaged, and the first
+    /// problem in each. Filled when a file is loaded in lenient mode.
+    pub damaged_objects: BTreeMap<ObjectId, ObjectDamage>,
 }
 
 impl Document {
@@ -71,6 +75,7 @@ impl Document {
             bookmark_table: HashMap::new(),
             xref_start: 0,
             encryption_state: None,
+            damaged_objects: BTreeMap::new(),
         }
     }
 
@@ -94,6 +99,7 @@ impl Document {
             bookmark_table: HashMap::new(),
             xref_start: 0,
             encryption_state: None,
+            damaged_objects: BTreeMap::new(),
         }
     }
 
