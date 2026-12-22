@@ -1153,6 +1153,28 @@ fixtures! { tags;
         for y in [630.0, 616.0] { let tr = d.elem(Some(b), "TR"); for c in 0..2 { let td = d.elem(Some(tr), "TD"); d.text(td, 0, 72.0 + 120.0 * c as f32, y, 10.0, "Cell"); } }
         d.finish()
     };
+    "tags-table-in-nonstruct" => "a table with a Caption and a NonStruct that holds its THead and its TBody, and a table with a NonStruct that holds its rows (ISO 32000-1, Table 333)", || {
+        let mut d = basic(); let t = d.elem(None, "Table"); let y = each(&mut d, Some(t), &["Caption"], 630.0);
+        let n = d.elem(Some(t), "NonStruct"); let y = each(&mut d, Some(n), &["THead", "TBody"], y);
+        let t = d.elem(None, "Table"); let n = d.elem(Some(t), "NonStruct"); each(&mut d, Some(n), &["TR", "TR"], y); d.finish()
+    };
+    "tags-table-direct-text" => "a table with a row and text that is in no row", || {
+        let mut d = basic(); let t = d.elem(None, "Table"); let y = each(&mut d, Some(t), &["TR"], 630.0); line(&mut d, t, y, "Loose text"); d.finish()
+    };
+    "tags-ruby-warichu" => "Ruby elements with RB and RT and with RB, RP, RT and RP, and a Warichu element with WP, WT and WP (ISO 32000-1, Table 338)", || {
+        let mut d = basic(); let p = d.elem(None, "P"); let mut y = 630.0;
+        for (group, parts) in [("Ruby", &["RB", "RT"][..]), ("Ruby", &["RB", "RP", "RT", "RP"]), ("Warichu", &["WP", "WT", "WP"])] {
+            let e = d.elem(Some(p), group); y = each(&mut d, Some(e), parts, y);
+        }
+        d.finish()
+    };
+    "tags-ruby-warichu-wrong" => "Ruby elements with RT before RB and with RB, RP and RT, and a Warichu element with only WT", || {
+        let mut d = basic(); let p = d.elem(None, "P"); let mut y = 630.0;
+        for (group, parts) in [("Ruby", &["RT", "RB"][..]), ("Ruby", &["RB", "RP", "RT"]), ("Warichu", &["WT"])] {
+            let e = d.elem(Some(p), group); y = each(&mut d, Some(e), parts, y);
+        }
+        d.finish()
+    };
     "tags-tbody-after-tr" => "a table with a row and then a TBody", || {
         let mut d = basic(); let t = d.elem(None, "Table"); each(&mut d, Some(t), &["TR", "TBody"], 630.0); d.finish()
     };
