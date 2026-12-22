@@ -4,6 +4,7 @@
 //! Typed page content from the content-stream walker (`crate::walker`): painted text runs,
 //! paths, images, shadings, and Form XObjects with their marked-content stacks and geometry.
 
+use crate::cmap::CMaps;
 use crate::hooks::{DefaultHooks, ScanHooks};
 use crate::models::Bounds;
 pub use crate::packed::Raw;
@@ -13,6 +14,7 @@ use crate::walker::Unread;
 use lopdf::{Document, ObjectId};
 use serde_json::Value;
 use std::collections::HashMap;
+use std::sync::Arc;
 
 static DEFAULT_HOOKS: DefaultHooks = DefaultHooks;
 
@@ -1714,13 +1716,14 @@ const SYNTAX_DEFECT: &str = "\u{2}";
 
 /// Collects ISO 32000-1 content-stream defects for a page (lone-CR streams, syntax/operator
 /// defects, operator state/operand violations, and indirect references inside embedded CMaps).
+/// `cmap_references` are the fonts whose CMap holds one.
 pub fn content_defects(
     doc: &Document,
     contents: &[ObjectId],
     streams: &[ObjectId],
     failing: &HashMap<ObjectId, String>,
     state_violation: Option<&str>,
-    fonts: &[&str],
+    cmap_references: &[&str],
 ) -> Vec<String> {
     let mut defects = Vec::new();
     let decoded = |id: ObjectId| {
@@ -1775,13 +1778,11 @@ pub fn content_defects(
         });
     }
     let mut seen = std::collections::HashSet::new();
-    for font in fonts.iter().filter(|f| seen.insert(**f)) {
-        if cmap_has_reference(doc, font) {
-            defects.push(format!(
-                "Embedded CMap of font {} holds an indirect reference (ISO 32000-1, 9.7.5.3)",
-                font.replace(':', " ")
-            ));
-        }
+    for font in cmap_references.iter().filter(|f| seen.insert(**f)) {
+        defects.push(format!(
+            "Embedded CMap of font {} holds an indirect reference (ISO 32000-1, 9.7.5.3)",
+            font.replace(':', " ")
+        ));
     }
     defects
 }
@@ -2114,40 +2115,17 @@ pub fn each_parallel<T: Send>(
 
 /// Checks whether a Type0 font's embedded `/Encoding` CMap stream contains an indirect
 /// PDF reference (`n g R`), which is invalid PostScript (ISO 32000-1, 9.7.5.3).
-fn cmap_has_reference(doc: &Document, font: &str) -> bool {
-    let Some((n, g)) = font.split_once(':') else {
+fn cmap_has_reference(doc: &Document, cmaps: &CMaps, font: &str) -> bool {
+    let id = font.split_once(':');
+    let id = id.and_then(|(n, g)| Some((n.parse().ok()?, g.parse().ok()?)));
+    let Some(font) = id.and_then(|id: ObjectId| doc.get_dictionary(id).ok()) else {
         return false;
     };
-    let (Ok(n), Ok(g)) = (n.parse::<u32>(), g.parse::<u16>()) else {
-        return false;
-    };
-    let Ok(dict) = doc.get_dictionary((n, g)) else {
-        return false;
-    };
-    if dict.get_opt(b"Subtype").and_then(|s| s.as_name().ok()) != Some(b"Type0") {
-        return false;
-    }
-    let Ok(lopdf::Object::Reference(id)) = dict.get(b"Encoding") else {
-        return false;
-    };
-    let Ok(stream) = doc.get_object(*id).and_then(|o| o.as_stream()) else {
-        return false;
-    };
-    let data = crate::pdf_utils::decompress_stream_or_raw(
-        stream,
-        crate::pdf_utils::MAX_AUX_DECOMPRESSED_BYTES,
-    );
-    let text = String::from_utf8_lossy(&data);
-    let tokens: Vec<&str> = text
-        .lines()
-        .map(|l| l.split('%').next().unwrap_or(""))
-        .flat_map(|l| l.split(|c: char| c.is_ascii_whitespace() || "[]<>()/{}".contains(c)))
-        .filter(|t| !t.is_empty())
-        .collect();
-    let integer = |t: &str| !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit());
-    tokens
-        .windows(3)
-        .any(|w| integer(w[0]) && integer(w[1]) && w[2] == "R")
+    let subtype = font.get_opt(b"Subtype").and_then(|s| s.as_name().ok());
+    subtype == Some(b"Type0")
+        && cmaps
+            .embedded(doc, font, b"Encoding")
+            .is_some_and(|cmap| cmap.has_reference)
 }
 
 pub fn load(doc: &Document, pages: &[ObjectId]) -> Vec<PageContent> {
@@ -2197,7 +2175,7 @@ fn load_pages(
     let all_fonts = SharedFonts::default();
     let reading = crate::walker::DocumentReading::default();
     if threads == 0 {
-        let mut builder = PageBuilder::new(&all_fonts);
+        let mut builder = PageBuilder::new(&all_fonts, &reading.font_values.cmaps);
         let mut loaded = Vec::with_capacity(pages.len());
         for index in 0..pages.len() {
             crate::wasm_memory::grow_ahead();
@@ -2295,7 +2273,8 @@ fn load_pages(
                         let reading = &reading;
                         scope.spawn(move || {
                             lopdf::set_real_parser(real_parser);
-                            let mut builder = PageBuilder::new(all_fonts);
+                            let mut builder =
+                                PageBuilder::new(all_fonts, &reading.font_values.cmaps);
                             let mut mine: Vec<(usize, std::thread::Result<PageContent>)> =
                                 Vec::new();
                             let mut seen_end = usize::MAX;
@@ -2438,6 +2417,7 @@ impl Drop for BuildSlot<'_> {
 
 struct PageBuilder {
     decoders: Decoders,
+    cmaps: Arc<CMaps>,
     throws: HashMap<String, Option<&'static str>>,
     cmap_references: HashMap<String, bool>,
     fonts: FontShare,
@@ -2445,14 +2425,24 @@ struct PageBuilder {
 }
 
 impl PageBuilder {
-    fn new(fonts: &SharedFonts) -> Self {
+    fn new(fonts: &SharedFonts, cmaps: &Arc<CMaps>) -> Self {
         Self {
-            decoders: Decoders::default(),
+            decoders: Decoders::sharing(cmaps.clone()),
+            cmaps: cmaps.clone(),
             throws: HashMap::new(),
             cmap_references: HashMap::new(),
             fonts: FontShare::sharing(fonts),
             glyphs: Vec::new(),
         }
+    }
+
+    fn cmap_has_reference(&mut self, doc: &Document, font: &str) -> bool {
+        if let Some(&known) = self.cmap_references.get(font) {
+            return known;
+        }
+        let found = cmap_has_reference(doc, &self.cmaps, font);
+        self.cmap_references.insert(font.to_string(), found);
+        found
     }
 
     fn build(
@@ -2778,13 +2768,8 @@ impl PageBuilder {
                     None => match leaves
                         .iter()
                         .filter_map(|l| l.font_object.as_deref())
-                        .find(|f| match self.cmap_references.get(*f) {
-                            Some(&known) => known,
-                            None => *self
-                                .cmap_references
-                                .entry(f.to_string())
-                                .or_insert_with(|| cmap_has_reference(doc, f)),
-                        }) {
+                        .find(|f| self.cmap_has_reference(doc, f))
+                    {
                         Some(_) => (
                             Some(
                                 "found reference while parsing but no indirect object repository set"
@@ -2801,9 +2786,10 @@ impl PageBuilder {
                     } else {
                         let streams: Vec<ObjectId> =
                             contents.iter().copied().chain(painted()).collect();
-                        let fonts: Vec<&str> = leaves
+                        let cmap_references: Vec<&str> = leaves
                             .iter()
                             .filter_map(|l| l.font_object.as_deref())
+                            .filter(|f| self.cmap_has_reference(doc, f))
                             .collect();
                         (
                             None,
@@ -2814,7 +2800,7 @@ impl PageBuilder {
                                 &streams,
                                 eff_failing,
                                 text(&inventory["operatorStateViolation"]).as_deref(),
-                                &fonts,
+                                &cmap_references,
                             ),
                         )
                     };

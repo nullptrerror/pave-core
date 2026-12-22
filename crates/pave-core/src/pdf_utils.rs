@@ -2,7 +2,74 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use lopdf::{Dictionary, Document, Object};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::hash::Hash;
+use std::sync::{Arc, Mutex, OnceLock};
+
+/// Values that are read once, also when several threads need one at the same time.
+pub(crate) struct ReadOnce<K, V>(Mutex<HashMap<K, Arc<OnceLock<V>>>>);
+
+impl<K, V> Default for ReadOnce<K, V> {
+    fn default() -> Self {
+        Self(Mutex::default())
+    }
+}
+
+impl<K: Eq + Hash, V: Clone> ReadOnce<K, V> {
+    /// The value for a key. Without a key it is read every time.
+    pub fn get(&self, key: Option<K>, read: impl FnOnce() -> V) -> V {
+        let Some(key) = key else {
+            return read();
+        };
+        let slot = {
+            let mut slots = self.0.lock().unwrap_or_else(|e| e.into_inner());
+            slots.entry(key).or_default().clone()
+        };
+        slot.get_or_init(read).clone()
+    }
+}
+
+/// The reference in an entry of a dictionary.
+pub(crate) fn get_reference(dict: &Dictionary, key: &[u8]) -> Option<lopdf::ObjectId> {
+    dict.get(key).ok()?.as_reference().ok()
+}
+
+/// Items read of a `/Differences` array. A number and a name for each of the 256 codes are half as
+/// many, and the longest of 3,400 real arrays has 402.
+const MAX_DIFFERENCES: usize = 1024;
+
+/// The numbers and names of `/Differences` in the encoding of a simple font.
+pub(crate) fn difference_items<'a>(
+    doc: &'a Document,
+    encoding: &'a Dictionary,
+) -> impl Iterator<Item = &'a Object> {
+    let items = get_dict_entry(doc, encoding, b"Differences").and_then(|d| get_array(doc, d));
+    let items = items.into_iter().flatten().take(MAX_DIFFERENCES);
+    items.filter_map(|item| resolve(doc, item))
+}
+
+/// The glyph name that `/Differences` gives each code (ISO 32000-1, 9.6.6.1).
+pub(crate) fn differences<'a>(
+    doc: &'a Document,
+    encoding: &'a Dictionary,
+) -> impl Iterator<Item = (usize, &'a [u8])> {
+    let mut names = [None; 256];
+    let mut code = 0;
+    for item in difference_items(doc, encoding) {
+        match item {
+            Object::Name(name) => {
+                if let Some(slot) = names.get_mut(code) {
+                    *slot = Some(name.as_slice());
+                }
+                code = code.saturating_add(1);
+            }
+            item => code = get_number(item).map_or(code, |n| n.max(0.) as usize),
+        }
+    }
+    (0..)
+        .zip(names)
+        .filter_map(|(code, name)| Some((code, name?)))
+}
 
 pub fn resolve<'a>(doc: &'a Document, mut obj: &'a Object) -> Option<&'a Object> {
     for _ in 0..32 {

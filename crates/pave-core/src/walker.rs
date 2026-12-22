@@ -4,14 +4,16 @@
 //! Content-stream walker extracting painted text runs, paths, images, shadings,
 //! Form XObjects, marked-content stacks, and geometry from PDF pages.
 
+use crate::cmap::{CMap, CMaps};
 use crate::color::{is_cmyk_based, space_from_resource_with_hooks, to_rgb_with_hooks, Space};
-use crate::fasthash::FastMap;
+use crate::font_values::{simple_widths, CidWidths, FontValues, VerticalWidths};
 use crate::hooks::{CustomCMap, DefaultHooks, OperandKind, ScanHooks};
 use crate::leafcode::{Record, RecordBatch, RecordWriter};
 use crate::standard_fonts::*;
 use lopdf::{content::Operations, dictionary, Dictionary, Document, Object, ObjectId};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 static DEFAULT_HOOKS: DefaultHooks = DefaultHooks;
 
@@ -42,7 +44,7 @@ pub struct Unread {
     pub reported: bool,
 }
 
-fn error(e: impl std::fmt::Display) -> String {
+pub(crate) fn error(e: impl std::fmt::Display) -> String {
     format!("SEMANTIC_PDF_INVALID: {e}")
 }
 /// Walk error for `Do` naming an XObject absent from `/Resources /XObject`.
@@ -318,23 +320,23 @@ fn font_object_metadata(
 #[derive(Clone)]
 struct FontWidths {
     two_byte: bool,
-    cmap: CidCMap,
+    cmap: Arc<CMap>,
     custom_cmap: Option<&'static dyn CustomCMap>,
     first_char: i64,
     widths: Vec<f64>,
-    cid_widths: crate::fasthash::FastMap<u32, f64>,
+    cid_widths: CidWidths,
     missing: f64,
     ascent: f64,
     descent: f64,
     vertical: bool,
-    writing: Option<std::sync::Arc<VerticalMetrics>>,
+    writing: Option<VerticalMetrics>,
 }
 /// Vertical writing metrics for WMode 1 composite fonts (ISO 32000-1, 9.7.4.3):
-/// `/DW2` `(vy, w1y)` defaulting to `[880 -1000]`, and `/W2` by CID `(w1y, vx, vy)`.
-#[derive(Clone, Debug, Default)]
+/// `/DW2` `(vy, w1y)` defaulting to `[880 -1000]`, and `/W2` by CID.
+#[derive(Clone, Default)]
 struct VerticalMetrics {
     dw2: (f64, f64),
-    w2: HashMap<u32, (f64, f64, f64)>,
+    w2: VerticalWidths,
 }
 impl FontWidths {
     /// Advance of a character code (composite fonts: of the CID the Encoding CMap maps it to).
@@ -343,11 +345,7 @@ impl FontWidths {
             return 0.;
         }
         if self.two_byte {
-            return self
-                .cid_widths
-                .get(&self.cid(code, length))
-                .copied()
-                .unwrap_or(self.missing);
+            return self.cid_widths.get(self.cid(code, length));
         }
         i64::from(code)
             .checked_sub(self.first_char)
@@ -378,7 +376,7 @@ impl FontWidths {
         if !self.two_byte {
             return codes.extend(bytes.iter().map(|&b| (b as u32, 1)));
         }
-        if self.cmap.identity && self.cmap.codespace.as_slice() == [(2, 0, 0xFFFF)] {
+        if self.cmap.is_identity() {
             codes.reserve(bytes.len() / 2);
             let mut i = 0;
             while i + 1 < bytes.len() {
@@ -405,196 +403,6 @@ impl FontWidths {
         }
     }
 }
-/// A composite font's Encoding CMap: codespace ranges `(byte length, low, high)` and code
-/// -> CID mappings (`Identity-H`: CID = two-byte code; unmapped codes yield CID 0).
-#[derive(Clone, Default)]
-struct CidCMap {
-    codespace: Vec<(usize, u32, u32)>,
-    identity: bool,
-    chars: HashMap<(usize, u32), u32>,
-    ranges: Vec<(usize, u32, u32, u32)>,
-    predefined: Option<std::sync::Arc<crate::cjk::CMap>>,
-}
-impl CidCMap {
-    fn identity() -> Self {
-        CidCMap {
-            codespace: vec![(2, 0, 0xFFFF)],
-            identity: true,
-            ..Default::default()
-        }
-    }
-    /// A predefined CMap of Adobe's CJK collections (`crate::cjk`): its codespace and CIDs.
-    fn predefined(cmap: std::sync::Arc<crate::cjk::CMap>) -> Self {
-        CidCMap {
-            codespace: cmap.codespace.clone(),
-            predefined: Some(cmap),
-            ..Default::default()
-        }
-    }
-    fn cid(&self, code: u32, length: usize) -> u32 {
-        if length == 0 {
-            return 0;
-        }
-        // Child CMap cidchar/cidrange mappings override any inherited `usecmap` base
-        // (ISO 32000-1, 9.7.5.3).
-        if let Some(&cid) = self.chars.get(&(length, code)) {
-            return cid;
-        }
-        if let Some(&(_, lo, _, cid)) = self
-            .ranges
-            .iter()
-            .rev()
-            .find(|&&(l, lo, hi, _)| l == length && code >= lo && code <= hi)
-        {
-            // A CID past the largest number names no glyph, as CID 0 does.
-            return cid.checked_add(code - lo).unwrap_or(0);
-        }
-        if let Some(cmap) = &self.predefined {
-            return cmap.cid(code).unwrap_or(0);
-        }
-        if self.identity && length == 2 {
-            code
-        } else {
-            0
-        }
-    }
-    /// An embedded CMap stream: codespace ranges, cidchar/cidrange, and `usecmap` of Identity-H.
-    fn parse(bytes: &[u8]) -> Self {
-        let mut tokens = Vec::new();
-        let mut i = 0;
-        while i < bytes.len() {
-            match bytes[i] {
-                b'%' => {
-                    while i < bytes.len() && bytes[i] != b'\n' && bytes[i] != b'\r' {
-                        i += 1
-                    }
-                }
-                b'<' if bytes.get(i + 1) == Some(&b'<') => i += 2,
-                b'>' if bytes.get(i + 1) == Some(&b'>') => i += 2,
-                b'<' => {
-                    let end = bytes[i + 1..]
-                        .iter()
-                        .position(|&b| b == b'>')
-                        .map_or(bytes.len(), |p| i + 1 + p);
-                    let digits: Vec<u8> = bytes[i + 1..end]
-                        .iter()
-                        .filter(|b| b.is_ascii_hexdigit())
-                        .copied()
-                        .collect();
-                    let hex: Vec<u8> = digits
-                        .chunks(2)
-                        .map(|p| {
-                            let v = u8::from_str_radix(std::str::from_utf8(p).unwrap_or("0"), 16)
-                                .unwrap_or(0);
-                            if p.len() == 1 {
-                                v << 4
-                            } else {
-                                v
-                            }
-                        })
-                        .collect();
-                    tokens.push((Some(hex), String::new()));
-                    i = end + 1;
-                }
-                b'(' => {
-                    let mut depth = 0;
-                    while i < bytes.len() {
-                        match bytes[i] {
-                            b'\\' => i += 1,
-                            b'(' => depth += 1,
-                            b')' => {
-                                depth -= 1;
-                                if depth == 0 {
-                                    i += 1;
-                                    break;
-                                }
-                            }
-                            _ => (),
-                        }
-                        i += 1;
-                    }
-                }
-                b'[' | b']' | b'{' | b'}' => i += 1,
-                c if c.is_ascii_whitespace() => i += 1,
-                _ => {
-                    let start = i;
-                    i += 1;
-                    while i < bytes.len()
-                        && !bytes[i].is_ascii_whitespace()
-                        && !b"<>[](){}%/".contains(&bytes[i])
-                    {
-                        i += 1;
-                    }
-                    tokens.push((None, String::from_utf8_lossy(&bytes[start..i]).into_owned()));
-                }
-            }
-        }
-        let value = |h: &[u8]| h.iter().take(4).fold(0u32, |acc, b| (acc << 8) | *b as u32);
-        let word = |k: usize| {
-            tokens
-                .get(k)
-                .filter(|t| t.0.is_none())
-                .map(|t| t.1.as_str())
-        };
-        let hex = |k: usize| tokens.get(k).and_then(|t| t.0.as_deref());
-        let mut cmap = CidCMap::default();
-        let mut k = 0;
-        while k < tokens.len() {
-            match word(k) {
-                Some("begincodespacerange") => {
-                    k += 1;
-                    while let (Some(lo), Some(hi)) = (hex(k), hex(k + 1)) {
-                        cmap.codespace.push((lo.len().max(1), value(lo), value(hi)));
-                        k += 2;
-                    }
-                }
-                Some("begincidchar") => {
-                    k += 1;
-                    while let (Some(c), Some(cid)) =
-                        (hex(k), word(k + 1).and_then(|w| w.parse::<u32>().ok()))
-                    {
-                        cmap.chars.insert((c.len().max(1), value(c)), cid);
-                        k += 2;
-                    }
-                }
-                Some("begincidrange") => {
-                    k += 1;
-                    while let (Some(lo), Some(hi), Some(cid)) = (
-                        hex(k),
-                        hex(k + 1),
-                        word(k + 2).and_then(|w| w.parse::<u32>().ok()),
-                    ) {
-                        cmap.ranges
-                            .push((lo.len().max(1), value(lo), value(hi), cid));
-                        k += 3;
-                    }
-                }
-                Some("usecmap") => {
-                    if let Some(prev) = word(k.wrapping_sub(1)) {
-                        let base_name = prev.trim_start_matches('/');
-                        if matches!(base_name, "Identity-H" | "Identity-V") {
-                            cmap.identity = true;
-                            if cmap.codespace.is_empty() {
-                                cmap.codespace.push((2, 0, 0xFFFF));
-                            }
-                        } else if let Some(base) = crate::cjk::predefined(base_name) {
-                            if cmap.codespace.is_empty() {
-                                cmap.codespace = base.codespace.clone();
-                            }
-                            cmap.predefined = Some(base);
-                        }
-                    }
-                    k += 1;
-                }
-                _ => k += 1,
-            }
-        }
-        if cmap.codespace.is_empty() {
-            cmap.codespace.push((2, 0, 0xFFFF));
-        }
-        cmap
-    }
-}
 /// The widths of the font a font resource names (test helper).
 #[cfg(test)]
 fn font_widths(
@@ -614,7 +422,7 @@ fn font_widths_with_hooks(
     let Some(font_object) = font_resource(doc, resources, resource_name)? else {
         return Ok(None);
     };
-    font_object_widths(doc, font_object, hooks)
+    font_object_widths(doc, font_object, &FontValues::default(), hooks)
 }
 /// The font object a font resource names (`None`: no such resource).
 fn font_resource<'d>(
@@ -632,10 +440,11 @@ fn font_resource<'d>(
         .and_then(|fonts| fonts.get(resource_name.as_bytes()).ok()))
 }
 /// A composite font's Encoding CMap; `None` if it has none that is known.
-type CompositeCMap = (CidCMap, Option<&'static dyn CustomCMap>);
+type CompositeCMap = (Arc<CMap>, Option<&'static dyn CustomCMap>);
 fn composite_cmap(
     doc: &Document,
     font: &Dictionary,
+    cmaps: &CMaps,
     hooks: &dyn ScanHooks,
 ) -> Result<Option<CompositeCMap>, String> {
     let custom = |n: &[u8]| {
@@ -651,30 +460,34 @@ fn composite_cmap(
         .transpose()?
     {
         Some(Object::Name(n)) if n.as_slice() == b"Identity-H" || n.as_slice() == b"Identity-V" => {
-            CidCMap::identity()
+            Arc::new(CMap::identity())
         }
         Some(Object::Name(n)) if custom(n).is_some() => {
-            return Ok(Some((CidCMap::default(), custom(n))));
+            return Ok(Some((Arc::default(), custom(n))));
         }
         Some(Object::Name(n)) if allow_cjk && adobe(n).is_some() => {
-            CidCMap::predefined(adobe(n).expect("checked"))
+            Arc::new(CMap::predefined(adobe(n).expect("checked")))
         }
-        Some(Object::Stream(s)) => CidCMap::parse(&crate::pdf_utils::decompress_stream_or_raw(
-            s,
-            crate::pdf_utils::MAX_AUX_DECOMPRESSED_BYTES,
-        )),
+        Some(Object::Stream(_)) => match cmaps.embedded(doc, font, b"Encoding") {
+            Some(cmap) => cmap,
+            None => return Ok(None),
+        },
         _ => return Ok(None),
     };
     Ok(Some((cmap, None)))
 }
 /// Finds the CID for a character code of a composite font, 0 if the Encoding CMap has none.
-/// `None` if the font has no Encoding CMap that is known.
+/// `None` if the font has no Encoding CMap that is known and can be read.
 pub(crate) fn cid_finder(
     doc: &Document,
     font: &Dictionary,
+    cmaps: &CMaps,
     hooks: &dyn ScanHooks,
 ) -> Option<impl Fn(u32) -> u32> {
-    let (cmap, custom) = composite_cmap(doc, font, hooks).ok()??;
+    let (cmap, custom) = composite_cmap(doc, font, cmaps, hooks).ok()??;
+    if custom.is_none() && !cmap.readable {
+        return None;
+    }
     Some(move |code: u32| {
         if let Some(custom) = custom {
             return (1..=4).find_map(|n| custom.cid(code, n)).unwrap_or(0);
@@ -687,47 +500,11 @@ pub(crate) fn cid_finder(
             .unwrap_or(0)
     })
 }
-/// A CIDFont's `/W` by CID and its `/DW` (ISO 32000-1, 9.7.4.3).
-pub(crate) fn cid_widths(
-    doc: &Document,
-    cid_font: &Dictionary,
-) -> Result<(FastMap<u32, f64>, f64), String> {
-    let default = cid_font
-        .get_opt(b"DW")
-        .map(|o| number(doc, o))
-        .transpose()?
-        .unwrap_or(1000.);
-    let mut widths = FastMap::default();
-    if let Ok(w) = cid_font.get(b"W") {
-        let w = resolve(doc, w)?.as_array().map_err(error)?;
-        let mut i = 0;
-        while i < w.len() {
-            let first = number(doc, &w[i])? as u32;
-            let next = w.get(i + 1).ok_or_else(|| error("truncated W"))?;
-            if let Ok(list) = resolve(doc, next)?.as_array() {
-                for (cid, v) in (first..=u32::MAX).zip(list) {
-                    widths.insert(cid, number(doc, v)?);
-                }
-                i += 2;
-            } else {
-                let last = number(doc, next)? as u32;
-                let width = number(doc, w.get(i + 2).ok_or_else(|| error("truncated W"))?)?;
-                if last < first || last - first > 0xFFFF {
-                    return Err(error("invalid W range"));
-                }
-                for cid in first..=last {
-                    widths.insert(cid, width);
-                }
-                i += 3;
-            }
-        }
-    }
-    Ok((widths, default))
-}
 /// `font_widths` of a font object.
 fn font_object_widths(
     doc: &Document,
     font_object: &Object,
+    values: &FontValues,
     hooks: &dyn ScanHooks,
 ) -> Result<Option<FontWidths>, String> {
     let font = dict(doc, font_object)?;
@@ -738,25 +515,17 @@ fn font_object_widths(
         let Ok(widths) = font.get(b"Widths") else {
             return Ok(None);
         };
-        let mut widths: Vec<f64> = resolve(doc, widths)?
-            .as_array()
-            .map_err(error)?
-            .iter()
-            .map(|o| number(doc, o))
-            .collect::<Result<_, _>>()?;
         let first_char = font
             .get_opt(b"FirstChar")
             .map(|o| number(doc, o))
             .transpose()?
             .unwrap_or(0.) as i64;
-        if let Some(last) = font
-            .get_opt(b"LastChar")
-            .map(|o| number(doc, o))
-            .transpose()?
-        {
+        let last_char = font.get_opt(b"LastChar").map(|o| number(doc, o));
+        let count = last_char.transpose()?.map_or(usize::MAX, |last| {
             let count = (last as i64).saturating_sub(first_char).saturating_add(1);
-            widths.truncate(usize::try_from(count).unwrap_or(0));
-        }
+            usize::try_from(count).unwrap_or(0)
+        });
+        let (first_char, widths) = simple_widths(doc, widths, first_char, count)?;
         let descriptor = font
             .get_opt(b"FontDescriptor")
             .and_then(|o| dict(doc, o).ok());
@@ -775,11 +544,11 @@ fn font_object_widths(
         };
         return Ok(Some(FontWidths {
             two_byte: false,
-            cmap: CidCMap::default(),
+            cmap: Arc::default(),
             custom_cmap: None,
             first_char,
             widths,
-            cid_widths: FastMap::default(),
+            cid_widths: CidWidths::default(),
             missing,
             ascent,
             descent,
@@ -788,10 +557,11 @@ fn font_object_widths(
         }));
     }
     let two_byte = subtype.as_deref() == Some("Type0");
-    let mut cmap = CidCMap::default();
+    let mut cmap = Arc::default();
     let mut custom_cmap = None;
+    let mut metrics_id = None;
     let metrics_font = if two_byte {
-        let Some(found) = composite_cmap(doc, font, hooks)? else {
+        let Some(found) = composite_cmap(doc, font, &values.cmaps, hooks)? else {
             return Ok(None);
         };
         (cmap, custom_cmap) = found;
@@ -803,6 +573,7 @@ fn font_object_widths(
         else {
             return Ok(None);
         };
+        metrics_id = descendant.as_reference().ok();
         dict(doc, descendant)?
     } else {
         font
@@ -831,11 +602,8 @@ fn font_object_widths(
     // Vertical metrics: embedded TrueType/OpenType hhea/OS2 first, then descriptor Ascent/Descent,
     // then FontBBox, and finally standard-14 AFM FontBBox.
     let embedded = descriptor.and_then(|d| {
-        embedded_vertical_metrics(
-            doc,
-            d,
-            resolved_name(doc, metrics_font, b"Subtype").as_deref(),
-        )
+        let subtype = resolved_name(doc, metrics_font, b"Subtype");
+        values.embedded_extent(doc, d, subtype.as_deref())
     });
     let raw_bbox = descriptor
         .and_then(|d| d.get_opt(b"FontBBox"))
@@ -877,7 +645,7 @@ fn font_object_widths(
         custom_cmap,
         first_char: 0,
         widths: Vec::new(),
-        cid_widths: Default::default(),
+        cid_widths: CidWidths::default(),
         missing: 0.,
         ascent,
         descent,
@@ -887,11 +655,17 @@ fn font_object_widths(
     if !hooks.walker_policy().vertical_writing {
         result.vertical =
             two_byte && resolved_name(doc, font, b"Encoding").as_deref() == Some("Identity-V");
-    } else if two_byte && writes_vertically(doc, font)? {
-        result.writing = Some(std::sync::Arc::new(vertical_metrics(doc, metrics_font)));
+    } else if two_byte && writes_vertically(doc, font, &result.cmap)? {
+        let dw2 = metrics_font.get_opt(b"DW2").map(|o| numbers::<2>(doc, o));
+        result.writing = Some(VerticalMetrics {
+            dw2: dw2
+                .and_then(Result::ok)
+                .map_or((880., -1000.), |d| (d[0], d[1])),
+            w2: values.vertical_widths(doc, metrics_id, metrics_font),
+        });
     }
     if two_byte {
-        (result.cid_widths, result.missing) = cid_widths(doc, metrics_font)?;
+        result.cid_widths = values.cid_widths(doc, metrics_id, metrics_font)?;
     } else {
         if let Some(index) = standard {
             result.widths = standard_widths(doc, font, index, hooks)?;
@@ -905,7 +679,7 @@ fn font_object_widths(
                 || (matches!(subtype.as_deref(), Some("Type1" | "MMType1"))
                     && resolved_name(doc, font, b"BaseFont")
                         .is_some_and(|name| STANDARD_FONTS.contains(&name.as_str()))));
-        result.first_char = if legacy_std14 {
+        let first_char = if legacy_std14 {
             0
         } else {
             font.get_opt(b"FirstChar")
@@ -913,12 +687,7 @@ fn font_object_widths(
                 .transpose()?
                 .unwrap_or(0.) as i64
         };
-        result.widths = resolve(doc, widths)?
-            .as_array()
-            .map_err(error)?
-            .iter()
-            .map(|o| number(doc, o))
-            .collect::<Result<_, _>>()?;
+        (result.first_char, result.widths) = simple_widths(doc, widths, first_char, usize::MAX)?;
         result.missing = if legacy_std14 {
             0.
         } else {
@@ -929,150 +698,23 @@ fn font_object_widths(
 }
 /// Whether a composite font's Encoding CMap writes vertically: `Identity-V`, an Adobe CMap named
 /// `-V`, or an embedded CMap with `/WMode 1` (in its dictionary or program).
-fn writes_vertically(doc: &Document, font: &Dictionary) -> Result<bool, String> {
-    Ok(
-        match font
-            .get_opt(b"Encoding")
-            .map(|o| resolve(doc, o))
-            .transpose()?
-        {
-            Some(Object::Name(n)) => {
-                n.as_slice() == b"Identity-V"
-                    || (n.ends_with(b"-V")
-                        && std::str::from_utf8(n)
-                            .ok()
-                            .and_then(crate::cjk::predefined)
-                            .is_some())
-            }
-            Some(Object::Stream(s)) => {
-                let declared = s
-                    .dict
-                    .get_opt(b"WMode")
-                    .map(|o| number(doc, o))
-                    .transpose()?;
-                declared.map_or_else(
-                    || {
-                        let program = crate::pdf_utils::decompress_stream_or_raw(
-                            s,
-                            crate::pdf_utils::MAX_AUX_DECOMPRESSED_BYTES,
-                        );
-                        program.windows(8).position(|w| w == b"/WMode 1").is_some()
-                    },
-                    |w| w == 1.,
-                )
-            }
-            _ => false,
+fn writes_vertically(doc: &Document, font: &Dictionary, cmap: &CMap) -> Result<bool, String> {
+    let encoding = font.get_opt(b"Encoding").map(|o| resolve(doc, o));
+    Ok(match encoding.transpose()? {
+        Some(Object::Name(n)) => {
+            n.as_slice() == b"Identity-V"
+                || (n.ends_with(b"-V")
+                    && std::str::from_utf8(n)
+                        .ok()
+                        .and_then(crate::cjk::predefined)
+                        .is_some())
+        }
+        Some(Object::Stream(s)) => match s.dict.get_opt(b"WMode") {
+            Some(declared) => number(doc, declared)? == 1.,
+            None => cmap.writing_mode == Some(1),
         },
-    )
-}
-/// A CIDFont's vertical metrics: `/DW2` and `/W2` (`c [w1y vx vy ...]` or `c_first c_last w1y vx vy`).
-fn vertical_metrics(doc: &Document, cid_font: &Dictionary) -> VerticalMetrics {
-    let mut metrics = VerticalMetrics {
-        dw2: (880., -1000.),
-        w2: HashMap::new(),
-    };
-    if let Some(Ok(d)) = cid_font.get_opt(b"DW2").map(|o| numbers::<2>(doc, o)) {
-        metrics.dw2 = (d[0], d[1]);
-    }
-    let _ = vertical_widths(doc, cid_font, &mut metrics.w2);
-    metrics
-}
-fn vertical_widths(
-    doc: &Document,
-    cid_font: &Dictionary,
-    w2: &mut HashMap<u32, (f64, f64, f64)>,
-) -> Result<(), String> {
-    if let Ok(w) = cid_font.get(b"W2") {
-        let w = resolve(doc, w)?.as_array().map_err(error)?;
-        let mut i = 0;
-        while i < w.len() {
-            let first = number(doc, &w[i])? as u32;
-            let next = w.get(i + 1).ok_or_else(|| error("truncated W2"))?;
-            if let Ok(list) = resolve(doc, next)?.as_array() {
-                let values: Vec<f64> = list
-                    .iter()
-                    .map(|v| number(doc, v))
-                    .collect::<Result<_, _>>()?;
-                for (cid, c) in (first..=u32::MAX).zip(values.as_chunks::<3>().0) {
-                    w2.insert(cid, (c[0], c[1], c[2]));
-                }
-                i += 2;
-            } else {
-                let last = number(doc, next)? as u32;
-                let value = |k: usize| {
-                    w.get(i + k)
-                        .ok_or_else(|| error("truncated W2"))
-                        .and_then(|o| number(doc, o))
-                };
-                let (w1, vx, vy) = (value(2)?, value(3)?, value(4)?);
-                if last < first || last - first > 0xFFFF {
-                    return Err(error("invalid W2 range"));
-                }
-                for cid in first..=last {
-                    w2.insert(cid, (w1, vx, vy));
-                }
-                i += 5;
-            }
-        }
-    }
-    Ok(())
-}
-/// Ascender/descender (1/1000 em) from an embedded TrueType/OpenType program's `hhea` (or
-/// `OS/2` typographic) table, selecting the stream key by font `/Subtype`.
-fn embedded_vertical_metrics(
-    doc: &Document,
-    descriptor: &Dictionary,
-    subtype: Option<&str>,
-) -> Option<(f64, f64)> {
-    let key: &[u8] = match subtype? {
-        "TrueType" | "CIDFontType2" => b"FontFile2",
-        "Type1" | "MMType1" => b"FontFile",
-        "Type1C" | "CIDFontType0C" | "OpenType" => b"FontFile3",
-        _ => return None,
-    };
-    let program = descriptor.get(key).ok()?;
-    let stream = resolve(doc, program).ok()?.as_stream().ok()?;
-    let bytes = crate::pdf_utils::decompress_stream_or_raw(
-        stream,
-        crate::pdf_utils::MAX_AUX_DECOMPRESSED_BYTES,
-    );
-    let u16_at = |o: usize| {
-        bytes
-            .get(o..o + 2)
-            .map(|b| u16::from_be_bytes([b[0], b[1]]))
-    };
-    let i16_at = |o: usize| u16_at(o).map(|v| v as i16);
-    // sfnt only (TrueType 0x00010000, 'true', OpenType 'OTTO'); a bare CFF program has no hhea.
-    if !matches!(bytes.get(0..4)?, [0, 1, 0, 0] | b"true" | b"OTTO") {
-        return None;
-    }
-    let tables = u16_at(4)? as usize;
-    let mut head = None;
-    let mut hhea = None;
-    let mut os2 = None;
-    for i in 0..tables.min(512) {
-        let entry = 12 + 16 * i;
-        let tag = bytes.get(entry..entry + 4)?;
-        let offset =
-            u32::from_be_bytes(bytes.get(entry + 8..entry + 12)?.try_into().ok()?) as usize;
-        match tag {
-            b"head" => head = Some(offset),
-            b"hhea" => hhea = Some(offset),
-            b"OS/2" => os2 = Some(offset),
-            _ => (),
-        }
-    }
-    let units = u16_at(head? + 18)? as f64;
-    // OS/2 fsSelection bit 7 (USE_TYPO_METRICS): sTypoAscender/sTypoDescender replace hhea.
-    let typo = os2
-        .filter(|&o| u16_at(o + 62).is_some_and(|f| f & 0x80 != 0))
-        .and_then(|o| Some((i16_at(o + 68)? as f64, i16_at(o + 70)? as f64)));
-    let (ascender, descender) = match typo {
-        Some(t) => t,
-        None => (i16_at(hhea? + 4)? as f64, i16_at(hhea? + 6)? as f64),
-    };
-    (units > 0. && ascender > descender)
-        .then(|| (ascender * 1000. / units, descender * 1000. / units))
+        _ => false,
+    })
 }
 /// Standard 14 font index for a BaseFont, via PDF.js alias normalization (e.g. Arial -> Helvetica).
 fn standard_font(base_font: &str) -> Option<usize> {
@@ -1110,7 +752,7 @@ fn standard_widths(
         b"MacRomanEncoding" => Some(&MAC_ROMAN_ENCODING),
         _ => None,
     };
-    let (base, differences) = match font
+    let (base, names) = match font
         .get_opt(b"Encoding")
         .map(|o| resolve(doc, o))
         .transpose()?
@@ -1120,7 +762,7 @@ fn standard_widths(
             d.get_opt(b"BaseEncoding")
                 .and_then(|o| o.as_name().ok())
                 .and_then(pick),
-            d.get_opt(b"Differences"),
+            Some(crate::pdf_utils::differences(doc, d)),
         ),
         _ => (None, None),
     };
@@ -1137,19 +779,8 @@ fn standard_widths(
         .iter()
         .map(|g| g.to_string())
         .collect();
-    if let Some(differences) = differences {
-        let mut code = 0usize;
-        for item in resolve(doc, differences)?.as_array().map_err(error)? {
-            match resolve(doc, item)? {
-                Object::Name(n) => {
-                    if code < 256 {
-                        glyphs[code] = String::from_utf8_lossy(n).into_owned();
-                    }
-                    code += 1;
-                }
-                other => code = other.as_float().map_err(error)?.max(0.) as usize,
-            }
-        }
+    for (code, name) in names.into_iter().flatten() {
+        glyphs[code] = String::from_utf8_lossy(name).into_owned();
     }
     let font_index = index as u8;
     let width = |glyph: &str| -> f64 {
@@ -1621,11 +1252,11 @@ fn vertical_glyph_cells(
         let mut t = 0.;
         for (code, length) in font.codes(bytes) {
             let w0 = font.width(code, length);
-            let (w1, vx, vy) = writing.w2.get(&font.cid(code, length)).copied().unwrap_or((
+            let [w1, vx, vy] = (writing.w2.get(font.cid(code, length))).unwrap_or([
                 writing.dw2.1,
                 w0 / 2.,
                 writing.dw2.0,
-            ));
+            ]);
             let (x0, x1) = (-vx * s * scale, (w0 - vx) * s * scale);
             let (y0, y1) = (
                 (font.descent - vy) * s + state.rise,
@@ -1814,7 +1445,7 @@ fn operand_numbers<const N: usize>(
 }
 
 #[inline]
-fn number(doc: &Document, value: &Object) -> Result<f64, String> {
+pub(crate) fn number(doc: &Document, value: &Object) -> Result<f64, String> {
     let value = match *value {
         Object::Real(f) => decimal(f),
         Object::Integer(i) => decimal(i as f64),
@@ -1825,7 +1456,7 @@ fn number(doc: &Document, value: &Object) -> Result<f64, String> {
     }
     Ok(value)
 }
-fn numbers<const N: usize>(doc: &Document, value: &Object) -> Result<[f64; N], String> {
+pub(crate) fn numbers<const N: usize>(doc: &Document, value: &Object) -> Result<[f64; N], String> {
     let a = resolve(doc, value)?.as_array().map_err(error)?;
     if a.len() != N {
         return Err(error("wrong coordinate count"));
@@ -4034,10 +3665,15 @@ impl Walker<'_> {
         &self,
         font_object: &Object,
     ) -> Result<Option<std::sync::Arc<FontWidths>>, String> {
-        let (Some(reading), Object::Reference(id)) = (self.reading, font_object) else {
-            return Ok(
-                font_object_widths(self.doc, font_object, self.hooks)?.map(std::sync::Arc::new)
-            );
+        let read = |values| {
+            let widths = font_object_widths(self.doc, font_object, values, self.hooks);
+            Ok::<_, String>(widths?.map(Arc::new))
+        };
+        let Some(reading) = self.reading else {
+            return read(&FontValues::default());
+        };
+        let Object::Reference(id) = font_object else {
+            return read(&reading.font_values);
         };
         let key = (*id, self.hooks.walker_policy().cache_namespace);
         if let Some(known) = reading
@@ -4048,8 +3684,7 @@ impl Walker<'_> {
         {
             return Ok(known.clone());
         }
-        let widths =
-            font_object_widths(self.doc, font_object, self.hooks)?.map(std::sync::Arc::new);
+        let widths = read(&reading.font_values)?;
         Ok(reading
             .fonts
             .lock()
@@ -7856,13 +7491,14 @@ pub(crate) fn validator_inventory_batch_with_hooks(
 }
 
 /// Document-wide cached readings shared across threads walking pages of the same document:
-/// optional-content config, lenient ParentTree, and indirect font width tables partitioned by
-/// `WalkerPolicy::cache_namespace`.
+/// optional-content config, lenient ParentTree, indirect font width tables partitioned by
+/// `WalkerPolicy::cache_namespace`, and the values that fonts share.
 #[derive(Default)]
 pub struct DocumentReading {
     oc: std::sync::OnceLock<OcConfig>,
     parent_tree: std::sync::OnceLock<(u8, ParentTree)>,
     fonts: std::sync::Mutex<DocumentFontsCache>,
+    pub(crate) font_values: FontValues,
 }
 
 /// A ParentTree's entries by key, and any error encountered while reading it strictly.
@@ -9359,7 +8995,7 @@ mod tests {
         let program = doc.add_object(lopdf::Stream::new(Dictionary::new(), font));
         let descriptor = dictionary! {"Type"=>"FontDescriptor","FontName"=>"Calibri","Ascent"=>1026,"Descent"=>-312,"FontFile2"=>program};
         assert_eq!(
-            embedded_vertical_metrics(&doc, &descriptor, Some("TrueType")),
+            FontValues::default().embedded_extent(&doc, &descriptor, Some("TrueType")),
             Some((750., -250.))
         );
         let cff = doc.add_object(lopdf::Stream::new(
@@ -9367,11 +9003,19 @@ mod tests {
             vec![1, 0, 4, 1, 0, 0, 0, 0],
         ));
         assert_eq!(
-            embedded_vertical_metrics(&doc, &dictionary! {"FontFile3"=>cff}, Some("Type1")),
+            FontValues::default().embedded_extent(
+                &doc,
+                &dictionary! {"FontFile3"=>cff},
+                Some("Type1")
+            ),
             None
         );
         assert_eq!(
-            embedded_vertical_metrics(&doc, &dictionary! {"FontFile3"=>program}, Some("Type1")),
+            FontValues::default().embedded_extent(
+                &doc,
+                &dictionary! {"FontFile3"=>program},
+                Some("Type1")
+            ),
             None
         );
     }
