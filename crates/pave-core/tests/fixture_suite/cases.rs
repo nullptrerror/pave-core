@@ -3,7 +3,7 @@
 
 //! The fixtures: each a function building one PDF from `basic()`, a clean tagged PDF/UA document
 //! with a heading and a paragraph, changed in one way. Names say what is wrong; `about` says how.
-use super::builder::{name, pdf_str, rect, text_string, Doc, Fixture};
+use super::builder::{name, pdf_str, rect, text_string, with_shorter_length, Doc, Fixture};
 use lopdf::{dictionary, Object};
 
 /// The clean document: a level-1 heading and a paragraph on one page.
@@ -3606,12 +3606,7 @@ fixtures! { contrast;
     "stream-length-wrong" => "Page content whose /Length is too small: the content is checked, and file-syntax/stream-length names the object (ISO 32000-1, 7.3.8.2)", || {
         let mut d = basic();
         d.draw(0, "BT /F1 12 Tf 72 560 Td (Untagged) Tj ET % last");
-        let mut pdf = d.finish();
-        let find = |pdf: &[u8], what: &[u8]| pdf.windows(what.len()).rposition(|part| part == what).unwrap();
-        let content = find(&pdf, b"% last");
-        let length = find(&pdf[..content], b"/Length ") + b"/Length ".len();
-        pdf[length] -= 1;
-        pdf
+        with_shorter_length(d.finish(), "% last", 1)
     };
     "damaged-stream-end" => "Page content whose endstream keyword is misspelled: the content is checked, and file-syntax/damaged-object names the object (ISO 32000-1, 7.3.8.1)", || {
         let mut d = basic();

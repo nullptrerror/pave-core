@@ -628,3 +628,19 @@ pub struct Fixture {
     pub about: &'static str,
     pub build: fn() -> Vec<u8>,
 }
+
+/// Makes the `/Length` of the stream that holds `text` smaller than its data.
+pub fn with_shorter_length(mut pdf: Vec<u8>, text: &str, by: usize) -> Vec<u8> {
+    let find = |pdf: &[u8], what: &str| {
+        let mut parts = pdf.windows(what.len());
+        parts.rposition(|part| part == what.as_bytes()).unwrap()
+    };
+    let content = find(&pdf, text);
+    let start = find(&pdf[..content], "/Length ") + "/Length ".len();
+    let digits = pdf[start..].iter().take_while(|b| b.is_ascii_digit());
+    let digits = digits.count();
+    let length = std::str::from_utf8(&pdf[start..start + digits]).unwrap();
+    let length = length.parse::<usize>().unwrap() - by;
+    pdf[start..start + digits].copy_from_slice(format!("{length:0digits$}").as_bytes());
+    pdf
+}

@@ -106,7 +106,8 @@ pub struct Stream {
     /// PAVE: the `stream` keyword is followed by a lone carriage return (no line feed),
     /// which stricter readers reject.
     pub lone_cr_eol: bool,
-    /// PAVE: `/Length` was not the length of the data. It is corrected here.
+    /// PAVE: `/Length` was not the length of the data, and more than white space was missing
+    /// or too much. It is corrected here.
     pub wrong_length: bool,
     /// PAVE: for an inline image read from a content stream, the length of that content
     /// from the byte after `ID` to its end (the byte's offset is the content's length minus
