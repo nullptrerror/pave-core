@@ -1293,3 +1293,174 @@ fn content_after_a_fault_is_still_checked() {
     }
     assert!(hidden.is_empty(), "{}", hidden.join("\n"));
 }
+
+/// ISO 32000-1, Table 323: `/P` is the one immediate parent of a structure element.
+#[test]
+fn an_element_has_one_place_in_the_structure_tree() {
+    let captions = |change: fn(&mut fixture_suite::builder::Doc)| -> Vec<(String, usize)> {
+        let mut d = fixture_suite::builder::Doc::new();
+        d.para(None, 0, 700.0, "Text");
+        change(&mut d);
+        let report = Scanner::scan_bytes(&d.finish(), "tree.pdf", None).expect("scan");
+        let own = |i: &&pave_core::models::IssueGroup| i.id.starts_with("file-syntax/structure-");
+        report
+            .issues
+            .iter()
+            .filter(own)
+            .map(|i| (i.id.clone(), i.occurrence_count))
+            .collect()
+    };
+    assert_eq!(captions(|_| ()), []);
+    let twice = captions(|d| {
+        let (one, two) = (d.elem(None, "Sect"), d.elem(None, "Sect"));
+        let shared = d.para(Some(one), 0, 600.0, "Shared");
+        d.kids.entry(two).or_default().push(shared.into());
+    });
+    assert_eq!(twice, [("file-syntax/structure-parents".to_string(), 1)]);
+    let itself = captions(|d| {
+        let outer = d.elem(None, "Sect");
+        let inner = d.elem(Some(outer), "Sect");
+        d.para(Some(inner), 0, 600.0, "Inner");
+        d.kids.entry(inner).or_default().push(outer.into());
+    });
+    assert_eq!(itself, [("file-syntax/structure-loop".to_string(), 1)]);
+}
+
+/// Elements that each list the next one twice describe `2^40` places in 40 objects.
+#[test]
+fn shared_elements_do_not_drive_time() {
+    let mut d = fixture_suite::builder::Doc::new();
+    let mut last = d.elem(None, "Div");
+    for _ in 0..40 {
+        let next = d.elem(Some(last), "Div");
+        d.kids.entry(last).or_default().push(next.into());
+        last = next;
+    }
+    d.para(Some(last), 0, 700.0, "Text");
+    let began = std::time::Instant::now();
+    let report = Scanner::scan_bytes(&d.finish(), "shared.pdf", None).expect("scan");
+    assert!(began.elapsed().as_secs() < 5, "{:?}", began.elapsed());
+    let shared = report
+        .issues
+        .iter()
+        .find(|i| i.id == "file-syntax/structure-parents");
+    assert_eq!(shared.map(|i| i.occurrence_count), Some(40));
+}
+
+/// Some producers list a merged cell once for each column it covers. That is one defect, not a
+/// table of uneven rows.
+#[test]
+fn a_cell_listed_twice_covers_two_columns() {
+    let mut d = fixture_suite::builder::Doc::new();
+    let table = d.elem(None, "Table");
+    for (y, texts) in [(700.0, &["a", "b"][..]), (680.0, &["merged"][..])] {
+        let row = d.elem(Some(table), "TR");
+        for (text, x) in texts.iter().zip([72.0, 200.0]) {
+            let cell = d.elem(Some(row), "TD");
+            d.text(cell, 0, x, y, 12.0, text);
+            if texts.len() == 1 {
+                d.kids.entry(row).or_default().push(cell.into());
+            }
+        }
+    }
+    let report = Scanner::scan_bytes(&d.finish(), "merged.pdf", None).expect("scan");
+    let ids: Vec<&str> = report.issues.iter().map(|i| i.id.as_str()).collect();
+    assert!(ids.contains(&"file-syntax/structure-parents"), "{ids:?}");
+    assert!(!ids.contains(&"table-shape/irregular-row"), "{ids:?}");
+}
+
+/// Many elements that share one long value, or one parent, cost no more than each of them read
+/// once: the work must not grow with the product of the two.
+#[test]
+fn shared_values_do_not_drive_time() {
+    use fixture_suite::builder::{text_string, Doc};
+    use lopdf::{dictionary, Object};
+    const ELEMENTS: usize = 10_000;
+    fn many(d: &mut Doc, parent: lopdf::ObjectId, tag: &str, key: &str, value: &Object) {
+        for i in 0..ELEMENTS {
+            let e = d.elem(Some(parent), tag);
+            d.set(e, "ID", text_string(&format!("id{i}")));
+            d.set(e, key, value.clone());
+        }
+    }
+    let long = || text_string(&"a".repeat(2_000_000));
+    let layout = || Object::from(dictionary! { "O" => "Layout", "Placement" => "Block" });
+    type Change = Box<dyn Fn(&mut Doc)>;
+    let shared = |tag: &'static str, key: &'static str, value: Object| -> Change {
+        Box::new(move |d| {
+            let id = d.d.add_object(value.clone());
+            let parent = d.elem(None, "Sect");
+            many(d, parent, tag, key, &id.into());
+        })
+    };
+    let cases: Vec<(&str, Change)> = vec![
+        ("Alt", shared("Figure", "Alt", long())),
+        ("ID", shared("Note", "ID", long())),
+        ("A", shared("Span", "A", vec![layout(); ELEMENTS].into())),
+        (
+            "Headers",
+            Box::new(|d| {
+                let ids: Vec<Object> = (0..ELEMENTS)
+                    .map(|i| text_string(&format!("id{i}")))
+                    .collect();
+                let ids = d.d.add_object(ids);
+                let table = d.elem(None, "Table");
+                let row = d.elem(Some(table), "TR");
+                let attributes = dictionary! { "O" => "Table", "Headers" => ids };
+                many(d, row, "TH", "A", &attributes.clone().into());
+                many(d, row, "TD", "A", &attributes.into());
+            }),
+        ),
+        (
+            "THead",
+            Box::new(|d| {
+                let table = d.elem(None, "Table");
+                many(d, table, "THead", "T", &text_string("head"));
+            }),
+        ),
+        (
+            "role map",
+            Box::new(|d| {
+                let sect = d.elem(None, "Sect");
+                for i in 0..4 * ELEMENTS {
+                    d.role_map
+                        .set(format!("A{i}"), format!("A{}", i + 1).as_str());
+                    d.elem(Some(sect), &format!("A{i}"));
+                }
+            }),
+        ),
+    ];
+    let mut slow = Vec::new();
+    for (name, change) in cases {
+        let mut d = Doc::new();
+        change(&mut d);
+        let pdf = d.finish();
+        let (tell, told) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let report = Scanner::scan_bytes(&pdf, "shared.pdf", None).expect("scan");
+            let _ = tell.send(report.scan.engine_completed);
+        });
+        if told.recv_timeout(std::time::Duration::from_secs(20)) != Ok(true) {
+            slow.push(name);
+        }
+    }
+    assert!(slow.is_empty(), "{slow:?}");
+}
+
+/// What lies below the depth limit was not checked, so the document does not pass.
+#[test]
+fn structure_below_the_depth_limit_does_not_pass() {
+    let mut d = fixture_suite::builder::Doc::new();
+    let mut last = d.elem(None, "Div");
+    for _ in 0..300 {
+        last = d.elem(Some(last), "Div");
+    }
+    d.para(Some(last), 0, 700.0, "Text");
+    let report = Scanner::scan_bytes(&d.finish(), "deep.pdf", None).expect("scan");
+    assert!(!report.scan.engine_completed);
+    assert_eq!(report.results.pdfua.status, "failed");
+    assert!(report
+        .issues
+        .iter()
+        .any(|i| i.id == "structure-tree/not-checked"));
+}

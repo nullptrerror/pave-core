@@ -19,6 +19,7 @@ pub mod ordered;
 pub mod packed;
 pub mod pdf_utils;
 pub mod render;
+pub mod role_map;
 pub mod rules;
 pub mod scanner;
 pub mod standard_fonts;

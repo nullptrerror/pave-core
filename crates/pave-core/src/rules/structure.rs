@@ -9,54 +9,11 @@ use crate::content_model::PageContent;
 use crate::context::ValidationContext;
 use crate::models::Occurrence;
 use crate::pdf_utils::*;
-use crate::structure_model::{
-    ContentRef, DeclaredParent, Kid, LogicalParent, StructureModel, MAX_ROLE_STEPS,
-};
+use crate::structure_model::{ContentRef, DeclaredParent, Kid, LogicalParent, StructureModel};
 use lopdf::ObjectId;
+use std::collections::HashMap;
 
 const UA_WCAG: &[&str] = &["pdfua", "wcag"];
-
-/// Resolves the numeric heading level of a structure element (`H1`–`H6` after role mapping,
-/// or extended `H7`+ roles along a non-standard RoleMap chain).
-fn heading_level(
-    role_map: &std::collections::HashMap<String, String>,
-    role: &str,
-    mapped: &str,
-) -> Option<u32> {
-    let level = |tag: &str| tag.strip_prefix('H').and_then(|n| n.parse::<u32>().ok());
-    if let Some(n) = level(mapped).filter(|n| (1..=6).contains(n) && mapped.len() == 2) {
-        return Some(n);
-    }
-    if crate::rules::document::STANDARD_TYPES.contains(&role) {
-        return None;
-    }
-    let numbered = |tag: &str| {
-        tag.strip_prefix('H').is_some_and(|n| {
-            matches!(n.as_bytes(), [b'7'..=b'9'])
-                || (n.len() > 1 && n.as_bytes()[0] != b'0' && n.bytes().all(|b| b.is_ascii_digit()))
-        })
-    };
-    if numbered(role) {
-        return level(role);
-    }
-    let first = role_map.get(role)?;
-    let mut found = numbered(first).then_some(first.as_str());
-    let (mut text, mut seen) = (first.as_str(), std::collections::HashSet::new());
-    while let Some(next) = role_map.get(text) {
-        if next == first || seen.len() == MAX_ROLE_STEPS || !seen.insert(text) {
-            return if next == first {
-                None
-            } else {
-                found.and_then(level)
-            };
-        }
-        text = next;
-        if numbered(text) {
-            found = Some(text);
-        }
-    }
-    found.and_then(level)
-}
 
 /// Runs pre-order structure enumeration checks (`text-alt`,
 /// `struct-parent`, `struct-integrity`, `parent-tree`,
@@ -351,6 +308,7 @@ pub fn check_structure_tree(
 
     let mut previous_heading: Option<u32> = None;
     let (mut plain_heading, mut numbered_heading, mut mixed_at) = (false, false, None);
+    let mut repeated_plain: HashMap<usize, bool> = HashMap::new();
     for index in 0..model.elements.len() {
         if model.visits(index) == 0 {
             continue;
@@ -363,7 +321,7 @@ pub fn check_structure_tree(
                 plain_heading = true;
                 mixed_at = Some(index);
             }
-            if heading_level(&model.role_map, &element.role, &element.mapped).is_some() {
+            if model.role_map.heading_level(&element.role).is_some() {
                 numbered_heading = true;
                 mixed_at = Some(index);
             }
@@ -371,12 +329,13 @@ pub fn check_structure_tree(
 
         if element.mapped == "H" {
             if let LogicalParent::Element(_, Some(parent)) = model.logical_parent(index) {
-                if model
-                    .kid_elements(parent)
-                    .filter(|&k| model.elements[k].mapped == "H")
-                    .count()
-                    > 1
-                {
+                let repeated = *repeated_plain.entry(parent).or_insert_with(|| {
+                    let mut headings = model
+                        .kid_elements(parent)
+                        .filter(|&k| model.elements[k].mapped == "H");
+                    headings.nth(1).is_some()
+                });
+                if repeated {
                     collector.add_element_issue(
                         model,
                         index,
@@ -395,7 +354,7 @@ pub fn check_structure_tree(
             collector.record_pass(UA_WCAG);
         }
 
-        if let Some(level) = heading_level(&model.role_map, &element.role, &element.mapped) {
+        if let Some(level) = model.role_map.heading_level(&element.role) {
             let located = match previous_heading {
                 None if level != 1 => {
                     if collector.visit_subtree(model, index, "heading-start", &["pdfua"]) {
@@ -414,7 +373,7 @@ pub fn check_structure_tree(
                     }
                     true
                 }
-                Some(prev) if level > prev + 1 => {
+                Some(prev) if level - 1 > prev => {
                     collector.visit_subtree(model, index, "heading-levels", &["pdfua"])
                         && collector.add_located(
                             model,

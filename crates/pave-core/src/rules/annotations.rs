@@ -9,7 +9,7 @@ use crate::collector::IssueCollector;
 use crate::context::ValidationContext;
 use crate::models::{Bounds, Occurrence};
 use crate::pdf_utils::*;
-use crate::structure_model::mapped_role;
+use crate::role_map::structure_type;
 use lopdf::{Dictionary, Object};
 
 const UA_WCAG: &[&str] = &["pdfua", "wcag"];
@@ -44,8 +44,8 @@ pub fn check_annotations(ctx: &ValidationContext, collector: &mut IssueCollector
                 .and_then(|entry| get_dict(ctx.doc, entry));
             let role = owner
                 .and_then(|e| get_dict_entry(ctx.doc, e, b"S"))
-                .and_then(get_name_string)
-                .map(|s| mapped_role(&ctx.role_map, &s));
+                .and_then(structure_type)
+                .map(|s| ctx.role_map.mapped(&s).to_string());
             let rect =
                 get_dict_entry(ctx.doc, annot, b"Rect").and_then(|r| get_rect_resolved(ctx.doc, r));
             let occurrence = || {

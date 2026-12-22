@@ -228,6 +228,7 @@ impl IssueCollector {
         }
         self.aborted.extend(other.aborted);
         self.escaping.extend(other.escaping);
+        self.unchecked.extend(other.unchecked);
         if self.ext.structure_failure.is_none() {
             self.ext.structure_failure = other.ext.structure_failure;
         }
@@ -1086,6 +1087,7 @@ mod tests {
         }
         for col in [&mut seq, &mut b] {
             col.record_passes(&["wcag"], 2);
+            col.unchecked.push("page 2".to_string());
             col.add_issue("G2-B", "cap2", "warning", &["quality"], Occurrence::page(2));
             col.add_issue("G1-A", "cap1", "failed", &["pdfua"], Occurrence::page(1));
             col.add_issue("G1-A", "cap1", "failed", &["pdfua"], Occurrence::page(2));

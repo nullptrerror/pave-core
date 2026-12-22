@@ -8,6 +8,7 @@ use crate::content_model::{union, LeafKind, PageContent};
 use crate::hooks::{DefaultHooks, ScanHooks};
 use crate::models::{Bounds, Occurrence};
 use crate::pdf_utils::*;
+use crate::role_map::{structure_type, RoleMap};
 use lopdf::{Dictionary, Document, Object, ObjectId};
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -59,6 +60,8 @@ pub struct Element {
     /// Standard structure type after following `/RoleMap`.
     pub mapped: String,
     pub parent: Option<usize>,
+    /// How often `parent` lists the element. It has one place all the same.
+    pub listings: u32,
     pub children: Vec<usize>,
     pub content: Vec<ContentRef>,
     /// Kids in `/K` order as element index or content reference index.
@@ -78,7 +81,7 @@ pub struct StructureModel<'a> {
     pub elements: Vec<Element>,
     /// Elements directly under `StructTreeRoot`.
     pub roots: Vec<usize>,
-    pub role_map: HashMap<String, String>,
+    pub role_map: RoleMap,
     pub hooks: &'a dyn ScanHooks,
     page_numbers: HashMap<ObjectId, u32>,
     /// Per element: page -> bounds (text, images, and Form XObject paths).
@@ -113,7 +116,10 @@ pub struct StructureModel<'a> {
     unparsable: HashMap<u32, String>,
     /// Static message for pages failing subsequent content re-parse.
     pub reparse_failure: Option<&'static str>,
-    dropped: Vec<(Option<usize>, ObjectId)>,
+    /// References to an element that already has its place in the tree, in document order.
+    pub repeated: Vec<Repeated>,
+    /// Elements whose kids lie below the depth limit and were not read.
+    pub too_deep: Vec<usize>,
     roleless: Vec<(usize, Option<usize>, usize)>,
     visit_count: Vec<u64>,
     index_of: crate::fasthash::FastMap<ObjectId, usize>,
@@ -313,31 +319,19 @@ pub enum DeclaredParent {
     Object(ObjectId),
 }
 
-/// The most `/RoleMap` entries that lead from one structure type to its standard type. Real files
-/// use one or two. The limit keeps a long chain from being walked again for every element.
-pub const MAX_ROLE_STEPS: usize = 256;
+/// Levels of structure elements that are read.
+pub const MAX_STRUCTURE_DEPTH: usize = 256;
 
-/// Resolves a structure type through `/RoleMap` until a standard PDF 1.7 type, an unmapped
-/// name, a cycle, or the limit is reached. Standard types return themselves directly.
-pub fn mapped_role(role_map: &HashMap<String, String>, role: &str) -> String {
-    let standard = |r: &str| crate::rules::document::STANDARD_TYPES.contains(&r);
-    if standard(role) {
-        return role.to_string();
-    }
-    let Some(mut current) = role_map.get(role).cloned() else {
-        return role.to_string();
-    };
-    let mut seen = HashSet::new();
-    while !standard(&current) {
-        let Some(next) = role_map.get(&current) else {
-            break;
-        };
-        if *next == current || seen.len() == MAX_ROLE_STEPS || !seen.insert(current.clone()) {
-            break;
-        }
-        current = next.clone();
-    }
-    current
+/// Entries that are read of an element's `/A` or `/C` array, or of a class in `/ClassMap`. Real
+/// elements have a few, and many elements can share one array.
+const MAX_ATTRIBUTE_OBJECTS: usize = 256;
+
+/// A second reference to a structure element.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Repeated {
+    pub element: usize,
+    /// The reference stands somewhere below the element itself.
+    pub above: bool,
 }
 
 fn parse_id(id: &str) -> Option<ObjectId> {
@@ -376,7 +370,7 @@ impl<'a> StructureModel<'a> {
     pub fn new(
         doc: &'a Document,
         root: Option<&'a Dictionary>,
-        role_map: HashMap<String, String>,
+        role_map: RoleMap,
         pages: &BTreeMap<u32, ObjectId>,
         content: &[PageContent],
     ) -> Self {
@@ -394,7 +388,7 @@ impl<'a> StructureModel<'a> {
     pub fn new_with(
         doc: &'a Document,
         root: Option<&'a Dictionary>,
-        role_map: HashMap<String, String>,
+        role_map: RoleMap,
         pages: &BTreeMap<u32, ObjectId>,
         content: &[PageContent],
         unparsable: &HashMap<ObjectId, String>,
@@ -413,7 +407,7 @@ impl<'a> StructureModel<'a> {
     pub fn new_with_hooks(
         doc: &'a Document,
         root: Option<&'a Dictionary>,
-        role_map: HashMap<String, String>,
+        role_map: RoleMap,
         pages: &BTreeMap<u32, ObjectId>,
         content: &[PageContent],
         unparsable: &HashMap<ObjectId, String>,
@@ -449,7 +443,8 @@ impl<'a> StructureModel<'a> {
                 .filter_map(|p| Some((p.page_number, p.unparsable.clone()?)))
                 .collect(),
             reparse_failure: None,
-            dropped: Vec::new(),
+            repeated: Vec::new(),
+            too_deep: Vec::new(),
             roleless: Vec::new(),
             visit_count: Vec::new(),
             index_of: crate::fasthash::FastMap::default(),
@@ -496,19 +491,11 @@ impl<'a> StructureModel<'a> {
         model
     }
 
-    /// Computes reach counts for each element over the structure DAG (capped at 100,000)
+    /// Computes reach counts for each element over the structure tree (capped at 100,000)
     /// and a topological ordering used for bottom-up location aggregation.
     fn count_visits(&mut self) {
         const CAP: u64 = 100_000;
         let n = self.elements.len();
-        let mut root_refs: Vec<usize> = self.roots.clone();
-        for &(parent, id) in &self.dropped {
-            if parent.is_none() {
-                if let Some(&kid) = self.index_of.get(&id) {
-                    root_refs.push(kid);
-                }
-            }
-        }
         let private_opaque = self.hooks.rule_policy().opaque_private_elements;
         let mut indegree = vec![0usize; n];
         for e in &self.elements {
@@ -519,7 +506,7 @@ impl<'a> StructureModel<'a> {
             }
         }
         let mut visits = vec![0u64; n];
-        for &r in &root_refs {
+        for &r in &self.roots {
             visits[r] = (visits[r] + 1).min(CAP);
         }
         let mut queue: std::collections::VecDeque<usize> =
@@ -925,8 +912,8 @@ impl<'a> StructureModel<'a> {
             .ok()
             .and_then(|o| get_dict(self.doc, o))?;
         get_dict_entry(self.doc, dict, b"S")
-            .and_then(get_name_string)
-            .map(|s| mapped_role(&self.role_map, &s))
+            .and_then(structure_type)
+            .map(|s| self.role_map.mapped(&s).to_string())
     }
 
     pub fn declared_parent(&self, index: usize) -> DeclaredParent {
@@ -999,7 +986,10 @@ impl<'a> StructureModel<'a> {
         depth: usize,
         visited: &mut HashSet<ObjectId>,
     ) -> Option<usize> {
-        if depth > 256 {
+        if depth > MAX_STRUCTURE_DEPTH {
+            if let Some(parent) = parent.filter(|p| self.too_deep.last() != Some(p)) {
+                self.too_deep.push(parent);
+            }
             return None;
         }
         let id = match object {
@@ -1008,19 +998,14 @@ impl<'a> StructureModel<'a> {
         };
         if let Some(id) = id {
             if !visited.insert(id) {
-                self.dropped.push((parent, id));
-                if let (Some(p), Some(&existing)) = (parent, self.index_of.get(&id)) {
-                    let mut at = Some(p);
-                    let mut cycle = false;
-                    while let Some(a) = at {
-                        if a == existing {
-                            cycle = true;
-                            break;
-                        }
-                        at = self.elements[a].parent;
-                    }
-                    if !cycle {
-                        self.elements[p].kids.push(Kid::Element(existing));
+                // An element keeps its first place, so that the tree stays one: elements that
+                // share kids would otherwise stand for exponentially many places.
+                if let Some(&element) = self.index_of.get(&id) {
+                    let above = std::iter::successors(parent, |&p| self.elements[p].parent)
+                        .any(|p| p == element);
+                    self.repeated.push(Repeated { element, above });
+                    if parent == self.elements[element].parent {
+                        self.elements[element].listings += 1;
                     }
                 }
                 return None;
@@ -1039,7 +1024,7 @@ impl<'a> StructureModel<'a> {
             return None;
         }
         let role = get_dict_entry(self.doc, dict, b"S")
-            .and_then(get_name_string)
+            .and_then(structure_type)
             .unwrap_or_default();
         let page = self.page_of(dict).or(inherited_page);
         let page_obj = Self::page_object_of(dict).or(inherited_page_obj);
@@ -1049,9 +1034,10 @@ impl<'a> StructureModel<'a> {
         }
         self.elements.push(Element {
             id,
-            mapped: mapped_role(&self.role_map, &role),
+            mapped: self.role_map.mapped(&role).to_string(),
             role,
             parent,
+            listings: 1,
             children: Vec::new(),
             content: Vec::new(),
             kids: Vec::new(),
@@ -1851,8 +1837,8 @@ impl<'a> StructureModel<'a> {
                 return false;
             }
             if get_dict_entry(self.doc, dict, b"S")
-                .and_then(get_name_string)
-                .is_some_and(|s| mapped_role(&self.role_map, &s) == role)
+                .and_then(structure_type)
+                .is_some_and(|s| self.role_map.mapped(&s) == role)
             {
                 return true;
             }
@@ -1884,8 +1870,8 @@ impl<'a> StructureModel<'a> {
                 Some(_) => {}
             }
             let role = get_dict_entry(self.doc, parent, b"S")
-                .and_then(get_name_string)
-                .map(|s| mapped_role(&self.role_map, &s));
+                .and_then(structure_type)
+                .map(|s| self.role_map.mapped(&s).to_string());
             if role.as_deref() != Some("NonStruct") {
                 let index = match dict.get(b"P") {
                     Ok(Object::Reference(id)) => self.index_of.get(id).copied(),
@@ -1907,7 +1893,8 @@ impl<'a> StructureModel<'a> {
         {
             Ok(Object::Dictionary(d)) => out.push(d),
             Ok(Object::Array(items)) => {
-                out.extend(items.iter().filter_map(|i| match self.doc.dereference(i) {
+                let items = items.iter().take(MAX_ATTRIBUTE_OBJECTS);
+                out.extend(items.filter_map(|i| match self.doc.dereference(i) {
                     Ok((_, Object::Dictionary(d))) => Some(d),
                     _ => None,
                 }))
@@ -1925,6 +1912,7 @@ impl<'a> StructureModel<'a> {
                 Ok(Object::Name(name)) => vec![name.as_slice()],
                 Ok(Object::Array(items)) => items
                     .iter()
+                    .take(MAX_ATTRIBUTE_OBJECTS)
                     .filter_map(|i| match self.doc.dereference(i) {
                         Ok((_, Object::Name(n))) => Some(n.as_slice()),
                         _ => None,
@@ -1936,6 +1924,9 @@ impl<'a> StructureModel<'a> {
                 _ => Vec::new(),
             };
             for name in names {
+                if sources.len() >= MAX_ATTRIBUTE_OBJECTS {
+                    break;
+                }
                 if let Some(attributes) = class_map.and_then(|m| m.get(name).ok()) {
                     flatten(attributes, &mut sources);
                 }
@@ -2077,7 +2068,10 @@ impl<'a> StructureModel<'a> {
             .dict(index)
             .and_then(|d| get_dict_entry(self.doc, d, b"A"))?;
         let dicts: Vec<&Dictionary> = match a {
-            Object::Array(items) => items.iter().filter_map(|i| get_dict(self.doc, i)).collect(),
+            Object::Array(items) => {
+                let items = items.iter().take(MAX_ATTRIBUTE_OBJECTS);
+                items.filter_map(|i| get_dict(self.doc, i)).collect()
+            }
             other => get_dict(self.doc, other).into_iter().collect(),
         };
         dicts
@@ -2090,7 +2084,10 @@ impl<'a> StructureModel<'a> {
             .dict(index)
             .and_then(|d| get_dict_entry(self.doc, d, b"A"))?;
         let dicts: Vec<&Dictionary> = match a {
-            Object::Array(items) => items.iter().filter_map(|i| get_dict(self.doc, i)).collect(),
+            Object::Array(items) => {
+                let items = items.iter().take(MAX_ATTRIBUTE_OBJECTS);
+                items.filter_map(|i| get_dict(self.doc, i)).collect()
+            }
             other => get_dict(self.doc, other).into_iter().collect(),
         };
         let first = dicts.into_iter().find(|d| {

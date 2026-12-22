@@ -8,6 +8,7 @@
 use crate::collector::IssueCollector;
 use crate::rules::document::STANDARD_TYPES;
 use crate::structure_model::{Kid, LogicalParent, Placement, StructureModel};
+use std::collections::HashMap;
 
 const UA_WCAG: &[&str] = &["pdfua", "wcag"];
 
@@ -76,7 +77,8 @@ fn unusual(role: &str) -> String {
 /// Per-parent row count cache reused across sibling `TR` checks within one pass.
 #[derive(Default)]
 pub struct TagUse {
-    rows: std::collections::HashMap<usize, usize>,
+    /// Kids of each type that a parent has.
+    counts: HashMap<(usize, &'static str), usize>,
 }
 
 /// Runs the tag-use containment check for the structure element at `index`.
@@ -387,10 +389,13 @@ fn parts(
 ) -> Result<bool, ()> {
     let kids: &[Kid] = parent.map_or(&[], |p| &model.elements[p].kids);
     let is = |kid: Option<&Kid>, tag: &str| kid.is_some_and(|k| kid_role(model, k) == Some(tag));
-    let count = |tag: &str| {
-        kids.iter()
-            .filter(|k| kid_role(model, k) == Some(tag))
-            .count()
+    let mut count = |tag: &'static str| {
+        let kids = || {
+            kids.iter()
+                .filter(|k| kid_role(model, k) == Some(tag))
+                .count()
+        };
+        parent.map_or(0, |p| *tag_use.counts.entry((p, tag)).or_insert_with(kids))
     };
     let strict_bounds = model.hooks.rule_policy().strict_tag_use_index_bounds;
     let at = |n: usize| -> Result<Option<&Kid>, ()> {
@@ -422,10 +427,7 @@ fn parts(
         "TH" | "TD" => parent_role == Some("TR"),
         "TR" => {
             has_parent && matches!(parent_role, Some("Table" | "THead" | "TBody" | "TFoot")) && {
-                let rows = match parent {
-                    Some(p) => *tag_use.rows.entry(p).or_insert_with(|| count("TR")),
-                    None => count("TR"),
-                };
+                let rows = count("TR");
                 rows == kids.len()
                     || (is(at(0)?, "Caption") && rows + 1 == kids.len())
                     || (is(kids.last(), "Caption") && rows + 1 == kids.len())
