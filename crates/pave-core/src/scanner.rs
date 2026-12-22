@@ -292,6 +292,10 @@ impl Scanner {
             crate::rules::document::check_optional_content(ctx, &mut collector)
         );
         timed!(
+            "check_media_clips",
+            crate::rules::media::check_media_clips(ctx, &mut collector)
+        );
+        timed!(
             "check_encryption",
             crate::rules::extra::check_encryption(doc, &mut collector)
         );

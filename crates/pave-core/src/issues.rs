@@ -271,6 +271,22 @@ pub const RULES: &[(&str, &[&str])] = &[
         &["Matterhorn 09-005", "ISO 32000-1:2008, Table 336"],
     ),
     (
+        "media-clip-alt",
+        &[
+            "ISO 14289-1:2014, 7.18.6.2",
+            "Matterhorn 28-015",
+            "ISO 32000-1:2008, Table 274",
+        ],
+    ),
+    (
+        "media-clip-type",
+        &[
+            "ISO 14289-1:2014, 7.18.6.2",
+            "Matterhorn 28-014",
+            "ISO 32000-1:2008, Table 274",
+        ],
+    ),
+    (
         "metadata-language",
         &["ISO 14289-1:2014, 7.2", "Matterhorn 11-006"],
     ),
@@ -514,6 +530,14 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "struct-parent",
         &["ISO 14289-1:2014, 7.1", "ISO 32000-1:2008, Table 323"],
+    ),
+    (
+        "structure-tree",
+        &[
+            "ISO 14289-1:2014, 7.1",
+            "ISO 32000-1:2008, 14.7.2",
+            "WCAG 2.2, 1.3.1",
+        ],
     ),
     (
         "symbolic-truetype",

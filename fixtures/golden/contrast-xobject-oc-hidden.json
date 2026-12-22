@@ -4,7 +4,7 @@
   "document": {
     "fileName": "contrast-xobject-oc-hidden.pdf",
     "pages": 1,
-    "sizeBytes": 8594
+    "sizeBytes": 8608
   },
   "scan": {
     "status": "completed",
@@ -15,7 +15,7 @@
     "pdfua": {
       "status": "passed",
       "counts": {
-        "passed": 47,
+        "passed": 48,
         "warned": 0,
         "failed": 0
       }

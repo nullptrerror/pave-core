@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **280**
+Total fixtures: **287**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -22,6 +22,10 @@ Total fixtures: **280**
 | `pdfs/annot-link-alt-only.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a link annotation without Contents whose Link element has an Alt |
 | `pdfs/annot-link-contents-space.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a link annotation whose Contents is a space |
 | `pdfs/annot-link-in-p.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a link annotation whose OBJR is in a P, not a Link |
+| `pdfs/annot-media-clip-alt-empty.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Screen annotation whose media clip has only empty alternate texts |
+| `pdfs/annot-media-clip-bare.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Screen annotation whose media clip has neither a content type nor alternate text |
+| `pdfs/annot-media-clip-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Screen annotation whose media clip has a content type and alternate text |
+| `pdfs/annot-media-clip-type-empty.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Screen annotation whose media clip has an empty content type, which 7.18.6.2 does not forbid |
 | `pdfs/annot-missing-rect-preserves-page-text.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | page with untagged text and an Ink annotation lacking /Rect must still walk and validate page text (ISO 32000-1, 12.5.2) |
 | `pdfs/annot-printermark-tagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a PrinterMark annotation inside an Annot element |
 | `pdfs/annot-square-blank.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Square annotation with an empty Contents, in an Annot element with an empty Alt |
@@ -71,6 +75,7 @@ Total fixtures: **280**
 | `pdfs/doc-display-doc-title-missing.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no ViewerPreferences |
 | `pdfs/doc-dynamic-xfa-config-required.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Catalog with /AcroForm /XFA config packet setting dynamicRender to required without /NeedsRendering fails ISO 14289-1, 7.15 |
 | `pdfs/doc-dynamic-xfa-needs-rendering.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Catalog with /AcroForm /XFA and /NeedsRendering true indicating a dynamic XFA form (ISO 14289-1, 7.15) |
+| `pdfs/doc-embedded-file-names-empty.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an embedded file whose file specification has an empty /F and /UF |
 | `pdfs/doc-embedded-file-no-uf-in-form.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an embedded file specification with /F and no /UF referenced via a Form XObject's /AF entry (ISO 14289-1, 7.11) |
 | `pdfs/doc-embedded-file-no-uf.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an embedded file whose file specification has /F but no /UF |
 | `pdfs/doc-embedded-file-type-string.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an embedded file whose file specification's /Type is the string (Filespec) |
@@ -103,10 +108,12 @@ Total fixtures: **280**
 | `pdfs/doc-oc-configs-missing-default.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | OCProperties with non-default /Configs array and omitted /D default configuration fails layer-name (ISO 14289-1, 7.10) |
 | `pdfs/doc-oc-configs-missing-name.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | OCProperties with non-default /Configs where /D omits /Name (ISO 14289-1, 7.10) |
 | `pdfs/doc-outlines-cycle.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Catalog /Outlines containing a cyclic /Next loop between two outline items reports file-syntax/unreadable (ISO 32000-1, 12.3.3) |
+| `pdfs/doc-pdfua-amd-prefix.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a PDF/UA amendment property written with another prefix for the PDF/UA namespace |
 | `pdfs/doc-pdfua-part-2.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | XMP pdfuaid:part 2 |
 | `pdfs/doc-span-lang-empty.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Span with an empty /Lang in an English document |
 | `pdfs/doc-static-xfa-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Catalog with /AcroForm /XFA config packet setting dynamicRender to forbidden and no /NeedsRendering true passes ISO 14289-1, 7.15 |
 | `pdfs/doc-struct-tree-root-null.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Catalog /StructTreeRoot set to null is treated as omitted rather than aborting page content walking (ISO 32000-1, 7.3.9) |
+| `pdfs/doc-structure-tree-missing.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | marked as tagged, but the catalog has no structure tree |
 | `pdfs/doc-suspects-false.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | MarkInfo /Suspects false |
 | `pdfs/doc-suspects-untagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | MarkInfo /Suspects true and no structure tree |
 | `pdfs/doc-suspects.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | MarkInfo /Suspects true (ISO 14289-1, 7.1) |

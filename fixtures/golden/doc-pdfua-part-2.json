@@ -13,11 +13,11 @@
   },
   "results": {
     "pdfua": {
-      "status": "passed",
+      "status": "failed",
       "counts": {
-        "passed": 29,
+        "passed": 28,
         "warned": 0,
-        "failed": 0
+        "failed": 1
       }
     },
     "wcag": {
@@ -37,5 +37,25 @@
       }
     }
   },
-  "issues": []
+  "issues": [
+    {
+      "id": "pdfua-identifier/other-part",
+      "caption": "Document declares another part of PDF/UA, not PDF/UA-1",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 5",
+        "Matterhorn 06-002"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {
+          "context": "pdfuaid:part is 2"
+        }
+      ]
+    }
+  ]
 }

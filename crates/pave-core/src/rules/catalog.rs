@@ -70,9 +70,17 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
         );
     }
 
-    // 2. StructTreeRoot presence pass.
-    if ctx.struct_tree_root.is_some() && !suspects {
+    // 2. structure-tree (ISO 14289-1, 7.1; ISO 32000-1, 14.7.2).
+    if ctx.struct_tree_root.is_some() {
         collector.record_pass(standards);
+    } else {
+        collector.add_issue(
+            "structure-tree/missing",
+            "Document has no structure tree (/StructTreeRoot)",
+            "failed",
+            standards,
+            Occurrence::document(),
+        );
     }
 
     let metadata_obj = get_dict_entry(ctx.doc, ctx.catalog, b"Metadata");
@@ -182,57 +190,7 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
         collector.record_pass(standards);
 
         if let Some(xml_str) = xmp_text.as_deref() {
-            // Check for PDF/UA identifier (ISO 14289-1, Clause 5: `pdfuaid:part` in namespace
-            // `http://www.aiim.org/pdfua/ns/id/` with the required `pdfuaid` prefix written on
-            // the property itself, even if another prefix is bound to the same namespace URI).
-            const PDFUA_ID_NS: &str = "http://www.aiim.org/pdfua/ns/id/";
-            let has_pdfua_id = xml_doc.descendants().any(|n| {
-                if !n.is_element() {
-                    return false;
-                }
-                let elem_match = n.tag_name().name() == "part"
-                    && n.tag_name().namespace() == Some(PDFUA_ID_NS)
-                    && xml_str.get(n.range()).is_some_and(|raw| {
-                        raw.starts_with("<pdfuaid:part")
-                            && raw.as_bytes().get("<pdfuaid:part".len()).is_some_and(|b| {
-                                b.is_ascii_whitespace() || *b == b'>' || *b == b'/'
-                            })
-                    })
-                    && n.text()
-                        .map(str::trim)
-                        .is_some_and(|v| !v.is_empty() && v.chars().all(|c| c.is_ascii_digit()));
-                let attr_match = n.attributes().any(|a| {
-                    a.name() == "part"
-                        && a.namespace() == Some(PDFUA_ID_NS)
-                        && xml_str.get(a.range()).is_some_and(|raw| {
-                            raw.starts_with("pdfuaid:part")
-                                && raw
-                                    .as_bytes()
-                                    .get("pdfuaid:part".len())
-                                    .is_some_and(|b| b.is_ascii_whitespace() || *b == b'=')
-                        })
-                        && !a.value().trim().is_empty()
-                        && a.value().trim().chars().all(|c| c.is_ascii_digit())
-                });
-                elem_match || attr_match
-            });
-
-            if has_pdfua_id {
-                collector.record_pass(&["pdfua"]);
-            } else {
-                collector.add_issue(
-                    "pdfua-identifier/missing",
-                    "Document does not declare itself as PDF/UA-1 in its XMP metadata",
-                    "failed",
-                    &["pdfua"],
-                    Occurrence {
-                        page_number: None,
-                        bounds: None,
-                        context: Some("pdfuaid:part not found in XMP metadata".to_string()),
-                        snippet: None,
-                    },
-                );
-            }
+            check_identifier(xml_doc, xml_str, collector);
 
             // Check for Document Title in XMP (`dc:title`)
             let has_title = xml_doc.descendants().any(|n| {
@@ -322,6 +280,88 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
                 standards,
                 Occurrence::page(page_num),
             );
+        }
+    }
+}
+
+/// pdfua-identifier (ISO 14289-1, 5): `pdfuaid:part` must be 1, and the properties of the PDF/UA
+/// namespace must use the `pdfuaid` prefix. The prefix is read from the raw XML, because another
+/// prefix can be bound to the same namespace.
+fn check_identifier(xmp: &XmlDocument, text: &str, collector: &mut IssueCollector) {
+    const NS: &str = "http://www.aiim.org/pdfua/ns/id/";
+    const UA: &[&str] = &["pdfua"];
+    let written = |range: std::ops::Range<usize>, name: &str| {
+        text.get(range).is_some_and(|raw| {
+            raw.trim_start_matches('<')
+                .strip_prefix("pdfuaid:")
+                .and_then(|rest| rest.strip_prefix(name))
+                .is_some_and(|rest| {
+                    rest.starts_with(|c: char| c.is_ascii_whitespace() || "=/>".contains(c))
+                })
+        })
+    };
+    // Each property as its name, its value, and whether it has the right prefix.
+    let mut properties: Vec<(&str, &str, bool)> = Vec::new();
+    for node in xmp.descendants().filter(|n| n.is_element()) {
+        let tag = node.tag_name();
+        if tag.namespace() == Some(NS) {
+            let prefixed = written(node.range(), tag.name());
+            properties.push((tag.name(), node.text().unwrap_or("").trim(), prefixed));
+        }
+        for a in node.attributes().filter(|a| a.namespace() == Some(NS)) {
+            properties.push((a.name(), a.value().trim(), written(a.range(), a.name())));
+        }
+    }
+    let part = properties
+        .iter()
+        .find(|(name, value, prefixed)| {
+            *name == "part"
+                && *prefixed
+                && !value.is_empty()
+                && value.chars().all(|c| c.is_ascii_digit())
+        })
+        .map(|(_, value, _)| *value);
+    let mut report = |finding: &str, caption: &str, context: Option<String>| {
+        collector.add_issue(
+            &format!("pdfua-identifier/{finding}"),
+            caption,
+            "failed",
+            UA,
+            Occurrence {
+                context,
+                ..Occurrence::document()
+            },
+        );
+    };
+    match part {
+        None => report(
+            "missing",
+            "Document does not declare itself as PDF/UA-1 in its XMP metadata",
+            Some("pdfuaid:part not found in XMP metadata".to_string()),
+        ),
+        Some(part) if part.trim_start_matches('0') != "1" => report(
+            "other-part",
+            "Document declares another part of PDF/UA, not PDF/UA-1",
+            Some(format!("pdfuaid:part is {part:.20}")),
+        ),
+        Some(_) => {
+            let wrong: Vec<&str> = ["amd", "corr"]
+                .into_iter()
+                .filter(|&wanted| {
+                    properties
+                        .iter()
+                        .any(|&(name, _, prefixed)| name == wanted && !prefixed)
+                })
+                .collect();
+            if wrong.is_empty() {
+                collector.record_pass(UA);
+            } else {
+                report(
+                    "wrong-prefix",
+                    "PDF/UA amendment or corrigendum entry does not use the pdfuaid prefix",
+                    Some(format!("written with another prefix: {}", wrong.join(", "))),
+                );
+            }
         }
     }
 }
