@@ -17,6 +17,7 @@ pub mod leafcode;
 pub mod models;
 pub mod ordered;
 pub mod packed;
+pub mod page_budget;
 pub mod pdf_utils;
 pub mod render;
 pub mod role_map;

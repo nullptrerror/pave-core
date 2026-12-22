@@ -7,6 +7,7 @@
 use crate::hooks::{DefaultHooks, ScanHooks};
 use crate::models::Bounds;
 pub use crate::packed::Raw;
+use crate::page_budget::{self, PageBudget};
 use crate::text::{Decoders, Glyph};
 use crate::walker::Unread;
 use lopdf::{Document, ObjectId};
@@ -550,6 +551,34 @@ pub struct PageContent {
     pub marked: Vec<Value>,
     /// `(stream_id, mcid)` -> `/Alt` or `/ActualText` directly on the sequence property list.
     pub sequence_texts: HashMap<(Option<String>, i64), String>,
+}
+
+impl PageContent {
+    /// A page of which nothing was read, and why.
+    fn unread(page_number: u32, unread: Vec<Unread>) -> Self {
+        Self {
+            page_number,
+            leaves: Vec::new(),
+            media_box: None,
+            crop_box: None,
+            rotation: 0,
+            unread,
+            unparsable: None,
+            unparsable_escapes: false,
+            invalid_colours: Vec::new(),
+            content_defects: Vec::new(),
+            sequences: HashMap::new(),
+            marked: Vec::new(),
+            sequence_texts: HashMap::new(),
+        }
+    }
+
+    /// A page past the limit for the content of the whole document.
+    fn past_limit(index: usize) -> Self {
+        let reason = page_budget::DOCUMENT_LIMIT.to_string();
+        let reported = false;
+        Self::unread(index as u32 + 1, vec![Unread { reason, reported }])
+    }
 }
 
 fn apply(m: [f64; 6], x: f64, y: f64) -> (f64, f64) {
@@ -2145,6 +2174,7 @@ pub fn load_with_hooks(
         failing,
         walk_threads(pages.len()),
         walk_budget(),
+        page_budget::MAX_KEPT_BYTES,
         hooks,
     )
 }
@@ -2155,8 +2185,10 @@ fn load_pages(
     failing: &HashMap<ObjectId, String>,
     threads: usize,
     budget: usize,
+    kept_bytes: u64,
     hooks: &dyn ScanHooks,
 ) -> Vec<PageContent> {
+    let mut kept = PageBudget::new(kept_bytes);
     let threads = if cfg!(target_arch = "wasm32") || pages.len() < 2 {
         0
     } else {
@@ -2168,6 +2200,10 @@ fn load_pages(
         let mut builder = PageBuilder::new(&all_fonts);
         let mut loaded = Vec::with_capacity(pages.len());
         for index in 0..pages.len() {
+            if !kept.keeps(index) {
+                loaded.push(PageContent::past_limit(index));
+                continue;
+            }
             let walked = crate::walker::validator_inventory_batch_with_hooks(
                 doc,
                 pages,
@@ -2177,7 +2213,12 @@ fn load_pages(
             );
             let mut page = builder.build(doc, pages, failing, index, walked, hooks);
             page.leaves.shrink_to_fit();
-            loaded.push(page);
+            kept.add(index, page_budget::cost(&page));
+            loaded.push(if kept.keeps(index) {
+                page
+            } else {
+                PageContent::past_limit(index)
+            });
         }
         return loaded;
     }
@@ -2238,6 +2279,7 @@ fn load_pages(
             Condvar::new(),
         );
         let builds = Builds::default();
+        let kept = Mutex::new(kept);
         let real_parser = lopdf::real_parser();
         let order_ref = &order;
         let weights_ref = &weights;
@@ -2247,12 +2289,16 @@ fn load_pages(
                     .map(|_| {
                         let queue = &queue;
                         let builds = &builds;
+                        let kept = &kept;
                         let all_fonts = &all_fonts;
                         let reading = &reading;
                         scope.spawn(move || {
                             lopdf::set_real_parser(real_parser);
                             let mut builder = PageBuilder::new(all_fonts);
-                            let mut mine = Vec::new();
+                            let mut mine: Vec<(usize, std::thread::Result<PageContent>)> =
+                                Vec::new();
+                            let mut seen_end = usize::MAX;
+                            let kept = || kept.lock().unwrap_or_else(|e| e.into_inner());
                             let (lock, wake) = queue;
                             loop {
                                 let (page_idx, w) = {
@@ -2290,6 +2336,9 @@ fn load_pages(
                                             weight: w,
                                             released: false,
                                         };
+                                        if !kept().keeps(page_idx) {
+                                            return PageContent::past_limit(page_idx);
+                                        }
                                         let walked =
                                             crate::walker::validator_inventory_batch_with_hooks(
                                                 doc,
@@ -2307,7 +2356,14 @@ fn load_pages(
                                         page.leaves.shrink_to_fit();
                                         page
                                     }));
+                                let cost = res.as_ref().map_or(0, page_budget::cost);
+                                kept().add(page_idx, cost);
                                 mine.push((page_idx, res));
+                                let end = kept().end();
+                                if end < seen_end {
+                                    seen_end = end;
+                                    mine.retain(|&(index, _)| index < end);
+                                }
                             }
                         })
                     })
@@ -2324,9 +2380,14 @@ fn load_pages(
                 slots[page_idx] = Some(res);
             }
         }
+        let kept = kept.into_inner().unwrap_or_else(|e| e.into_inner());
         slots
             .into_iter()
-            .map(|slot| {
+            .enumerate()
+            .map(|(index, slot)| {
+                if !kept.keeps(index) {
+                    return PageContent::past_limit(index);
+                }
                 slot.expect("every page walked")
                     .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
             })
@@ -3271,19 +3332,10 @@ impl PageBuilder {
                     }]
                 };
                 PageContent {
-                    page_number,
-                    leaves: Vec::new(),
-                    media_box: None,
-                    crop_box: None,
-                    rotation: 0,
-                    unread,
                     unparsable,
                     unparsable_escapes,
-                    invalid_colours: Vec::new(),
                     content_defects,
-                    sequences: HashMap::new(),
-                    marked: Vec::new(),
-                    sequence_texts: HashMap::new(),
+                    ..PageContent::unread(page_number, unread)
                 }
             }
         }
@@ -3437,9 +3489,44 @@ mod tests {
     }
 
     #[test]
+    fn pages_past_the_limit_are_left_out_on_any_number_of_threads() {
+        let (doc, pages) = squares(40);
+        let one = load_pages(&doc, &pages[..1], &HashMap::new(), 0, 0, 0, &DEFAULT_HOOKS);
+        assert_eq!(one[0].leaves.len(), 1);
+        let limit = 6 * page_budget::cost(&one[0]);
+        for threads in [0, 1, 3, 8] {
+            for _ in 0..10 {
+                let loaded = load_pages(
+                    &doc,
+                    &pages,
+                    &HashMap::new(),
+                    threads,
+                    usize::MAX,
+                    limit,
+                    &DEFAULT_HOOKS,
+                );
+                for (i, page) in loaded.iter().enumerate() {
+                    let read = i < 7;
+                    assert_eq!(page.page_number, i as u32 + 1);
+                    assert_eq!(page.leaves.len(), usize::from(read), "page {i}");
+                    assert_eq!(page.unread.is_empty(), read, "page {i}, {threads} threads");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn pages_built_on_threads_come_in_order_as_built_alone() {
         let (doc, pages) = squares(9);
-        let alone = load_pages(&doc, &pages, &HashMap::new(), 0, 0, &DEFAULT_HOOKS);
+        let alone = load_pages(
+            &doc,
+            &pages,
+            &HashMap::new(),
+            0,
+            0,
+            u64::MAX,
+            &DEFAULT_HOOKS,
+        );
         assert_eq!(alone.len(), 9);
         assert_eq!(
             format!("{:?}", alone[4].leaves[0].rects),
@@ -3458,6 +3545,7 @@ mod tests {
                         &HashMap::new(),
                         threads,
                         budget,
+                        u64::MAX,
                         &DEFAULT_HOOKS
                     )),
                     summary(&alone),
@@ -3487,7 +3575,15 @@ mod tests {
                 lopdf::dictionary! { "Font" => lopdf::dictionary! { "F1" => font } },
             );
         }
-        let loaded = load_pages(&doc, &pages, &HashMap::new(), 3, usize::MAX, &DEFAULT_HOOKS);
+        let loaded = load_pages(
+            &doc,
+            &pages,
+            &HashMap::new(),
+            3,
+            usize::MAX,
+            u64::MAX,
+            &DEFAULT_HOOKS,
+        );
         let fonts: Vec<&std::sync::Arc<Value>> = loaded.iter().map(|p| &p.leaves[0].font).collect();
         assert!(
             fonts[0]["baseFontName"] == "Helvetica"
@@ -3551,16 +3647,24 @@ mod tests {
             },
         );
         let modes = |threads: usize, hooks: &dyn ScanHooks| -> Vec<String> {
-            load_pages(&doc, &pages, &HashMap::new(), threads, usize::MAX, hooks)
-                .iter()
-                .map(|p| {
-                    p.leaves
-                        .iter()
-                        .map(|l| l.raw["rasterUserLineWidth"].to_string())
-                        .collect::<Vec<_>>()
-                        .join(",")
-                })
-                .collect()
+            load_pages(
+                &doc,
+                &pages,
+                &HashMap::new(),
+                threads,
+                usize::MAX,
+                u64::MAX,
+                hooks,
+            )
+            .iter()
+            .map(|p| {
+                p.leaves
+                    .iter()
+                    .map(|l| l.raw["rasterUserLineWidth"].to_string())
+                    .collect::<Vec<_>>()
+                    .join(",")
+            })
+            .collect()
         };
         let std_default = modes(0, &DEFAULT_HOOKS);
         assert_eq!(modes(2, &DEFAULT_HOOKS), std_default);
@@ -3648,6 +3752,7 @@ mod tests {
             &HashMap::new(),
             0,
             usize::MAX,
+            u64::MAX,
             &DEFAULT_HOOKS,
         );
         let path_leaf = loaded[0]
