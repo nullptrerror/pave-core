@@ -640,9 +640,9 @@ fn page_by_number(pages: &[PageContent], page: u32) -> Option<&PageContent> {
     page_index_by_number(pages, page).map(|i| &pages[i])
 }
 
-/// Whether the content of `page` could not be analysed, so that nothing is known about it.
+/// Whether part of `page` could not be analysed, so that what seems to be missing may be there.
 pub fn is_unchecked(pages: &[PageContent], page: u32) -> bool {
-    page_by_number(pages, page).is_some_and(|p| p.error.is_some())
+    page_by_number(pages, page).is_some_and(|p| !p.unread.is_empty())
 }
 
 fn blank_element(
@@ -694,8 +694,9 @@ fn blank_element(
                                 break;
                             }
                         }
-                        all && (!page_has_replacements[pi]
-                            || !replaced_text_in(pc, stream_id.as_deref(), *mcid))
+                        all && pc.unread.is_empty()
+                            && (!page_has_replacements[pi]
+                                || !replaced_text_in(pc, stream_id.as_deref(), *mcid))
                     }
                     None => !is_unchecked(pages, page),
                 },

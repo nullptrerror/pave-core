@@ -21,6 +21,10 @@ const MAX_DEPTH: usize = 64;
 pub(crate) const MAX_PAGE_TREE_DEPTH: usize = 1 << 16;
 // Safety limits sized far beyond ordinary documents (e.g. map pages with tens of thousands of paths).
 const MAX_ITEMS: usize = 20_000_000;
+const OPERATION_LIMIT: &str = "content operation limit";
+/// Different reasons kept for what a page's walk left out.
+const MAX_REASONS: usize = 8;
+const BYTE_LIMIT: &str = "decoded content byte limit";
 /// Bytes of records kept for one page. Forms that draw each other and deeply nested marked
 /// content multiply what a small file makes the walker keep.
 const MAX_RECORD_BYTES: usize = 256 << 20;
@@ -29,6 +33,14 @@ const MAX_BYTES: usize = crate::pdf_utils::MAX_CONTENT_DECOMPRESSED_BYTES;
 const MAX_NESTING: usize = 4096;
 pub type Matrix = [f64; 6];
 const IDENTITY: Matrix = [1., 0., 0., 1., 0., 0.];
+
+/// Part of a page's content that could not be analysed.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Unread {
+    pub reason: String,
+    /// Whether another finding names the cause.
+    pub reported: bool,
+}
 
 fn error(e: impl std::fmt::Display) -> String {
     format!("SEMANTIC_PDF_INVALID: {e}")
@@ -3952,6 +3964,8 @@ struct Walker<'a> {
     sequences: Vec<Value>,
     /// First operator state or operand violation encountered (ISO 32000-2, Figure 9 / Annex A).
     state_violation: Option<String>,
+    /// What the walk left out, see [`Unread`].
+    unread: Vec<Unread>,
     /// First ISO 32000-1 content-stream syntax/operator defect per walked stream (`""` = page).
     stream_syntax_defects: HashMap<String, String>,
     /// Validator mode: allow content streams ending with open graphics states or marked-content
@@ -4005,6 +4019,14 @@ impl Walker<'_> {
             .or_insert(widths)
             .clone())
     }
+    /// Notes that part of the page was not read. `reported` says whether a syntax defect names
+    /// the cause.
+    fn leave_out(&mut self, reason: String, reported: bool) {
+        let unread = Unread { reason, reported };
+        if self.unread.len() < MAX_REASONS && !self.unread.contains(&unread) {
+            self.unread.push(unread);
+        }
+    }
     /// Maximum outline vertices retained on a leaf (subpaths, stroke outlines, clip shapes).
     fn outline_cap(&self) -> usize {
         if self.lenient {
@@ -4017,7 +4039,11 @@ impl Walker<'_> {
         let Some(entry) = key.and_then(|k| self.parents.get(&k)) else {
             return Ok(None);
         };
-        let Object::Array(items) = resolve(self.doc, entry)? else {
+        let entry = match resolve(self.doc, entry) {
+            Err(_) if self.lenient => return Ok(None),
+            entry => entry?,
+        };
+        let Object::Array(items) = entry else {
             return if self.lenient {
                 Ok(None)
             } else {
@@ -4399,20 +4425,26 @@ impl Walker<'_> {
         let mut clip_even_odd = false;
         let mut objects = ObjectState::PAGE;
         let (mut stream_stopped, mut stream_stop_pending) = (false, false);
-        let stream_mode = self.state_violation.is_none();
+        let stream_mode = self.lenient || self.state_violation.is_none();
         let predecoded = if !stream_mode {
             let content = Operations::decode_strict(&cleaned).map_err(error)?;
             self.operations += content.len();
             if self.operations > MAX_ITEMS {
-                return Err(error("content operation limit"));
+                return Err(error(OPERATION_LIMIT));
             }
             Some(content)
         } else {
             None
         };
+        /// Why an operator failed. A `Skip` costs only that operator in lenient mode.
         enum StepErr {
-            Limit,
-            Walk(String),
+            Skip(String),
+            Stop(String),
+        }
+        impl From<String> for StepErr {
+            fn from(reason: String) -> Self {
+                StepErr::Skip(reason)
+            }
         }
         #[inline(always)]
         fn num0(nums: Option<&[f64]>, ops: Option<&[Object]>) -> bool {
@@ -4495,11 +4527,14 @@ impl Walker<'_> {
             if stream_mode {
                 self.operations += 1;
                 if self.operations > MAX_ITEMS {
-                    return Err(StepErr::Limit);
+                    return Err(StepErr::Stop(error(OPERATION_LIMIT)));
                 }
             }
             if self.leaves.byte_len() + self.mark_bytes > MAX_RECORD_BYTES {
-                return Err(StepErr::Walk(error("page record limit")));
+                // What was recorded would take several times its size to decode.
+                self.leaves = RecordBatch::default();
+                self.sequences = Vec::new();
+                return Err(StepErr::Stop(error("page record limit")));
             }
             let (operator, fast_nums, general_ops): (&str, Option<&[f64]>, Option<&[Object]>) =
                 match fast_op {
@@ -4620,7 +4655,8 @@ impl Walker<'_> {
                     }
                     lopdf::content::FastOp::General(op) => (op.operator, None, Some(op.operands)),
                 };
-            let res: Result<(), String> = (|| {
+            let hidden = self.xobject_oc_hidden;
+            let res: Result<(), StepErr> = (|| {
                 // Single-dispatch fast path for the highest-frequency standard PDF operators
                 // (path construction, painting, gstate stack, matrix, line width, device colours):
                 // validates state bitmask and direct numeric operands inline without constructing Objects.
@@ -5136,25 +5172,25 @@ impl Walker<'_> {
                 match op.operator {
                     "q" => {
                         if stack.len() >= MAX_NESTING {
-                            return Err(error("graphics state nesting limit"));
+                            return Err(StepErr::Stop(error("graphics state nesting limit")));
                         }
                         stack.push(state.clone());
                     }
                     "Q" => match stack.pop() {
                         Some(prev) => state = prev,
                         None if self.lenient => {}
-                        None => return Err(error("unmatched Q")),
+                        None => return Err(error("unmatched Q").into()),
                     },
                     "cm" => {
                         let Some(n) = operand_numbers::<6>(self.doc, op.operands)? else {
-                            return Err(error("invalid cm"));
+                            return Err(error("invalid cm").into());
                         };
                         state.ctm = multiply(state.ctm, n);
                         state.local_ctm = multiply(state.local_ctm, n);
                     }
                     "BMC" | "BDC" => {
                         if marks.len() >= MAX_NESTING {
-                            return Err(error("marked content nesting limit"));
+                            return Err(StepErr::Stop(error("marked content nesting limit")));
                         }
                         let tag = op
                             .operands
@@ -5235,7 +5271,7 @@ impl Walker<'_> {
                     "EMC" => {
                         if marks.len() <= inherited_marks.len() {
                             if !self.lenient {
-                                return Err(error("unmatched EMC"));
+                                return Err(error("unmatched EMC").into());
                             }
                         } else {
                             marks.pop();
@@ -5244,7 +5280,7 @@ impl Walker<'_> {
                     }
                     "m" | "l" => {
                         let Some(n) = operand_numbers::<2>(self.doc, op.operands)? else {
-                            return Err(error("invalid path point"));
+                            return Err(error("invalid path point").into());
                         };
                         let p = point(state.ctm, n[0], n[1]);
                         if op.operator == "m" {
@@ -5364,7 +5400,7 @@ impl Walker<'_> {
                             &numbers[..op.operands.len()]
                         };
                         if !n.len().is_multiple_of(2) {
-                            return Err(error("invalid curve"));
+                            return Err(error("invalid curve").into());
                         }
                         curves = true;
                         let (mut device, mut own) = ([[0.; 2]; 3], [[0.; 2]; 3]);
@@ -5448,7 +5484,7 @@ impl Walker<'_> {
                     }
                     "re" => {
                         let Some(n) = operand_numbers::<4>(self.doc, op.operands)? else {
-                            return Err(error("invalid re"));
+                            return Err(error("invalid re").into());
                         };
                         if let Some((mp, mu)) = pending_move.take() {
                             extend_bbox(&mut path_box, mp);
@@ -6093,13 +6129,15 @@ impl Walker<'_> {
                                     return Err(error(format!(
                                         "{EXTGSTATE_STREAM} /{}",
                                         String::from_utf8_lossy(name)
-                                    )));
+                                    ))
+                                    .into());
                                 }
                                 ExtGStateCacheEntry::FunctionErr(key) => {
                                     return Err(error(format!(
                                         "{EXTGSTATE_FUNCTION} /{} /{key}",
                                         String::from_utf8_lossy(name)
-                                    )));
+                                    ))
+                                    .into());
                                 }
                                 ExtGStateCacheEntry::Dict(gs) => {
                                     if let Some((font_ref, size)) = gs.font {
@@ -6512,7 +6550,7 @@ impl Walker<'_> {
                         let dangling = matches!(value,Object::Reference(id) if self.doc.get_object(*id).is_err())
                             || matches!(value, Object::Null);
                         if dangling {
-                            return Err(missing());
+                            return Err(missing().into());
                         }
                         let x = match resolve(self.doc, value)? {
                             Object::Stream(s) => s,
@@ -6521,7 +6559,8 @@ impl Walker<'_> {
                                     "{XOBJECT_NOT_STREAM} /{} {}",
                                     String::from_utf8_lossy(x_name),
                                     other.enum_variant()
-                                )))
+                                ))
+                                .into())
                             }
                         };
                         let x_id = object_id(value);
@@ -6694,10 +6733,9 @@ impl Walker<'_> {
                                         }
                                     },
                                 );
-                                if let Ok(id) = value.as_reference() {
-                                    if !self.active_forms.insert(id) {
-                                        return Err(error("cyclic Form XObject"));
-                                    }
+                                let form_id = value.as_reference().ok();
+                                if form_id.is_some_and(|id| self.active_forms.contains(&id)) {
+                                    return Err(error("cyclic Form XObject").into());
                                 }
                                 let child_resources_owner = match x.dict.get_opt(b"Resources") {
                                     Some(Object::Reference(id)) => {
@@ -6721,9 +6759,15 @@ impl Walker<'_> {
                                     .and_then(|o| o.as_i64().ok());
                                 let remaining = MAX_BYTES
                                     .checked_sub(self.decoded_bytes)
-                                    .ok_or_else(|| error("decoded content byte limit"))?;
-                                let child_bytes =
-                                    x.get_plain_content_with_limit(remaining).map_err(error)?;
+                                    .ok_or_else(|| StepErr::Stop(error(BYTE_LIMIT)))?;
+                                let child_bytes = x
+                                    .get_plain_content_with_limit(remaining)
+                                    .map_err(|e| match e {
+                                        lopdf::Error::Decompress(
+                                            lopdf::DecompressError::MemoryLimitExceeded { .. },
+                                        ) => StepErr::Stop(error(BYTE_LIMIT)),
+                                        e => StepErr::Skip(error(e)),
+                                    })?;
                                 self.decoded_bytes += child_bytes.len();
                                 if retain_path_details {
                                     child.clip_id = next_clip_id();
@@ -6733,6 +6777,7 @@ impl Walker<'_> {
                                 }
                                 child.clipped = true; // Form BBox is an implicit clipping boundary.
                                 child.clip = intersect(child.clip, bounds);
+                                self.active_forms.extend(form_id);
                                 let walk_res = self.walk(
                                     &child_bytes,
                                     child_resources,
@@ -6743,13 +6788,13 @@ impl Walker<'_> {
                                     &marks,
                                     depth + 1,
                                 );
-                                if let Ok(id) = value.as_reference() {
+                                if let Some(id) = form_id {
                                     self.active_forms.remove(&id);
                                 }
                                 if xobj_oc_hidden {
                                     self.xobject_oc_hidden -= 1;
                                 }
-                                walk_res?;
+                                walk_res.map_err(StepErr::Stop)?;
                             }
                             _ => {
                                 self.limitation("Unknown XObject subtype was not classified.");
@@ -6775,7 +6820,7 @@ impl Walker<'_> {
                     }
                     "Tm" => {
                         let Some(n) = operand_numbers::<6>(self.doc, op.operands)? else {
-                            return Err(error("invalid Tm"));
+                            return Err(error("invalid Tm").into());
                         };
                         state.text_matrix = n;
                         state.text_line = state.text_matrix;
@@ -6783,7 +6828,7 @@ impl Walker<'_> {
                     }
                     "Td" | "TD" => {
                         let Some(n) = operand_numbers::<2>(self.doc, op.operands)? else {
-                            return Err(error("invalid Td"));
+                            return Err(error("invalid Td").into());
                         };
                         if op.operator == "TD" {
                             state.leading = -n[1];
@@ -6832,7 +6877,7 @@ impl Walker<'_> {
                                 )
                             }) {
                                 if !self.lenient {
-                                    return Err(error("invalid TJ element"));
+                                    return Err(error("invalid TJ element").into());
                                 }
                                 let stream_key = stream.as_deref().unwrap_or("");
                                 self.stream_syntax_defects
@@ -6843,10 +6888,10 @@ impl Walker<'_> {
                                 });
                             }
                         } else if !matches!(show, Object::String(_, _)) {
-                            return Err(error("invalid text show string"));
+                            return Err(error("invalid text show string").into());
                         }
                         if op.operator != "\"" && op.operands.len() != 1 {
-                            return Err(error("invalid text show operands"));
+                            return Err(error("invalid text show operands").into());
                         }
                         if op.operator == "'" || op.operator == "\"" {
                             state.text_line =
@@ -6856,7 +6901,7 @@ impl Walker<'_> {
                         }
                         if op.operator == "\"" {
                             if op.operands.len() != 3 {
-                                return Err(error("invalid double quote text show"));
+                                return Err(error("invalid double quote text show").into());
                             }
                             state.word_space = number(self.doc, &op.operands[0])?;
                             state.char_space = number(self.doc, &op.operands[1])?;
@@ -7378,7 +7423,19 @@ impl Walker<'_> {
                 }
                 Ok(())
             })();
-            res.map_err(StepErr::Walk)
+            match res {
+                Err(StepErr::Skip(reason)) if self.lenient => {
+                    self.xobject_oc_hidden = hidden;
+                    // Operands that do not fit the operator are reported as such.
+                    let zeros = vec![Object::Real(0.); fast_nums.map_or(0, <[f64]>::len)];
+                    let operands = general_ops.unwrap_or(&zeros);
+                    if operand_violation(operator, operands, self.hooks).is_none() {
+                        self.leave_out(reason, false);
+                    }
+                    Ok(())
+                }
+                other => other,
+            }
         };
         if stream_mode {
             let mut op_index = 0usize;
@@ -7388,32 +7445,39 @@ impl Walker<'_> {
                 r
             }) {
                 Ok(()) => {}
+                Err(lopdf::content::ContentEachError::Parse(e)) if self.lenient => {
+                    // The rest of this stream is lost, not the page that draws it.
+                    let defect = format!("Content stream syntax error: {e} (ISO 32000-1, 7.8.2)");
+                    self.stream_syntax_defects
+                        .insert(defect_key.to_string(), defect);
+                    self.leave_out(error(e), true);
+                }
                 Err(lopdf::content::ContentEachError::Parse(e)) => {
-                    drop(step);
                     self.state_violation = None;
                     return Err(error(e));
                 }
-                Err(lopdf::content::ContentEachError::Callback(StepErr::Limit, _)) => {
-                    drop(step);
-                    self.state_violation = None;
-                    return Err(error("content operation limit"));
+                Err(lopdf::content::ContentEachError::Callback(StepErr::Stop(reason), _)) => {
+                    if !self.lenient {
+                        self.state_violation = None;
+                    }
+                    return Err(reason);
                 }
-                Err(lopdf::content::ContentEachError::Callback(StepErr::Walk(err), rest)) => {
-                    drop(step);
+                Err(lopdf::content::ContentEachError::Callback(StepErr::Skip(reason), rest)) => {
                     if self.state_violation.is_some() {
                         if let Err(parse_err) = Operations::validate_strict_tail(rest) {
                             self.state_violation = None;
                             return Err(error(parse_err));
                         }
                     }
-                    return Err(err);
+                    return Err(reason);
                 }
             }
         } else if let Some(content) = predecoded {
             for (op_index, op) in content.iter().enumerate() {
-                if let Err(StepErr::Walk(err)) = step(op_index, lopdf::content::FastOp::General(op))
+                if let Err(StepErr::Skip(reason) | StepErr::Stop(reason)) =
+                    step(op_index, lopdf::content::FastOp::General(op))
                 {
-                    return Err(err);
+                    return Err(reason);
                 }
             }
         }
@@ -7527,6 +7591,7 @@ pub fn content_leaves_with_hooks(
         text_operands: TextOperands::default(),
         sequences: Vec::new(),
         state_violation: None,
+        unread: Vec::new(),
         stream_syntax_defects: HashMap::new(),
         sequence_count: 0,
         lenient: true,
@@ -7619,6 +7684,7 @@ fn stream_leaves(
         text_operands: TextOperands::default(),
         sequences: Vec::new(),
         state_violation: None,
+        unread: Vec::new(),
         stream_syntax_defects: HashMap::new(),
         sequence_count: 0,
         lenient: true,
@@ -7916,9 +7982,11 @@ fn inventory_with(
         .get_opt(b"Resources")
         .filter(|o| !matches!(resolve(doc, o), Ok(Object::Null)))
         .map(|o| dict(doc, o))
-        .transpose()?
-        .cloned()
-        .unwrap_or_default();
+        .transpose();
+    let (resources, resources_error) = match resources {
+        Err(reason) if !strict_parent_tree => (Dictionary::new(), Some(reason)),
+        resources => (resources?.cloned().unwrap_or_default(), None),
+    };
     let bytes = checked_page_content(doc, page)?;
     let key = page_dict
         .get_opt(b"StructParents")
@@ -7955,6 +8023,7 @@ fn inventory_with(
         text_operands: TextOperands::default(),
         sequences: Vec::new(),
         state_violation: None,
+        unread: Vec::new(),
         stream_syntax_defects: HashMap::new(),
         sequence_count: 0,
         lenient: !strict_parent_tree,
@@ -7962,8 +8031,9 @@ fn inventory_with(
         invalid_colour_count: 0,
         reading: Some(reading),
     };
-    // When an operator state/operand violation was already recorded before a downstream walk
-    // error, retain the violation and the leaves read up to that point.
+    if let Some(reason) = resources_error {
+        walker.leave_out(reason, false);
+    }
     let resources_owner = inherited_resources_owner(doc, page);
     match walker.walk(
         &bytes,
@@ -7975,6 +8045,8 @@ fn inventory_with(
         &[],
         0,
     ) {
+        // What was read before a limit was reached stays.
+        Err(reason) if walker.lenient => walker.leave_out(reason, false),
         Err(_) if walker.state_violation.is_some() => {}
         result => result?,
     }
@@ -8065,7 +8137,7 @@ fn inventory_with(
         .into_iter()
         .map(|s| std::rc::Rc::try_unwrap(s).unwrap_or_else(|r| (*r).clone()))
         .collect();
-    let mut inventory = json!({"version":1,"pageIndex":page_index,"pageObjectId":page_id,"page":{"pageIndex":page_index,"pageObjectId":page_id,"mediaBox":media,"cropBox":crop,"rotation":rotation,"userUnit":user_unit},"coordinateSystem":"PDF user space; unrotated left/bottom/right/top; no UserUnit scaling","mediaBox":media,"cropBox":crop,"rotation":rotation,"userUnit":user_unit,"roleMap":structure.role_map,"mcidOwners":owners,"operatorStateViolation":walker.state_violation,"streamSyntaxDefects":walker.stream_syntax_defects,"invalidColourOperands":walker.invalid_colours,"invalidColourOperandCount":walker.invalid_colour_count,"limitations":limitations,"glyphBoundsComplete":false,"parentTreeError":parent_tree_error,"structureError":structure_error});
+    let mut inventory = json!({"version":1,"pageIndex":page_index,"pageObjectId":page_id,"page":{"pageIndex":page_index,"pageObjectId":page_id,"mediaBox":media,"cropBox":crop,"rotation":rotation,"userUnit":user_unit},"coordinateSystem":"PDF user space; unrotated left/bottom/right/top; no UserUnit scaling","mediaBox":media,"cropBox":crop,"rotation":rotation,"userUnit":user_unit,"roleMap":structure.role_map,"mcidOwners":owners,"operatorStateViolation":walker.state_violation,"unread":walker.unread,"streamSyntaxDefects":walker.stream_syntax_defects,"invalidColourOperands":walker.invalid_colours,"invalidColourOperandCount":walker.invalid_colour_count,"limitations":limitations,"glyphBoundsComplete":false,"parentTreeError":parent_tree_error,"structureError":structure_error});
     // The arrays of values are moved in (json! would serialize each into a copy of itself).
     let object = inventory.as_object_mut().expect("an object");
     for (key, values) in [

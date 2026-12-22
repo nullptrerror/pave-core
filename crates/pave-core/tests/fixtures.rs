@@ -1182,44 +1182,114 @@ fn a_page_that_cannot_be_checked_does_not_pass() {
 #[test]
 fn an_unchecked_page_adds_no_other_finding() {
     let mut extra = Vec::new();
-    for fixture in fixture_suite::all() {
-        let bytes = (fixture.build)();
-        let Ok(mut doc) = lopdf::Document::load_mem(&bytes) else {
-            continue;
-        };
-        let deep = doc.add_object(lopdf::Stream::new(
-            lopdf::Dictionary::new(),
-            b"\nq".repeat(5_000),
-        ));
-        for page in doc.get_pages().into_values() {
-            let Ok(page) = doc.get_dictionary_mut(page) else {
+    // Past a limit, a syntax error, and an operator that fails: what surrounds them, up to all of
+    // the page, is unknown.
+    let faults: [(&str, Vec<u8>); 3] = [
+        ("limit", b"\nq".repeat(5_000)),
+        ("syntax", b"\n(open".to_vec()),
+        ("operator", b"\n/NoSuchObject Do\n".to_vec()),
+    ];
+    let all: Vec<_> = fixture_suite::all()
+        .into_iter()
+        .map(|f| (f.name, (f.build)()))
+        .collect();
+    for ((fault, content), first) in faults.iter().flat_map(|f| [(f, false), (f, true)]) {
+        for (name, bytes) in &all {
+            let Some(broken) = with_content(bytes, content, first) else {
                 continue;
             };
-            let mut contents = match page.get(b"Contents") {
-                Ok(lopdf::Object::Array(items)) => items.clone(),
-                Ok(one) => vec![one.clone()],
-                Err(_) => Vec::new(),
+            let scan = |bytes: &[u8]| Scanner::scan_bytes(bytes, "f.pdf", None);
+            let (Ok(before), Ok(after)) = (scan(bytes), scan(&broken)) else {
+                continue;
             };
-            contents.push(deep.into());
-            page.set("Contents", contents);
-        }
-        let mut broken = Vec::new();
-        if doc.save_to(&mut broken).is_err() {
-            continue;
-        }
-        let scan = |bytes: &[u8]| Scanner::scan_bytes(bytes, "f.pdf", None);
-        let (Ok(before), Ok(after)) = (scan(&bytes), scan(&broken)) else {
-            continue;
-        };
-        for issue in &after.issues {
-            let known = before.issues.iter().any(|i| i.id == issue.id);
-            if !known && issue.id != "page-content/not-checked" {
-                extra.push(format!(
-                    "{}: {} ({})",
-                    fixture.name, issue.id, issue.caption
-                ));
+            for issue in &after.issues {
+                let known = before.issues.iter().any(|i| i.id == issue.id);
+                let own = ["page-content/not-checked", "file-syntax/content-stream"];
+                if !known && !own.contains(&issue.id.as_str()) {
+                    let place = if first { "first" } else { "last" };
+                    extra.push(format!(
+                        "{fault} {place}, {name}: {} ({})",
+                        issue.id, issue.caption
+                    ));
+                }
             }
         }
     }
     assert!(extra.is_empty(), "{}", extra.join("\n"));
+}
+
+/// `pdf` with one more content stream on every page, before or after the others.
+fn with_content(pdf: &[u8], content: &[u8], first: bool) -> Option<Vec<u8>> {
+    let mut doc = lopdf::Document::load_mem(pdf).ok()?;
+    let stream = lopdf::Stream::new(lopdf::Dictionary::new(), content.to_vec());
+    let id = doc.add_object(stream);
+    for page in doc.get_pages().into_values() {
+        let page = doc.get_dictionary_mut(page).ok()?;
+        let mut contents = match page.get(b"Contents") {
+            Ok(lopdf::Object::Array(items)) => items.clone(),
+            Ok(one) => vec![one.clone()],
+            Err(_) => Vec::new(),
+        };
+        contents.insert(if first { 0 } else { contents.len() }, id.into());
+        page.set("Contents", contents);
+    }
+    let mut out = Vec::new();
+    doc.save_to(&mut out).ok()?;
+    Some(out)
+}
+
+/// One fault on a page must not hide what follows it.
+#[test]
+fn content_after_a_fault_is_still_checked() {
+    use lopdf::{dictionary, Object};
+    type Change = fn(&mut fixture_suite::builder::Doc);
+    let cases: [(&str, Change); 6] = [
+        ("no such XObject", |d| {
+            d.contents[0].extend_from_slice(b"\n/NoSuchObject Do")
+        }),
+        ("XObject that is missing", |d| {
+            let missing = d.d.new_object_id();
+            d.resources[0].set(
+                "XObject",
+                dictionary! { "Fm0" => Object::Reference(missing) },
+            );
+            d.contents[0].extend_from_slice(b"\n/Fm0 Do")
+        }),
+        ("form with a syntax error", |d| {
+            let form = d.d.add_object(lopdf::Stream::new(
+                dictionary! {
+                    "Type" => "XObject",
+                    "Subtype" => "Form",
+                    "BBox" => vec![0.into(), 0.into(), 9.into(), 9.into()],
+                },
+                b"0 0 9 9 re (open".to_vec(),
+            ));
+            d.resources[0].set("XObject", dictionary! { "Fm0" => Object::Reference(form) });
+            d.contents[0].extend_from_slice(b"\n/Artifact BMC /Fm0 Do EMC")
+        }),
+        ("font that is missing", |d| {
+            let missing = d.d.new_object_id();
+            d.add_font(0, "F9", missing);
+            d.contents[0].extend_from_slice(b"\n/Artifact BMC BT /F9 12 Tf (x) Tj ET EMC")
+        }),
+        ("cyclic form", |d| draw_form_chain(d, 2, Some(0))),
+        ("tag that is no name", |d| {
+            d.contents[0].extend_from_slice(b"\n(Artifact) BMC EMC")
+        }),
+    ];
+    let mut hidden = Vec::new();
+    for (name, change) in cases {
+        let mut d = fixture_suite::builder::Doc::new();
+        d.para(None, 0, 700.0, "Text");
+        change(&mut d);
+        d.contents[0].extend_from_slice(b"\nBT /F1 12 Tf 72 500 Td (Untagged) Tj ET");
+        let report = Scanner::scan_bytes(&d.finish(), "page.pdf", None).expect("scan");
+        let found = |id: &str| report.issues.iter().any(|i| i.id == id);
+        let named = found("page-content/not-checked") || found("file-syntax/content-stream");
+        if !found("content-tagging/untagged-text") || !named {
+            let ids: Vec<_> = report.issues.iter().map(|i| (&i.id, &i.caption)).collect();
+            hidden.push(format!("{name}: {:?} {ids:?}", report.scan.errors));
+        }
+    }
+    assert!(hidden.is_empty(), "{}", hidden.join("\n"));
 }

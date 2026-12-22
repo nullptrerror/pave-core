@@ -8,6 +8,7 @@ use crate::hooks::{DefaultHooks, ScanHooks};
 use crate::models::Bounds;
 pub use crate::packed::Raw;
 use crate::text::{Decoders, Glyph};
+use crate::walker::Unread;
 use lopdf::{Document, ObjectId};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -506,7 +507,7 @@ impl PageContent {
             media_box: self.media_box,
             crop_box: self.crop_box,
             rotation: self.rotation,
-            error: self.error.clone(),
+            unread: self.unread.clone(),
             unparsable: self.unparsable.clone(),
             unparsable_escapes: self.unparsable_escapes,
             invalid_colours: Vec::new(),
@@ -533,7 +534,8 @@ pub struct PageContent {
     pub crop_box: Option<Bounds>,
     /// Page `/Rotate` normalized modulo 360.
     pub rotation: i64,
-    pub error: Option<String>,
+    /// What could not be analysed; empty when the whole page was.
+    pub unread: Vec<Unread>,
     /// Diagnostic when the page was dropped as unparsable under `RulePolicy::drop_unparsable_pages`.
     pub unparsable: Option<String>,
     /// True when `unparsable` escapes element visitor callbacks to terminate the active check.
@@ -3104,6 +3106,14 @@ impl PageBuilder {
                         _ => Vec::new(),
                     }
                 };
+                let mut unread: Vec<Unread> = if unparsable.is_some() {
+                    Vec::new()
+                } else {
+                    serde_json::from_value(inventory["unread"].take()).unwrap_or_default()
+                };
+                for part in &mut unread {
+                    part.reported &= !content_defects.is_empty();
+                }
                 let mut sequence_texts = HashMap::new();
                 if unparsable.is_none() {
                     for seq in &marked {
@@ -3124,7 +3134,7 @@ impl PageBuilder {
                     crop_box: rect(&inventory["cropBox"]),
                     rotation: inventory["rotation"].as_i64().unwrap_or(0).rem_euclid(360),
                     leaves,
-                    error: None,
+                    unread,
                     unparsable,
                     unparsable_escapes,
                     invalid_colours: inventory["invalidColourOperands"]
@@ -3251,10 +3261,14 @@ impl PageBuilder {
                     }
                     None => (None, false, Vec::new()),
                 };
-                let error = if unparsable.is_some() {
-                    None
+                let unread = if unparsable.is_some() {
+                    Vec::new()
                 } else {
-                    Some(error)
+                    let reported = !content_defects.is_empty();
+                    vec![Unread {
+                        reason: error,
+                        reported,
+                    }]
                 };
                 PageContent {
                     page_number,
@@ -3262,7 +3276,7 @@ impl PageBuilder {
                     media_box: None,
                     crop_box: None,
                     rotation: 0,
-                    error,
+                    unread,
                     unparsable,
                     unparsable_escapes,
                     invalid_colours: Vec::new(),
