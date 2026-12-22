@@ -51,7 +51,7 @@ fn test_object_stream_parse_reports_unsupported_filters_without_mutating_input()
 
     let result = ObjectStream::new(&stream);
 
-    assert!(matches!(result, Err(Error::Unimplemented("decompression algorithms"))));
+    assert!(matches!(result, Err(Error::InvalidStream(_))));
     assert_eq!(stream.content, encoded);
     assert_eq!(stream.dict.get(b"Filter").unwrap().as_name().unwrap(), b"DCTDecode");
 }

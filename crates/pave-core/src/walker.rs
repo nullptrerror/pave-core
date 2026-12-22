@@ -6507,8 +6507,8 @@ impl Walker<'_> {
                                 let remaining = MAX_BYTES
                                     .checked_sub(self.decoded_bytes)
                                     .ok_or_else(|| StepErr::Stop(error(BYTE_LIMIT)))?;
-                                let child_bytes = x
-                                    .get_plain_content_with_limit(remaining)
+                                let (child_bytes, complete) = x
+                                    .plain_content_and_completeness(remaining)
                                     .map_err(|e| match e {
                                         lopdf::Error::Decompress(
                                             lopdf::DecompressError::MemoryLimitExceeded { .. },
@@ -6516,6 +6516,9 @@ impl Walker<'_> {
                                         e => StepErr::Skip(error(e)),
                                     })?;
                                 self.decoded_bytes += child_bytes.len();
+                                if !complete {
+                                    self.leave_out(error(DAMAGED_DATA), false);
+                                }
                                 if retain_path_details {
                                     child.clip_id = next_clip_id();
                                 }
@@ -7826,7 +7829,7 @@ fn inventory_with(
         Err(reason) if !strict_parent_tree => (Dictionary::new(), Some(reason)),
         resources => (resources?.cloned().unwrap_or_default(), None),
     };
-    let bytes = checked_page_content(doc, page)?;
+    let (bytes, complete) = checked_page_content(doc, page)?;
     let key = page_dict
         .get_opt(b"StructParents")
         .and_then(|o| o.as_i64().ok());
@@ -7875,6 +7878,9 @@ fn inventory_with(
     };
     if let Some(reason) = resources_error {
         walker.leave_out(reason, false);
+    }
+    if !complete {
+        walker.leave_out(error(DAMAGED_DATA), false);
     }
     let resources_owner = inherited_resources_owner(doc, page);
     match walker.walk(
@@ -8261,11 +8267,15 @@ impl ContentStreamJoiner {
     }
 }
 
-fn checked_page_content(doc: &Document, page: ObjectId) -> Result<Vec<u8>, String> {
+/// Why content is not all there. Before the damage, everything is read.
+const DAMAGED_DATA: &str = "compressed content data ends early or is damaged";
+
+/// The content of a page, and whether it is complete.
+fn checked_page_content(doc: &Document, page: ObjectId) -> Result<(Vec<u8>, bool), String> {
     fn collect(
         doc: &Document,
         o: &Object,
-        joiner: &mut ContentStreamJoiner,
+        (joiner, complete): (&mut ContentStreamJoiner, &mut bool),
         active: &mut HashSet<ObjectId>,
         depth: usize,
     ) -> Result<(), String> {
@@ -8286,8 +8296,9 @@ fn checked_page_content(doc: &Document, page: ObjectId) -> Result<Vec<u8>, Strin
                 let remaining = MAX_BYTES
                     .checked_sub(joiner.len() + 1)
                     .ok_or_else(|| error("page content byte limit"))?;
-                let part = s.get_plain_content_with_limit(remaining).map_err(error)?;
+                let (part, all) = s.plain_content_and_completeness(remaining).map_err(error)?;
                 joiner.push_owned(part);
+                *complete &= all;
             }
             Object::Array(a) => {
                 let id = o.as_reference().ok();
@@ -8297,7 +8308,7 @@ fn checked_page_content(doc: &Document, page: ObjectId) -> Result<Vec<u8>, Strin
                     }
                 }
                 for v in a {
-                    collect(doc, v, joiner, active, depth + 1)?;
+                    collect(doc, v, (joiner, complete), active, depth + 1)?;
                 }
                 if let Some(id) = id {
                     active.remove(&id);
@@ -8308,11 +8319,12 @@ fn checked_page_content(doc: &Document, page: ObjectId) -> Result<Vec<u8>, Strin
         }
         Ok(())
     }
-    let mut joiner = ContentStreamJoiner::new();
+    let (mut joiner, mut complete) = (ContentStreamJoiner::new(), true);
     if let Ok(contents) = doc.get_dictionary(page).map_err(error)?.get(b"Contents") {
-        collect(doc, contents, &mut joiner, &mut HashSet::new(), 0)?;
+        let into = (&mut joiner, &mut complete);
+        collect(doc, contents, into, &mut HashSet::new(), 0)?;
     }
-    Ok(joiner.into_bytes())
+    Ok((joiner.into_bytes(), complete))
 }
 
 #[cfg(test)]

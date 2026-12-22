@@ -85,11 +85,14 @@ pub fn check_font_programs(
     };
     for group in order.chunk_by(same) {
         let stream = sources[group[0]].as_ref().expect("filtered").program;
-        let data = decompress_stream(stream, left.min(MAX_AUX_DECOMPRESSED_BYTES));
-        left -= data.as_ref().map_or(0, Vec::len);
+        let limit = left.min(MAX_AUX_DECOMPRESSED_BYTES);
+        let data = stream.plain_content_and_completeness(limit).ok();
+        left -= data.as_ref().map_or(0, |(data, _)| data.len());
+        // A program that is not all there would seem to lack glyphs.
         let program = data
-            .as_deref()
-            .and_then(FontProgram::parse)
+            .as_ref()
+            .filter(|(_, complete)| *complete)
+            .and_then(|(data, _)| FontProgram::parse(data))
             .map(Program::new);
         for &i in group {
             let source = sources[i].as_ref().expect("filtered");

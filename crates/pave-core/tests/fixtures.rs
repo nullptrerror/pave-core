@@ -1335,6 +1335,49 @@ fn with_content(pdf: &[u8], content: &[u8], first: bool) -> Option<Vec<u8>> {
     Some(out)
 }
 
+/// Compressed data of which the second half is missing is reported where it matters: a page is not
+/// fully checked, and a font program is not compared with its font.
+#[test]
+fn data_that_ends_early_is_reported() {
+    use lopdf::Object;
+    let cut = |pdf: &[u8], is_wanted: fn(&lopdf::Document, lopdf::ObjectId) -> bool| {
+        let mut doc = lopdf::Document::load_mem(pdf).expect("fixture");
+        let mut ids: Vec<_> = doc.objects.keys().copied().collect();
+        ids.retain(|&id| is_wanted(&doc, id));
+        assert!(!ids.is_empty());
+        for id in ids {
+            if let Some(Object::Stream(stream)) = doc.objects.get_mut(&id) {
+                let data = stream.get_plain_content().expect("fixture");
+                let mut data = fixture_suite::cases::deflate(&data);
+                data.truncate(data.len() / 2);
+                stream.dict.set("Filter", "FlateDecode");
+                stream.set_content(data);
+            }
+        }
+        let mut out = Vec::new();
+        doc.save_to(&mut out).expect("memory");
+        let report = Scanner::scan_bytes(&out, "cut.pdf", None).expect("scan");
+        (report.scan.engine_completed, report.issues)
+    };
+    let sound = fixture_suite::cases::basic().finish();
+    let (complete, issues) = cut(&sound, |doc, id| {
+        let page = doc.get_pages()[&1];
+        doc.get_page_contents(page).contains(&id)
+    });
+    assert!(!complete);
+    assert!(issues.iter().any(|i| i.id == "page-content/not-checked"));
+    let (_, issues) = cut(&sound, |doc, id| {
+        let dict = doc.get_object(id).and_then(Object::as_stream);
+        dict.is_ok_and(|stream| stream.dict.get(b"Length1").is_ok())
+    });
+    let ids: Vec<_> = issues.iter().map(|i| i.id.as_str()).collect();
+    let about_fonts = ids.iter().filter(|id| id.starts_with("font-"));
+    assert_eq!(
+        about_fonts.collect::<Vec<_>>(),
+        [&"font-program/not-checked"]
+    );
+}
+
 /// One fault on a page must not hide what follows it.
 #[test]
 fn content_after_a_fault_is_still_checked() {

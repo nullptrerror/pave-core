@@ -612,6 +612,13 @@ impl EncryptionState {
             {
                 state.string_filter = string_filter.to_vec();
             }
+
+            // PAVE: without its method, the content would be read as if it were not encrypted.
+            for name in [&state.stream_filter, &state.string_filter] {
+                if state.named_filter(name).is_none() {
+                    return Err(Error::UnsupportedCryptFilter(String::from_utf8_lossy(name).into_owned()));
+                }
+            }
         }
 
         Ok(state)
@@ -666,17 +673,25 @@ impl EncryptionState {
     }
 
     pub fn get_stream_filter(&self) -> Arc<dyn CryptFilter> {
-        self.crypt_filters
-            .get(&self.stream_filter)
-            .cloned()
-            .unwrap_or(Arc::new(Rc4CryptFilter))
+        self.named_filter(&self.stream_filter)
+            .unwrap_or_else(|| Arc::new(Rc4CryptFilter))
     }
 
     pub fn get_string_filter(&self) -> Arc<dyn CryptFilter> {
-        self.crypt_filters
-            .get(&self.string_filter)
-            .cloned()
-            .unwrap_or(Arc::new(Rc4CryptFilter))
+        self.named_filter(&self.string_filter)
+            .unwrap_or_else(|| Arc::new(Rc4CryptFilter))
+    }
+
+    /// PAVE: the crypt filter with a name. Identity is the default and always leaves data as it is
+    /// (ISO 32000-1, Tables 20 and 26). Before version 4 there are no names, only RC4.
+    fn named_filter(&self, name: &[u8]) -> Option<Arc<dyn CryptFilter>> {
+        if self.version < 4 {
+            return None;
+        }
+        match name {
+            b"" | b"Identity" => Some(Arc::new(IdentityCryptFilter)),
+            name => self.crypt_filters.get(name).cloned(),
+        }
     }
 }
 
@@ -702,24 +717,7 @@ pub fn encrypt_object(state: &EncryptionState, obj_id: ObjectId, obj: &mut Objec
     // override the default filter for streams. The stream's DecodeParms entry shall contain a
     // Crypt filter decode parameters dictionary whose Name entry specifies the particular crypt
     // filter that shell be used (if missing, Identity is used).
-    let override_crypt_filter = obj
-        .as_stream()
-        .ok()
-        .filter(|stream| {
-            stream
-                .filters()
-                .map(|filters| filters.contains(&&b"Crypt"[..]))
-                .unwrap_or(false)
-        })
-        .and_then(|stream| stream.dict.get(b"DecodeParms").ok())
-        .and_then(|object| object.as_dict().ok())
-        .map(|dict| {
-            dict.get(b"Name")
-                .and_then(|object| object.as_name())
-                .ok()
-                .and_then(|name| state.crypt_filters.get(name).cloned())
-                .unwrap_or(Arc::new(IdentityCryptFilter))
-        });
+    let override_crypt_filter = own_crypt_filter(state, obj);
 
     // Retrieve the plaintext and the crypt filter to use to decrypt the ciphertext from the given
     // object.
@@ -774,6 +772,16 @@ pub fn encrypt_object(state: &EncryptionState, obj_id: ObjectId, obj: &mut Objec
     Ok(())
 }
 
+/// The crypt filter that a stream names itself. PAVE: the parameters may be in an array, and without
+/// parameters the filter is Identity (ISO 32000-1, 7.4.10 and Table 14).
+fn own_crypt_filter(state: &EncryptionState, obj: &Object) -> Option<Arc<dyn CryptFilter>> {
+    let filters = obj.as_stream().ok()?.filters_with_params().ok()?;
+    let (_, params) = filters.into_iter().find(|(name, _)| *name == b"Crypt")?;
+    let name = params.and_then(|params| params.get(b"Name").ok()?.as_name().ok());
+    let named = state.named_filter(name.unwrap_or_default());
+    Some(named.unwrap_or_else(|| Arc::new(IdentityCryptFilter)))
+}
+
 /// Decrypts `obj`.
 pub fn decrypt_object(state: &EncryptionState, obj_id: ObjectId, obj: &mut Object) -> Result<(), DecryptionError> {
     // The cross-reference stream shall not be encrypted and strings appearing in the
@@ -796,24 +804,7 @@ pub fn decrypt_object(state: &EncryptionState, obj_id: ObjectId, obj: &mut Objec
     // override the default filter for streams. The stream's DecodeParms entry shall contain a
     // Crypt filter decode parameters dictionary whose Name entry specifies the particular crypt
     // filter that shell be used (if missing, Identity is used).
-    let override_crypt_filter = obj
-        .as_stream()
-        .ok()
-        .filter(|stream| {
-            stream
-                .filters()
-                .map(|filters| filters.contains(&&b"Crypt"[..]))
-                .unwrap_or(false)
-        })
-        .and_then(|stream| stream.dict.get(b"DecodeParms").ok())
-        .and_then(|object| object.as_dict().ok())
-        .map(|dict| {
-            dict.get(b"Name")
-                .and_then(|object| object.as_name())
-                .ok()
-                .and_then(|name| state.crypt_filters.get(name).cloned())
-                .unwrap_or(Arc::new(IdentityCryptFilter))
-        });
+    let override_crypt_filter = own_crypt_filter(state, obj);
 
     // Retrieve the ciphertext and the crypt filter to use to decrypt the ciphertext from the given
     // object.
@@ -1023,6 +1014,83 @@ mod tests {
         let reloaded = crate::Document::load_mem(&saved).unwrap();
         assert!(reloaded.catalog().is_ok());
         assert!(!reloaded.is_encrypted());
+    }
+
+    #[test]
+    fn default_crypt_filters_follow_their_names() {
+        use crate::{Object, Stream, dictionary};
+        let mut document = create_document();
+        let crypt_filter: Arc<dyn CryptFilter> = Arc::new(Aes128CryptFilter);
+        let version = EncryptionVersion::V4 {
+            document: &document,
+            encrypt_metadata: true,
+            // The name Identity cannot be given another meaning.
+            crypt_filters: BTreeMap::from([(b"StdCF".to_vec(), crypt_filter.clone()), (b"Identity".to_vec(), crypt_filter)]),
+            stream_filter: b"StdCF".to_vec(),
+            string_filter: b"StdCF".to_vec(),
+            owner_password: "owner",
+            user_password: "",
+            permissions: Permissions::all(),
+        };
+        let state = EncryptionState::try_from(version).unwrap();
+        let mut encrypt = state.encode().unwrap();
+        for name in [Some("Identity"), None] {
+            for key in [&b"StmF"[..], b"StrF"] {
+                match name {
+                    Some(name) => encrypt.set(key, name),
+                    None => _ = encrypt.remove(key),
+                }
+            }
+            document.trailer.set("Encrypt", encrypt.clone());
+            let state = EncryptionState::decode(&document, "").unwrap();
+            let mut stream = Object::from(Stream::new(dictionary! {}, b"plain".to_vec()));
+            super::decrypt_object(&state, (1, 0), &mut stream).unwrap();
+            assert_eq!(stream.as_stream().unwrap().content, b"plain", "{name:?}");
+            let mut string = Object::string_literal("plain");
+            super::decrypt_object(&state, (1, 0), &mut string).unwrap();
+            assert_eq!(string.as_str().unwrap(), b"plain", "{name:?}");
+        }
+        // Content that cannot be decrypted must not be read as if it had been.
+        encrypt.set("CF", dictionary! { "New" => dictionary! { "CFM" => "AESV9" } });
+        encrypt.set("StmF", "New");
+        document.trailer.set("Encrypt", encrypt);
+        let error = EncryptionState::decode(&document, "").unwrap_err();
+        assert!(error.to_string().contains("New"), "{error}");
+    }
+
+    #[test]
+    fn a_stream_with_its_own_crypt_filter_is_left_alone() {
+        use crate::{Object, Stream, dictionary};
+        let mut document = create_document();
+        let name = |n: &str| Object::Name(n.as_bytes().to_vec());
+        let filters = vec![name("Crypt"), name("ASCIIHexDecode")];
+        let identity = dictionary! { "Name" => "Identity" };
+        let params = [None, Some(Object::from(identity.clone())), Some(vec![identity.into(), Object::Null].into())];
+        let ids = params.map(|params| {
+            let mut dict = dictionary! { "Filter" => filters.clone() };
+            if let Some(params) = params {
+                dict.set("DecodeParms", params);
+            }
+            document.add_object(Stream::new(dict, b"6869>".to_vec()))
+        });
+        let crypt_filter: Arc<dyn CryptFilter> = Arc::new(Aes128CryptFilter);
+        let version = EncryptionVersion::V4 {
+            document: &document,
+            encrypt_metadata: true,
+            crypt_filters: BTreeMap::from([(b"StdCF".to_vec(), crypt_filter)]),
+            stream_filter: b"StdCF".to_vec(),
+            string_filter: b"StdCF".to_vec(),
+            owner_password: "owner",
+            user_password: "",
+            permissions: Permissions::all(),
+        };
+        let state = EncryptionState::try_from(version).unwrap();
+        for id in ids {
+            let mut object = document.get_object(id).unwrap().clone();
+            super::decrypt_object(&state, id, &mut object).unwrap();
+            let stream = object.as_stream().unwrap();
+            assert_eq!(stream.decompressed_content().unwrap(), b"hi", "{:?}", stream.dict);
+        }
     }
 
     #[test]
