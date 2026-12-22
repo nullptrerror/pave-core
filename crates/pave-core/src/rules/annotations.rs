@@ -12,6 +12,7 @@ use crate::pdf_utils::*;
 use crate::role_map::structure_type;
 use crate::structure_model::{Above, Node, StructureModel};
 use lopdf::{Dictionary, Object};
+use std::rc::Rc;
 
 const UA_WCAG: &[&str] = &["pdfua", "wcag"];
 const UA: &[&str] = &["pdfua"];
@@ -254,6 +255,21 @@ fn field_kids<'a>(ctx: &ValidationContext<'a>, dict: &'a Dictionary) -> Vec<&'a 
         .collect()
 }
 
+/// The name of a field below the one named `above` (ISO 32000-1, 12.7.3.2), or as much of it as a
+/// report needs.
+fn full_name(ctx: &ValidationContext, field: &Dictionary, above: &str) -> String {
+    const LENGTH: usize = 200;
+    let name = get_dict_entry(ctx.doc, field, b"T").and_then(get_str);
+    let name = name.unwrap_or_default();
+    let dot = if above.is_empty() || name.is_empty() {
+        ""
+    } else {
+        "."
+    };
+    let name = [above, dot, &name].concat();
+    name.chars().take(LENGTH).collect()
+}
+
 /// field-name: a terminal form field needs a `/TU`, or an `/Alt` on the structure element around
 /// each widget that a page shows (ISO 14289-1, 7.18.1).
 pub fn check_form_fields(
@@ -266,11 +282,13 @@ pub fn check_form_fields(
     else {
         return;
     };
-    let mut queue: Vec<&Dictionary> = get_dict_entry(ctx.doc, form, b"Fields")
+    // Each field, and the name of the field above it.
+    let no_name: Rc<str> = "".into();
+    let mut queue: Vec<(&Dictionary, Rc<str>)> = get_dict_entry(ctx.doc, form, b"Fields")
         .and_then(|f| get_array(ctx.doc, f))
         .into_iter()
         .flatten()
-        .filter_map(|f| get_dict(ctx.doc, f))
+        .filter_map(|f| Some((get_dict(ctx.doc, f)?, no_name.clone())))
         .collect();
     queue.reverse();
     let page_of: std::collections::HashMap<*const Dictionary, (u32, lopdf::ObjectId)> = ctx
@@ -285,7 +303,7 @@ pub fn check_form_fields(
         })
         .collect();
     let mut seen = std::collections::HashSet::new();
-    while let Some(field) = queue.pop() {
+    while let Some((field, above)) = queue.pop() {
         if !seen.insert(field as *const Dictionary) {
             continue;
         }
@@ -306,7 +324,8 @@ pub fn check_form_fields(
                 )
             });
         if !terminal {
-            queue.extend(kids.into_iter().rev());
+            let name: Rc<str> = full_name(ctx, field, &above).into();
+            queue.extend(kids.into_iter().rev().map(|kid| (kid, name.clone())));
             continue;
         }
         let widgets: Vec<&Dictionary> = if kind == FieldKind::MergedWidget {
@@ -351,10 +370,7 @@ pub fn check_form_fields(
             collector.record_pass(UA_WCAG);
             continue;
         }
-        let name = get_dict_entry(ctx.doc, field, b"T")
-            .and_then(get_str)
-            .unwrap_or_default();
-        let message = format!("Form field \"{name}\" has no accessible name (/TU or /Alt)");
+        const CAPTION: &str = "Form field has no accessible name (/TU or /Alt)";
         if collector.is_terminated("field-name") {
             continue;
         }
@@ -368,9 +384,14 @@ pub fn check_form_fields(
                 Some(Occurrence::at(Some(*number), rect))
             })
         };
-        let or_widget = |at: Occurrence| match at.page_number {
-            Some(_) => at,
-            None => widget_place().unwrap_or(at),
+        let place = |at: Occurrence| {
+            let at = match at.page_number {
+                Some(_) => at,
+                None => widget_place().unwrap_or(at),
+            };
+            let name = full_name(ctx, field, &above);
+            let context = (!name.is_empty()).then(|| format!("Field {name}"));
+            Occurrence { context, ..at }
         };
         match owner {
             Some(index) if model.page_walk_throws(index) || model.bounds_walk_throws(index) => {
@@ -385,10 +406,10 @@ pub fn check_form_fields(
                 if collector.reaches("field-name", index) {
                     collector.add_issue(
                         "field-name/missing",
-                        &message,
+                        CAPTION,
                         "failed",
                         UA_WCAG,
-                        or_widget(model.field_location(index)),
+                        place(model.field_location(index)),
                     );
                 }
             }
@@ -396,8 +417,7 @@ pub fn check_form_fields(
                 let at = owner_dict
                     .and_then(|d| detached_owner_location(ctx, d))
                     .unwrap_or_else(Occurrence::document);
-                let at = or_widget(at);
-                collector.add_issue("field-name/missing", &message, "failed", UA_WCAG, at);
+                collector.add_issue("field-name/missing", CAPTION, "failed", UA_WCAG, place(at));
             }
         }
     }

@@ -932,6 +932,42 @@ fn annotations_need_a_description_that_says_something() {
     assert_eq!(failures("link-no-contents", "wcag"), [""; 0]);
 }
 
+/// One kind of mistake is one entry in the report. Each occurrence says where and which.
+#[test]
+fn findings_of_one_kind_are_one_entry() {
+    let cases: [(&str, &str, &[&str]); 5] = [
+        (
+            "annot-fields-no-tu",
+            "field-name/missing",
+            &["Field person.first", "Field person.last"],
+        ),
+        ("annot-field-no-tu", "field-name/missing", &["Field name"]),
+        (
+            "text-mcid-missing",
+            "file-syntax/marked-content-missing",
+            &["Identifier 9 is not in the content of page 1 (Document/P[2])"],
+        ),
+        (
+            "doc-embedded-file-type-string",
+            "file-syntax/type-entry",
+            &["Object 11 0"],
+        ),
+        ("struct-standard-to-itself", "role-map-", &[]),
+    ];
+    for (name, id, contexts) in cases {
+        let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+        let entries: Vec<_> = report
+            .issues
+            .iter()
+            .filter(|i| i.id.starts_with(id))
+            .collect();
+        assert_eq!(entries.len(), 1, "{name}: {entries:#?}");
+        let found = entries[0].occurrences.iter();
+        let found: Vec<&str> = found.filter_map(|o| o.context.as_deref()).collect();
+        assert_eq!(found, contexts, "{name}");
+    }
+}
+
 /// ISO 14289-1, 5, 7.1, 7.10, 7.11, and 7.18.6.2: entries that a conforming document must have.
 #[test]
 fn required_document_entries_are_checked() {

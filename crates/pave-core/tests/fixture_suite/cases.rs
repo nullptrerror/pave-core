@@ -921,6 +921,9 @@ fixtures! { structure;
     "struct-nonstandard-mapped" => "an element of type Custom mapped to P", || {
         let mut d = basic(); d.role_map.set("Custom", "P"); let c = d.elem(None, "Custom"); d.text(c, 0, 72.0, 620.0, 12.0, "Custom element."); d.finish()
     };
+    "struct-standard-to-itself" => "the RoleMap maps the standard type P to P", || {
+        let mut d = basic(); d.role_map.set("P", "P"); d.finish()
+    };
     "struct-standard-remapped" => "the RoleMap maps the standard type P to Span", || {
         let mut d = basic(); d.role_map.set("P", "Span"); d.finish()
     };
@@ -1318,6 +1321,18 @@ fixtures! { annotations;
     "annot-url-text-no-link" => "a URL written as text with no link annotation", || { let mut d = basic(); d.para(None, 0, 620.0, "See https://example.com/ for more."); d.finish() };
     "annot-field-ok" => "a text field with TU in a Form element", || { let mut d = basic(); text_field(&mut d, 600.0, Some("Your name"), true); d.finish() };
     "annot-field-no-tu" => "a text field without TU in a Form element", || { let mut d = basic(); text_field(&mut d, 600.0, None, true); d.finish() };
+    "annot-fields-no-tu" => "two text fields without TU, both kids of a field named person", || {
+        let mut d = basic();
+        let kids = [("first", 600.0), ("last", 560.0)].map(|(title, y)| {
+            let id = text_field(&mut d, y, None, true);
+            d.d.get_dictionary_mut(id).unwrap().set("T", text_string(title));
+            id
+        });
+        let parent = d.d.add_object(dictionary! { "T" => text_string("person"), "Kids" => kids.map(Object::from).to_vec() });
+        for id in kids { d.d.get_dictionary_mut(id).unwrap().set("Parent", parent); }
+        d.fields = vec![parent.into()];
+        d.finish()
+    };
     "annot-field-alt-only" => "a text field without TU whose Form element has an Alt", || {
         let mut d = basic(); let form = d.elem(None, "Form"); d.set(form, "Alt", text_string("Your name"));
         text_field_in(&mut d, 600.0, None, Some(form)); d.finish()
