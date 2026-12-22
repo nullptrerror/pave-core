@@ -1560,11 +1560,13 @@ pub fn page_pdf(source: &Document, pages: &[ObjectId], page_index: u32) -> Resul
     Ok(bytes)
 }
 
+/// Reads a number tree. `nodes` holds the nodes that were read, each with its number of keys, or
+/// `None` while its kids are read.
 fn tree(
     doc: &Document,
     value: &Object,
     output: &mut HashMap<i64, Object>,
-    active: &mut HashSet<ObjectId>,
+    nodes: &mut HashMap<ObjectId, Option<usize>>,
     depth: usize,
 ) -> Result<(), String> {
     if depth >= MAX_DEPTH {
@@ -1572,10 +1574,17 @@ fn tree(
     }
     let id = value.as_reference().ok();
     if let Some(id) = id {
-        if !active.insert(id) {
-            return Err(error("cyclic ParentTree"));
+        match nodes.insert(id, None) {
+            None => {}
+            Some(None) => return Err(error("cyclic ParentTree")),
+            Some(Some(0)) => {
+                nodes.insert(id, Some(0));
+                return Ok(());
+            }
+            Some(Some(_)) => return Err(error("duplicate ParentTree key")),
         }
     }
+    let keys_before = output.len();
     let node = dict(doc, value)?;
     if let Ok(nums) = node.get(b"Nums") {
         let nums = resolve(doc, nums)?.as_array().map_err(error)?;
@@ -1594,11 +1603,11 @@ fn tree(
     }
     if let Ok(kids) = node.get(b"Kids") {
         for kid in resolve(doc, kids)?.as_array().map_err(error)? {
-            tree(doc, kid, output, active, depth + 1)?;
+            tree(doc, kid, output, nodes, depth + 1)?;
         }
     }
     if let Some(id) = id {
-        active.remove(&id);
+        nodes.insert(id, Some(output.len() - keys_before));
     }
     Ok(())
 }
@@ -7834,7 +7843,7 @@ impl DocumentReading {
 /// `ScanHooks::walker_parent_tree` (when `strict_parent_tree` policy is set) or `lenient_tree`.
 fn lenient_parent_tree(doc: &Document, parent_tree: &Object, hooks: &dyn ScanHooks) -> ParentTree {
     let mut parents = HashMap::new();
-    let Err(e) = tree(doc, parent_tree, &mut parents, &mut HashSet::new(), 0) else {
+    let Err(e) = tree(doc, parent_tree, &mut parents, &mut HashMap::new(), 0) else {
         return (parents, None);
     };
     parents.clear();
@@ -7955,7 +7964,7 @@ fn inventory_with(
                 if !matches!(resolve(doc, parent_tree), Ok(Object::Null)) {
                     if strict_parent_tree {
                         let mut parents = HashMap::new();
-                        tree(doc, parent_tree, &mut parents, &mut HashSet::new(), 0)?;
+                        tree(doc, parent_tree, &mut parents, &mut HashMap::new(), 0)?;
                         read_here = Some((parents, None));
                     } else {
                         let ns = hooks.walker_policy().cache_namespace;
@@ -9045,7 +9054,7 @@ mod tests {
         );
         let mut map = HashMap::new();
         let bad = dictionary! {"Nums"=>vec![1.into(),Object::Null,1.into(),Object::Null]};
-        assert!(tree(&doc, &bad.into(), &mut map, &mut HashSet::new(), 0)
+        assert!(tree(&doc, &bad.into(), &mut map, &mut HashMap::new(), 0)
             .unwrap_err()
             .contains("duplicate"));
     }

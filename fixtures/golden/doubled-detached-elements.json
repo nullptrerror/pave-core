@@ -1,0 +1,107 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "doubled-detached-elements.pdf",
+    "pages": 1,
+    "sizeBytes": 10379
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 37,
+        "warned": 0,
+        "failed": 2
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 33,
+        "warned": 0,
+        "failed": 2
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 4,
+        "warned": 1,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "struct-parent/mismatch",
+      "caption": "Structure element names a parent (/P) that does not list it as a kid",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.1",
+        "ISO 32000-1:2008, Table 323"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {
+          "context": "/P names object 51 0, but object 6 0 lists the element (Document/P[2])"
+        }
+      ]
+    },
+    {
+      "id": "content-tagging/untagged-text",
+      "caption": "Text is neither tagged nor marked as an artifact",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.1",
+        "Matterhorn 01-005",
+        "WCAG 2.2, 1.3.1"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 617.6,
+            "right": 79.2,
+            "top": 629.6
+          }
+        }
+      ]
+    },
+    {
+      "id": "blank-element/whitespace-approximate",
+      "caption": "Structure element holds nothing but whitespace (approximate location)",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 01-006"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {}
+      ]
+    }
+  ]
+}

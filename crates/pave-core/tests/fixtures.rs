@@ -1230,6 +1230,24 @@ fn table_spans_do_not_drive_memory_or_time() {
     }
 }
 
+/// A few objects that list the next one twice give a number of paths that nobody can follow.
+#[test]
+fn doubled_references_do_not_cause_a_hang() {
+    for name in [
+        "doubled-parent-tree",
+        "doubled-detached-elements",
+        "doubled-type3-fonts",
+    ] {
+        let (done, wait) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+            let _ = done.send(report.scan.engine_completed);
+        });
+        let completed = wait.recv_timeout(std::time::Duration::from_secs(30));
+        assert_eq!(completed, Ok(true), "{name}");
+    }
+}
+
 /// No number in a file may cause a panic or a hang. Debug builds also check for overflow. The
 /// `hostile_numbers` example runs many more cases, each under a memory limit.
 #[test]
