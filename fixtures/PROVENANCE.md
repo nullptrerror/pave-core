@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **356**
+Total fixtures: **358**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
