@@ -6,6 +6,7 @@
 
 use crate::collector::IssueCollector;
 use crate::content_model::{union, union_all, Leaf, LeafKind, PageContent};
+use crate::fasthash::FastMap;
 use crate::models::{Bounds, Occurrence};
 use crate::structure_model::{ContentRef, Kid, StructureModel};
 use crate::text::Glyph;
@@ -467,8 +468,23 @@ const WHITESPACE_ROLES: &[&str] = &[
     "BlockQuote",
 ];
 
+/// The closest element around each element that `blank-element` checks, or the table cell.
+fn enclosing(model: &StructureModel) -> Vec<Option<usize>> {
+    let mut enclosing = vec![None; model.elements.len()];
+    for (index, element) in model.elements.iter().enumerate() {
+        let mapped = element.mapped.as_str();
+        let own = WHITESPACE_ROLES.contains(&mapped) || matches!(mapped, "TD" | "TH");
+        let around = if own { Some(index) } else { enclosing[index] };
+        for kid in model.kid_elements(index) {
+            enclosing[kid] = enclosing[kid].or(around);
+        }
+    }
+    enclosing
+}
+
 /// `blank-element` (Quality): warns on text-bearing structure elements
-/// whose content consists solely of whitespace.
+/// whose content consists solely of whitespace. An empty table cell is no fault, whatever it
+/// holds, and the elements in a blank element are not reported as well.
 pub fn check_whitespace_tags(
     model: &StructureModel,
     pages: &[PageContent],
@@ -476,6 +492,8 @@ pub fn check_whitespace_tags(
 ) {
     const CHECK: &str = "blank-element";
     let blank_when_no_page = model.hooks.rule_policy().blank_when_no_page;
+    let mut around: Option<Vec<Option<usize>>> = None;
+    let mut blank_around: FastMap<usize, bool> = Default::default();
     let page_has_replacements: Vec<bool> = pages
         .iter()
         .map(|p| p.marked.iter().any(|r| !r["marks"].is_null()))
@@ -499,7 +517,8 @@ pub fn check_whitespace_tags(
                     Ok((
                         page,
                         page.map(|p| {
-                            blank_element(model, index, p, pages, &page_has_replacements, true)
+                            let only = blank_when_no_page.then_some(p);
+                            blank_element(model, index, only, pages, &page_has_replacements, true)
                         })
                         .transpose()?,
                     ))
@@ -519,16 +538,26 @@ pub fn check_whitespace_tags(
         let blank = match (page, blank) {
             (None, _) => {
                 blank_when_no_page
-                    || blank_element(model, index, 0, pages, &page_has_replacements, false)
+                    || blank_element(model, index, None, pages, &page_has_replacements, false)
                         .unwrap_or(true)
             }
             (Some(page), None) => {
-                blank_element(model, index, page, pages, &page_has_replacements, false)
+                let only = blank_when_no_page.then_some(page);
+                blank_element(model, index, only, pages, &page_has_replacements, false)
                     .unwrap_or(false)
             }
             (Some(_), Some(blank)) => blank,
         };
-        if !blank {
+        let mut in_blank = || {
+            let around = around.get_or_insert_with(|| enclosing(model))[index];
+            around.is_some_and(|around| {
+                *blank_around.entry(around).or_insert_with(|| {
+                    blank_element(model, around, None, pages, &page_has_replacements, false)
+                        .unwrap_or(false)
+                })
+            })
+        };
+        if !blank || (!blank_when_no_page && in_blank()) {
             collector.record_pass(&["quality"]);
             continue;
         }
@@ -548,7 +577,7 @@ pub fn check_whitespace_tags(
                 "Structure element holds nothing but whitespace",
                 "warning",
                 &["quality"],
-                Occurrence::page(page),
+                model.named(index, Occurrence::page(page)),
             ),
             Some(_) => collector.add_element_issue(
                 model,
@@ -626,10 +655,12 @@ pub fn is_unchecked(pages: &[PageContent], page: u32) -> bool {
     page_by_number(pages, page).is_some_and(|p| !p.unread.is_empty())
 }
 
+/// Whether nothing in an element can be read. With `only`, what is on other pages does not
+/// count.
 fn blank_element(
     model: &StructureModel,
     index: usize,
-    page: u32,
+    only: Option<u32>,
     pages: &[PageContent],
     page_has_replacements: &[bool],
     build: bool,
@@ -640,50 +671,15 @@ fn blank_element(
     if build {
         model.materialize(index).map_err(Stop::Kids)?;
     }
-    let blank_when_no_page = model.hooks.rule_policy().blank_when_no_page;
     let element = &model.elements[index];
     for kid in model.built_kids(index) {
         let blank = match *kid {
             Kid::Element(child) => {
-                blank_element(model, child, page, pages, page_has_replacements, build)?
-            }
-            Kid::Content(k)
-                if matches!(element.content.get(k), Some(ContentRef::Mcid { .. }))
-                    && model.unparsable_page(page).is_some() =>
-            {
-                return Err(Stop::Invalid(
-                    model.unparsable_page(page).unwrap_or_default().to_string(),
-                ));
+                blank_element(model, child, only, pages, page_has_replacements, build)?
             }
             Kid::Content(k) => match element.content.get(k) {
-                Some(ContentRef::Mcid {
-                    page: Some(p),
-                    stream,
-                    mcid,
-                    ..
-                }) if *p == page => match page_index_by_number(pages, page).and_then(|pi| {
-                    let pc = &pages[pi];
-                    let stream_id = stream.map(|(n, g)| format!("{n}:{g}"));
-                    let leaves = pc.sequences.get(&(stream_id.clone(), *mcid))?;
-                    Some((pi, pc, stream_id, leaves))
-                }) {
-                    Some((pi, pc, stream_id, leaves)) => {
-                        let mut all = true;
-                        for &l in leaves {
-                            if !blank_leaf(&pc.leaves[l], *mcid).map_err(Stop::Decode)? {
-                                all = false;
-                                break;
-                            }
-                        }
-                        all && pc.unread.is_empty()
-                            && (!page_has_replacements[pi]
-                                || !replaced_text_in(pc, stream_id.as_deref(), *mcid))
-                    }
-                    None => !is_unchecked(pages, page),
-                },
-                Some(ContentRef::Objr { .. }) => false,
-                Some(ContentRef::Mcid { page: None, .. }) if !blank_when_no_page => false,
-                _ => true,
+                Some(content) => blank_content(model, content, only, pages, page_has_replacements)?,
+                None => true,
             },
         };
         if !blank {
@@ -691,6 +687,46 @@ fn blank_element(
         }
     }
     Ok(true)
+}
+
+/// Whether a piece of the content of an element holds nothing that can be read.
+fn blank_content(
+    model: &StructureModel,
+    content: &ContentRef,
+    only: Option<u32>,
+    pages: &[PageContent],
+    page_has_replacements: &[bool],
+) -> Result<bool, Stop> {
+    let ContentRef::Mcid {
+        page, stream, mcid, ..
+    } = *content
+    else {
+        return Ok(false);
+    };
+    let checked = only.or(page);
+    if let Some(message) = checked.and_then(|page| model.unparsable_page(page)) {
+        return Err(Stop::Invalid(message.to_string()));
+    }
+    let Some(page) = page else {
+        return Ok(model.hooks.rule_policy().blank_when_no_page);
+    };
+    if checked != Some(page) {
+        return Ok(true);
+    }
+    let stream = stream.map(|(n, g)| format!("{n}:{g}"));
+    let Some((at, leaves)) = page_index_by_number(pages, page)
+        .and_then(|at| Some((at, pages[at].sequences.get(&(stream.clone(), mcid))?)))
+    else {
+        return Ok(!is_unchecked(pages, page));
+    };
+    for &leaf in leaves {
+        if !blank_leaf(&pages[at].leaves[leaf], mcid).map_err(Stop::Decode)? {
+            return Ok(false);
+        }
+    }
+    let replaced =
+        || page_has_replacements[at] && replaced_text_in(&pages[at], stream.as_deref(), mcid);
+    Ok(pages[at].unread.is_empty() && !replaced())
 }
 
 fn replaced_text_in(page: &PageContent, stream: Option<&str>, mcid: i64) -> bool {
@@ -795,7 +831,8 @@ fn report_approximately(model: &StructureModel, index: usize, collector: &mut Is
         return collector.content_stream_invalid(CHECK, &message, &["quality"]);
     }
     let occurrence = page.map_or_else(Occurrence::document, Occurrence::page);
-    if climbed {
+    let occurrence = model.named(index, occurrence);
+    if climbed && model.hooks.rule_policy().blank_when_no_page {
         collector.add_issue(
             "blank-element/whitespace-approximate",
             "Structure element holds nothing but whitespace (approximate location)",

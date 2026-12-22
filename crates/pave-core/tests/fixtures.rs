@@ -1818,27 +1818,26 @@ fn content_after_a_fault_is_still_checked() {
     assert!(hidden.is_empty(), "{}", hidden.join("\n"));
 }
 
-/// An entry of a table of contents is right if its visible title is the first heading below the
-/// target of its link, or a heading on the page if the link goes to the page.
+/// An element is blank if nothing in it can be read, on any page. Empty table cells are
+/// ordinary, and what is in a blank element is not reported again.
 #[test]
-fn a_contents_entry_is_compared_with_the_heading_that_its_link_shows() {
-    let name = "tags-toci-targets";
-    let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
-    let found = report.issues.iter();
-    let found = found.filter(|i| i.id.starts_with("toc-target/"));
-    let places = |i: &pave_core::models::IssueGroup| {
-        let bounds = i.occurrences.iter().filter_map(|o| o.bounds.as_ref());
-        bounds
-            .map(|b| b.top.round() as i64 / 10)
-            .collect::<Vec<_>>()
-    };
-    let mut found: Vec<_> = found.map(|i| (i.id.as_str(), places(i))).collect();
-    found.sort();
-    let expected = [
-        ("toc-target/not-a-heading", vec![59]),
-        ("toc-target/wrong-heading", vec![57, 55]),
-    ];
-    assert_eq!(found, expected);
+fn blank_elements_are_told_from_empty_cells_and_continued_text() {
+    for (name, expected) in [
+        ("struct-blank-start", vec![]),
+        ("struct-blank-cells", vec![None]),
+        (
+            "struct-blank-quote",
+            vec![None, Some("Structure element Document/BlockQuote[2]/P[2]")],
+        ),
+        ("struct-empty-p", vec![None]),
+    ] {
+        let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+        let found = report.issues.iter();
+        let found = found.filter(|i| i.id.starts_with("blank-element/"));
+        let found: Vec<_> = found.flat_map(|i| &i.occurrences).collect();
+        let contexts: Vec<_> = found.iter().map(|o| o.context.as_deref()).collect();
+        assert_eq!(contexts, expected, "{name}");
+    }
 }
 
 /// ISO 32000-1, Table 323: `/P` is the one immediate parent of a structure element.
@@ -2423,4 +2422,27 @@ fn files_that_cannot_be_read_as_usual() {
     let objects = &pdf[..find(b"/XRef")];
     let last = objects.windows(6).rposition(|w| w == b"endobj").unwrap();
     assert_eq!(issues(&pdf[..last + 6]), whole);
+}
+
+/// An entry of a table of contents is right if its visible title is the first heading below the
+/// target of its link, or a heading on the page if the link goes to the page.
+#[test]
+fn a_contents_entry_is_compared_with_the_heading_that_its_link_shows() {
+    let name = "tags-toci-targets";
+    let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+    let found = report.issues.iter();
+    let found = found.filter(|i| i.id.starts_with("toc-target/"));
+    let places = |i: &pave_core::models::IssueGroup| {
+        let bounds = i.occurrences.iter().filter_map(|o| o.bounds.as_ref());
+        bounds
+            .map(|b| b.top.round() as i64 / 10)
+            .collect::<Vec<_>>()
+    };
+    let mut found: Vec<_> = found.map(|i| (i.id.as_str(), places(i))).collect();
+    found.sort();
+    let expected = [
+        ("toc-target/not-a-heading", vec![59]),
+        ("toc-target/wrong-heading", vec![57, 55]),
+    ];
+    assert_eq!(found, expected);
 }

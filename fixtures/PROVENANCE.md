@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **359**
+Total fixtures: **363**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -224,6 +224,9 @@ Total fixtures: **359**
 | `pdfs/split-contents-literal-string.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page /Contents array splitting a literal string across streams concatenates without injecting spurious LF bytes inside string payloads (ISO 32000-1, 7.7.3.3) |
 | `pdfs/stream-filter-params-array.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Untagged text in a Form XObject whose filters have short names and their parameters in an array is found like any other (ISO 32000-1, Table 5) |
 | `pdfs/stream-length-wrong.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page content whose /Length is too small: the content is checked, and file-syntax/stream-length names the object (ISO 32000-1, 7.3.8.2) |
+| `pdfs/struct-blank-cells.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table with two empty cells that hold a paragraph with a space, and an empty paragraph below the text of another cell |
+| `pdfs/struct-blank-quote.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a block quotation that holds two paragraphs with a space, and one that holds text and a paragraph without content |
+| `pdfs/struct-blank-start.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a paragraph that starts with a space on the first page and has its text on the second |
 | `pdfs/struct-caption-in-p.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Caption inside a paragraph |
 | `pdfs/struct-circular-rolemap.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | RoleMap containing a circular mapping CustomA -> CustomB -> CustomA (ISO 14289-1, 7.1) |
 | `pdfs/struct-div-in-p.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Div inside a paragraph |
@@ -291,6 +294,7 @@ Total fixtures: **359**
 | `pdfs/tags-tbody-after-tr.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table with a row and then a TBody |
 | `pdfs/tags-tbody-first.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table whose rows are in a TBody with no THead before it |
 | `pdfs/tags-thead-twice.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table with two THead elements and a TFoot before its last row |
+| `pdfs/tags-toci-targets.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | five TOC entries: to the page and to just above the heading, both right, to a title that is a paragraph, above another heading, and to a page without the title |
 | `pdfs/tags-toci-wrong-destination.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a TOC entry whose link goes to the right page but 400 pt below the heading |
 | `pdfs/tags-used-as-root.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | elements of 25 types directly under the StructTreeRoot |
 | `pdfs/text-actualtext-gibberish.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Span whose ActualText is letters in no language |

@@ -1,0 +1,103 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "tags-toci-targets.pdf",
+    "pages": 2,
+    "sizeBytes": 10654
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "passed",
+      "counts": {
+        "passed": 130,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "passed",
+      "counts": {
+        "passed": 122,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 14,
+        "warned": 3,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "toc-target/not-a-heading",
+      "caption": "Title that this table of contents entry leads to is not tagged as a heading or caption",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "WCAG 2.2, 2.4.4"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 577.6,
+            "right": 165.60000000000002,
+            "top": 589.6
+          }
+        }
+      ]
+    },
+    {
+      "id": "toc-target/wrong-heading",
+      "caption": "Table of contents entry does not lead to the matching heading",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "WCAG 2.2, 2.4.4"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 557.6,
+            "right": 136.8,
+            "top": 569.6
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 537.6,
+            "right": 165.60000000000002,
+            "top": 549.6
+          }
+        }
+      ]
+    }
+  ]
+}
