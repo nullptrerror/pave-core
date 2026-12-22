@@ -1,0 +1,172 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "tags-ruby-warichu-wrong.pdf",
+    "pages": 1,
+    "sizeBytes": 8818
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 77,
+        "warned": 0,
+        "failed": 6
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 79,
+        "warned": 0,
+        "failed": 6
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 5,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "nesting-RT/not-allowed",
+      "caption": "RT element is not allowed inside its parent element",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-007",
+        "ISO 32000-1:2008, 14.8.4"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 628.0,
+            "right": 114.0,
+            "top": 638.0
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 572.0,
+            "right": 114.0,
+            "top": 582.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "nesting-RB/not-allowed",
+      "caption": "RB element is not allowed inside its parent element",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-007",
+        "ISO 32000-1:2008, 14.8.4"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 614.0,
+            "right": 114.0,
+            "top": 624.0
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 600.0,
+            "right": 114.0,
+            "top": 610.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "nesting-RP/not-allowed",
+      "caption": "RP element is not allowed inside its parent element",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-007",
+        "ISO 32000-1:2008, 14.8.4"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 586.0,
+            "right": 114.0,
+            "top": 596.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "nesting-WT/not-allowed",
+      "caption": "WT element is not allowed inside its parent element",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "references": [
+        "Matterhorn 09-008",
+        "ISO 32000-1:2008, 14.8.4"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 558.0,
+            "right": 114.0,
+            "top": 568.0
+          }
+        }
+      ]
+    }
+  ]
+}

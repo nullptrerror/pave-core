@@ -8,7 +8,7 @@
 use crate::collector::IssueCollector;
 use crate::rules::document::STANDARD_TYPES;
 use crate::structure_model::{Above, Kid, LogicalParent, Placement, StructureModel};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 const UA_WCAG: &[&str] = &["pdfua", "wcag"];
 
@@ -74,11 +74,19 @@ fn unusual(role: &str) -> String {
     format!("{role} element is unusual inside its parent element")
 }
 
-/// Per-parent row count cache reused across sibling `TR` checks within one pass.
+/// What is known about the parents seen so far, so that each is looked at once.
 #[derive(Default)]
 pub struct TagUse {
-    /// Kids of each type that a parent has.
-    counts: HashMap<(usize, &'static str), usize>,
+    misplaced: HashMap<usize, HashSet<usize>>,
+}
+
+impl TagUse {
+    /// Whether an element cannot stand where it does among the other parts of its parent.
+    fn is_misplaced(&mut self, model: &StructureModel, parent: usize, index: usize) -> bool {
+        let parts = self.misplaced.entry(parent);
+        let parts = parts.or_insert_with(|| misplaced_parts(model, parent));
+        parts.contains(&index)
+    }
 }
 
 /// Runs the tag-use containment check for the structure element at `index`.
@@ -213,18 +221,24 @@ pub fn check_tag_use(
                 collector.record_pass(UA_WCAG)
             }
         }
-        "LI" | "LBody" | "TR" | "TH" | "TD" | "THead" | "TFoot" | "RB" | "RT" | "RP" | "WT"
-        | "WP" => match parts(model, role, parent_role, parent_index, tag_use) {
-            Ok(true) => collector.record_pass(UA_WCAG),
-            Ok(false) => fail(collector, "not-allowed", &not_allowed(role)),
-            Err(()) => collector.terminate(
-                &check,
-                "Structure element child index is out of range.",
-                UA_WCAG,
-                model.location(index),
-                usize::MAX,
-            ),
-        },
+        "LI" | "LBody" | "TR" | "TH" | "TD" | "THead" | "TBody" | "TFoot" | "TOCI" | "RB"
+        | "RT" | "RP" | "WT" | "WP" => {
+            let belongs = parent_role.is_some_and(|p| match role {
+                "LI" => p == "L",
+                "LBody" => p == "LI",
+                "TH" | "TD" => p == "TR",
+                "TR" => matches!(p, "Table" | "THead" | "TBody" | "TFoot"),
+                "THead" | "TBody" | "TFoot" => p == "Table",
+                "TOCI" => p == "TOC",
+                "RB" | "RT" | "RP" => p == "Ruby",
+                _ => p == "Warichu",
+            });
+            if belongs && !parent_index.is_some_and(|p| tag_use.is_misplaced(model, p, index)) {
+                collector.record_pass(UA_WCAG)
+            } else {
+                fail(collector, "not-allowed", &not_allowed(role))
+            }
+        }
         "Caption" => {
             if orphan {
                 return warn(collector, "at-root", &as_root(role));
@@ -321,23 +335,6 @@ pub fn check_tag_use(
                 None => {}
             }
         }
-        "TBody" => {
-            if parent_role != Some("Table") {
-                return fail(collector, "not-allowed", &not_allowed(role));
-            }
-            match previous_element(model, index).map(|e| model.elements[e].mapped.as_str()) {
-                None | Some("Caption") => warn(collector, "not-allowed", &not_allowed(role)),
-                Some("THead" | "TBody") => collector.record_pass(UA_WCAG),
-                Some(_) => fail(collector, "not-allowed", &not_allowed(role)),
-            }
-        }
-        "TOCI" => {
-            if parent_role == Some("TOC") {
-                collector.record_pass(UA_WCAG)
-            } else {
-                fail(collector, "not-allowed", &not_allowed(role))
-            }
-        }
         "TOC" => {
             if orphan {
                 return warn(collector, "at-root", &as_root(role));
@@ -363,111 +360,50 @@ pub fn check_tag_use(
     }
 }
 
-fn kid_role<'m>(model: &'m StructureModel, kid: &Kid) -> Option<&'m str> {
-    match kid {
-        Kid::Element(e) => {
-            Some(model.elements[*e].mapped.as_str()).filter(|r| STANDARD_TYPES.contains(r))
+/// The kids of an element and their types, with those of a `NonStruct` element in its place.
+/// Content has no type.
+fn parts<'m>(model: &'m StructureModel, parent: usize) -> Vec<(Option<usize>, &'m str)> {
+    let mut parts = Vec::new();
+    let mut open = vec![model.elements[parent].kids.iter()];
+    while let Some(kids) = open.last_mut() {
+        match kids.next() {
+            None => drop(open.pop()),
+            Some(Kid::Content(_)) => parts.push((None, "")),
+            Some(Kid::Element(e)) => match model.elements[*e].mapped.as_str() {
+                "NonStruct" => open.push(model.elements[*e].kids.iter()),
+                role => parts.push((Some(*e), role)),
+            },
         }
-        Kid::Content(_) => None,
     }
+    parts
 }
 
-/// Validates parent/kid constraints for list, table, ruby, and warichu child parts.
-fn parts(
-    model: &StructureModel,
-    role: &str,
-    parent_role: Option<&str>,
-    parent: Option<usize>,
-    tag_use: &mut TagUse,
-) -> Result<bool, ()> {
-    let kids: &[Kid] = parent.map_or(&[], |p| &model.elements[p].kids);
-    let is = |kid: Option<&Kid>, tag: &str| kid.is_some_and(|k| kid_role(model, k) == Some(tag));
-    let mut count = |tag: &'static str| {
-        let kids = || {
-            kids.iter()
-                .filter(|k| kid_role(model, k) == Some(tag))
-                .count()
-        };
-        parent.map_or(0, |p| *tag_use.counts.entry((p, tag)).or_insert_with(kids))
+/// The parts of a table, a ruby or a warichu that cannot stand where they do among the others
+/// (ISO 32000-1, Tables 337 and 338). What does not belong there at all is reported by itself.
+fn misplaced_parts(model: &StructureModel, parent: usize) -> HashSet<usize> {
+    let mut parts = match model.elements[parent].mapped.as_str() {
+        "Table" | "Ruby" | "Warichu" => parts(model, parent),
+        _ => return HashSet::new(),
     };
-    let strict_bounds = model.hooks.rule_policy().strict_tag_use_index_bounds;
-    let at = |n: usize| -> Result<Option<&Kid>, ()> {
-        if kids.len() < n {
-            Ok(None)
-        } else if kids.len() == n && strict_bounds {
-            Err(())
-        } else {
-            Ok(kids.get(n))
-        }
+    let table = model.elements[parent].mapped == "Table";
+    if table {
+        parts.retain(|(_, role)| matches!(*role, "TR" | "THead" | "TBody" | "TFoot"));
+    }
+    let roles: Vec<&str> = parts.iter().map(|(_, role)| *role).collect();
+    let count = |wanted: &str| roles.iter().filter(|role| **role == wanted).count();
+    let (rows, heads, feet) = (count("TR"), count("THead"), count("TFoot"));
+    let fits = |at: usize| match roles[at] {
+        _ if !table => matches!(
+            roles[..],
+            ["RB", "RT"] | ["RB", "RP", "RT", "RP"] | ["WP", "WT", "WP"]
+        ),
+        "TR" => rows == roles.len(),
+        "THead" => at == 0 && heads == 1,
+        "TFoot" => at + 1 == roles.len() && feet == 1,
+        _ => at == 0 || matches!(roles[at - 1], "THead" | "TBody"),
     };
-    let from_end = |n: usize| -> Result<Option<&Kid>, ()> {
-        if kids.len() < n {
-            Ok(None)
-        } else if kids.len() == n {
-            if strict_bounds {
-                Err(())
-            } else {
-                Ok(None)
-            }
-        } else {
-            Ok(kids.get(kids.len() - n - 1))
-        }
-    };
-    let has_parent = parent_role.is_some() && parent.is_some();
-    Ok(match role {
-        "LI" => parent_role == Some("L"),
-        "LBody" => parent_role == Some("LI"),
-        "TH" | "TD" => parent_role == Some("TR"),
-        "TR" => {
-            has_parent && matches!(parent_role, Some("Table" | "THead" | "TBody" | "TFoot")) && {
-                let rows = count("TR");
-                rows == kids.len()
-                    || (is(at(0)?, "Caption") && rows + 1 == kids.len())
-                    || (is(kids.last(), "Caption") && rows + 1 == kids.len())
-            }
-        }
-        "THead" => {
-            has_parent
-                && parent_role == Some("Table")
-                && count("THead") == 1
-                && (is(at(0)?, "THead") || (is(at(0)?, "Caption") && is(at(1)?, "THead")))
-        }
-        "TFoot" => {
-            has_parent
-                && parent_role == Some("Table")
-                && count("TFoot") == 1
-                && (is(kids.last(), "TFoot")
-                    || (is(kids.last(), "Caption") && is(from_end(1)?, "TFoot")))
-        }
-        "RB" => {
-            has_parent
-                && parent_role == Some("Ruby")
-                && ((kids.len() == 2 && is(at(0)?, "RB") && is(at(1)?, "RT"))
-                    || (kids.len() == 4
-                        && is(at(0)?, "RB")
-                        && is(at(1)?, "RP")
-                        && is(at(2)?, "RT")
-                        && is(at(3)?, "RP")))
-        }
-        "RT" | "RP" => {
-            has_parent
-                && parent_role == Some("Ruby")
-                && kids.len() == 4
-                && is(at(0)?, "RB")
-                && is(at(1)?, "RP")
-                && is(at(2)?, "RT")
-                && is(at(3)?, "RP")
-        }
-        "WT" | "WP" => {
-            has_parent
-                && parent_role == Some("Warichu")
-                && kids.len() == 3
-                && is(at(0)?, "WP")
-                && is(at(1)?, "WT")
-                && is(kids.last(), "WP")
-        }
-        _ => true,
-    })
+    let misplaced = (0..parts.len()).filter(|&at| !fits(at));
+    misplaced.filter_map(|at| parts[at].0).collect()
 }
 
 /// First (or last) structure element kid, descending through `NonStruct` wrappers.
@@ -489,29 +425,4 @@ fn edge_element(model: &StructureModel, index: usize, first: bool) -> Option<usi
         return Some(e);
     }
     None
-}
-
-/// Previous structure element sibling (looking through `NonStruct` siblings and parents).
-fn previous_element(model: &StructureModel, index: usize) -> Option<usize> {
-    let parent = model.elements[index].parent?;
-    let kids = &model.elements[parent].kids;
-    let at = kids
-        .iter()
-        .position(|k| matches!(k, Kid::Element(e) if *e == index))?;
-    for kid in kids[..at].iter().rev() {
-        let Kid::Element(e) = *kid else { continue };
-        let found = if model.elements[e].mapped == "NonStruct" {
-            edge_element(model, e, false)
-        } else {
-            Some(e)
-        };
-        if found.is_some() {
-            return found;
-        }
-    }
-    if model.elements[parent].mapped == "NonStruct" {
-        previous_element(model, parent)
-    } else {
-        None
-    }
 }

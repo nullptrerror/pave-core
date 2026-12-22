@@ -1191,6 +1191,70 @@ fn lists_that_are_not_tagged_as_one_are_found() {
     }
 }
 
+/// The parts of tables, rubies and warichus are judged by ISO 32000-1, Tables 337 and 338. A part
+/// that is in its place is not reported because of another one that is not.
+#[test]
+fn parts_of_tables_and_rubies_have_their_places() {
+    let cases: [(&str, &[(&str, usize)]); 9] = [
+        ("tags-ruby-warichu", &[]),
+        ("tags-tbody-first", &[]),
+        ("tags-table-in-nonstruct", &[]),
+        ("tags-table-direct-text", &[("content-placement", 1)]),
+        ("tags-in-table", &[("nesting-L", 1), ("nesting-P", 1)]),
+        (
+            "tags-tbody-after-tr",
+            &[("nesting-TBody", 1), ("nesting-TR", 1)],
+        ),
+        (
+            "tags-ruby-warichu-wrong",
+            &[
+                ("nesting-RB", 2),
+                ("nesting-RP", 1),
+                ("nesting-RT", 2),
+                ("nesting-WT", 1),
+            ],
+        ),
+        (
+            "tags-thead-twice",
+            &[
+                ("nesting-TBody", 1),
+                ("nesting-TFoot", 1),
+                ("nesting-THead", 2),
+            ],
+        ),
+        (
+            "tags-table-parts-outside",
+            &[
+                ("nesting-TBody", 1),
+                ("nesting-TFoot", 1),
+                ("nesting-TH", 1),
+                ("nesting-THead", 1),
+                ("nesting-TOCI", 1),
+                ("nesting-TR", 1),
+            ],
+        ),
+    ];
+    for (name, expected) in cases {
+        let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+        let mut found: Vec<(String, usize)> = report
+            .issues
+            .iter()
+            .filter_map(|i| {
+                Some((
+                    i.id.strip_suffix("/not-allowed")?.to_string(),
+                    i.occurrence_count,
+                ))
+            })
+            .collect();
+        found.sort();
+        let expected: Vec<_> = expected
+            .iter()
+            .map(|(id, n)| (id.to_string(), *n))
+            .collect();
+        assert_eq!(found, expected, "{name}");
+    }
+}
+
 /// What only a person can settle is a warning: an entry too many in `/CIDSet`, which the standard
 /// does not forbid, and a font program that cannot be read.
 #[test]

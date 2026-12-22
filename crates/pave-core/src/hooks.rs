@@ -104,8 +104,6 @@ pub struct RulePolicy {
     pub walk_stream_dicts_for_fs: bool,
     /// Abort table header association checks on unknown `/Scope` values.
     pub strict_th_scope_abort: bool,
-    /// Abort tag-use checks on out-of-bounds kid index lookups (`n == len`).
-    pub strict_tag_use_index_bounds: bool,
     /// Require `/BBox` on `Figure` elements to be a 4-number rectangle (Table 343).
     pub require_four_number_bbox: bool,
     /// Validate direct `/Encoding` names on non-symbolic TrueType fonts (ISO 14289-1, 7.21.6).
@@ -148,7 +146,6 @@ impl Default for RulePolicy {
             strict_ancestor_type_in_content: false,
             walk_stream_dicts_for_fs: true,
             strict_th_scope_abort: false,
-            strict_tag_use_index_bounds: false,
             require_four_number_bbox: true,
             check_nonsymbolic_tt_encoding_name: true,
             stream_local_geometry: false,

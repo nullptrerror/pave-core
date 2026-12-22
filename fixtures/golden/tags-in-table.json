@@ -15,17 +15,17 @@
     "pdfua": {
       "status": "failed",
       "counts": {
-        "passed": 68,
+        "passed": 70,
         "warned": 0,
-        "failed": 4
+        "failed": 2
       }
     },
     "wcag": {
       "status": "failed",
       "counts": {
-        "passed": 68,
+        "passed": 70,
         "warned": 0,
-        "failed": 4
+        "failed": 2
       }
     },
     "quality": {
@@ -61,43 +61,6 @@
             "bottom": 586.0,
             "right": 126.0,
             "top": 638.0
-          }
-        }
-      ]
-    },
-    {
-      "id": "nesting-TR/not-allowed",
-      "caption": "TR element is not allowed inside its parent element",
-      "status": "failed",
-      "standards": [
-        "pdfua",
-        "wcag"
-      ],
-      "references": [
-        "Matterhorn 09-004",
-        "ISO 32000-1:2008, 14.8.4"
-      ],
-      "occurrenceCount": 2,
-      "pages": {
-        "1": 2
-      },
-      "occurrences": [
-        {
-          "pageNumber": 1,
-          "bounds": {
-            "left": 72.0,
-            "bottom": 628.0,
-            "right": 120.0,
-            "top": 638.0
-          }
-        },
-        {
-          "pageNumber": 1,
-          "bounds": {
-            "left": 72.0,
-            "bottom": 586.0,
-            "right": 120.0,
-            "top": 596.0
           }
         }
       ]
