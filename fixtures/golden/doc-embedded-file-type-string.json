@@ -40,7 +40,7 @@
   "issues": [
     {
       "id": "file-syntax/type-entry",
-      "caption": "Dictionary of object 11 0 whose /Type is no name (ISO 32000-1, 7.3.7)",
+      "caption": "Dictionary whose /Type is no name (ISO 32000-1, 7.3.7)",
       "status": "failed",
       "standards": [
         "pdfua",
@@ -53,7 +53,9 @@
       "occurrenceCount": 1,
       "documentOccurrences": 1,
       "occurrences": [
-        {}
+        {
+          "context": "Object 11 0"
+        }
       ]
     }
   ]
