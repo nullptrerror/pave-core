@@ -1124,6 +1124,42 @@ fixtures! { structure;
     "struct-document-in-div" => "a Document element nested in a Div", || {
         let mut d = basic(); let div = d.elem(None, "Div"); let inner = d.elem(Some(div), "Document"); d.para(Some(inner), 0, 620.0, "Nested document."); d.finish()
     };
+    "struct-blank-start" => "a paragraph that starts with a space on the first page and has its text on the second", || {
+        let mut d = basic();
+        let p = d.para(None, 0, 620.0, " ");
+        d.add_page();
+        d.text(p, 1, 72.0, 700.0, 12.0, "The text is on this page.");
+        d.finish()
+    };
+    "struct-blank-cells" => "a table with two empty cells that hold a paragraph with a space, and an empty paragraph below the text of another cell", || {
+        let mut d = basic();
+        let table = d.elem(None, "Table");
+        for (cells, y) in [(["TH", "TH"], 620.0), (["TD", "TD"], 600.0), (["TD", "TD"], 580.0)] {
+            let row = d.elem(Some(table), "TR");
+            for (tag, x) in cells.into_iter().zip([72.0, 192.0]) {
+                let cell = d.elem(Some(row), tag);
+                if tag == "TH" { d.set(cell, "A", dictionary! { "O" => "Table", "Scope" => "Column" }); }
+                let empty = x > 100.0 && tag == "TD";
+                let p = d.elem(Some(cell), "P");
+                d.text(p, 0, x, y, 12.0, if empty { " " } else { "Text" });
+                if (tag, x, y) == ("TD", 72.0, 580.0) {
+                    let p = d.elem(Some(cell), "P");
+                    d.text(p, 0, x, y - 12.0, 12.0, " ");
+                }
+            }
+        }
+        d.finish()
+    };
+    "struct-blank-quote" => "a block quotation that holds two paragraphs with a space, and one that holds text and a paragraph without content", || {
+        let mut d = basic();
+        let quote = d.elem(None, "BlockQuote");
+        d.para(Some(quote), 0, 620.0, " ");
+        d.para(Some(quote), 0, 600.0, " ");
+        let quote = d.elem(None, "BlockQuote");
+        d.para(Some(quote), 0, 580.0, "A quotation.");
+        d.elem(Some(quote), "P");
+        d.finish()
+    };
     "struct-empty-p" => "a paragraph whose only text is spaces", || { let mut d = basic(); d.para(None, 0, 620.0, "   "); d.finish() };
 }
 

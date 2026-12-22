@@ -1725,6 +1725,28 @@ fn content_that_cannot_be_decoded_is_reported_and_not_guessed() {
     }
 }
 
+/// An element is blank if nothing in it can be read, on any page. Empty table cells are
+/// ordinary, and what is in a blank element is not reported again.
+#[test]
+fn blank_elements_are_told_from_empty_cells_and_continued_text() {
+    for (name, expected) in [
+        ("struct-blank-start", vec![]),
+        ("struct-blank-cells", vec![None]),
+        (
+            "struct-blank-quote",
+            vec![None, Some("Structure element Document/BlockQuote[2]/P[2]")],
+        ),
+        ("struct-empty-p", vec![None]),
+    ] {
+        let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+        let found = report.issues.iter();
+        let found = found.filter(|i| i.id.starts_with("blank-element/"));
+        let found: Vec<_> = found.flat_map(|i| &i.occurrences).collect();
+        let contexts: Vec<_> = found.iter().map(|o| o.context.as_deref()).collect();
+        assert_eq!(contexts, expected, "{name}");
+    }
+}
+
 /// One fault on a page must not hide what follows it.
 #[test]
 fn content_after_a_fault_is_still_checked() {
