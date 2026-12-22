@@ -156,6 +156,12 @@ pub struct IssueCollector {
     aborted: HashSet<(String, usize)>,
     /// Per group, distinct locations already listed, partitioned by page number.
     listed: Vec<GroupListed>,
+    /// Per group, whether its list was cut. Nothing is added to it then.
+    cut: Vec<bool>,
+    /// Occurrences in all lists.
+    total_listed: usize,
+    /// How many occurrences the report lists at most.
+    most: usize,
     /// Messages of unparsable content streams that terminate checks rather than emitting
     /// `file-syntax/unlocatable`.
     pub escaping: HashSet<String>,
@@ -172,8 +178,8 @@ pub struct IssueCollector {
 const MAX_LISTED: usize = 1_000_000;
 
 /// Cuts the longest lists to one length, so that at most `most` occurrences are left. The counts
-/// stay as they are.
-fn limit_listed(groups: &mut [IssueGroup], most: usize) {
+/// stay as they are. Returns the length if there was too much.
+fn limit_listed(groups: &mut [IssueGroup], most: usize) -> Option<usize> {
     let mut lengths: Vec<usize> = groups.iter().map(|g| g.occurrences.len()).collect();
     lengths.sort_unstable();
     let (mut left, mut lists) = (most, lengths.len());
@@ -183,11 +189,12 @@ fn limit_listed(groups: &mut [IssueGroup], most: usize) {
             for group in groups {
                 group.occurrences.truncate(share);
             }
-            return;
+            return Some(share);
         }
         left -= length;
         lists -= 1;
     }
+    None
 }
 
 impl Default for IssueCollector {
@@ -198,6 +205,10 @@ impl Default for IssueCollector {
 
 impl IssueCollector {
     pub fn new() -> Self {
+        Self::listing(MAX_LISTED)
+    }
+
+    fn listing(most: usize) -> Self {
         Self {
             groups: Vec::new(),
             index: HashMap::new(),
@@ -210,6 +221,9 @@ impl IssueCollector {
             content_cutoff: HashMap::new(),
             aborted: HashSet::new(),
             listed: Vec::new(),
+            cut: Vec::new(),
+            total_listed: 0,
+            most,
             escaping: HashSet::new(),
             unchecked: Vec::new(),
             ext: CollectorExtensionData::default(),
@@ -244,6 +258,33 @@ impl IssueCollector {
                 lp.1 = 0;
             }
         }
+    }
+
+    /// Cuts the lists once they are much longer than the report can use. More findings can only
+    /// lower the length that the report cuts them to. It is a little less than the length here, so
+    /// that the report is the same as if the lists had been cut only once.
+    fn cut_long_lists(&mut self) {
+        if self.total_listed > self.most + self.most / 2 {
+            self.cut_lists(self.most + self.most / 4);
+        }
+    }
+
+    fn cut_lists(&mut self, most: usize) {
+        let before: Vec<usize> = self.groups.iter().map(|g| g.occurrences.len()).collect();
+        let Some(length) = limit_listed(&mut self.groups, most) else {
+            return;
+        };
+        for (index, group) in self.groups.iter_mut().enumerate() {
+            if before[index] > length {
+                group.occurrences.shrink_to_fit();
+                self.cut[index] = true;
+                self.listed[index] = GroupListed::default();
+            }
+        }
+        let groups = &self.groups;
+        self.images
+            .retain(|&((group, place), _)| place < groups[group].occurrences.len());
+        self.total_listed = groups.iter().map(|g| g.occurrences.len()).sum();
     }
 
     /// Merges `other` into `self` in exact sequential order, preserving first-seen group order,
@@ -282,11 +323,12 @@ impl IssueCollector {
             other_images.insert((g, p), id);
         }
 
-        for (og_idx, ((ogroup, opages), olisted)) in other
+        for (og_idx, (((ogroup, opages), olisted), ocut)) in other
             .groups
             .into_iter()
             .zip(other.page_counts)
             .zip(other.listed)
+            .zip(other.cut)
             .enumerate()
         {
             let key = (
@@ -303,6 +345,9 @@ impl IssueCollector {
                     && opages.keys().all(|pg| !dst_pages.contains_key(pg));
                 for (pg, cnt) in opages {
                     *dst_pages.entry(pg).or_insert(0) += cnt;
+                }
+                if self.cut[dst_idx] {
+                    continue;
                 }
                 let dst_listed = &mut self.listed[dst_idx];
                 dst_group.occurrences.reserve(ogroup.occurrences.len());
@@ -337,6 +382,10 @@ impl IssueCollector {
                         }
                     }
                 }
+                if ocut {
+                    self.cut[dst_idx] = true;
+                    self.listed[dst_idx] = GroupListed::default();
+                }
             } else {
                 let new_idx = self.groups.len();
                 let occ_len = ogroup.occurrences.len();
@@ -345,6 +394,7 @@ impl IssueCollector {
                 self.page_counts.push(opages);
                 self.last_page.push((u32::MAX, 0));
                 self.listed.push(olisted);
+                self.cut.push(ocut);
                 if !other_images.is_empty() {
                     for o_place in 0..occ_len {
                         if let Some(img_id) = other_images.remove(&(og_idx, o_place)) {
@@ -355,6 +405,8 @@ impl IssueCollector {
             }
         }
         self.last = None;
+        self.total_listed = self.groups.iter().map(|g| g.occurrences.len()).sum();
+        self.cut_long_lists();
     }
 
     /// Returns whether `check` (the rule part of an issue id) has been terminated.
@@ -793,9 +845,12 @@ impl IssueCollector {
                 .iter()
                 .any(|v| v.is_nan())
         });
-        let new = nan || self.listed[index].insert_if_new(&group.occurrences, &occurrence);
+        let new = !self.cut[index]
+            && (nan || self.listed[index].insert_if_new(&group.occurrences, &occurrence));
         if new {
             group.occurrences.push(occurrence);
+            self.total_listed += 1;
+            self.cut_long_lists();
         }
     }
 
@@ -834,6 +889,8 @@ impl IssueCollector {
     /// Populates deferred image preview data into snippets listed via `add_image_issue`,
     /// deduplicating repeated image XObject IDs and encoding unique images in parallel.
     pub fn write_image_data(&mut self, data: impl Fn(lopdf::ObjectId) -> Option<String> + Sync) {
+        // The report has no use for the images of occurrences that it does not list.
+        self.cut_lists(self.most);
         let pending = std::mem::take(&mut self.images);
         if pending.is_empty() {
             return;
@@ -940,12 +997,16 @@ impl IssueCollector {
                 .iter()
                 .any(|v| v.is_nan())
         });
-        let new = nan || self.listed[index].insert_if_new(&group.occurrences, &occurrence);
+        let new = !self.cut[index]
+            && (nan || self.listed[index].insert_if_new(&group.occurrences, &occurrence));
         if !new {
             return None;
         }
         group.occurrences.push(occurrence);
-        Some((index, group.occurrences.len() - 1))
+        let place = group.occurrences.len() - 1;
+        self.total_listed += 1;
+        self.cut_long_lists();
+        (place < self.groups[index].occurrences.len()).then_some((index, place))
     }
 
     fn group(&mut self, id: &str, caption: &str, status: &str, standards: &[&str]) -> usize {
@@ -970,6 +1031,7 @@ impl IssueCollector {
             self.page_counts
                 .resize_with(self.groups.len(), FastMap::default);
             self.last_page.resize(self.groups.len(), (u32::MAX, 0));
+            self.cut.resize(self.groups.len(), false);
         }
         index
     }
@@ -1008,7 +1070,7 @@ impl IssueCollector {
             wcag: summary("wcag"),
             quality: Some(summary("quality")),
         };
-        limit_listed(&mut self.groups, MAX_LISTED);
+        limit_listed(&mut self.groups, self.most);
         let ext = self.ext;
         let report = ScanReport {
             schema_version: "2.0".to_string(),
@@ -1171,6 +1233,72 @@ mod tests {
         assert_eq!(listed(&[2, 50, 1, 9], 11), cut);
         assert_eq!(listed(&[2, 50, 1, 9], 12), cut);
         assert_eq!(listed(&[5, 5], 0), [(0, 5), (0, 5)]);
+    }
+
+    /// Lists that are cut while they grow, on any number of threads, give the report of lists that
+    /// are cut at the end.
+    #[test]
+    fn lists_that_are_cut_early_give_the_same_report() {
+        // Short lists, because rounding matters most for them.
+        const MOST: usize = 100;
+        let mut seed = 7u64;
+        let mut next = move |n: u64| {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            (seed >> 33) % n
+        };
+        for round in 0..300 {
+            let (groups, pages) = (next(9) + 1, next(8) as u32 + 1);
+            let findings: Vec<(u32, u64, f64)> = (0..next(900))
+                .map(|n| {
+                    (
+                        n as u32 * pages / 900,
+                        next(groups * groups),
+                        next(300) as f64,
+                    )
+                })
+                .collect();
+            let report = |most: usize, parts: u32| {
+                let mut collectors: Vec<_> =
+                    (0..parts).map(|_| IssueCollector::listing(most)).collect();
+                for &(page, group, at) in &findings {
+                    // The first groups get the most findings.
+                    let id = format!("a/{}", (group as f64).sqrt() as u64);
+                    let place = Occurrence::at(Some(page), Some(Bounds::new(at, 0., at, 1.)));
+                    let of_page = &mut collectors[(page * parts / pages) as usize];
+                    if group % 2 == 0 {
+                        of_page.add_issue(&id, "", "failed", &["pdfua"], place);
+                    } else {
+                        let image = Some((at as u32, 0));
+                        of_page.add_image_issue(&id, "", "failed", &["pdfua"], place, image);
+                    }
+                }
+                let longest = |c: &IssueCollector| {
+                    c.groups.iter().map(|g| g.occurrences.len()).sum::<usize>()
+                };
+                assert!(collectors.iter().all(|c| longest(c) <= most / 2 * 3));
+                let mut all = collectors.remove(0);
+                for part in collectors {
+                    all.merge_from(part);
+                    assert!(longest(&all) <= most / 2 * 3);
+                }
+                all.write_image_data(|id| Some(id.0.to_string()));
+                limit_listed(&mut all.groups, MOST);
+                let info = DocumentInfo {
+                    path: None,
+                    file_name: String::new(),
+                    pages: 0,
+                    size_bytes: None,
+                };
+                serde_json::to_string(&all.into_report(info, 0.)).unwrap()
+            };
+            let expected = report(1_000_000, 1);
+            for parts in 1..=pages {
+                assert!(
+                    report(MOST, parts) == expected,
+                    "round {round}, {parts} parts"
+                );
+            }
+        }
     }
 
     #[test]
