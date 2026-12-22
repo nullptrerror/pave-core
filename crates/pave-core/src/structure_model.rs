@@ -113,7 +113,10 @@ pub struct StructureModel<'a> {
     unparsable: HashMap<u32, String>,
     /// Static message for pages failing subsequent content re-parse.
     pub reparse_failure: Option<&'static str>,
-    dropped: Vec<(Option<usize>, ObjectId)>,
+    /// References to an element that already has its place in the tree, in document order.
+    pub repeated: Vec<Repeated>,
+    /// Elements whose kids lie below the depth limit and were not read.
+    pub too_deep: Vec<usize>,
     roleless: Vec<(usize, Option<usize>, usize)>,
     visit_count: Vec<u64>,
     index_of: crate::fasthash::FastMap<ObjectId, usize>,
@@ -313,6 +316,17 @@ pub enum DeclaredParent {
     Object(ObjectId),
 }
 
+/// Levels of structure elements that are read.
+pub const MAX_STRUCTURE_DEPTH: usize = 256;
+
+/// A second reference to a structure element.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Repeated {
+    pub element: usize,
+    /// The reference stands somewhere below the element itself.
+    pub above: bool,
+}
+
 /// The most `/RoleMap` entries that lead from one structure type to its standard type. Real files
 /// use one or two. The limit keeps a long chain from being walked again for every element.
 pub const MAX_ROLE_STEPS: usize = 256;
@@ -449,7 +463,8 @@ impl<'a> StructureModel<'a> {
                 .filter_map(|p| Some((p.page_number, p.unparsable.clone()?)))
                 .collect(),
             reparse_failure: None,
-            dropped: Vec::new(),
+            repeated: Vec::new(),
+            too_deep: Vec::new(),
             roleless: Vec::new(),
             visit_count: Vec::new(),
             index_of: crate::fasthash::FastMap::default(),
@@ -496,19 +511,11 @@ impl<'a> StructureModel<'a> {
         model
     }
 
-    /// Computes reach counts for each element over the structure DAG (capped at 100,000)
+    /// Computes reach counts for each element over the structure tree (capped at 100,000)
     /// and a topological ordering used for bottom-up location aggregation.
     fn count_visits(&mut self) {
         const CAP: u64 = 100_000;
         let n = self.elements.len();
-        let mut root_refs: Vec<usize> = self.roots.clone();
-        for &(parent, id) in &self.dropped {
-            if parent.is_none() {
-                if let Some(&kid) = self.index_of.get(&id) {
-                    root_refs.push(kid);
-                }
-            }
-        }
         let private_opaque = self.hooks.rule_policy().opaque_private_elements;
         let mut indegree = vec![0usize; n];
         for e in &self.elements {
@@ -519,7 +526,7 @@ impl<'a> StructureModel<'a> {
             }
         }
         let mut visits = vec![0u64; n];
-        for &r in &root_refs {
+        for &r in &self.roots {
             visits[r] = (visits[r] + 1).min(CAP);
         }
         let mut queue: std::collections::VecDeque<usize> =
@@ -999,7 +1006,10 @@ impl<'a> StructureModel<'a> {
         depth: usize,
         visited: &mut HashSet<ObjectId>,
     ) -> Option<usize> {
-        if depth > 256 {
+        if depth > MAX_STRUCTURE_DEPTH {
+            if let Some(parent) = parent.filter(|p| self.too_deep.last() != Some(p)) {
+                self.too_deep.push(parent);
+            }
             return None;
         }
         let id = match object {
@@ -1008,20 +1018,12 @@ impl<'a> StructureModel<'a> {
         };
         if let Some(id) = id {
             if !visited.insert(id) {
-                self.dropped.push((parent, id));
-                if let (Some(p), Some(&existing)) = (parent, self.index_of.get(&id)) {
-                    let mut at = Some(p);
-                    let mut cycle = false;
-                    while let Some(a) = at {
-                        if a == existing {
-                            cycle = true;
-                            break;
-                        }
-                        at = self.elements[a].parent;
-                    }
-                    if !cycle {
-                        self.elements[p].kids.push(Kid::Element(existing));
-                    }
+                // An element keeps its first place, so that the tree stays one: elements that
+                // share kids would otherwise stand for exponentially many places.
+                if let Some(&element) = self.index_of.get(&id) {
+                    let above = std::iter::successors(parent, |&p| self.elements[p].parent)
+                        .any(|p| p == element);
+                    self.repeated.push(Repeated { element, above });
                 }
                 return None;
             }

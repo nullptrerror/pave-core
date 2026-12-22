@@ -322,6 +322,39 @@ pub fn check_structure_kids(
             .filter(|p| p.unread.is_empty())
             .map(|p| (p.page_number, p))
             .collect();
+        let streams: std::collections::HashMap<u32, HashSet<&Option<String>>> = by_number
+            .iter()
+            .map(|(&n, p)| (n, p.sequences.keys().map(|(stream, _)| stream).collect()))
+            .collect();
+        for repeated in &model.repeated {
+            let (id, message) = if repeated.above {
+                (
+                    "file-syntax/structure-loop",
+                    "Structure element is one of its own descendants (ISO 32000-1, 14.7.2)",
+                )
+            } else {
+                (
+                    "file-syntax/structure-parents",
+                    "Structure element is listed as a kid more than once (ISO 32000-1, Table 323)",
+                )
+            };
+            let location = model.location(repeated.element);
+            collector.add_issue(id, message, "failed", UA_WCAG, location);
+        }
+        for &index in &model.too_deep {
+            const CAPTION: &str = "Structure elements nested too deeply could not be checked";
+            if collector.unchecked.last().map(String::as_str) != Some(CAPTION) {
+                collector.unchecked.push(CAPTION.to_string());
+            }
+            let location = model.location(index);
+            collector.add_issue(
+                "structure-tree/not-checked",
+                CAPTION,
+                "failed",
+                UA_WCAG,
+                location,
+            );
+        }
         for (index, element) in model.elements.iter().enumerate() {
             for (id, message) in model.structure_defects(index) {
                 collector.add_issue(id, &message, "failed", UA_WCAG, model.location(index));
@@ -338,7 +371,7 @@ pub fn check_structure_kids(
                 };
                 let pc = by_number.get(page)?;
                 let stream = stream.map(|(n, g)| format!("{n}:{g}"));
-                if stream.is_some() && !pc.sequences.keys().any(|(s, _)| *s == stream) {
+                if stream.is_some() && !streams[page].contains(&stream) {
                     return None;
                 }
                 (!pc.sequences.contains_key(&(stream.clone(), *mcid)))
