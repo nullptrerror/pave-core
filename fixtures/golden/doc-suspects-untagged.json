@@ -23,9 +23,9 @@
     "wcag": {
       "status": "failed",
       "counts": {
-        "passed": 15,
+        "passed": 11,
         "warned": 0,
-        "failed": 4
+        "failed": 3
       }
     },
     "quality": {
@@ -43,8 +43,7 @@
       "caption": "Document says its own tagging may be wrong (/Suspects true)",
       "status": "failed",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "ISO 14289-1:2014, 7.1",

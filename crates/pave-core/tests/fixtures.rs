@@ -874,6 +874,77 @@ fn failures(name: &str, standard: &str) -> Vec<String> {
         .collect()
 }
 
+/// A finding only counts for WCAG if it breaks one of its criteria, and it says which one.
+#[test]
+fn every_wcag_failure_names_its_criterion() {
+    let goldens = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/golden");
+    let mut counted = 0;
+    for golden in std::fs::read_dir(goldens).unwrap() {
+        let path = golden.unwrap().path();
+        let report: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        let mut failed = 0;
+        for issue in report["issues"].as_array().unwrap() {
+            let has = |list: &str, start: &str| {
+                let mut list = issue[list].as_array().unwrap().iter();
+                list.any(|item| item.as_str().unwrap().starts_with(start))
+            };
+            if issue["status"] != "failed" || !has("standards", "wcag") {
+                continue;
+            }
+            failed += issue["occurrenceCount"].as_u64().unwrap();
+            // What could not be checked breaks no criterion yet.
+            let is_unknown = issue["id"].as_str().unwrap().ends_with("/not-checked");
+            let named = has("references", "WCAG 2.2, ") || is_unknown;
+            assert!(named, "{} in {}", issue["id"], path.display());
+        }
+        counted += usize::from(failed > 0);
+    }
+    assert!(counted > 50, "only {counted} reports fail WCAG");
+}
+
+/// What PDF/UA asks for and WCAG does not is no WCAG failure.
+#[test]
+fn wcag_is_judged_apart_from_pdfua() {
+    for (name, finding, fails_wcag) in [
+        ("figure-no-bbox", "figure-bbox/missing", false),
+        ("font-not-embedded", "font-embedding/not-embedded", false),
+        ("doc-no-metadata", "xmp-metadata/missing", false),
+        // A title in the document information does for WCAG 2.4.2 (technique PDF18).
+        ("doc-title-info-only", "document-title/missing", false),
+        ("doc-no-title", "document-title/missing", true),
+        // One link alone has no order (WCAG 2.4.3).
+        ("doc-no-tabs", "tab-order/not-structure", false),
+        ("doc-no-tabs-two-links", "tab-order/not-structure", true),
+        // The caption of a push button is its name (WCAG 4.1.2, technique PDF12).
+        ("annot-button-caption", "field-name/missing", false),
+        ("annot-button-no-name", "field-name/missing", true),
+        ("annot-field-no-tu", "field-name/missing", true),
+    ] {
+        let fails = |standard| failures(name, standard).contains(&finding.to_string());
+        assert!(fails("pdfua"), "{name}");
+        assert_eq!(fails("wcag"), fails_wcag, "{name}");
+    }
+    for name in ["figure-no-bbox", "font-not-embedded", "doc-no-tabs"] {
+        assert_eq!(failures(name, "wcag"), [""; 0], "{name}");
+    }
+}
+
+/// The report in the README is one that the scanner writes.
+#[test]
+fn readme_shows_a_real_report() {
+    let readme = include_str!("../../../README.md");
+    let example = readme.split("```json").nth(1).unwrap();
+    let example: serde_json::Value =
+        serde_json::from_str(example.split("```").next().unwrap()).unwrap();
+    let name = "headings-skip-level";
+    let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+    let report = serde_json::to_value(&report).unwrap();
+    let issues = report["issues"].as_array().unwrap();
+    let issue = issues.iter().find(|i| i["id"] == example["id"]).unwrap();
+    assert_eq!(*issue, example);
+}
+
 /// ISO 14289-1, 7.2 asks that the language of each piece of text can be determined, not that the
 /// catalog declares one. WCAG 2.x, 3.1.1 asks for a default language for the document.
 #[test]

@@ -23,7 +23,7 @@
     "wcag": {
       "status": "failed",
       "counts": {
-        "passed": 29,
+        "passed": 17,
         "warned": 0,
         "failed": 2
       }
@@ -48,7 +48,8 @@
       ],
       "references": [
         "ISO 14289-1:2014, 7.1",
-        "Matterhorn 02-003"
+        "Matterhorn 02-003",
+        "WCAG 2.2, 1.3.1"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,
@@ -66,7 +67,8 @@
       ],
       "references": [
         "ISO 14289-1:2014, 7.1",
-        "Matterhorn 02-003"
+        "Matterhorn 02-003",
+        "WCAG 2.2, 1.3.1"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,

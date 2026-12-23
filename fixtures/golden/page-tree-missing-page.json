@@ -24,11 +24,11 @@
       }
     },
     "wcag": {
-      "status": "failed",
+      "status": "passed",
       "counts": {
-        "passed": 29,
+        "passed": 17,
         "warned": 0,
-        "failed": 1
+        "failed": 0
       }
     },
     "quality": {
@@ -46,8 +46,7 @@
       "caption": "Pages could not be found and were not checked",
       "status": "failed",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "ISO 14289-1:2014, 6.1",

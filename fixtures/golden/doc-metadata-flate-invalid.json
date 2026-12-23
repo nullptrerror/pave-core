@@ -21,11 +21,11 @@
       }
     },
     "wcag": {
-      "status": "failed",
+      "status": "passed",
       "counts": {
-        "passed": 28,
+        "passed": 17,
         "warned": 0,
-        "failed": 2
+        "failed": 0
       }
     },
     "quality": {
@@ -43,8 +43,7 @@
       "caption": "Metadata stream whose data is no FlateDecode (zlib) data, as its /Filter says (ISO 32000-1, 7.4.4)",
       "status": "failed",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "ISO 14289-1:2014, 6.1",
@@ -80,19 +79,17 @@
       "caption": "Document has no title (dc:title) in its XMP metadata",
       "status": "failed",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "ISO 14289-1:2014, 7.1",
-        "Matterhorn 06-003",
-        "WCAG 2.2, 2.4.2"
+        "Matterhorn 06-003"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,
       "occurrences": [
         {
-          "context": "dc:title missing or empty in XMP metadata"
+          "context": "dc:title missing or empty in XMP metadata; only the document information has a title (/Info)"
         }
       ]
     }

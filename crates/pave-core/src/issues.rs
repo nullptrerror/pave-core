@@ -30,14 +30,20 @@ const PART_1: &[&str] = &["ISO 14289-1:", "Matterhorn "];
 const PART_2: &[&str] = &["ISO 14289-2:", "ISO/TS 32005:"];
 
 /// Returns those clauses behind an issue id that are not about another part of PDF/UA than `part`,
-/// first those of that part.
-pub fn references_for(id: &str, part: u32) -> impl Iterator<Item = &'static str> {
+/// first those of that part. A finding that only counts for PDF/UA does not name WCAG.
+pub fn references_for(
+    id: &str,
+    part: u32,
+    standards: &[String],
+) -> impl Iterator<Item = &'static str> {
+    let names_wcag = standards.iter().any(|standard| standard != "pdfua");
     let (own, others) = match part {
         2 => (PART_2, PART_1),
         _ => (PART_1, PART_2),
     };
     let is_of = |clause: &&str, part: &[&str]| part.iter().any(|start| clause.starts_with(start));
     let clauses = references(id).iter().copied();
+    let clauses = clauses.filter(move |clause| names_wcag || !clause.starts_with("WCAG "));
     let first = clauses.clone().filter(move |clause| is_of(clause, own));
     let rest = clauses.filter(move |clause| !is_of(clause, own) && !is_of(clause, others));
     first.chain(rest)
@@ -225,6 +231,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "ISO 14289-1:2014, 7.16",
             "Matterhorn 26-002",
             "ISO 14289-2:2024",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -348,11 +355,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     ),
     (
         "heading-style",
-        &[
-            "ISO 14289-1:2014, 7.4.4",
-            "Matterhorn 14-007",
-            "WCAG 2.2, 1.3.1",
-        ],
+        &["ISO 14289-1:2014, 7.4.4", "Matterhorn 14-007"],
     ),
     (
         "heading-text",
@@ -458,6 +461,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -466,6 +470,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -474,6 +479,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -482,6 +488,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -490,6 +497,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -498,6 +506,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -506,6 +515,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -514,6 +524,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -522,6 +533,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -530,6 +542,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -538,6 +551,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -546,6 +560,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -554,6 +569,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -562,6 +578,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -570,6 +587,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -578,6 +596,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -586,6 +605,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -594,6 +614,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -602,6 +623,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -610,6 +632,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-005",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -618,6 +641,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-005",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -626,6 +650,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-005",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -634,6 +659,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-005",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -642,6 +668,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -650,6 +677,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -658,6 +686,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -666,6 +695,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -674,6 +704,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -682,6 +713,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -690,6 +722,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-007",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -698,6 +731,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-007",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -706,6 +740,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-007",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -714,6 +749,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -722,6 +758,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-007",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -730,6 +767,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -738,6 +776,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -746,6 +785,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-004",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -754,6 +794,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-004",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -762,6 +803,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-004",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -770,6 +812,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-004",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -778,6 +821,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-004",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -786,6 +830,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-006",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -794,6 +839,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-006",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -802,6 +848,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-004",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -810,6 +857,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-004",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -818,6 +866,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-008",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -826,6 +875,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-008",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -834,6 +884,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 09-008",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     ("note-id", &["ISO 14289-1:2014, 7.9", "Matterhorn 19-003"]),
@@ -919,6 +970,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "ISO 14289-1:2014, 7.1",
             "Matterhorn 02-001",
             "ISO 14289-2:2024, 8.2.4",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     (
@@ -927,6 +979,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "ISO 14289-1:2014, 7.1",
             "Matterhorn 02-003",
             "ISO 14289-2:2024, 8.2.4",
+            "WCAG 2.2, 1.3.1",
         ],
     ),
     ("role-map-namespace", &["ISO 14289-2:2024, 8.2.4"]),
@@ -1074,6 +1127,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 10-001",
             "Matterhorn 31-027",
             "ISO 14289-2:2024, 8.4.5.8",
+            "WCAG 2.2, 1.1.1",
         ],
     ),
     ("url-text", &["WCAG 2.2, 2.4.4"]),
@@ -1133,7 +1187,11 @@ mod tests {
 
     #[test]
     fn each_part_of_pdfua_has_its_own_clauses() {
-        let clauses = |id, part| references_for(id, part).collect::<Vec<_>>();
+        let clauses_of = |id, part, standards: &[&str]| {
+            let standards: Vec<String> = standards.iter().map(|s| s.to_string()).collect();
+            references_for(id, part, &standards).collect::<Vec<_>>()
+        };
+        let clauses = |id, part| clauses_of(id, part, &["pdfua", "wcag"]);
         let of_part_1 = ["ISO 14289-1:2014, 7.4.2", "Matterhorn 14-003"];
         assert_eq!(clauses("heading-levels/skipped", 1)[..2], of_part_1);
         assert_eq!(clauses("heading-levels/skipped", 2), ["WCAG 2.2, 1.3.1"]);
@@ -1143,6 +1201,10 @@ mod tests {
             ["ISO 14289-2:2024, 8.2.5.28.2", "WCAG 2.2, 1.1.1"]
         );
         assert!(is_in_part_2("figure-alt/missing"));
+        assert_eq!(
+            clauses_of("heading-levels/skipped", 1, &["pdfua"]),
+            of_part_1
+        );
         assert!(clauses("toc-reference/missing", 1).is_empty());
         for rule in ADVICE {
             assert!(

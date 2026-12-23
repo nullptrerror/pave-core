@@ -21,11 +21,11 @@
       }
     },
     "wcag": {
-      "status": "failed",
+      "status": "passed",
       "counts": {
-        "passed": 37,
+        "passed": 22,
         "warned": 0,
-        "failed": 1
+        "failed": 0
       }
     },
     "quality": {
@@ -43,8 +43,7 @@
       "caption": "Structure element names a parent (/P) that does not list it as a kid",
       "status": "failed",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "ISO 14289-1:2014, 7.1",

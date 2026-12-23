@@ -21,11 +21,11 @@
       }
     },
     "wcag": {
-      "status": "failed",
+      "status": "passed",
       "counts": {
-        "passed": 110,
-        "warned": 5,
-        "failed": 1
+        "passed": 67,
+        "warned": 0,
+        "failed": 0
       }
     },
     "quality": {
@@ -43,8 +43,7 @@
       "caption": "Span element is unusual inside its parent element",
       "status": "warning",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "Matterhorn 09-002",
@@ -82,8 +81,7 @@
       "caption": "Quote element is unusual inside its parent element",
       "status": "warning",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "Matterhorn 09-002",
@@ -111,8 +109,7 @@
       "caption": "Reference element is unusual inside its parent element",
       "status": "warning",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "Matterhorn 09-002",
@@ -140,8 +137,7 @@
       "caption": "BibEntry element is unusual inside its parent element",
       "status": "warning",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "Matterhorn 09-002",
@@ -169,8 +165,7 @@
       "caption": "Figure on a single page has no bounding box (/BBox)",
       "status": "failed",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "ISO 14289-1:2014, 7.3",

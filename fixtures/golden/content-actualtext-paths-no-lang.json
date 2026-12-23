@@ -23,9 +23,9 @@
     "wcag": {
       "status": "failed",
       "counts": {
-        "passed": 45,
+        "passed": 24,
         "warned": 0,
-        "failed": 11
+        "failed": 10
       }
     },
     "quality": {
@@ -80,8 +80,7 @@
       "caption": "Figure on a single page has no bounding box (/BBox)",
       "status": "failed",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "ISO 14289-1:2014, 7.3",

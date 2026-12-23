@@ -23,9 +23,9 @@
     "wcag": {
       "status": "failed",
       "counts": {
-        "passed": 23,
+        "passed": 15,
         "warned": 0,
-        "failed": 3
+        "failed": 2
       }
     },
     "quality": {
@@ -81,8 +81,7 @@
       "caption": "Page with tagged content has no /StructParents key",
       "status": "failed",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "ISO 14289-1:2014, 7.1",

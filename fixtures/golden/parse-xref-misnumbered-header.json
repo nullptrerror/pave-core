@@ -23,9 +23,9 @@
     "wcag": {
       "status": "failed",
       "counts": {
-        "passed": 1,
+        "passed": 0,
         "warned": 0,
-        "failed": 7
+        "failed": 6
       }
     },
     "quality": {
@@ -122,8 +122,7 @@
       "caption": "Document has no XMP metadata",
       "status": "failed",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "ISO 14289-1:2014, 7.1",

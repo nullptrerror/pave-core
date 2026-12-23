@@ -23,9 +23,9 @@
     "wcag": {
       "status": "failed",
       "counts": {
-        "passed": 32,
+        "passed": 19,
         "warned": 0,
-        "failed": 3
+        "failed": 2
       }
     },
     "quality": {
@@ -72,8 +72,7 @@
       "caption": "Font program is not embedded in the file",
       "status": "failed",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "ISO 14289-1:2014, 7.21.4.1",
@@ -107,7 +106,8 @@
       "references": [
         "ISO 14289-1:2014, 7.21.7",
         "Matterhorn 10-001",
-        "Matterhorn 31-027"
+        "Matterhorn 31-027",
+        "WCAG 2.2, 1.1.1"
       ],
       "occurrenceCount": 1,
       "pages": {

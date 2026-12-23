@@ -21,11 +21,11 @@
       }
     },
     "wcag": {
-      "status": "failed",
+      "status": "passed",
       "counts": {
-        "passed": 42,
+        "passed": 26,
         "warned": 0,
-        "failed": 1
+        "failed": 0
       }
     },
     "quality": {
@@ -43,14 +43,12 @@
       "caption": "Page has annotations, but its tab order does not follow the structure (/Tabs is not S)",
       "status": "failed",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "ISO 14289-1:2014, 7.18.3",
         "Matterhorn 28-008",
-        "Matterhorn 28-009",
-        "WCAG 2.2, 2.4.3"
+        "Matterhorn 28-009"
       ],
       "occurrenceCount": 1,
       "pages": {

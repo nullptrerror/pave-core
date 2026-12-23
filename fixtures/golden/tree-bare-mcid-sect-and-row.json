@@ -21,11 +21,11 @@
       }
     },
     "wcag": {
-      "status": "failed",
+      "status": "passed",
       "counts": {
-        "passed": 46,
+        "passed": 29,
         "warned": 0,
-        "failed": 2
+        "failed": 0
       }
     },
     "quality": {
@@ -62,8 +62,7 @@
       "caption": "Structure element with marked-content kids has no page (Pg) (ISO 32000-1, 14.7.4.2)",
       "status": "failed",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "ISO 14289-1:2014, 6.1",

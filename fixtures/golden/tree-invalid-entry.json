@@ -23,9 +23,9 @@
     "wcag": {
       "status": "failed",
       "counts": {
-        "passed": 26,
+        "passed": 16,
         "warned": 0,
-        "failed": 2
+        "failed": 1
       }
     },
     "quality": {
@@ -72,8 +72,7 @@
       "caption": "Parent tree entry is not a structure element",
       "status": "failed",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "ISO 14289-1:2014, 7.1",

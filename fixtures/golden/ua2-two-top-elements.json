@@ -22,10 +22,10 @@
       }
     },
     "wcag": {
-      "status": "warning",
+      "status": "passed",
       "counts": {
-        "passed": 36,
-        "warned": 1,
+        "passed": 21,
+        "warned": 0,
         "failed": 0
       }
     },
@@ -62,8 +62,7 @@
       "caption": "P element is not inside any other structure element",
       "status": "warning",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "ISO/TS 32005:2023",

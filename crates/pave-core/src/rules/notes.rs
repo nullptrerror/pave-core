@@ -86,7 +86,7 @@ pub fn check_notes(
                             "note-id-unique/duplicate",
                             "Two or more notes share the same /ID",
                             "failed",
-                            &["pdfua", "wcag"],
+                            &["pdfua"],
                             format!("The /ID is {}", quoted(&id)),
                         );
                     }

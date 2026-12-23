@@ -7,10 +7,12 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **405**
+Total fixtures: **408**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
+| `pdfs/annot-button-caption.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a push button with a caption (/MK /CA) and no TU, whose field above it has the type |
+| `pdfs/annot-button-no-name.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a push button with neither a caption nor TU |
 | `pdfs/annot-field-alt-only.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a text field without TU whose Form element has an Alt |
 | `pdfs/annot-field-choice.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a list box (/FT /Ch, /Ff 0) with a widget kid, in a Form element |
 | `pdfs/annot-field-hidden.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a hidden text field without TU in a Form element |
@@ -112,6 +114,7 @@ Total fixtures: **405**
 | `pdfs/doc-no-metadata.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no XMP metadata stream |
 | `pdfs/doc-no-outline.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | headings and no outline (bookmarks) |
 | `pdfs/doc-no-pdfua-id.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | XMP without pdfuaid:part |
+| `pdfs/doc-no-tabs-two-links.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a page with two links and no /Tabs |
 | `pdfs/doc-no-tabs.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a page with an annotation and no /Tabs |
 | `pdfs/doc-no-title.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no title in the Info dictionary or XMP |
 | `pdfs/doc-not-marked.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | MarkInfo /Marked false |

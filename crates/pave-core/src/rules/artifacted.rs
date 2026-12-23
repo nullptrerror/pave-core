@@ -5,7 +5,7 @@
 //! - `artifact-text` (quality): text marked as an artifact in the page body
 //!   (crop/media box without its margins: 15% at the top and bottom, 10% at the sides), unless
 //!   it is inside a described Figure or pages repeat it in the same place.
-//! - `artifact-nesting` and `tagged-nesting` (PDF/UA & WCAG).
+//! - `artifact-nesting` and `tagged-nesting` (PDF/UA).
 
 use crate::collector::IssueCollector;
 use crate::content_model::{union, Leaf, LeafKind, Mark, PageContent};
@@ -232,7 +232,7 @@ pub fn check_artifacts_in_tagged_content(
     pages: &[PageContent],
     collector: &mut IssueCollector,
 ) {
-    const STANDARDS: &[&str] = &["pdfua", "wcag"];
+    const STANDARDS: &[&str] = &["pdfua"];
     for page in pages {
         if page.marked.is_empty() {
             continue;

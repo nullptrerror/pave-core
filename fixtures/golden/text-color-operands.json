@@ -21,11 +21,11 @@
       }
     },
     "wcag": {
-      "status": "failed",
+      "status": "passed",
       "counts": {
-        "passed": 37,
+        "passed": 22,
         "warned": 0,
-        "failed": 2
+        "failed": 0
       }
     },
     "quality": {
@@ -43,8 +43,7 @@
       "caption": "Color operator 'rg' has 2 operands where its color space (DeviceRGB) needs 3 (ISO 32000-1, 8.6.8)",
       "status": "failed",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "ISO 14289-1:2014, 6.1",
@@ -65,8 +64,7 @@
       "caption": "Operator 'rg' with the wrong number of operands (ISO 32000-1, Annex A)",
       "status": "failed",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "ISO 14289-1:2014, 6.1",

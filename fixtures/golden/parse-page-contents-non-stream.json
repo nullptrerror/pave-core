@@ -26,9 +26,9 @@
     "wcag": {
       "status": "failed",
       "counts": {
-        "passed": 1,
+        "passed": 0,
         "warned": 0,
-        "failed": 7
+        "failed": 5
       }
     },
     "quality": {
@@ -46,8 +46,7 @@
       "caption": "Page /Contents entry must be a stream or an array of streams (ISO 32000-1, Table 30)",
       "status": "failed",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "ISO 14289-1:2014, 6.1",
@@ -147,8 +146,7 @@
       "caption": "Document has no XMP metadata",
       "status": "failed",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "ISO 14289-1:2014, 7.1",

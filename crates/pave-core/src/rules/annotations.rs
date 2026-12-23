@@ -88,11 +88,11 @@ pub fn check_annotations(
                         "printer-mark/tagged",
                         "Printer's mark is tagged as content; it must be an artifact",
                         "failed",
-                        UA_WCAG,
+                        &["pdfua"],
                         occurrence(),
                     );
                 } else {
-                    collector.record_pass(UA_WCAG);
+                    collector.record_pass(&["pdfua"]);
                 }
             }
 
@@ -319,6 +319,28 @@ fn full_name(ctx: &ValidationContext, field: &Dictionary, above: &str) -> String
     name.chars().take(LENGTH).collect()
 }
 
+/// The caption of a push button. Assistive technology reads it as the name of the button (WCAG
+/// technique PDF12).
+fn button_caption<'a>(ctx: &ValidationContext<'a>, widget: &'a Dictionary) -> Option<String> {
+    const PUSH_BUTTON: i64 = 1 << 16;
+    const LEVELS: usize = 64;
+    // A widget has the type and the flags of the field above it (ISO 32000-1, 12.7.3.1).
+    let inherited = |key: &[u8]| {
+        let above = |dict: &&'a Dictionary| {
+            get_dict_entry(ctx.doc, dict, b"Parent").and_then(|parent| get_dict(ctx.doc, parent))
+        };
+        let mut levels = std::iter::successors(Some(widget), above).take(LEVELS);
+        levels.find_map(|dict| get_dict_entry(ctx.doc, dict, key))
+    };
+    let kind = inherited(b"FT").and_then(|kind| kind.as_name().ok());
+    let flags = inherited(b"Ff").and_then(|flags| flags.as_i64().ok());
+    if kind != Some(b"Btn") || flags.unwrap_or(0) & PUSH_BUTTON == 0 {
+        return None;
+    }
+    let look = get_dict_entry(ctx.doc, widget, b"MK").and_then(|look| get_dict(ctx.doc, look))?;
+    get_dict_entry(ctx.doc, look, b"CA").and_then(get_str)
+}
+
 /// field-name: a terminal form field needs a `/TU`, or an `/Alt` on the structure element around
 /// each widget that a page shows (ISO 14289-1, 7.18.1).
 pub fn check_form_fields(
@@ -419,6 +441,17 @@ pub fn check_form_fields(
             collector.record_pass(UA_WCAG);
             continue;
         }
+        // PDF/UA-1 does not count the caption of a button.
+        let has_caption = |widget: &&Dictionary| {
+            Description::of([button_caption(ctx, widget)]) == Description::Present
+        };
+        let is_named = |widget: &&Dictionary| widget_described(widget) || has_caption(widget);
+        let standards: &[&str] = if widgets.iter().all(is_named) {
+            collector.record_pass(WCAG);
+            &["pdfua"]
+        } else {
+            UA_WCAG
+        };
         const CAPTION: &str = "Form field has no accessible name (/TU or /Alt)";
         // A field that no element on a page contains is where its first widget is.
         let widget_place = || {
@@ -442,13 +475,19 @@ pub fn check_form_fields(
         match owner {
             Some(index) => {
                 let at = place(model.field_location(index));
-                collector.add_issue("field-name/missing", CAPTION, "failed", UA_WCAG, at);
+                collector.add_issue("field-name/missing", CAPTION, "failed", standards, at);
             }
             None => {
                 let at = owner_dict
                     .and_then(|d| detached_owner_location(ctx, d))
                     .unwrap_or_else(Occurrence::document);
-                collector.add_issue("field-name/missing", CAPTION, "failed", UA_WCAG, place(at));
+                collector.add_issue(
+                    "field-name/missing",
+                    CAPTION,
+                    "failed",
+                    standards,
+                    place(at),
+                );
             }
         }
     }

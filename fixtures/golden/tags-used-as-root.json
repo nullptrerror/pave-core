@@ -21,11 +21,11 @@
       }
     },
     "wcag": {
-      "status": "failed",
+      "status": "passed",
       "counts": {
-        "passed": 218,
-        "warned": 25,
-        "failed": 2
+        "passed": 127,
+        "warned": 0,
+        "failed": 0
       }
     },
     "quality": {
@@ -43,13 +43,11 @@
       "caption": "Document mixes unnumbered (H) and numbered (H1, H2, ...) headings",
       "status": "failed",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "ISO 14289-1:2014, 7.4.4",
-        "Matterhorn 14-007",
-        "WCAG 2.2, 1.3.1"
+        "Matterhorn 14-007"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -72,8 +70,7 @@
       "caption": "Part element is not inside any other structure element",
       "status": "warning",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "Matterhorn 09-002",
@@ -100,8 +97,7 @@
       "caption": "Art element is not inside any other structure element",
       "status": "warning",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "Matterhorn 09-002",
@@ -128,8 +124,7 @@
       "caption": "BlockQuote element is not inside any other structure element",
       "status": "warning",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "Matterhorn 09-002",
@@ -156,8 +151,7 @@
       "caption": "Div element is not inside any other structure element",
       "status": "warning",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "Matterhorn 09-002",
@@ -184,8 +178,7 @@
       "caption": "H element is not inside any other structure element",
       "status": "warning",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "Matterhorn 09-002",
@@ -212,8 +205,7 @@
       "caption": "H1 element is not inside any other structure element",
       "status": "warning",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "Matterhorn 09-002",
@@ -240,8 +232,7 @@
       "caption": "H2 element is not inside any other structure element",
       "status": "warning",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "Matterhorn 09-002",
@@ -268,8 +259,7 @@
       "caption": "H3 element is not inside any other structure element",
       "status": "warning",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "Matterhorn 09-002",
@@ -296,8 +286,7 @@
       "caption": "H4 element is not inside any other structure element",
       "status": "warning",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "Matterhorn 09-002",
@@ -324,8 +313,7 @@
       "caption": "H5 element is not inside any other structure element",
       "status": "warning",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "Matterhorn 09-002",
@@ -352,8 +340,7 @@
       "caption": "H6 element is not inside any other structure element",
       "status": "warning",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "Matterhorn 09-002",
@@ -380,8 +367,7 @@
       "caption": "Caption element is not inside any other structure element",
       "status": "warning",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "Matterhorn 09-002",
@@ -408,8 +394,7 @@
       "caption": "Lbl element is not inside any other structure element",
       "status": "warning",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "Matterhorn 09-005",
@@ -436,8 +421,7 @@
       "caption": "Figure element is not inside any other structure element",
       "status": "warning",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "Matterhorn 09-002",
@@ -464,8 +448,7 @@
       "caption": "Figure on a single page has no bounding box (/BBox)",
       "status": "failed",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "ISO 14289-1:2014, 7.3",
@@ -492,8 +475,7 @@
       "caption": "Formula element is not inside any other structure element",
       "status": "warning",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "Matterhorn 09-002",
@@ -520,8 +502,7 @@
       "caption": "Link element is not inside any other structure element",
       "status": "warning",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "Matterhorn 09-002",
@@ -548,8 +529,7 @@
       "caption": "Annot element is not inside any other structure element",
       "status": "warning",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "Matterhorn 09-002",
@@ -576,8 +556,7 @@
       "caption": "Reference element is not inside any other structure element",
       "status": "warning",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "Matterhorn 09-002",
@@ -604,8 +583,7 @@
       "caption": "Quote element is not inside any other structure element",
       "status": "warning",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "Matterhorn 09-002",
@@ -632,8 +610,7 @@
       "caption": "Code element is not inside any other structure element",
       "status": "warning",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "Matterhorn 09-002",
@@ -660,8 +637,7 @@
       "caption": "Form element is not inside any other structure element",
       "status": "warning",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "Matterhorn 09-002",
@@ -688,8 +664,7 @@
       "caption": "BibEntry element is not inside any other structure element",
       "status": "warning",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "Matterhorn 09-002",
@@ -716,8 +691,7 @@
       "caption": "Table element is not inside any other structure element",
       "status": "warning",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "Matterhorn 09-004",
@@ -771,8 +745,7 @@
       "caption": "L element is not inside any other structure element",
       "status": "warning",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "Matterhorn 09-005",
@@ -799,8 +772,7 @@
       "caption": "TOC element is not inside any other structure element",
       "status": "warning",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "Matterhorn 09-006",

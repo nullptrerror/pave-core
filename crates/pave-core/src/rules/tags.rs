@@ -69,10 +69,10 @@ fn check_figure(model: &StructureModel, index: usize, collector: &mut IssueColle
                 "figure-bbox/missing",
                 "Figure on a single page has no bounding box (/BBox)",
                 "failed",
-                UA_WCAG,
+                &["pdfua"],
             );
         } else {
-            collector.record_pass(UA_WCAG);
+            collector.record_pass(&["pdfua"]);
         }
     }
     let alt = model.text_entry(index, b"Alt");
@@ -546,6 +546,7 @@ pub fn check_parent_tree(
     collector: &mut IssueCollector,
 ) {
     const CHECK: &str = "parent-tree";
+    const UA: &[&str] = &["pdfua"];
     let doc = model.doc;
     let has_tree = ctx
         .struct_tree_root
@@ -561,7 +562,7 @@ pub fn check_parent_tree(
                 "The structural parent tree is no valid number tree: {defect} (ISO 32000-1, 7.9.7)"
             ),
             "failed",
-            UA_WCAG,
+            UA,
             crate::models::Occurrence::document(),
         );
     }
@@ -572,7 +573,7 @@ pub fn check_parent_tree(
             &format!("{CHECK}/{id}"),
             caption,
             "failed",
-            UA_WCAG,
+            UA,
         )
     };
     enum Item {
@@ -649,7 +650,7 @@ pub fn check_parent_tree(
                             &format!("{CHECK}/absent"),
                             "Structure tree has tagged content but no parent tree (/ParentTree)",
                             "failed",
-                            UA_WCAG,
+                            UA,
                             crate::models::Occurrence::document(),
                         );
                     }
@@ -699,7 +700,7 @@ pub fn check_parent_tree(
                                     "Parent tree has no entry for this marked-content identifier",
                                 ),
                                 Some(m) => match item(items.get(m), element.id) {
-                                    Item::This => collector.record_pass(UA_WCAG),
+                                    Item::This => collector.record_pass(UA),
                                     Item::Other => report(
                                         collector,
                                         index,
@@ -740,7 +741,7 @@ pub fn check_parent_tree(
                             &format!("{CHECK}/absent"),
                             "Structure tree has tagged content but no parent tree (/ParentTree)",
                             "failed",
-                            UA_WCAG,
+                            UA,
                             crate::models::Occurrence::document(),
                         );
                     }
@@ -761,7 +762,7 @@ pub fn check_parent_tree(
                     }
                     let entry = ctx.parent_tree_get(key);
                     match item(entry, element.id) {
-                        Item::This => collector.record_pass(UA_WCAG),
+                        Item::This => collector.record_pass(UA),
                         Item::Other => report(
                             collector,
                             index,

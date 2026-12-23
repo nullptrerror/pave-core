@@ -92,7 +92,7 @@ Warnings
     let expected = "page-tree-missing-page.pdf, 1 page
 
 PDF/UA-1  failed (1 error)
-WCAG 2.2  failed (1 error)
+WCAG 2.2  not fully checked
 Quality   not fully checked
 
 Not checked
@@ -100,7 +100,7 @@ Not checked
 
 Errors
   Pages could not be found and were not checked
-    page-tree/missing-page (PDF/UA, WCAG)
+    page-tree/missing-page (PDF/UA)
     Page tree entry 9999 0 R leads to no dictionary
 ";
     assert_eq!(
