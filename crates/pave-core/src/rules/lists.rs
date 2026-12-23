@@ -14,7 +14,7 @@
 use crate::collector::IssueCollector;
 use crate::content_model::PageContent;
 use crate::models::Occurrence;
-use crate::pdf_utils::{get_dict_entry, get_name_string};
+use crate::pdf_utils::get_name_string;
 use crate::rules::text::{page_by_number, sequence_text, Extent};
 use crate::structure_model::{ContentRef, Kid, StructureModel};
 
@@ -313,14 +313,8 @@ fn labels(model: &StructureModel, index: usize, pages: &[PageContent]) -> Option
 
 /// The value of `ListNumbering` on element `index` itself.
 fn own_numbering(model: &StructureModel, index: usize) -> Option<String> {
-    let entry =
-        |attributes, key| get_dict_entry(model.doc, attributes, key).and_then(get_name_string);
-    let sources = model.attribute_sources(index);
-    let mut of_lists = sources
-        .into_iter()
-        .rev()
-        .filter(|a| entry(a, b"O").as_deref() == Some("List"));
-    of_lists.find_map(|a| entry(a, b"ListNumbering"))
+    let value = model.owned_attribute(index, "List", b"ListNumbering");
+    value.and_then(get_name_string)
 }
 
 /// The value of `ListNumbering` that holds for element `index`: its own or an inherited one.

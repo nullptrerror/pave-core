@@ -1164,6 +1164,15 @@ fn findings_of(rule: &str, name: &str) -> Vec<(String, String)> {
     found.collect()
 }
 
+/// Attributes can come from classes, which the attributes of the element itself override, and can
+/// be spread over several attribute objects of one owner (ISO 32000-1, 14.7.5).
+#[test]
+fn attributes_are_read_from_classes_and_all_attribute_objects() {
+    for rule in ["header-cells", "table-shape", "figure-bbox"] {
+        assert_eq!(findings_of(rule, "struct-attribute-classes"), [], "{rule}");
+    }
+}
+
 /// Which types are out of place directly in which others (ISO 32000-1, 14.8.4). Where that
 /// standard only gives a general guideline, what ISO/TS 32005 allows for the same types is fine.
 #[test]

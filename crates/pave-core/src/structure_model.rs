@@ -1255,40 +1255,23 @@ impl<'a> StructureModel<'a> {
         defects
     }
 
+    /// The value of the attribute `key` of element `index`, whoever owns it.
     pub fn attribute(&self, index: usize, key: &[u8]) -> Option<&'a Object> {
-        let a = self
-            .dict(index)
-            .and_then(|d| get_dict_entry(self.doc, d, b"A"))?;
-        let dicts: Vec<&Dictionary> = match a {
-            Object::Array(items) => {
-                let items = items.iter().take(MAX_ATTRIBUTE_OBJECTS);
-                items.filter_map(|i| get_dict(self.doc, i)).collect()
-            }
-            other => get_dict(self.doc, other).into_iter().collect(),
-        };
-        dicts
-            .into_iter()
-            .find_map(|d| get_dict_entry(self.doc, d, key))
+        let sources = self.attribute_sources(index).into_iter();
+        sources.rev().find_map(|a| get_dict_entry(self.doc, a, key))
     }
 
+    /// The value of the attribute `key` of element `index` among those that `owner` has (`/O`).
     pub fn owned_attribute(&self, index: usize, owner: &str, key: &[u8]) -> Option<&'a Object> {
-        let a = self
-            .dict(index)
-            .and_then(|d| get_dict_entry(self.doc, d, b"A"))?;
-        let dicts: Vec<&Dictionary> = match a {
-            Object::Array(items) => {
-                let items = items.iter().take(MAX_ATTRIBUTE_OBJECTS);
-                items.filter_map(|i| get_dict(self.doc, i)).collect()
-            }
-            other => get_dict(self.doc, other).into_iter().collect(),
-        };
-        let first = dicts.into_iter().find(|d| {
-            get_dict_entry(self.doc, d, b"O")
-                .and_then(get_name_string)
-                .as_deref()
-                == Some(owner)
-        })?;
-        get_dict_entry(self.doc, first, key)
+        let sources = self.attribute_sources(index).into_iter().rev();
+        sources
+            .filter(|a| {
+                get_dict_entry(self.doc, a, b"O")
+                    .and_then(get_name_string)
+                    .as_deref()
+                    == Some(owner)
+            })
+            .find_map(|a| get_dict_entry(self.doc, a, key))
     }
 }
 
