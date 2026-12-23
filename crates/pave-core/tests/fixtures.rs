@@ -1037,6 +1037,27 @@ fn header_cells_need_a_scope_only_without_headers_and_ids() {
     }
 }
 
+/// A heading element holds one heading: neither a whole paragraph nor only one of its lines.
+#[test]
+fn a_heading_element_holds_one_heading() {
+    for (name, id, context) in [
+        (
+            "heading-text-long",
+            "paragraph",
+            "The heading has more than 200 characters",
+        ),
+        (
+            "heading-text-split",
+            "split",
+            "The next heading goes on with in the next line",
+        ),
+    ] {
+        let found = findings_of("heading-text", name);
+        assert_eq!(found, [(id.to_string(), context.to_string())], "{name}");
+    }
+    assert_eq!(findings_of("heading-text", "heading-text-ok"), []);
+}
+
 /// ISO 14289-1, 7.21.7: a character maps to a real Unicode value, not to 0, U+FEFF, or U+FFFE
 /// (Matterhorn 31-028 and 31-029). `/ActualText` replaces the text for readers, but does not
 /// change the font.
@@ -1138,6 +1159,34 @@ fn a_wrong_date_or_parent_is_reported_once() {
         let found = report.issues.iter().filter(|i| i.id.starts_with(family));
         let found: Vec<_> = found.map(|i| (i.id.as_str(), i.occurrence_count)).collect();
         assert_eq!(found, [(id, 1)], "{name}");
+    }
+}
+
+/// The form of a date breaks the file format, but keeps nobody from reading the document.
+#[test]
+fn a_wrong_date_is_only_a_warning() {
+    let name = "doc-dates-wrong";
+    let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+    let found = report.issues.iter().map(|i| {
+        let context = i.occurrences[0].context.as_deref();
+        (i.id.as_str(), i.status.as_str(), context.unwrap_or(""))
+    });
+    let found: Vec<_> = found.collect();
+    let expected = [
+        (
+            "file-syntax/date",
+            "warning",
+            "ModDate is 20250115022357+01'00'",
+        ),
+        (
+            "file-syntax/xmp-date",
+            "warning",
+            "xmp:ModifyDate is 2025-01-15T02:23:57+0100",
+        ),
+    ];
+    assert_eq!(found, expected);
+    for issue in &report.issues {
+        assert_eq!(issue.standards, ["pdfua"], "{}", issue.id);
     }
 }
 

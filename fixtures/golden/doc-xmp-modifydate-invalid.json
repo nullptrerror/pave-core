@@ -13,19 +13,19 @@
   },
   "results": {
     "pdfua": {
-      "status": "failed",
+      "status": "warning",
       "counts": {
         "passed": 33,
-        "warned": 0,
-        "failed": 1
+        "warned": 1,
+        "failed": 0
       }
     },
     "wcag": {
-      "status": "failed",
+      "status": "passed",
       "counts": {
         "passed": 29,
         "warned": 0,
-        "failed": 1
+        "failed": 0
       }
     },
     "quality": {
@@ -40,11 +40,10 @@
   "issues": [
     {
       "id": "file-syntax/xmp-date",
-      "caption": "Date '0000-00-266T04:00:31703-36054:46' does not follow the XMP date format",
-      "status": "failed",
+      "caption": "Date does not follow the XMP date format",
+      "status": "warning",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "ISO 14289-1:2014, 6.1",
@@ -53,7 +52,9 @@
       "occurrenceCount": 1,
       "documentOccurrences": 1,
       "occurrences": [
-        {}
+        {
+          "context": "xmp:ModifyDate is 0000-00-266T04:00:31703-36054:46"
+        }
       ]
     }
   ]
