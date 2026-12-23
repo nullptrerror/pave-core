@@ -1,0 +1,5 @@
+# Every checkout has the same bytes, whatever `core.autocrlf` says: tests compare fixtures and golden
+# reports byte by byte. Git takes some PDF files for text, so binary types are named here.
+* text=auto eol=lf
+*.bcmap binary
+*.pdf binary

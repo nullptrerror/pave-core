@@ -2,7 +2,7 @@
 
 Pure Rust and WebAssembly PDF/UA-1 (ISO 14289-1), PDF/UA-2 (ISO 14289-2), Matterhorn Protocol, and WCAG 2.x accessibility engine.
 
-`pave-core` parses PDF structure trees, fonts, content streams, colour spaces, transparency groups, soft masks, and WCAG 2.1/2.2 contrast ratios with `#![forbid(unsafe_code)]` across all workspace crates, producing deterministic JSON reports byte-identical between native and WebAssembly builds.
+`pave-core` parses PDF structure trees, fonts, content streams, colour spaces, transparency groups, soft masks, and WCAG 2.1/2.2 contrast ratios with `#![forbid(unsafe_code)]` across all workspace crates, producing JSON reports that are the same from the native and WebAssembly builds ([with two exceptions](#comparing-reports)).
 
 ## Deliverables
 
@@ -79,6 +79,15 @@ Each entry in `issues` names one problem and lists where it occurs:
 - `references` lists the clauses that the rule comes from. A finding that counts as a WCAG failure names the success criterion that it breaks, with its level. The full list of rules is in [`issues.rs`](crates/pave-core/src/issues.rs).
 
 `results` holds one result for each standard. Its `status` is the first of these that one of its findings has: `failed`, `not-checked`, `warning`, and otherwise `passed`. So a file only passes a standard if every check for it could be finished. `scan.engineCompleted` is `false` if any check of the scan was not finished, and `scan.errors` says what was left out.
+
+### Comparing reports
+
+Every scan of a file gives the same report. What `pave --minify` prints is the same, byte for byte, as what `scan_pdf_json` returns in WebAssembly, except for two fields:
+
+- `scan.durationSeconds` is the time that the scan took.
+- `document.path` is the path that the command line was given. A report from WebAssembly has none.
+
+Set the first to 0 and remove the second before you compare or hash reports. The continuous integration of this repository does the same.
 
 ### What a WCAG result means
 

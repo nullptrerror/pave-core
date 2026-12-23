@@ -124,6 +124,7 @@ jobs:
             const goldenDir = path.resolve("fixtures/golden");
             const files = fs.readdirSync(pdfsDir).filter((f) => f.endsWith(".pdf")).sort();
             if (files.length === 0) throw new Error("No fixture PDFs found");
+            // The two fields that can differ (README.md, "Comparing reports").
             const norm = (s) => {
               const o = JSON.parse(s);
               if (o.scan) o.scan.durationSeconds = 0;
