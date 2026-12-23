@@ -237,7 +237,7 @@ pub fn check_contrast(doc: &Document, pages: &[PageContent], collector: &mut Iss
     }
 
     for res in results.into_iter().flatten() {
-        collector.record_passes(WCAG, res.passes);
+        collector.record_passes_of("text-contrast", WCAG, res.passes);
         for (reason, place) in res.unchecked {
             collector.add_unchecked("text-contrast/not-checked", reason, WCAG, place);
         }
@@ -255,7 +255,7 @@ pub fn check_contrast(doc: &Document, pages: &[PageContent], collector: &mut Iss
                     "text-contrast/below-aaa",
                     "Text contrast is below the WCAG AAA level",
                     "warning",
-                    WCAG,
+                    &["quality"],
                     occ,
                 );
             }

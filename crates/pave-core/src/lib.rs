@@ -33,6 +33,7 @@ pub mod structure_model;
 pub mod text;
 pub mod walker;
 pub mod wasm_memory;
+pub mod wcag;
 
 pub use hooks::{DefaultHooks, ScanHooks};
 pub use models::*;

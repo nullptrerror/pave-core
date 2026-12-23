@@ -82,6 +82,21 @@ export interface ProfileResult {
   counts?: ProfileCounts;
 }
 
+export interface WcagCoverage {
+  /** Criteria that rules checked something for. A person has to judge the rest of them. */
+  partlyChecked: string[];
+  /** Criteria that nothing in the document is about, as far as the rules can tell. */
+  nothingToCheck: string[];
+  /** Criteria that nothing was checked for. */
+  notChecked: string[];
+}
+
+export interface WcagResult extends ProfileResult {
+  version?: string;
+  level?: string;
+  coverage?: WcagCoverage;
+}
+
 export interface ScanReport {
   schemaVersion?: string;
   document: {
@@ -99,7 +114,7 @@ export interface ScanReport {
   };
   results?: {
     pdfua?: ProfileResult;
-    wcag?: ProfileResult;
+    wcag?: WcagResult;
     quality?: ProfileResult;
     [key: string]: ProfileResult | undefined;
   };

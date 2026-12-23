@@ -137,7 +137,7 @@ pub fn check_tag_use(
         } else if TEXT.contains(&role) && block && (within(PARAGRAPH) || within(INLINE)) {
             warn(collector, "inline-context", &unusual(role))
         } else {
-            collector.record_pass(UA_WCAG)
+            collector.record_pass_of(&check, UA_WCAG)
         }
         return;
     }
@@ -147,7 +147,7 @@ pub fn check_tag_use(
             if root {
                 // One of these may be the top of a fragment of a document (14.8.4.2).
                 if role != "BlockQuote" && model.roots.len() == 1 {
-                    return collector.record_pass(UA_WCAG);
+                    return collector.record_pass_of(&check, UA_WCAG);
                 }
                 return warn(collector, "at-root", &as_root(role));
             }
@@ -161,7 +161,7 @@ pub fn check_tag_use(
                     warn(collector, "inline-context", &unusual(role))
                 }
             } else {
-                collector.record_pass(UA_WCAG)
+                collector.record_pass_of(&check, UA_WCAG)
             }
         }
         "H" | "H1" | "H2" | "H3" | "H4" | "H5" | "H6" | "Index" | "L" | "Table" => {
@@ -176,7 +176,7 @@ pub fn check_tag_use(
                 _ => false,
             };
             if fits {
-                collector.record_pass(UA_WCAG)
+                collector.record_pass_of(&check, UA_WCAG)
             } else if p.is_some_and(|p| PARTS_ONLY.contains(&p)) {
                 fail(collector, "not-allowed", &not_allowed(role))
             } else if p.is_some_and(|p| PARAGRAPH.contains(&p)) {
@@ -186,7 +186,7 @@ pub fn check_tag_use(
                     warn(collector, "inline-context", &unusual(role))
                 }
             } else {
-                collector.record_pass(UA_WCAG)
+                collector.record_pass_of(&check, UA_WCAG)
             }
         }
         "LI" | "LBody" | "TR" | "TH" | "TD" | "THead" | "TBody" | "TFoot" | "TOCI" | "RB"
@@ -214,7 +214,7 @@ pub fn check_tag_use(
                     place,
                 )
             } else if belongs {
-                collector.record_pass(UA_WCAG)
+                collector.record_pass_of(&check, UA_WCAG)
             } else {
                 fail(collector, "not-allowed", &not_allowed(role))
             }
@@ -238,7 +238,7 @@ pub fn check_tag_use(
                     _ => false,
                 };
                 if allowed {
-                    collector.record_pass(UA_WCAG)
+                    collector.record_pass_of(&check, UA_WCAG)
                 } else {
                     fail(collector, "not-allowed", &not_allowed(role))
                 }
@@ -249,12 +249,12 @@ pub fn check_tag_use(
                     warn(collector, "unusual", &unusual(role))
                 }
             } else {
-                collector.record_pass(UA_WCAG)
+                collector.record_pass_of(&check, UA_WCAG)
             }
         }
         "Document" => {
             if matches!(model.above(model.node_of(index)), Above::Root) {
-                collector.record_pass(UA_WCAG)
+                collector.record_pass_of(&check, UA_WCAG)
             } else {
                 warn(
                     collector,
@@ -270,7 +270,7 @@ pub fn check_tag_use(
             if parent_role.is_some_and(|p| p != "LI" && PARTS_ONLY.contains(&p)) {
                 fail(collector, "not-allowed", &not_allowed(role))
             } else {
-                collector.record_pass(UA_WCAG)
+                collector.record_pass_of(&check, UA_WCAG)
             }
         }
         "P" => {
@@ -287,18 +287,18 @@ pub fn check_tag_use(
                     warn(collector, "unusual", &unusual(role))
                 }
             } else {
-                collector.record_pass(UA_WCAG)
+                collector.record_pass_of(&check, UA_WCAG)
             }
         }
         "Private" => {
             if orphan {
-                return collector.record_pass(UA_WCAG);
+                return collector.record_pass_of(&check, UA_WCAG);
             }
             match parent_role {
                 Some(p) if PARTS_ONLY.contains(&p) => {
                     fail(collector, "not-allowed", &not_allowed(role))
                 }
-                Some(_) => collector.record_pass(UA_WCAG),
+                Some(_) => collector.record_pass_of(&check, UA_WCAG),
                 None => {}
             }
         }
@@ -309,7 +309,7 @@ pub fn check_tag_use(
             let Some(p) = parent_role else { return };
             if PARTS_ONLY.contains(&p) {
                 if p == "TOC" {
-                    collector.record_pass(UA_WCAG)
+                    collector.record_pass_of(&check, UA_WCAG)
                 } else {
                     fail(collector, "not-allowed", &not_allowed(role))
                 }
@@ -320,7 +320,7 @@ pub fn check_tag_use(
                     warn(collector, "unusual", &unusual(role))
                 }
             } else {
-                collector.record_pass(UA_WCAG)
+                collector.record_pass_of(&check, UA_WCAG)
             }
         }
         _ => {}

@@ -782,7 +782,7 @@ fn check_outline_language(ctx: &ValidationContext, collector: &mut IssueCollecto
             continue;
         }
         if has_lang {
-            collector.record_pass(UA_WCAG);
+            collector.record_pass_of("bookmark-language", UA_WCAG);
         } else {
             collector.add_issue(
                 "bookmark-language/undetermined",
@@ -892,7 +892,7 @@ fn check_unmapped_types(model: &StructureModel, collector: &mut IssueCollector) 
     for (index, element) in model.elements.iter().enumerate() {
         if element.standard.is_some() {
             if !STANDARD_TYPES.contains(&element.role.as_str()) {
-                collector.record_pass(UA_WCAG);
+                collector.record_pass_of("role-map-custom", UA_WCAG);
             }
         } else {
             let caption = format!(

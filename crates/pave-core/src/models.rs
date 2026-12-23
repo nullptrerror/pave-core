@@ -59,7 +59,15 @@ pub struct StandardResults {
 pub struct StandardSummary {
     /// `failed`, `not-checked`, `warning`, or `passed`: the first of them that a finding has.
     pub status: String,
+    /// The version of the standard that the result is about, and the level, for WCAG.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub level: Option<String>,
     pub counts: SummaryCounts,
+    /// Which success criteria of WCAG the scan looked at.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub coverage: Option<crate::wcag::Coverage>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -880,30 +888,39 @@ mod tests {
                 pdfua_part: 1,
                 pdfua: StandardSummary {
                     status: "failed".to_string(),
+                    version: None,
+                    level: None,
                     counts: SummaryCounts {
                         passed: 10,
                         warned: 1,
                         failed: 17_001,
                         not_checked: 0,
                     },
+                    coverage: None,
                 },
                 wcag: StandardSummary {
                     status: "failed".to_string(),
+                    version: None,
+                    level: None,
                     counts: SummaryCounts {
                         passed: 10,
                         warned: 1,
                         failed: 17_001,
                         not_checked: 0,
                     },
+                    coverage: None,
                 },
                 quality: Some(StandardSummary {
                     status: "passed".to_string(),
+                    version: None,
+                    level: None,
                     counts: SummaryCounts {
                         passed: 4,
                         warned: 0,
                         failed: 0,
                         not_checked: 0,
                     },
+                    coverage: None,
                 }),
             },
             issues: vec![

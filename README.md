@@ -76,9 +76,33 @@ Each entry in `issues` names one problem and lists where it occurs:
 - `id` is `<rule>/<finding>`. Match on it in scripts; captions may be reworded.
 - `status` is `failed`, `warning`, or `not-checked`. A warning asks a person to look and fails nothing. `not-checked` says that something could not be checked, which is no fault of the document for all we know. [docs/limits.md](docs/limits.md) lists when that happens.
 - `standards` says which results the finding counts for: `pdfua`, `wcag`, or `quality`. A file can break PDF/UA and still pass WCAG, as with a skipped heading level.
-- `references` lists the clauses that the rule comes from. A finding that counts as a WCAG failure names the success criterion that it breaks. The full list of rules is in [`issues.rs`](crates/pave-core/src/issues.rs).
+- `references` lists the clauses that the rule comes from. A finding that counts as a WCAG failure names the success criterion that it breaks, with its level. The full list of rules is in [`issues.rs`](crates/pave-core/src/issues.rs).
 
 `results` holds one result for each standard. Its `status` is the first of these that one of its findings has: `failed`, `not-checked`, `warning`, and otherwise `passed`. So a file only passes a standard if every check for it could be finished. `scan.engineCompleted` is `false` if any check of the scan was not finished, and `scan.errors` says what was left out.
+
+### What a WCAG result means
+
+`results.wcag` is about the version and level that it names: WCAG 2.2 AA. That includes WCAG 2.1 AA. (Version 2.2 only dropped criterion 4.1.1, which W3C now counts as always met.) What goes beyond this level, such as the enhanced contrast of level AAA, is a warning under `quality`.
+
+`passed` means that no rule found a failure. It does not mean that the document conforms, because no program can judge every criterion. `coverage` lists all 55 criteria by what happened to them:
+
+```json
+"wcag": {
+  "status": "passed",
+  "version": "2.2",
+  "level": "AA",
+  "counts": { "passed": 17, "warned": 0, "failed": 0 },
+  "coverage": {
+    "partlyChecked": ["1.3.1", "1.4.3", "2.4.2", "3.1.1", "3.1.2"],
+    "nothingToCheck": ["1.1.1", "2.4.3", "2.4.4", "4.1.2"],
+    "notChecked": ["1.2.1", "1.2.2", "..."]
+  }
+}
+```
+
+- `partlyChecked`: rules looked at something that the criterion is about. A person has to judge the rest, such as whether an alternative text says what a picture shows.
+- `nothingToCheck`: there are rules for the criterion, but they found nothing in the document that it is about, such as a form field.
+- `notChecked`: nothing was checked. There is no rule for the criterion, or the scan could not be finished.
 
 See [docs/release.md](docs/release.md) for the release and distribution workflow (npm trusted publishing with provenance, GitHub Releases CLI binaries, and crates.io prerequisites).
 

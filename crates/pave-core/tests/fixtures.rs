@@ -168,18 +168,20 @@ fn contrast_fixtures_enforce_wcag_aa_and_aaa() {
     assert_eq!(count(&r, AA), 1);
     assert_eq!(r.results.wcag.status, "failed");
 
-    // #666666 on white (~5.74:1) passes AA and warns AAA.
+    // #666666 on white (~5.74:1) passes AA and warns AAA, which is no part of the WCAG result.
     let r = scan("contrast-aaa-warning");
     assert_eq!(count(&r, AA), 0);
     assert_eq!(count(&r, AAA), 1);
-    assert_eq!(r.results.wcag.status, "warning");
+    assert_eq!(r.results.wcag.status, "passed");
+    assert_eq!(r.results.quality.unwrap().status, "warning");
 
     // 18 pt and 14 pt bold (~3.54:1) pass AA (3.0:1 large threshold) and warn AAA (< 4.5:1).
     for large_fixture in ["contrast-large-18pt-pass", "contrast-large-14pt-bold"] {
         let r = scan(large_fixture);
         assert_eq!(count(&r, AA), 0, "{large_fixture} must pass AA");
         assert_eq!(count(&r, AAA), 1, "{large_fixture} must warn AAA");
-        assert_eq!(r.results.wcag.status, "warning");
+        assert_eq!(r.results.wcag.status, "passed");
+        assert_eq!(r.results.quality.unwrap().status, "warning");
     }
 
     // White on dark navy passes both AA and AAA.
@@ -899,6 +901,56 @@ fn every_wcag_failure_names_its_criterion() {
         counted += usize::from(failed > 0);
     }
     assert!(counted > 50, "only {counted} reports fail WCAG");
+}
+
+/// The report says which criteria the WCAG result is about, and what it leaves open.
+#[test]
+fn the_wcag_result_says_what_it_covers() {
+    use std::collections::BTreeSet;
+    let coverage = |name: &str| {
+        let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+        let wcag = report.results.wcag;
+        let target = (wcag.version.as_deref(), wcag.level.as_deref());
+        assert_eq!(target, (Some("2.2"), Some("AA")));
+        wcag.coverage.expect("coverage")
+    };
+    let has = |list: &[String], number: &str| list.iter().any(|n| n == number);
+    // No rule looks for captions.
+    let media = coverage("annot-media-clip-ok");
+    assert!(has(&media.not_checked, "1.2.2"));
+    // The basic document has text, but no field and no figure.
+    let basic = coverage("clean");
+    assert!(has(&basic.partly_checked, "1.4.3") && has(&basic.partly_checked, "3.1.2"));
+    assert!(has(&basic.nothing_to_check, "4.1.2") && has(&basic.nothing_to_check, "1.1.1"));
+    // Nobody knows what is on a page that cannot be found.
+    let lost = coverage("page-tree-missing-page");
+    assert!(lost.nothing_to_check.is_empty() && has(&lost.not_checked, "4.1.2"));
+
+    // Some document has something for every criterion that there are rules for.
+    let (mut checked, mut open) = (BTreeSet::new(), BTreeSet::new());
+    for fixture in fixture_suite::all() {
+        let coverage = coverage(fixture.name);
+        checked.extend(coverage.partly_checked);
+        open.extend(coverage.nothing_to_check);
+    }
+    assert!(open.is_subset(&checked), "{open:?} and {checked:?}");
+    assert!(checked.len() >= 9, "{checked:?}");
+    let without_rules = &media.not_checked;
+    assert!(checked.iter().all(|number| !without_rules.contains(number)));
+}
+
+/// Contrast below the enhanced minimum is advice and leaves the result for level AA alone.
+#[test]
+fn enhanced_contrast_is_advice() {
+    let name = "contrast-aaa-warning";
+    let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+    assert_eq!(report.results.wcag.status, "passed");
+    let mut issues = report.issues.iter();
+    let issue = issues.find(|i| i.id == "text-contrast/below-aaa");
+    let issue = issue.expect("advice");
+    assert_eq!(issue.status, "warning");
+    assert_eq!(issue.standards, ["quality"]);
+    assert_eq!(issue.references, ["WCAG 2.2, 1.4.6 (AAA)"]);
 }
 
 /// What PDF/UA asks for and WCAG does not is no WCAG failure.
