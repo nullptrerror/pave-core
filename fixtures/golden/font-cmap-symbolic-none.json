@@ -91,7 +91,8 @@
             "bottom": 695.2,
             "right": 230.40000000000003,
             "top": 719.2
-          }
+          },
+          "context": "Font PaveBox: character code 65"
         },
         {
           "pageNumber": 1,
@@ -100,7 +101,8 @@
             "bottom": 657.6,
             "right": 439.19999999999965,
             "top": 669.6
-          }
+          },
+          "context": "Font PaveBox: character code 84"
         }
       ]
     },

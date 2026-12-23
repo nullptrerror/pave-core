@@ -60,7 +60,8 @@
             "bottom": 617.6,
             "right": 316.79999999999984,
             "top": 629.6
-          }
+          },
+          "context": "\"https://example.com/\""
         }
       ]
     }

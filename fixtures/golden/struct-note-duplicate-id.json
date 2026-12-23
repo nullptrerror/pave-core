@@ -98,7 +98,8 @@
             "bottom": 118.0,
             "right": 156.0,
             "top": 128.0
-          }
+          },
+          "context": "The /ID is \"dup-note\""
         }
       ]
     },

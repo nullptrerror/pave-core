@@ -107,7 +107,8 @@
             "bottom": 500.0,
             "right": 400.0,
             "top": 560.0
-          }
+          },
+          "context": "Stamp annotation"
         }
       ]
     },
@@ -136,7 +137,8 @@
             "bottom": 500.0,
             "right": 400.0,
             "top": 560.0
-          }
+          },
+          "context": "Stamp annotation"
         }
       ]
     }

@@ -118,12 +118,11 @@ pub fn check_font_programs(
             let page = &pages[page];
             let mut occurrence =
                 Occurrence::at(Some(page.page_number), page.leaves[leaf].reported(string));
-            let name = get_dict_entry(doc, font.font, b"BaseFont").and_then(get_name_string);
-            let name = name.unwrap_or_else(|| "without a name".to_string());
+            let label = super::fonts::font_label(doc, font.font);
             occurrence.context = Some(if finding.detail.is_empty() {
-                format!("Font {name}")
+                label
             } else {
-                format!("Font {name}: {}", finding.detail)
+                format!("{label}: {}", finding.detail)
             });
             collector.add_issue(finding.id, finding.caption, finding.status, UA, occurrence);
         }

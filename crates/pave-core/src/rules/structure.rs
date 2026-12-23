@@ -7,7 +7,7 @@
 use crate::collector::IssueCollector;
 use crate::content_model::PageContent;
 use crate::context::ValidationContext;
-use crate::models::Occurrence;
+use crate::models::{quoted, Occurrence};
 use crate::pdf_utils::*;
 use crate::structure_model::{DeclaredParent, LogicalParent, StructureModel};
 use lopdf::ObjectId;
@@ -109,18 +109,22 @@ fn check_text_with_alt(
         "Annot",
     ];
     let is_text = ROLES.contains(&model.elements[index].mapped.as_str());
-    if !is_text || model.text_entry(index, b"Alt").is_none() {
+    if !is_text {
         return;
     }
+    let Some(alt) = model.text_entry(index, b"Alt") else {
+        return;
+    };
     let text = crate::rules::text::element_text(model, index, pages);
     if !text.chars().all(char::is_whitespace) {
-        collector.add_element_issue(
+        collector.add_element_issue_with(
             model,
             index,
             "text-alt/present",
             "Text element has alternative text, which can hide the text itself from assistive technology",
             "warning",
             &["quality"],
+            format!("The alternative text is {}", quoted(&alt)),
         );
     }
 }

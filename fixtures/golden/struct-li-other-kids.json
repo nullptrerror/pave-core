@@ -62,7 +62,8 @@
             "bottom": 597.6,
             "right": 118.8,
             "top": 609.6
-          }
+          },
+          "context": "In element LI"
         }
       ]
     },
@@ -90,7 +91,8 @@
             "bottom": 577.6,
             "right": 118.8,
             "top": 589.6
-          }
+          },
+          "context": "In element LI"
         }
       ]
     },
@@ -118,7 +120,8 @@
             "bottom": 557.6,
             "right": 118.8,
             "top": 569.6
-          }
+          },
+          "context": "In element LI"
         }
       ]
     },
@@ -146,7 +149,8 @@
             "bottom": 537.6,
             "right": 187.20000000000002,
             "top": 549.6
-          }
+          },
+          "context": "In element LI"
         }
       ]
     },
@@ -173,7 +177,8 @@
             "bottom": 537.6,
             "right": 187.20000000000002,
             "top": 629.6
-          }
+          },
+          "context": "The item has no LBody"
         }
       ]
     }
