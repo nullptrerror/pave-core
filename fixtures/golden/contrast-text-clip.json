@@ -1,0 +1,203 @@
+{
+  "schemaVersion": "2.1",
+  "detail": "compact",
+  "document": {
+    "fileName": "contrast-text-clip.pdf",
+    "pages": 1,
+    "sizeBytes": 8465
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "passed",
+      "counts": {
+        "passed": 63,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "version": "2.2",
+      "level": "AA",
+      "counts": {
+        "passed": 36,
+        "warned": 0,
+        "failed": 2
+      },
+      "coverage": {
+        "partlyChecked": [
+          "1.3.1",
+          "1.4.3",
+          "2.4.2",
+          "3.1.1",
+          "3.1.2"
+        ],
+        "nothingToCheck": [
+          "1.1.1",
+          "2.4.3",
+          "2.4.4",
+          "4.1.2"
+        ],
+        "notChecked": [
+          "1.2.1",
+          "1.2.2",
+          "1.2.3",
+          "1.2.4",
+          "1.2.5",
+          "1.3.2",
+          "1.3.3",
+          "1.3.4",
+          "1.3.5",
+          "1.4.1",
+          "1.4.2",
+          "1.4.4",
+          "1.4.5",
+          "1.4.10",
+          "1.4.11",
+          "1.4.12",
+          "1.4.13",
+          "2.1.1",
+          "2.1.2",
+          "2.1.4",
+          "2.2.1",
+          "2.2.2",
+          "2.3.1",
+          "2.4.1",
+          "2.4.5",
+          "2.4.6",
+          "2.4.7",
+          "2.4.11",
+          "2.5.1",
+          "2.5.2",
+          "2.5.3",
+          "2.5.4",
+          "2.5.7",
+          "2.5.8",
+          "3.2.1",
+          "3.2.2",
+          "3.2.3",
+          "3.2.4",
+          "3.2.6",
+          "3.3.1",
+          "3.3.2",
+          "3.3.3",
+          "3.3.4",
+          "3.3.7",
+          "3.3.8",
+          "4.1.3"
+        ]
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 8,
+        "warned": 4,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "heading-text/in-paragraph",
+      "caption": "Paragraph looks like a heading but is not tagged as one",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 01-006",
+        "WCAG 2.2, 1.3.1 (A)",
+        "WCAG 2.2, 2.4.6 (AA)"
+      ],
+      "occurrenceCount": 4,
+      "pages": {
+        "1": 4
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 595.2,
+            "right": 129.6,
+            "top": 619.2
+          },
+          "context": "\"Text\" looks like an H1 heading"
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 555.2,
+            "right": 129.6,
+            "top": 579.2
+          },
+          "context": "\"Text\" looks like an H1 heading"
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 515.2,
+            "right": 129.6,
+            "top": 539.2
+          },
+          "context": "\"Text\" looks like an H1 heading"
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 475.2,
+            "right": 129.6,
+            "top": 499.2
+          },
+          "context": "\"Text\" looks like an H1 heading"
+        }
+      ]
+    },
+    {
+      "id": "text-contrast/below-aa",
+      "caption": "Text contrast is below the WCAG AA minimum",
+      "status": "failed",
+      "standards": [
+        "wcag"
+      ],
+      "references": [
+        "WCAG 2.2, 1.4.3 (AA)"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 595.2,
+            "right": 129.6,
+            "top": 619.2
+          },
+          "context": "Contrast ratio 2.85:1 (minimum 3.0:1 for large text, 24.0 pt)"
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 555.2,
+            "right": 129.6,
+            "top": 579.2
+          },
+          "context": "Contrast ratio 1.29:1 (minimum 3.0:1 for large text, 24.0 pt)"
+        }
+      ]
+    }
+  ]
+}

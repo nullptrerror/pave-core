@@ -237,6 +237,9 @@ pub struct Leaf {
     pub to_unicode: bool,
     /// Tagged paths that are filled: how many points their outlines have, if more than a box.
     pub points: u32,
+    /// The clip made of the shapes of a text (render modes 4 to 7) that the leaf is painted
+    /// through. For a text, the one that it is part of. 0 is none.
+    pub text_clip: u32,
     /// Form XObject placement matrix (`/Matrix` * CTM at `Do`).
     pub placement: Option<[f64; 6]>,
 }
@@ -746,7 +749,8 @@ mod leaf_key {
     pub const TEXT_RUN_FLIPS: usize = 14;
     pub const CLIP_SHAPE_IDS: usize = 15;
     pub const POINTS: usize = 16;
-    pub const COUNT: usize = 17;
+    pub const TEXT_CLIP: usize = 17;
+    pub const COUNT: usize = 18;
     pub const KEYS: [&str; COUNT] = {
         let mut k = [""; COUNT];
         k[KIND] = "kind";
@@ -766,6 +770,7 @@ mod leaf_key {
         k[TEXT_RUN_FLIPS] = "textRunFlips";
         k[CLIP_SHAPE_IDS] = "clipShapeIds";
         k[POINTS] = "points";
+        k[TEXT_CLIP] = "textClip";
         k
     };
 }
@@ -1094,6 +1099,12 @@ fn leaf_from_record_ref(
     } else {
         (Runs::default(), Vec::new())
     };
+    let count = |slot| {
+        let count = field(slot).and_then(|b| crate::leafcode::View::new(b).as_i64());
+        count
+            .and_then(|count| u32::try_from(count).ok())
+            .unwrap_or(0)
+    };
     Some(Leaf {
         kind,
         rects,
@@ -1114,10 +1125,8 @@ fn leaf_from_record_ref(
         placement: field(PLACEMENT).and_then(|b| matrix_of(crate::leafcode::View::new(b))),
         flips,
         to_unicode: false,
-        points: field(POINTS)
-            .and_then(|b| crate::leafcode::View::new(b).as_i64())
-            .and_then(|points| u32::try_from(points).ok())
-            .unwrap_or(0),
+        points: count(POINTS),
+        text_clip: count(TEXT_CLIP),
     })
 }
 
@@ -2339,7 +2348,7 @@ impl PageBuilder {
                     // Fields already extracted onto typed `Leaf` members do not need to be
                     // hashed or retained inside `packed::Data`. On pages without
                     // text, the paths behind it are not read either.
-                    const EXTRACTED_KEYS: [&str; 14] = [
+                    const EXTRACTED_KEYS: [&str; 15] = [
                         "kind",
                         "bounds",
                         "markedContent",
@@ -2354,8 +2363,9 @@ impl PageBuilder {
                         "operator",
                         "rasterOperator",
                         "points",
+                        "textClip",
                     ];
-                    const EXTRACTED_NO_TEXT_KEYS: [&str; 19] = [
+                    const EXTRACTED_NO_TEXT_KEYS: [&str; 20] = [
                         "kind",
                         "bounds",
                         "markedContent",
@@ -2370,6 +2380,7 @@ impl PageBuilder {
                         "operator",
                         "rasterOperator",
                         "points",
+                        "textClip",
                         "subpaths",
                         "strokeSubpaths",
                         "strokeClosed",
@@ -2418,7 +2429,7 @@ impl PageBuilder {
                                 seen_prunable += 1;
                                 continue;
                             }
-                            if l.kind != LeafKind::Text || l.artifact {
+                            if l.kind != LeafKind::Text {
                                 continue;
                             }
                             last_visible_text = Some(leaf_idx);
@@ -2473,7 +2484,7 @@ impl PageBuilder {
                                         }
                                     };
                                     for l in &leaves {
-                                        if l.kind != LeafKind::Text || l.artifact {
+                                        if l.kind != LeafKind::Text {
                                             continue;
                                         }
                                         for rect in l.rects.iter().flatten() {
@@ -2527,7 +2538,7 @@ impl PageBuilder {
                                         }
                                     };
                                     for l in &leaves {
-                                        if l.kind != LeafKind::Text || l.artifact {
+                                        if l.kind != LeafKind::Text {
                                             continue;
                                         }
                                         for rect in l.rects.iter().flatten() {
@@ -2545,6 +2556,8 @@ impl PageBuilder {
                                     continue;
                                 }
                                 let drop_it = match (last_visible_text, &text_grid) {
+                                    // What is painted through the shapes of a text is its colour.
+                                    _ if l.text_clip != 0 => false,
                                     (None, _) | (_, None) => true,
                                     (Some(last_t), Some((r, inv_w, inv_h, grid))) => {
                                         if leaf_idx > last_t {

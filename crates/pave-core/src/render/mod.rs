@@ -422,6 +422,10 @@ pub struct BackdropScene<'a> {
     doc: &'a Document,
     page: &'a PageContent,
     index: SceneIndex,
+    /// What is painted through each clip made of the shapes of a text.
+    through_text: HashMap<u32, Vec<usize>>,
+    /// The last of these clips that was asked for, with an index of what is painted through it.
+    text_clip: RefCell<Option<(u32, SceneIndex)>>,
 }
 
 #[derive(Debug, Clone)]
@@ -679,7 +683,11 @@ impl SubScene {
         let bytes = painted.leaves.byte_len() * 4 + painted.leaves.len() * BYTES_PER_LEAF;
         work.sub_scene_bytes.set(work.sub_scene_bytes.get() + bytes);
         let page = page_content(painted, bbox);
-        let index = SceneIndex::new(&page, depth, Arc::clone(shared), work.clone(), None);
+        // What is painted through the shapes of a text covers little.
+        let is_backdrop = |leaf: &Leaf| leaf.text_clip == 0 || leaf.kind == LeafKind::Text;
+        let leaves = (0..page.leaves.len()).filter(|&idx| is_backdrop(&page.leaves[idx]));
+        let (shared, work) = (Arc::clone(shared), work.clone());
+        let index = SceneIndex::new(&page, depth, shared, work, None, leaves);
         SubScene { page, index, bytes }
     }
 }
@@ -701,30 +709,32 @@ struct ParsedSoftMask {
 }
 
 impl<'a> BackdropScene<'a> {
-    /// Builds a spatial backdrop index borrowing `page` directly without cloning leaf data.
-    pub fn new(doc: &'a Document, page: &'a PageContent) -> Self {
-        Self::new_with_cache(doc, page, Arc::default())
-    }
-
-    /// Builds a spatial backdrop index sharing a document-level `SharedImageCache`.
-    pub fn new_with_cache(
-        doc: &'a Document,
-        page: &'a PageContent,
-        shared: Arc<SharedImageCache>,
-    ) -> Self {
-        Self::new_with_cache_and_roi(doc, page, shared, None)
-    }
-
     /// Builds a spatial backdrop index sharing `shared` and optionally culling backdrop
     /// leaves outside `roi` (e.g. the union bounding box of all visible text on the page).
-    pub fn new_with_cache_and_roi(
+    pub fn new(
         doc: &'a Document,
         page: &'a PageContent,
         shared: Arc<SharedImageCache>,
         roi: Option<[f64; 4]>,
     ) -> Self {
-        let index = SceneIndex::new(page, 0, shared, Work::default(), roi);
-        Self { doc, page, index }
+        // Texts are no background, and nothing behind the last one is.
+        let is_text = |leaf: &Leaf| leaf.kind == LeafKind::Text;
+        let end = page.leaves.iter().rposition(is_text).unwrap_or(0);
+        let mut through_text: HashMap<u32, Vec<usize>> = HashMap::new();
+        for (idx, leaf) in page.leaves.iter().enumerate() {
+            if leaf.text_clip != 0 && !is_text(leaf) {
+                through_text.entry(leaf.text_clip).or_default().push(idx);
+            }
+        }
+        let backdrop = (0..end).filter(|&idx| page.leaves[idx].text_clip == 0);
+        let index = SceneIndex::new(page, 0, shared, Work::default(), roi, backdrop);
+        Self {
+            doc,
+            page,
+            index,
+            through_text,
+            text_clip: RefCell::default(),
+        }
     }
 
     /// Whether the page needs more work than `MAX_WORK`. The colours found since are wrong.
@@ -805,31 +815,6 @@ impl<'a> BackdropScene<'a> {
         )
     }
 
-    /// Evaluates the composited sRGB page backdrop at `(x, y)` before `before_leaf`,
-    /// and the rendered text sRGB colour obtained by compositing `fg_rgb` with `fg_alpha`
-    /// under `style`.
-    #[allow(clippy::too_many_arguments)]
-    pub fn sample_backdrop_and_text(
-        &self,
-        before_leaf: usize,
-        style: &TextPaintStyle,
-        fg_rgb: [f64; 3],
-        fg_alpha: f64,
-        x: f64,
-        y: f64,
-    ) -> ([f64; 3], [f64; 3]) {
-        self.index.sample_backdrop_and_text(
-            self.doc,
-            self.page,
-            before_leaf,
-            style,
-            fg_rgb,
-            fg_alpha,
-            x,
-            y,
-        )
-    }
-
     /// Evaluates a foreground tiling/shading pattern on a text leaf at `(x, y)`, returning
     /// `(rgb, alpha)` per ISO 32000-1 8.7.3 and 11.3.4.
     pub fn sample_text_pattern(
@@ -843,12 +828,22 @@ impl<'a> BackdropScene<'a> {
         (a > 1e-6).then_some((rgb, a))
     }
 
-    /// Returns whether `(x, y)` passes the non-rectangular clipping shapes of `leaf_idx`
-    /// (use when `clipNull` and `clipBounds` were already enforced by the caller).
-    #[inline]
-    pub fn inside_leaf_clip_shapes(&self, leaf_idx: usize, x: f64, y: f64) -> bool {
-        self.index
-            .inside_clip_shapes(&self.page.leaves[leaf_idx], x, y)
+    /// The colour and the opacity at `(x, y)` of what is painted through the clip `clip`, which is
+    /// made of the shapes of a text.
+    pub fn sample_through_text(&self, clip: u32, x: f64, y: f64) -> Option<([f64; 3], f64)> {
+        let leaves = self.through_text.get(&clip)?;
+        let mut last = self.text_clip.borrow_mut();
+        if last.as_ref().is_none_or(|(id, _)| *id != clip) {
+            let work = self.index.work.clone();
+            work.add(leaves.len() + MAX_BANDS);
+            let shared = Arc::clone(&self.index.shared);
+            let leaves = leaves.iter().copied();
+            let index = SceneIndex::new(self.page, 0, shared, work, None, leaves);
+            *last = Some((clip, index));
+        }
+        let (_, index) = last.as_ref()?;
+        let (rgb, a) = index.sample_whole(self.doc, self.page, x, y, None);
+        (a > 1e-6).then_some((rgb, a))
     }
 }
 
@@ -859,6 +854,7 @@ impl SceneIndex {
         shared: Arc<SharedImageCache>,
         work: Work,
         roi: Option<[f64; 4]>,
+        leaves: impl Iterator<Item = usize>,
     ) -> Self {
         work.add(page.leaves.len());
         const OC_HIDDEN: usize = 0;
@@ -892,16 +888,9 @@ impl SceneIndex {
         let mut entries = Vec::new();
         let mut y_min = f64::INFINITY;
         let mut y_max = f64::NEG_INFINITY;
-        let scan_end = if depth == 0 && roi.is_some() {
-            page.leaves
-                .iter()
-                .rposition(|l| l.kind == LeafKind::Text && !l.artifact)
-                .unwrap_or(0)
-        } else {
-            page.leaves.len()
-        };
 
-        for (idx, leaf) in page.leaves[..scan_end].iter().enumerate() {
+        for idx in leaves {
+            let leaf = &page.leaves[idx];
             if !matches!(
                 leaf.kind,
                 LeafKind::Path | LeafKind::Image | LeafKind::Shading
@@ -1201,32 +1190,6 @@ impl SceneIndex {
             }
         }
         None
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn sample_backdrop_and_text(
-        &self,
-        doc: &Document,
-        page: &PageContent,
-        before_leaf: usize,
-        style: &TextPaintStyle,
-        fg_rgb: [f64; 3],
-        fg_alpha: f64,
-        x: f64,
-        y: f64,
-    ) -> ([f64; 3], [f64; 3]) {
-        let band = &self.bands[self.band_index(y)];
-        let limit = band.partition_point(|&e| self.entry(e).leaf_idx < before_leaf);
-        self.sample_backdrop_and_text_from_slice(
-            doc,
-            page,
-            &band[..limit],
-            style,
-            fg_rgb,
-            fg_alpha,
-            x,
-            y,
-        )
     }
 
     /// Scans backwards through `slice[..upto]` for the highest root-level (`!entry.has_groups`)
@@ -2396,6 +2359,7 @@ fn page_content(painted: Painted, bbox: Option<[f64; 4]>) -> PageContent {
                 .filter_map(|id| clip_arcs.get(id.as_u64()? as usize).cloned())
                 .collect();
             let operator = raw.get_str("operator").map(lopdf::content::operator_name);
+            let text_clip = raw.get_i64("textClip").unwrap_or(0) as u32;
             Leaf {
                 kind,
                 rects,
@@ -2412,6 +2376,7 @@ fn page_content(painted: Painted, bbox: Option<[f64; 4]>) -> PageContent {
                 flips: Vec::new(),
                 to_unicode: false,
                 points: 0,
+                text_clip,
                 placement: None,
             }
         })
