@@ -8,12 +8,14 @@ use crate::collector::IssueCollector;
 use crate::content_model::{union, union_all, Leaf, LeafKind, Mark, PageContent};
 use crate::language::{self, Tag};
 use crate::models::{quoted, Bounds, Occurrence};
+use crate::rules::part_2::is_private_use;
 use crate::structure_model::{ContentRef, Kid, StructureModel};
 use crate::text::Glyph;
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 const UA_WCAG: &[&str] = &["pdfua", "wcag"];
+const WCAG: &[&str] = &["wcag"];
 
 #[derive(Clone, Copy)]
 struct OwnerScope {
@@ -21,6 +23,9 @@ struct OwnerScope {
     actual_text: bool,
     lang: bool,
     element_actual_text: bool,
+    element_alt: bool,
+    /// Whether it is in a label (`Lbl`), such as that of a list item.
+    is_label: bool,
 }
 
 fn owner_scope(
@@ -44,7 +49,18 @@ fn owner_scope(
         }
         has_actual(model, e, actual_memo)
     });
+    let around = model.index_of(owner).into_iter().flat_map(|index| {
+        let above = model.ancestors(index);
+        std::iter::once(index).chain(above)
+    });
+    let (mut element_alt, mut is_label) = (false, false);
+    for index in around {
+        element_alt = element_alt || model.has_visible_text(index, b"Alt");
+        is_label |= model.elements[index].mapped == "Lbl";
+    }
     OwnerScope {
+        element_alt,
+        is_label,
         attached,
         actual_text: attached && model.owner_chain_has(owner, b"ActualText"),
         lang: need_lang && attached && model.owner_chain_has(owner, b"Lang"),
@@ -78,6 +94,17 @@ fn mark_scope_of<'p>(
                 }
             })
     })
+}
+
+/// What the marks around a text say about it.
+#[derive(Clone, Copy)]
+struct MarkScope {
+    no_actual_scope: bool,
+    has_lang: bool,
+    actual_text: bool,
+    /// Whether an `/Alt` stands for it.
+    alt: bool,
+    is_label: bool,
 }
 
 /// Whether `text` holds a value that stands for no character: U+0000, U+FEFF, or U+FFFE.
@@ -141,22 +168,92 @@ fn check_mapping(
     false
 }
 
+/// The shapes that programs draw in front of list items, as fonts for symbols number them.
+const BULLETS: [char; 10] = [
+    '\u{f06c}', '\u{f06e}', '\u{f071}', '\u{f072}', '\u{f075}', '\u{f076}', '\u{f0a7}', '\u{f0a8}',
+    '\u{f0b7}', '\u{f0d8}',
+];
+/// The space of fonts for symbols.
+const BLANK: char = '\u{f020}';
+
+/// Whether a string has a character that readers cannot make sense of although it has a Unicode
+/// value: U+FFFD, or one of a private use area. No text stands for the string.
+fn check_meaning(
+    leaf: &Leaf,
+    glyphs: &[Glyph],
+    is_label: bool,
+    part: u32,
+    at: impl Fn() -> Occurrence,
+    collector: &mut IssueCollector,
+) -> bool {
+    /// All of these characters have UTF-8 forms that start with this byte or a higher one.
+    const FIRST: u8 = 0xEE;
+    let texts = glyphs.iter().filter_map(|glyph| glyph.text.as_deref());
+    let mut texts = texts.filter(|text| text.bytes().any(|byte| byte >= FIRST));
+    let Some(first) = texts.next() else {
+        return true;
+    };
+    let chars = || {
+        std::iter::once(first)
+            .chain(texts.clone())
+            .flat_map(str::chars)
+    };
+    let font = leaf.font["baseFontName"].as_str();
+    let font = font.map_or("Font without a name".to_string(), |name| {
+        format!("Font {name}")
+    });
+    let place = |c: char| at().about(format!("{font}: U+{:04X}", c as u32));
+    if let Some(c) = chars().find(|c| part == 2 && is_private_use(*c)) {
+        collector.add_issue(
+            "private-use/in-content",
+            "Content has characters without a standard meaning (private use area), and no text stands for them",
+            "failed",
+            &["pdfua"],
+            place(c),
+        );
+    }
+    if chars().any(|c| c == char::REPLACEMENT_CHARACTER) {
+        collector.add_issue(
+            "unicode-mapping/replacement",
+            "Text maps to U+FFFD, which stands for an unknown character, so it cannot be read aloud or searched",
+            "failed",
+            WCAG,
+            place(char::REPLACEMENT_CHARACTER),
+        );
+        return false;
+    }
+    let is_plain = |c: &char| BULLETS.contains(c) || *c == BLANK;
+    let is_symbol = |c: &char| is_private_use(*c) && !is_label && !is_plain(c);
+    let Some(c) = chars().find(is_symbol) else {
+        return true;
+    };
+    collector.add_issue(
+        "unicode-mapping/private-use",
+        "Text has a symbol without a standard meaning (private use area); if it says something, it needs a text",
+        "warning",
+        WCAG,
+        place(c),
+    );
+    false
+}
+
 fn check_text_on_page<'p>(
     page: &'p PageContent,
     mut scope: impl FnMut(&'p str) -> OwnerScope,
     has_doc_lang: bool,
+    part: u32,
     collector: &mut IssueCollector,
 ) {
     let page_number = page.page_number;
-    let mut last_marks: Option<(usize, bool, bool, bool)> = None;
-    let mut page_passes: usize = 0;
+    let mut last_marks: Option<(usize, MarkScope)> = None;
+    let (mut page_passes, mut only_mapped) = (0usize, 0usize);
     for leaf in page.leaves.iter().filter(|l| l.kind == LeafKind::Text) {
         // Assistive technology passes over artifacts, such as page numbers, so WCAG does not ask for
         // their language. ISO 14289-1, 7.2 does for all text.
         let standards = if leaf.artifact { &["pdfua"] } else { UA_WCAG };
         let ptr = std::sync::Arc::as_ptr(&leaf.marks) as *const () as usize;
-        let (no_actual_scope, has_lang, actual_text) = match last_marks {
-            Some((cached_ptr, a, b, c)) if cached_ptr == ptr => (a, b, c),
+        let scope = match last_marks {
+            Some((cached_ptr, scope)) if cached_ptr == ptr => scope,
             _ => {
                 let no_actual_scope = !mark_scope_of(&leaf.marks, b"ActualText", &mut scope);
                 let has_lang = has_doc_lang || mark_scope_of(&leaf.marks, b"Lang", &mut scope);
@@ -165,15 +262,38 @@ fn check_text_on_page<'p>(
                         .mcid_mark()
                         .and_then(|m| m.owner.as_deref())
                         .is_some_and(|owner| scope(owner).element_actual_text);
-                last_marks = Some((ptr, no_actual_scope, has_lang, actual_text));
-                (no_actual_scope, has_lang, actual_text)
+                let element = leaf.mcid_mark().and_then(|m| m.owner.as_deref());
+                let element = element.map(&mut scope);
+                let is_alt = |m: &Mark| m.alt.as_deref().is_some_and(|alt| !alt.trim().is_empty());
+                let found = MarkScope {
+                    no_actual_scope,
+                    has_lang,
+                    actual_text,
+                    alt: leaf.marks.iter().any(is_alt) || element.is_some_and(|e| e.element_alt),
+                    is_label: element.is_some_and(|e| e.is_label),
+                };
+                last_marks = Some((ptr, found));
+                found
             }
         };
+        let MarkScope {
+            no_actual_scope,
+            has_lang,
+            actual_text,
+            ..
+        } = scope;
         for i in 0..leaf.rects.len() {
             let glyphs = leaf.strings.get(i);
             if let Some(glyphs) = glyphs.as_ref() {
                 let at = || Occurrence::at(Some(page_number), leaf.bounds(i));
-                page_passes += usize::from(check_mapping(leaf, glyphs, actual_text, at, collector));
+                if check_mapping(leaf, glyphs, actual_text, at, collector) {
+                    let is_clear = leaf.artifact
+                        || actual_text
+                        || scope.alt
+                        || check_meaning(leaf, glyphs, scope.is_label, part, at, collector);
+                    page_passes += usize::from(is_clear);
+                    only_mapped += usize::from(!is_clear);
+                }
             }
             if !no_actual_scope || glyphs.is_none() {
                 continue;
@@ -192,12 +312,14 @@ fn check_text_on_page<'p>(
         }
     }
     collector.record_passes_of("text-language", UA_WCAG, page_passes);
+    collector.record_passes_of("text-language", &["pdfua"], only_mapped);
 }
 
 pub fn check_text(
     model: &StructureModel,
     pages: &[PageContent],
     document_has_lang: bool,
+    part: u32,
     collector: &mut IssueCollector,
 ) {
     let need_lang = !document_has_lang;
@@ -280,6 +402,7 @@ pub fn check_text(
                                                 page,
                                                 |owner| owners_ref[owner],
                                                 document_has_lang,
+                                                part,
                                                 &mut c,
                                             );
                                         }
@@ -315,7 +438,7 @@ pub fn check_text(
             .or_insert_with(|| owner_scope(model, owner, need_lang, &mut actual_memo))
     };
     for page in pages {
-        check_text_on_page(page, &mut scope, document_has_lang, collector);
+        check_text_on_page(page, &mut scope, document_has_lang, part, collector);
     }
 }
 

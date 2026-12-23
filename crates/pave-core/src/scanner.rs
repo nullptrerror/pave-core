@@ -236,7 +236,7 @@ impl Scanner {
             run!(c, check_artifacted_body_paragraphs(model, content));
             run!(c, check_artifacts_in_tagged_content(model, content));
             run!(c, check_parent_tree(ctx, model, content));
-            run!(c, check_text(model, content, document_has_lang));
+            run!(c, check_text(model, content, document_has_lang, ctx.part));
             run!(c, check_readable(ctx, model, content, readable));
             run!(c, check_link_text(model, content));
             run!(c, check_link_colors(ctx, model, content));
