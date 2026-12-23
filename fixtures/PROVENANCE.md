@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **373**
+Total fixtures: **378**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -272,6 +272,7 @@ Total fixtures: **373**
 | `pdfs/struct-standard-remapped-to-unmapped.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | RoleMap remapping standard type /Document to unmapped non-standard target /Book (ISO 14289-1, 7.1) |
 | `pdfs/struct-standard-remapped.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | the RoleMap maps the standard type P to Span |
 | `pdfs/struct-standard-to-itself.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | the RoleMap maps the standard type P to P |
+| `pdfs/struct-table-headers-data-cell.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table whose last data cell names a header cell and, as another header, a data cell; a header cell names one that does not exist |
 | `pdfs/struct-table-headers-ids-partial.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table where one data cell names no headers and the corner header cell has no /Scope |
 | `pdfs/struct-table-headers-ids.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table whose data cells all name their headers, with an unused corner header cell (ISO 14289-1, 7.5) |
 | `pdfs/struct-table-headers-unknown.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table whose data cell names a header that does not exist |
@@ -326,6 +327,7 @@ Total fixtures: **373**
 | `pdfs/text-kid-string.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a structure element whose /K holds a string |
 | `pdfs/text-mcid-missing.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a structure element referring to an MCID the page does not have |
 | `pdfs/text-mcid-no-page.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a structure element whose kid is a bare MCID with no /Pg anywhere |
+| `pdfs/text-mcid-repeated.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two paragraphs of a page with the same marked-content identifier, and a form with two lines that also share one (ISO 32000-1, 14.7.4.2) |
 | `pdfs/text-nonsymbolic-tt-differences.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | the box font with an encoding dictionary of /Differences only, no /BaseEncoding |
 | `pdfs/text-nonsymbolic-tt-no-encoding.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a non-symbolic TrueType font without an /Encoding entry (ISO 14289-1, 7.21.6) |
 | `pdfs/text-nonsymbolic-tt-standard-encoding.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a non-symbolic TrueType font with /Encoding /StandardEncoding instead of WinAnsiEncoding or MacRomanEncoding (ISO 14289-1, 7.21.6) |
@@ -382,5 +384,8 @@ Total fixtures: **373**
 | `pdfs/tree-widget-objr-no-pg.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a text field without /TU whose OBJR in a Form element has no /Pg and whose Form has no /Pg (ISO 32000-1, Table 325) |
 | `pdfs/xobject-reference-ref.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Form XObject carrying a /Ref external document reference dictionary (ISO 14289-1, 7.20) |
 | `pdfs/xobject-shared-resources-dag.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Multiple Form XObjects sharing a single /Resources dictionary with their page terminate in linear time without exponential traversal blowup (ISO 32000-1, 8.10) |
+| `pdfs/xobject-tagged-form-reused.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a form with tagged content that is painted twice on the first page and once on the second (ISO 14289-1, 7.20) |
+| `pdfs/xobject-tagged-form.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a form with tagged content that is painted once |
+| `pdfs/xobject-untagged-form-reused.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a form that is painted twice as an artifact and still has marked-content identifiers, but no /StructParents |
 | `pdfs/xref-startxref-space.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | PDF trailer separating startxref and its byte offset with a horizontal space instead of a newline loads cleanly in lenient mode (ISO 32000-1, 7.5.5) |
 | `pdfs/xref-stream-two-byte-records.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Incremental PDF 1.5 cross-reference stream using /W [0 2 0] (default entry type 1 and generation 0) loads cleanly (ISO 32000-1, 7.5.8.2) |

@@ -260,6 +260,45 @@ fn nested_artifact<'m>(marks: &[&'m Mark]) -> Option<&'m Mark> {
         .then(|| marks[k])
 }
 
+/// Where the marked-content sequences of a page are.
+pub(super) struct SequenceBounds<'a> {
+    page: &'a PageContent,
+    /// For each sequence, its leaves. Most pages need none.
+    leaves: Option<FastMap<u64, Vec<usize>>>,
+}
+
+impl<'a> SequenceBounds<'a> {
+    pub(super) fn new(page: &'a PageContent) -> Self {
+        Self { page, leaves: None }
+    }
+
+    pub(super) fn of(&mut self, seq: u64) -> Option<Bounds> {
+        let page = self.page;
+        let by_seq = self.leaves.get_or_insert_with(|| {
+            let mut by_seq: FastMap<u64, Vec<usize>> = Default::default();
+            for (l, leaf) in page.leaves.iter().enumerate() {
+                for s in leaf.marks.iter().filter_map(|m| m.seq) {
+                    let list = by_seq.entry(s).or_default();
+                    if list.last() != Some(&l) {
+                        list.push(l);
+                    }
+                }
+            }
+            by_seq
+        });
+        let leaves: &[usize] = by_seq.get(&seq).map_or(&[], Vec::as_slice);
+        let mark = leaves
+            .first()
+            .and_then(|&l| page.leaves[l].marks.iter().find(|m| m.seq == Some(seq)))?;
+        let stream = mark.stream.as_deref();
+        let b = crate::structure_model::node_bounds(page, leaves, stream, mark.placement)?;
+        Some(
+            mark.placement
+                .map_or(b, |p| crate::content_model::place(p, b)),
+        )
+    }
+}
+
 /// Checks `artifact-nesting` and `tagged-nesting` across marked-content
 /// sequences (ISO 14289-1, 7.1).
 pub fn check_artifacts_in_tagged_content(
@@ -276,35 +315,7 @@ pub fn check_artifacts_in_tagged_content(
         if cutoff.is_some_and(|cut| (page.page_number, 0) >= cut) {
             continue;
         }
-        let mut by_seq: Option<FastMap<u64, Vec<usize>>> = None;
-        let mut bounds = |seq: u64| -> Option<Bounds> {
-            let by_seq = by_seq.get_or_insert_with(|| {
-                let mut by_seq: FastMap<u64, Vec<usize>> = Default::default();
-                for (l, leaf) in page.leaves.iter().enumerate() {
-                    for s in leaf.marks.iter().filter_map(|m| m.seq) {
-                        let list = by_seq.entry(s).or_default();
-                        if list.last() != Some(&l) {
-                            list.push(l);
-                        }
-                    }
-                }
-                by_seq
-            });
-            let leaves: &[usize] = by_seq.get(&seq).map_or(&[], Vec::as_slice);
-            let mark = leaves
-                .first()
-                .and_then(|&l| page.leaves[l].marks.iter().find(|m| m.seq == Some(seq)))?;
-            let b = crate::structure_model::node_bounds(
-                page,
-                leaves,
-                mark.stream.as_deref(),
-                mark.placement,
-            )?;
-            Some(
-                mark.placement
-                    .map_or(b, |p| crate::content_model::place(p, b)),
-            )
-        };
+        let mut sequences = SequenceBounds::new(page);
         let reached: Option<Vec<Option<u64>>> = cutoff.map(|_| {
             page.leaves
                 .iter()
@@ -337,7 +348,7 @@ pub fn check_artifacts_in_tagged_content(
                         "Artifact sits inside tagged content",
                         "failed",
                         STANDARDS,
-                        Occurrence::at(Some(page.page_number), bounds(id)),
+                        Occurrence::at(Some(page.page_number), sequences.of(id)),
                     );
                 } else {
                     page_passes += 1;
@@ -350,7 +361,7 @@ pub fn check_artifacts_in_tagged_content(
                         "Tagged content sits inside an artifact",
                         "failed",
                         STANDARDS,
-                        Occurrence::at(Some(page.page_number), bounds(id)),
+                        Occurrence::at(Some(page.page_number), sequences.of(id)),
                     );
                 } else {
                     page_passes += 1;

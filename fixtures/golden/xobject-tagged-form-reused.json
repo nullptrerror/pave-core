@@ -1,0 +1,82 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "xobject-tagged-form-reused.pdf",
+    "pages": 2,
+    "sizeBytes": 8568
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 69,
+        "warned": 0,
+        "failed": 2
+      }
+    },
+    "wcag": {
+      "status": "passed",
+      "counts": {
+        "passed": 72,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 6,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "reused-form/tagged-content",
+      "caption": "Form with tagged content is painted more than once",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.20",
+        "Matterhorn 30-002",
+        "ISO 32000-1:2008, 14.7.4.2"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 1,
+        "2": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 417.6,
+            "right": 151.20000000000002,
+            "top": 449.6
+          },
+          "context": "The form is first painted on page 1"
+        },
+        {
+          "pageNumber": 2,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 517.6,
+            "right": 151.20000000000002,
+            "top": 549.6
+          },
+          "context": "The form is first painted on page 1"
+        }
+      ]
+    }
+  ]
+}

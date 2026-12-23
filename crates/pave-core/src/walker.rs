@@ -4234,6 +4234,8 @@ impl Walker<'_> {
         let mut clip_pending = false;
         let mut clip_even_odd = false;
         let mut objects = ObjectState::PAGE;
+        // Identifiers of marked content that this painting of the stream has used.
+        let mut identifiers: HashSet<i64> = HashSet::new();
         let (mut stream_stopped, mut stream_stop_pending) = (false, false);
         let tolerant = self.lenient;
         let stream_mode = tolerant || self.state_violation.is_none();
@@ -5097,8 +5099,12 @@ impl Walker<'_> {
                             })
                         };
                         if let Some(m) = mcid {
-                            self.sequences.push(json!({"mcid":m,"tag":String::from_utf8_lossy(tag),"streamObjectId":stream,"ownerId":owner,"seq":self.sequence_count+1,
-                        "inArtifact":tag==b"Artifact" || marks_cache.artifact,"alt":property(b"Alt"),"actualText":property(b"ActualText"),"marks":stack()}));
+                            let mut sequence = json!({"mcid":m,"tag":String::from_utf8_lossy(tag),"streamObjectId":stream,"ownerId":owner,"seq":self.sequence_count+1,
+                        "inArtifact":tag==b"Artifact" || marks_cache.artifact,"alt":property(b"Alt"),"actualText":property(b"ActualText"),"marks":stack()});
+                            if !identifiers.insert(m) {
+                                sequence["repeated"] = true.into();
+                            }
+                            self.sequences.push(sequence);
                         }
                         // The validator also needs sequences without an MCID (artifact nesting), empty ones included.
                         else if self.lenient {
