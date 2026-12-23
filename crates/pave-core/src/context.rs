@@ -121,20 +121,25 @@ fn number_tree_defect(
     Ok(span)
 }
 
+/// The document catalog, or why there is none to read.
+pub(crate) fn catalog_of(doc: &Document) -> Result<&Dictionary, String> {
+    doc.catalog().map_err(|e| {
+        // Decryption removes `/Encrypt`, so it is still there if the password is not known.
+        if doc.is_encrypted() {
+            "The file is protected with a password, so it cannot be checked".to_string()
+        } else {
+            format!("The file has no document catalog: {e}")
+        }
+    })
+}
+
 impl<'a> ValidationContext<'a> {
     pub fn new(doc: &'a Document) -> Result<Self, String> {
         Self::new_with_hooks(doc, &DEFAULT_HOOKS)
     }
 
     pub fn new_with_hooks(doc: &'a Document, hooks: &'a dyn ScanHooks) -> Result<Self, String> {
-        let catalog = doc.catalog().map_err(|e| {
-            // Decryption removes `/Encrypt`, so it is still there if the password is not known.
-            if doc.is_encrypted() {
-                "The file is protected with a password, so it cannot be checked".to_string()
-            } else {
-                format!("The file has no document catalog: {e}")
-            }
-        })?;
+        let catalog = catalog_of(doc)?;
         let pages = doc.get_pages();
 
         let mut struct_tree_root_id = None;

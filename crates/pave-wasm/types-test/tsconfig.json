@@ -1,0 +1,12 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "target": "es2022",
+    "lib": ["es2022", "dom", "esnext.disposable"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "paths": { "@nxf/pave-core": ["../pkg-web/pave_wasm.d.ts"] }
+  },
+  "files": ["report.ts"]
+}

@@ -3318,6 +3318,8 @@ fn files_that_cannot_be_read_as_usual() {
     doc.save_to(&mut locked).unwrap();
     let error = Scanner::scan_bytes(&locked, "f.pdf", None).unwrap_err();
     assert!(error.contains("password"), "{error}");
+    let export = pave_core::leaf_export::extract_page_leaves(&locked, None, None);
+    assert_eq!(export.unwrap_err(), error);
 
     let issues = |pdf: &[u8]| {
         let report = Scanner::scan_bytes(pdf, "f.pdf", None).unwrap();

@@ -17,6 +17,7 @@ use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 
 /// Upper bound on exported leaves per page to keep serialized payloads bounded on dense drawings.
+/// [`PageLeaves::leaves_left_out`] counts the others.
 pub const MAX_LEAVES_PER_PAGE: usize = 4096;
 
 /// Document-level response containing extracted geometric/typographic page leaves.
@@ -35,8 +36,14 @@ pub struct PageLeaves {
     pub media_box: [f64; 4],
     pub crop_box: [f64; 4],
     pub rotation: i64,
+    /// The length of `leaves`.
     pub leaf_count: usize,
+    /// How many more leaves the page has. What is painted last is left out.
+    pub leaves_left_out: usize,
     pub leaves: Vec<PageLeaf>,
+    /// Why parts of the page could not be read.
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub errors: Vec<String>,
 }
 
 /// Compact painted content leaf record.
@@ -91,6 +98,7 @@ pub fn extract_page_leaves(
 ) -> Result<PageLeavesDocument, String> {
     let doc = crate::pdf_utils::load_document_bounded(bytes)
         .map_err(|e| format!("The file cannot be read as a PDF: {e}"))?;
+    crate::context::catalog_of(&doc)?;
     Ok(extract_document_page_leaves(
         &doc,
         max_pages,
@@ -115,10 +123,15 @@ pub fn extract_document_page_leaves(
     for (&orig_page, pc) in selected.iter().zip(loaded.iter()) {
         let (media_box, crop_box, rotation) = inherited_page_geom(doc, all_page_ids[orig_page]);
         let mut leaves = Vec::new();
-        for leaf in &pc.leaves {
-            if leaves.len() >= MAX_LEAVES_PER_PAGE {
-                break;
+        let mut leaves_left_out = 0;
+        let mut export = |leaf: PageLeaf| {
+            if leaves.len() < MAX_LEAVES_PER_PAGE {
+                leaves.push(leaf);
+            } else {
+                leaves_left_out += 1;
             }
+        };
+        for leaf in &pc.leaves {
             if leaf.raw["ocHidden"] == true || leaf.raw["clipNull"] == true {
                 continue;
             }
@@ -135,9 +148,6 @@ pub fn extract_document_page_leaves(
                     let alpha =
                         (leaf.raw["fillAlpha"].as_f64().unwrap_or(1.0) * 100.0).round() / 100.0;
                     for i in 0..leaf.rects.len() {
-                        if leaves.len() >= MAX_LEAVES_PER_PAGE {
-                            break;
-                        }
                         let Some(r) = leaf.rects[i] else { continue };
                         let text: String = leaf
                             .strings
@@ -165,7 +175,7 @@ pub fn extract_document_page_leaves(
                                 | '*'
                                 | '\u{2013}'
                         );
-                        leaves.push(PageLeaf {
+                        export(PageLeaf {
                             k: 0,
                             b: [
                                 r.left.min(r.right),
@@ -215,7 +225,7 @@ pub fn extract_document_page_leaves(
                     } else {
                         rgb_vec(&leaf.raw["strokeColor"])
                     };
-                    leaves.push(PageLeaf {
+                    export(PageLeaf {
                         k,
                         b: [l, b, ri, t],
                         ar: u8::from(leaf.artifact),
@@ -240,7 +250,9 @@ pub fn extract_document_page_leaves(
             crop_box,
             rotation,
             leaf_count,
+            leaves_left_out,
             leaves,
+            errors: pc.unread.clone(),
         });
     }
 
@@ -334,8 +346,8 @@ mod tests {
     use super::*;
     use lopdf::{dictionary, Stream};
 
-    #[test]
-    fn extracts_text_and_path_leaves() {
+    /// A document with one page of `content`.
+    fn page_of(content: &[u8]) -> Document {
         let mut doc = Document::with_version("1.7");
         let pages_id = doc.new_object_id();
         let font_id = doc.add_object(dictionary! {
@@ -343,11 +355,7 @@ mod tests {
             "Subtype" => "Type1",
             "BaseFont" => "Helvetica-Bold",
         });
-        let content_id = doc.add_object(Stream::new(
-            dictionary! {},
-            b"0.9 0.9 0.9 rg 50 700 400 40 re f 0 0 0 rg BT /F1 18 Tf 60 715 Td (HELLO 2026) Tj ET"
-                .to_vec(),
-        ));
+        let content_id = doc.add_object(Stream::new(dictionary! {}, content.to_vec()));
         let page_id = doc.add_object(dictionary! {
             "Type" => "Page",
             "Parent" => pages_id,
@@ -368,7 +376,14 @@ mod tests {
             "Pages" => pages_id,
         });
         doc.trailer.set("Root", catalog_id);
+        doc
+    }
 
+    #[test]
+    fn extracts_text_and_path_leaves() {
+        let doc = page_of(
+            b"0.9 0.9 0.9 rg 50 700 400 40 re f 0 0 0 rg BT /F1 18 Tf 60 715 Td (HELLO 2026) Tj ET",
+        );
         let extracted = extract_document_page_leaves(&doc, None, None);
         assert_eq!(extracted.page_count, 1);
         assert_eq!(extracted.pages.len(), 1);
@@ -384,5 +399,44 @@ mod tests {
         assert_eq!(txt.up, Some(1));
         assert_eq!(txt.dg, Some(4));
         assert_eq!(txt.fs, Some(18.0));
+    }
+
+    #[test]
+    fn an_export_says_what_it_leaves_out() {
+        let export = |content: &[u8]| {
+            let mut found = extract_document_page_leaves(&page_of(content), None, None);
+            found.pages.remove(0)
+        };
+        for (painted, left_out) in [(MAX_LEAVES_PER_PAGE, 0), (MAX_LEAVES_PER_PAGE + 3, 3)] {
+            // What is not visible does not count.
+            let content = "0 0 5 5 re f ".repeat(painted) + "BT /F1 9 Tf 3 Tr (hidden) Tj ET";
+            let page = export(content.as_bytes());
+            assert_eq!(page.leaves.len(), MAX_LEAVES_PER_PAGE);
+            assert_eq!(page.leaf_count, MAX_LEAVES_PER_PAGE);
+            assert_eq!(page.leaves_left_out, left_out);
+            assert!(page.errors.is_empty());
+        }
+    }
+
+    #[test]
+    fn an_export_says_what_could_not_be_read() {
+        let mut doc = page_of(b"0 0 5 5 re f");
+        let page = doc.get_pages()[&1];
+        let broken = Stream::new(
+            dictionary! { "Filter" => "Unknown" },
+            b"0 0 5 5 re f".to_vec(),
+        );
+        let broken = doc.add_object(broken);
+        doc.get_dictionary_mut(page)
+            .unwrap()
+            .set("Contents", broken);
+        let found = extract_document_page_leaves(&doc, None, None);
+        assert!(found.pages[0].leaves.is_empty());
+        assert_eq!(
+            found.pages[0].errors.len(),
+            1,
+            "{:?}",
+            found.pages[0].errors
+        );
     }
 }
