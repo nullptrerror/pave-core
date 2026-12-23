@@ -1,0 +1,80 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "text-mcid-repeated.pdf",
+    "pages": 1,
+    "sizeBytes": 8257
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 55,
+        "warned": 0,
+        "failed": 2
+      }
+    },
+    "wcag": {
+      "status": "passed",
+      "counts": {
+        "passed": 55,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 6,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "file-syntax/marked-content-repeated",
+      "caption": "Marked-content identifier is used more than once in the same content (ISO 32000-1, 14.7.4.2)",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 6.1",
+        "ISO 32000-1:2008"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 577.6,
+            "right": 194.40000000000003,
+            "top": 589.6
+          },
+          "context": "Identifier 2 is used again in the content of the page"
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 517.6,
+            "right": 151.20000000000002,
+            "top": 529.6
+          },
+          "context": "Identifier 0 is used again in the form 11 0"
+        }
+      ]
+    }
+  ]
+}
