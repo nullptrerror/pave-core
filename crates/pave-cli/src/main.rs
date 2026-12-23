@@ -9,13 +9,13 @@ static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 mod args;
 mod summary;
 
-use args::{Command, Format, Scan};
+use args::{Command, Format, Scan, Standard};
 use pave_core::hooks::{DefaultHooks, ScanHooks};
 use pave_core::{ScanReport, Scanner};
 use std::env;
 use std::fs;
 use std::io::{BufWriter, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process;
 
 /// The exit code for a file that fails a standard given with `--check`.
@@ -30,6 +30,7 @@ fn main() {
         Command::Help => print!("{}", args::HELP),
         Command::Version => println!("pave {}", env!("CARGO_PKG_VERSION")),
         Command::Batch { minify } => batch(minify),
+        Command::Check { inputs, checks } => process::exit(check(&inputs, &checks)),
         Command::Scan(options) => process::exit(scan(&options).unwrap_or_else(|e| {
             eprintln!("{e}");
             1
@@ -54,9 +55,59 @@ fn scan_file(input: &Path, hooks: &dyn ScanHooks) -> Result<ScanReport, String> 
         .and_then(|n| n.to_str())
         .unwrap_or("document.pdf");
     let report = Scanner::scan_bytes_with_hooks(&bytes, file_name, Some(path.clone()), hooks);
-    // The process ends soon, and then the system takes back large buffers at once.
-    std::mem::forget(bytes);
     report.map_err(|e| format!("Scan error: {e}"))
+}
+
+/// `text` without tabs and line breaks, which separate the results.
+fn in_one_field(text: &str) -> String {
+    text.replace(['\t', '\n', '\r'], " ")
+}
+
+/// Checks files against standards, writes a line about each, and returns the exit code.
+fn check(inputs: &[PathBuf], checks: &[Standard]) -> i32 {
+    let mut lines = std::io::stdout().lock();
+    let (mut unread, mut not_met) = (0, 0);
+    for input in inputs {
+        let path = in_one_field(&input.display().to_string());
+        let line = match scan_file(input, &ForSummary) {
+            Err(e) => {
+                unread += 1;
+                format!("error\t{path}\t{}", in_one_field(&e))
+            }
+            Ok(report) => {
+                let wrong = checks.iter().filter(|check| !check.is_met(&report));
+                let wrong: Vec<(&str, String)> = wrong
+                    .map(|check| (check.name(), check.status(&report).to_string()))
+                    .collect();
+                drop_report_fast(report);
+                if wrong.is_empty() {
+                    format!("passed\t{path}")
+                } else {
+                    not_met += 1;
+                    let has_failed = wrong.iter().any(|(_, status)| status == "failed");
+                    let worst = if has_failed { "failed" } else { "not-checked" };
+                    let wrong: Vec<String> = wrong
+                        .iter()
+                        .map(|(name, status)| format!("{name}: {status}"))
+                        .collect();
+                    format!("{worst}\t{path}\t{}", wrong.join(", "))
+                }
+            }
+        };
+        let written = writeln!(lines, "{line}").and_then(|()| lines.flush());
+        if let Err(e) = written {
+            eprintln!("Failed to write the results: {e}");
+            return 1;
+        }
+    }
+    let count = inputs.len();
+    let passed = count - unread - not_met;
+    eprintln!("{passed} of {count} files passed, {not_met} did not, {unread} could not be scanned");
+    match (unread, not_met) {
+        (0, 0) => 0,
+        (0, _) => NOT_MET,
+        _ => 1,
+    }
 }
 
 /// Scans one file, writes its report, and returns the exit code.
@@ -131,7 +182,7 @@ fn batch(minify: bool) {
         let ms = started.elapsed().as_millis();
         let answer = match result {
             Ok(()) => format!("ok\t{ms}"),
-            Err(e) => format!("error\t{ms}\t{}", e.replace(['\t', '\n', '\r'], " ")),
+            Err(e) => format!("error\t{ms}\t{}", in_one_field(&e)),
         };
         if writeln!(answers, "{answer}")
             .and_then(|()| answers.flush())

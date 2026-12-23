@@ -36,13 +36,38 @@ pave document.pdf                    # JSON report on standard output
 pave document.pdf -o report.json     # JSON report in a file
 pave document.pdf --text             # short summary for people
 pave document.pdf --check pdfua      # exit code 2 unless the file passes PDF/UA
+pave docs/*.pdf --check wcag         # the same for several files, with a line about each
 ```
 
 | Exit code | Meaning |
 | --- | --- |
-| 0 | The file was scanned. With `--check`, it has no failure and no unfinished check for the standards given. |
-| 1 | The file cannot be scanned, the report cannot be written, or an option is wrong. |
-| 2 | With `--check`: the file fails one of the standards, or could not be fully checked for it. |
+| 0 | All files were scanned. With `--check`, none of them has a failure or an unfinished check for the standards given. |
+| 1 | A file cannot be scanned, the report cannot be written, or an option is wrong. |
+| 2 | With `--check`: a file fails one of the standards, or could not be fully checked for it. |
+
+### Checking many files
+
+With several files, `--check` writes a line for each file instead of a report. A line has the result, the path, and the standards that are not met, with tabs between them:
+
+```text
+passed	docs/guide.pdf
+failed	docs/report.pdf	pdfua: failed, wcag: failed
+not-checked	docs/scan.pdf	pdfua: not-checked
+error	docs/broken.pdf	Scan error: The file cannot be read as a PDF: ...
+```
+
+The exit code is 0 only if all files passed. For example, this step of a GitHub Actions workflow fails if one of them does not:
+
+```yaml
+- name: Check the PDF files
+  shell: bash
+  run: |
+    shopt -s globstar nullglob
+    files=(docs/**/*.pdf)
+    if [ ${#files[@]} -gt 0 ]; then pave "${files[@]}" --check pdfua --check wcag; fi
+```
+
+To get the reports of many files, use `--batch`. Its `ok` only means that a report was written, not that the file passed.
 
 `pave --help` lists all options. The wording of the text summary may change, so scripts should read the JSON report.
 

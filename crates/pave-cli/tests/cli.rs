@@ -137,6 +137,44 @@ fn a_standard_that_is_not_met_gives_an_exit_code() {
     assert_eq!(code("contrast-image-lost", &["wcag"]), Some(2));
 }
 
+/// Several files give a line for each, and one exit code.
+#[test]
+fn several_files_are_checked_at_once() {
+    let (good, bad) = (
+        fixture("annot-square-ok"),
+        fixture("contrast-aa-fail-white"),
+    );
+    let unfinished = fixture("page-tree-missing-page");
+    let check = |files: &[&str]| {
+        let output = pave(&[files, &["--check", "wcag", "--check", "quality"]].concat());
+        (output.status.code(), stdout(&output), stderr(&output))
+    };
+    let (code, lines, summary) = check(&[&good, &good]);
+    assert_eq!(code, Some(0));
+    assert_eq!(lines, format!("passed\t{good}\npassed\t{good}\n"));
+    let expected = "2 of 2 files passed, 0 did not, 0 could not be scanned\n";
+    assert_eq!(summary, expected);
+
+    let (code, lines, _) = check(&[&good, &bad, &unfinished]);
+    assert_eq!(code, Some(2));
+    let expected = format!(
+        "passed\t{good}\nfailed\t{bad}\twcag: failed\n\
+         not-checked\t{unfinished}\twcag: not-checked, quality: not-checked\n"
+    );
+    assert_eq!(lines, expected);
+
+    // A file that cannot be read does not stop the others.
+    let (code, lines, summary) = check(&["no-such-file.pdf", &bad, &good]);
+    assert_eq!(code, Some(1));
+    let lines: Vec<&str> = lines.lines().collect();
+    let error = "error\tno-such-file.pdf\tFailed to read no-such-file.pdf: ";
+    assert!(lines[0].starts_with(error), "{lines:?}");
+    assert_eq!(lines[1], format!("failed\t{bad}\twcag: failed"));
+    assert_eq!(lines[2], format!("passed\t{good}"));
+    let expected = "1 of 3 files passed, 1 did not, 1 could not be scanned\n";
+    assert_eq!(summary, expected);
+}
+
 #[test]
 fn many_files_are_scanned_in_one_process() {
     let saved = temporary("batch.json");
