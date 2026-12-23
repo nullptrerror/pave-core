@@ -2108,10 +2108,14 @@ impl StateSpace {
         matches!(self, Self::Other(rc) if matches!(rc.as_ref(), Space::Pattern(_)))
     }
 
-    /// Whether something is painted in this space although it has no colour in RGB: neither with a
-    /// pattern nor with the colorant `/None`, which leaves no marks.
-    fn paints_unknown(&self) -> bool {
-        !self.is_pattern() && !matches!(self.as_space(), Space::Tint { none: true, .. })
+    /// Whether something unknown is painted in this space if it has no colour in RGB: not with a
+    /// pattern, and not with the colorant `/None`, which leaves no marks.
+    fn paints_unknown(&self, has_pattern: bool) -> bool {
+        match self.as_space() {
+            Space::Pattern(_) => !has_pattern,
+            Space::Tint { none, .. } => !none,
+            _ => true,
+        }
     }
 }
 
@@ -3268,17 +3272,20 @@ impl<'a> Walker<'a> {
                     r.set_opt_f64_slice("strokeColor", stroke_c.rgb.as_ref().map(|c| c.as_slice()));
                 }
             }
-            if kind == "text" {
-                let is_lost = |rgb: Option<Option<_>>, space: &StateSpace| {
-                    rgb.is_some_and(|rgb| rgb.is_none()) && space.paints_unknown()
-                };
-                if is_lost(fill_c.as_ref().map(|c| c.rgb), &state.fill_space) {
-                    r.set_bool("lostFill", true);
-                }
-                if is_lost(stroke_c.as_ref().map(|c| c.rgb), &state.stroke_space) {
-                    r.set_bool("lostStroke", true);
-                }
-            } else if state.text_clip != 0 {
+            let rare = state.rare.as_deref();
+            let has_pattern = rare.is_some_and(|r| r.fill_pattern.is_some());
+            if fill_c.as_ref().is_some_and(|c| c.rgb.is_none())
+                && state.fill_space.paints_unknown(has_pattern)
+            {
+                r.set_bool("lostFill", true);
+            }
+            let has_pattern = rare.is_some_and(|r| r.stroke_pattern.is_some());
+            if stroke_c.as_ref().is_some_and(|c| c.rgb.is_none())
+                && state.stroke_space.paints_unknown(has_pattern)
+            {
+                r.set_bool("lostStroke", true);
+            }
+            if kind != "text" && state.text_clip != 0 {
                 r.set_i64("textClip", state.text_clip.into());
             }
             if let Some(rare) = state.rare.as_deref() {

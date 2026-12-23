@@ -11,9 +11,10 @@
 
 pub mod blend;
 pub mod image;
+pub mod mesh;
 pub mod shading;
 
-use crate::color::{parse_space, to_rgb};
+use crate::color::{parse_space, to_rgb, Space};
 use crate::content_model::{invert, FillIndex, Leaf, LeafKind, PageContent, IDENTITY};
 use crate::function::Function;
 use crate::models::Bounds;
@@ -38,7 +39,7 @@ const PAINT_WORK: usize = 32;
 const STROKE_RUN: usize = 32;
 /// Bytes of an image that are decoded in the time of a step.
 const BYTES_PER_STEP: usize = 16;
-/// Steps for an image that cannot be decoded, which may show only at its end.
+/// Steps for an image or a shading that cannot be decoded, which may show only at its end.
 const MAX_IMAGE_WORK: usize = 1 << 20;
 /// Rows that a page is divided into to find what lies at a height.
 const MAX_BANDS: usize = 256;
@@ -392,10 +393,10 @@ struct SceneIndex {
 #[derive(Clone, Default)]
 struct Work {
     steps: Rc<Cell<u64>>,
-    /// The memory of all patterns and masks that exist now.
+    /// The memory of all meshes, patterns and masks that exist now.
     sub_scene_bytes: Rc<Cell<usize>>,
-    /// Whether a colour depends on an image that cannot be decoded.
-    needs_lost_image: Rc<Cell<bool>>,
+    /// Whether a colour depends on something that cannot be read, such as a damaged image.
+    needs_lost_paint: Rc<Cell<bool>>,
 }
 
 impl Work {
@@ -409,6 +410,11 @@ impl Work {
     /// Counts what it takes to read the content of a pattern or a mask and prepare it.
     fn add_reading(&self, cost: &PaintCost) {
         self.add(cost.bytes + 4 * (cost.operations + cost.record_bytes));
+    }
+    /// Notes that something is painted here, but not what.
+    fn lose<T>(&self) -> Option<T> {
+        self.needs_lost_paint.set(true);
+        None
     }
     #[inline]
     fn is_over(&self) -> bool {
@@ -442,7 +448,7 @@ struct SceneCache {
     last_image: Option<(ImageKey, Option<Arc<DecodedImage>>)>,
     image_order: VecDeque<ImageKey>,
     image_bytes: usize,
-    shadings: HashMap<ResourceSource, Option<Arc<Shading>>>,
+    shadings: HashMap<ResourceSource, Option<Arc<CountedShading>>>,
     patterns: HashMap<PatternKey, Option<Arc<ParsedPattern>>>,
     soft_masks: HashMap<SoftMaskKey, Option<Arc<ParsedSoftMask>>>,
 }
@@ -484,7 +490,7 @@ struct SoftMaskKey {
     group_id: ObjectId,
     matrix: [u64; 6],
     is_luminosity: bool,
-    backdrop: Option<[u64; 3]>,
+    backdrop: Option<Vec<u64>>,
     transfer: Option<ObjectId>,
 }
 
@@ -503,7 +509,8 @@ struct SoftMaskSpec {
     group_id: ObjectId,
     matrix: [f64; 6],
     is_luminosity: bool,
-    backdrop: [f64; 3],
+    /// The colour outside the group in the colour space of the group. Black if there is none.
+    backdrop: Option<Vec<f64>>,
     transfer: Option<ObjectId>,
 }
 
@@ -531,19 +538,42 @@ struct ParsedLeaf {
     payload: LeafPayload,
 }
 
+/// What a fill or a stroke is painted with. Nothing at all with the colorant `/None`.
+#[derive(Debug)]
+struct Ink {
+    color: Option<[f64; 3]>,
+    pattern: Option<PatternSpec>,
+    /// Whether the colour or the pattern cannot be read.
+    is_lost: bool,
+}
+
+impl Ink {
+    const FILL: [&str; 3] = ["fillColor", "fillPattern", "lostFill"];
+    const STROKE: [&str; 3] = ["strokeColor", "strokePattern", "lostStroke"];
+
+    fn of(leaf: &Leaf, [color, pattern, lost]: [&str; 3]) -> Self {
+        let has_pattern = !leaf.raw.is_null(pattern);
+        let spec = has_pattern.then(|| leaf.raw.decode_transient(pattern));
+        let pattern = spec.flatten().and_then(|spec| parse_pattern(&spec));
+        Self {
+            color: leaf.raw.get_rgb(color),
+            is_lost: leaf.raw.is_true(lost) || has_pattern && pattern.is_none(),
+            pattern,
+        }
+    }
+}
+
 #[derive(Debug)]
 struct PathPayload {
     fills: bool,
     even_odd: bool,
-    fill_color: Option<[f64; 3]>,
-    fill_pattern: Option<PatternSpec>,
+    fill: Ink,
     fill_alpha: f64,
     /// Exact axis-aligned filled rectangle (clipped, non-stroked, no groups/masks/clips).
     solid_axis_rect: Option<([f64; 4], [f64; 3])>,
     fill_index: Option<FillIndex>,
     strokes: bool,
-    stroke_color: Option<[f64; 3]>,
-    stroke_pattern: Option<PatternSpec>,
+    stroke: Ink,
     stroke_alpha: f64,
     half_width: f64,
     line_cap: i64,
@@ -620,7 +650,8 @@ enum LeafPayload {
     Image {
         key: ImageKey,
         inv_ctm: [f64; 6],
-        fill_color: [f64; 3],
+        /// What a stencil is painted with.
+        ink: Option<Ink>,
         alpha: f64,
     },
     Shading {
@@ -632,8 +663,7 @@ enum LeafPayload {
     /// tiling pattern, ISO 32000-1 11.6.5.2 and 8.7.3).
     Text {
         rects: Vec<[f64; 4]>,
-        fill_color: Option<[f64; 3]>,
-        fill_pattern: Option<PatternSpec>,
+        ink: Ink,
         alpha: f64,
     },
     Empty,
@@ -654,7 +684,7 @@ impl LeafPayload {
 }
 
 enum ParsedPattern {
-    Shading(Shading),
+    Shading(CountedShading),
     Tiling {
         x_step: f64,
         y_step: f64,
@@ -662,6 +692,38 @@ enum ParsedPattern {
         uncolored_rgb: Option<[f64; 3]>,
         scene: Box<SubScene>,
     },
+}
+
+/// A shading whose mesh counts as memory of the page.
+struct CountedShading {
+    shading: Shading,
+    work: Work,
+}
+
+impl CountedShading {
+    fn read(
+        doc: &Document,
+        shading: &lopdf::Object,
+        shared: &SharedImageCache,
+        work: &Work,
+    ) -> Option<Self> {
+        let Some(shading) = Shading::parse(doc, shading, &shared.reading.colors) else {
+            work.add(MAX_IMAGE_WORK);
+            return None;
+        };
+        let bytes = shading.bytes();
+        work.add(bytes);
+        work.sub_scene_bytes.set(work.sub_scene_bytes.get() + bytes);
+        let work = work.clone();
+        Some(Self { shading, work })
+    }
+}
+
+impl Drop for CountedShading {
+    fn drop(&mut self) {
+        let bytes = &self.work.sub_scene_bytes;
+        bytes.set(bytes.get() - self.shading.bytes());
+    }
 }
 
 /// What a pattern cell or a mask paints.
@@ -742,10 +804,10 @@ impl<'a> BackdropScene<'a> {
         self.index.work.is_over()
     }
 
-    /// Whether a colour found since the last call depends on an image that cannot be decoded or is
-    /// too large.
-    pub fn missed_an_image(&self) -> bool {
-        self.index.work.needs_lost_image.take()
+    /// Whether a colour found since the last call depends on something that cannot be read or is too
+    /// large.
+    pub fn missed_paint(&self) -> bool {
+        self.index.work.needs_lost_paint.take()
     }
 
     /// Fast-path check: returns `Some(rgb)` when `rect` has a provably uniform solid backdrop
@@ -1600,18 +1662,9 @@ impl SceneIndex {
                     if !hit {
                         return PlainEval::Miss;
                     }
-                    let (rgb, pat_alpha) = if let Some(rgb) = uncolored_rgb {
-                        (rgb, 1.0)
-                    } else if let Some(pat) = &p.fill_pattern {
-                        match self.eval_pattern(doc, pat, x, y) {
-                            Some(v) => v,
-                            None => return PlainEval::Miss,
-                        }
-                    } else {
-                        match p.fill_color {
-                            Some(rgb) => (rgb, 1.0),
-                            None => return PlainEval::Miss,
-                        }
+                    let ink = self.ink_at(doc, uncolored_rgb, &p.fill, x, y);
+                    let Some((rgb, pat_alpha)) = ink else {
+                        return PlainEval::Miss;
                     };
                     let a = (p.fill_alpha * pat_alpha).clamp(0.0, 1.0);
                     return if a > 1e-12 {
@@ -1628,7 +1681,7 @@ impl SceneIndex {
             LeafPayload::Image {
                 key,
                 inv_ctm,
-                fill_color,
+                ink,
                 alpha,
             } => {
                 if *alpha <= 1e-6 {
@@ -1638,14 +1691,12 @@ impl SceneIndex {
                 if !(0.0..=1.0).contains(&u) || !(0.0..=1.0).contains(&v) {
                     return PlainEval::Miss;
                 }
-                let Some((rgb, img_a)) =
-                    self.sample_image(doc, key, leaf, u, v, uncolored_rgb.unwrap_or(*fill_color))
-                else {
+                let sampled = self.sample_image(doc, key, leaf, u, v);
+                let Some((rgb, img_a)) = sampled.and_then(|sampled| {
+                    self.ink_stencil(doc, uncolored_rgb, ink.as_ref(), sampled, x, y)
+                }) else {
                     return PlainEval::Miss;
                 };
-                if img_a <= 1e-6 {
-                    return PlainEval::Miss;
-                }
                 let a = (img_a * *alpha).clamp(0.0, 1.0);
                 if a > 1e-6 {
                     PlainEval::Painted(rgb, a, parsed.blend)
@@ -1661,37 +1712,20 @@ impl SceneIndex {
                 if *alpha <= 1e-6 {
                     return PlainEval::Miss;
                 }
-                let Some(sh) = self.get_shading(doc, source) else {
-                    return PlainEval::Miss;
-                };
                 let (sx, sy) = apply_mat(*inv_ctm, x, y);
-                let Some(rgb) = sh.sample(sx, sy) else {
+                let Some(rgb) = self.shade(doc, source, sx, sy) else {
                     return PlainEval::Miss;
                 };
                 PlainEval::Painted(rgb, *alpha, parsed.blend)
             }
-            LeafPayload::Text {
-                rects,
-                fill_color,
-                fill_pattern,
-                alpha,
-            } => {
+            LeafPayload::Text { rects, ink, alpha } => {
                 self.work.add(rects.len());
                 if *alpha <= 1e-6 || !rects.iter().any(|&r| point_in_rect(r, x, y)) {
                     return PlainEval::Miss;
                 }
-                let (rgb, pat_alpha) = if let Some(rgb) = uncolored_rgb {
-                    (rgb, 1.0)
-                } else if let Some(pat) = fill_pattern {
-                    match self.eval_pattern(doc, pat, x, y) {
-                        Some(v) => v,
-                        None => return PlainEval::Miss,
-                    }
-                } else {
-                    match *fill_color {
-                        Some(rgb) => (rgb, 1.0),
-                        None => return PlainEval::Miss,
-                    }
+                let ink = self.ink_at(doc, uncolored_rgb, ink, x, y);
+                let Some((rgb, pat_alpha)) = ink else {
+                    return PlainEval::Miss;
                 };
                 let a = (*alpha * pat_alpha).clamp(0.0, 1.0);
                 if a > 1e-12 {
@@ -1753,14 +1787,8 @@ impl SceneIndex {
                             .is_some_and(|idx| self.inside(idx, x, y, p.even_odd))
                     };
                     if hit {
-                        let color_and_a = if let Some(rgb) = uncolored_rgb {
-                            Some((rgb, 1.0))
-                        } else if let Some(pat) = &p.fill_pattern {
-                            self.eval_pattern(doc, pat, x, y)
-                        } else {
-                            p.fill_color.map(|rgb| (rgb, 1.0))
-                        };
-                        if let Some((rgb, pat_a)) = color_and_a {
+                        let ink = self.ink_at(doc, uncolored_rgb, &p.fill, x, y);
+                        if let Some((rgb, pat_a)) = ink {
                             let a = (p.fill_alpha * pat_a * get_mask()).clamp(0.0, 1.0);
                             apply_paint_step(stack, cur_rgb, cur_alpha, rgb, a, parsed.blend);
                         }
@@ -1777,14 +1805,8 @@ impl SceneIndex {
                         &self.work,
                     );
                     if hit {
-                        let color_and_a = if let Some(rgb) = uncolored_rgb {
-                            Some((rgb, 1.0))
-                        } else if let Some(pat) = &p.stroke_pattern {
-                            self.eval_pattern(doc, pat, x, y)
-                        } else {
-                            p.stroke_color.map(|rgb| (rgb, 1.0))
-                        };
-                        if let Some((rgb, pat_a)) = color_and_a {
+                        let ink = self.ink_at(doc, uncolored_rgb, &p.stroke, x, y);
+                        if let Some((rgb, pat_a)) = ink {
                             let a = (p.stroke_alpha * pat_a * get_mask()).clamp(0.0, 1.0);
                             apply_paint_step(stack, cur_rgb, cur_alpha, rgb, a, parsed.blend);
                         }
@@ -1794,7 +1816,7 @@ impl SceneIndex {
             LeafPayload::Image {
                 key,
                 inv_ctm,
-                fill_color,
+                ink,
                 alpha,
             } => {
                 if *alpha <= 1e-6 {
@@ -1804,14 +1826,12 @@ impl SceneIndex {
                 if !(0.0..=1.0).contains(&u) || !(0.0..=1.0).contains(&v) {
                     return;
                 }
-                let Some((rgb, img_a)) =
-                    self.sample_image(doc, key, leaf, u, v, uncolored_rgb.unwrap_or(*fill_color))
-                else {
+                let sampled = self.sample_image(doc, key, leaf, u, v);
+                let Some((rgb, img_a)) = sampled.and_then(|sampled| {
+                    self.ink_stencil(doc, uncolored_rgb, ink.as_ref(), sampled, x, y)
+                }) else {
                     return;
                 };
-                if img_a <= 1e-6 {
-                    return;
-                }
                 let a = (img_a * *alpha * mask_alpha()).clamp(0.0, 1.0);
                 apply_paint_step(stack, cur_rgb, cur_alpha, rgb, a, parsed.blend);
             }
@@ -1823,34 +1843,20 @@ impl SceneIndex {
                 if *alpha <= 1e-6 {
                     return;
                 }
-                let Some(sh) = self.get_shading(doc, source) else {
-                    return;
-                };
                 let (sx, sy) = apply_mat(*inv_ctm, x, y);
-                let Some(rgb) = sh.sample(sx, sy) else {
+                let Some(rgb) = self.shade(doc, source, sx, sy) else {
                     return;
                 };
                 let a = (*alpha * mask_alpha()).clamp(0.0, 1.0);
                 apply_paint_step(stack, cur_rgb, cur_alpha, rgb, a, parsed.blend);
             }
-            LeafPayload::Text {
-                rects,
-                fill_color,
-                fill_pattern,
-                alpha,
-            } => {
+            LeafPayload::Text { rects, ink, alpha } => {
                 self.work.add(rects.len());
                 if *alpha <= 1e-6 || !rects.iter().any(|&r| point_in_rect(r, x, y)) {
                     return;
                 }
-                let color_and_a = if let Some(rgb) = uncolored_rgb {
-                    Some((rgb, 1.0))
-                } else if let Some(pat) = fill_pattern {
-                    self.eval_pattern(doc, pat, x, y)
-                } else {
-                    fill_color.map(|rgb| (rgb, 1.0))
-                };
-                if let Some((rgb, pat_a)) = color_and_a {
+                let ink = self.ink_at(doc, uncolored_rgb, ink, x, y);
+                if let Some((rgb, pat_a)) = ink {
                     let a = (*alpha * pat_a * mask_alpha()).clamp(0.0, 1.0);
                     apply_paint_step(stack, cur_rgb, cur_alpha, rgb, a, parsed.blend);
                 }
@@ -1911,15 +1917,13 @@ impl SceneIndex {
         leaf: &Leaf,
         u: f64,
         v: f64,
-        fill_rgb: [f64; 3],
     ) -> Option<([f64; 3], f64)> {
         let sample = |image: &Option<Arc<DecodedImage>>| {
             let Some(image) = image else {
-                self.work.needs_lost_image.set(true);
-                return None;
+                return self.work.lose();
             };
             self.work.add(image.sample_cost());
-            Some(image.sample(doc, u, v, fill_rgb))
+            Some(image.sample(doc, u, v, [0.0; 3]))
         };
         {
             let cache = self.cache.borrow();
@@ -1983,15 +1987,68 @@ impl SceneIndex {
         sampled
     }
 
-    fn get_shading(&self, doc: &Document, source: &ResourceSource) -> Option<Arc<Shading>> {
+    /// The colour of a shading at a point in its space, if it paints there.
+    fn shade(&self, doc: &Document, source: &ResourceSource, x: f64, y: f64) -> Option<[f64; 3]> {
+        let Some(shading) = self.get_shading(doc, source) else {
+            return self.work.lose();
+        };
+        let spend = |steps| self.work.add(steps);
+        let color = shading.shading.sample(x, y, &spend);
+        color.unwrap_or_else(|_| self.work.lose())
+    }
+
+    /// The colour and the opacity of a fill or a stroke at a point, if it paints there. The cell of
+    /// an uncoloured pattern has the colour `uncolored`.
+    fn ink_at(
+        &self,
+        doc: &Document,
+        uncolored: Option<[f64; 3]>,
+        ink: &Ink,
+        x: f64,
+        y: f64,
+    ) -> Option<([f64; 3], f64)> {
+        if let Some(rgb) = uncolored {
+            return Some((rgb, 1.0));
+        }
+        if ink.is_lost {
+            return self.work.lose();
+        }
+        match &ink.pattern {
+            Some(pattern) => self.eval_pattern(doc, pattern, x, y),
+            None => ink.color.map(|rgb| (rgb, 1.0)),
+        }
+    }
+
+    /// The colour and the opacity of an image at a point where it has the value `sampled`. The ink
+    /// of a stencil gives the colour.
+    fn ink_stencil(
+        &self,
+        doc: &Document,
+        uncolored: Option<[f64; 3]>,
+        ink: Option<&Ink>,
+        sampled: ([f64; 3], f64),
+        x: f64,
+        y: f64,
+    ) -> Option<([f64; 3], f64)> {
+        if sampled.1 <= 1e-6 {
+            return None;
+        }
+        let Some(ink) = ink else {
+            return Some(sampled);
+        };
+        let (rgb, alpha) = self.ink_at(doc, uncolored, ink, x, y)?;
+        Some((rgb, alpha * sampled.1))
+    }
+
+    fn get_shading(&self, doc: &Document, source: &ResourceSource) -> Option<Arc<CountedShading>> {
         if let Some(cached) = self.cache.borrow().shadings.get(source) {
-            self.work.add(cached.as_ref().map_or(0, |s| s.cost()));
             return cached.clone();
         }
-        let parsed = resolve_resource_object(doc, source, b"Shading")
-            .and_then(|obj| get_dict(doc, obj))
-            .and_then(|dict| Shading::parse_dict(doc, dict, &self.shared.reading.colors))
+        let shading = resolve_resource_object(doc, source, b"Shading");
+        let parsed = shading
+            .and_then(|shading| CountedShading::read(doc, shading, &self.shared, &self.work))
             .map(Arc::new);
+        self.make_room();
         self.cache
             .borrow_mut()
             .shadings
@@ -2016,22 +2073,28 @@ impl SceneIndex {
         };
         let pat = {
             let existing = self.cache.borrow().patterns.get(&key).cloned();
-            match existing {
-                Some(p) => p?,
+            let pattern = match existing {
+                Some(p) => p,
                 None => {
                     let parsed = build_pattern(doc, spec, self.depth + 1, &self.shared, &self.work)
                         .map(Arc::new);
                     self.make_room();
                     self.cache.borrow_mut().patterns.insert(key, parsed.clone());
-                    parsed?
+                    parsed
                 }
+            };
+            match pattern {
+                Some(pattern) => pattern,
+                None => return self.work.lose(),
             }
         };
         let (px, py) = apply_mat(spec.inv_matrix, x, y);
         match pat.as_ref() {
             ParsedPattern::Shading(sh) => {
-                self.work.add(sh.cost());
-                sh.sample(px, py).map(|rgb| (rgb, 1.0))
+                let spend = |steps| self.work.add(steps);
+                let color = sh.shading.sample_pattern(px, py, &spend);
+                let rgb = color.unwrap_or_else(|_| self.work.lose())?;
+                Some((rgb, 1.0))
             }
             ParsedPattern::Tiling {
                 x_step,
@@ -2058,10 +2121,11 @@ impl SceneIndex {
         }
     }
 
-    /// Forgets the patterns and masks if the page has too much memory for them.
+    /// Forgets the shadings, patterns and masks if the page has too much memory for them.
     fn make_room(&self) {
         if self.work.sub_scene_bytes.get() > MAX_SUB_SCENE_BYTES {
             let mut cache = self.cache.borrow_mut();
+            cache.shadings.clear();
             cache.patterns.clear();
             cache.soft_masks.clear();
         }
@@ -2075,16 +2139,16 @@ impl SceneIndex {
             group_id: spec.group_id,
             matrix: spec.matrix.map(f64::to_bits),
             is_luminosity: spec.is_luminosity,
-            backdrop: spec.is_luminosity.then(|| spec.backdrop.map(f64::to_bits)),
+            backdrop: spec
+                .backdrop
+                .as_ref()
+                .map(|c| c.iter().map(|v| v.to_bits()).collect()),
             transfer: spec.transfer,
         };
         let mask = {
             let existing = self.cache.borrow().soft_masks.get(&key).cloned();
             match existing {
-                Some(m) => match m {
-                    Some(m) => m,
-                    None => return 1.0,
-                },
+                Some(m) => m,
                 None => {
                     let parsed =
                         build_soft_mask(doc, spec, self.depth + 1, &self.shared, &self.work)
@@ -2094,12 +2158,12 @@ impl SceneIndex {
                         .borrow_mut()
                         .soft_masks
                         .insert(key, parsed.clone());
-                    match parsed {
-                        Some(m) => m,
-                        None => return 1.0,
-                    }
+                    parsed
                 }
             }
+        };
+        let Some(mask) = mask else {
+            return self.work.lose().unwrap_or(1.0);
         };
 
         let mut value = if mask.bbox.is_some_and(|b| !point_in_rect(b, x, y)) {
@@ -2208,9 +2272,7 @@ fn build_pattern(
     let pattern_type = get_dict_entry(doc, dict, b"PatternType")?.as_i64().ok()?;
     if pattern_type == 2 {
         let sh_obj = get_dict_entry(doc, dict, b"Shading")?;
-        let sh_dict = get_dict(doc, sh_obj)?;
-        return Shading::parse_dict(doc, sh_dict, &shared.reading.colors)
-            .map(ParsedPattern::Shading);
+        return CountedShading::read(doc, sh_obj, shared, work).map(ParsedPattern::Shading);
     }
     if pattern_type != 1 || depth > MAX_SUBSCENE_DEPTH {
         return None;
@@ -2240,10 +2302,9 @@ fn build_pattern(
     let paint_type = get_dict_entry(doc, dict, b"PaintType")
         .and_then(|o| o.as_i64().ok())
         .unwrap_or(1);
-    let uncolored_rgb = if paint_type == 2 {
-        spec.uncolored.or(Some([0.0, 0.0, 0.0]))
-    } else {
-        None
+    let uncolored_rgb = match paint_type {
+        2 => Some(spec.uncolored?),
+        _ => None,
     };
     let mut cost = PaintCost::default();
     let painted =
@@ -2292,20 +2353,17 @@ fn build_soft_mask(
             (v.len() >= 4).then(|| transform_rect(ctm, [v[0], v[1], v[2], v[3]]))
         });
 
-    let backdrop = if spec.is_luminosity {
-        let group_cs = get_dict_entry(doc, &stream.dict, b"Group")
-            .and_then(|o| get_dict(doc, o))
-            .and_then(|g| g.get(b"CS").ok())
-            .map(|cs| parse_space(doc, cs, &shared.reading.colors));
-        if let Some(space) = group_cs {
-            let bc = &spec.backdrop[..space.components().min(3)];
-            to_rgb(&space, bc).unwrap_or(spec.backdrop)
-        } else {
-            spec.backdrop
-        }
-    } else {
-        [0.0; 3]
-    };
+    let backdrop = spec.backdrop.as_ref().and_then(|color| {
+        let group = get_dict_entry(doc, &stream.dict, b"Group").and_then(|o| get_dict(doc, o));
+        let space = match (group.and_then(|g| g.get(b"CS").ok()), color.len()) {
+            (Some(space), _) => parse_space(doc, space, &shared.reading.colors),
+            (None, 1) => Space::Gray,
+            (None, 3) => Space::Rgb,
+            (None, 4) => Space::Cmyk,
+            _ => return None,
+        };
+        (color.len() == space.components()).then(|| to_rgb(&space, color))?
+    });
 
     let mut cost = PaintCost::default();
     let painted =
@@ -2315,7 +2373,7 @@ fn build_soft_mask(
     let transfer = spec.transfer.map(lopdf::Object::Reference);
     Some(ParsedSoftMask {
         is_luminosity: spec.is_luminosity,
-        backdrop,
+        backdrop: backdrop.unwrap_or_default(),
         transfer: transfer.and_then(|t| shared.reading.colors.functions.read(doc, &t)),
         bbox,
         scene: SubScene::new(painted, bbox, depth, shared, work),
@@ -2422,27 +2480,13 @@ fn parse_leaf(leaf: &Leaf, leaf_idx: usize) -> ParsedLeaf {
             let fills = matches!(op, "f" | "F" | "f*" | "B" | "B*" | "b" | "b*");
             let strokes = matches!(op, "S" | "s" | "B" | "B*" | "b" | "b*");
             let even_odd = matches!(op, "f*" | "B*" | "b*");
-            let fill_color = leaf.raw.get_rgb("fillColor");
-            let fill_pattern = if !leaf.raw.is_null("fillPattern") {
-                leaf.raw
-                    .decode_transient("fillPattern")
-                    .and_then(|v| parse_pattern(&v))
-            } else {
-                None
-            };
+            let fill = Ink::of(leaf, Ink::FILL);
             let fill_alpha = leaf
                 .raw
                 .get_f64("ownFillAlpha")
                 .unwrap_or(1.0)
                 .clamp(0.0, 1.0);
-            let stroke_color = leaf.raw.get_rgb("strokeColor");
-            let stroke_pattern = if !leaf.raw.is_null("strokePattern") {
-                leaf.raw
-                    .decode_transient("strokePattern")
-                    .and_then(|v| parse_pattern(&v))
-            } else {
-                None
-            };
+            let stroke = Ink::of(leaf, Ink::STROKE);
             let stroke_alpha = leaf
                 .raw
                 .get_f64("ownStrokeAlpha")
@@ -2455,11 +2499,11 @@ fn parse_leaf(leaf: &Leaf, leaf_idx: usize) -> ParsedLeaf {
                 && groups.is_empty()
                 && own_soft_mask.is_none()
                 && blend.is_normal()
-                && fill_pattern.is_none()
+                && fill.pattern.is_none()
                 && fill_alpha >= 1.0 - 1e-6
                 && leaf.clip_shapes.is_empty()
             {
-                fill_color.and_then(|rgb| {
+                fill.color.and_then(|rgb| {
                     let r = if let Some(v) = subpaths_view {
                         single_axis_rect_from_view(v)?
                     } else {
@@ -2587,14 +2631,12 @@ fn parse_leaf(leaf: &Leaf, leaf_idx: usize) -> ParsedLeaf {
             LeafPayload::Path(Box::new(PathPayload {
                 fills,
                 even_odd,
-                fill_color,
-                fill_pattern,
+                fill,
                 fill_alpha,
                 solid_axis_rect,
                 fill_index,
                 strokes,
-                stroke_color,
-                stroke_pattern,
+                stroke,
                 stroke_alpha,
                 half_width,
                 line_cap,
@@ -2618,7 +2660,7 @@ fn parse_leaf(leaf: &Leaf, leaf_idx: usize) -> ParsedLeaf {
                 (Some(key), Some(inv_ctm)) => LeafPayload::Image {
                     key,
                     inv_ctm,
-                    fill_color: leaf.raw.get_rgb("fillColor").unwrap_or([0.0, 0.0, 0.0]),
+                    ink: (leaf.raw.is_true("stencil")).then(|| Ink::of(leaf, Ink::FILL)),
                     alpha: leaf
                         .raw
                         .get_f64("ownFillAlpha")
@@ -2669,24 +2711,15 @@ fn parse_leaf(leaf: &Leaf, leaf_idx: usize) -> ParsedLeaf {
                     LeafPayload::Empty
                 } else {
                     let stroke_only = matches!(rm, 1 | 5);
-                    let (color_key, pat_key, alpha_key) = if stroke_only {
-                        ("strokeColor", "strokePattern", "ownStrokeAlpha")
+                    let (ink, alpha_key) = if stroke_only {
+                        (Ink::STROKE, "ownStrokeAlpha")
                     } else {
-                        ("fillColor", "fillPattern", "ownFillAlpha")
-                    };
-                    let fill_color = leaf.raw.get_rgb(color_key);
-                    let fill_pattern = if !leaf.raw.is_null(pat_key) {
-                        leaf.raw
-                            .decode_transient(pat_key)
-                            .and_then(|v| parse_pattern(&v))
-                    } else {
-                        None
+                        (Ink::FILL, "ownFillAlpha")
                     };
                     let alpha = leaf.raw.get_f64(alpha_key).unwrap_or(1.0).clamp(0.0, 1.0);
                     LeafPayload::Text {
                         rects,
-                        fill_color,
-                        fill_pattern,
+                        ink: Ink::of(leaf, ink),
                         alpha,
                     }
                 }
@@ -2769,18 +2802,8 @@ fn parse_soft_mask_value(val: &Value) -> Option<SoftMaskSpec> {
     let group_id = val["group"].as_str().and_then(parse_object_id)?;
     let matrix = mat_arr(&val["matrix"]).unwrap_or(IDENTITY);
     let is_luminosity = val["subtype"].as_str() == Some("Luminosity");
-    let backdrop = val["backdrop"]
-        .as_array()
-        .map(|a| {
-            let nums: Vec<f64> = a.iter().filter_map(|v| v.as_f64()).collect();
-            match nums.len() {
-                1 => [nums[0], nums[0], nums[0]],
-                3 => [nums[0], nums[1], nums[2]],
-                4 => crate::color::cmyk_to_rgb(nums[0], nums[1], nums[2], nums[3]),
-                _ => [0.0; 3],
-            }
-        })
-        .unwrap_or([0.0; 3]);
+    let backdrop = val["backdrop"].as_array().filter(|_| is_luminosity);
+    let backdrop = backdrop.map(|a| a.iter().filter_map(|v| v.as_f64()).collect());
     let transfer = val["transferFunction"].as_str().and_then(parse_object_id);
     Some(SoftMaskSpec {
         group_id,

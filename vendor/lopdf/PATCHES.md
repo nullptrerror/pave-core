@@ -55,7 +55,7 @@
    - Accept the short filter names of inline images (`ISO 32000-1`, Table 94) in every stream, as viewers do. Pass `Crypt` through, because streams are decrypted when the document is loaded.
    - Find a stream's own crypt filter also when `/DecodeParms` is an array, and use Identity when there are no parameters (`ISO 32000-1`, 7.4.10, Table 14).
    - Use the Identity crypt filter when `/StmF` or `/StrF` names it or is missing (`ISO 32000-1`, Tables 20 & 26), instead of decrypting with RC4. Refuse a document whose crypt filter is not defined or uses an unknown method (`Error::UnsupportedCryptFilter`), because its content would be read as if it were not encrypted.
-   - Tell complete `FlateDecode` and `LZWDecode` data from data that ends early or is damaged (`Stream::plain_content_and_completeness`). A wrong or missing checksum, a missing LZW end code, and a stream of only white space count as complete.
+   - Tell complete `FlateDecode` and `LZWDecode` data from data that ends early or is damaged (`Stream::plain_content_and_completeness`). A wrong or missing checksum, a missing LZW end code, and a stream of only white space count as complete. So does `FlateDecode` data that ends with a flush marker (an empty stored block, RFC 1951, 3.2.4) instead of a final block, which some programs write.
    - Do the same for `ASCII85Decode` data with other characters in it and for `RunLengthDecode` data that ends within a run. Skip NUL as white space in `ASCII85Decode` and `ASCIIHexDecode` data (`ISO 32000-1`, 7.2.2).
    - Give no output for `FlateDecode` data that has no valid header and cannot be read to its end. Before, bytes that are not compressed data at all gave a few random ones.
    - Show the cause in the text of `Error::Decompress`.
