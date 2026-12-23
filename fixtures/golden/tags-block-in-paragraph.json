@@ -15,16 +15,16 @@
     "pdfua": {
       "status": "failed",
       "counts": {
-        "passed": 127,
-        "warned": 16,
+        "passed": 129,
+        "warned": 14,
         "failed": 1
       }
     },
     "wcag": {
       "status": "warning",
       "counts": {
-        "passed": 133,
-        "warned": 13,
+        "passed": 135,
+        "warned": 11,
         "failed": 0
       }
     },
@@ -68,7 +68,7 @@
       ]
     },
     {
-      "id": "nesting-Part/unusual",
+      "id": "nesting-Part/block-context",
       "caption": "Part element is unusual inside its parent element",
       "status": "warning",
       "standards": [
@@ -315,62 +315,6 @@
             "bottom": 516.0,
             "right": 108.0,
             "top": 526.0
-          }
-        }
-      ]
-    },
-    {
-      "id": "nesting-L/block-context",
-      "caption": "L element is unusual inside its parent element",
-      "status": "warning",
-      "standards": [
-        "pdfua",
-        "wcag"
-      ],
-      "references": [
-        "Matterhorn 09-005",
-        "ISO 32000-1:2008, 14.8.4"
-      ],
-      "occurrenceCount": 1,
-      "pages": {
-        "1": 1
-      },
-      "occurrences": [
-        {
-          "pageNumber": 1,
-          "bounds": {
-            "left": 72.0,
-            "bottom": 502.0,
-            "right": 126.0,
-            "top": 512.0
-          }
-        }
-      ]
-    },
-    {
-      "id": "nesting-Table/block-context",
-      "caption": "Table element is unusual inside its parent element",
-      "status": "warning",
-      "standards": [
-        "pdfua",
-        "wcag"
-      ],
-      "references": [
-        "Matterhorn 09-004",
-        "ISO 32000-1:2008, 14.8.4"
-      ],
-      "occurrenceCount": 1,
-      "pages": {
-        "1": 1
-      },
-      "occurrences": [
-        {
-          "pageNumber": 1,
-          "bounds": {
-            "left": 72.0,
-            "bottom": 488.0,
-            "right": 132.0,
-            "top": 498.0
           }
         }
       ]

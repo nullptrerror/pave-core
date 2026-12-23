@@ -15,16 +15,16 @@
     "pdfua": {
       "status": "failed",
       "counts": {
-        "passed": 39,
-        "warned": 1,
+        "passed": 40,
+        "warned": 0,
         "failed": 1
       }
     },
     "wcag": {
       "status": "failed",
       "counts": {
-        "passed": 35,
-        "warned": 1,
+        "passed": 36,
+        "warned": 0,
         "failed": 1
       }
     },
@@ -38,34 +38,6 @@
     }
   },
   "issues": [
-    {
-      "id": "nesting-Figure/block-context",
-      "caption": "Figure element is unusual inside its parent element",
-      "status": "warning",
-      "standards": [
-        "pdfua",
-        "wcag"
-      ],
-      "references": [
-        "Matterhorn 09-002",
-        "ISO 32000-1:2008, 14.8.4"
-      ],
-      "occurrenceCount": 1,
-      "pages": {
-        "1": 1
-      },
-      "occurrences": [
-        {
-          "pageNumber": 1,
-          "bounds": {
-            "left": 72.0,
-            "bottom": 450.0,
-            "right": 172.0,
-            "top": 550.0
-          }
-        }
-      ]
-    },
     {
       "id": "figure-bbox/missing",
       "caption": "Figure on a single page has no bounding box (/BBox)",
