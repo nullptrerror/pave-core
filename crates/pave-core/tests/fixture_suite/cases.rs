@@ -1143,6 +1143,16 @@ fixtures! { structure;
             let cell = d.elem(Some(tr), if r == 0 || c == 0 { "TH" } else { "TD" }); d.text(cell, 0, 72.0 + 120.0 * c as f32, y, 12.0, "Cell"); } }
         d.finish()
     };
+    "struct-table-th-places" => "a table without Scope and Headers: a header row, a header cell that spans two rows and starts them, a title across the table, and a header cell between data cells", || {
+        let (th, td) = (("TH", dictionary! {}), ("TD", dictionary! {}));
+        table(&[
+            &[th.clone(), th.clone(), th.clone()],
+            &[("TH", dictionary! { "RowSpan" => 2 }), td.clone(), td.clone()],
+            &[td.clone(), td.clone()],
+            &[("TH", dictionary! { "ColSpan" => 3 })],
+            &[td.clone(), th, td],
+        ])
+    };
     "struct-table-one-row" => "a table of one row of data cells", || {
         let mut d = basic(); let t = d.elem(None, "Table"); let tr = d.elem(Some(t), "TR");
         for c in 0..2 { let cell = d.elem(Some(tr), "TD"); d.text(cell, 0, 72.0 + 120.0 * c as f32, 620.0, 12.0, "Cell"); }
