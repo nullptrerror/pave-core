@@ -1,0 +1,115 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "content-image-in-text.pdf",
+    "pages": 1,
+    "sizeBytes": 8592
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 54,
+        "warned": 0,
+        "failed": 1
+      }
+    },
+    "wcag": {
+      "status": "passed",
+      "counts": {
+        "passed": 29,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 6,
+        "warned": 2,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "link-description/missing",
+      "caption": "Link has no description (/Contents)",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.18.5",
+        "Matterhorn 28-012",
+        "ISO 32000-1:2008, 14.9.3"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 388.0,
+            "right": 122.39999389648438,
+            "top": 402.0
+          },
+          "context": "Link to \"https://example.com/\""
+        }
+      ]
+    },
+    {
+      "id": "tagged-image/no-alternative",
+      "caption": "Image in the text is not in a Figure and has no alternative text",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 13-001",
+        "WCAG 2.2, 1.1.1"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 420.0,
+            "right": 272.0,
+            "top": 620.0
+          },
+          "context": "In element P",
+          "snippet": {
+            "kind": "image"
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 140.0,
+            "bottom": 385.0,
+            "right": 160.0,
+            "top": 405.0
+          },
+          "context": "In element Link",
+          "snippet": {
+            "kind": "image"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -175,6 +175,14 @@ pub struct Glyph {
     pub nul: bool,
 }
 
+impl Glyph {
+    /// Whether it is white space. A glyph without Unicode text shows something.
+    pub fn is_blank(&self) -> bool {
+        let is_blank = |text: &str| text.chars().all(|c| c == '\0' || c.is_whitespace());
+        self.nul || self.text.as_deref().is_some_and(is_blank)
+    }
+}
+
 #[derive(Clone, Default)]
 pub struct Decoder {
     composite: bool,

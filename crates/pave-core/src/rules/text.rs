@@ -2,11 +2,10 @@
 // SPDX-License-Identifier: MPL-2.0
 
 //! Checks on painted text and marked-content geometry: Unicode mapping, natural language,
-//! whitespace-only tags, untagged links, marked-content placement, and WCAG 2.x luminance math.
+//! untagged links, marked-content placement, and WCAG 2.x luminance math.
 
 use crate::collector::IssueCollector;
 use crate::content_model::{union, union_all, Leaf, LeafKind, PageContent};
-use crate::fasthash::FastMap;
 use crate::models::{quoted, Bounds, Occurrence};
 use crate::structure_model::{ContentRef, Kid, StructureModel};
 use crate::text::Glyph;
@@ -316,90 +315,8 @@ pub fn check_text(
     }
 }
 
-const WHITESPACE_ROLES: &[&str] = &[
-    "H",
-    "H1",
-    "H2",
-    "H3",
-    "H4",
-    "H5",
-    "H6",
-    "P",
-    "Lbl",
-    "Quote",
-    "Note",
-    "Reference",
-    "BibEntry",
-    "Code",
-    "Annot",
-    "L",
-    "Table",
-    "Caption",
-    "BlockQuote",
-];
-
-/// The closest element around each element that `blank-element` checks, or the table cell.
-fn enclosing(model: &StructureModel) -> Vec<Option<usize>> {
-    let mut enclosing = vec![None; model.elements.len()];
-    for (index, element) in model.elements.iter().enumerate() {
-        let mapped = element.mapped.as_str();
-        let own = WHITESPACE_ROLES.contains(&mapped) || matches!(mapped, "TD" | "TH");
-        let around = if own { Some(index) } else { enclosing[index] };
-        for kid in model.kid_elements(index) {
-            enclosing[kid] = enclosing[kid].or(around);
-        }
-    }
-    enclosing
-}
-
-/// `blank-element` (Quality): warns on text-bearing structure elements
-/// whose content consists solely of whitespace. An empty table cell is no fault, whatever it
-/// holds, and the elements in a blank element are not reported as well.
-pub fn check_whitespace_tags(
-    model: &StructureModel,
-    pages: &[PageContent],
-    collector: &mut IssueCollector,
-) {
-    let mut around: Option<Vec<Option<usize>>> = None;
-    let mut blank_around: FastMap<usize, bool> = Default::default();
-    let page_has_replacements: Vec<bool> = pages
-        .iter()
-        .map(|p| p.marked.iter().any(|r| !r["marks"].is_null()))
-        .collect();
-    for index in 0..model.elements.len() {
-        if !WHITESPACE_ROLES.contains(&model.elements[index].mapped.as_str()) {
-            continue;
-        }
-        let blank = blank_element(model, index, pages, &page_has_replacements);
-        let mut in_blank = || {
-            let around = around.get_or_insert_with(|| enclosing(model))[index];
-            around.is_some_and(|around| {
-                *blank_around
-                    .entry(around)
-                    .or_insert_with(|| blank_element(model, around, pages, &page_has_replacements))
-            })
-        };
-        if !blank || in_blank() {
-            collector.record_pass(&["quality"]);
-            continue;
-        }
-        let mut occurrence = model.location(index);
-        if occurrence.page_number.is_none() {
-            let mut above = model.ancestors(index);
-            occurrence.page_number = above.find_map(|element| model.first_page(element));
-        }
-        collector.add_issue(
-            "blank-element/whitespace",
-            "Structure element holds nothing but whitespace",
-            "warning",
-            &["quality"],
-            model.named(index, occurrence),
-        );
-    }
-}
-
 #[inline]
-fn page_index_by_number(pages: &[PageContent], page: u32) -> Option<usize> {
+pub(crate) fn page_index_by_number(pages: &[PageContent], page: u32) -> Option<usize> {
     (page as usize)
         .checked_sub(1)
         .filter(|&i| pages.get(i).is_some_and(|pc| pc.page_number == page))
@@ -414,100 +331,6 @@ pub(crate) fn page_by_number(pages: &[PageContent], page: u32) -> Option<&PageCo
 /// Whether part of `page` could not be analysed, so that what seems to be missing may be there.
 pub fn is_unchecked(pages: &[PageContent], page: u32) -> bool {
     page_by_number(pages, page).is_some_and(|p| !p.unread.is_empty())
-}
-
-/// Whether nothing in an element can be read.
-fn blank_element(
-    model: &StructureModel,
-    index: usize,
-    pages: &[PageContent],
-    page_has_replacements: &[bool],
-) -> bool {
-    if let Some(actual) = model.text_entry(index, b"ActualText") {
-        return actual.chars().all(char::is_whitespace);
-    }
-    let element = &model.elements[index];
-    element.kids.iter().all(|kid| match *kid {
-        Kid::Element(child) => blank_element(model, child, pages, page_has_replacements),
-        Kid::Content(k) => element
-            .content
-            .get(k)
-            .is_none_or(|content| blank_content(content, pages, page_has_replacements)),
-    })
-}
-
-/// Whether a piece of the content of an element holds nothing that can be read.
-fn blank_content(
-    content: &ContentRef,
-    pages: &[PageContent],
-    page_has_replacements: &[bool],
-) -> bool {
-    let ContentRef::Mcid {
-        page: Some(page),
-        stream,
-        mcid,
-        ..
-    } = *content
-    else {
-        return false;
-    };
-    let stream = stream.map(|(n, g)| format!("{n}:{g}"));
-    let Some((at, leaves)) = page_index_by_number(pages, page)
-        .and_then(|at| Some((at, pages[at].sequences.get(&(stream.clone(), mcid))?)))
-    else {
-        return !is_unchecked(pages, page);
-    };
-    if !leaves
-        .iter()
-        .all(|&leaf| blank_leaf(&pages[at].leaves[leaf], mcid))
-    {
-        return false;
-    }
-    let replaced =
-        || page_has_replacements[at] && replaced_text_in(&pages[at], stream.as_deref(), mcid);
-    pages[at].unread.is_empty() && !replaced()
-}
-
-fn replaced_text_in(page: &PageContent, stream: Option<&str>, mcid: i64) -> bool {
-    page.marked.iter().any(|record| {
-        if record["marks"].is_null() {
-            return false;
-        }
-        let marks = crate::content_model::parse_marks(&record["marks"]);
-        let Some(start) = marks
-            .iter()
-            .position(|m| m.mcid == Some(mcid) && m.stream.as_deref() == stream)
-        else {
-            return false;
-        };
-        marks[start..]
-            .iter()
-            .find_map(|m| m.actual_text.as_deref())
-            .is_some_and(|t| !t.chars().all(char::is_whitespace))
-    })
-}
-
-fn blank_leaf(leaf: &Leaf, mcid: i64) -> bool {
-    let start = leaf
-        .marks
-        .iter()
-        .rposition(|m| m.mcid == Some(mcid))
-        .unwrap_or(0);
-    if let Some(actual) = leaf.marks[start..]
-        .iter()
-        .find_map(|m| m.actual_text.as_deref())
-    {
-        return actual.chars().all(char::is_whitespace);
-    }
-    match leaf.kind {
-        LeafKind::Text => leaf.strings.items().all(|g| {
-            g.nul
-                || g.text
-                    .as_deref()
-                    .is_some_and(|t| t.chars().all(|c| c == '\0' || c.is_whitespace()))
-        }),
-        _ => false,
-    }
 }
 
 /// How much of the text of a marked-content sequence to read.

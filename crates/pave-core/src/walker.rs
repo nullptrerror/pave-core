@@ -4830,6 +4830,7 @@ impl<'a> Walker<'a> {
                                 || self.stream_unpainted > 0
                                 || marks_cache.oc_hidden
                                 || self.xobject_oc_hidden > 0;
+                            let is_tagged = !marks_cache.artifact && !marks_cache.is_empty();
                             self.leaf(
                                 "path",
                                 stream.as_deref(),
@@ -4865,6 +4866,9 @@ impl<'a> Walker<'a> {
                                                 r.set_f64("rasterDashPhase", rare.dash_phase);
                                             }
                                         }
+                                    }
+                                    if fills && is_tagged && points > 5 && !skip_unpainted_geom {
+                                        r.set_i64("points", points as i64);
                                     }
                                     if fills && points <= cap && !skip_unpainted_geom {
                                         r.set_written("subpaths", |out| {

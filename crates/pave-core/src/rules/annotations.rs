@@ -222,7 +222,7 @@ pub fn check_annotations(
 }
 
 /// The web address that a link leads to, in quotation marks.
-fn link_address(ctx: &ValidationContext, link: &Dictionary) -> Option<String> {
+pub(crate) fn link_address(ctx: &ValidationContext, link: &Dictionary) -> Option<String> {
     let action = get_dict_entry(ctx.doc, link, b"A").and_then(|a| get_dict(ctx.doc, a))?;
     let address = get_dict_entry(ctx.doc, action, b"URI").and_then(get_str)?;
     Some(quoted(&address))

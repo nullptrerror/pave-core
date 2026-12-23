@@ -236,6 +236,8 @@ pub struct Leaf {
     pub flips: Vec<[bool; 2]>,
     /// Text leaves: whether the font has a `/ToUnicode` stream.
     pub to_unicode: bool,
+    /// Tagged paths that are filled: how many points their outlines have, if more than a box.
+    pub points: u32,
     /// Form XObject placement matrix (`/Matrix` * CTM at `Do`).
     pub placement: Option<[f64; 6]>,
 }
@@ -745,8 +747,10 @@ mod leaf_key {
     pub const PLACEMENT: usize = 13;
     pub const TEXT_RUN_FLIPS: usize = 14;
     pub const CLIP_SHAPE_IDS: usize = 15;
-    pub const KEYS: [&str; 16] = {
-        let mut k = [""; 16];
+    pub const POINTS: usize = 16;
+    pub const COUNT: usize = 17;
+    pub const KEYS: [&str; COUNT] = {
+        let mut k = [""; COUNT];
         k[KIND] = "kind";
         k[TEXT_RUNS] = "textRuns";
         k[BOUNDS] = "bounds";
@@ -763,6 +767,7 @@ mod leaf_key {
         k[PLACEMENT] = "placement";
         k[TEXT_RUN_FLIPS] = "textRunFlips";
         k[CLIP_SHAPE_IDS] = "clipShapeIds";
+        k[POINTS] = "points";
         k
     };
 }
@@ -999,7 +1004,7 @@ impl FontShare {
 
 fn leaf_from_record_ref(
     rec: crate::leafcode::RecordRef<'_>,
-    positions: &[Option<usize>; 16],
+    positions: &[Option<usize>; leaf_key::COUNT],
     table: &[std::sync::Arc<Value>],
     fonts: &mut FontShare,
     string_count: usize,
@@ -1111,6 +1116,10 @@ fn leaf_from_record_ref(
         placement: field(PLACEMENT).and_then(|b| matrix_of(crate::leafcode::View::new(b))),
         flips,
         to_unicode: false,
+        points: field(POINTS)
+            .and_then(|b| crate::leafcode::View::new(b).as_i64())
+            .and_then(|points| u32::try_from(points).ok())
+            .unwrap_or(0),
     })
 }
 
@@ -2069,7 +2078,7 @@ impl PageBuilder {
                 let clip_table: Vec<std::sync::Arc<Value>> =
                     clips.into_iter().map(std::sync::Arc::new).collect();
                 let kl_count = batch.key_lists().len();
-                let leaf_pos_table: Vec<[Option<usize>; 16]> = batch
+                let leaf_pos_table: Vec<[Option<usize>; leaf_key::COUNT]> = batch
                     .key_lists()
                     .iter()
                     .map(|kl| crate::leafcode::key_positions(kl, &leaf_key::KEYS))
@@ -2336,7 +2345,7 @@ impl PageBuilder {
                     // Fields already extracted onto typed `Leaf` members do not need to be
                     // hashed or retained inside `packed::Data`. On pages without
                     // text, the paths behind it are not read either.
-                    const EXTRACTED_KEYS: [&str; 13] = [
+                    const EXTRACTED_KEYS: [&str; 14] = [
                         "kind",
                         "bounds",
                         "markedContent",
@@ -2350,8 +2359,9 @@ impl PageBuilder {
                         "glyphRects",
                         "operator",
                         "rasterOperator",
+                        "points",
                     ];
-                    const EXTRACTED_NO_TEXT_KEYS: [&str; 18] = [
+                    const EXTRACTED_NO_TEXT_KEYS: [&str; 19] = [
                         "kind",
                         "bounds",
                         "markedContent",
@@ -2365,6 +2375,7 @@ impl PageBuilder {
                         "glyphRects",
                         "operator",
                         "rasterOperator",
+                        "points",
                         "subpaths",
                         "strokeSubpaths",
                         "strokeClosed",

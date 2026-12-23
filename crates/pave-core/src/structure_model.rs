@@ -208,7 +208,7 @@ pub struct Repeated {
     pub above: bool,
 }
 
-fn parse_id(id: &str) -> Option<ObjectId> {
+pub(crate) fn parse_id(id: &str) -> Option<ObjectId> {
     let (n, g) = id.split_once(':')?;
     Some((n.parse().ok()?, g.parse().ok()?))
 }
@@ -1020,6 +1020,14 @@ impl<'a> StructureModel<'a> {
             return false;
         };
         matches!(entry, Object::String(..)) || get_str(entry).is_some()
+    }
+
+    /// Whether element `index` has the text `key`, and it is more than white space.
+    pub fn has_visible_text(&self, index: usize, key: &[u8]) -> bool {
+        self.has_text_entry(index, key)
+            && self
+                .text_entry(index, key)
+                .is_some_and(|text| !text.chars().all(char::is_whitespace))
     }
 
     pub fn owner_chain_has(&self, id: &str, key: &[u8]) -> bool {

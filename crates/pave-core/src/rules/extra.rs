@@ -14,6 +14,8 @@ use lopdf::{Dictionary, Object};
 use std::collections::HashSet;
 
 const UA_WCAG: &[&str] = &["pdfua", "wcag"];
+const UA: &[&str] = &["pdfua"];
+const WCAG: &[&str] = &["wcag"];
 
 /// encryption-access (ISO 14289-1, 7.16): revision 2 requires copy permission
 /// (bit 5); revision 3+ requires accessibility extraction permission (bit 10).
@@ -405,12 +407,19 @@ pub fn check_element_extras(model: &StructureModel, collector: &mut IssueCollect
     for index in 0..model.elements.len() {
         match model.elements[index].mapped.as_str() {
             "Formula" => {
-                let alt = model
-                    .text_entry(index, b"Alt")
-                    .is_some_and(|a| !a.chars().all(char::is_whitespace));
-                if model.text_entry(index, b"ActualText").is_some() || alt || has_math(model, index)
-                {
+                let has_text = |key: &[u8]| model.has_visible_text(index, key);
+                if has_text(b"Alt") || has_text(b"ActualText") || has_math(model, index) {
                     collector.record_pass(UA_WCAG);
+                } else if model.has_text_entry(index, b"ActualText") {
+                    collector.record_pass(UA);
+                    collector.add_element_issue(
+                        model,
+                        index,
+                        "formula-alt/blank-replacement",
+                        "Replacement text (/ActualText) of formula is blank",
+                        "failed",
+                        WCAG,
+                    );
                 } else {
                     collector.add_element_issue(
                         model,

@@ -2400,6 +2400,7 @@ fn page_content(painted: Painted, bbox: Option<[f64; 4]>) -> PageContent {
                 glyph_rects: Default::default(),
                 flips: Vec::new(),
                 to_unicode: false,
+                points: 0,
                 placement: None,
             }
         })

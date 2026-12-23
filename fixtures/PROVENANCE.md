@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **408**
+Total fixtures: **420**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -52,6 +52,11 @@ Total fixtures: **408**
 | `pdfs/content-artifact-text-each-page.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | three pages, each with another sentence of body text that is marked as an artifact, in the same place |
 | `pdfs/content-comment-between-operands.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Comments and form feeds between operands are white space, so the page has no defect (ISO 32000-1, 7.2.2) |
 | `pdfs/content-decompression-bomb.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page /Contents stream with an 8-layer RunLengthDecode amplification chain is rejected cleanly under the bounded decompression limit without hanging or exhausting memory (ISO 32000-1, 7.4.5) |
+| `pdfs/content-drawn-text-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | outlines in paragraphs that are no unreadable text: beside a text, with /ActualText, with /Alt on the marked content, a line, a brace, a frame around the page |
+| `pdfs/content-drawn-text.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a heading and a paragraph whose letters are outlines without a text |
+| `pdfs/content-image-behind-page.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a text on an image that covers the page, and an image on half of a page with invisible text |
+| `pdfs/content-image-in-text-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | images in paragraphs that need no Figure: with /Alt or /ActualText on the element, above it or on the marked content, a tiny one, the shadow of a text, and one in a link with a description |
+| `pdfs/content-image-in-text.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | images in paragraphs without a Figure: alone, and the image in a link without a description after its text |
 | `pdfs/content-image-not-tagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an image outside any marked content |
 | `pdfs/content-inline-dct-eoi-ei.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Untagged DCTDecode inline image whose JPEG EOI marker (0xFF 0xD9) is followed immediately by EI without intervening white space parses cleanly and reports ImageNotTagged (ISO 32000-1, 7.4.8 & 8.9.7) |
 | `pdfs/content-inline-flate-nul-ei.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a FlateDecode inline image whose valid compressed payload contains NUL-EI-NUL bytes before the real EI operator (ISO 32000-1, 8.9.7) |
@@ -59,6 +64,9 @@ Total fixtures: **408**
 | `pdfs/content-many-filters.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a page whose content has 17 filters: each one reads all of the data, so no more than 16 are run (ISO 32000-1, 7.4) |
 | `pdfs/content-operator-in-array.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Text state operators between the strings of a TJ array: all its strings are checked, and file-syntax/content-stream reports the error (ISO 32000-1, 9.4.3) |
 | `pdfs/content-path-not-tagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a filled rectangle outside any marked content |
+| `pdfs/content-scan-figure.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a page that shows nothing but an image, which is a Figure with the /Alt "scan" |
+| `pdfs/content-scan-hidden-text.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two pages that show nothing but an image: one with invisible text on it, one with text under two strips of the image |
+| `pdfs/content-scan-no-text.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a page that shows nothing but an image, which is an artifact |
 | `pdfs/content-text-not-tagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a line of text outside any marked content |
 | `pdfs/content-tj-invalid-element.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | TJ array containing a non-string/non-number element reports InvalidContentStream while continuing to walk valid text runs (ISO 32000-1, Table 109) |
 | `pdfs/content-unmatched-q-emc.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | stray unmatched Q and EMC operators in a page content stream do not discard painted objects during validation (ISO 32000-1, 8.4.2 and 14.6.1) |
@@ -261,6 +269,8 @@ Total fixtures: **408**
 | `pdfs/struct-li-other-kids.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a list item whose label is followed by P, Span, Caption, and L elements instead of an LBody (ISO 32000-1, Table 336) |
 | `pdfs/struct-li-outside-list.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an LI directly under the Document element |
 | `pdfs/struct-li-two-bodies.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a list item with two LBody elements |
+| `pdfs/struct-link-named.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | links without a description that have a name: from a text, a Figure with /Alt, the /Alt of the marked content, the /Alt of the paragraph |
+| `pdfs/struct-link-no-name.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | links without a description whose Link elements hold no text: only the annotation, a drawn square, a Span with a blank /ActualText over the text |
 | `pdfs/struct-link-under-document.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Link element directly under Document |
 | `pdfs/struct-list-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a list: L, LI with Lbl and LBody |
 | `pdfs/struct-missing-parent-tree.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Tagged document whose StructTreeRoot omits /ParentTree while structure elements contain MCIDs reports parent-tree/absent (ISO 32000-1, Table 322) |
@@ -275,6 +285,8 @@ Total fixtures: **408**
 | `pdfs/struct-orphan-page-pg.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Structure element with MCID kid referencing an orphaned /Page dictionary via /Pg does not emit file-syntax/structure-page-missing (ISO 32000-1, 14.7.4.2) |
 | `pdfs/struct-p-in-table.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a paragraph directly in a Table |
 | `pdfs/struct-p-with-alt.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a paragraph with alternate text |
+| `pdfs/struct-replacement-blank.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two Figures and a Formula whose only text alternative is a blank /ActualText, the second Figure without /BBox |
+| `pdfs/struct-replacement-text.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Figure and a Formula whose text alternative is an /ActualText |
 | `pdfs/struct-rolemap-chain-unmapped.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | RoleMap chain /CustomOuter -> /CustomInner -> /NotStandard with used elements verifies doc-level finding only on dangling entry and element-level on both (ISO 14289-1, 7.1) |
 | `pdfs/struct-rolemap-invalid-utf8.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | RoleMap mapping a custom structure type to a PDF Name containing invalid UTF-8 bytes reports unmapped structure type on both RoleMap and element (ISO 32000-1, 7.3.5 / ISO 14289-1, 7.1) |
 | `pdfs/struct-sect-as-root.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Sect directly under the StructTreeRoot |

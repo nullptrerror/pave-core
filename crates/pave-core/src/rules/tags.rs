@@ -18,6 +18,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::Range;
 
 const UA_WCAG: &[&str] = &["pdfua", "wcag"];
+const UA: &[&str] = &["pdfua"];
+const WCAG: &[&str] = &["wcag"];
 /// How much of a wrong identifier to quote.
 const LONGEST_ID: usize = 40;
 
@@ -57,10 +59,7 @@ pub fn check_tags(model: &StructureModel, part: u32, collector: &mut IssueCollec
 
 fn check_figure(model: &StructureModel, index: usize, collector: &mut IssueCollector) {
     let bbox = model.attribute(index, b"BBox").and_then(get_rect);
-    let actual_text = model
-        .dict(index)
-        .and_then(|d| get_dict_entry(model.doc, d, b"ActualText"))
-        .is_some_and(|o| matches!(o, lopdf::Object::String(..)));
+    let actual_text = model.has_visible_text(index, b"ActualText");
     if !actual_text {
         if bbox.is_none() && model.single_page(index) {
             collector.add_element_issue(
@@ -94,6 +93,17 @@ fn check_figure(model: &StructureModel, index: usize, collector: &mut IssueColle
             }
         }
         _ if actual_text => collector.record_pass(UA_WCAG),
+        _ if model.has_text_entry(index, b"ActualText") => {
+            collector.record_pass(UA);
+            collector.add_element_issue(
+                model,
+                index,
+                "figure-alt/blank-replacement",
+                "Replacement text (/ActualText) of figure is blank",
+                "failed",
+                WCAG,
+            );
+        }
         _ => collector.add_element_issue(
             model,
             index,

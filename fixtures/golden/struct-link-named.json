@@ -1,0 +1,101 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "struct-link-named.pdf",
+    "pages": 1,
+    "sizeBytes": 9601
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 83,
+        "warned": 0,
+        "failed": 4
+      }
+    },
+    "wcag": {
+      "status": "passed",
+      "counts": {
+        "passed": 46,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 10,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "link-description/missing",
+      "caption": "Link has no description (/Contents)",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.18.5",
+        "Matterhorn 28-012",
+        "ISO 32000-1:2008, 14.9.3"
+      ],
+      "occurrenceCount": 4,
+      "pages": {
+        "1": 4
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 638.0,
+            "right": 122.39999389648438,
+            "top": 652.0
+          },
+          "context": "Link to \"https://example.com/\""
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 498.0,
+            "right": 120.0,
+            "top": 512.0
+          },
+          "context": "Link to \"https://example.com/\""
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 458.0,
+            "right": 120.0,
+            "top": 472.0
+          },
+          "context": "Link to \"https://example.com/\""
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 418.0,
+            "right": 120.0,
+            "top": 432.0
+          },
+          "context": "Link to \"https://example.com/\""
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,160 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "struct-replacement-blank.pdf",
+    "pages": 1,
+    "sizeBytes": 8583
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 58,
+        "warned": 0,
+        "failed": 1
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 29,
+        "warned": 0,
+        "failed": 3
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 4,
+        "warned": 1,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "figure-alt/blank-replacement",
+      "caption": "Replacement text (/ActualText) of figure is blank",
+      "status": "failed",
+      "standards": [
+        "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.3",
+        "Matterhorn 13-004",
+        "WCAG 2.2, 1.1.1"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 450.0,
+            "right": 172.0,
+            "top": 550.0
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 200.0,
+            "bottom": 450.0,
+            "right": 300.0,
+            "top": 550.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "figure-bbox/missing",
+      "caption": "Figure on a single page has no bounding box (/BBox)",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.3",
+        "ISO 32000-1:2008, 14.8.5.4.3"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 200.0,
+            "bottom": 450.0,
+            "right": 300.0,
+            "top": 550.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "formula-alt/blank-replacement",
+      "caption": "Replacement text (/ActualText) of formula is blank",
+      "status": "failed",
+      "standards": [
+        "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.7",
+        "Matterhorn 17-002",
+        "WCAG 2.2, 1.1.1"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 617.6,
+            "right": 122.4,
+            "top": 629.6
+          }
+        }
+      ]
+    },
+    {
+      "id": "blank-element/whitespace",
+      "caption": "Structure element holds nothing but whitespace",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 01-006"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 617.6,
+            "right": 122.4,
+            "top": 629.6
+          }
+        }
+      ]
+    }
+  ]
+}
