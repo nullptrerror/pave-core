@@ -77,7 +77,7 @@ fn check_figure(model: &StructureModel, index: usize, collector: &mut IssueColle
     let alt = model.text_entry(index, b"Alt");
     match alt.as_deref().map(str::trim) {
         Some(text) if !text.is_empty() => {
-            collector.record_pass(UA_WCAG);
+            collector.record_pass_of("figure-alt", UA_WCAG);
             if looks_generated(text) {
                 collector.add_element_issue_with(
                     model,
@@ -92,7 +92,7 @@ fn check_figure(model: &StructureModel, index: usize, collector: &mut IssueColle
                 collector.record_pass(&["quality"]);
             }
         }
-        _ if actual_text => collector.record_pass(UA_WCAG),
+        _ if actual_text => collector.record_pass_of("figure-alt", UA_WCAG),
         _ if model.has_text_entry(index, b"ActualText") => {
             collector.record_pass(UA);
             collector.add_element_issue(
@@ -343,7 +343,7 @@ fn check_table(model: &StructureModel, table: usize, part: u32, collector: &mut 
     }
     if !rows.is_empty() && !irregular {
         if even_below {
-            collector.record_pass(UA_WCAG);
+            collector.record_pass_of("table-shape", UA_WCAG);
         } else {
             collector.add_element_issue(
                 model,
@@ -462,7 +462,7 @@ fn check_table(model: &StructureModel, table: usize, part: u32, collector: &mut 
             Some(_) => false,
         };
         if scoped {
-            collector.record_pass(UA_WCAG);
+            collector.record_pass_of("header-cells", UA_WCAG);
             continue;
         }
         // Only PDF/UA-1 asks for a `/Scope` where the place of the cell is clear. PDF 2.0 says which
@@ -470,11 +470,11 @@ fn check_table(model: &StructureModel, table: usize, part: u32, collector: &mut 
         let by_place = by_place.get_or_insert_with(|| headers_by_place(model, &rows, span));
         let is_clear = by_place.contains(&cell);
         if is_clear && scope.is_none() && part == 2 {
-            collector.record_pass(UA_WCAG);
+            collector.record_pass_of("header-cells", UA_WCAG);
             continue;
         }
         let (id, caption, standards) = if is_clear {
-            collector.record_pass(&["wcag"]);
+            collector.record_pass_of("header-cells", &["wcag"]);
             (
                 "header-cells/no-scope",
                 "Header cell does not say which cells it applies to (/Scope)",

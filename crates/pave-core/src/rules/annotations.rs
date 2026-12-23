@@ -140,7 +140,7 @@ pub fn check_annotations(
                         },
                     );
                 } else if is_right {
-                    collector.record_pass(UA_WCAG);
+                    collector.record_pass_of(check, UA_WCAG);
                 } else {
                     let owner = match &role {
                         Some(role) => format!("element {role}"),
@@ -201,7 +201,7 @@ pub fn check_annotations(
             };
             let (finding, caption) = match description {
                 Description::Present => {
-                    collector.record_pass(standards);
+                    collector.record_pass_of(rule, standards);
                     continue;
                 }
                 Description::Missing => ("missing", captions[0]),
@@ -407,7 +407,7 @@ pub fn check_form_fields(
                 .collect()
         };
         if kind == FieldKind::Field && widgets.is_empty() {
-            collector.record_pass(UA_WCAG);
+            collector.record_pass_of("field-name", UA_WCAG);
             continue;
         }
         let owner_entry = widgets.iter().find_map(|w| {
@@ -438,7 +438,7 @@ pub fn check_form_fields(
             !shown || Description::of([alt]) == Description::Present
         };
         if named || widgets.iter().all(widget_described) {
-            collector.record_pass(UA_WCAG);
+            collector.record_pass_of("field-name", UA_WCAG);
             continue;
         }
         // PDF/UA-1 does not count the caption of a button.
@@ -447,7 +447,7 @@ pub fn check_form_fields(
         };
         let is_named = |widget: &&Dictionary| widget_described(widget) || has_caption(widget);
         let standards: &[&str] = if widgets.iter().all(is_named) {
-            collector.record_pass(WCAG);
+            collector.record_pass_of("field-name", WCAG);
             &["pdfua"]
         } else {
             UA_WCAG

@@ -453,7 +453,7 @@ fn check_link_names(
             continue;
         }
         if readable.has(index, TEXT | ALT) || readable.stands_for[index] & NAME != 0 {
-            collector.record_pass(WCAG);
+            collector.record_pass_of("link-name", WCAG);
             continue;
         }
         let links = shown_links(ctx, model, index);
@@ -461,7 +461,7 @@ fn check_link_names(
             continue;
         };
         if links.iter().any(|link| has_description(link, model)) {
-            collector.record_pass(WCAG);
+            collector.record_pass_of("link-name", WCAG);
             continue;
         }
         let place = get_dict_entry(model.doc, first.annotation, b"Rect")

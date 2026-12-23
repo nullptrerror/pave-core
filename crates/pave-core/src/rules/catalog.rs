@@ -25,7 +25,7 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
     }
 
     if marked_valid {
-        collector.record_pass(UA_WCAG);
+        collector.record_pass_of("tagged-flag", UA_WCAG);
     } else {
         collector.add_issue(
             "tagged-flag/off",
@@ -87,7 +87,7 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
 
     // 2. structure-tree (ISO 14289-1, 7.1; ISO 32000-1, 14.7.2).
     if ctx.struct_tree_root.is_some() {
-        collector.record_pass(UA_WCAG);
+        collector.record_pass_of("structure-tree", UA_WCAG);
     } else {
         collector.add_issue(
             "structure-tree/missing",
@@ -112,7 +112,7 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
     match document_language(lang.as_deref()) {
         DocumentLanguage::Declared => {
             collector.record_pass(UA);
-            collector.record_pass(WCAG);
+            collector.record_pass_of("page-language", WCAG);
         }
         DocumentLanguage::Unknown(context) => {
             let undetermined = metadata_without_language(xml_doc);
@@ -177,7 +177,7 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
     }
 
     if display_doc_title {
-        collector.record_pass(UA_WCAG);
+        collector.record_pass_of("title-display", UA_WCAG);
     } else {
         collector.add_issue(
             "title-display/off",
@@ -240,7 +240,7 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
             _ => false,
         };
         if is_ordered {
-            collector.record_pass(UA_WCAG);
+            collector.record_pass_of("tab-order", UA_WCAG);
             continue;
         }
         // One link or field alone cannot be reached in the wrong order (WCAG 2.4.3).
@@ -251,7 +251,7 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
         let standards = if stops.nth(1).is_some() {
             UA_WCAG
         } else {
-            collector.record_pass(WCAG);
+            collector.record_pass_of("tab-order", WCAG);
             UA
         };
         if ctx.part == 2 {
@@ -305,7 +305,7 @@ fn check_title(ctx: &ValidationContext, xmp: Option<&XmlDocument>, collector: &m
         })
     };
     if xmp.is_some_and(has_title) {
-        return collector.record_pass(UA_WCAG);
+        return collector.record_pass_of("document-title", UA_WCAG);
     }
     let info = ctx.doc.trailer.get_opt(b"Info");
     let info = info.and_then(|info| get_dict(ctx.doc, info));
@@ -319,7 +319,7 @@ fn check_title(ctx: &ValidationContext, xmp: Option<&XmlDocument>, collector: &m
     };
     let standards = if in_info {
         reason += "; only the document information has a title (/Info)";
-        collector.record_pass(WCAG);
+        collector.record_pass_of("document-title", WCAG);
         UA
     } else {
         UA_WCAG

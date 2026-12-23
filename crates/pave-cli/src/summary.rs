@@ -94,9 +94,12 @@ pub fn write(out: &mut impl Write, report: &ScanReport) -> io::Result<()> {
 
     let results = &report.results;
     let pdfua = format!("PDF/UA-{}", results.pdfua_part);
+    let target = [&results.wcag.version, &results.wcag.level];
+    let target = target.into_iter().flatten().map(|part| format!(" {part}"));
+    let wcag = format!("WCAG{}", target.collect::<String>());
     for (name, id, result) in [
         (pdfua.as_str(), "pdfua", Some(&results.pdfua)),
-        ("WCAG 2.2", "wcag", Some(&results.wcag)),
+        (wcag.as_str(), "wcag", Some(&results.wcag)),
         ("Quality", "quality", results.quality.as_ref()),
     ] {
         let Some(result) = result else { continue };
@@ -119,7 +122,7 @@ pub fn write(out: &mut impl Write, report: &ScanReport) -> io::Result<()> {
             "passed" | "warning" => "no errors found",
             other => other,
         };
-        write!(out, "{name:<10}{verdict}")?;
+        write!(out, "{name:<13}{verdict}")?;
         if !found.is_empty() {
             write!(out, " ({})", found.join(", "))?;
         }
@@ -138,10 +141,19 @@ pub fn write(out: &mut impl Write, report: &ScanReport) -> io::Result<()> {
             issues.try_for_each(|issue| write_issue(out, issue))?;
         }
     }
+    writeln!(out)?;
+    if let Some(coverage) = &results.wcag.coverage {
+        let checked = coverage.partly_checked.len();
+        let all = checked + coverage.nothing_to_check.len() + coverage.not_checked.len();
+        writeln!(
+            out,
+            "This checked parts of {checked} of the {all} criteria of {wcag}."
+        )?;
+    }
     writeln!(
         out,
-        "\nA person still has to check what no program can, such as whether the reading order \
-         and the\nalternative texts make sense."
+        "A person still has to check what no program can, such as whether the reading order and \
+         the\nalternative texts make sense."
     )
 }
 

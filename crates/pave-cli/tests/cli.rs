@@ -75,25 +75,27 @@ fn a_report_is_written_as_json() {
 #[test]
 fn a_report_can_be_read_as_text() {
     let summary = |name: &str| stdout(&pave(&["--text", &fixture(name)]));
-    let note = "\nA person still has to check what no program can, such as whether the reading \
+    let note = "A person still has to check what no program can, such as whether the reading \
                 order and the\nalternative texts make sense.\n";
     let expected = "list-labels-in-body.pdf, 1 page
 
-PDF/UA-1  no errors found
-WCAG 2.2  no errors found
-Quality   no errors found (1 warning)
+PDF/UA-1     no errors found
+WCAG 2.2 AA  no errors found
+Quality      no errors found (1 warning)
 
 Warnings
   Labels of the list items are not tagged as Lbl
     list-label/in-body (quality): 2 places, page 1
     For example: The items start with 1. and 2.
+
+This checked parts of 5 of the 55 criteria of WCAG 2.2 AA.
 ";
     assert_eq!(summary("list-labels-in-body"), format!("{expected}{note}"));
     let expected = "page-tree-missing-page.pdf, 1 page
 
-PDF/UA-1  failed (1 error, 1 unfinished check)
-WCAG 2.2  not fully checked (1 unfinished check)
-Quality   not fully checked (1 unfinished check)
+PDF/UA-1     failed (1 error, 1 unfinished check)
+WCAG 2.2 AA  not fully checked (1 unfinished check)
+Quality      not fully checked (1 unfinished check)
 
 Not checked
   Pages that cannot be found were not checked
@@ -103,6 +105,8 @@ Errors
   Page cannot be found
     page-tree/missing-page (PDF/UA)
     Page tree entry 9999 0 R leads to no dictionary
+
+This checked parts of 5 of the 55 criteria of WCAG 2.2 AA.
 ";
     assert_eq!(
         summary("page-tree-missing-page"),

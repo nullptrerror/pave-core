@@ -6,6 +6,7 @@ use crate::hooks::CollectorExtensionData;
 use crate::issues::{is_in_part_2, references_for, rule_of, ADVICE};
 use crate::models::*;
 use crate::structure_model::StructureModel;
+use crate::wcag::{self, Criteria};
 use std::collections::{BTreeMap, HashMap};
 
 const PROFILES: [&str; 3] = ["pdfua", "wcag", "quality"];
@@ -155,6 +156,8 @@ pub struct IssueCollector {
     total_listed: usize,
     /// How many occurrences the report lists at most.
     most: usize,
+    /// The criteria of WCAG that rules looked at, and the last of these rules.
+    examined: (Criteria, String),
     /// What could not be checked, one message for each page and reason.
     unchecked: Vec<String>,
     /// The part of PDF/UA that the report is about.
@@ -235,6 +238,7 @@ impl IssueCollector {
             cut: Vec::new(),
             total_listed: 0,
             most,
+            examined: Default::default(),
             unchecked: Vec::new(),
             part: 1,
             ext: CollectorExtensionData::default(),
@@ -306,6 +310,7 @@ impl IssueCollector {
         for message in other.unchecked {
             self.add_unchecked_message(message);
         }
+        self.examined.0.add(other.examined.0);
         self.ext.extra.extend(other.ext.extra);
 
         // Index any deferred image preview slots from `other` so remapping is O(1).
@@ -443,36 +448,52 @@ impl IssueCollector {
         }
     }
 
-    /// Records a passing check assertion. With `PAVE_PASS_TRACE` set, logs caller location to stderr.
+    /// Records that something passed the check of `rule` for `standards`.
+    #[track_caller]
+    pub fn record_pass_of(&mut self, rule: &str, standards: &[&str]) {
+        self.record_passes_of(rule, standards, 1);
+    }
+
+    /// Records that `count` things passed the check of `rule` for `standards`.
+    #[track_caller]
+    pub fn record_passes_of(&mut self, rule: &str, standards: &[&str], count: usize) {
+        if count == 0 {
+            return;
+        }
+        let (criteria, last) = &mut self.examined;
+        if last != rule && standards.contains(&PROFILES[1]) {
+            criteria.add(Criteria::of(rule));
+            rule.clone_into(last);
+        }
+        self.count_passes(standards, count);
+    }
+
+    /// Records a passing check assertion. If it counts for WCAG, use [`Self::record_pass_of`], so
+    /// that the report says which criteria were checked.
     #[track_caller]
     pub fn record_pass(&mut self, standards: &[&str]) {
-        static TRACE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        if *TRACE.get_or_init(|| std::env::var_os("PAVE_PASS_TRACE").is_some()) {
-            eprintln!(
-                "PASS\t{}\t{}",
-                std::panic::Location::caller(),
-                standards.join(",")
-            );
-        }
-        for std in standards {
-            if let Some(c) = self.profile_counts(std) {
-                c.passed += 1;
-            }
-        }
+        self.record_passes(standards, 1);
     }
 
     /// Records `count` passing check assertions in one step.
     #[track_caller]
     pub fn record_passes(&mut self, standards: &[&str], count: usize) {
-        if count == 0 {
-            return;
-        }
+        debug_assert!(!standards.contains(&PROFILES[1]), "use `record_pass_of`");
+        self.count_passes(standards, count);
+    }
+
+    /// With `PAVE_PASS_TRACE` set, logs the location of the caller to stderr.
+    #[track_caller]
+    fn count_passes(&mut self, standards: &[&str], count: usize) {
         static TRACE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         if *TRACE.get_or_init(|| std::env::var_os("PAVE_PASS_TRACE").is_some()) {
             for _ in 0..count {
-                self.record_pass(standards);
+                eprintln!(
+                    "PASS\t{}\t{}",
+                    std::panic::Location::caller(),
+                    standards.join(",")
+                );
             }
-            return;
         }
         for std in standards {
             if let Some(c) = self.profile_counts(std) {
@@ -808,19 +829,32 @@ impl IssueCollector {
             };
             StandardSummary {
                 status: status.to_string(),
+                version: None,
+                level: None,
                 counts: c.clone(),
+                coverage: None,
             }
         };
+        let mut wcag = summary("wcag");
+        let mut examined = self.examined.0;
+        for group in &self.groups {
+            if group.status != NOT_CHECKED && group.standards.iter().any(|s| s == "wcag") {
+                examined.add(Criteria::of(&group.id));
+            }
+        }
+        wcag.version = Some(wcag::VERSION.to_string());
+        wcag.level = Some(wcag::LEVEL.to_string());
+        wcag.coverage = Some(examined.coverage(wcag.counts.not_checked == 0));
         let results = StandardResults {
             pdfua_part: self.part,
             pdfua: summary("pdfua"),
-            wcag: summary("wcag"),
+            wcag,
             quality: Some(summary("quality")),
         };
         limit_listed(&mut self.groups, self.most);
         let ext = self.ext;
         let report = ScanReport {
-            schema_version: "2.0".to_string(),
+            schema_version: "2.1".to_string(),
             detail: "compact".to_string(),
             document: doc_info,
             scan: ScanInfo {
@@ -1059,7 +1093,7 @@ mod tests {
         let mut c = IssueCollector::new();
 
         for col in [&mut seq, &mut a] {
-            col.record_passes(&["pdfua", "wcag"], 3);
+            col.record_passes_of("text-alt", &["pdfua", "wcag"], 3);
             col.add_issue("G1-A", "cap1", "failed", &["pdfua"], Occurrence::page(1));
             col.add_issue("G1-A", "cap1", "failed", &["pdfua"], Occurrence::page(1));
             col.add_image_issue(
@@ -1072,7 +1106,7 @@ mod tests {
             );
         }
         for col in [&mut seq, &mut b] {
-            col.record_passes(&["wcag"], 2);
+            col.record_passes_of("text-contrast", &["wcag"], 2);
             let page = Occurrence::page(2);
             col.add_unchecked("G4-D/not-checked", "cap4", &["wcag"], page.clone());
             col.add_unchecked("G4-D/not-checked", "cap4", &["wcag"], page);

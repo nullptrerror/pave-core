@@ -137,7 +137,7 @@ fn check_untagged_slice(
             LeafKind::Form => {}
         }
     }
-    collector.record_passes(STANDARDS, page_passes);
+    collector.record_passes_of("content-tagging", STANDARDS, page_passes);
     collector.add_issue_n(
         "content-tagging/untagged-path",
         "Line art is neither tagged nor marked as an artifact",

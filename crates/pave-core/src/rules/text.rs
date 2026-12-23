@@ -186,7 +186,7 @@ fn check_text_on_page<'p>(
             }
         }
     }
-    collector.record_passes(UA_WCAG, page_passes);
+    collector.record_passes_of("text-language", UA_WCAG, page_passes);
 }
 
 pub fn check_text(
@@ -736,7 +736,7 @@ pub fn check_languages(
                 continue;
             }
             if lang {
-                collector.record_pass(UA_WCAG);
+                collector.record_pass_of(id, UA_WCAG);
             } else {
                 collector.add_element_issue(model, index, id, message, "failed", UA_WCAG);
             }
@@ -773,7 +773,7 @@ pub fn check_languages(
                             continue;
                         }
                         if document_has_lang || mark_scope(model, &leaf.marks[..=depth], b"Lang") {
-                            collector.record_pass(UA_WCAG);
+                            collector.record_pass_of(id, UA_WCAG);
                             continue;
                         }
                         findings.push((seq, id, message, None));
@@ -812,7 +812,7 @@ pub fn check_languages(
                     continue;
                 }
                 if document_has_lang || mark_scope(model, &marks, b"Lang") {
-                    collector.record_pass(UA_WCAG);
+                    collector.record_pass_of(id, UA_WCAG);
                     continue;
                 }
                 findings.push((seq, id, message, None));

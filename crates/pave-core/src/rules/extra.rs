@@ -30,7 +30,7 @@ pub fn check_encryption(doc: &lopdf::Document, collector: &mut IssueCollector) {
         _ => return,
     };
     if allowed {
-        collector.record_pass(UA_WCAG);
+        collector.record_pass_of("encryption-access", UA_WCAG);
     } else {
         collector.add_issue(
             "encryption-access/blocked",
@@ -409,7 +409,7 @@ pub fn check_element_extras(model: &StructureModel, collector: &mut IssueCollect
             "Formula" => {
                 let has_text = |key: &[u8]| model.has_visible_text(index, key);
                 if has_text(b"Alt") || has_text(b"ActualText") || has_math(model, index) {
-                    collector.record_pass(UA_WCAG);
+                    collector.record_pass_of("formula-alt", UA_WCAG);
                 } else if model.has_text_entry(index, b"ActualText") {
                     collector.record_pass(UA);
                     collector.add_element_issue(
@@ -488,7 +488,7 @@ pub fn check_contents_language(
                 continue;
             }
             if document_lang || model.chain_has(owner, b"Lang") {
-                collector.record_pass(UA_WCAG);
+                collector.record_pass_of("annotation-language", UA_WCAG);
             } else {
                 collector.add_issue(
                     "annotation-language/undetermined",
@@ -520,7 +520,7 @@ pub fn tu_language(
         .and_then(get_str)
         .is_some();
     if document_lang || model.chain_has(model.node_of(index), b"Lang") {
-        collector.record_pass(UA_WCAG);
+        collector.record_pass_of("field-name-language", UA_WCAG);
     } else {
         collector.add_issue(
             "field-name-language/undetermined",
