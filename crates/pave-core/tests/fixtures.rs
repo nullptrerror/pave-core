@@ -2441,6 +2441,7 @@ fn a_contents_entry_is_compared_with_the_heading_that_its_link_shows() {
     let mut found: Vec<_> = found.map(|i| (i.id.as_str(), places(i))).collect();
     found.sort();
     let expected = [
+        ("toc-target/invalid", vec![53]),
         ("toc-target/not-a-heading", vec![59]),
         ("toc-target/wrong-heading", vec![57, 55]),
     ];

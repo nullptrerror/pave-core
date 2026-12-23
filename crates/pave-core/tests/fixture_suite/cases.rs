@@ -1246,7 +1246,7 @@ fixtures! { tags;
     "tags-thead-twice" => "a table with two THead elements and a TFoot before its last row", || {
         let mut d = basic(); let t = d.elem(None, "Table"); each(&mut d, Some(t), &["THead", "THead", "TBody", "TFoot", "TBody"], 630.0); d.finish()
     };
-    "tags-toci-targets" => "five TOC entries: to the page and to just above the heading, both right, to a title that is a paragraph, above another heading, and to a page without the title", || {
+    "tags-toci-targets" => "six TOC entries: to the page and to just above the heading, both right, to a title that is a paragraph, above another heading, to a page without the title, and a page number whose link has no target", || {
         let mut d = basic();
         let second = d.add_page();
         let toc = d.elem(None, "TOC");
@@ -1267,6 +1267,13 @@ fixtures! { tags;
                 "Border" => vec![0.into(), 0.into(), 0.into()], "Dest" => vec![page.into(), "XYZ".into(), 72.into(), top.into(), 0.into()],
             }, Some(link));
         }
+        let entry = d.elem(Some(toc), "TOCI");
+        let link = d.elem(Some(entry), "Link");
+        d.text(link, 0, 72.0, 520.0, 12.0, "2");
+        d.annot(0, dictionary! {
+            "Subtype" => "Link", "Rect" => rect([72.0, 518.0, 200.0, 534.0]), "Dest" => text_string("nowhere"),
+            "Border" => vec![0.into(), 0.into(), 0.into()],
+        }, Some(link));
         d.para(None, second, 700.0, "Plain title");
         for (title, y) in [("Methods", 500.0), ("Results", 300.0)] {
             let heading = d.elem(None, "H2");

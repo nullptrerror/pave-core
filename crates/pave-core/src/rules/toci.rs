@@ -337,9 +337,6 @@ pub fn check_toci_destinations(
             let titles = titles.iter().map(|t| normalize(without_page_number(t)));
             titles.collect()
         };
-        if titles.is_empty() {
-            continue;
-        }
         let explicit = match resolve_destination(doc, catalog, destination) {
             Destination::Named => {
                 collector.add_element_issue(
@@ -393,6 +390,9 @@ pub fn check_toci_destinations(
             None if strict_top => (Some(0.0), None),
             _ => (None, Some(page)),
         };
+        if titles.is_empty() {
+            continue;
+        }
         let on_page = || headings.iter().filter(|h| Some(h.0) == page);
         // The top of the page shows all of it, and a target above a heading shows the heading.
         let page_top = page.and_then(|page| page_by_number(pages, page));
