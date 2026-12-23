@@ -1,0 +1,54 @@
+# Changelog
+
+Changes that matter to people who use `pave`, the Rust crate or the npm package. `docs/release.md` says how a release is made.
+
+## 0.2.0
+
+`pave` checks more, explains better what it finds, and copes with damaged and hostile files.
+
+> **Please upgrade if you scan files from other people.** Some very small files can make 0.1.1 hang or crash.
+
+### What is new
+
+**More is checked**
+
+- Files that declare PDF/UA-2 are checked against PDF/UA-2. All others are still checked against PDF/UA-1.
+- WCAG has new rules: links that only their colour tells from the text, faint outlines of form fields, fields that open something on their own when they are reached or filled in, time limits, and pages that are read from the bottom to the top.
+- Lists, tables, headings, languages, fonts, annotations and links are checked more closely. There are also hints for things that a person should look at, such as an alternative text that is only a placeholder.
+- The contrast of text is measured as the page shows it, with its colour spaces, transparency, pictures and gradients. Text in form fields is included.
+
+**Findings that are easier to act on**
+
+- Each finding names the clause of the standard behind it, and the text, font, link or structure element that it is about.
+- What could not be checked is now called `not-checked`. It is no longer counted as a mistake of the document.
+- The WCAG result lists which success criteria were checked in part, and which ones still need a person.
+
+**Command line**
+
+- `pave file.pdf --text` prints a short summary for people.
+- `pave docs/*.pdf --check pdfua` checks many files at once. The exit code says if one of them fails.
+
+**Damaged and very large files**
+
+- Files with mistakes in their structure are read as far as possible, and the report says what is missing.
+- Time and memory have limits, which [docs/limits.md](https://github.com/nullptrerror/pave-core/blob/v0.2.0/docs/limits.md) lists.
+SPEED
+
+**For developers**
+
+- The npm package has complete TypeScript declarations, and its README shows how to scan in a Web Worker.
+- [docs/accuracy.md](https://github.com/nullptrerror/pave-core/blob/v0.2.0/docs/accuracy.md) compares the results with two public sets of test files. In the veraPDF corpus, 239 of 240 wrong files are noticed.
+
+### Upgrading from 0.1
+
+- **A file can get another result than before**, because there are more rules and fewer false alarms.
+- **The identifiers and texts of all findings are new.** An `id` is now `<rule>/<finding>`, such as `heading-levels/skipped`. Please match on it and not on the text.
+- **Reports have the format 2.1.** The new status `not-checked` can be in every result and finding. New fields are `references`, `element`, `pdfuaPart`, and for WCAG `version`, `level` and `coverage`.
+- **A picture has its preview only at the first place** where a finding lists it.
+- **In Rust,** `ScanHooks` has fewer methods. `WalkerPolicy`, `RulePolicy` and the hooks that no scan needed are gone.
+
+[All changes since 0.1.1](https://github.com/nullptrerror/pave-core/compare/v0.1.1...v0.2.0)
+
+## 0.1.1
+
+The first public version.
