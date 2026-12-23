@@ -975,6 +975,26 @@ fixtures! { structure;
     "struct-standard-remapped" => "the RoleMap maps the standard type P to Span", || {
         let mut d = basic(); d.role_map.set("P", "Span"); d.finish()
     };
+    "heading-text-long" => "a level-2 heading that holds a paragraph of 260 characters", || {
+        let mut d = basic();
+        let heading = d.elem(None, "H2");
+        for i in 0..5 { d.text(heading, 0, 72.0, 620.0 - 16.0 * i as f32, 12.0, "This sentence is one line of a whole paragraph text. "); }
+        d.finish()
+    };
+    "heading-text-split" => "a heading of two lines that is tagged as two level-2 headings", || {
+        let mut d = basic();
+        for (text, y) in [("A heading that goes on ", 620.0), ("in the next line", 604.0)] { let heading = d.elem(None, "H2"); d.text(heading, 0, 72.0, y, 14.0, text); }
+        d.para(None, 0, 580.0, "Text of the section."); d.finish()
+    };
+    "heading-text-ok" => "a level-2 heading of three lines and 150 characters, and headings that follow each other: with a gap, in another size, with a number, at another level, after a paragraph", || {
+        let mut d = basic();
+        let heading = d.elem(None, "H2");
+        for i in 0..3 { d.text(heading, 0, 72.0, 640.0 - 16.0 * i as f32, 14.0, "A line of a heading that needs several lines here "); }
+        for (tag, text, y, size) in [("H2", "After a gap", 570.0, 14.0), ("H2", "Smaller", 555.0, 9.0), ("H2", "2 With a number", 540.0, 9.0), ("H3", "Deeper", 527.0, 9.0), ("P", "Text", 515.0, 9.0), ("H3", "After text", 503.0, 9.0)] {
+            let e = d.elem(None, tag); d.text(e, 0, 72.0, y, size, text);
+        }
+        d.finish()
+    };
     "struct-list-ok" => "a list: L, LI with Lbl and LBody", || {
         let mut d = basic(); let l = labelled_list(&mut d, None, 620.0, &["1.", "2."]); d.set(l, "A", list_numbering("Decimal")); d.finish()
     };
