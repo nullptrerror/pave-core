@@ -351,26 +351,31 @@ fn labels_in_bodies(
     };
     let first = bullet(&items[0])?;
     let mut others = items[1..].iter().map(bullet);
-    others.all(|c| c == Some(first)).then(|| first.to_string())
+    let is_list = others.all(|c| c == Some(first));
+    is_list.then(|| "a bullet".to_string())
 }
 
-/// The value of `ListNumbering` and the bullet of the list `index`, if they do not go together.
-fn other_bullet(model: &StructureModel, index: usize, labels: &[Label]) -> Option<(String, char)> {
+/// Says how `ListNumbering` and the bullets of the list `index` differ.
+fn other_bullet(model: &StructureModel, index: usize, labels: &[Label]) -> Option<String> {
     let first = labels.first()?.text.chars().next()?;
     let is_label = |label: &Label| label.text.chars().eq([first]);
     if !is_bullet(first) || !labels.iter().all(is_label) {
         return None;
     }
     let value = own_numbering(model, index)?;
+    if value == "Ordered" || Style::ALL.iter().any(|s| s.name() == value) {
+        return Some(format!(
+            "ListNumbering is {value}, but the labels are bullets"
+        ));
+    }
     let kind = match first {
         '\u{b7}' | '\u{2022}' | '\u{25cf}' | '\u{f0b7}' => "Disc",
         '\u{25cb}' | '\u{25e6}' => "Circle",
         '\u{25a0}' | '\u{25aa}' | '\u{25ab}' | '\u{f0a7}' => "Square",
-        _ => "",
+        _ => return None,
     };
-    let is_numbered = Style::ALL.iter().any(|s| s.name() == value) || value == "Ordered";
-    let is_other = |v: &&str| *v == value && !kind.is_empty() && *v != kind;
-    (is_numbered || ["Disc", "Circle", "Square"].iter().any(is_other)).then_some((value, first))
+    (matches!(value.as_str(), "Disc" | "Circle" | "Square") && value != kind)
+        .then(|| format!("ListNumbering is {value}, but the labels are of the kind {kind}"))
 }
 
 pub fn check_list_numbering(
@@ -402,11 +407,9 @@ pub fn check_list_numbering(
         let Some(labels) = labels else {
             continue;
         };
-        if let Some((value, bullet)) = other_bullet(model, index, &labels) {
+        if let Some(context) = other_bullet(model, index, &labels) {
             let place = Occurrence {
-                context: Some(format!(
-                    "ListNumbering is {value}, but the labels are {bullet}"
-                )),
+                context: Some(context),
                 ..model.location(index)
             };
             collector.add_issue(

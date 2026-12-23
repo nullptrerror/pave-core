@@ -1211,7 +1211,7 @@ fn labels_of_list_items_are_tagged_and_named() {
         contexts,
         [
             Some("The items start with 1. and 2."),
-            Some("The items start with \u{2022}")
+            Some("The items start with a bullet")
         ]
     );
 
@@ -1226,8 +1226,8 @@ fn labels_of_list_items_are_tagged_and_named() {
     assert_eq!(
         contexts,
         [
-            Some("ListNumbering is Decimal, but the labels are \u{2022}"),
-            Some("ListNumbering is Square, but the labels are \u{2022}"),
+            Some("ListNumbering is Decimal, but the labels are bullets"),
+            Some("ListNumbering is Square, but the labels are of the kind Disc"),
         ]
     );
 
