@@ -471,44 +471,59 @@ pub fn check_structure_kids(
     }
 }
 
-/// Validates Info `/ModDate` (ISO 32000-2, 7.9.4) and XMP `xmp:ModifyDate` (ISO 8601).
+/// Validates Info `/ModDate` (ISO 32000-2, 7.9.4) and XMP `xmp:ModifyDate` (ISO 8601). PDF/UA
+/// asks for a valid file, but a wrong date keeps nobody from reading it: it is a warning.
 pub fn check_dates(doc: &lopdf::Document, policy: RulePolicy, collector: &mut IssueCollector) {
-    let times = if policy.repeat_findings { 2 } else { 1 };
+    let strict = policy.repeat_findings;
+    let report =
+        |collector: &mut IssueCollector, id: &str, caption: &str, key: &str, date: &str| {
+            let (times, status, standards) = if strict {
+                (2, "failed", UA_WCAG)
+            } else {
+                (1, "warning", &["pdfua"] as &[&str])
+            };
+            let mut context = format!("{key} is {}", if date.is_empty() { "empty" } else { date });
+            if let Some((end, _)) = context.char_indices().nth(80) {
+                context.truncate(end);
+            }
+            for _ in 0..times {
+                let place = Occurrence {
+                    context: Some(context.clone()),
+                    ..Occurrence::document()
+                };
+                collector.add_issue(id, caption, status, standards, place);
+            }
+        };
     let info = doc.trailer.get_opt(b"Info").and_then(|i| get_dict(doc, i));
     if let Some(date) = info
         .and_then(|i| get_dict_entry(doc, i, b"ModDate"))
         .and_then(get_str)
     {
-        if !is_pdf_date(&date) {
-            let caption =
-                format!("Date '{date}' does not follow the PDF date format (ISO 32000-1, 7.9.4)");
-            for _ in 0..times {
-                collector.add_issue(
-                    "file-syntax/date",
-                    &caption,
-                    "failed",
-                    UA_WCAG,
-                    Occurrence::document(),
-                );
+        if is_pdf_date(&date) {
+            collector.record_pass(UA_WCAG);
+        } else {
+            report(
+                collector,
+                "file-syntax/date",
+                "Date does not follow the PDF date format (ISO 32000-1, 7.9.4)",
+                "ModDate",
+                &date,
+            );
+            if strict {
+                return;
             }
-            return;
         }
-        collector.record_pass(UA_WCAG);
     }
     let Some(date) = crate::rules::catalog::xmp_modify_date(doc).filter(|d| !d.is_empty()) else {
         return;
     };
-    if is_xmp_date(&date) {
-        return;
-    }
-    let caption = format!("Date '{date}' does not follow the XMP date format");
-    for _ in 0..times {
-        collector.add_issue(
+    if !is_xmp_date(&date) {
+        report(
+            collector,
             "file-syntax/xmp-date",
-            &caption,
-            "failed",
-            UA_WCAG,
-            Occurrence::document(),
+            "Date does not follow the XMP date format",
+            "xmp:ModifyDate",
+            &date,
         );
     }
 }

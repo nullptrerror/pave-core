@@ -1141,6 +1141,34 @@ fn a_wrong_date_or_parent_is_reported_once() {
     }
 }
 
+/// The form of a date breaks the file format, but keeps nobody from reading the document.
+#[test]
+fn a_wrong_date_is_only_a_warning() {
+    let name = "doc-dates-wrong";
+    let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+    let found = report.issues.iter().map(|i| {
+        let context = i.occurrences[0].context.as_deref();
+        (i.id.as_str(), i.status.as_str(), context.unwrap_or(""))
+    });
+    let found: Vec<_> = found.collect();
+    let expected = [
+        (
+            "file-syntax/date",
+            "warning",
+            "ModDate is 20250115022357+01'00'",
+        ),
+        (
+            "file-syntax/xmp-date",
+            "warning",
+            "xmp:ModifyDate is 2025-01-15T02:23:57+0100",
+        ),
+    ];
+    assert_eq!(found, expected);
+    for issue in &report.issues {
+        assert_eq!(issue.standards, ["pdfua"], "{}", issue.id);
+    }
+}
+
 /// A wrong `/P` is a defect, but the tree still says where the element belongs: its content is
 /// tagged, inherits from the elements that contain it, and is nested as the tree says.
 #[test]
