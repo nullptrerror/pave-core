@@ -157,7 +157,7 @@ pub fn check_structure_tree(
                 plain_heading = true;
                 mixed_at = Some(index);
             }
-            if model.role_map.heading_level(&element.role).is_some() {
+            if element.heading_level.is_some() {
                 numbered_heading = true;
                 mixed_at = Some(index);
             }
@@ -190,7 +190,7 @@ pub fn check_structure_tree(
             collector.record_pass(UA_WCAG);
         }
 
-        if let Some(level) = model.role_map.heading_level(&element.role) {
+        if let Some(level) = element.heading_level {
             match previous_heading {
                 None if level != 1 => collector.add_element_issue_with(
                     model,

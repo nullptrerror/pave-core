@@ -77,6 +77,8 @@ pub struct Doc {
     pub tagged: bool,
     pub catalog_extra: Dictionary,
     pub role_map: Dictionary,
+    /// The namespaces of the StructTreeRoot.
+    pub namespaces: Vec<Object>,
     pub class_map: Dictionary,
     /// Entries added to the Info dictionary (written when there is a title or any entry).
     pub info_extra: Dictionary,
@@ -148,6 +150,7 @@ impl Doc {
             tagged: true,
             catalog_extra: Dictionary::new(),
             role_map: Dictionary::new(),
+            namespaces: vec![],
             class_map: Dictionary::new(),
             info_extra: Dictionary::new(),
             root_kids: vec![],
@@ -205,6 +208,21 @@ impl Doc {
             dictionary! { "Type" => "StructElem", "S" => name(tag), "P" => self.root },
         );
         self.root_kids.push(id.into());
+        id
+    }
+
+    /// Adds a namespace with mappings, each to a type and its namespace.
+    pub fn namespace(&mut self, uri: &str, mappings: &[(&str, &str, ObjectId)]) -> ObjectId {
+        let mut namespace = dictionary! { "Type" => "Namespace", "NS" => text_string(uri) };
+        if !mappings.is_empty() {
+            let mut entries = Dictionary::new();
+            for &(from, to, space) in mappings {
+                entries.set(from, vec![name(to), space.into()]);
+            }
+            namespace.set("RoleMapNS", entries);
+        }
+        let id = self.d.add_object(namespace);
+        self.namespaces.push(id.into());
         id
     }
 
@@ -522,6 +540,9 @@ impl Doc {
             }
             if !self.role_map.is_empty() {
                 root.set("RoleMap", self.role_map.clone());
+            }
+            if !self.namespaces.is_empty() {
+                root.set("Namespaces", self.namespaces.clone());
             }
             self.d.objects.insert(self.root, Object::Dictionary(root));
             catalog.set("StructTreeRoot", self.root);

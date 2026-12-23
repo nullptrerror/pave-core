@@ -86,7 +86,8 @@ pub fn check_notes(
                             format!("The /ID is {}", quoted(&id)),
                         );
                     }
-                } else {
+                } else if model.elements[index].pdf2_type().is_none() {
+                    // PDF 2.0 connects its own type of note with `/Ref` instead.
                     collector.add_element_issue(
                         model,
                         index,

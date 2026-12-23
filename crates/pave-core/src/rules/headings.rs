@@ -158,8 +158,9 @@ fn untagged_headings<'a>(
         return Vec::new();
     }
     let is_apart = |index: usize| {
-        let tag = model.elements[index].mapped.as_str();
-        is_heading(index) || APART.contains(&tag)
+        let element = &model.elements[index];
+        let is_among = |tag| APART.contains(&tag);
+        is_heading(index) || is_among(&element.mapped) || element.pdf2_type().is_some_and(is_among)
     };
     let mut inside = vec![false; model.elements.len()];
     let mut widths: BTreeMap<i64, f64> = BTreeMap::new();
@@ -168,7 +169,8 @@ fn untagged_headings<'a>(
         // An element comes after the one that it is in.
         let parent = model.elements[index].parent;
         inside[index] = parent.is_some_and(|p| inside[p] || is_apart(p));
-        if model.elements[index].mapped != "P" {
+        let element = &model.elements[index];
+        if element.mapped != "P" || element.pdf2_type() == Some("Title") {
             continue;
         }
         let style = style(model, index, pages, |line| {

@@ -8,7 +8,7 @@ use crate::content_model::{union, union_all, LeafKind, PageContent};
 use crate::hooks::{DefaultHooks, ScanHooks};
 use crate::models::{quoted, Bounds, Occurrence};
 use crate::pdf_utils::*;
-use crate::role_map::{structure_type, RoleMap};
+use crate::role_map::{structure_type, RoleMap, Standard};
 use lopdf::{Dictionary, Document, Object, ObjectId};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -55,8 +55,13 @@ pub struct Element {
     pub id: Option<ObjectId>,
     /// Structure type as written (`/S`).
     pub role: String,
-    /// Standard structure type after following `/RoleMap`.
+    /// The type that it stands for after its mappings: one of PDF 1.7 if there is one (see
+    /// [`crate::role_map::Meaning`]).
     pub mapped: String,
+    /// The standard type that its mappings lead to, if they do.
+    pub standard: Option<Standard>,
+    /// The level of a numbered heading.
+    pub heading_level: Option<u32>,
     pub parent: Option<usize>,
     /// How often `parent` lists the element. It has one place all the same.
     pub listings: u32,
@@ -66,6 +71,16 @@ pub struct Element {
     pub kids: Vec<Kid>,
     pub page: Option<u32>,
     pub depth: usize,
+}
+
+impl Element {
+    /// The type that it stands for, if only PDF 2.0 has it (see [`Standard::Pdf2`]).
+    pub fn pdf2_type(&self) -> Option<&'static str> {
+        match self.standard {
+            Some(Standard::Pdf2(name)) => Some(name),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -545,9 +560,12 @@ impl<'a> StructureModel<'a> {
         if let Some(id) = id {
             self.index_of.insert(id, index);
         }
+        let meaning = self.role_map.enter(self.doc, dict, &role);
         self.elements.push(Element {
             id,
-            mapped: self.role_map.mapped(&role).to_string(),
+            mapped: meaning.mapped.to_string(),
+            standard: meaning.standard,
+            heading_level: meaning.heading_level,
             role,
             parent,
             listings: 1,
@@ -1039,9 +1057,18 @@ impl<'a> StructureModel<'a> {
         })
     }
 
-    fn mapped_type(&self, element: &Dictionary) -> Option<String> {
+    /// The namespace that element `index` names, if the file uses namespaces.
+    pub fn namespace(&self, index: usize) -> Option<String> {
+        let element = self.dicts[index];
+        let namespace =
+            get_dict_entry(self.doc, element, b"NS").filter(|_| self.role_map.has_namespaces())?;
+        get_dict_entry(self.doc, get_dict(self.doc, namespace)?, b"NS").and_then(get_str)
+    }
+
+    /// The type that the structure element `element` stands for after its mappings.
+    pub fn mapped_type(&self, element: &Dictionary) -> Option<String> {
         let role = get_dict_entry(self.doc, element, b"S").and_then(structure_type)?;
-        Some(self.role_map.mapped(&role).to_string())
+        Some(self.role_map.meaning(element, &role).mapped.to_string())
     }
 
     pub fn owner_attached(&self, id: &str) -> bool {

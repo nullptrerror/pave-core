@@ -9,7 +9,6 @@ use crate::collector::IssueCollector;
 use crate::context::ValidationContext;
 use crate::models::{quoted, Bounds, Occurrence};
 use crate::pdf_utils::*;
-use crate::role_map::structure_type;
 use crate::structure_model::{Above, Node, StructureModel};
 use lopdf::{Dictionary, Object};
 use std::rc::Rc;
@@ -50,10 +49,7 @@ pub fn check_annotations(
                 .and_then(|entry| model.node(entry));
             let is_attached = || owner.is_some_and(|owner| belongs_to_a_tree(model, owner));
             let owner = owner.map(|owner| owner.dict);
-            let role = owner
-                .and_then(|e| get_dict_entry(ctx.doc, e, b"S"))
-                .and_then(structure_type)
-                .map(|s| ctx.role_map.mapped(&s).to_string());
+            let role = owner.and_then(|e| model.mapped_type(e));
             let rect =
                 get_dict_entry(ctx.doc, annot, b"Rect").and_then(|r| get_rect_resolved(ctx.doc, r));
             let occurrence = || {

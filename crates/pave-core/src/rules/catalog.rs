@@ -84,15 +84,7 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
     }
 
     let metadata_obj = get_dict_entry(ctx.doc, ctx.catalog, b"Metadata");
-    let xmp_text = metadata_obj
-        .and_then(|meta| match resolve(ctx.doc, meta).unwrap_or(meta) {
-            lopdf::Object::Stream(stream) => Some(crate::pdf_utils::decompress_stream_or_raw(
-                stream,
-                crate::pdf_utils::MAX_AUX_DECOMPRESSED_BYTES,
-            )),
-            _ => None,
-        })
-        .map(|bytes| String::from_utf8(bytes).unwrap_or_default());
+    let xmp_text = xmp_metadata(ctx.doc, ctx.catalog);
     let empty = XmlDocument::parse("<x/>").expect("constant XML");
     let parsed = xmp_text
         .as_deref()
@@ -286,12 +278,33 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
     }
 }
 
-/// pdfua-identifier (ISO 14289-1, 5): `pdfuaid:part` must be 1, and the properties of the PDF/UA
-/// namespace must use the `pdfuaid` prefix. The prefix is read from the raw XML, because another
+/// The text of the catalog's `/Metadata`, empty if it is no UTF-8.
+fn xmp_metadata(doc: &lopdf::Document, catalog: &lopdf::Dictionary) -> Option<String> {
+    match get_dict_entry(doc, catalog, b"Metadata").and_then(|meta| resolve(doc, meta))? {
+        lopdf::Object::Stream(stream) => {
+            let bytes = decompress_stream_or_raw(stream, MAX_AUX_DECOMPRESSED_BYTES);
+            Some(String::from_utf8(bytes).unwrap_or_default())
+        }
+        _ => None,
+    }
+}
+
+/// The namespace of the properties that name a part of PDF/UA (ISO 14289-1, 5).
+const IDENTIFICATION: &str = "http://www.aiim.org/pdfua/ns/id/";
+
+/// The part of PDF/UA that the metadata of a file names.
+pub fn declared_part(doc: &lopdf::Document, catalog: &lopdf::Dictionary) -> Option<u32> {
+    let text = xmp_metadata(doc, catalog).filter(|text| text.contains(IDENTIFICATION))?;
+    let xmp = XmlDocument::parse(&text).ok()?;
+    named_part(&identification(&xmp, &text))?.parse().ok()
+}
+
+/// A property of the PDF/UA namespace: its name, its value, and whether it has the right prefix.
+type Property<'x> = (&'x str, &'x str, bool);
+
+/// The properties of the PDF/UA namespace. The prefix is read from the raw XML, because another
 /// prefix can be bound to the same namespace.
-fn check_identifier(xmp: &XmlDocument, text: &str, collector: &mut IssueCollector) {
-    const NS: &str = "http://www.aiim.org/pdfua/ns/id/";
-    const UA: &[&str] = &["pdfua"];
+fn identification<'x>(xmp: &'x XmlDocument, text: &str) -> Vec<Property<'x>> {
     let written = |range: std::ops::Range<usize>, name: &str| {
         text.get(range).is_some_and(|raw| {
             raw.trim_start_matches('<')
@@ -302,27 +315,40 @@ fn check_identifier(xmp: &XmlDocument, text: &str, collector: &mut IssueCollecto
                 })
         })
     };
-    // Each property as its name, its value, and whether it has the right prefix.
-    let mut properties: Vec<(&str, &str, bool)> = Vec::new();
+    let mut properties = Vec::new();
     for node in xmp.descendants().filter(|n| n.is_element()) {
         let tag = node.tag_name();
-        if tag.namespace() == Some(NS) {
+        if tag.namespace() == Some(IDENTIFICATION) {
             let prefixed = written(node.range(), tag.name());
             properties.push((tag.name(), node.text().unwrap_or("").trim(), prefixed));
         }
-        for a in node.attributes().filter(|a| a.namespace() == Some(NS)) {
+        for a in node
+            .attributes()
+            .filter(|a| a.namespace() == Some(IDENTIFICATION))
+        {
             properties.push((a.name(), a.value().trim(), written(a.range(), a.name())));
         }
     }
-    let part = properties
-        .iter()
-        .find(|(name, value, prefixed)| {
-            *name == "part"
-                && *prefixed
-                && !value.is_empty()
-                && value.chars().all(|c| c.is_ascii_digit())
-        })
-        .map(|(_, value, _)| *value);
+    properties
+}
+
+/// The number in `pdfuaid:part`.
+fn named_part<'x>(properties: &[Property<'x>]) -> Option<&'x str> {
+    let mut parts = properties.iter().filter(|(name, value, prefixed)| {
+        *name == "part"
+            && *prefixed
+            && !value.is_empty()
+            && value.chars().all(|c| c.is_ascii_digit())
+    });
+    parts.next().map(|&(_, value, _)| value)
+}
+
+/// pdfua-identifier (ISO 14289-1, 5): `pdfuaid:part` must be 1, and the properties of the PDF/UA
+/// namespace must use the `pdfuaid` prefix.
+fn check_identifier(xmp: &XmlDocument, text: &str, collector: &mut IssueCollector) {
+    const UA: &[&str] = &["pdfua"];
+    let properties = identification(xmp, text);
+    let part = named_part(&properties);
     let mut report = |finding: &str, caption: &str, context: Option<String>| {
         collector.add_issue(
             &format!("pdfua-identifier/{finding}"),
