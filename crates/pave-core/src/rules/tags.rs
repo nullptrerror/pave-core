@@ -7,8 +7,9 @@
 
 use crate::collector::IssueCollector;
 use crate::content_model::PageContent;
+use crate::models::Occurrence;
 use crate::pdf_utils::{
-    get_array, get_dict_entry, get_name_string, get_rect, string_key, StringKey,
+    get_array, get_dict_entry, get_name_string, get_rect, get_str, string_key, StringKey,
 };
 use crate::structure_model::{ContentRef, Kid, StructureModel};
 use lopdf::Object;
@@ -16,6 +17,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::Range;
 
 const UA_WCAG: &[&str] = &["pdfua", "wcag"];
+/// How much of a wrong identifier to quote.
+const LONGEST_ID: usize = 40;
 
 pub fn check_tags(model: &StructureModel, collector: &mut IssueCollector) {
     let mut tag_use = crate::rules::tag_use::TagUse::default();
@@ -376,7 +379,15 @@ fn check_table(model: &StructureModel, table: usize, collector: &mut IssueCollec
     }
     // The first two cells that name each header.
     let mut referenced: HashMap<StringKey, [Option<usize>; 2]> = HashMap::new();
+    // Data cells that name a header cell that is not there. A header cell can do that too, but
+    // then the data cells still have their headers.
+    let mut unknown: Vec<(usize, &Object)> = Vec::new();
     for (ids, cells) in &lists {
+        let is_unknown = |id: &&Object| string_key(id).is_some_and(|id| !header_ids.contains(&id));
+        if let Some(id) = ids.iter().find(is_unknown) {
+            let data_cells = cells.iter().filter(|&&cell| role(cell) == "TD");
+            unknown.extend(data_cells.map(|&cell| (cell, id)));
+        }
         let mut ids = ids.iter().filter_map(string_key).peekable();
         let mut all_found = ids.peek().is_some();
         for id in ids {
@@ -391,6 +402,22 @@ fn check_table(model: &StructureModel, table: usize, collector: &mut IssueCollec
             }
         }
         headers_by_id &= all_found || cells.iter().all(|&c| role(c) != "TD");
+    }
+    unknown.sort_unstable_by_key(|&(cell, _)| cell);
+    for (cell, id) in unknown {
+        let id = get_str(id).unwrap_or_default();
+        let id: String = id.chars().take(LONGEST_ID).collect();
+        let place = Occurrence {
+            context: Some(format!("/Headers names \"{id}\"")),
+            ..model.location(cell)
+        };
+        collector.add_issue(
+            "header-cells/unknown",
+            "Data cell names a header cell that its table does not have (/Headers)",
+            "failed",
+            UA_WCAG,
+            model.named(cell, place),
+        );
     }
     let mut by_place: Option<HashSet<usize>> = None;
     for &cell in cells_in_rows.iter().filter(|&&c| role(c) == "TH") {

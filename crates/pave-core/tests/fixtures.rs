@@ -1030,7 +1030,7 @@ fn header_cells_need_a_scope_only_without_headers_and_ids() {
         ),
         (
             "struct-table-headers-unknown",
-            vec!["header-cells/no-scope"],
+            vec!["header-cells/unknown", "header-cells/no-scope"],
         ),
     ] {
         assert_eq!(failures(name, "pdfua"), expected, "{name}");
@@ -1056,6 +1056,28 @@ fn a_heading_element_holds_one_heading() {
         assert_eq!(found, [(id.to_string(), context.to_string())], "{name}");
     }
     assert_eq!(findings_of("heading-text", "heading-text-ok"), []);
+}
+
+/// A paragraph in the font and size of the headings of a document is a heading without its tag.
+#[test]
+fn a_title_is_tagged_as_a_heading() {
+    for (name, expected) in [
+        (
+            "heading-text-in-paragraph",
+            vec![
+                "\"Second part\" looks like an H2 heading",
+                "\"Another title\" looks like an H1 heading",
+            ],
+        ),
+        ("heading-text-not-in-paragraph", vec![]),
+    ] {
+        let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+        let mut issues = report.issues.iter();
+        let found = issues.find(|issue| issue.id == "heading-text/in-paragraph");
+        let places = found.map_or(&[][..], |issue| &issue.occurrences);
+        let contexts: Vec<_> = places.iter().filter_map(|o| o.context.as_deref()).collect();
+        assert_eq!(contexts, expected, "{name}");
+    }
 }
 
 /// ISO 14289-1, 7.21.7: a character maps to a real Unicode value, not to 0, U+FEFF, or U+FFFE
@@ -2607,4 +2629,15 @@ fn an_identifier_stands_for_one_piece_of_content() {
         repeated(52, "0 is used again in the form 11 0"),
     ];
     assert_eq!(found("text-mcid-repeated"), expected);
+}
+
+/// A header cell that a data cell names in `/Headers` has to be a `TH` of the same table.
+#[test]
+fn headers_name_header_cells_of_the_table() {
+    assert_eq!(findings_of("header-cells", "struct-table-headers-ids"), []);
+    let unknown = |id: &str| ("unknown".to_string(), format!("/Headers names \"{id}\""));
+    let found = findings_of("header-cells", "struct-table-headers-unknown");
+    assert_eq!(found[0], unknown("other"));
+    let found = findings_of("header-cells", "struct-table-headers-data-cell");
+    assert_eq!(found, [unknown("first")]);
 }

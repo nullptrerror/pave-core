@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: MPL-2.0
 
 //! `heading-text` (Quality): a heading element holds one heading, neither a whole paragraph nor
-//! only one line of a heading. People who use a screen reader go from heading to heading.
+//! only one line of a heading, and a paragraph holds no heading. People who use a screen reader go
+//! from heading to heading.
+
+use std::collections::{BTreeMap, HashMap};
 
 use crate::collector::IssueCollector;
 use crate::content_model::{LeafKind, PageContent};
@@ -16,6 +19,18 @@ const QUALITY: &[&str] = &["quality"];
 const LONGEST: usize = 200;
 /// How much of the next heading to quote.
 const QUOTED: usize = 40;
+/// A paragraph that is a heading without its tag has at most as many characters as this.
+const LONGEST_TITLE: usize = 120;
+/// How much larger than the text of most paragraphs such a heading is at least.
+const LARGER: f64 = 1.15;
+/// Text in these elements has a reason to look like a heading.
+const APART: &[&str] = &[
+    "P", "Table", "TOC", "TOCI", "L", "Index", "Figure", "Caption", "Formula", "Form", "Annot",
+    "Note", "BibEntry", "Title", "Aside",
+];
+/// How many strings, characters of a string, and elements to look at for the font and size of an
+/// element.
+const LOOKED_AT: usize = 200;
 
 /// The place and the font of a line of text.
 struct Line<'a> {
@@ -24,13 +39,13 @@ struct Line<'a> {
     font: Option<&'a str>,
 }
 
-/// The first and the last piece of text that is directly in element `index`.
-fn ends<'a>(
-    model: &StructureModel,
+/// The pieces of text that are directly in element `index`, with `None` for what is no text.
+fn pieces<'a>(
+    model: &'a StructureModel,
     index: usize,
     pages: &'a [PageContent],
-) -> Option<(Line<'a>, Line<'a>)> {
-    let texts = model.elements[index].content.iter().filter_map(|content| {
+) -> impl Iterator<Item = Option<Line<'a>>> {
+    let pieces = model.elements[index].content.iter().filter_map(|content| {
         let ContentRef::Mcid {
             page: Some(page),
             stream,
@@ -44,22 +59,31 @@ fn ends<'a>(
         let stream = stream.map(|(n, g)| format!("{n}:{g}"));
         let leaves = content.sequences.get(&(stream, *mcid))?;
         let leaves = leaves.iter().map(|&leaf| &content.leaves[leaf]);
-        let texts = leaves.filter(|leaf| leaf.kind == LeafKind::Text);
-        Some(texts.flat_map(move |leaf| {
+        Some(leaves.flat_map(move |leaf| {
             let strings = leaf.rects.iter().enumerate();
-            strings.filter_map(move |(i, rect)| {
+            strings.map(move |(i, rect)| {
                 let glyphs = leaf.strings.get(i).unwrap_or_default().iter();
-                let mut text = glyphs.filter_map(|g| g.text.as_deref());
+                let mut text = glyphs.take(LOOKED_AT).filter_map(|g| g.text.as_deref());
                 let is_blank = text.all(|t| t.chars().all(char::is_whitespace));
-                (!is_blank).then_some(Line {
+                let bounds = rect.filter(|_| leaf.kind == LeafKind::Text && !is_blank)?;
+                Some(Line {
                     page: *page,
-                    bounds: (*rect)?,
+                    bounds,
                     font: leaf.font_object.as_deref(),
                 })
             })
         }))
     });
-    let mut texts = texts.flatten();
+    pieces.flatten()
+}
+
+/// The first and the last piece of text that is directly in element `index`.
+fn ends<'a>(
+    model: &'a StructureModel,
+    index: usize,
+    pages: &'a [PageContent],
+) -> Option<(Line<'a>, Line<'a>)> {
+    let mut texts = pieces(model, index, pages).flatten();
     let first = texts.next()?;
     let last = texts.last();
     let last = last.unwrap_or(Line {
@@ -79,6 +103,105 @@ fn goes_on(line: &Line, next: &Line) -> bool {
         && (height - next_height).abs() <= 1.0
         && next.bounds.bottom < line.bounds.bottom - 0.5 * height
         && gap.abs() <= 0.5 * height
+}
+
+/// A font and the height of its text in tenths of a point.
+type Style<'a> = (&'a str, i64);
+
+/// The font and size of all text in element `index`, if there is only one. `see` gets each piece.
+fn style<'a>(
+    model: &'a StructureModel,
+    index: usize,
+    pages: &'a [PageContent],
+    mut see: impl FnMut(&Line),
+) -> Option<Style<'a>> {
+    let mut style = None;
+    let mut is_one = true;
+    let (mut elements, mut looked_at) = (vec![index], 0);
+    while let Some(element) = elements.pop() {
+        for line in pieces(model, element, pages) {
+            looked_at += 1;
+            if looked_at > LOOKED_AT {
+                return None;
+            }
+            let Some(line) = line else {
+                continue;
+            };
+            see(&line);
+            let tenths = (10.0 * line.bounds.height()).round() as i64;
+            let own = line.font.map(|font| (font, tenths));
+            is_one &= own.is_some() && *style.get_or_insert(own) == own;
+        }
+        elements.extend(model.kid_elements(element).take(LOOKED_AT));
+        looked_at += 1;
+        if looked_at > LOOKED_AT {
+            return None;
+        }
+    }
+    style.flatten().filter(|_| is_one)
+}
+
+/// The paragraphs that are set like headings of the document, each with the tag of such a heading.
+fn untagged_headings<'a>(
+    model: &'a StructureModel,
+    pages: &[PageContent],
+    is_heading: impl Fn(usize) -> bool,
+) -> Vec<(usize, String, &'a str)> {
+    // How many headings have a style, and the first of them.
+    let mut headings: HashMap<Style, (usize, usize)> = HashMap::new();
+    for index in (0..model.elements.len()).filter(|&i| is_heading(i)) {
+        if let Some(style) = style(model, index, pages, |_| {}) {
+            headings.entry(style).or_insert((0, index)).0 += 1;
+        }
+    }
+    if headings.is_empty() {
+        return Vec::new();
+    }
+    let is_apart = |index: usize| {
+        let tag = model.elements[index].mapped.as_str();
+        is_heading(index) || APART.contains(&tag)
+    };
+    let mut inside = vec![false; model.elements.len()];
+    let mut widths: BTreeMap<i64, f64> = BTreeMap::new();
+    let mut titles = Vec::new();
+    for index in 0..model.elements.len() {
+        // An element comes after the one that it is in.
+        let parent = model.elements[index].parent;
+        inside[index] = parent.is_some_and(|p| inside[p] || is_apart(p));
+        if model.elements[index].mapped != "P" {
+            continue;
+        }
+        let style = style(model, index, pages, |line| {
+            let height = line.bounds.height().round() as i64;
+            *widths.entry(height).or_default() += line.bounds.width().max(0.0);
+        });
+        let Some((font, tenths)) = style.filter(|_| !inside[index]) else {
+            continue;
+        };
+        // The same size can differ in the last digit.
+        let same = [tenths, tenths - 1, tenths + 1];
+        let Some(&(count, first)) = same.iter().find_map(|&t| headings.get(&(font, t))) else {
+            continue;
+        };
+        // A title page has the size of a heading by chance.
+        if count > 1 || first < index {
+            titles.push((index, tenths, first));
+        }
+    }
+    let most = widths.iter().max_by(|a, b| a.1.total_cmp(b.1));
+    let usual = most.map_or(f64::MAX, |(&height, _)| height as f64);
+    let titles = titles
+        .into_iter()
+        .filter(|&(_, tenths, _)| tenths as f64 / 10.0 >= LARGER * usual);
+    let texts = titles.filter_map(|(index, _, first)| {
+        let text = start_of_text(model, index, pages, 4 * LONGEST_TITLE + 4);
+        let text = trimmed(&text);
+        let is_title = text.chars().nth(LONGEST_TITLE).is_none()
+            && text.chars().filter(|c| c.is_alphabetic()).nth(2).is_some();
+        let tag = model.elements[first].mapped.as_str();
+        is_title.then(|| (index, text.chars().take(QUOTED).collect(), tag))
+    });
+    texts.collect()
 }
 
 pub fn check_heading_text(
@@ -110,6 +233,14 @@ pub fn check_heading_text(
                 format!("The heading has more than {LONGEST} characters"),
             );
         }
+    }
+    for (index, text, tag) in untagged_headings(model, pages, is_heading) {
+        report(
+            index,
+            "heading-text/in-paragraph",
+            "Paragraph looks like a heading but is not tagged as one",
+            format!("\"{text}\" looks like an {tag} heading"),
+        );
     }
     let roots: Vec<Kid> = model.roots.iter().map(|&r| Kid::Element(r)).collect();
     let inner = model.elements.iter().map(|e| e.kids.as_slice());
