@@ -32,6 +32,25 @@ pub trait ColorTransform: Send + Sync + std::fmt::Debug {
     }
 }
 
+/// Colour transforms instead of the ones of `pave-core`, for [`ScanHooks::colors`].
+pub trait ColorHooks: Send + Sync {
+    /// The transform of an ICC profile that belongs to a space with 1, 3 or 4 components, instead
+    /// of [`crate::icc`]. It is built once for each profile.
+    fn icc_transform(
+        &self,
+        _doc: &Document,
+        _profile: &Stream,
+        _components: usize,
+    ) -> Option<Arc<dyn ColorTransform>> {
+        None
+    }
+
+    /// The transform of DeviceCMYK, also where it stands for another space.
+    fn cmyk_transform(&self) -> Option<Arc<dyn ColorTransform>> {
+        None
+    }
+}
+
 /// Extension metadata captured on `IssueCollector` for `ScanHooks::post_report`.
 #[derive(Default)]
 pub struct CollectorExtensionData {
@@ -51,19 +70,11 @@ pub trait ScanHooks: Send + Sync {
         None
     }
 
-    /// Optional ICC profile transform builder for ICCBased colour spaces, instead of
-    /// [`crate::icc`].
-    fn build_icc_transform(
-        &self,
-        _doc: &Document,
-        _stream: &Stream,
-        _components: i64,
-    ) -> Option<Arc<dyn ColorTransform>> {
-        None
-    }
-
-    /// Optional DeviceCMYK to sRGB override.
-    fn convert_cmyk(&self, _c: f64, _m: f64, _y: f64, _k: f64) -> Option<[f64; 3]> {
+    /// Own colour transforms. They apply to every colour that the contrast check compares: texts,
+    /// paths, images, shadings, the cells of patterns, and soft masks. A program with an own
+    /// [`Self::check_contrast`] finds them in the colours of the leaves, and has to apply them to
+    /// everything else that it reads.
+    fn colors(&self) -> Option<Arc<dyn ColorHooks>> {
         None
     }
 
@@ -74,7 +85,7 @@ pub trait ScanHooks: Send + Sync {
         pages: &[PageContent],
         collector: &mut IssueCollector,
     ) {
-        crate::rules::contrast::check_contrast(doc, pages, collector);
+        crate::rules::contrast::check_contrast(doc, pages, self.colors(), collector);
     }
 
     /// Additional custom validation checks run at the end of a scan.

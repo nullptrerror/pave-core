@@ -5,9 +5,9 @@
 //! Form XObjects, marked-content stacks, and geometry from PDF pages.
 
 use crate::cmap::{CMap, CMaps};
-use crate::color::{space_from_resource, to_rgb_with_hooks, ColorReading, Space};
+use crate::color::{space_from_resource, to_rgb, ColorReading, Space};
 use crate::font_values::{simple_widths, CidWidths, FontValues, VerticalWidths};
-use crate::hooks::{DefaultHooks, ScanHooks};
+use crate::hooks::ColorHooks;
 use crate::leafcode::{RecordBatch, RecordWriter};
 use crate::page_budget::{self, PageShare};
 use crate::pdf_utils::ReadOnce;
@@ -16,8 +16,6 @@ use lopdf::{content::Operations, Dictionary, Document, Object, ObjectId};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
-
-static DEFAULT_HOOKS: DefaultHooks = DefaultHooks;
 
 const MAX_DEPTH: usize = 64;
 /// `/Parent` links followed up from a page: a page tree may be as deep as the document's
@@ -2028,7 +2026,7 @@ impl ColorValues {
     #[inline]
     fn initial_for(space: &Space) -> Self {
         match space {
-            Space::Cmyk => Self::Inline([0.0, 0.0, 0.0, 1.0], 4),
+            Space::Cmyk(_) => Self::Inline([0.0, 0.0, 0.0, 1.0], 4),
             Space::Tint { components, .. } if *components <= 4 => {
                 let mut arr = [0.0; 4];
                 for slot in &mut arr[..*components] {
@@ -2068,7 +2066,7 @@ struct CachedStroke {
 
 static SPACE_GRAY: Space = Space::Gray;
 static SPACE_RGB: Space = Space::Rgb;
-static SPACE_CMYK: Space = Space::Cmyk;
+static SPACE_CMYK: Space = Space::Cmyk(None);
 
 /// Compact colour space handle stored in `State` and `Walker::color_spaces`: inline zero-cost
 /// tags for device spaces and O(1) `Rc`-shared handles for ICC/Indexed/Separation/DeviceN/Pattern
@@ -2088,7 +2086,7 @@ impl StateSpace {
         match space {
             Space::Gray => Self::Gray,
             Space::Rgb => Self::Rgb,
-            Space::Cmyk => Self::Cmyk,
+            Space::Cmyk(None) => Self::Cmyk,
             other => Self::Other(std::rc::Rc::new(other)),
         }
     }
@@ -2204,14 +2202,13 @@ impl Default for RareState {
 fn rgb_within_limit(
     space: &Space,
     components: &[f64],
-    hooks: &dyn ScanHooks,
     work: &mut u64,
 ) -> Option<crate::color::Rgb> {
     *work = work.saturating_add(space.cost());
     if *work > MAX_COLOR_WORK {
         return None;
     }
-    to_rgb_with_hooks(space, components, hooks)
+    to_rgb(space, components)
 }
 
 #[derive(Clone)]
@@ -2276,13 +2273,13 @@ impl State {
     }
 
     #[inline]
-    fn resolved_fill(&self, hooks: &dyn ScanHooks, work: &mut u64) -> CachedFill {
+    fn resolved_fill(&self, work: &mut u64) -> CachedFill {
         if let Some(cached) = self.fill_cache.get() {
             return cached;
         }
         let sp = self.fill_space.as_space();
         let cached = CachedFill {
-            rgb: rgb_within_limit(sp, &self.fill, hooks, work),
+            rgb: rgb_within_limit(sp, &self.fill, work),
             short: !matches!(sp, Space::Pattern(_) | Space::Unknown(_))
                 && self.fill.len() < sp.components(),
         };
@@ -2291,13 +2288,13 @@ impl State {
     }
 
     #[inline]
-    fn resolved_stroke(&self, hooks: &dyn ScanHooks, work: &mut u64) -> CachedStroke {
+    fn resolved_stroke(&self, work: &mut u64) -> CachedStroke {
         if let Some(cached) = self.stroke_cache.get() {
             return cached;
         }
         let sp = self.stroke_space.as_space();
         let cached = CachedStroke {
-            rgb: rgb_within_limit(sp, &self.stroke, hooks, work),
+            rgb: rgb_within_limit(sp, &self.stroke, work),
             short: !matches!(sp, Space::Pattern(_) | Space::Unknown(_))
                 && self.stroke.len() < sp.components(),
         };
@@ -2923,7 +2920,8 @@ struct Walker<'a> {
     oc: &'a OcConfig,
     doc: &'a Document,
     parents: &'a HashMap<i64, Object>,
-    hooks: &'a dyn ScanHooks,
+    /// DeviceCMYK, which the operators `k` and `K` set.
+    cmyk: StateSpace,
     leaves: RecordBatch,
     /// Deduplicated table of non-rectangular clip shapes referenced by `clipShapeIds` on leaves.
     clip_table: Vec<std::rc::Rc<ClipShape>>,
@@ -3001,13 +2999,12 @@ impl<'a> Walker<'a> {
         doc: &'a Document,
         parents: &'a HashMap<i64, Object>,
         reading: &'a DocumentReading,
-        hooks: &'a dyn ScanHooks,
     ) -> Self {
         Walker {
             oc: reading.oc(doc),
             doc,
             parents,
-            hooks,
+            cmyk: StateSpace::from_space(reading.colors.cmyk()),
             reading,
             leaves: RecordBatch::default(),
             clip_table: Vec::new(),
@@ -3225,17 +3222,16 @@ impl<'a> Walker<'a> {
     ) {
         let artifact = marks.artifact;
         let oc_hidden = marks.oc_hidden || self.xobject_oc_hidden > 0;
-        let hooks = self.hooks;
         let need_fill = (paint_flags & 1) != 0;
         let need_stroke = (paint_flags & 2) != 0;
         let stream_unpainted = self.stream_unpainted;
         let fill_c = if need_fill {
-            Some(state.resolved_fill(hooks, &mut self.color_work))
+            Some(state.resolved_fill(&mut self.color_work))
         } else {
             None
         };
         let stroke_c = if need_stroke {
-            Some(state.resolved_stroke(hooks, &mut self.color_work))
+            Some(state.resolved_stroke(&mut self.color_work))
         } else {
             None
         };
@@ -3419,7 +3415,7 @@ impl<'a> Walker<'a> {
             Space::Gray => "DeviceGray",
             Space::Rgb => "DeviceRGB",
             Space::CalRgb(_) => "CalRGB",
-            Space::Cmyk => "DeviceCMYK",
+            Space::Cmyk(_) => "DeviceCMYK",
             Space::CalGray(_) => "CalGray",
             Space::Icc { .. } => "ICCBased",
             Space::Lab { .. } => "Lab",
@@ -3882,11 +3878,11 @@ impl<'a> Walker<'a> {
                             if let Some((c0, c1, c2, c3)) = num4(fast_nums, general_ops) {
                                 let col = ColorValues::Inline([c0, c1, c2, c3], 4);
                                 if operator == "k" {
-                                    state.fill_space = StateSpace::Cmyk;
+                                    state.fill_space = self.cmyk.clone();
                                     state.fill = col;
                                     state.fill_cache.set(None);
                                 } else {
-                                    state.stroke_space = StateSpace::Cmyk;
+                                    state.stroke_space = self.cmyk.clone();
                                     state.stroke = col;
                                     state.stroke_cache.set(None);
                                 }
@@ -4448,7 +4444,7 @@ impl<'a> Walker<'a> {
                         let space = match op.operator {
                             "g" | "G" => StateSpace::Gray,
                             "rg" | "RG" => StateSpace::Rgb,
-                            _ => StateSpace::Cmyk,
+                            _ => self.cmyk.clone(),
                         };
                         let need = space.as_space().components();
                         let mut buf = [0.0; 4];
@@ -4491,7 +4487,6 @@ impl<'a> Walker<'a> {
                                             resources,
                                             name,
                                             &self.reading.colors,
-                                            self.hooks,
                                         );
                                         let initial = ColorValues::initial_for(&space_raw);
                                         let space = StateSpace::from_space(space_raw);
@@ -4665,7 +4660,7 @@ impl<'a> Walker<'a> {
                                             Space::Pattern(Some(base))
                                                 if col_vals.len() == base.components() =>
                                             {
-                                                rgb_within_limit(base, col_vals, self.hooks, &mut self.color_work)
+                                                rgb_within_limit(base, col_vals, &mut self.color_work)
                                             }
                                             _ => None,
                                         };
@@ -5945,7 +5940,7 @@ fn stream_painted(
         .map_err(error)?;
     cost.bytes = bytes.len();
     let parents = HashMap::new();
-    let mut walker = Walker::new(doc, &parents, reading, &DEFAULT_HOOKS);
+    let mut walker = Walker::new(doc, &parents, reading);
     walker.decoded_bytes = bytes.len();
     let resources_owner = match stream.dict.get_opt(b"Resources") {
         Some(Object::Reference(id)) => Some(ResourceOwner::ResourcesDict(*id)),
@@ -6083,6 +6078,13 @@ pub struct DocumentReading {
 }
 
 impl DocumentReading {
+    pub fn new(colors: Option<Arc<dyn ColorHooks>>) -> Self {
+        Self {
+            colors: ColorReading::new(colors),
+            ..Self::default()
+        }
+    }
+
     fn oc(&self, doc: &Document) -> &OcConfig {
         self.oc.get_or_init(|| OcConfig::from_doc(doc))
     }
@@ -6108,7 +6110,6 @@ pub(crate) fn walk_page(
     page_index: usize,
     reading: &DocumentReading,
     share: Option<&PageShare<'_>>,
-    hooks: &dyn ScanHooks,
 ) -> Result<PageWalk, String> {
     let page = *pages
         .get(page_index)
@@ -6152,7 +6153,7 @@ pub(crate) fn walk_page(
         Ok(resources) => (resources.unwrap_or(&nothing), None),
     };
     let (bytes, complete) = checked_page_content(doc, page, share)?;
-    let mut walker = Walker::new(doc, reading.parent_tree(doc), reading, hooks);
+    let mut walker = Walker::new(doc, reading.parent_tree(doc), reading);
     walker.leaves = RecordBatch::with_capacity_hint(bytes.len());
     walker.decoded_bytes = bytes.len();
     walker.share = share;
@@ -6588,7 +6589,7 @@ mod tests {
     /// A page read on its own.
     fn walked(doc: &Document, page: ObjectId) -> PageWalk {
         let reading = DocumentReading::default();
-        walk_page(doc, &[page], 0, &reading, None, &DefaultHooks).unwrap()
+        walk_page(doc, &[page], 0, &reading, None).unwrap()
     }
     /// The leaves of a page as JSON values.
     fn leaves_of(doc: &Document, page: ObjectId) -> Vec<Value> {
@@ -6713,7 +6714,7 @@ mod tests {
     #[test]
     fn pages_walked_with_a_shared_reading_are_walked_alike() {
         let walk = |doc: &Document, pages: &[ObjectId], i: usize, reading: &DocumentReading| {
-            let walk = walk_page(doc, pages, i, reading, None, &DefaultHooks).unwrap();
+            let walk = walk_page(doc, pages, i, reading, None).unwrap();
             let leaves: Vec<_> = walk.leaves.iter().map(|leaf| leaf.to_value()).collect();
             (leaves, walk.sequences)
         };

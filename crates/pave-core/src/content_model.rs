@@ -5,7 +5,7 @@
 //! paths, images, shadings, and Form XObjects with their marked-content stacks and geometry.
 
 use crate::cmap::CMaps;
-use crate::hooks::{DefaultHooks, ScanHooks};
+use crate::hooks::{ColorHooks, DefaultHooks, ScanHooks};
 use crate::models::Bounds;
 pub use crate::packed::Raw;
 use crate::page_budget::{self, PageBudget, PageShare, Reading};
@@ -1699,7 +1699,7 @@ pub fn load_with_hooks(
             kept_bytes: page_budget::MAX_KEPT_BYTES,
             work: page_budget::max_work(stream_bytes(doc)),
         },
-        hooks,
+        hooks.colors(),
     )
 }
 
@@ -1780,7 +1780,7 @@ fn load_pages(
     threads: usize,
     budget: usize,
     limits: Limits,
-    hooks: &dyn ScanHooks,
+    colors: Option<Arc<dyn ColorHooks>>,
 ) -> Vec<PageContent> {
     let mut kept = KeptPages::new(limits);
     let room = Reading::new(page_budget::MAX_READING_BYTES);
@@ -1790,7 +1790,7 @@ fn load_pages(
         threads.min(pages.len())
     };
     let all_fonts = SharedFonts::default();
-    let reading = crate::walker::DocumentReading::default();
+    let reading = crate::walker::DocumentReading::new(colors);
     if threads == 0 {
         let mut builder = PageBuilder::new(&all_fonts, &reading.font_values.cmaps);
         for index in 0..pages.len() {
@@ -1799,7 +1799,7 @@ fn load_pages(
                 break;
             }
             let share = room.page(index);
-            let walked = crate::walker::walk_page(doc, pages, index, &reading, Some(&share), hooks);
+            let walked = crate::walker::walk_page(doc, pages, index, &reading, Some(&share));
             let mut page = builder.build(doc, pages, failing, index, walked);
             page.leaves.shrink_to_fit();
             let cost = page_budget::cost(&page);
@@ -1893,7 +1893,6 @@ fn load_pages(
                                         page_idx,
                                         reading,
                                         Some(&share),
-                                        hooks,
                                     );
                                     if !kept().keeps(page_idx) {
                                         return PageContent::past_limit(page_idx);
@@ -2971,7 +2970,7 @@ mod tests {
         let room = Reading::new(u64::MAX);
         let share = room.page(0);
         let reading = Default::default();
-        let read = crate::walker::walk_page(doc, pages, 0, &reading, Some(&share), &DEFAULT_HOOKS);
+        let read = crate::walker::walk_page(doc, pages, 0, &reading, Some(&share));
         read.unwrap();
         let page = &load_with_hooks(doc, &pages[..1], &HashMap::new(), &DEFAULT_HOOKS)[0];
         (page_budget::cost(page) + share.extra(), share.work())
@@ -3014,7 +3013,7 @@ mod tests {
                 threads,
                 usize::MAX,
                 limits,
-                &DEFAULT_HOOKS,
+                None,
             )
         };
         for threads in [0, 3] {
@@ -3035,7 +3034,7 @@ mod tests {
                 threads,
                 usize::MAX,
                 limits,
-                &DEFAULT_HOOKS,
+                None,
             )
         };
         let nothing = Limits {
@@ -3101,15 +3100,7 @@ mod tests {
     #[test]
     fn pages_built_on_threads_come_in_order_as_built_alone() {
         let (doc, pages) = squares(9);
-        let alone = load_pages(
-            &doc,
-            &pages,
-            &HashMap::new(),
-            0,
-            0,
-            UNLIMITED,
-            &DEFAULT_HOOKS,
-        );
+        let alone = load_pages(&doc, &pages, &HashMap::new(), 0, 0, UNLIMITED, None);
         assert_eq!(alone.len(), 9);
         assert_eq!(
             format!("{:?}", alone[4].leaves[0].rects),
@@ -3129,7 +3120,7 @@ mod tests {
                         threads,
                         budget,
                         UNLIMITED,
-                        &DEFAULT_HOOKS
+                        None
                     )),
                     summary(&alone),
                     "{threads} threads, budget {budget}"
@@ -3165,7 +3156,7 @@ mod tests {
             3,
             usize::MAX,
             UNLIMITED,
-            &DEFAULT_HOOKS,
+            None,
         );
         let fonts: Vec<&std::sync::Arc<Value>> = loaded.iter().map(|p| &p.leaves[0].font).collect();
         assert!(
@@ -3227,7 +3218,7 @@ mod tests {
                 threads,
                 usize::MAX,
                 UNLIMITED,
-                &DEFAULT_HOOKS,
+                None,
             );
             assert_eq!(pages[1].leaves[0].raw.get_f64("lineWidth"), Some(5.));
         }
@@ -3312,7 +3303,7 @@ mod tests {
             0,
             usize::MAX,
             UNLIMITED,
-            &DEFAULT_HOOKS,
+            None,
         );
         let path_leaf = loaded[0]
             .leaves

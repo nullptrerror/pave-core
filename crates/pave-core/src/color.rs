@@ -2,19 +2,17 @@
 // SPDX-License-Identifier: MPL-2.0
 
 //! Fill and stroke colours as sRGB triples (`0.0..=1.0`), resolved from the current PDF
-//! colour space: device spaces, ICCBased (`crate::icc`, or `ScanHooks::build_icc_transform`),
+//! colour space: device spaces, ICCBased (`crate::icc`, or transforms of `ColorHooks`),
 //! CalGray/CalRGB, CIE L*a*b*, Indexed, and Separation/DeviceN through sampled (type 0),
 //! exponential (type 2), stitching (type 3), or PostScript calculator (type 4) tint
 //! transforms (ISO 32000-1, 8.6; `crate::function`). Patterns evaluate to `None`.
 
 use crate::function::{within, Function, Functions};
-use crate::hooks::{ColorTransform, DefaultHooks, ScanHooks};
+use crate::hooks::{ColorHooks, ColorTransform};
 use crate::icc::Profile;
 use crate::pdf_utils::{decompress_stream_or_raw, ReadOnce};
 use lopdf::{Dictionary, Document, Object, ObjectId};
 use std::sync::Arc;
-
-static DEFAULT_HOOKS: DefaultHooks = DefaultHooks;
 
 pub type Rgb = [f64; 3];
 
@@ -27,8 +25,8 @@ const MAX_TABLE_BYTES: usize = 64 << 10;
 pub enum Space {
     Gray,
     Rgb,
-    /// DeviceCMYK.
-    Cmyk,
+    /// DeviceCMYK, with a transform of `ColorHooks` if there is one.
+    Cmyk(Option<Arc<dyn ColorTransform>>),
     /// ICCBased with a profile that differs from the device space of as many components.
     Icc {
         components: usize,
@@ -65,7 +63,7 @@ impl Space {
         match self {
             Space::Gray | Space::CalGray(_) | Space::Indexed { .. } => 1,
             Space::Rgb | Space::CalRgb(_) | Space::Lab { .. } => 3,
-            Space::Cmyk => 4,
+            Space::Cmyk(_) => 4,
             Space::Icc { components, .. } | Space::Tint { components, .. } => *components,
             Space::Pattern(_) => 0,
             Space::Unknown(n) => *n,
@@ -81,15 +79,30 @@ impl Space {
                 function,
                 ..
             } => alternate.cost() + function.as_ref().map_or(1, |f| f.cost()),
-            Space::Icc { transform, .. } => transform.cost(),
+            Space::Icc { transform, .. } | Space::Cmyk(Some(transform)) => transform.cost(),
             _ => 1,
+        }
+    }
+
+    /// Whether the colours of the space can be found, as far as the space itself says it.
+    pub fn is_readable(&self) -> bool {
+        match self {
+            Space::Unknown(_) | Space::Pattern(_) => false,
+            Space::Indexed { base, .. } => base.is_readable(),
+            Space::Tint {
+                alternate,
+                function,
+                none,
+                ..
+            } => *none || function.is_some() && alternate.is_readable(),
+            _ => true,
         }
     }
 
     /// Initial colour of the space (ISO 32000-1, 8.6.5): black, tint 1.0, or index 0.
     pub fn initial(&self) -> Vec<f64> {
         match self {
-            Space::Cmyk => vec![0., 0., 0., 1.],
+            Space::Cmyk(_) => vec![0., 0., 0., 1.],
             Space::Tint { components, .. } => vec![1.; *components],
             Space::Lab { .. } => vec![0., 0., 0.],
             other => vec![0.; other.components()],
@@ -108,11 +121,11 @@ fn number(object: &Object) -> Option<f64> {
     object.as_float().ok()
 }
 
-pub fn device(name: &[u8]) -> Option<Space> {
+fn device(name: &[u8], reading: &ColorReading) -> Option<Space> {
     match name {
         b"DeviceGray" | b"G" | b"CalGray" => Some(Space::Gray),
         b"DeviceRGB" | b"RGB" | b"CalRGB" => Some(Space::Rgb),
-        b"DeviceCMYK" | b"CMYK" => Some(Space::Cmyk),
+        b"DeviceCMYK" | b"CMYK" => Some(reading.cmyk()),
         b"Pattern" => Some(Space::Pattern(None)),
         b"Lab" => Some(Space::Lab {
             white: D50,
@@ -127,14 +140,36 @@ pub fn device(name: &[u8]) -> Option<Space> {
 pub struct ColorReading {
     pub functions: Functions,
     profiles: ReadOnce<(ObjectId, usize), Option<Space>>,
+    hooks: Option<Arc<dyn ColorHooks>>,
+    cmyk: Option<Arc<dyn ColorTransform>>,
 }
 
 impl ColorReading {
+    pub fn new(hooks: Option<Arc<dyn ColorHooks>>) -> Self {
+        Self {
+            cmyk: hooks.as_ref().and_then(|hooks| hooks.cmyk_transform()),
+            hooks,
+            ..Self::default()
+        }
+    }
+
+    /// The space DeviceCMYK.
+    pub fn cmyk(&self) -> Space {
+        Space::Cmyk(self.cmyk.clone())
+    }
+
     /// The space of an ICC profile, if it can be used.
     fn icc_space(&self, doc: &Document, stream: &Object, components: usize) -> Option<Space> {
         let key = stream.as_reference().ok().map(|id| (id, components));
         self.profiles.get(key, || {
             let stream = resolve(doc, stream).as_stream().ok()?;
+            let hooks = self.hooks.as_ref();
+            if let Some(transform) = hooks.and_then(|h| h.icc_transform(doc, stream, components)) {
+                return Some(Space::Icc {
+                    components,
+                    transform,
+                });
+            }
             let profile = Profile::from_stream(stream, components)?;
             Some(match components {
                 1 if profile.is_srgb() => Space::Gray,
@@ -154,9 +189,8 @@ pub fn space_from_resource(
     resources: &Dictionary,
     name: &[u8],
     reading: &ColorReading,
-    hooks: &dyn ScanHooks,
 ) -> Space {
-    if let Some(space) = device(name) {
+    if let Some(space) = device(name, reading) {
         return space;
     }
     let entry = resources
@@ -165,36 +199,21 @@ pub fn space_from_resource(
         .and_then(|o| o.as_dict().ok())
         .and_then(|d| d.get(name).ok());
     entry
-        .map(|e| parse_space_with_hooks(doc, e, reading, hooks))
+        .map(|e| parse_space(doc, e, reading))
         .unwrap_or(Space::Unknown(0))
 }
 
 pub fn parse_space(doc: &Document, object: &Object, reading: &ColorReading) -> Space {
-    parse_space_with_hooks(doc, object, reading, &DEFAULT_HOOKS)
+    space_at(doc, object, 0, reading)
 }
 
-pub fn parse_space_with_hooks(
-    doc: &Document,
-    object: &Object,
-    reading: &ColorReading,
-    hooks: &dyn ScanHooks,
-) -> Space {
-    space_at(doc, object, 0, reading, hooks)
-}
-
-fn space_at(
-    doc: &Document,
-    object: &Object,
-    depth: usize,
-    reading: &ColorReading,
-    hooks: &dyn ScanHooks,
-) -> Space {
+fn space_at(doc: &Document, object: &Object, depth: usize, reading: &ColorReading) -> Space {
     if depth > 8 {
         return Space::Unknown(0);
     }
-    let space = |object: &Object| space_at(doc, object, depth + 1, reading, hooks);
+    let space = |object: &Object| space_at(doc, object, depth + 1, reading);
     match resolve(doc, object) {
-        Object::Name(name) => device(name).unwrap_or(Space::Unknown(0)),
+        Object::Name(name) => device(name, reading).unwrap_or(Space::Unknown(0)),
         Object::Array(items) => {
             let family = items
                 .first()
@@ -212,13 +231,6 @@ fn space_at(
                         1 | 4 => n as usize,
                         _ => 3,
                     };
-                    let of_hooks = stream.and_then(|s| hooks.build_icc_transform(doc, s, n));
-                    if let Some(transform) = of_hooks {
-                        return Space::Icc {
-                            components,
-                            transform,
-                        };
-                    }
                     if let Some(space) = reading.icc_space(doc, profile, components) {
                         return space;
                     }
@@ -230,7 +242,7 @@ fn space_at(
                     }
                     .unwrap_or(match components {
                         1 => Space::Gray,
-                        4 => Space::Cmyk,
+                        4 => reading.cmyk(),
                         _ => Space::Rgb,
                     })
                 }
@@ -290,7 +302,7 @@ fn space_at(
                     }
                 }
                 // A space without parameters can also be an array with only its name.
-                name => device(name).unwrap_or(Space::Unknown(0)),
+                name => device(name, reading).unwrap_or(Space::Unknown(0)),
             }
         }
         _ => Space::Unknown(0),
@@ -332,14 +344,8 @@ fn cie_space<'a>(
     }
 }
 
-/// Converts colour components in `space` to sRGB (`0.0..=1.0`) using default hooks.
+/// Converts colour components in `space` to sRGB (`0.0..=1.0`).
 pub fn to_rgb(space: &Space, components: &[f64]) -> Option<Rgb> {
-    to_rgb_with_hooks(space, components, &DEFAULT_HOOKS)
-}
-
-/// Converts colour components in `space` to sRGB (`0.0..=1.0`), delegating ICC, CMYK, CalRGB,
-/// and Lab overrides to `hooks` when present.
-pub fn to_rgb_with_hooks(space: &Space, components: &[f64], hooks: &dyn ScanHooks) -> Option<Rgb> {
     let c = |i: usize| components.get(i).copied().unwrap_or(0.).clamp(0., 1.);
     match space {
         Space::Gray => Some([c(0); 3]),
@@ -357,11 +363,8 @@ pub fn to_rgb_with_hooks(space: &Space, components: &[f64], hooks: &dyn ScanHook
         }
         Space::CalGray(gamma) => Some([compand(c(0).powf(*gamma)); 3]),
         Space::CalRgb(cal) => Some(cal_rgb_to_srgb(cal, [c(0), c(1), c(2)])),
-        Space::Cmyk => Some(
-            hooks
-                .convert_cmyk(c(0), c(1), c(2), c(3))
-                .unwrap_or_else(|| cmyk_to_rgb(c(0), c(1), c(2), c(3))),
-        ),
+        Space::Cmyk(None) => Some(cmyk_to_rgb(c(0), c(1), c(2), c(3))),
+        Space::Cmyk(Some(transform)) => Some(transform.eval(&[c(0), c(1), c(2), c(3)])),
         Space::Lab { white, range } => Some(lab_to_srgb(components, white, range)),
         Space::Indexed { base, high, table } => {
             let index =
@@ -379,7 +382,7 @@ pub fn to_rgb_with_hooks(space: &Space, components: &[f64], hooks: &dyn ScanHook
                 ],
                 _ => entry,
             };
-            to_rgb_with_hooks(base, &entry, hooks)
+            to_rgb(base, &entry)
         }
         Space::Tint {
             alternate,
@@ -391,7 +394,7 @@ pub fn to_rgb_with_hooks(space: &Space, components: &[f64], hooks: &dyn ScanHook
                 return None;
             }
             let output = function.as_ref()?.evaluate(components)?;
-            to_rgb_with_hooks(alternate, &output, hooks)
+            to_rgb(alternate, &output)
         }
         Space::Pattern(_) | Space::Unknown(_) => None,
     }
@@ -564,9 +567,12 @@ mod tests {
     #[test]
     fn device_and_separation_colors() {
         let doc = Document::with_version("1.7");
-        let black = to_rgb(&Space::Cmyk, &[0., 0., 0., 1.]).unwrap();
+        let black = to_rgb(&Space::Cmyk(None), &[0., 0., 0., 1.]).unwrap();
         assert!(black.iter().all(|v| *v < 0.25), "{black:?}");
-        assert_eq!(to_rgb(&Space::Cmyk, &[0., 0., 0., 0.]), Some([1., 1., 1.]));
+        assert_eq!(
+            to_rgb(&Space::Cmyk(None), &[0., 0., 0., 0.]),
+            Some([1., 1., 1.])
+        );
         let function = Object::Dictionary(dictionary! {
             "FunctionType" => 2,
             "Domain" => vec![0.into(), 1.into()],

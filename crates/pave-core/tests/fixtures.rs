@@ -387,6 +387,64 @@ fn assert_ratios(name: &str, found: &[f64], expected: &[f64]) {
     );
 }
 
+/// A JPEG in CMYK has the colour that its samples have in the colour space of the image.
+#[test]
+fn cmyk_jpegs_have_the_colours_of_their_space() {
+    let name = "contrast-cmyk-jpeg";
+    let ratios = low_ratios(name);
+    let (device, own) = (ratios[0], ratios[8]);
+    assert!((device - own).abs() > 0.05, "{device} and {own}");
+    assert_ratios(name, &ratios, &[[device; 8], [own; 8]].concat());
+}
+
+/// Own colour transforms count for everything that the contrast check looks at.
+#[test]
+fn own_colour_transforms_apply_everywhere() {
+    use pave_core::hooks::{ColorHooks, ColorTransform, ScanHooks};
+    use std::sync::Arc;
+
+    #[derive(Debug)]
+    struct Black;
+    impl ColorTransform for Black {
+        fn eval8(&self, _: &[u8]) -> [u8; 3] {
+            [0; 3]
+        }
+    }
+    impl ColorHooks for Black {
+        fn icc_transform(
+            &self,
+            _: &lopdf::Document,
+            _: &lopdf::Stream,
+            components: usize,
+        ) -> Option<Arc<dyn ColorTransform>> {
+            assert_eq!(components, 1);
+            Some(Arc::new(Black))
+        }
+        fn cmyk_transform(&self) -> Option<Arc<dyn ColorTransform>> {
+            Some(Arc::new(Black))
+        }
+    }
+    impl ScanHooks for Black {
+        fn colors(&self) -> Option<Arc<dyn ColorHooks>> {
+            Some(Arc::new(Black))
+        }
+    }
+
+    let name = "contrast-white-on-white";
+    // White on white in all lines but the last one, where a mask of white shows a black box.
+    assert_ratios(name, &low_ratios(name), &[1.; 10]);
+    // White on black in all of them, and a mask of black.
+    let report = Scanner::scan_bytes_with_hooks(&build(name), name, None, &Black).expect("scan");
+    let mut issues = report.issues.iter();
+    let found = issues.find(|issue| issue.id == "text-contrast/below-aa");
+    let places = &found.expect("the last line").occurrences;
+    let heights: Vec<_> = places.iter().map(|p| p.bounds.unwrap().bottom).collect();
+    assert!(
+        matches!(heights[..], [bottom] if bottom < 210.),
+        "{heights:?}"
+    );
+}
+
 /// What a text shows depends on its render mode, and how much contrast it needs on its weight.
 #[test]
 fn texts_are_measured_as_they_are_painted() {

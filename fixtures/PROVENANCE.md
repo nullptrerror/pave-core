@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **453**
+Total fixtures: **455**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -89,6 +89,7 @@ Total fixtures: **453**
 | `pdfs/contrast-bold-stroke.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | 14 pt text at 3.55:1 that is bold because of a stroke in the colour of its fill passes WCAG 1.4.3 AA; with a hairline or a stroke in another colour it is not bold |
 | `pdfs/contrast-calgray.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | text with the CalGray value 0.45 and /Gamma left out, 1, 1.8 and 2.2 (ISO 32000-1, 8.6.5.2) has the contrast ratios 2.10:1, 2.10:1, 3.65:1 and 4.73:1 |
 | `pdfs/contrast-calrgb-gamma.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | CalRGB text with /Gamma [1 1 1] and D65 sRGB /Matrix converts 0.5 linear gray to ~0.735 sRGB (1.91:1 on white) and fails WCAG 1.4.3 AA, while high-gamma CalRGB [0.5 0.5 0.5] (/Gamma [4 4 4]) renders near-black (~15:1) and passes (ISO 32000-1, 8.6.5.3) |
+| `pdfs/contrast-cmyk-jpeg.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | white text on a light colour in DeviceCMYK and in a CMYK profile fails WCAG 1.4.3 AA with the same ratio on a box and on JPEG images, whether their samples are CMYK or YCCK and whether /Decode turns them around (ISO 32000-1, 7.4.8 and 8.9.5.2) |
 | `pdfs/contrast-color-lost.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | text in a separation colour whose tint transform cannot be read gives text-contrast/not-checked, and none in the colour /None, which paints nothing |
 | `pdfs/contrast-color-space-array.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | light text in a colour space that is an array with only the name DeviceRGB (ISO 32000-1, 8.6.3) fails WCAG 1.4.3 AA |
 | `pdfs/contrast-direct-shading-pattern.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | white 12 pt text over a rectangle filled with a direct inline Type 2 shading /Pattern dictionary passes WCAG 1.4.3 AA (ISO 32000-1, 8.7.4.2 Table 76) |
@@ -117,6 +118,7 @@ Total fixtures: **453**
 | `pdfs/contrast-tiling-pattern-smask-shading.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Non-recursive PatternType 2 shading patterns inside a depth-2 Luminosity /SMask within a PatternType 1 tiling pattern evaluate accurately for WCAG contrast (ISO 32000-1, 8.7.4 and 11.6.5.2) |
 | `pdfs/contrast-tiling-pattern-text.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Colored PatternType 1 tiling patterns whose cell paints text contribute to both backdrop fills and pattern-filled text contrast evaluation (ISO 32000-1, 8.7.3) |
 | `pdfs/contrast-white-on-dark-fill.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | white 12 pt text over a dark navy filled rectangle (~17.5:1) passes WCAG 1.4.3 AA and 1.4.6 AAA |
+| `pdfs/contrast-white-on-white.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | white text on white from DeviceCMYK and from an ICC profile, as the colour of the text, a box, an image, a shading or a pattern, fails WCAG 1.4.3 AA at 1:1; it passes on black that a soft mask in CMYK shows |
 | `pdfs/contrast-xobject-oc-hidden.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Form XObjects hidden by /OC (indirect OCMD referencing an /OFF OCG, or direct OCMD with /VE [/Not ...]) are excluded from the visible contrast backdrop behind black text on white paper (ISO 32000-1, 8.11.2.2 and 8.11.3.3) |
 | `pdfs/damaged-page-object.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page dictionary with brackets and an unknown word in place of a value: the page is checked as far as it can be read, and file-syntax/damaged-object names the object (ISO 32000-1, 7.3) |
 | `pdfs/damaged-stream-end.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page content whose endstream keyword is misspelled: the content is checked, and file-syntax/damaged-object names the object (ISO 32000-1, 7.3.8.1) |

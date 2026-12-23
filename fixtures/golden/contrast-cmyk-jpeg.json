@@ -1,0 +1,498 @@
+{
+  "schemaVersion": "2.1",
+  "detail": "compact",
+  "document": {
+    "fileName": "contrast-cmyk-jpeg.pdf",
+    "pages": 1,
+    "sizeBytes": 16588
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "passed",
+      "counts": {
+        "passed": 161,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "version": "2.2",
+      "level": "AA",
+      "counts": {
+        "passed": 97,
+        "warned": 0,
+        "failed": 16
+      },
+      "coverage": {
+        "partlyChecked": [
+          "1.3.1",
+          "1.4.3",
+          "2.4.2",
+          "3.1.1",
+          "3.1.2"
+        ],
+        "nothingToCheck": [
+          "1.1.1",
+          "2.4.3",
+          "2.4.4",
+          "4.1.2"
+        ],
+        "notChecked": [
+          "1.2.1",
+          "1.2.2",
+          "1.2.3",
+          "1.2.4",
+          "1.2.5",
+          "1.3.2",
+          "1.3.3",
+          "1.3.4",
+          "1.3.5",
+          "1.4.1",
+          "1.4.2",
+          "1.4.4",
+          "1.4.5",
+          "1.4.10",
+          "1.4.11",
+          "1.4.12",
+          "1.4.13",
+          "2.1.1",
+          "2.1.2",
+          "2.1.4",
+          "2.2.1",
+          "2.2.2",
+          "2.3.1",
+          "2.4.1",
+          "2.4.5",
+          "2.4.6",
+          "2.4.7",
+          "2.4.11",
+          "2.5.1",
+          "2.5.2",
+          "2.5.3",
+          "2.5.4",
+          "2.5.7",
+          "2.5.8",
+          "3.2.1",
+          "3.2.2",
+          "3.2.3",
+          "3.2.4",
+          "3.2.6",
+          "3.3.1",
+          "3.3.2",
+          "3.3.3",
+          "3.3.4",
+          "3.3.7",
+          "3.3.8",
+          "4.1.3"
+        ]
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 20,
+        "warned": 14,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "tagged-image/no-alternative",
+      "caption": "Image in the text is not in a Figure and has no alternative text",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 13-001",
+        "WCAG 2.2, 1.1.1 (A)"
+      ],
+      "occurrenceCount": 14,
+      "pages": {
+        "1": 14
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 64.0,
+            "bottom": 560.0,
+            "right": 364.0,
+            "top": 584.0
+          },
+          "context": "In element P",
+          "snippet": {
+            "kind": "image",
+            "imageData": "data:image/jpeg;base64,/9j/2wBDAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/wAAUCAAIAAgEAREAAhEAAxEABBEA/8QAHwAAAAAMAAAAAAAAAAAAAAAAAAECAwQFBgcICQoL/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAA4EAQACAAMABAAAPwCC9b/0ZC3/AL//2Q=="
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 64.0,
+            "bottom": 520.0,
+            "right": 364.0,
+            "top": 544.0
+          },
+          "context": "In element P",
+          "snippet": {
+            "kind": "image",
+            "imageData": "data:image/jpeg;base64,/9j/7gAOQWRvYmUAZAAAAAAA/9sAQwABAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB/8AAFAgACAAIBAERAAIRAAMRAAQRAP/EAB8AAAAADAAAAAAAAAAAAAAAAAABAgMEBQYHCAkKC//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAOBAEAAgADAAQAAD8AgvW/9GQt/wC//9k="
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 64.0,
+            "bottom": 480.0,
+            "right": 364.0,
+            "top": 504.0
+          },
+          "context": "In element P",
+          "snippet": {
+            "kind": "image",
+            "imageData": "data:image/jpeg;base64,/9j/7gAOQWRvYmUAZAAAAAAA/9sAQwABAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB/8AAFAgACAAIBAERAAIRAAMRAAQRAP/EAB8AAAAADAAAAAAAAAAAAAAAAAABAgMEBQYHCAkKC//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAOBAEAAgADAAQAAD8AgvW/9GQt/wC//9k="
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 64.0,
+            "bottom": 440.0,
+            "right": 364.0,
+            "top": 464.0
+          },
+          "context": "In element P",
+          "snippet": {
+            "kind": "image",
+            "imageData": "data:image/jpeg;base64,/9j/7gAOQWRvYmUAZAAAAAAA/9sAQwABAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB/8AAFAgACAAIBAERAAIRAAMRAAQRAP/EAB8AAAAADAAAAAAAAAAAAAAAAAABAgMEBQYHCAkKC//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAOBAEAAgADAAQAAD8AjIV/CC9X8P/Z"
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 64.0,
+            "bottom": 400.0,
+            "right": 364.0,
+            "top": 424.0
+          },
+          "context": "In element P",
+          "snippet": {
+            "kind": "image",
+            "imageData": "data:image/jpeg;base64,/9j/7gAOQWRvYmUAZAAAAAAC/9sAQwABAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB/8AAFAgACAAIBAERAAIRAAMRAAQRAP/EAB8AAAAADAAAAAAAAAAAAAAAAAABAgMEBQYHCAkKC//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAOBAEAAgADAAQAAD8AqeEidLHW/wDf/9k="
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 64.0,
+            "bottom": 360.0,
+            "right": 364.0,
+            "top": 384.0
+          },
+          "context": "In element P",
+          "snippet": {
+            "kind": "image",
+            "imageData": "data:image/jpeg;base64,/9j/7gAOQWRvYmUAZAAAAAAC/9sAQwABAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB/8AAFAgACAAIBAERAAIRAAMRAAQRAP/EAB8AAAAADAAAAAAAAAAAAAAAAAABAgMEBQYHCAkKC//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAOBAEAAgADAAQAAD8Apf09hM4V/D//2Q=="
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 64.0,
+            "bottom": 320.0,
+            "right": 364.0,
+            "top": 344.0
+          },
+          "context": "In element P",
+          "snippet": {
+            "kind": "image",
+            "imageData": "data:image/jpeg;base64,/9j/2wBDAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/wAAUCAAIAAgEAREAAhEAAxEABBEA/8QAHwAAAAAMAAAAAAAAAAAAAAAAAAECAwQFBgcICQoL/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAA4EAQACAAMABAAAPwCp4SJ0sdb/AN//2Q=="
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 64.0,
+            "bottom": 240.0,
+            "right": 364.0,
+            "top": 264.0
+          },
+          "context": "In element P",
+          "snippet": {
+            "kind": "image",
+            "imageData": "data:image/jpeg;base64,/9j/2wBDAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/wAAUCAAIAAgEAREAAhEAAxEABBEA/8QAHwAAAAAMAAAAAAAAAAAAAAAAAAECAwQFBgcICQoL/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAA4EAQACAAMABAAAPwCC9b/0ZC3/AL//2Q=="
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 64.0,
+            "bottom": 200.0,
+            "right": 364.0,
+            "top": 224.0
+          },
+          "context": "In element P",
+          "snippet": {
+            "kind": "image",
+            "imageData": "data:image/jpeg;base64,/9j/7gAOQWRvYmUAZAAAAAAA/9sAQwABAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB/8AAFAgACAAIBAERAAIRAAMRAAQRAP/EAB8AAAAADAAAAAAAAAAAAAAAAAABAgMEBQYHCAkKC//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAOBAEAAgADAAQAAD8AgvW/9GQt/wC//9k="
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 64.0,
+            "bottom": 160.0,
+            "right": 364.0,
+            "top": 184.0
+          },
+          "context": "In element P",
+          "snippet": {
+            "kind": "image",
+            "imageData": "data:image/jpeg;base64,/9j/7gAOQWRvYmUAZAAAAAAA/9sAQwABAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB/8AAFAgACAAIBAERAAIRAAMRAAQRAP/EAB8AAAAADAAAAAAAAAAAAAAAAAABAgMEBQYHCAkKC//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAOBAEAAgADAAQAAD8AgvW/9GQt/wC//9k="
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 64.0,
+            "bottom": 120.0,
+            "right": 364.0,
+            "top": 144.0
+          },
+          "context": "In element P",
+          "snippet": {
+            "kind": "image",
+            "imageData": "data:image/jpeg;base64,/9j/7gAOQWRvYmUAZAAAAAAA/9sAQwABAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB/8AAFAgACAAIBAERAAIRAAMRAAQRAP/EAB8AAAAADAAAAAAAAAAAAAAAAAABAgMEBQYHCAkKC//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAOBAEAAgADAAQAAD8AjIV/CC9X8P/Z"
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 64.0,
+            "bottom": 80.0,
+            "right": 364.0,
+            "top": 104.0
+          },
+          "context": "In element P",
+          "snippet": {
+            "kind": "image",
+            "imageData": "data:image/jpeg;base64,/9j/7gAOQWRvYmUAZAAAAAAC/9sAQwABAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB/8AAFAgACAAIBAERAAIRAAMRAAQRAP/EAB8AAAAADAAAAAAAAAAAAAAAAAABAgMEBQYHCAkKC//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAOBAEAAgADAAQAAD8AqeEidLHW/wDf/9k="
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 64.0,
+            "bottom": 40.0,
+            "right": 364.0,
+            "top": 64.0
+          },
+          "context": "In element P",
+          "snippet": {
+            "kind": "image",
+            "imageData": "data:image/jpeg;base64,/9j/7gAOQWRvYmUAZAAAAAAC/9sAQwABAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB/8AAFAgACAAIBAERAAIRAAMRAAQRAP/EAB8AAAAADAAAAAAAAAAAAAAAAAABAgMEBQYHCAkKC//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAOBAEAAgADAAQAAD8Apf09hM4V/D//2Q=="
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 64.0,
+            "bottom": 0.0,
+            "right": 364.0,
+            "top": 24.0
+          },
+          "context": "In element P",
+          "snippet": {
+            "kind": "image",
+            "imageData": "data:image/jpeg;base64,/9j/2wBDAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/wAAUCAAIAAgEAREAAhEAAxEABBEA/8QAHwAAAAAMAAAAAAAAAAAAAAAAAAECAwQFBgcICQoL/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAA4EAQACAAMABAAAPwCp4SJ0sdb/AN//2Q=="
+          }
+        }
+      ]
+    },
+    {
+      "id": "text-contrast/below-aa",
+      "caption": "Text contrast is below the WCAG AA minimum",
+      "status": "failed",
+      "standards": [
+        "wcag"
+      ],
+      "references": [
+        "WCAG 2.2, 1.4.3 (AA)"
+      ],
+      "occurrenceCount": 16,
+      "pages": {
+        "1": 16
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 597.6,
+            "right": 100.8,
+            "top": 609.6
+          },
+          "context": "Contrast ratio 1.71:1 (minimum 4.5:1 for normal text, 12.0 pt)"
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 557.6,
+            "right": 100.8,
+            "top": 569.6
+          },
+          "context": "Contrast ratio 1.71:1 (minimum 4.5:1 for normal text, 12.0 pt)"
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 517.6,
+            "right": 100.8,
+            "top": 529.6
+          },
+          "context": "Contrast ratio 1.71:1 (minimum 4.5:1 for normal text, 12.0 pt)"
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 477.6,
+            "right": 100.8,
+            "top": 489.6
+          },
+          "context": "Contrast ratio 1.71:1 (minimum 4.5:1 for normal text, 12.0 pt)"
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 437.6,
+            "right": 100.8,
+            "top": 449.6
+          },
+          "context": "Contrast ratio 1.71:1 (minimum 4.5:1 for normal text, 12.0 pt)"
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 397.6,
+            "right": 100.8,
+            "top": 409.6
+          },
+          "context": "Contrast ratio 1.71:1 (minimum 4.5:1 for normal text, 12.0 pt)"
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 357.6,
+            "right": 100.8,
+            "top": 369.6
+          },
+          "context": "Contrast ratio 1.71:1 (minimum 4.5:1 for normal text, 12.0 pt)"
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 317.6,
+            "right": 100.8,
+            "top": 329.6
+          },
+          "context": "Contrast ratio 1.71:1 (minimum 4.5:1 for normal text, 12.0 pt)"
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 277.6,
+            "right": 100.8,
+            "top": 289.6
+          },
+          "context": "Contrast ratio 1.79:1 (minimum 4.5:1 for normal text, 12.0 pt)"
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 237.6,
+            "right": 100.8,
+            "top": 249.6
+          },
+          "context": "Contrast ratio 1.79:1 (minimum 4.5:1 for normal text, 12.0 pt)"
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 197.6,
+            "right": 100.8,
+            "top": 209.6
+          },
+          "context": "Contrast ratio 1.79:1 (minimum 4.5:1 for normal text, 12.0 pt)"
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 157.6,
+            "right": 100.8,
+            "top": 169.6
+          },
+          "context": "Contrast ratio 1.79:1 (minimum 4.5:1 for normal text, 12.0 pt)"
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 117.6,
+            "right": 100.8,
+            "top": 129.6
+          },
+          "context": "Contrast ratio 1.79:1 (minimum 4.5:1 for normal text, 12.0 pt)"
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 77.6,
+            "right": 100.8,
+            "top": 89.6
+          },
+          "context": "Contrast ratio 1.79:1 (minimum 4.5:1 for normal text, 12.0 pt)"
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 37.6,
+            "right": 100.8,
+            "top": 49.6
+          },
+          "context": "Contrast ratio 1.79:1 (minimum 4.5:1 for normal text, 12.0 pt)"
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": -2.4000000000000004,
+            "right": 100.8,
+            "top": 9.600000000000001
+          },
+          "context": "Contrast ratio 1.79:1 (minimum 4.5:1 for normal text, 12.0 pt)"
+        }
+      ]
+    }
+  ]
+}
