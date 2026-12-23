@@ -5,8 +5,6 @@
 //! WCAG 2.2, 1.3.2): the parts of a paragraph have the order in which they are on the page.
 //! `paragraph-text` (Quality): a sentence does not go on in the next paragraph.
 
-use std::sync::Arc;
-
 use crate::collector::IssueCollector;
 use crate::content_model::{union, Leaf, LeafKind, PageContent};
 use crate::models::{quoted, Bounds, Occurrence};
@@ -15,6 +13,7 @@ use crate::rules::contrast::effective_font_size_pt;
 use crate::rules::lists::starts_with_label;
 use crate::rules::reading_order::{can_stand_anywhere, each_sequence};
 use crate::structure_model::StructureModel;
+use crate::text::Glyph;
 
 /// A paragraph of one line has at least as many characters if it can be a part of a longer one.
 /// Shorter lines are often lists or addresses.
@@ -28,18 +27,17 @@ const WIDEST_GAP: f64 = 2.0;
 const FURTHEST: [f64; 2] = [1.5, 2.5];
 
 /// A string on a page.
-struct Piece {
+#[derive(Clone, Copy)]
+struct Piece<'a> {
     page: usize,
+    leaf: &'a Leaf,
+    string: usize,
     /// The way in which its text runs
     direction: Direction,
     /// The place of its visible characters if this way is the one to the right
     bounds: Bounds,
     /// The widest gap between them
     gap: f64,
-    /// In the space of the page
-    place: Bounds,
-    font: Option<Arc<str>>,
-    text: String,
 }
 
 /// A vector with the length 1.
@@ -47,123 +45,128 @@ struct Piece {
 struct Direction(f64, f64);
 
 /// Strings next to each other.
-struct Line {
-    page: usize,
+struct Line<'a> {
+    first: Piece<'a>,
+    last: Piece<'a>,
     bounds: Bounds,
-    /// The first and the last font, and the height of the text in it
-    fonts: [(Option<Arc<str>>, f64); 2],
-    text: String,
-    direction: Direction,
     has_columns: bool,
+    /// Each string, and whether there is a gap in front of it. Few lines need their text.
+    strings: Vec<(bool, &'a Leaf, usize)>,
 }
 
-struct Paragraph {
+struct Paragraph<'a> {
     element: usize,
     /// The first line, and the last one if there are several
-    first: Line,
-    last: Option<Line>,
+    first: Line<'a>,
+    last: Option<Line<'a>>,
     /// The right edge of the column in which its last line is
     right: f64,
     /// The width of the widest line
     width: f64,
     /// The largest distance between two lines, if there are several below each other
     distance: Option<f64>,
-    /// The last string, and whether there is another one
-    previous: Piece,
-    has_several: bool,
+    has_several_strings: bool,
     /// Whether it has a text that is read from the right to the left
     is_from_right: bool,
     /// The first string that is read after one that it is above or in front of
     wrong: Option<(Occurrence, String)>,
 }
 
-impl Piece {
-    fn font(&self) -> (Option<Arc<str>>, f64) {
-        (self.font.clone(), self.bounds.height())
+impl Piece<'_> {
+    fn text(&self) -> String {
+        text(self.leaf, self.string).collect()
+    }
+
+    /// Whether its first character is a small letter.
+    fn is_lowercase(&self) -> bool {
+        let mut characters = text(self.leaf, self.string).flat_map(str::chars);
+        let first = characters.find(|c| !c.is_whitespace());
+        first.is_some_and(char::is_lowercase)
+    }
+
+    fn height(&self) -> f64 {
+        self.bounds.height()
     }
 
     /// Whether a gap is one between the columns of a table.
     fn is_wide(&self, gap: f64) -> bool {
-        gap > WIDEST_GAP * self.bounds.height()
+        gap > WIDEST_GAP * self.height()
     }
 }
 
-impl Line {
-    fn new(piece: &Piece) -> Self {
+impl<'a> Line<'a> {
+    fn new(piece: Piece<'a>) -> Self {
         Line {
-            page: piece.page,
+            first: piece,
+            last: piece,
             bounds: piece.bounds,
-            fonts: [piece.font(), piece.font()],
-            text: piece.text.clone(),
-            direction: piece.direction,
             has_columns: piece.is_wide(piece.gap),
+            strings: vec![(false, piece.leaf, piece.string)],
         }
     }
 
-    fn add(&mut self, piece: &Piece) {
+    fn add(&mut self, piece: Piece<'a>) {
         let gap = piece.bounds.left - self.bounds.right;
-        let has_space =
-            self.text.ends_with(char::is_whitespace) || piece.text.starts_with(char::is_whitespace);
         // Many programs leave out the spaces.
-        if gap > 0.15 * piece.bounds.height() && !has_space {
-            self.text.push(' ');
-        }
+        let has_space = gap > 0.15 * piece.height();
+        self.strings.push((has_space, piece.leaf, piece.string));
         self.has_columns |= piece.is_wide(gap.max(piece.gap));
-        self.text.push_str(&piece.text);
         self.bounds = union(Some(self.bounds), piece.bounds).unwrap_or(self.bounds);
-        self.fonts[1] = piece.font();
+        self.last = piece;
+    }
+
+    /// Its text, without white space around it.
+    fn text(&self) -> String {
+        let mut line = String::new();
+        for &(has_space, leaf, string) in &self.strings {
+            let end = line.len();
+            line.extend(text(leaf, string));
+            let is_blank = |c: char| c.is_whitespace();
+            if has_space && !line[..end].ends_with(is_blank) && !line[end..].starts_with(is_blank) {
+                line.insert(end, ' ');
+            }
+        }
+        line.trim().to_string()
     }
 
     /// How far it is below another line of the same column.
     fn distance_from(&self, above: &Line) -> Option<f64> {
         let (a, b) = (&above.bounds, &self.bounds);
-        let is_below = self.page == above.page
-            && self.direction.is_like(above.direction)
+        let is_below = self.first.page == above.first.page
+            && self.first.direction.is_like(above.first.direction)
             && b.bottom < a.bottom
             && b.left < a.right
             && a.left < b.right;
         is_below.then_some(a.bottom - b.bottom)
     }
-
-    fn characters(&self) -> usize {
-        self.text.trim().chars().count()
-    }
-
-    fn ends_with_digit(&self) -> bool {
-        self.text.trim_end().ends_with(|c: char| c.is_ascii_digit())
-    }
-
-    fn first_word(&self) -> &str {
-        self.text.split_whitespace().next().unwrap_or_default()
-    }
 }
 
-impl Paragraph {
-    fn new(element: usize, piece: Piece) -> Self {
-        let first = Line::new(&piece);
+impl<'a> Paragraph<'a> {
+    fn new(element: usize, piece: Piece<'a>, is_from_right: bool) -> Self {
         Paragraph {
             element,
-            right: first.bounds.right,
-            width: first.bounds.width(),
-            distance: None,
-            first,
+            first: Line::new(piece),
             last: None,
-            is_from_right: is_from_right(&piece.text),
-            previous: piece,
-            has_several: false,
+            right: piece.bounds.right,
+            width: piece.bounds.width(),
+            distance: None,
+            has_several_strings: false,
+            is_from_right,
             wrong: None,
         }
     }
 
-    fn last(&self) -> &Line {
+    fn last(&self) -> &Line<'a> {
         self.last.as_ref().unwrap_or(&self.first)
     }
 
-    fn add(&mut self, piece: Piece, page: u32) {
-        self.is_from_right |= is_from_right(&piece.text);
+    fn add(&mut self, piece: Piece<'a>, is_from_right: bool, page: u32) {
+        self.has_several_strings = true;
+        self.is_from_right |= is_from_right;
         let line = self.last.as_mut().unwrap_or(&mut self.first);
-        let (before, now) = (&self.previous.bounds, &piece.bounds);
-        let is_near = line.page == piece.page && line.direction.is_like(piece.direction);
+        let (before, now) = (line.last.bounds, piece.bounds);
+        let is_near =
+            line.first.page == piece.page && line.first.direction.is_like(piece.direction);
         let height = before.height().min(now.height());
         let is_beside =
             is_near && 2.0 * (before.top.min(now.top) - before.bottom.max(now.bottom)) >= height;
@@ -172,21 +175,26 @@ impl Paragraph {
             && now.bottom >= before.top - 0.25 * height
             && 2.0 * shared >= line.bounds.width().min(now.width());
         let is_in_front = is_beside && now.right <= before.left;
-        let is_wrong =
-            (is_above || is_in_front) && has_word(&piece.text) && has_word(&self.previous.text);
-        if is_wrong && self.wrong.is_none() {
-            let place = Occurrence::at(Some(page), Some(piece.place)).in_element(self.element);
-            let [text, before] = [&piece.text, &self.previous.text].map(|text| quoted(text));
-            self.wrong = Some((place, format!("{text} is read after {before}")));
+        if (is_above || is_in_front) && self.wrong.is_none() {
+            let [text, before] = [&piece, &line.last].map(Piece::text);
+            if has_word(&text) && has_word(&before) {
+                let place = piece.leaf.bounds(piece.string).map(Bounds::in_order);
+                let place = Occurrence::at(Some(page), place).in_element(self.element);
+                let context = format!("{} is read after {}", quoted(&text), quoted(&before));
+                self.wrong = Some((place, context));
+            }
         }
         if is_beside && !is_in_front {
-            line.add(&piece);
+            line.add(piece);
             self.right = self.right.max(line.bounds.right);
         } else {
-            let line = Line::new(&piece);
-            let is_in_column = is_near && shared > 0.0;
-            let edge = if is_in_column { self.right } else { f64::MIN };
-            self.right = edge.max(line.bounds.right);
+            let edge = if is_near && shared > 0.0 {
+                self.right
+            } else {
+                f64::MIN
+            };
+            self.right = edge.max(now.right);
+            let line = Line::new(piece);
             let distance = line.distance_from(self.last());
             self.distance = match (self.distance, distance) {
                 (Some(a), Some(b)) => Some(a.max(b)),
@@ -195,59 +203,66 @@ impl Paragraph {
             self.last = Some(line);
         }
         self.width = self.width.max(self.last().bounds.width());
-        self.previous = piece;
-        self.has_several = true;
     }
 
     /// Whether the text of `next` is the rest of a sentence of this paragraph. `is_parted` says
     /// whether a figure or the like is between them.
     fn goes_on_in(&self, next: &Paragraph, is_parted: bool) -> bool {
         let (line, below) = (self.last(), &next.first);
-        let ends_within = |c: char| {
-            c.is_alphanumeric() || matches!(c, ',' | '-' | '\u{ad}' | '\u{2010}'..='\u{2015}')
-        };
-        let word = below.first_word();
+        let (end, start) = (&line.last, &below.first);
+        // It may go on in another column or on another page.
+        let [lines, heights] = FURTHEST;
+        let usual = self.distance.or(next.distance);
+        let furthest = usual.map_or(heights * end.height(), |usual| lines * usual);
+        let is_far = !is_parted && below.distance_from(line).is_some_and(|d| d > furthest);
+        if is_far
+            || self.is_from_right
+            || next.is_from_right
+            || line.has_columns
+            || below.has_columns
+            || end.leaf.font_object != start.leaf.font_object
+            || (end.height() - start.height()).abs() > 1.0
+            || !start.is_lowercase()
+        {
+            return false;
+        }
+
+        let below_text = below.text();
+        let word = below_text.split_whitespace().next().unwrap_or_default();
         let is_symbol = |c: char| matches!(c, '\u{1d400}'..='\u{1d7ff}');
         let is_word = word.starts_with(char::is_lowercase)
             && word.chars().all(|c| {
                 c.is_alphabetic() && !is_symbol(c) || matches!(c, '-' | '\'' | '’' | ',' | '.')
             });
         // Such as the "or" between two boxes
-        let is_label = next.last.is_none()
-            && word == below.text.trim()
-            && word.ends_with(char::is_alphanumeric);
-        // Two entries of an index, each with the number of its page
-        let is_index = line.ends_with_digit() && below.ends_with_digit();
+        let is_label =
+            next.last.is_none() && word == below_text && word.ends_with(char::is_alphanumeric);
+        if !is_word || is_label || !has_word(&below_text) || starts_with_label(&below_text) {
+            return false;
+        }
+
+        // A line ends where its next word has no place.
+        let letter = below.bounds.width() / below_text.chars().count() as f64;
+        let needed = letter * (word.chars().count() + 1) as f64;
+        let right = self.right.max(line.bounds.left + next.width);
+        if line.bounds.right + needed <= right {
+            return false;
+        }
+
+        let text = line.text();
+        let ends_within = |c: char| {
+            c.is_alphanumeric() || matches!(c, ',' | '-' | '\u{ad}' | '\u{2010}'..='\u{2015}')
+        };
         let least = if self.last.is_some() {
             LEAST_OF_LAST
         } else {
             LEAST
         };
-        let [(font, height), (next_font, next_height)] = [&line.fonts[1], &below.fonts[0]];
-        // A line ends where its next word has no place.
-        let letter = below.bounds.width() / below.characters().max(1) as f64;
-        let needed = letter * (word.chars().count() + 1) as f64;
-        let right = self.right.max(line.bounds.left + next.width);
-        // It may go on in another column or on another page.
-        let [lines, heights] = FURTHEST;
-        let usual = self.distance.or(next.distance);
-        let furthest = usual.map_or(heights * height, |usual| lines * usual);
-        let is_far = !is_parted && below.distance_from(line).is_some_and(|d| d > furthest);
-        is_word
-            && has_word(&below.text)
-            && !is_label
-            && !is_index
-            && !starts_with_label(&below.text)
-            && line.text.trim_end().ends_with(ends_within)
-            && !self.is_from_right
-            && !next.is_from_right
-            && font == next_font
-            && (height - next_height).abs() <= 1.0
-            && !line.has_columns
-            && !below.has_columns
-            && !is_far
-            && line.characters() >= least
-            && line.bounds.right + needed > right
+        // Two entries of an index, each with the number of its page
+        let is_index = [&text, &below_text]
+            .iter()
+            .all(|text| text.ends_with(|c: char| c.is_ascii_digit()));
+        text.ends_with(ends_within) && !is_index && text.chars().count() >= least
     }
 }
 
@@ -285,6 +300,11 @@ impl Direction {
         }
     }
 
+    /// Whether the text runs along a side of the page.
+    fn is_along_side(self) -> bool {
+        self.0 == 0.0 || self.1 == 0.0
+    }
+
     fn is_like(self, other: Self) -> bool {
         self.0 * other.0 + self.1 * other.1 > 0.99
     }
@@ -294,7 +314,7 @@ impl Direction {
     fn turn(self, b: &Bounds, size: f64) -> Bounds {
         let Direction(x, y) = self;
         let turned = |a: f64, b: f64| (a * x + b * y, b * x - a * y);
-        if x == 0.0 || y == 0.0 {
+        if self.is_along_side() {
             let (a, c) = turned(b.left, b.bottom);
             let (e, f) = turned(b.right, b.top);
             return Bounds::new(a, c, e, f).in_order();
@@ -314,23 +334,32 @@ impl Direction {
 /// The place of the visible characters of a string, turned so that the text runs to the right, and
 /// the widest gap between them.
 fn ink(leaf: &Leaf, string: usize, direction: Direction) -> Option<(Bounds, f64)> {
-    let size = effective_font_size_pt(leaf);
-    let glyphs = leaf.strings.get(string)?.iter();
-    let cells = glyphs.zip(leaf.glyph_rects.get(string)?);
-    let is_visible = |text: &str| !text.trim().is_empty();
-    let cells = cells.filter(|(glyph, _)| glyph.text.as_deref().is_some_and(is_visible));
-    let mut place: Option<(Bounds, f64)> = None;
-    for (_, cell) in cells.filter(|(_, cell)| cell.is_finite()) {
-        let cell = direction.turn(cell, size);
-        place = Some(match place {
-            Some((bounds, gap)) => (
-                union(Some(bounds), cell).unwrap_or(bounds),
-                gap.max(cell.left - bounds.right),
-            ),
-            None => (cell, 0.0),
-        });
+    // It takes time to find the size, and only slanted texts need it.
+    let size = if direction.is_along_side() {
+        0.0
+    } else {
+        effective_font_size_pt(leaf)
+    };
+    let cells = leaf.glyph_rects.get(string)?;
+    let glyphs = leaf.strings.get(string)?.iter().zip(0..cells.len());
+    let is_visible = |glyph: &Glyph| {
+        let first = glyph.text.as_deref().and_then(|text| text.bytes().next());
+        // Most characters are of this kind, and the other test takes longer.
+        first.is_some_and(|byte| byte.is_ascii_graphic() || !glyph.is_blank())
+    };
+    let mut visible = glyphs.filter(|(glyph, _)| is_visible(glyph));
+    let place = |cell: usize| direction.turn(&cells[cell], size);
+    let (_, first) = visible.next()?;
+    let (mut last, mut gap) = (first, 0.0_f64);
+    for (_, next) in visible {
+        // A gap is wide where blank characters are.
+        if next > last + 1 {
+            gap = gap.max(place(next).left - place(last).right);
+        }
+        last = next;
     }
-    place
+    let bounds = union(Some(place(first)), place(last))?;
+    bounds.is_finite().then_some((bounds, gap))
 }
 
 /// Whether a text is more than single letters.
@@ -340,20 +369,21 @@ fn has_word(text: &str) -> bool {
 }
 
 fn is_from_right(text: &str) -> bool {
-    text.chars().any(
-        |c| matches!(c, '\u{590}'..='\u{8ff}' | '\u{fb1d}'..='\u{fdff}' | '\u{fe70}'..='\u{fefc}'),
-    )
+    let is_from_right =
+        |c| matches!(c, '\u{590}'..='\u{8ff}' | '\u{fb1d}'..='\u{fdff}' | '\u{fe70}'..='\u{fefc}');
+    // Such a character has more than one byte.
+    text.len() > 1 && text.chars().any(is_from_right)
 }
 
-pub fn check_paragraphs(
+pub fn check_paragraphs<'a>(
     model: &StructureModel,
-    pages: &[PageContent],
+    pages: &'a [PageContent],
     part: u32,
     collector: &mut IssueCollector,
 ) {
     let mut last: Option<Paragraph> = None;
     let mut open: Option<Paragraph> = None;
-    let mut finish = |last: &mut Option<Paragraph>, paragraph: Paragraph| {
+    let mut finish = |last: &mut Option<Paragraph<'a>>, paragraph: Paragraph<'a>| {
         report(model, part, last.as_ref(), &paragraph, collector);
         *last = Some(paragraph);
     };
@@ -373,11 +403,7 @@ pub fn check_paragraphs(
         let leaves = leaves.take_while(|leaf| Some(sequence(leaf)) == first);
         let texts = leaves.filter(|leaf| leaf.kind == LeafKind::Text && !leaf.artifact);
         for (leaf, i) in texts.flat_map(|leaf| (0..leaf.string_count()).map(move |i| (leaf, i))) {
-            let string: String = text(leaf, i).collect();
-            let Some(place) = leaf.bounds(i).map(Bounds::in_order) else {
-                continue;
-            };
-            let previous = open.as_ref().map(|p| &p.previous);
+            let previous = open.as_ref().map(|paragraph| paragraph.last().last);
             let usual = || match previous {
                 Some(previous) if previous.page == number => previous.direction,
                 _ => Direction::of_page(page.rotation),
@@ -386,24 +412,24 @@ pub fn check_paragraphs(
             let Some((bounds, gap)) = ink(leaf, i, direction) else {
                 continue;
             };
+            let is_from_right = text(leaf, i).any(is_from_right);
             let piece = Piece {
                 page: number,
+                leaf,
+                string: i,
                 direction,
                 bounds,
                 gap,
-                place,
-                font: leaf.font_object.clone(),
-                text: string,
             };
             match &mut open {
                 Some(paragraph) if paragraph.element == element => {
-                    paragraph.add(piece, page.page_number);
+                    paragraph.add(piece, is_from_right, page.page_number);
                 }
                 _ => {
                     if let Some(paragraph) = open.take() {
                         finish(&mut last, paragraph);
                     }
-                    open = Some(Paragraph::new(element, piece));
+                    open = Some(Paragraph::new(element, piece, is_from_right));
                 }
             }
         }
@@ -428,7 +454,7 @@ fn report(
     };
     match &paragraph.wrong {
         // There is no order to check, or one that is not known.
-        _ if !paragraph.has_several || paragraph.is_from_right => {}
+        _ if !paragraph.has_several_strings || paragraph.is_from_right => {}
         Some((place, context)) => collector.add_issue(
             "reading-order/in-paragraph",
             "Text of a paragraph is read after text that it is above or in front of; a person has to check the reading order",
@@ -457,7 +483,7 @@ fn report(
             &["quality"],
             format!(
                 "The next paragraph goes on with {}",
-                quoted(&paragraph.first.text)
+                quoted(&paragraph.first.text())
             ),
         );
     } else {

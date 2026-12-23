@@ -137,6 +137,20 @@ pub fn split() -> Vec<u8> {
     let line = "The sign   stands for the trees that the town has planted this year";
     paragraph(&mut d, page, (LEFT, 400.0), &[line]);
     paragraph(&mut d, page, (LEFT, 386.0), &["and in the year before."]);
+
+    // Each word is a string with a space at its end. The first one is just too long for the line
+    // before.
+    let line = "The town plants one new tree for each that is cut, and wants";
+    paragraph(&mut d, page, (LEFT, 340.0), &[line]);
+    let mut x = LEFT;
+    let mut words = Vec::new();
+    for word in "volunteers to water the new trees in the summer after they are planted"
+        .split_inclusive(' ')
+    {
+        words.push((x, 326.0, word));
+        x += 6.0 * word.len() as f32;
+    }
+    level(&mut d, page, &words);
     d.finish()
 }
 

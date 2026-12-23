@@ -1908,6 +1908,10 @@ fn a_sentence_that_goes_on_in_the_next_paragraph_is_a_warning() {
         (3, lines[1]),
         (4, "smells of honey. Oaks need more"),
         (4, "and in the year before."),
+        (
+            4,
+            "volunteers to water the new trees in the summer after they are planted",
+        ),
     ]
     .map(|(page, text)| (page, goes_on(text)))
     .into();
