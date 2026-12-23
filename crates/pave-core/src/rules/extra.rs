@@ -394,9 +394,6 @@ pub fn check_file_specifications(
 /// formula-alt and note-in-paragraph, per structure element.
 pub fn check_element_extras(model: &StructureModel, collector: &mut IssueCollector) {
     for index in 0..model.elements.len() {
-        if !model.is_reached(index) {
-            continue;
-        }
         match model.elements[index].mapped.as_str() {
             "Formula" => {
                 let alt = model
@@ -448,7 +445,7 @@ pub fn check_contents_language(
         let Some(page) = doc.get_object(page_id).ok().and_then(|o| get_dict(doc, o)) else {
             continue;
         };
-        for item in ctx.page_annotations(page).0 {
+        for item in ctx.page_annotations(page) {
             let Some(annot) = get_dict(doc, item) else {
                 continue;
             };
@@ -504,7 +501,7 @@ pub fn tu_language(
         .is_some();
     if document_lang || model.chain_has(model.node_of(index), b"Lang") {
         collector.record_pass(UA_WCAG);
-    } else if collector.reaches("field-name-language", index) {
+    } else {
         collector.add_issue(
             "field-name-language/undetermined",
             "Language of the form field description (/TU) is not declared",

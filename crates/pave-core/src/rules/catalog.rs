@@ -262,7 +262,7 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
         else {
             continue;
         };
-        let has_annots = !ctx.page_annotations(page).0.is_empty();
+        let has_annots = !ctx.page_annotations(page).is_empty();
         if !has_annots {
             continue;
         }

@@ -11,7 +11,7 @@ use crate::content_model::{Leaf, PageContent};
 use crate::context::ValidationContext;
 use crate::models::{Bounds, DocumentInfo, ScanReport};
 use crate::structure_model::StructureModel;
-use lopdf::{Dictionary, Document, Object, ObjectId, Stream};
+use lopdf::{Dictionary, Document, Object, Stream};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
@@ -81,28 +81,9 @@ impl Default for WalkerPolicy {
     }
 }
 
-/// Optional parser findings produced before content walking.
-#[derive(Default)]
-pub struct PreScanData {
-    /// Indirect objects rejected by an external parser, mapped to their diagnostic message.
-    pub unparsable_objects: HashMap<ObjectId, String>,
-    /// Content/Form streams rejected by an external parser, mapped to their diagnostic message.
-    pub failing_streams: HashMap<ObjectId, String>,
-}
-
-/// Optional document-level results produced after content walking.
-#[derive(Default)]
-pub struct PostWalkData {
-    /// Pages whose subsequent content re-parse fails with a static diagnostic message.
-    pub reparse_failures: Vec<(u32, &'static str)>,
-    /// Extra JSON fields merged into `ScanInfo::extensions`.
-    pub scan_extensions: BTreeMap<String, serde_json::Value>,
-}
-
 /// Extension metadata captured on `IssueCollector` for `ScanHooks::post_report`.
 #[derive(Default)]
 pub struct CollectorExtensionData {
-    pub structure_failure: Option<&'static str>,
     pub extra: BTreeMap<String, serde_json::Value>,
 }
 
@@ -124,23 +105,6 @@ pub trait ScanHooks: Send + Sync {
         _doc_info: DocumentInfo,
     ) -> Option<ScanReport> {
         None
-    }
-
-    /// Runs before content walking to supply optional per-object or per-stream parser rejections.
-    fn pre_scan(&self, _bytes: &[u8], _doc: &Document, _pages: &[ObjectId]) -> PreScanData {
-        PreScanData::default()
-    }
-
-    /// Runs after content walking and before structure-model construction.
-    fn post_walk(
-        &self,
-        _bytes: &[u8],
-        _doc: &Document,
-        _ctx: &ValidationContext,
-        _content: &[PageContent],
-        _failing: &HashMap<ObjectId, String>,
-    ) -> PostWalkData {
-        PostWalkData::default()
     }
 
     /// Optional ICC profile transform builder for ICCBased colour spaces.
@@ -249,11 +213,6 @@ pub trait ScanHooks: Send + Sync {
 
     /// Optional `/Differences` glyph-name Unicode resolver override.
     fn decode_glyph_name(&self, _name: &str, _dingbats: bool) -> Option<Option<String>> {
-        None
-    }
-
-    /// Optional error message when decoding a font's text throws under a stricter reader.
-    fn text_decoding_throws(&self, _doc: &Document, _font_ref: &str) -> Option<&'static str> {
         None
     }
 

@@ -15,7 +15,7 @@ use crate::collector::IssueCollector;
 use crate::content_model::PageContent;
 use crate::models::Occurrence;
 use crate::pdf_utils::{get_dict_entry, get_name_string};
-use crate::rules::text::{page_by_number, sequence_text_with, Extent};
+use crate::rules::text::{page_by_number, sequence_text, Extent};
 use crate::structure_model::{ContentRef, Kid, StructureModel};
 
 const PDFUA: &[&str] = &["pdfua"];
@@ -282,7 +282,7 @@ fn add_text(
                 };
                 if let Some(page) = page_by_number(pages, *page) {
                     let stream = stream.map(|(n, g)| format!("{n}:{g}"));
-                    let start = sequence_text_with(page, stream, *mcid, extent, &mut None);
+                    let start = sequence_text(page, stream, *mcid, extent);
                     text.push_str(&start);
                 }
             }

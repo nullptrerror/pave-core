@@ -4,15 +4,11 @@
 //! PAVE's issue vocabulary.
 //!
 //! Every finding id has the form `<rule>/<finding>`. A rule is one requirement, named in
-//! plain words; a finding is one way a document can miss it. `<rule>/incomplete` means the
-//! rule stopped early because the file is damaged. Each rule lists the clauses it comes from,
-//! and reports carry them in `issues[].references`.
+//! plain words; a finding is one way a document can miss it. Each rule lists the clauses it
+//! comes from, and reports carry them in `issues[].references`.
 
 /// Separates the rule from the finding in an issue id.
 pub const SEPARATOR: char = '/';
-
-/// Finding suffix for a rule that could not run to the end.
-pub const INCOMPLETE: &str = "incomplete";
 
 /// Returns the rule part of an issue id (`heading-levels` for `heading-levels/skipped`).
 pub fn rule_of(id: &str) -> &str {

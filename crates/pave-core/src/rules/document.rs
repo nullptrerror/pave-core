@@ -68,45 +68,6 @@ pub const STANDARD_TYPES: &[&str] = &[
     "Form",
 ];
 
-/// Reports pages marked unparsable during content walking (one finding or pass per page).
-pub fn check_parsable(pages: &[crate::content_model::PageContent], collector: &mut IssueCollector) {
-    for page in pages {
-        match &page.unparsable {
-            Some(message) => collector.add_issue(
-                "file-syntax/unreadable",
-                &format!("Part of the file could not be read: {message}"),
-                "failed",
-                UA_WCAG,
-                Occurrence::document(),
-            ),
-            None => collector.record_pass(UA_WCAG),
-        }
-    }
-}
-
-/// Reports pages whose `/Annots` array contains an unparsable indirect object.
-pub fn check_annotations_parsable(ctx: &ValidationContext, collector: &mut IssueCollector) {
-    for &page_id in ctx.pages.values() {
-        let Some(page) = ctx
-            .doc
-            .get_object(page_id)
-            .ok()
-            .and_then(|o| get_dict(ctx.doc, o))
-        else {
-            continue;
-        };
-        if let (_, Some(message)) = ctx.page_annotations(page) {
-            collector.add_issue(
-                "file-syntax/unreadable",
-                &format!("Part of the file could not be read: {message}"),
-                "failed",
-                UA_WCAG,
-                Occurrence::document(),
-            );
-        }
-    }
-}
-
 /// Reports colour operators whose operand count does not match their colour space (ISO 32000-1, 8.6.8).
 pub fn check_colour_operands(
     pages: &[crate::content_model::PageContent],
@@ -195,6 +156,7 @@ pub fn check_content_defects(
     pages: &[crate::content_model::PageContent],
     collector: &mut IssueCollector,
 ) {
+    collector.record_passes(UA_WCAG, pages.len());
     for page in pages {
         let mut seen = HashSet::new();
         for message in page.content_defects.iter().filter(|m| seen.insert(*m)) {
@@ -221,19 +183,6 @@ pub fn check_content_defects(
                 );
             }
         }
-    }
-}
-
-/// Reports kid-list traversal failures.
-pub fn check_structure_parsable(model: &StructureModel, collector: &mut IssueCollector) {
-    for message in model.traversal().0 {
-        collector.add_issue(
-            "file-syntax/unreadable",
-            &format!("Part of the file could not be read: {message}"),
-            "failed",
-            UA_WCAG,
-            Occurrence::document(),
-        );
     }
 }
 
@@ -927,9 +876,6 @@ fn check_unmapped_types(model: &StructureModel, collector: &mut IssueCollector) 
         );
     }
     for (index, element) in model.elements.iter().enumerate() {
-        if !model.is_reached(index) {
-            continue;
-        }
         if STANDARD_TYPES.contains(&element.role.as_str()) {
             continue;
         }
@@ -954,14 +900,8 @@ fn check_unmapped_types(model: &StructureModel, collector: &mut IssueCollector) 
 /// Checks that every `LI` contains exactly one `LBody` (skipping nested `L` lists).
 fn check_list_items(model: &StructureModel, collector: &mut IssueCollector) {
     for (index, element) in model.elements.iter().enumerate() {
-        if !model.is_reached(index) {
-            continue;
-        }
         if element.mapped != "LI" {
             continue;
-        }
-        if !collector.visit_subtree(model, index, "list-body", &["quality"]) {
-            return;
         }
         fn bodies(model: &StructureModel, index: usize, path: &mut Vec<usize>) -> usize {
             let mut count = 0;

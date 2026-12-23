@@ -21,30 +21,14 @@ pub fn check_notes(
     catalog: &lopdf::Dictionary,
     collector: &mut IssueCollector,
 ) {
-    const REFERRED: &str = "note-reference";
     let doc = model.doc;
     type Rect = (f64, f64, f64, f64);
     let mut targets: BTreeMap<u32, Vec<Rect>> = BTreeMap::new();
     let mut notes: BTreeMap<u32, Vec<(Rect, usize)>> = BTreeMap::new();
     let mut seen_note_ids: HashSet<StringKey> = HashSet::new();
     for index in 0..model.elements.len() {
-        if !model.is_reached(index) {
-            continue;
-        }
         match model.elements[index].mapped.as_str() {
             "Link" => {
-                if collector.reaches(REFERRED, index) && !collector.is_terminated(REFERRED) {
-                    model.at(index, REFERRED);
-                    if let Err(message) = model.materialize(index) {
-                        collector.terminate_at_element(
-                            model,
-                            REFERRED,
-                            message,
-                            &["quality"],
-                            index,
-                        );
-                    }
-                }
                 let Some(annot) = model.elements[index]
                     .content
                     .iter()
@@ -121,13 +105,7 @@ pub fn check_notes(
                         &["quality"],
                     );
                 }
-                if !collector.visit_subtree(model, index, REFERRED, &["quality"]) {
-                    continue;
-                }
-                let Some(page) = crate::rules::text::first_page(model, index, false)
-                    .ok()
-                    .flatten()
-                else {
+                let Some(page) = model.first_page(index) else {
                     continue;
                 };
                 let Some(bounds) = model.pages(index).bounds_on(page) else {
@@ -143,9 +121,6 @@ pub fn check_notes(
             }
             _ => {}
         }
-    }
-    if collector.is_terminated(REFERRED) {
-        return;
     }
     for (page, page_notes) in &notes {
         let page_targets = targets.get(page).map(Vec::as_slice).unwrap_or(&[]);

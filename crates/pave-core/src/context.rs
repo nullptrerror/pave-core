@@ -25,8 +25,6 @@ pub struct ValidationContext<'a> {
     parent_entries: HashMap<i64, &'a Object>,
     /// Reason the ParentTree is not a valid number tree (ISO 32000-1, 7.9.7), if defective.
     pub parent_tree_defect: Option<String>,
-    /// Indirect objects rejected by an optional pre-scan parser, with diagnostic messages.
-    pub unparsable: HashMap<ObjectId, String>,
     /// Active scan hooks supplying optional overrides.
     pub hooks: &'a dyn ScanHooks,
 }
@@ -328,38 +326,15 @@ impl<'a> ValidationContext<'a> {
             stream_struct_parents,
             parent_entries,
             parent_tree_defect,
-            unparsable: HashMap::new(),
             hooks,
         })
     }
 
-    /// Returns the readable `/Annots` entries of `page` together with the first unparsable
-    /// object diagnostic, if any.
-    pub fn page_annotations(&self, page: &'a Dictionary) -> (Vec<&'a Object>, Option<&str>) {
-        let rejected = |o: &Object| {
-            o.as_reference()
-                .ok()
-                .and_then(|id| self.unparsable.get(&id))
-                .map(String::as_str)
-        };
-        let Some(annots) = page.get_opt(b"Annots") else {
-            return (Vec::new(), None);
-        };
-        if let Some(error) = rejected(annots) {
-            return (Vec::new(), Some(error));
-        }
-        let Some(annots) = get_array(self.doc, annots) else {
-            return (Vec::new(), None);
-        };
-        let mut error = None;
-        let mut visible = Vec::with_capacity(annots.len());
-        for item in annots {
-            match rejected(item) {
-                None => visible.push(item),
-                Some(e) => error = error.or(Some(e)),
-            }
-        }
-        (visible, error)
+    /// The entries of the `/Annots` array of `page`.
+    pub fn page_annotations(&self, page: &'a Dictionary) -> &'a [Object] {
+        page.get_opt(b"Annots")
+            .and_then(|annots| get_array(self.doc, annots))
+            .map_or(&[], Vec::as_slice)
     }
 
     /// Looks up `key` in the document's ParentTree.

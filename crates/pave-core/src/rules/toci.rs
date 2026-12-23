@@ -281,16 +281,11 @@ pub fn check_toci_destinations(
     pages: &[PageContent],
     collector: &mut IssueCollector,
 ) {
-    if collector.is_terminated(CHECK) {
-        return;
-    }
     let doc = model.doc;
     let headings: Vec<(u32, f64, Vec<char>)> = (0..model.elements.len())
         .filter(|&i| HEADINGS.contains(&model.elements[i].mapped.as_str()))
         .filter_map(|i| {
-            let page = crate::rules::text::first_page(model, i, false)
-                .ok()
-                .flatten()?;
+            let page = model.first_page(i)?;
             let bounds = model.pages(i).bounds_on(page)?;
             Some((
                 page,

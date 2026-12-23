@@ -31,7 +31,7 @@ pub fn check_media_clips(ctx: &ValidationContext, collector: &mut IssueCollector
         let Some(page) = doc.get_object(page_id).ok().and_then(|o| get_dict(doc, o)) else {
             continue;
         };
-        for item in ctx.page_annotations(page).0 {
+        for item in ctx.page_annotations(page) {
             let Some(annot) = get_dict(doc, item) else {
                 continue;
             };

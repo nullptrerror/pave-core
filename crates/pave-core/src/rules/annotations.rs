@@ -31,7 +31,7 @@ pub fn check_annotations(
         else {
             continue;
         };
-        for item in ctx.page_annotations(page).0 {
+        for item in ctx.page_annotations(page) {
             let Some(annot) = get_dict(ctx.doc, item) else {
                 continue;
             };
@@ -296,7 +296,7 @@ pub fn check_form_fields(
         .iter()
         .filter_map(|(&n, &id)| Some(((n, id), get_dict(ctx.doc, ctx.doc.get_object(id).ok()?)?)))
         .flat_map(|(place, page)| {
-            let annots = ctx.page_annotations(page).0;
+            let annots = ctx.page_annotations(page);
             annots.into_iter().filter_map(move |item| {
                 Some((get_dict(ctx.doc, item)? as *const Dictionary, place))
             })
@@ -371,9 +371,6 @@ pub fn check_form_fields(
             continue;
         }
         const CAPTION: &str = "Form field has no accessible name (/TU or /Alt)";
-        if collector.is_terminated("field-name") {
-            continue;
-        }
         // A field that no element on a page contains is where its first widget is.
         let widget_place = || {
             widgets.iter().find_map(|widget| {
@@ -395,15 +392,8 @@ pub fn check_form_fields(
         };
         match owner {
             Some(index) => {
-                if collector.reaches("field-name", index) {
-                    collector.add_issue(
-                        "field-name/missing",
-                        CAPTION,
-                        "failed",
-                        UA_WCAG,
-                        place(model.field_location(index)),
-                    );
-                }
+                let at = place(model.field_location(index));
+                collector.add_issue("field-name/missing", CAPTION, "failed", UA_WCAG, at);
             }
             None => {
                 let at = owner_dict

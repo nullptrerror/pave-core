@@ -12,10 +12,9 @@ use crate::content_model::{union, Leaf, LeafKind, Mark, PageContent};
 use crate::fasthash::{FastHasher, FastMap};
 use crate::models::{Bounds, Occurrence};
 use crate::pdf_utils::get_rect;
-use crate::structure_model::{ContentRef, Kid, StructureModel};
+use crate::structure_model::StructureModel;
 use std::hash::Hasher;
 
-const CHECK: &str = "artifact-text";
 const QUALITY: &[&str] = &["quality"];
 
 /// Strict positive-area rectangle intersection.
@@ -99,27 +98,6 @@ fn text_and_place(leaf: &Leaf, string: usize, rect: &Bounds) -> (u64, [i64; 4]) 
     (hasher.finish(), place)
 }
 
-/// First page reachable among an element's kids in document order.
-fn first_page(model: &StructureModel, index: usize) -> Result<Option<u32>, &'static str> {
-    model.materialize(index)?;
-    let element = &model.elements[index];
-    for kid in &element.kids {
-        let page = match *kid {
-            Kid::Element(child) => first_page(model, child)?,
-            Kid::Content(i) => match element.content.get(i) {
-                Some(ContentRef::Mcid { page, .. } | ContentRef::Objr { own_page: page, .. }) => {
-                    *page
-                }
-                None => None,
-            },
-        };
-        if page.is_some() {
-            return Ok(page);
-        }
-    }
-    Ok(None)
-}
-
 pub fn check_artifacted_body_paragraphs(
     model: &StructureModel,
     pages: &[PageContent],
@@ -128,54 +106,21 @@ pub fn check_artifacted_body_paragraphs(
     // Collect Figure elements carrying `/Alt` and `/BBox`, grouped by page.
     let mut figures: FastMap<u32, Vec<Bounds>> = Default::default();
     for index in 0..model.elements.len() {
-        if !model.is_reached(index) {
-            continue;
-        }
         if model.elements[index].mapped != "Figure"
             || model.dict(index).is_none_or(|d| !d.has(b"Alt"))
         {
             continue;
         }
-        model.at(index, CHECK);
-        match first_page(model, index) {
-            Ok(Some(page)) => {
-                if let Some(b) = model.attribute(index, b"BBox").and_then(get_rect) {
-                    figures
-                        .entry(page)
-                        .or_default()
-                        .push(Bounds::new(b[0], b[1], b[2], b[3]));
-                }
-            }
-            Ok(None) => {}
-            Err(message) => {
-                collector.terminate(CHECK, message, QUALITY, Occurrence::document(), usize::MAX);
-                return;
-            }
+        let Some(page) = model.first_page(index) else {
+            continue;
+        };
+        if let Some(b) = model.attribute(index, b"BBox").and_then(get_rect) {
+            let bounds = Bounds::new(b[0], b[1], b[2], b[3]);
+            figures.entry(page).or_default().push(bounds);
         }
     }
     if !model.has_root() {
         return;
-    }
-    for page in pages {
-        for (index, leaf) in page.leaves.iter().enumerate().filter(|(_, l)| {
-            l.kind == LeafKind::Text
-                && l.artifact
-                && l.decode_throws.is_some()
-                && !l.strings.is_empty()
-        }) {
-            let own = own_marks(leaf);
-            if nested_artifact(&own).is_some() || !own.iter().any(|m| m.tag == "Artifact") {
-                continue;
-            }
-            if let Some(message) = leaf.decode_throws {
-                return collector.terminate_in_content(
-                    CHECK,
-                    message,
-                    QUALITY,
-                    (page.page_number, index),
-                );
-            }
-        }
     }
     let mut repeated: FastMap<_, (u32, u32)> = Default::default();
     for page in pages {
@@ -288,33 +233,14 @@ pub fn check_artifacts_in_tagged_content(
     collector: &mut IssueCollector,
 ) {
     const STANDARDS: &[&str] = &["pdfua", "wcag"];
-    let cutoff = collector.content_cutoff_for("artifact-nesting");
     for page in pages {
         if page.marked.is_empty() {
             continue;
         }
-        if cutoff.is_some_and(|cut| (page.page_number, 0) >= cut) {
-            continue;
-        }
         let mut sequences = SequenceBounds::new(page);
-        let reached: Option<Vec<Option<u64>>> = cutoff.map(|_| {
-            page.leaves
-                .iter()
-                .scan(None, |most: &mut Option<u64>, l| {
-                    *most = (*most).max(l.marks.iter().filter_map(|m| m.seq).max());
-                    Some(*most)
-                })
-                .collect()
-        });
         let mut page_passes: usize = 0;
         for seq in &page.marked {
             let id = seq["seq"].as_u64().unwrap_or(0);
-            if let (Some(cut), Some(reached)) = (cutoff, reached.as_deref()) {
-                let at = reached.partition_point(|&most| most < Some(id));
-                if (page.page_number, at) >= cut {
-                    break;
-                }
-            }
             let attached =
                 |o: &serde_json::Value| o.as_str().is_some_and(|o| model.owner_attached(o));
             let tagged = !seq["mcid"].is_null() && attached(&seq["ownerId"]);

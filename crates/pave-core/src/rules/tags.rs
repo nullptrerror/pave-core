@@ -20,9 +20,6 @@ const UA_WCAG: &[&str] = &["pdfua", "wcag"];
 pub fn check_tags(model: &StructureModel, collector: &mut IssueCollector) {
     let mut tag_use = crate::rules::tag_use::TagUse::default();
     for index in 0..model.elements.len() {
-        if !model.is_reached(index) {
-            continue;
-        }
         let element = &model.elements[index];
         crate::rules::tag_use::check_tag_use(model, index, collector, &mut tag_use);
         match element.mapped.as_str() {
@@ -59,21 +56,18 @@ fn check_figure(model: &StructureModel, index: usize, collector: &mut IssueColle
         .dict(index)
         .and_then(|d| get_dict_entry(model.doc, d, b"ActualText"))
         .is_some_and(|o| matches!(o, lopdf::Object::String(..)));
-    const BBOX: &str = "figure-bbox";
-    if actual_text || collector.is_terminated(BBOX) || !collector.reaches(BBOX, index) {
-    } else {
-        model.at(index, BBOX);
-        match model.single_page(index) {
-            Err(message) => collector.terminate_at_element(model, BBOX, message, UA_WCAG, index),
-            Ok(true) if bbox.is_none() => collector.add_element_issue(
+    if !actual_text {
+        if bbox.is_none() && model.single_page(index) {
+            collector.add_element_issue(
                 model,
                 index,
                 "figure-bbox/missing",
                 "Figure on a single page has no bounding box (/BBox)",
                 "failed",
                 UA_WCAG,
-            ),
-            Ok(_) => collector.record_pass(UA_WCAG),
+            );
+        } else {
+            collector.record_pass(UA_WCAG);
         }
     }
     let alt = model.text_entry(index, b"Alt");
@@ -108,35 +102,18 @@ fn check_figure(model: &StructureModel, index: usize, collector: &mut IssueColle
 /// Checks `toc-link`: every `TOCI` should contain exactly one `Link` descendant
 /// (outside nested `TOC` subtrees).
 fn check_toci_links(model: &StructureModel, index: usize, collector: &mut IssueCollector) {
-    const CHECK: &str = "toc-link";
-    if !collector.reaches(CHECK, index) {
-        return;
-    }
-    fn count(model: &StructureModel, index: usize, build: bool) -> Result<usize, &'static str> {
-        if build {
-            model.materialize(index)?;
-        }
+    fn count(model: &StructureModel, index: usize) -> usize {
         let mut links = 0;
         for &child in &model.elements[index].children {
             let role = model.elements[child].mapped.as_str();
             if !crate::rules::document::STANDARD_TYPES.contains(&role) || role == "TOC" {
                 continue;
             }
-            links += usize::from(role == "Link") + count(model, child, build)?;
+            links += usize::from(role == "Link") + count(model, child);
         }
-        Ok(links)
+        links
     }
-    let build = !collector.is_terminated(CHECK);
-    if build {
-        model.at(index, CHECK);
-    }
-    let links = match count(model, index, build) {
-        Ok(links) => links,
-        Err(message) => {
-            return collector.terminate_at_element(model, CHECK, message, &["quality"], index)
-        }
-    };
-    match links {
+    match count(model, index) {
         0 => collector.add_element_issue(
             model,
             index,
@@ -298,24 +275,6 @@ fn check_table(model: &StructureModel, table: usize, collector: &mut IssueCollec
         }
     }
 
-    const REGULAR: &str = "table-shape";
-    let mut live = !collector.is_terminated(REGULAR) && collector.reaches(REGULAR, table);
-    if live {
-        model.at(table, REGULAR);
-        let groups = std::iter::once(table).chain(
-            model
-                .kid_elements(table)
-                .filter(|&c| matches!(role(c), "THead" | "TBody" | "TFoot")),
-        );
-        if let Some(message) = groups
-            .collect::<Vec<_>>()
-            .into_iter()
-            .find_map(|i| model.materialize(i).err())
-        {
-            collector.terminate_at_element(model, REGULAR, message, UA_WCAG, table);
-            live = false;
-        }
-    }
     let span = |cell: usize, key: &[u8]| {
         model
             .owned_attribute(cell, "Table", key)
@@ -337,13 +296,6 @@ fn check_table(model: &StructureModel, table: usize, collector: &mut IssueCollec
     let (widths, usual, even_below) = shape.widths(rows.len());
     let mut irregular = false;
     for (i, &row) in rows.iter().enumerate() {
-        if live {
-            model.at(table, REGULAR);
-            if let Err(message) = model.materialize(row) {
-                collector.terminate_at_element(model, REGULAR, message, UA_WCAG, table);
-                live = false;
-            }
-        }
         let width = widths[i];
         if width == usual {
             continue;
@@ -351,18 +303,15 @@ fn check_table(model: &StructureModel, table: usize, collector: &mut IssueCollec
         irregular = true;
         let plural = if width == 1 { "" } else { "s" };
         let context = format!("Spans {width} column{plural} instead of {usual}");
-        if !collector.try_issue_visiting(
+        collector.add_element_issue_with(
             model,
-            table,
             row,
             "table-shape/irregular-row",
             "Table row spans a different number of columns than the rest of the table",
             "warning",
             UA_WCAG,
-            Some(context),
-        ) {
-            break;
-        }
+            context,
+        );
     }
     if !rows.is_empty() && !irregular {
         if even_below {
@@ -379,7 +328,6 @@ fn check_table(model: &StructureModel, table: usize, collector: &mut IssueCollec
         }
     }
 
-    const ASSOCIATED: &str = "header-cells";
     let mut cells_in_rows: Vec<usize> = Vec::new();
     let mut stack: Vec<usize> = model
         .kid_elements(table)
@@ -446,9 +394,6 @@ fn check_table(model: &StructureModel, table: usize, collector: &mut IssueCollec
     }
     let mut by_place: Option<HashSet<usize>> = None;
     for &cell in cells_in_rows.iter().filter(|&&c| role(c) == "TH") {
-        if collector.is_terminated(ASSOCIATED) {
-            break;
-        }
         let named = headers_by_id
             || id_of(cell).is_some_and(|id| {
                 referenced
@@ -485,15 +430,9 @@ fn check_table(model: &StructureModel, table: usize, collector: &mut IssueCollec
                 UA_WCAG,
             )
         };
-        let place = model.location(cell);
-        if !collector.add_located(model, cell, id, caption, "failed", standards, place) {
-            break;
-        }
+        collector.add_element_issue(model, cell, id, caption, "failed", standards);
     }
 
-    if !collector.visit_subtree(model, table, "table-cells", &["quality"]) {
-        return;
-    }
     let mut cells: Vec<&str> = Vec::new();
     let mut stack: Vec<usize> = model.elements[table].children.clone();
     while let Some(e) = stack.pop() {
@@ -614,17 +553,7 @@ pub fn check_parent_tree(
         }
     };
     for (index, element) in model.elements.iter().enumerate() {
-        if !model.is_reached(index) {
-            continue;
-        }
-        if !collector.reaches(CHECK, index) {
-            break;
-        }
-        model.at(index, CHECK);
-        if let Err(message) = model.materialize(index) {
-            return collector.terminate_at_element(model, CHECK, message, UA_WCAG, index);
-        }
-        for kid in model.built_kids(index) {
+        for kid in &element.kids {
             let Kid::Content(k) = *kid else { continue };
             let Some(content) = element.content.get(k) else {
                 continue;

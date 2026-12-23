@@ -99,7 +99,7 @@ pub fn check_tag_use(
     let role = model.elements[index].mapped.clone();
     let role = role.as_str();
     let check = format!("nesting-{role}");
-    if !STANDARD_TYPES.contains(&role) || !collector.reaches(&check, index) {
+    if !STANDARD_TYPES.contains(&role) {
         return;
     }
     let parent = model.logical_parent(index);

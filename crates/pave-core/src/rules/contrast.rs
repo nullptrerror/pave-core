@@ -160,14 +160,10 @@ fn stream_decode_weight(doc: &Document, id: ObjectId) -> usize {
 /// Evaluates WCAG 2.1/2.2 SC 1.4.3 (AA) and SC 1.4.6 (AAA) contrast for all visible painted
 /// text runs across `pages`.
 pub fn check_contrast(doc: &Document, pages: &[PageContent], collector: &mut IssueCollector) {
-    let cutoff = collector.content_cutoff_for("text-contrast");
     let active_pages: Vec<usize> = pages
         .iter()
         .enumerate()
-        .filter(|(_, p)| {
-            cutoff.is_none_or(|(cut_page, _)| p.page_number <= cut_page)
-                && p.leaves.iter().any(|l| l.kind == LeafKind::Text)
-        })
+        .filter(|(_, p)| p.leaves.iter().any(|l| l.kind == LeafKind::Text))
         .map(|(i, _)| i)
         .collect();
 
@@ -223,7 +219,7 @@ pub fn check_contrast(doc: &Document, pages: &[PageContent], collector: &mut Iss
     let weights = vec![1usize; order.len()];
     let scheduled = each_parallel(order.len(), threads, &weights, threads.max(1), &|pos| {
         let page = &pages[active_pages[order[pos]]];
-        evaluate_page_contrast(doc, page, cutoff, Arc::clone(&shared_images))
+        evaluate_page_contrast(doc, page, Arc::clone(&shared_images))
     });
     let mut results: Vec<Option<PageContrastOutput>> =
         (0..active_pages.len()).map(|_| None).collect();
@@ -262,11 +258,7 @@ pub fn check_contrast(doc: &Document, pages: &[PageContent], collector: &mut Iss
     }
 }
 
-fn page_text_roi(
-    page: &PageContent,
-    cutoff: Option<(u32, usize)>,
-    page_box: Option<Bounds>,
-) -> Option<[f64; 4]> {
+fn page_text_roi(page: &PageContent, page_box: Option<Bounds>) -> Option<[f64; 4]> {
     let mut roi: Option<[f64; 4]> = None;
     let mut add = |b: Bounds| {
         let x0 = b.left.min(b.right);
@@ -286,7 +278,7 @@ fn page_text_roi(
             ],
         });
     };
-    for (idx, leaf) in page.leaves.iter().enumerate() {
+    for leaf in &page.leaves {
         if leaf.kind != LeafKind::Text
             || leaf.artifact
             || leaf.raw.is_true("ocHidden")
@@ -295,9 +287,6 @@ fn page_text_roi(
             || matches!(leaf.raw.get_i64("renderMode"), Some(3 | 7))
         {
             continue;
-        }
-        if cutoff.is_some_and(|cut| (page.page_number, idx) >= cut) {
-            break;
         }
         for r in leaf.rects.iter().flatten() {
             add(*r);
@@ -321,7 +310,6 @@ fn page_text_roi(
 fn evaluate_page_contrast(
     doc: &Document,
     page: &PageContent,
-    cutoff: Option<(u32, usize)>,
     shared_images: Arc<SharedImageCache>,
 ) -> PageContrastOutput {
     let mut out = PageContrastOutput::default();
@@ -342,13 +330,9 @@ fn evaluate_page_contrast(
         if leaf.kind != LeafKind::Text {
             continue;
         }
-        if cutoff.is_some_and(|cut| (page.page_number, leaf_idx) >= cut) {
-            break;
-        }
         check_text_leaf(
             doc,
             page,
-            cutoff,
             &mut scene,
             &mut text_roi,
             &shared_images,
@@ -433,7 +417,6 @@ fn run_sample_envelope(
 fn check_text_leaf<'a>(
     doc: &'a Document,
     page: &'a PageContent,
-    cutoff: Option<(u32, usize)>,
     scene_slot: &mut Option<BackdropScene<'a>>,
     text_roi: &mut Option<Option<[f64; 4]>>,
     shared_images: &Arc<SharedImageCache>,
@@ -562,8 +545,8 @@ fn check_text_leaf<'a>(
                             Some([1.0, 1.0, 1.0])
                         } else {
                             let scene = scene_slot.get_or_insert_with(|| {
-                                let roi = *text_roi
-                                    .get_or_insert_with(|| page_text_roi(page, cutoff, page_box));
+                                let roi =
+                                    *text_roi.get_or_insert_with(|| page_text_roi(page, page_box));
                                 BackdropScene::new_with_cache_and_roi(
                                     doc,
                                     page,
@@ -605,7 +588,7 @@ fn check_text_leaf<'a>(
         }
 
         let scene = scene_slot.get_or_insert_with(|| {
-            let roi = *text_roi.get_or_insert_with(|| page_text_roi(page, cutoff, page_box));
+            let roi = *text_roi.get_or_insert_with(|| page_text_roi(page, page_box));
             BackdropScene::new_with_cache_and_roi(doc, page, Arc::clone(shared_images), roi)
         });
         // General per-glyph body sampling path (images, gradients, partial shapes, patterns,
