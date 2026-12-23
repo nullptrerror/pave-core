@@ -47,7 +47,7 @@ impl Scanner {
         Self::scan_bytes_with_hooks(bytes, file_name, path, &DefaultHooks)
     }
 
-    /// Scans a PDF document in memory with custom `ScanHooks` policies and extensions.
+    /// Scans a PDF document in memory with the extensions of `hooks`.
     pub fn scan_bytes_with_hooks(
         bytes: &[u8],
         file_name: &str,
@@ -74,9 +74,6 @@ impl Scanner {
         let phase = |_: &str| {};
         #[allow(unused_mut)]
         let mut phase = phase;
-
-        // Isolate consecutive scans executed on the same thread (e.g., browser / batch mode).
-        hooks.clear_caches();
 
         let doc = match crate::pdf_utils::load_document_bounded(bytes) {
             Ok(doc) => doc,
@@ -202,8 +199,7 @@ impl Scanner {
 
         let doc = ctx.doc;
         let mut collector = IssueCollector::new();
-        let undecodable = hooks.is_metadata_undecodable(doc);
-        if undecodable.unwrap_or_else(|| metadata_undecodable(doc)) {
+        if metadata_undecodable(doc) {
             collector.add_issue(
                 "file-syntax/metadata-stream",
                 "Metadata stream whose data is no FlateDecode (zlib) data, as its /Filter says (ISO 32000-1, 7.4.4)",
@@ -234,10 +230,10 @@ impl Scanner {
             run!(c, check_structure_tree(ctx, model));
             run!(c, check_annotations(ctx, model));
             run!(c, check_form_fields(ctx, model));
-            run!(c, check_untagged_content(model, content, hooks));
+            run!(c, check_untagged_content(model, content));
         };
         let fonts = |c: &mut IssueCollector| {
-            run!(c, check_fonts(doc, content, hooks));
+            run!(c, check_fonts(doc, content));
         };
         let elements = |c: &mut IssueCollector| {
             run!(c, check_tags(model));

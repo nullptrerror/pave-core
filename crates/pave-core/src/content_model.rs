@@ -238,38 +238,9 @@ pub struct Leaf {
     pub to_unicode: bool,
     /// Form XObject placement matrix (`/Matrix` * CTM at `Do`).
     pub placement: Option<[f64; 6]>,
-    /// Optional cached filled-rectangle geometry for external renderers.
-    pub fill_rect: std::sync::OnceLock<Option<Vec<(f64, f64)>>>,
-    /// Optional cached scanline edge index for filled paths.
-    pub fill_index: std::sync::OnceLock<Option<std::sync::Arc<FillIndex>>>,
-    /// Opaque per-leaf cache slot for external renderers (`ScanHooks::check_contrast`).
-    pub render_cache: std::sync::OnceLock<std::sync::Arc<dyn std::any::Any + Send + Sync>>,
 }
 
 impl Leaf {
-    fn without_glyphs(&self) -> Leaf {
-        Leaf {
-            kind: self.kind,
-            rects: self.rects.clone(),
-            marks: self.marks.clone(),
-            artifact: self.artifact,
-            in_form: self.in_form,
-            operator: self.operator.clone(),
-            font_object: self.font_object.clone(),
-            font: self.font.clone(),
-            raw: self.raw.clone(),
-            clip_shapes: self.clip_shapes.clone(),
-            strings: Runs::default(),
-            glyph_rects: Runs::default(),
-            flips: Vec::new(),
-            to_unicode: self.to_unicode,
-            placement: self.placement,
-            fill_rect: self.fill_rect.clone(),
-            fill_index: self.fill_index.clone(),
-            render_cache: self.render_cache.clone(),
-        }
-    }
-
     fn compact(&mut self) {
         self.rects.shrink_to_fit();
         if self.clip_shapes.capacity() > self.clip_shapes.len() {
@@ -514,27 +485,7 @@ impl FillIndex {
     }
 }
 
-impl PageContent {
-    /// Clones page geometry with fresh unpacked `Raw` storage and without glyph vectors,
-    /// so external page renderers release decoded fields when dropped.
-    pub fn fresh(&self) -> PageContent {
-        let mut page = PageContent {
-            page_number: self.page_number,
-            leaves: self.leaves.iter().map(Leaf::without_glyphs).collect(),
-            media_box: self.media_box,
-            crop_box: self.crop_box,
-            rotation: self.rotation,
-            unread: self.unread.clone(),
-            invalid_colours: Vec::new(),
-            content_defects: Vec::new(),
-            sequences: Default::default(),
-            marked: Vec::new(),
-            sequence_texts: Default::default(),
-        };
-        crate::packed::refresh(page.leaves.iter_mut().map(|l| &mut l.raw));
-        page
-    }
-}
+impl PageContent {}
 
 const _: fn() = || {
     fn shared<T: Send + Sync>() {}
@@ -664,13 +615,6 @@ pub fn user_box_oriented_raw(
         m[4] * i[1] + m[5] * i[3] + i[5],
     ];
     Some(place(p, map_box(inner, u)))
-}
-
-pub fn oriented(r: Bounds, ctm: &Value) -> Bounds {
-    let Some(m6) = matrix(ctm) else {
-        return r;
-    };
-    oriented_raw(r, m6)
 }
 
 /// Zero-allocation variant of [`oriented`] taking a decoded 6-element `ctm`.
@@ -1249,9 +1193,6 @@ fn leaf_from_record_ref(
         clip_shapes,
         strings: Runs::default(),
         glyph_rects,
-        fill_rect: std::sync::OnceLock::new(),
-        fill_index: std::sync::OnceLock::new(),
-        render_cache: std::sync::OnceLock::new(),
         placement: field(PLACEMENT).and_then(|b| matrix_of(crate::leafcode::View::new(b))),
         flips,
         to_unicode: false,
@@ -1267,7 +1208,6 @@ fn decode_strings_from_ref(
     positions: &[Option<usize>; 4],
     leaf: &mut Leaf,
     page: ObjectId,
-    hooks: &dyn ScanHooks,
     text_ops: Option<(&crate::walker::TextOperands, usize, usize)>,
 ) {
     if leaf.kind != LeafKind::Text {
@@ -1279,7 +1219,7 @@ fn decode_strings_from_ref(
         leaf.font_object.as_deref(),
         field(FONT_NAME).and_then(|b| str_of(crate::leafcode::View::new(b))),
     ) {
-        (Some(font), _) => decoders.get_with_hooks(doc, Some(font), hooks),
+        (Some(font), _) => decoders.get(doc, Some(font)),
         (None, Some(name)) => {
             let form = field(STREAM_OBJECT_ID)
                 .and_then(|b| str_of(crate::leafcode::View::new(b)))
@@ -1296,12 +1236,9 @@ fn decode_strings_from_ref(
                 .and_then(|f| crate::pdf_utils::get_dict(doc, f))
                 .and_then(|f| f.get(name.as_bytes()).ok())
             {
-                Some(lopdf::Object::Dictionary(font)) => decoders.get_direct_with_hooks(
-                    doc,
-                    format!("direct:{form:?}:{page:?}:{name}"),
-                    font,
-                    hooks,
-                ),
+                Some(lopdf::Object::Dictionary(font)) => {
+                    decoders.get_direct(doc, format!("direct:{form:?}:{page:?}:{name}"), font)
+                }
                 _ => None,
             }
         }
@@ -1545,9 +1482,6 @@ fn leaf_owned(
         clip_shapes,
         strings: Runs::default(),
         glyph_rects,
-        fill_rect: std::sync::OnceLock::new(),
-        fill_index: std::sync::OnceLock::new(),
-        render_cache: std::sync::OnceLock::new(),
         placement: found.read(PLACEMENT, matrix_of, matrix_of),
         flips,
         to_unicode: false,
@@ -1913,95 +1847,6 @@ pub(crate) fn syntax_error(damage: lopdf::ObjectDamage) -> String {
     format!("Content stream syntax error: {damage} (ISO 32000-1, 7.8.2)")
 }
 
-/// Scans page content streams and Form XObject streams in parallel for ISO 32000-1 syntax
-/// and Annex A operator defects.
-pub fn invalid_content_streams(doc: &Document, pages: &[ObjectId]) -> HashMap<ObjectId, String> {
-    let decoded = |id: ObjectId| {
-        doc.get_object(id)
-            .ok()
-            .and_then(|o| o.as_stream().ok())
-            .map(|s| {
-                crate::pdf_utils::decompress_stream_or_raw(
-                    s,
-                    crate::pdf_utils::MAX_CONTENT_DECOMPRESSED_BYTES,
-                )
-            })
-    };
-    let compressed = |id: ObjectId| {
-        doc.get_object(id)
-            .ok()
-            .and_then(|o| o.as_stream().ok())
-            .map_or(0, |s| s.content.len())
-    };
-    let page_streams = pages.iter().filter_map(|&page| {
-        let contents = doc
-            .get_object(page)
-            .ok()
-            .and_then(|p| p.as_dict().ok())
-            .and_then(|p| p.get_opt(b"Contents"))?;
-        let ids: Vec<ObjectId> = match contents {
-            lopdf::Object::Reference(id) => match doc.get_object(*id) {
-                Ok(lopdf::Object::Array(items)) => {
-                    items.iter().filter_map(|i| i.as_reference().ok()).collect()
-                }
-                _ => vec![*id],
-            },
-            lopdf::Object::Array(items) => {
-                items.iter().filter_map(|i| i.as_reference().ok()).collect()
-            }
-            _ => Vec::new(),
-        };
-        (!ids.is_empty()).then_some(ids)
-    });
-    let forms = doc
-        .objects
-        .iter()
-        .filter(|(_, o)| {
-            matches!(
-                o,
-                lopdf::Object::Stream(s)
-                    if s.dict.get_opt(b"Subtype").and_then(|s| s.as_name().ok()) == Some(b"Form")
-            )
-        })
-        .map(|(&id, _)| vec![id]);
-    let jobs: Vec<Vec<ObjectId>> = page_streams.chain(forms).collect();
-    let weights: Vec<usize> = jobs
-        .iter()
-        .map(|ids| ids.iter().map(|&id| compressed(id)).sum())
-        .collect();
-    let errors = each_parallel(
-        jobs.len(),
-        walk_threads(jobs.len()),
-        &weights,
-        STREAM_BUDGET,
-        &|j| {
-            let data = match jobs[j].as_slice() {
-                &[id] => decoded(id).unwrap_or_default(),
-                ids => {
-                    let mut joiner = crate::walker::ContentStreamJoiner::new();
-                    for &id in ids {
-                        joiner.push_owned(decoded(id).unwrap_or_default());
-                    }
-                    joiner.into_bytes()
-                }
-            };
-            content_syntax_defect(&data)
-        },
-    );
-    let mut failing = HashMap::new();
-    for (ids, error) in jobs.iter().zip(errors) {
-        if failing.contains_key(&ids[0]) {
-            continue;
-        }
-        if let Some(defect) = error {
-            failing.insert(ids[0], format!("{SYNTAX_DEFECT}{defect}"));
-        }
-    }
-    failing
-}
-
-const STREAM_BUDGET: usize = 8 << 20;
-
 /// Evaluates `work` across `0..count` in parallel within memory `budget`, returning results
 /// in index order and propagating `lopdf::real_parser()` to worker threads.
 pub fn each_parallel<T: Send>(
@@ -2139,14 +1984,6 @@ pub fn load(doc: &Document, pages: &[ObjectId]) -> Vec<PageContent> {
     load_with_hooks(doc, pages, &HashMap::new(), &DEFAULT_HOOKS)
 }
 
-pub fn load_with(
-    doc: &Document,
-    pages: &[ObjectId],
-    failing: &HashMap<ObjectId, String>,
-) -> Vec<PageContent> {
-    load_with_hooks(doc, pages, failing, &DEFAULT_HOOKS)
-}
-
 pub fn load_with_hooks(
     doc: &Document,
     pages: &[ObjectId],
@@ -2271,7 +2108,7 @@ fn load_pages(
                 &share,
                 hooks,
             );
-            let mut page = builder.build(doc, pages, failing, index, walked, hooks);
+            let mut page = builder.build(doc, pages, failing, index, walked);
             page.leaves.shrink_to_fit();
             let cost = page_budget::cost(&page);
             drop(kept.add(index, Ok(page), cost, &share));
@@ -2373,7 +2210,7 @@ fn load_pages(
                                     let mut page = {
                                         let _slot = builds.enter(w, budget, small_limit);
                                         guard.release();
-                                        builder.build(doc, pages, failing, page_idx, walked, hooks)
+                                        builder.build(doc, pages, failing, page_idx, walked)
                                     };
                                     page.leaves.shrink_to_fit();
                                     page
@@ -2560,7 +2397,6 @@ impl PageBuilder {
         failing: &HashMap<ObjectId, String>,
         index: usize,
         walked: Walked,
-        hooks: &dyn ScanHooks,
     ) -> PageContent {
         let page_number = index as u32 + 1;
         match walked {
@@ -2692,7 +2528,6 @@ impl PageBuilder {
                                         &spos,
                                         l,
                                         pages[index],
-                                        hooks,
                                         sidecar_range.map(|(s, e)| (&text_ops, s, e)),
                                     );
                                     l.compact();
@@ -2739,7 +2574,6 @@ impl PageBuilder {
                                 &spos,
                                 &mut l,
                                 pages[index],
-                                hooks,
                                 sidecar_range.map(|(s, e)| (&text_ops, s, e)),
                             );
                             batch.mark_strip_text_runs(i);
@@ -2849,24 +2683,9 @@ impl PageBuilder {
                 );
                 if !leaves.is_empty() {
                     // Fields already extracted onto typed `Leaf` members do not need to be
-                    // hashed or retained inside `packed::Data`. On text-free pages in default
-                    // mode, contrast backdrop path geometry is also never read.
-                    const EXTRACTED_KEYS: [&str; 13] = [
-                        "kind",
-                        "bounds",
-                        "markedContent",
-                        "artifact",
-                        "fontMetadata",
-                        "clipShapeIds",
-                        "placement",
-                        "operands",
-                        "textRunStrings",
-                        "textRuns",
-                        "textRunFlips",
-                        "glyphOrigins",
-                        "glyphRects",
-                    ];
-                    const EXTRACTED_DEFAULT_KEYS: [&str; 15] = [
+                    // hashed or retained inside `packed::Data`. On pages without
+                    // text, the paths behind it are not read either.
+                    const EXTRACTED_KEYS: [&str; 15] = [
                         "kind",
                         "bounds",
                         "markedContent",
@@ -2906,7 +2725,7 @@ impl PageBuilder {
                         "clipBounds",
                     ];
                     let has_text = leaves.iter().any(|l| l.kind == LeafKind::Text);
-                    if !hooks.retain_path_details() && !has_text {
+                    if !has_text {
                         for (leaf_idx, l) in leaves.iter().enumerate() {
                             if matches!(l.kind, LeafKind::Path | LeafKind::Image)
                                 && !l.in_form
@@ -2915,7 +2734,7 @@ impl PageBuilder {
                                 batch.mark_drop_ctm(leaf_rec_indices[leaf_idx]);
                             }
                         }
-                    } else if !hooks.retain_path_details() && has_text {
+                    } else {
                         // Prune contrast-only path and inline-image payloads (`subpaths`,
                         // `strokeSubpaths`, `strokeClosed`, `inlineImage`) for leaves painted
                         // after the last visible text leaf or whose padded bounds do not overlap
@@ -3167,14 +2986,10 @@ impl PageBuilder {
                             }
                         }
                     }
-                    let excluded: &[&str] = if !hooks.retain_path_details() {
-                        if !has_text {
-                            &EXTRACTED_NO_TEXT_KEYS
-                        } else {
-                            &EXTRACTED_DEFAULT_KEYS
-                        }
-                    } else {
+                    let excluded: &[&str] = if has_text {
                         &EXTRACTED_KEYS
+                    } else {
+                        &EXTRACTED_NO_TEXT_KEYS
                     };
                     match crate::packed::encode_batch_excluding(&batch, excluded) {
                         Some(packing) => {
@@ -3384,7 +3199,6 @@ pub fn walk_threads(pages: usize) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hooks::WalkerPolicy;
 
     fn squares(n: usize) -> (Document, Vec<ObjectId>) {
         with_contents(n, |i| format!("q 0 0 {0} {0} re f Q", i + 1))
@@ -3685,17 +3499,7 @@ mod tests {
     }
 
     #[test]
-    fn walking_threads_respect_walker_policy_hooks() {
-        struct NoExtGStateLines;
-        impl ScanHooks for NoExtGStateLines {
-            fn walker_policy(&self) -> WalkerPolicy {
-                WalkerPolicy {
-                    apply_extgstate_line_state: false,
-                    cache_namespace: 1,
-                    ..WalkerPolicy::default()
-                }
-            }
-        }
+    fn an_extgstate_sets_the_line_width_on_every_thread() {
         let (mut doc, pages) = squares(3);
         let id = doc.add_object(lopdf::Stream::new(
             lopdf::dictionary! {},
@@ -3709,32 +3513,18 @@ mod tests {
                 "ExtGState" => lopdf::dictionary! { "G" => lopdf::dictionary! { "LW" => 5 } }
             },
         );
-        let modes = |threads: usize, hooks: &dyn ScanHooks| -> Vec<String> {
-            load_pages(
+        for threads in [0, 2] {
+            let pages = load_pages(
                 &doc,
                 &pages,
                 &HashMap::new(),
                 threads,
                 usize::MAX,
                 UNLIMITED,
-                hooks,
-            )
-            .iter()
-            .map(|p| {
-                p.leaves
-                    .iter()
-                    .map(|l| l.raw["rasterUserLineWidth"].to_string())
-                    .collect::<Vec<_>>()
-                    .join(",")
-            })
-            .collect()
-        };
-        let std_default = modes(0, &DEFAULT_HOOKS);
-        assert_eq!(modes(2, &DEFAULT_HOOKS), std_default);
-        let alt_hooks = NoExtGStateLines;
-        let alt_mode = modes(0, &alt_hooks);
-        assert_eq!(modes(2, &alt_hooks), alt_mode);
-        assert_ne!(std_default, alt_mode);
+                &DEFAULT_HOOKS,
+            );
+            assert_eq!(pages[1].leaves[0].raw.get_f64("lineWidth"), Some(5.));
+        }
     }
 
     #[test]

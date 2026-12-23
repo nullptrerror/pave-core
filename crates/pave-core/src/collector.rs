@@ -157,7 +157,7 @@ pub struct IssueCollector {
     most: usize,
     /// Why pages were left out of the analysis, one message per page.
     pub unchecked: Vec<String>,
-    /// Extension metadata populated by strict policies or `ScanHooks` implementations.
+    /// What a `ScanHooks` implementation adds to the report.
     pub ext: CollectorExtensionData,
     /// Listed findings `(group, occurrence_idx)` awaiting deferred image XObject preview encoding.
     images: Vec<((usize, usize), lopdf::ObjectId)>,

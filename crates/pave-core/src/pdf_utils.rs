@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use lopdf::{Dictionary, Document, Object};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::hash::Hash;
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -244,88 +244,6 @@ pub fn get_rect_resolved(doc: &Document, obj: &Object) -> Option<[f64; 4]> {
         };
     }
     Some(coords)
-}
-
-/// Explicit destination array a link annotation leads to: its `/Dest`, or a GoTo action's
-/// `/D`; a named destination (name or string) is looked up in the catalog's `/Dests`
-/// dictionary or `/Names /Dests` name tree.
-pub fn link_destination<'a>(doc: &'a Document, annot: &'a Dictionary) -> Option<&'a Vec<Object>> {
-    let dest = match get_dict_entry(doc, annot, b"Dest") {
-        Some(d) => d,
-        None => {
-            let action = get_dict_entry(doc, annot, b"A").and_then(|a| get_dict(doc, a))?;
-            if get_dict_entry(doc, action, b"S")
-                .and_then(get_name_string)
-                .as_deref()
-                != Some("GoTo")
-            {
-                return None;
-            }
-            get_dict_entry(doc, action, b"D")?
-        }
-    };
-    let named = |key: &[u8]| -> Option<&'a Object> {
-        let catalog = doc
-            .trailer
-            .get_opt(b"Root")
-            .and_then(|r| get_dict(doc, r))?;
-        let found = match get_dict_entry(doc, catalog, b"Dests")
-            .and_then(|d| get_dict(doc, d))
-            .and_then(|d| get_dict_entry(doc, d, key))
-        {
-            Some(f) => f,
-            None => {
-                let tree = get_dict_entry(doc, catalog, b"Names")
-                    .and_then(|n| get_dict(doc, n))
-                    .and_then(|n| get_dict_entry(doc, n, b"Dests"))
-                    .and_then(|t| get_dict(doc, t))?;
-                name_tree_lookup(doc, tree, key, &mut HashSet::new(), 0)?
-            }
-        };
-        match get_dict(doc, found) {
-            Some(d) => get_dict_entry(doc, d, b"D"),
-            None => Some(found),
-        }
-    };
-    let dest = match dest {
-        Object::Name(n) => named(n)?,
-        Object::String(s, _) => named(s)?,
-        other => other,
-    };
-    get_array(doc, dest)
-}
-
-fn name_tree_lookup<'a>(
-    doc: &'a Document,
-    node: &'a Dictionary,
-    key: &[u8],
-    visited: &mut HashSet<usize>,
-    depth: usize,
-) -> Option<&'a Object> {
-    if depth > 32 || !visited.insert(node as *const Dictionary as usize) {
-        return None;
-    }
-    if let Some(names) = get_dict_entry(doc, node, b"Names").and_then(|n| get_array(doc, n)) {
-        for pair in names.chunks(2) {
-            if let (Some(Object::String(k, _)), Some(v)) = (resolve(doc, &pair[0]), pair.get(1)) {
-                if k.as_slice() == key {
-                    return resolve(doc, v);
-                }
-            }
-        }
-    }
-    for kid in get_dict_entry(doc, node, b"Kids")
-        .and_then(|k| get_array(doc, k))
-        .into_iter()
-        .flatten()
-    {
-        if let Some(found) =
-            get_dict(doc, kid).and_then(|k| name_tree_lookup(doc, k, key, visited, depth + 1))
-        {
-            return Some(found);
-        }
-    }
-    None
 }
 
 /// Numeric value of a PDF number object.
