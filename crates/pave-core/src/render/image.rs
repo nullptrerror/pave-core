@@ -551,7 +551,7 @@ pub fn decode_xobject(
                         let space = dict
                             .get(b"ColorSpace")
                             .ok()
-                            .map(|cs| parse_space(doc, cs, &reading.functions))
+                            .map(|cs| parse_space(doc, cs, &reading.colors))
                             .unwrap_or(Space::Rgb);
                         let matte = get_dict_entry(doc, &smask_stream.dict, b"Matte")
                             .and_then(|o| get_array(doc, o))
@@ -678,7 +678,7 @@ fn decode_image_stream(
         .get(b"ColorSpace")
         .ok()
         .filter(|_| !is_stencil)
-        .map(|cs| parse_space(doc, cs, &reading.functions));
+        .map(|cs| parse_space(doc, cs, &reading.colors));
 
     let components = pdf_space
         .as_ref()
@@ -770,7 +770,7 @@ fn decode_image_stream(
                             let space = dict
                                 .get(b"ColorSpace")
                                 .ok()
-                                .map(|cs| parse_space(doc, cs, &reading.functions))
+                                .map(|cs| parse_space(doc, cs, &reading.colors))
                                 .unwrap_or(Space::Rgb);
                             to_rgb(&space, &vals)
                         })
@@ -1628,7 +1628,7 @@ fn decode_jpeg(
         let is_pdf_rgb = dict
             .get(b"ColorSpace")
             .ok()
-            .is_none_or(|cs| matches!(parse_space(doc, cs, &reading.functions), Space::Rgb));
+            .is_none_or(|cs| matches!(parse_space(doc, cs, &reading.colors), Space::Rgb));
         let data = if color_transform == Some(0) {
             let out_cs = probe.get_input_colorspace().unwrap_or(JpegColorSpace::RGB);
             let opts = JpegOptions::default().jpeg_set_out_colorspace(out_cs);

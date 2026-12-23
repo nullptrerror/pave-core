@@ -42,5 +42,6 @@ These limits do not show in the report. Files that reach them are rare.
 | Attribute objects or classes of one structure element | 256 |
 | Entries of all `/RoleMapNS` dictionaries together | 100,000 |
 | Entries of a `/Differences` array | 1,024 |
+| An ICC profile | 16 MiB, and 16 times the length of its stream if it has more than 4 KiB. The space in `/Alternate` or a device space stands for a larger one. |
 | A CMap | 8 MiB and 256 code space ranges |
 | Objects of a file whose cross-reference table has to be rebuilt | 1,000,000 |

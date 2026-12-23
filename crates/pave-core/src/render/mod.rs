@@ -2027,7 +2027,7 @@ impl SceneIndex {
         }
         let parsed = resolve_resource_object(doc, source, b"Shading")
             .and_then(|obj| get_dict(doc, obj))
-            .and_then(|dict| Shading::parse_dict(doc, dict, &self.shared.reading.functions))
+            .and_then(|dict| Shading::parse_dict(doc, dict, &self.shared.reading.colors))
             .map(Arc::new);
         self.cache
             .borrow_mut()
@@ -2246,7 +2246,7 @@ fn build_pattern(
     if pattern_type == 2 {
         let sh_obj = get_dict_entry(doc, dict, b"Shading")?;
         let sh_dict = get_dict(doc, sh_obj)?;
-        return Shading::parse_dict(doc, sh_dict, &shared.reading.functions)
+        return Shading::parse_dict(doc, sh_dict, &shared.reading.colors)
             .map(ParsedPattern::Shading);
     }
     if pattern_type != 1 || depth > MAX_SUBSCENE_DEPTH {
@@ -2333,7 +2333,7 @@ fn build_soft_mask(
         let group_cs = get_dict_entry(doc, &stream.dict, b"Group")
             .and_then(|o| get_dict(doc, o))
             .and_then(|g| g.get(b"CS").ok())
-            .map(|cs| parse_space(doc, cs, &shared.reading.functions));
+            .map(|cs| parse_space(doc, cs, &shared.reading.colors));
         if let Some(space) = group_cs {
             let bc = &spec.backdrop[..space.components().min(3)];
             to_rgb(&space, bc).unwrap_or(spec.backdrop)
@@ -2353,7 +2353,7 @@ fn build_soft_mask(
     Some(ParsedSoftMask {
         is_luminosity: spec.is_luminosity,
         backdrop,
-        transfer: transfer.and_then(|t| shared.reading.functions.read(doc, &t)),
+        transfer: transfer.and_then(|t| shared.reading.colors.functions.read(doc, &t)),
         bbox,
         scene: SubScene::new(painted, bbox, depth, shared, work),
     })

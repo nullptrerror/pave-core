@@ -6,6 +6,7 @@
 
 mod fixture_suite;
 
+use pave_core::icc::Profile;
 use pave_core::Scanner;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -234,6 +235,148 @@ fn contrast_fixtures_enforce_wcag_aa_and_aaa() {
     assert_eq!(count(&r, AA), 1);
     assert_eq!(count(&r, AAA), 0);
     assert_eq!(r.results.wcag.status, "failed");
+}
+
+/// The contrast ratios of the texts of a fixture that are below the minimum, from the top.
+fn low_ratios(name: &str) -> Vec<f64> {
+    let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+    let mut issues = report.issues.iter();
+    let Some(issue) = issues.find(|issue| issue.id == "text-contrast/below-aa") else {
+        return Vec::new();
+    };
+    let mut found: Vec<_> = (issue.occurrences.iter())
+        .map(|place| {
+            let context = place.context.as_deref().expect("context");
+            let ratio = context.strip_prefix("Contrast ratio ").expect("ratio");
+            let ratio = ratio.split(':').next().unwrap().parse::<f64>().unwrap();
+            (-place.bounds.as_ref().expect("bounds").bottom, ratio)
+        })
+        .collect();
+    found.sort_by(|a, b| a.0.total_cmp(&b.0));
+    found.into_iter().map(|(_, ratio)| ratio).collect()
+}
+
+/// Every kind of table leads to the same colours, and at the points of its grid to those in it.
+#[test]
+fn tables_of_icc_profiles_are_read() {
+    use fixture_suite::icc::{cmyk, ink_table_16, ink_table_8, ink_table_curves};
+    let [bytes, words, curves] = [ink_table_8(), ink_table_16(), ink_table_curves()]
+        .map(|table| Profile::read(&cmyk(table), 4).expect("profile"));
+    let is_close =
+        |a: [f64; 3], b: [f64; 3], most: f64| a.iter().zip(b).all(|(a, b)| (a - b).abs() < most);
+    let steps = [0., 0.3, 1.];
+    for i in 0..81 {
+        let color = [i / 27, i / 9 % 3, i / 3 % 3, i % 3].map(|step| steps[step]);
+        let expected = words.to_rgb(&color);
+        assert!(
+            is_close(curves.to_rgb(&color), expected, 0.001),
+            "{color:?}"
+        );
+        assert!(is_close(bytes.to_rgb(&color), expected, 0.02), "{color:?}");
+    }
+    // Paper, and full cyan with CIELAB 58, -38, -50.
+    assert!(is_close(words.to_rgb(&[0.; 4]), [1.; 3], 0.001));
+    let cyan = words.to_rgb(&[1., 0., 0., 0.]);
+    assert!(is_close(cyan, [0., 0.626, 0.888], 0.001), "{cyan:?}");
+}
+
+#[test]
+fn formulas_of_icc_profiles_are_read() {
+    use fixture_suite::icc::{curve, formula, gray, power, profile};
+    let value =
+        |tag: Vec<u8>, x: f64| Profile::read(&gray(tag), 1).expect("profile").to_rgb(&[x])[0];
+    // The light of a curve, as sRGB writes it.
+    let written = |light: f64| {
+        if light <= 0.0031308 {
+            12.92 * light
+        } else {
+            1.055 * light.powf(1. / 2.4) - 0.055
+        }
+    };
+    for (tag, x, light) in [
+        (power(2.), 0.5, 0.25),
+        (curve(&[]), 0.5, 0.5),
+        (curve(&[0, 16384, 65535]), 0.25, 0.125),
+        (formula(0, &[2.]), 0.5, 0.25),
+        (formula(1, &[2., 2., -0.5]), 0.5, 0.25),
+        (formula(1, &[2., 2., -0.5]), 0.2, 0.),
+        (formula(2, &[2., 2., -0.5, 0.1]), 0.5, 0.35),
+        (formula(2, &[2., 2., -0.5, 0.1]), 0.2, 0.1),
+        (formula(3, &[2., 1., 0., 0.5, 0.4]), 0.5, 0.25),
+        (formula(3, &[2., 1., 0., 0.5, 0.4]), 0.3, 0.15),
+        (formula(4, &[2., 1., 0., 0.5, 0.4, 0.2, 0.1]), 0.5, 0.45),
+        (formula(4, &[2., 1., 0., 0.5, 0.4, 0.2, 0.1]), 0.3, 0.25),
+    ] {
+        let found = value(tag, x);
+        assert!(
+            (found - written(light)).abs() < 0.001,
+            "{found} for {light}"
+        );
+    }
+    // The curve of a profile that leads to CIELAB gives the lightness.
+    let lightness = profile(b"GRAY", b"Lab ", &[(b"kTRC", power(1.))]);
+    let found = Profile::read(&lightness, 1)
+        .expect("profile")
+        .to_rgb(&[0.5]);
+    assert!((found[0] - 0.466).abs() < 0.001, "{found:?}");
+}
+
+/// A damaged profile is not used or gives some colour, but never stops the scan.
+#[test]
+fn damaged_icc_profiles_are_bounded() {
+    use fixture_suite::icc::{cmyk, curve, formula, gray, ink_table_16, ink_table_8};
+    use fixture_suite::icc::{ink_table_curves, rgb, WIDE_GAMUT};
+    let profiles = [
+        (1, gray(curve(&[0, 9, 65535]))),
+        (
+            3,
+            rgb(formula(4, &[2., 1., 0., 0.5, 0.4, 0.2, 0.1]), WIDE_GAMUT),
+        ),
+        (4, cmyk(ink_table_16())),
+        (4, cmyk(ink_table_curves())),
+        (4, cmyk(ink_table_8())),
+    ];
+    let try_it = |bytes: &[u8], components: usize| {
+        let Some(profile) = Profile::read(bytes, components) else {
+            return;
+        };
+        for color in [[0.; 4], [0.4; 4], [1.; 4], [f64::NAN; 4], [1e300; 4]] {
+            let rgb = profile.to_rgb(&color[..components]);
+            assert!(rgb.iter().all(|v| (0. ..=1.).contains(v)), "{rgb:?}");
+        }
+    };
+    for (components, bytes) in profiles {
+        assert!(Profile::read(&bytes, components).is_some());
+        for other in (0..6).filter(|&n| n != components) {
+            assert!(Profile::read(&bytes, other).is_none());
+        }
+        for at in 0..bytes.len() {
+            try_it(&bytes[..at], components);
+            for value in [0, 1, 2, 0x7F, 0x80, 0xFF] {
+                let mut damaged = bytes.clone();
+                damaged[at] = value;
+                try_it(&damaged, components);
+            }
+        }
+    }
+}
+
+/// Expected ratios follow from the formulas of ISO 32000-1 and ICC.1.
+#[test]
+fn colours_are_converted_as_their_spaces_say() {
+    for (name, expected) in [
+        ("contrast-calgray", &[2.10, 2.10, 3.65] as &[f64]),
+        ("contrast-icc-gray", &[2.10, 3.65]),
+        ("contrast-icc-damaged", &[2.85, 2.85, 2.10]),
+        ("contrast-icc-image", &[2.10]),
+    ] {
+        let found = low_ratios(name);
+        let is_close = |(a, b): (&f64, &f64)| (a - b).abs() < 0.02;
+        assert!(
+            found.len() == expected.len() && found.iter().zip(expected).all(is_close),
+            "{name}: {found:?} instead of {expected:?}"
+        );
+    }
 }
 
 #[test]

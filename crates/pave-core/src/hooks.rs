@@ -13,9 +13,23 @@ use lopdf::{Document, Stream};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-/// A colour transform evaluating 8-bit colour channel inputs into 8-bit sRGB.
+/// A colour transform to sRGB.
 pub trait ColorTransform: Send + Sync + std::fmt::Debug {
+    /// The colour of 8-bit components, with 8 bits.
     fn eval8(&self, input: &[u8]) -> [u8; 3];
+
+    /// The colour of components from 0 to 1. Rounds to 8 bits unless a transform can do better.
+    fn eval(&self, input: &[f64]) -> [f64; 3] {
+        let bytes: Vec<u8> = (input.iter())
+            .map(|v| (*v as f32 * 255. + 0.5) as u8)
+            .collect();
+        self.eval8(&bytes).map(|v| f64::from(v) / 255.)
+    }
+
+    /// The work that one colour takes. A simple formula counts 1.
+    fn cost(&self) -> u64 {
+        1
+    }
 }
 
 /// Extension metadata captured on `IssueCollector` for `ScanHooks::post_report`.
@@ -37,7 +51,8 @@ pub trait ScanHooks: Send + Sync {
         None
     }
 
-    /// Optional ICC profile transform builder for ICCBased colour spaces.
+    /// Optional ICC profile transform builder for ICCBased colour spaces, instead of
+    /// [`crate::icc`].
     fn build_icc_transform(
         &self,
         _doc: &Document,

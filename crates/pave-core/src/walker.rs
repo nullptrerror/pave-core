@@ -5,9 +5,8 @@
 //! Form XObjects, marked-content stacks, and geometry from PDF pages.
 
 use crate::cmap::{CMap, CMaps};
-use crate::color::{space_from_resource, to_rgb_with_hooks, Space};
+use crate::color::{space_from_resource, to_rgb_with_hooks, ColorReading, Space};
 use crate::font_values::{simple_widths, CidWidths, FontValues, VerticalWidths};
-use crate::function::Functions;
 use crate::hooks::{DefaultHooks, ScanHooks};
 use crate::leafcode::{RecordBatch, RecordWriter};
 use crate::page_budget::{self, PageShare};
@@ -2024,7 +2023,7 @@ impl ColorValues {
     #[inline]
     fn initial_for(space: &Space) -> Self {
         match space {
-            Space::Cmyk | Space::IccCmyk(_) => Self::Inline([0.0, 0.0, 0.0, 1.0], 4),
+            Space::Cmyk => Self::Inline([0.0, 0.0, 0.0, 1.0], 4),
             Space::Tint { components, .. } if *components <= 4 => {
                 let mut arr = [0.0; 4];
                 for slot in &mut arr[..*components] {
@@ -3316,7 +3315,8 @@ impl<'a> Walker<'a> {
             Space::Rgb => "DeviceRGB",
             Space::CalRgb(_) => "CalRGB",
             Space::Cmyk => "DeviceCMYK",
-            Space::IccCmyk(_) | Space::IccRgb(_) | Space::IccGray(_) => "ICCBased",
+            Space::CalGray(_) => "CalGray",
+            Space::Icc { .. } => "ICCBased",
             Space::Lab { .. } => "Lab",
             Space::Indexed { .. } => "Indexed",
             Space::Tint { components: 1, .. } => "Separation",
@@ -4386,7 +4386,7 @@ impl<'a> Walker<'a> {
                                             self.doc,
                                             resources,
                                             name,
-                                            &self.reading.functions,
+                                            &self.reading.colors,
                                             self.hooks,
                                         );
                                         let initial = ColorValues::initial_for(&space_raw);
@@ -5888,14 +5888,14 @@ pub(crate) struct PageWalk {
 
 /// Document-wide cached readings shared across threads walking pages of the same document:
 /// optional-content config, ParentTree, indirect font width tables, the values that fonts
-/// share, and the functions.
+/// share, and what the colour spaces share.
 #[derive(Default)]
 pub struct DocumentReading {
     oc: std::sync::OnceLock<OcConfig>,
     parent_tree: std::sync::OnceLock<HashMap<i64, Object>>,
     fonts: std::sync::Mutex<DocumentFontsCache>,
     pub(crate) font_values: FontValues,
-    pub(crate) functions: Functions,
+    pub(crate) colors: ColorReading,
 }
 
 impl DocumentReading {
