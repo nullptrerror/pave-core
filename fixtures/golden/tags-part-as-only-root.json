@@ -1,0 +1,106 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "tags-part-as-only-root.pdf",
+    "pages": 1,
+    "sizeBytes": 8458
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "warning",
+      "counts": {
+        "passed": 70,
+        "warned": 5,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "passed",
+      "counts": {
+        "passed": 71,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 4,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "content-placement/questionable",
+      "caption": "Content sits directly in a grouping element instead of a paragraph or similar",
+      "status": "warning",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.1",
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
+      ],
+      "occurrenceCount": 5,
+      "pages": {
+        "1": 5
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 628.0,
+            "right": 126.0,
+            "top": 638.0
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 614.0,
+            "right": 126.0,
+            "top": 624.0
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 600.0,
+            "right": 120.0,
+            "top": 610.0
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 586.0,
+            "right": 120.0,
+            "top": 596.0
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 572.0,
+            "right": 126.0,
+            "top": 582.0
+          }
+        }
+      ]
+    }
+  ]
+}

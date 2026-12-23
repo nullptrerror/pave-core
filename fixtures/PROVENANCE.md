@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **380**
+Total fixtures: **383**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -296,9 +296,11 @@ Total fixtures: **380**
 | `pdfs/struct-wrong-parent.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a paragraph whose /P names the heading instead of the Document element |
 | `pdfs/tags-block-in-paragraph.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | grouping and block elements of 13 types inside a paragraph |
 | `pdfs/tags-block-in-span.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | grouping and block elements of 9 types inside a Span in a paragraph, and a Span placed as a block |
+| `pdfs/tags-blocks-in-note.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Note in a section of endnotes that contains blocks of 7 types and a heading |
 | `pdfs/tags-in-list.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | elements of 21 types directly in a list |
 | `pdfs/tags-in-table.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a list and a paragraph directly in a table, between its rows |
 | `pdfs/tags-inline-in-grouping.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | inline elements of 9 types directly in the Document element and a Sect, without /Placement |
+| `pdfs/tags-part-as-only-root.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Part as the only top element, with a Part, a Sect, an Art and a Div in it |
 | `pdfs/tags-ruby-warichu-wrong.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Ruby elements with RT before RB and with RB, RP and RT, and a Warichu element with only WT |
 | `pdfs/tags-ruby-warichu.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Ruby elements with RB and RT and with RB, RP, RT and RP, and a Warichu element with WP, WT and WP (ISO 32000-1, Table 338) |
 | `pdfs/tags-table-direct-text.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table with a row and text that is in no row |
@@ -306,6 +308,7 @@ Total fixtures: **380**
 | `pdfs/tags-table-parts-outside.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | TR, TH, THead, TBody, TFoot and TOCI directly in the Document element |
 | `pdfs/tags-tbody-after-tr.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table with a row and then a TBody |
 | `pdfs/tags-tbody-first.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table whose rows are in a TBody with no THead before it |
+| `pdfs/tags-text-in-caption-and-div.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Span, Quote and Link directly in the caption of a figure and in a Div |
 | `pdfs/tags-thead-twice.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table with two THead elements and a TFoot before its last row |
 | `pdfs/tags-toci-targets.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | six TOC entries: to the page and to just above the heading, both right, to a title that is a paragraph, above another heading, to a page without the title, and a page number whose link has no target |
 | `pdfs/tags-toci-wrong-destination.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a TOC entry whose link goes to the right page but 400 pt below the heading |

@@ -1164,6 +1164,54 @@ fn findings_of(rule: &str, name: &str) -> Vec<(String, String)> {
     found.collect()
 }
 
+/// Which types are out of place directly in which others (ISO 32000-1, 14.8.4). Where that
+/// standard only gives a general guideline, what ISO/TS 32005 allows for the same types is fine.
+#[test]
+fn only_elements_that_are_out_of_place_are_reported() {
+    let cases: [(&str, &[&str]); 9] = [
+        ("tags-part-as-only-root", &[]),
+        ("tags-text-in-caption-and-div", &[]),
+        ("tags-blocks-in-note", &["H2/inline-context"]),
+        ("struct-figure-under-document", &[]),
+        ("struct-figure-inline", &[]),
+        ("struct-link-under-document", &[]),
+        ("struct-sect-as-root", &["Sect/at-root"]),
+        (
+            "tags-inline-in-grouping",
+            &[
+                "BibEntry/block-context",
+                "Quote/block-context",
+                "Reference/block-context",
+                "Span/block-context",
+            ],
+        ),
+        (
+            "tags-block-in-paragraph",
+            &[
+                "Art/block-context",
+                "BlockQuote/block-context",
+                "H1/block-context",
+                "H3/block-context",
+                "H4/block-context",
+                "H5/block-context",
+                "Index/block-context",
+                "P/unusual",
+                "Part/block-context",
+                "Sect/block-context",
+                "TOC/unusual",
+            ],
+        ),
+    ];
+    for (name, expected) in cases {
+        let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+        let ids = report.issues.iter().map(|issue| issue.id.as_str());
+        let mut found: Vec<_> = ids.filter_map(|id| id.strip_prefix("nesting-")).collect();
+        found.sort_unstable();
+        found.dedup();
+        assert_eq!(found, expected, "{name}");
+    }
+}
+
 /// A wrong date or parent is one finding, under one id.
 #[test]
 fn a_wrong_date_or_parent_is_reported_once() {

@@ -13,18 +13,18 @@
   },
   "results": {
     "pdfua": {
-      "status": "warning",
+      "status": "passed",
       "counts": {
-        "passed": 47,
-        "warned": 1,
+        "passed": 48,
+        "warned": 0,
         "failed": 0
       }
     },
     "wcag": {
-      "status": "warning",
+      "status": "passed",
       "counts": {
-        "passed": 44,
-        "warned": 1,
+        "passed": 45,
+        "warned": 0,
         "failed": 0
       }
     },
@@ -37,34 +37,5 @@
       }
     }
   },
-  "issues": [
-    {
-      "id": "nesting-Figure/inline-context",
-      "caption": "Figure element is unusual inside its parent element",
-      "status": "warning",
-      "standards": [
-        "pdfua",
-        "wcag"
-      ],
-      "references": [
-        "Matterhorn 09-002",
-        "ISO 32000-1:2008, 14.8.4"
-      ],
-      "occurrenceCount": 1,
-      "pages": {
-        "1": 1
-      },
-      "occurrences": [
-        {
-          "pageNumber": 1,
-          "bounds": {
-            "left": 72.0,
-            "bottom": 450.0,
-            "right": 172.0,
-            "top": 550.0
-          }
-        }
-      ]
-    }
-  ]
+  "issues": []
 }
