@@ -2,15 +2,16 @@
 // SPDX-License-Identifier: MPL-2.0
 
 //! Fill and stroke colours as sRGB triples (`0.0..=1.0`), resolved from the current PDF
-//! colour space: device spaces, ICCBased (via optional `ScanHooks::build_icc_transform`),
+//! colour space: device spaces, ICCBased (`crate::icc`, or `ScanHooks::build_icc_transform`),
 //! CalGray/CalRGB, CIE L*a*b*, Indexed, and Separation/DeviceN through sampled (type 0),
 //! exponential (type 2), stitching (type 3), or PostScript calculator (type 4) tint
 //! transforms (ISO 32000-1, 8.6; `crate::function`). Patterns evaluate to `None`.
 
-use crate::function::{within, Function, Functions, Kind};
+use crate::function::{within, Function, Functions};
 use crate::hooks::{ColorTransform, DefaultHooks, ScanHooks};
-use crate::pdf_utils::decompress_stream_or_raw;
-use lopdf::{Dictionary, Document, Object};
+use crate::icc::Profile;
+use crate::pdf_utils::{decompress_stream_or_raw, ReadOnce};
+use lopdf::{Dictionary, Document, Object, ObjectId};
 use std::sync::Arc;
 
 static DEFAULT_HOOKS: DefaultHooks = DefaultHooks;
@@ -28,12 +29,13 @@ pub enum Space {
     Rgb,
     /// DeviceCMYK.
     Cmyk,
-    /// Four-component ICCBased space with optional external ICC colour transform.
-    IccCmyk(Option<Arc<dyn ColorTransform>>),
-    /// Three-component ICCBased space with external ICC colour transform.
-    IccRgb(Arc<dyn ColorTransform>),
-    /// One-component ICCBased space with external ICC colour transform.
-    IccGray(Arc<dyn ColorTransform>),
+    /// ICCBased with a profile that differs from the device space of as many components.
+    Icc {
+        components: usize,
+        transform: Arc<dyn ColorTransform>,
+    },
+    /// CalGray (ISO 32000-1, 8.6.5.2). Grey has no hue, so only `/Gamma` counts.
+    CalGray(f64),
     /// CalRGB (ISO 32000-1, 8.6.5.3).
     CalRgb(Arc<CalRgb>),
     /// CIE L*a*b* with `/WhitePoint` and `/Range` (`[a_min, a_max, b_min, b_max]`).
@@ -61,37 +63,12 @@ pub enum Space {
 impl Space {
     pub fn components(&self) -> usize {
         match self {
-            Space::Gray | Space::IccGray(_) | Space::Indexed { .. } => 1,
-            Space::Rgb | Space::IccRgb(_) | Space::CalRgb(_) | Space::Lab { .. } => 3,
-            Space::Cmyk | Space::IccCmyk(_) => 4,
-            Space::Tint { components, .. } => *components,
+            Space::Gray | Space::CalGray(_) | Space::Indexed { .. } => 1,
+            Space::Rgb | Space::CalRgb(_) | Space::Lab { .. } => 3,
+            Space::Cmyk => 4,
+            Space::Icc { components, .. } | Space::Tint { components, .. } => *components,
             Space::Pattern(_) => 0,
             Space::Unknown(n) => *n,
-        }
-    }
-
-    /// Replaces `CalRGB` with `DeviceRGB` recursively.
-    pub fn without_cal(self) -> Space {
-        match self {
-            Space::CalRgb(_) => Space::Rgb,
-            Space::Indexed { base, high, table } => Space::Indexed {
-                base: Box::new(base.without_cal()),
-                high,
-                table,
-            },
-            Space::Tint {
-                components,
-                alternate,
-                function,
-                none,
-            } => Space::Tint {
-                components,
-                alternate: Box::new(alternate.without_cal()),
-                function,
-                none,
-            },
-            Space::Pattern(base) => Space::Pattern(base.map(|b| Box::new(b.without_cal()))),
-            other => other,
         }
     }
 
@@ -104,6 +81,7 @@ impl Space {
                 function,
                 ..
             } => alternate.cost() + function.as_ref().map_or(1, |f| f.cost()),
+            Space::Icc { transform, .. } => transform.cost(),
             _ => 1,
         }
     }
@@ -111,7 +89,7 @@ impl Space {
     /// Initial colour of the space (ISO 32000-1, 8.6.5): black, tint 1.0, or index 0.
     pub fn initial(&self) -> Vec<f64> {
         match self {
-            Space::Cmyk | Space::IccCmyk(_) => vec![0., 0., 0., 1.],
+            Space::Cmyk => vec![0., 0., 0., 1.],
             Space::Tint { components, .. } => vec![1.; *components],
             Space::Lab { .. } => vec![0., 0., 0.],
             other => vec![0.; other.components()],
@@ -144,12 +122,38 @@ pub fn device(name: &[u8]) -> Option<Space> {
     }
 }
 
+/// What colour spaces of a document share. Each is read once.
+#[derive(Default)]
+pub struct ColorReading {
+    pub functions: Functions,
+    profiles: ReadOnce<(ObjectId, usize), Option<Space>>,
+}
+
+impl ColorReading {
+    /// The space of an ICC profile, if it can be used.
+    fn icc_space(&self, doc: &Document, stream: &Object, components: usize) -> Option<Space> {
+        let key = stream.as_reference().ok().map(|id| (id, components));
+        self.profiles.get(key, || {
+            let stream = resolve(doc, stream).as_stream().ok()?;
+            let profile = Profile::from_stream(stream, components)?;
+            Some(match components {
+                1 if profile.is_srgb() => Space::Gray,
+                3 if profile.is_srgb() => Space::Rgb,
+                _ => Space::Icc {
+                    components,
+                    transform: Arc::new(profile),
+                },
+            })
+        })
+    }
+}
+
 /// Resolves a colour space named by a `cs`/`CS` operand.
 pub fn space_from_resource(
     doc: &Document,
     resources: &Dictionary,
     name: &[u8],
-    functions: &Functions,
+    reading: &ColorReading,
     hooks: &dyn ScanHooks,
 ) -> Space {
     if let Some(space) = device(name) {
@@ -161,34 +165,34 @@ pub fn space_from_resource(
         .and_then(|o| o.as_dict().ok())
         .and_then(|d| d.get(name).ok());
     entry
-        .map(|e| parse_space_with_hooks(doc, e, functions, hooks))
+        .map(|e| parse_space_with_hooks(doc, e, reading, hooks))
         .unwrap_or(Space::Unknown(0))
 }
 
-pub fn parse_space(doc: &Document, object: &Object, functions: &Functions) -> Space {
-    parse_space_with_hooks(doc, object, functions, &DEFAULT_HOOKS)
+pub fn parse_space(doc: &Document, object: &Object, reading: &ColorReading) -> Space {
+    parse_space_with_hooks(doc, object, reading, &DEFAULT_HOOKS)
 }
 
 pub fn parse_space_with_hooks(
     doc: &Document,
     object: &Object,
-    functions: &Functions,
+    reading: &ColorReading,
     hooks: &dyn ScanHooks,
 ) -> Space {
-    space_at(doc, object, 0, functions, hooks)
+    space_at(doc, object, 0, reading, hooks)
 }
 
 fn space_at(
     doc: &Document,
     object: &Object,
     depth: usize,
-    functions: &Functions,
+    reading: &ColorReading,
     hooks: &dyn ScanHooks,
 ) -> Space {
     if depth > 8 {
         return Space::Unknown(0);
     }
-    let space = |object: &Object| space_at(doc, object, depth + 1, functions, hooks);
+    let space = |object: &Object| space_at(doc, object, depth + 1, reading, hooks);
     match resolve(doc, object) {
         Object::Name(name) => device(name).unwrap_or(Space::Unknown(0)),
         Object::Array(items) => {
@@ -198,74 +202,42 @@ fn space_at(
                 .unwrap_or(b"");
             match family {
                 b"ICCBased" => {
-                    let stream = items
-                        .get(1)
-                        .map(|o| resolve(doc, o))
-                        .and_then(|o| o.as_stream().ok());
-                    let n = stream
-                        .and_then(|s| s.dict.get_opt(b"N"))
-                        .and_then(|n| n.as_i64().ok())
-                        .unwrap_or(3);
-                    let transform = stream.and_then(|s| hooks.build_icc_transform(doc, s, n));
-                    match (n, transform) {
-                        (1, Some(t)) => Space::IccGray(t),
-                        (1, None) => Space::Gray,
-                        (4, t) => Space::IccCmyk(t),
-                        (_, Some(t)) => Space::IccRgb(t),
-                        (_, None) => Space::Rgb,
-                    }
-                }
-                b"CalGray" => Space::Gray,
-                b"CalRGB" => {
-                    let entry = items
-                        .get(1)
-                        .map(|o| resolve(doc, o))
-                        .and_then(|o| o.as_dict().ok());
-                    let numbers = |key: &[u8], n: usize| {
-                        entry
-                            .and_then(|d| d.get(key).ok())
-                            .map(|o| resolve(doc, o))
-                            .and_then(|o| o.as_array().ok())
-                            .map(|a| {
-                                a.iter()
-                                    .take(9)
-                                    .filter_map(|v| number(resolve(doc, v)))
-                                    .collect::<Vec<_>>()
-                            })
-                            .filter(|v| v.len() >= n)
+                    let Some(profile) = items.get(1) else {
+                        return Space::Unknown(0);
                     };
-                    let white = numbers(b"WhitePoint", 3).map(|w| [w[0], w[1], w[2]]);
-                    let gamma = numbers(b"Gamma", 3).map(|g| [g[0], g[1], g[2]]);
-                    let matrix = numbers(b"Matrix", 9).map(|m| std::array::from_fn(|i| m[i]));
-                    match white {
-                        None => Space::Rgb,
-                        Some(white) => Space::CalRgb(Arc::new(CalRgb::new(white, gamma, matrix))),
-                    }
-                }
-                b"Lab" => {
-                    let entry = items
-                        .get(1)
-                        .map(|o| resolve(doc, o))
-                        .and_then(|o| o.as_dict().ok());
-                    let numbers = |key: &[u8]| {
-                        entry
-                            .and_then(|d| d.get(key).ok())
-                            .map(|o| resolve(doc, o))
-                            .and_then(|o| o.as_array().ok())
-                            .map(|a| {
-                                a.iter()
-                                    .take(9)
-                                    .filter_map(|v| number(resolve(doc, v)))
-                                    .collect::<Vec<_>>()
-                            })
+                    let stream = resolve(doc, profile).as_stream().ok();
+                    let entry = |key: &[u8]| stream.and_then(|s| s.dict.get_opt(key));
+                    let n = (entry(b"N").and_then(|n| resolve(doc, n).as_i64().ok())).unwrap_or(3);
+                    let components = match n {
+                        1 | 4 => n as usize,
+                        _ => 3,
                     };
-                    let white = numbers(b"WhitePoint")
-                        .and_then(|w| <[f64; 3]>::try_from(w.get(..3)?).ok())
-                        .unwrap_or(D50);
-                    let range = numbers(b"Range")
-                        .and_then(|r| <[f64; 4]>::try_from(r.get(..4)?).ok())
-                        .unwrap_or([-100., 100., -100., 100.]);
-                    Space::Lab { white, range }
+                    let of_hooks = stream.and_then(|s| hooks.build_icc_transform(doc, s, n));
+                    if let Some(transform) = of_hooks {
+                        return Space::Icc {
+                            components,
+                            transform,
+                        };
+                    }
+                    if let Some(space) = reading.icc_space(doc, profile, components) {
+                        return space;
+                    }
+                    // Another space stands for a profile that cannot be used (ISO 32000-1,
+                    // Table 66).
+                    match entry(b"Alternate").map(space) {
+                        Some(Space::Pattern(_) | Space::Unknown(_) | Space::Indexed { .. }) => None,
+                        other => other.filter(|other| other.components() == components),
+                    }
+                    .unwrap_or(match components {
+                        1 => Space::Gray,
+                        4 => Space::Cmyk,
+                        _ => Space::Rgb,
+                    })
+                }
+                b"CalGray" | b"CalRGB" | b"Lab" => {
+                    let entries = items.get(1).and_then(|o| resolve(doc, o).as_dict().ok());
+                    let entry = |key| Some(resolve(doc, entries?.get_opt(key)?));
+                    cie_space(doc, family, entry)
                 }
                 b"Pattern" => Space::Pattern(items.get(1).map(|b| Box::new(space(b)))),
                 b"Indexed" | b"I" => {
@@ -313,7 +285,7 @@ fn space_at(
                     Space::Tint {
                         components,
                         alternate: Box::new(alternate),
-                        function: items.get(3).and_then(|f| functions.read(doc, f)),
+                        function: items.get(3).and_then(|f| reading.functions.read(doc, f)),
                         none,
                     }
                 }
@@ -325,19 +297,38 @@ fn space_at(
     }
 }
 
-/// Returns whether a colour space is a Separation or DeviceN space with a sampled (type 0)
-/// tint transform.
-pub fn is_sampled_tint(space: &Space) -> bool {
-    matches!(space, Space::Tint { function: Some(f), .. } if matches!(f.kind, Kind::Sampled(_)))
-}
-
-/// Returns whether a colour space converts from CMYK print components.
-pub fn is_cmyk_based(space: &Space) -> bool {
-    match space {
-        Space::Cmyk | Space::IccCmyk(_) => true,
-        Space::Indexed { base, .. } => is_cmyk_based(base),
-        Space::Tint { alternate, .. } => is_cmyk_based(alternate),
-        _ => false,
+/// `CalGray`, `CalRGB` or `Lab` with the entries of its dictionary (ISO 32000-1, 8.6.5).
+fn cie_space<'a>(
+    doc: &'a Document,
+    family: &[u8],
+    entry: impl Fn(&'static [u8]) -> Option<&'a Object>,
+) -> Space {
+    fn numbers<const N: usize>(doc: &Document, list: Option<&Object>) -> Option<[f64; N]> {
+        let items = list?.as_array().ok()?.iter().take(9);
+        let numbers: Vec<_> = items.filter_map(|v| number(resolve(doc, v))).collect();
+        numbers.get(..N)?.try_into().ok()
+    }
+    let white = numbers::<3>(doc, entry(b"WhitePoint"));
+    match (family, white) {
+        // Every one of them needs a white point.
+        (b"CalGray", None) => Space::Gray,
+        (b"CalRGB", None) => Space::Rgb,
+        (b"CalGray", Some(_)) => match entry(b"Gamma").map_or(Some(1.), number) {
+            Some(gamma) if gamma > 0. && gamma.is_finite() => Space::CalGray(gamma),
+            _ => Space::Gray,
+        },
+        (b"CalRGB", Some(white)) => {
+            let (gamma, matrix) = (entry(b"Gamma"), entry(b"Matrix"));
+            Space::CalRgb(Arc::new(CalRgb::new(
+                white,
+                numbers(doc, gamma),
+                numbers(doc, matrix),
+            )))
+        }
+        _ => Space::Lab {
+            white: white.unwrap_or(D50),
+            range: numbers(doc, entry(b"Range")).unwrap_or([-100., 100., -100., 100.]),
+        },
     }
 }
 
@@ -350,32 +341,27 @@ pub fn to_rgb(space: &Space, components: &[f64]) -> Option<Rgb> {
 /// and Lab overrides to `hooks` when present.
 pub fn to_rgb_with_hooks(space: &Space, components: &[f64], hooks: &dyn ScanHooks) -> Option<Rgb> {
     let c = |i: usize| components.get(i).copied().unwrap_or(0.).clamp(0., 1.);
-    let quantize_byte = |v: f64| {
-        let v = v as f32 * 255f32 + 0.5f32;
-        if v >= 255. {
-            255
-        } else if v > 0. {
-            v as u8
-        } else {
-            0
-        }
-    };
     match space {
         Space::Gray => Some([c(0); 3]),
         Space::Rgb => Some([c(0), c(1), c(2)]),
-        Space::IccRgb(t) | Space::IccGray(t) | Space::IccCmyk(Some(t)) => {
-            let bytes: Vec<u8> = (0..space.components())
-                .map(|k| quantize_byte(c(k)))
-                .collect();
-            Some(t.eval8(&bytes).map(|v| v as f64 / 255.))
+        Space::Icc {
+            components,
+            transform,
+        } => {
+            let mut color = [0.; 4];
+            let color = &mut color[..(*components).min(4)];
+            for (i, value) in color.iter_mut().enumerate() {
+                *value = c(i);
+            }
+            Some(transform.eval(color))
         }
+        Space::CalGray(gamma) => Some([compand(c(0).powf(*gamma)); 3]),
         Space::CalRgb(cal) => Some(cal_rgb_to_srgb(cal, [c(0), c(1), c(2)])),
         Space::Cmyk => Some(
             hooks
                 .convert_cmyk(c(0), c(1), c(2), c(3))
                 .unwrap_or_else(|| cmyk_to_rgb(c(0), c(1), c(2), c(3))),
         ),
-        Space::IccCmyk(None) => Some(cmyk_to_rgb(c(0), c(1), c(2), c(3))),
         Space::Lab { white, range } => Some(lab_to_srgb(components, white, range)),
         Space::Indexed { base, high, table } => {
             let index =
@@ -384,14 +370,14 @@ pub fn to_rgb_with_hooks(space: &Space, components: &[f64], hooks: &dyn ScanHook
             let entry: Vec<f64> = (0..n)
                 .map(|i| table.get(index * n + i).copied().unwrap_or(0) as f64 / 255.)
                 .collect();
-            let entry = if matches!(**base, Space::Lab { .. }) {
-                vec![
+            // The bytes stand for the whole range of each component (ISO 32000-1, 8.6.6.3).
+            let entry = match **base {
+                Space::Lab { range: r, .. } => vec![
                     entry[0] * 100.,
-                    entry[1] * 255. - 128.,
-                    entry[2] * 255. - 128.,
-                ]
-            } else {
-                entry
+                    r[0] + entry[1] * (r[1] - r[0]),
+                    r[2] + entry[2] * (r[3] - r[2]),
+                ],
+                _ => entry,
             };
             to_rgb_with_hooks(base, &entry, hooks)
         }
@@ -411,13 +397,17 @@ pub fn to_rgb_with_hooks(space: &Space, components: &[f64], hooks: &dyn ScanHook
     }
 }
 
-/// Converts CIE L*a*b* (ISO 32000-1, 8.6.5.4) to sRGB via CIE XYZ and Bradford D50->D65
-/// chromatic adaptation.
+/// Converts CIE L*a*b* (ISO 32000-1, 8.6.5.4) to sRGB.
 fn lab_to_srgb(components: &[f64], white: &[f64; 3], range: &[f64; 4]) -> Rgb {
     let l = components.first().copied().unwrap_or(0.).clamp(0., 100.);
     let component = |i: usize| components.get(i).copied().unwrap_or(0.);
     let a = within(component(1), [range[0], range[1]]);
     let b = within(component(2), [range[2], range[3]]);
+    xyz_to_srgb(lab_to_xyz([l, a, b], white), white)
+}
+
+/// CIE XYZ of a colour in CIE L*a*b* with this white point.
+pub(crate) fn lab_to_xyz([l, a, b]: [f64; 3], white: &[f64; 3]) -> [f64; 3] {
     let g = |x: f64| {
         if x >= 6. / 29. {
             x * x * x
@@ -425,23 +415,60 @@ fn lab_to_srgb(components: &[f64], white: &[f64; 3], range: &[f64; 4]) -> Rgb {
             (108. / 841.) * (x - 4. / 29.)
         }
     };
-    let fy = (l + 16.) / 116.;
-    let x = white[0] * g(fy + a / 500.);
-    let y = white[1] * g(fy);
-    let z = white[2] * g(fy - b / 200.);
-    // Bradford D50 -> D65 -> linear sRGB combined matrix.
-    let rl = 3.1338561 * x - 1.6168667 * y - 0.4906146 * z;
-    let gl = -0.9787684 * x + 1.9161415 * y + 0.0334540 * z;
-    let bl = 0.0719453 * x - 0.2289914 * y + 1.4052427 * z;
-    let gamma = |u: f64| {
-        let u = u.clamp(0., 1.);
-        if u <= 0.0031308 {
-            12.92 * u
-        } else {
-            1.055 * u.powf(1. / 2.4) - 0.055
-        }
+    let y = (l + 16.) / 116.;
+    [
+        white[0] * g(y + a / 500.),
+        white[1] * g(y),
+        white[2] * g(y - b / 200.),
+    ]
+}
+
+/// The value of a channel in sRGB for its linear light (IEC 61966-2-1).
+fn compand(light: f64) -> f64 {
+    let light = light.clamp(0., 1.);
+    if light <= 0.0031308 {
+        12.92 * light
+    } else {
+        1.055 * light.powf(1. / 2.4) - 0.055
+    }
+}
+
+/// Converts CIE XYZ with this white point to sRGB. Bradford chromatic adaptation takes the white
+/// point to that of sRGB (D65).
+pub(crate) fn xyz_to_srgb([x, y, z]: [f64; 3], white: &[f64; 3]) -> Rgb {
+    // Bradford cone-response matrix (M_B) and its inverse (M_B^-1).
+    let to_cone = |v: [f64; 3]| {
+        [
+            0.8951000 * v[0] + 0.2664000 * v[1] - 0.1614000 * v[2],
+            -0.7502000 * v[0] + 1.7135000 * v[1] + 0.0367000 * v[2],
+            0.0389000 * v[0] - 0.0685000 * v[1] + 1.0296000 * v[2],
+        ]
     };
-    [gamma(rl), gamma(gl), gamma(bl)]
+    let from_cone = |v: [f64; 3]| {
+        [
+            0.9869929 * v[0] - 0.1470543 * v[1] + 0.1599627 * v[2],
+            0.4323053 * v[0] + 0.5183603 * v[1] + 0.0492912 * v[2],
+            -0.0085287 * v[0] + 0.0400428 * v[1] + 0.9684867 * v[2],
+        ]
+    };
+    let src_cone = to_cone(*white);
+    let [xd, yd, zd] =
+        if src_cone[0].abs() > 1e-9 && src_cone[1].abs() > 1e-9 && src_cone[2].abs() > 1e-9 {
+            let dst_cone = to_cone(D65);
+            let xyz_cone = to_cone([x, y, z]);
+            from_cone([
+                xyz_cone[0] * (dst_cone[0] / src_cone[0]),
+                xyz_cone[1] * (dst_cone[1] / src_cone[1]),
+                xyz_cone[2] * (dst_cone[2] / src_cone[2]),
+            ])
+        } else {
+            [x, y, z]
+        };
+    // CIE XYZ (D65) -> linear sRGB (IEC 61966-2.1).
+    let rl = 3.2404542 * xd - 1.5371385 * yd - 0.4985314 * zd;
+    let gl = -0.9692660 * xd + 1.8760108 * yd + 0.0415560 * zd;
+    let bl = 0.0556434 * xd - 0.2040259 * yd + 1.0572252 * zd;
+    [compand(rl), compand(gl), compand(bl)]
 }
 
 /// DeviceCMYK to RGB using the Apache-2.0 PDF.js polynomial SWOP CMYK approximation.
@@ -481,12 +508,11 @@ pub fn cmyk_to_rgb(c: f64, m: f64, y: f64, k: f64) -> Rgb {
     ]
 }
 
-const D50: [f64; 3] = [0.9642, 1., 0.8249];
+pub(crate) const D50: [f64; 3] = [0.9642, 1., 0.8249];
 const D65: [f64; 3] = [0.95047, 1.0, 1.08883];
 
-/// Converts a CalRGB triplet `(A, B, C)` to sRGB per ISO 32000-1, 8.6.5.3:
-/// applies `/Gamma`, `/Matrix` (to CIE XYZ), Bradford chromatic adaptation from
-/// `/WhitePoint` to D65, and IEC 61966-2-1 XYZ-to-sRGB companding.
+/// Converts a CalRGB triplet `(A, B, C)` to sRGB per ISO 32000-1, 8.6.5.3: applies `/Gamma` and
+/// `/Matrix` (to CIE XYZ).
 fn cal_rgb_to_srgb(cal: &CalRgb, abc: [f64; 3]) -> Rgb {
     let g = cal.gamma.unwrap_or([1.0, 1.0, 1.0]);
     let m = cal
@@ -509,48 +535,7 @@ fn cal_rgb_to_srgb(cal: &CalRgb, abc: [f64; 3]) -> Rgb {
     let y = m[1] * a + m[4] * b + m[7] * c;
     let z = m[2] * a + m[5] * b + m[8] * c;
 
-    // Bradford cone-response matrix (M_B) and its inverse (M_B^-1).
-    let to_cone = |v: [f64; 3]| {
-        [
-            0.8951000 * v[0] + 0.2664000 * v[1] - 0.1614000 * v[2],
-            -0.7502000 * v[0] + 1.7135000 * v[1] + 0.0367000 * v[2],
-            0.0389000 * v[0] - 0.0685000 * v[1] + 1.0296000 * v[2],
-        ]
-    };
-    let from_cone = |v: [f64; 3]| {
-        [
-            0.9869929 * v[0] - 0.1470543 * v[1] + 0.1599627 * v[2],
-            0.4323053 * v[0] + 0.5183603 * v[1] + 0.0492912 * v[2],
-            -0.0085287 * v[0] + 0.0400428 * v[1] + 0.9684867 * v[2],
-        ]
-    };
-    let src_cone = to_cone(cal.white);
-    let [xd, yd, zd] =
-        if src_cone[0].abs() > 1e-9 && src_cone[1].abs() > 1e-9 && src_cone[2].abs() > 1e-9 {
-            let dst_cone = to_cone(D65);
-            let xyz_cone = to_cone([x, y, z]);
-            from_cone([
-                xyz_cone[0] * (dst_cone[0] / src_cone[0]),
-                xyz_cone[1] * (dst_cone[1] / src_cone[1]),
-                xyz_cone[2] * (dst_cone[2] / src_cone[2]),
-            ])
-        } else {
-            [x, y, z]
-        };
-
-    // CIE XYZ (D65) -> linear sRGB (IEC 61966-2-1).
-    let rl = 3.2404542 * xd - 1.5371385 * yd - 0.4985314 * zd;
-    let gl = -0.9692660 * xd + 1.8760108 * yd + 0.0415560 * zd;
-    let bl = 0.0556434 * xd - 0.2040259 * yd + 1.0572252 * zd;
-    let compand = |u: f64| {
-        let u = u.clamp(0.0, 1.0);
-        if u <= 0.0031308 {
-            12.92 * u
-        } else {
-            1.055 * u.powf(1.0 / 2.4) - 0.055
-        }
-    };
-    [compand(rl), compand(gl), compand(bl)]
+    xyz_to_srgb([x, y, z], &cal.white)
 }
 
 /// CalRGB colour space parameters (`/WhitePoint`, `/Gamma`, `/Matrix`).
@@ -611,6 +596,69 @@ mod tests {
         let range = [100., -100., 100., -100.];
         let lab = lab_to_srgb(&[50., 0., 0.], &[0.9505, 1., 1.089], &range);
         assert!(lab.iter().all(|v| v.is_finite()), "{lab:?}");
+    }
+
+    /// The contrast ratio to white.
+    fn ratio(space: &Object, color: &[f64]) -> f64 {
+        let space = parse_space(&Document::new(), space, &ColorReading::default());
+        let light = to_rgb(&space, color).unwrap().map(|v| {
+            if v <= 0.04045 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        });
+        1.05 / (0.2126 * light[0] + 0.7152 * light[1] + 0.0722 * light[2] + 0.05)
+    }
+
+    /// Expected ratios are calculated from the formulas of ISO 32000-1, 8.6.5 and 8.6.6.3.
+    #[test]
+    fn cie_spaces_follow_their_dictionaries() {
+        let numbers = |values: &[f32]| values.iter().map(|&v| v.into()).collect::<Vec<Object>>();
+        let (d50, d65) = ([0.9642, 1., 0.8249], [0.95047, 1., 1.08883]);
+        let space = |family: &str, entries| {
+            Object::from(vec![
+                Object::Name(family.into()),
+                Object::Dictionary(entries),
+            ])
+        };
+        let gray = |gamma: Option<f32>| {
+            let mut entries = dictionary! { "WhitePoint" => numbers(&d65) };
+            if let Some(gamma) = gamma {
+                entries.set("Gamma", gamma);
+            }
+            space("CalGray", entries)
+        };
+        let lab = |white: &[f32], limit: f32| {
+            let range = [-limit, limit, -limit, limit];
+            let entries =
+                dictionary! { "WhitePoint" => numbers(white), "Range" => numbers(&range) };
+            space("Lab", entries)
+        };
+        let palette = |base: Object| {
+            let table = Object::string_literal(vec![115, 224, 208]);
+            Object::from(vec![
+                Object::Name(b"Indexed".to_vec()),
+                base,
+                0.into(),
+                table,
+            ])
+        };
+        for (space, color, expected) in [
+            (gray(None), &[0.45] as &[f64], 2.10),
+            (gray(Some(1.)), &[0.45], 2.10),
+            (gray(Some(1.8)), &[0.45], 3.65),
+            // No gamma at all.
+            (gray(Some(0.)), &[0.45], 4.76),
+            (lab(&d50, 100.), &[55.5, 85., -95.], 4.03),
+            (lab(&d65, 100.), &[55.5, 85., -95.], 4.20),
+            (lab(&d65, 100.), &[100., 0., 0.], 1.),
+            (palette(lab(&d50, 100.)), &[0.], 5.27),
+            (palette(lab(&d50, 128.)), &[0.], 4.37),
+        ] {
+            let found = ratio(&space, color);
+            assert!((found - expected).abs() < 0.05, "{found} for {space:?}");
+        }
     }
 
     #[test]

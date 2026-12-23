@@ -6,6 +6,7 @@ pub mod builder;
 pub mod cases;
 pub mod font;
 pub mod hostile;
+pub mod icc;
 pub mod part_2;
 
 pub use cases::all;

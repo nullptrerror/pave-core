@@ -16,6 +16,7 @@ pub mod font_program;
 pub mod font_values;
 pub mod function;
 pub mod hooks;
+pub mod icc;
 pub mod issues;
 pub mod leaf_export;
 pub mod leafcode;

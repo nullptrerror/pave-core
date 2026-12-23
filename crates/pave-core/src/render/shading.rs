@@ -4,9 +4,9 @@
 //! Clean-room ISO 32000-1 section 8.7.4 shading evaluation (Type 1 Function-based,
 //! Type 2 Axial, and Type 3 Radial shadings).
 
-use crate::color::{parse_space, to_rgb, Space};
+use crate::color::{parse_space, to_rgb, ColorReading, Space};
 use crate::content_model::invert;
-use crate::function::{Function, Functions};
+use crate::function::Function;
 use crate::pdf_utils::{get_array, get_bool, get_dict, get_dict_entry, get_number, resolve};
 use lopdf::{Dictionary, Document, ObjectId};
 use std::sync::Arc;
@@ -80,16 +80,16 @@ fn extend_flags(doc: &Document, dict: &Dictionary) -> [bool; 2] {
 impl Shading {
     /// Parses a shading dictionary referenced by `id`. Returns `None` for unsupported
     /// shading types (e.g., mesh types 4-7) or incomplete dictionaries.
-    pub fn parse(doc: &Document, id: ObjectId, functions: &Functions) -> Option<Self> {
+    pub fn parse(doc: &Document, id: ObjectId, reading: &ColorReading) -> Option<Self> {
         let obj = doc.get_object(id).ok()?;
         let dict = get_dict(doc, obj)?;
-        Self::parse_dict(doc, dict, functions)
+        Self::parse_dict(doc, dict, reading)
     }
 
-    pub fn parse_dict(doc: &Document, dict: &Dictionary, functions: &Functions) -> Option<Self> {
+    pub fn parse_dict(doc: &Document, dict: &Dictionary, reading: &ColorReading) -> Option<Self> {
         let shading_type = get_dict_entry(doc, dict, b"ShadingType")?.as_i64().ok()?;
         let cs_obj = dict.get(b"ColorSpace").ok()?;
-        let space = parse_space(doc, cs_obj, functions);
+        let space = parse_space(doc, cs_obj, reading);
         let bbox = nums(doc, dict, b"BBox").filter(|v| v.len() >= 4).map(|v| {
             [
                 v[0].min(v[2]),
@@ -98,7 +98,7 @@ impl Shading {
                 v[1].max(v[3]),
             ]
         });
-        let function = functions.read(doc, dict.get(b"Function").ok()?)?;
+        let function = reading.functions.read(doc, dict.get(b"Function").ok()?)?;
 
         let kind = match shading_type {
             1 => {
@@ -305,7 +305,8 @@ mod tests {
             "Function" => fn_dict,
             "Extend" => vec![true.into(), false.into()],
         });
-        let sh = Shading::parse(&doc, sh_id, &Functions::default()).expect("valid axial shading");
+        let sh =
+            Shading::parse(&doc, sh_id, &ColorReading::default()).expect("valid axial shading");
         let mid = sh.sample(50.0, 20.0).expect("midpoint");
         assert!((mid[0] - 0.5).abs() < 1e-9);
         let left = sh.sample(-10.0, 0.0).expect("extended start");

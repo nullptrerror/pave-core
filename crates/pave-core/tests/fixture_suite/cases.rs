@@ -4,8 +4,8 @@
 //! The fixtures: each a function building one PDF from `basic()`, a clean tagged PDF/UA document
 //! with a heading and a paragraph, changed in one way. Names say what is wrong; `about` says how.
 use super::builder::{name, pdf_str, rect, text_string, with_shorter_length, Doc, Fixture};
-use super::part_2;
-use lopdf::{dictionary, Object};
+use super::{icc, part_2};
+use lopdf::{dictionary, Object, Stream};
 
 /// The clean document: a level-1 heading and a paragraph on one page.
 pub fn basic() -> Doc {
@@ -651,6 +651,38 @@ fn address_fields(above: Option<&str>, below: Option<&str>, names: [Option<&str>
         }
     }
     d.finish()
+}
+
+/// Lines of text on white, each in a paragraph and with a colour in a colour space of its own.
+fn lines_in_spaces(d: &mut Doc, lines: Vec<(Object, &str)>) {
+    let mut spaces = lopdf::Dictionary::new();
+    for (i, (space, color)) in lines.into_iter().enumerate() {
+        spaces.set(format!("S{i}"), space);
+        let p = d.elem(None, "P");
+        let mcid = d.mcid(p, 0);
+        let y = 620 - 20 * i;
+        d.draw(0, &format!("/P <</MCID {mcid}>> BDC q /S{i} cs {color} sc BT /F1 12 Tf 72 {y} Td {} Tj ET Q EMC", pdf_str("Text")));
+    }
+    d.resources[0].set("ColorSpace", spaces);
+}
+
+/// A colour space of the family `family` with a dictionary.
+fn cie_space(family: &str, entries: lopdf::Dictionary) -> Object {
+    vec![name(family), entries.into()].into()
+}
+
+fn numbers(values: &[f64]) -> Object {
+    values
+        .iter()
+        .map(|&v| (v as f32).into())
+        .collect::<Vec<Object>>()
+        .into()
+}
+
+/// A colour space with an embedded ICC profile.
+fn icc_space(d: &mut Doc, components: i64, profile: Vec<u8>) -> Object {
+    let stream = Stream::new(dictionary! { "N" => components }, profile);
+    vec![name("ICCBased"), d.d.add_object(stream).into()].into()
 }
 
 /// A text form field whose widget's OBJR is in `owner` (none: not in the structure tree).
@@ -2263,6 +2295,81 @@ fixtures! { contrast;
         d.draw(0, &format!("/P <</MCID {mcid}>> BDC q /CS0 cs 0.8 0.8 0.8 scn BT /F1 12 Tf 72 598 Td {} Tj ET Q EMC", pdf_str("Light")));
         d.finish()
     };
+    "contrast-calgray" => "text with the CalGray value 0.45 and /Gamma left out, 1, 1.8 and 2.2 (ISO 32000-1, 8.6.5.2) has the contrast ratios 2.10:1, 2.10:1, 3.65:1 and 4.73:1", || {
+        let mut d = basic();
+        let space = |gamma: Option<f32>| {
+            let mut entries = dictionary! { "WhitePoint" => numbers(&[0.9505, 1., 1.089]) };
+            if let Some(gamma) = gamma { entries.set("Gamma", gamma); }
+            cie_space("CalGray", entries)
+        };
+        let lines = [None, Some(1.), Some(1.8), Some(2.2)].map(|gamma| (space(gamma), "0.45"));
+        lines_in_spaces(&mut d, lines.into());
+        d.finish()
+    };
+    "contrast-lab-white-point" => "text in Lab with the white points D50 and D65 (ISO 32000-1, 8.6.5.4); white text and a strong blue", || {
+        let mut d = basic();
+        let space = |white: &[f64]| cie_space("Lab", dictionary! { "WhitePoint" => numbers(white), "Range" => numbers(&[-128., 127., -128., 127.]) });
+        let (d50, d65) = (space(&[0.9642, 1., 0.8249]), space(&[0.95047, 1., 1.08883]));
+        let blue = "55.5 85 -95";
+        lines_in_spaces(&mut d, vec![(d50.clone(), "100 0 0"), (d65.clone(), "100 0 0"), (d50, blue), (d65, blue)]);
+        d.finish()
+    };
+    "contrast-indexed-lab" => "text in Indexed colours over Lab: the bytes of the palette stand for the /Range of a and b, by default -100 to 100 (ISO 32000-1, 8.6.6.3)", || {
+        let mut d = basic();
+        let space = |range: Option<&[f64]>| {
+            let mut entries = dictionary! { "WhitePoint" => numbers(&[0.9642, 1., 0.8249]) };
+            if let Some(range) = range { entries.set("Range", numbers(range)); }
+            let palette = Object::string_literal(vec![255, 127, 127, 140, 224, 208]);
+            Object::from(vec![name("Indexed"), cie_space("Lab", entries), 1.into(), palette])
+        };
+        lines_in_spaces(&mut d, vec![(space(None), "1"), (space(Some(&[-128., 127., -128., 127.])), "1"), (space(Some(&[0., 20., -20., 0.])), "1")]);
+        d.finish()
+    };
+    "contrast-icc-gray" => "text with the value 0.45 in embedded ICC profiles for grey with the gamma 1, 1.8 and that of sRGB (ISO 32000-1, 8.6.5.5) has the contrast ratios 2.10:1, 3.65:1 and 4.76:1", || {
+        let mut d = basic();
+        let srgb = icc::formula(3, &[2.4, 1. / 1.055, 0.055 / 1.055, 1. / 12.92, 0.04045]);
+        let lines = [icc::power(1.), icc::power(1.8), srgb].map(|curve| (icc_space(&mut d, 1, icc::gray(curve)), "0.45"));
+        lines_in_spaces(&mut d, lines.into());
+        d.finish()
+    };
+    "contrast-icc-rgb" => "text in an embedded ICC profile for RGB with a wide gamut (ISO 32000-1, 8.6.5.5): a red that would pass as sRGB, and white", || {
+        let mut d = basic();
+        let space = icc_space(&mut d, 3, icc::rgb(icc::power(2.2), icc::WIDE_GAMUT));
+        lines_in_spaces(&mut d, vec![(space.clone(), "0.85 0.2 0.1"), (space, "1 1 1")]);
+        d.finish()
+    };
+    "contrast-icc-cmyk" => "text in full cyan with the tables of three embedded ICC profiles for CMYK (lut8Type, lut16Type, lutAToBType)", || {
+        let mut d = basic();
+        let lines = [icc::ink_table_8(), icc::ink_table_16(), icc::ink_table_curves()].map(|table| (icc_space(&mut d, 4, icc::cmyk(table)), "1 0 0 0"));
+        lines_in_spaces(&mut d, lines.into());
+        d.finish()
+    };
+    "contrast-icc-damaged" => "text in embedded ICC profiles that cannot be used: cut off, and for another number of components. The space in /Alternate or the device space stands for them (ISO 32000-1, Table 66)", || {
+        let mut d = basic();
+        let mut cut = icc::gray(icc::power(1.));
+        cut.truncate(140);
+        let cut = icc_space(&mut d, 1, cut);
+        let other = icc_space(&mut d, 3, icc::gray(icc::power(1.)));
+        let linear = cie_space("CalGray", dictionary! { "WhitePoint" => numbers(&[0.9505, 1., 1.089]) });
+        let alternate = Stream::new(dictionary! { "N" => 1, "Alternate" => linear }, Vec::new());
+        let alternate = vec![name("ICCBased"), d.d.add_object(alternate).into()].into();
+        lines_in_spaces(&mut d, vec![(cut, "0.6"), (other, "0.6 0.6 0.6"), (alternate, "0.45")]);
+        d.finish()
+    };
+    "contrast-icc-image" => "white text on an image whose samples are 0.45 in an ICC profile for grey with the gamma 1", || {
+        let mut d = basic();
+        let space = icc_space(&mut d, 1, icc::gray(icc::power(1.)));
+        let image = d.image(0, 1, 1, [0; 3]);
+        let id = d.resources[0].get(b"XObject").unwrap().as_dict().unwrap().get(image.as_bytes()).unwrap().as_reference().unwrap();
+        let stream = d.d.get_object_mut(id).unwrap().as_stream_mut().unwrap();
+        stream.dict.set("ColorSpace", space);
+        stream.set_content(vec![115]);
+        d.draw(0, &format!("/Artifact BMC q 200 0 0 40 60 585 cm /{image} Do Q EMC"));
+        let p = d.elem(None, "P");
+        let mcid = d.mcid(p, 0);
+        d.draw(0, &format!("/P <</MCID {mcid}>> BDC q 1 1 1 rg BT /F1 12 Tf 72 598 Td {} Tj ET Q EMC", pdf_str("Text")));
+        d.finish()
+    };
     "contrast-axial-gradient" => "black 12 pt text over a white-to-black axial shading fails WCAG 1.4.3 AA where the gradient turns dark", || {
         let mut d = basic();
         let func = dictionary! {
@@ -3335,7 +3442,7 @@ fixtures! { contrast;
         d.draw(0, &format!("/P <</MCID {m}>> BDC q 1 1 1 rg BT /F1 12 Tf 72 598 Td {} Tj ET Q EMC", pdf_str("Readable on inline shading pattern")));
         d.finish()
     };
-    "contrast-calrgb-gamma" => "CalRGB text with /Gamma [1 1 1] and D65 sRGB /Matrix converts 0.5 linear gray to ~0.735 sRGB (~1.84:1 on white) and fails WCAG 1.4.3 AA, while high-gamma CalRGB [0.5 0.5 0.5] (/Gamma [4 4 4]) renders near-black (~15:1) and passes (ISO 32000-1, 8.6.5.3)", || {
+    "contrast-calrgb-gamma" => "CalRGB text with /Gamma [1 1 1] and D65 sRGB /Matrix converts 0.5 linear gray to ~0.735 sRGB (1.91:1 on white) and fails WCAG 1.4.3 AA, while high-gamma CalRGB [0.5 0.5 0.5] (/Gamma [4 4 4]) renders near-black (~15:1) and passes (ISO 32000-1, 8.6.5.3)", || {
         let mut d = basic();
         let srgb_matrix: Vec<Object> = vec![
             0.4124.into(), 0.2126.into(), 0.0193.into(),
