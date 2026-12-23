@@ -3,10 +3,10 @@
 
 use crate::fasthash::FastMap;
 use crate::hooks::CollectorExtensionData;
-use crate::issues::{references, rule_of, INCOMPLETE};
+use crate::issues::references;
 use crate::models::*;
 use crate::structure_model::StructureModel;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 
 const PROFILES: [&str; 3] = ["pdfua", "wcag", "quality"];
 
@@ -147,13 +147,6 @@ pub struct IssueCollector {
     last_page: Vec<(u32, usize)>,
     /// Per profile (`PROFILES` order), passed, warned, and failed counts.
     counts: [SummaryCounts; 3],
-    /// Checks terminated by an unrecoverable structure error, mapped to the cutoff element index.
-    terminated: HashMap<String, usize>,
-    terminated_profiles: Vec<String>,
-    /// Checks terminated during page-content traversal, mapped to their `(page, leaf)` cutoff.
-    content_cutoff: HashMap<String, (u32, usize)>,
-    /// `(check, element_index)` callbacks aborted by an unparsable content stream.
-    aborted: HashSet<(String, usize)>,
     /// Per group, distinct locations already listed, partitioned by page number.
     listed: Vec<GroupListed>,
     /// Per group, whether its list was cut. Nothing is added to it then.
@@ -162,9 +155,6 @@ pub struct IssueCollector {
     total_listed: usize,
     /// How many occurrences the report lists at most.
     most: usize,
-    /// Messages of unparsable content streams that terminate checks rather than emitting
-    /// `file-syntax/unlocatable`.
-    pub escaping: HashSet<String>,
     /// Why pages were left out of the analysis, one message per page.
     pub unchecked: Vec<String>,
     /// Extension metadata populated by strict policies or `ScanHooks` implementations.
@@ -216,26 +206,14 @@ impl IssueCollector {
             page_counts: Vec::new(),
             last_page: Vec::new(),
             counts: Default::default(),
-            terminated: HashMap::new(),
-            terminated_profiles: Vec::new(),
-            content_cutoff: HashMap::new(),
-            aborted: HashSet::new(),
             listed: Vec::new(),
             cut: Vec::new(),
             total_listed: 0,
             most,
-            escaping: HashSet::new(),
             unchecked: Vec::new(),
             ext: CollectorExtensionData::default(),
             images: Vec::new(),
         }
-    }
-
-    /// Returns whether any check has terminated, installed a content cutoff, or recorded
-    /// escaping stream errors.
-    #[inline]
-    pub fn has_terminations(&self) -> bool {
-        !self.terminated.is_empty() || !self.content_cutoff.is_empty() || !self.escaping.is_empty()
     }
 
     #[inline]
@@ -298,23 +276,7 @@ impl IssueCollector {
             self.counts[i].warned += other.counts[i].warned;
             self.counts[i].failed += other.counts[i].failed;
         }
-        for (k, v) in other.terminated {
-            self.terminated.entry(k).or_insert(v);
-        }
-        for p in other.terminated_profiles {
-            if !self.terminated_profiles.contains(&p) {
-                self.terminated_profiles.push(p);
-            }
-        }
-        for (k, v) in other.content_cutoff {
-            self.content_cutoff.entry(k).or_insert(v);
-        }
-        self.aborted.extend(other.aborted);
-        self.escaping.extend(other.escaping);
         self.unchecked.extend(other.unchecked);
-        if self.ext.structure_failure.is_none() {
-            self.ext.structure_failure = other.ext.structure_failure;
-        }
         self.ext.extra.extend(other.ext.extra);
 
         // Index any deferred image preview slots from `other` so remapping is O(1).
@@ -409,184 +371,6 @@ impl IssueCollector {
         self.cut_long_lists();
     }
 
-    /// Returns whether `check` (the rule part of an issue id) has been terminated.
-    pub fn is_terminated(&self, check: &str) -> bool {
-        !self.terminated.is_empty() && self.terminated.contains_key(check)
-    }
-
-    /// Returns whether `check` still runs at structure element `index` (pre-order).
-    pub fn reaches(&self, check: &str, index: usize) -> bool {
-        self.terminated.is_empty()
-            || self
-                .terminated
-                .get(check)
-                .is_none_or(|&from| from != usize::MAX && index < from)
-    }
-
-    /// Terminates a check, keeping findings collected so far, emitting one `<rule>/incomplete`
-    /// terminated entry, and marking its standards profiles as terminated.
-    pub fn terminate(
-        &mut self,
-        check: &str,
-        message: &str,
-        standards: &[&str],
-        occurrence: Occurrence,
-        from: usize,
-    ) {
-        const GENERIC: &[&str] = &["text-alt", "embedded-file-name"];
-        self.terminate_as(
-            check,
-            message,
-            GENERIC.contains(&check),
-            standards,
-            occurrence,
-            from,
-        );
-    }
-
-    fn terminate_as(
-        &mut self,
-        check: &str,
-        message: &str,
-        generic: bool,
-        standards: &[&str],
-        occurrence: Occurrence,
-        from: usize,
-    ) {
-        if self.terminated.contains_key(check) {
-            return;
-        }
-        let message = if generic {
-            "The file is damaged in a way that stopped this check early"
-        } else {
-            message
-        };
-        self.terminated.insert(check.to_string(), from);
-        for std in standards {
-            if !self.terminated_profiles.iter().any(|p| p == std) {
-                self.terminated_profiles.push(std.to_string());
-            }
-        }
-        let _ = self.push(
-            &format!("{check}/{INCOMPLETE}"),
-            message,
-            "terminated",
-            standards,
-            occurrence,
-        );
-    }
-
-    /// Terminates a check during content traversal at `(page, leaf)`.
-    pub fn terminate_in_content(
-        &mut self,
-        check: &str,
-        message: &str,
-        standards: &[&str],
-        at: (u32, usize),
-    ) {
-        if self.terminated.contains_key(check) {
-            return;
-        }
-        self.terminate_as(check, message, true, standards, Occurrence::document(), 0);
-        self.content_cutoff.insert(check.to_string(), at);
-    }
-
-    /// Returns whether `check` still inspects content at `(page, leaf)`.
-    pub fn content_reaches(&self, check: &str, page: u32, leaf: usize) -> bool {
-        self.content_cutoff
-            .get(check)
-            .is_none_or(|&cut| (page, leaf) < cut)
-    }
-
-    pub fn content_cutoff_for(&self, check: &str) -> Option<(u32, usize)> {
-        self.content_cutoff.get(check).copied()
-    }
-
-    /// Terminates a check while visiting structure element `from`, locating the termination
-    /// at that element when its subtree can be walked without further error.
-    pub fn terminate_at_element(
-        &mut self,
-        model: &StructureModel,
-        check: &str,
-        message: &str,
-        standards: &[&str],
-        from: usize,
-    ) {
-        model.at(from, check);
-        match model.checked_location(from) {
-            Err(_) => self.terminate_as(
-                check,
-                message,
-                true,
-                standards,
-                Occurrence::document(),
-                from,
-            ),
-            Ok(_) if model.page_walk_throws(from) || model.bounds_walk_throws(from) => self
-                .terminate_as(
-                    check,
-                    message,
-                    true,
-                    standards,
-                    Occurrence::document(),
-                    from,
-                ),
-            Ok(_) => {
-                let occurrence = model.field_location(from);
-                self.terminate_as(check, message, false, standards, occurrence, from);
-            }
-        }
-    }
-
-    /// Terminates a check at document level with the generic error caption.
-    pub fn terminate_generic(&mut self, check: &str, message: &str, standards: &[&str]) {
-        self.terminate_as(check, message, true, standards, Occurrence::document(), 0);
-    }
-
-    /// Terminates a check at structure element `index` with the generic caption.
-    pub fn terminate_uncaught(
-        &mut self,
-        model: &StructureModel,
-        check: &str,
-        message: &str,
-        standards: &[&str],
-        index: usize,
-    ) {
-        let _ = model.checked_location(index);
-        self.terminate_as(
-            check,
-            message,
-            true,
-            standards,
-            Occurrence::document(),
-            index,
-        );
-    }
-
-    /// Materializes an element's subtree kid lists when strict kid-list mode is active.
-    pub fn visit_subtree(
-        &mut self,
-        model: &StructureModel,
-        index: usize,
-        check: &str,
-        standards: &[&str],
-    ) -> bool {
-        if !self.reaches(check, index) {
-            return false;
-        }
-        if self.terminated.contains_key(check) {
-            return true;
-        }
-        model.at(index, check);
-        match model.checked_location(index) {
-            Ok(_) => true,
-            Err(message) => {
-                self.terminate_at_element(model, check, message, standards, index);
-                false
-            }
-        }
-    }
-
     /// Records a finding located at structure element `index`.
     pub fn add_element_issue(
         &mut self,
@@ -597,76 +381,12 @@ impl IssueCollector {
         status: &str,
         standards: &[&str],
     ) {
-        self.try_element_issue(model, index, id, caption, status, standards);
+        self.add_issue(id, caption, status, standards, model.place(index));
     }
 
-    /// Records a finding at structure element `index`, returning `false` when locating it
-    /// failed due to an unparsable content stream.
-    pub fn try_element_issue(
-        &mut self,
-        model: &StructureModel,
-        index: usize,
-        id: &str,
-        caption: &str,
-        status: &str,
-        standards: &[&str],
-    ) -> bool {
-        self.try_issue_visiting(model, index, index, id, caption, status, standards, None)
-    }
-
-    /// Records a finding at element `index` emitted while visiting ancestor `visited`. `context`
-    /// says more about it.
+    /// Records a finding located at structure element `index`, with more about it.
     #[allow(clippy::too_many_arguments)]
-    pub fn try_issue_visiting(
-        &mut self,
-        model: &StructureModel,
-        visited: usize,
-        index: usize,
-        id: &str,
-        caption: &str,
-        status: &str,
-        standards: &[&str],
-        context: Option<String>,
-    ) -> bool {
-        let check = rule_of(id);
-        if !self.reaches(check, visited) {
-            return true;
-        }
-        if !self.locatable(model, index, id, standards) {
-            return false;
-        }
-        if self.terminated.contains_key(check) {
-            if model.is_reached(visited) {
-                self.add_issue(id, caption, status, standards, model.place(index));
-            }
-            return true;
-        }
-        model.at(visited, check);
-        if model.page_walk_throws(index) {
-            self.terminate_at_element(
-                model,
-                check,
-                crate::structure_model::NULL_REFERENCE,
-                standards,
-                visited,
-            );
-            return true;
-        }
-        match model.checked_location(index) {
-            Ok(mut occurrence) if model.is_reached(visited) => {
-                occurrence.context = context.or(occurrence.context);
-                let occurrence = model.named(index, occurrence);
-                self.add_issue(id, caption, status, standards, occurrence);
-            }
-            Ok(_) => {}
-            Err(message) => self.terminate_at_element(model, check, message, standards, visited),
-        }
-        true
-    }
-
-    /// Records a finding at `occurrence` after verifying element `index` is locatable.
-    #[allow(clippy::too_many_arguments)]
-    pub fn add_located(
+    pub fn add_element_issue_with(
         &mut self,
         model: &StructureModel,
         index: usize,
@@ -674,50 +394,13 @@ impl IssueCollector {
         caption: &str,
         status: &str,
         standards: &[&str],
-        occurrence: Occurrence,
-    ) -> bool {
-        if !self.locatable(model, index, id, standards) {
-            return false;
-        }
-        let occurrence = model.named(index, occurrence);
-        self.add_issue(id, caption, status, standards, occurrence);
-        true
-    }
-
-    fn locatable(
-        &mut self,
-        model: &StructureModel,
-        index: usize,
-        id: &str,
-        standards: &[&str],
-    ) -> bool {
-        let check = rule_of(id);
-        if self.aborted.contains(&(check.to_string(), index)) {
-            return false;
-        }
-        let Some(message) = model.unparsable_content(index) else {
-            return true;
+        context: String,
+    ) {
+        let place = Occurrence {
+            context: Some(context),
+            ..model.location(index)
         };
-        let message = message.to_string();
-        self.aborted.insert((check.to_string(), index));
-        self.content_stream_invalid(id, &message, standards);
-        false
-    }
-
-    /// Records an invalid content stream encountered while locating a finding, or terminates
-    /// the check if the message is marked escaping.
-    pub fn content_stream_invalid(&mut self, origin: &str, message: &str, standards: &[&str]) {
-        if self.escaping.contains(message) {
-            let check = rule_of(origin);
-            return self.terminate_as(check, message, true, standards, Occurrence::document(), 0);
-        }
-        self.add_issue(
-            "file-syntax/unlocatable",
-            message,
-            "failed",
-            &["pdfua", "wcag"],
-            Occurrence::document(),
-        );
+        self.add_issue(id, caption, status, standards, model.named(index, place));
     }
 
     #[inline]
@@ -768,19 +451,6 @@ impl IssueCollector {
         }
     }
 
-    /// Increments failed/warned counts for a finding whose reporting call aborted.
-    pub fn count_lost(&mut self, status: &str, standards: &[&str]) {
-        for std in standards {
-            if let Some(c) = self.profile_counts(std) {
-                if status == "failed" {
-                    c.failed += 1
-                } else {
-                    c.warned += 1
-                }
-            }
-        }
-    }
-
     pub fn add_issue(
         &mut self,
         id: &str,
@@ -803,9 +473,6 @@ impl IssueCollector {
         count: usize,
     ) {
         if count == 0 {
-            return;
-        }
-        if !self.terminated.is_empty() && self.terminated.get(rule_of(id)) == Some(&usize::MAX) {
             return;
         }
         for std in standards {
@@ -946,9 +613,6 @@ impl IssueCollector {
         standards: &[&str],
         occurrence: Occurrence,
     ) -> Option<(usize, usize)> {
-        if !self.terminated.is_empty() && self.terminated.get(rule_of(id)) == Some(&usize::MAX) {
-            return None;
-        }
         for std in standards {
             if let Some(c) = self.profile_counts(std) {
                 if status == "failed" {
@@ -1047,9 +711,7 @@ impl IssueCollector {
                 .iter()
                 .position(|p| *p == profile)
                 .expect("a profile")];
-            let status = if self.terminated_profiles.iter().any(|p| p == profile) {
-                "terminated"
-            } else if c.failed > 0 {
+            let status = if c.failed > 0 {
                 "failed"
             } else if c.warned > 0 {
                 "warning"
@@ -1100,6 +762,7 @@ impl IssueCollector {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashSet;
 
     #[test]
     fn lists_the_first_finding_at_each_location() {

@@ -9,7 +9,7 @@ use crate::content_model::PageContent;
 use crate::context::ValidationContext;
 use crate::models::Occurrence;
 use crate::pdf_utils::*;
-use crate::structure_model::{ContentRef, DeclaredParent, Kid, LogicalParent, StructureModel};
+use crate::structure_model::{DeclaredParent, LogicalParent, StructureModel};
 use lopdf::ObjectId;
 use std::collections::HashMap;
 
@@ -24,109 +24,35 @@ pub fn enumerate_structure(
     pages: &[PageContent],
     collector: &mut IssueCollector,
 ) {
-    model.before_traversal("text-alt");
-    match text_tags_with_alt(model, &model.roots, pages, collector) {
-        Err(message) => {
-            collector.terminate("text-alt", message, &["quality"], Occurrence::document(), 0)
-        }
-        Ok(true) => {
-            if let Some(Err(message)) = (0..model.elements.len())
-                .map(|i| model.materialize(i))
-                .find(Result::is_err)
-            {
-                collector.terminate("text-alt", message, &["quality"], Occurrence::document(), 0);
-            }
-        }
-        Ok(false) => {}
+    for index in 0..model.elements.len() {
+        check_text_with_alt(model, index, pages, collector);
     }
-    const PARENT_CHECKS: [(&str, &str, &str); 2] = [
-        (
-            "struct-parent",
-            "struct-parent/missing",
-            "struct-parent/mismatch",
-        ),
-        (
-            "struct-integrity",
-            "struct-integrity/orphan",
-            "struct-integrity/mismatch",
-        ),
-    ];
-    let repeats = model.hooks.rule_policy().repeat_findings;
-    let parent_checks = &PARENT_CHECKS[..if repeats { 2 } else { 1 }];
     if let Some(root) = root {
-        for &(check, _, wrong_id) in parent_checks {
-            model.before_traversal(check);
-            wrong_parents(
-                model,
-                collector,
-                check,
-                wrong_id,
-                None,
-                model.roots.iter().copied(),
-                Some(root),
-            );
-        }
+        wrong_parents(model, collector, model.roots.iter().copied(), Some(root));
     }
     for index in 0..model.elements.len() {
-        if !model.is_reached(index) {
-            continue;
-        }
-        let parented = !matches!(
+        if matches!(
             model.declared_parent(index),
             DeclaredParent::Missing | DeclaredParent::Unresolved
-        );
-        for &(check, no_parent_id, wrong_id) in parent_checks {
-            if collector.is_terminated(check) {
-                continue;
-            }
-            model.at(index, check);
-            if !parented {
-                collector.add_element_issue(
-                    model,
-                    index,
-                    no_parent_id,
-                    "Structure element does not name its parent (/P)",
-                    "failed",
-                    UA_WCAG,
-                );
-                if collector.is_terminated(check) || check == "struct-parent" {
-                    continue;
-                }
-            }
-            if let Err(message) = model.materialize(index) {
-                let occurrence = model.failure_location(index);
-                collector.terminate(check, message, UA_WCAG, occurrence, index);
-                continue;
-            }
-            if parented {
-                wrong_parents(
-                    model,
-                    collector,
-                    check,
-                    wrong_id,
-                    Some(index),
-                    model.kid_elements(index),
-                    model.elements[index].id,
-                );
-            }
+        ) {
+            collector.add_element_issue(
+                model,
+                index,
+                "struct-parent/missing",
+                "Structure element does not name its parent (/P)",
+                "failed",
+                UA_WCAG,
+            );
+        } else {
+            let kids = model.kid_elements(index);
+            wrong_parents(model, collector, kids, model.elements[index].id);
         }
-        if !collector.is_terminated("parent-tree") {
-            model.at(index, "parent-tree");
-            if let Err(message) = model.materialize(index) {
-                let occurrence = model.failure_location(index);
-                collector.terminate("parent-tree", message, UA_WCAG, occurrence, index);
-            }
-        }
-        locate_destination(model, index, collector);
     }
 }
 
 fn wrong_parents(
     model: &StructureModel,
     collector: &mut IssueCollector,
-    check: &str,
-    id: &str,
-    parent: Option<usize>,
     kids: impl IntoIterator<Item = usize>,
     expected: Option<ObjectId>,
 ) {
@@ -137,56 +63,33 @@ fn wrong_parents(
         if Some(actual) == expected {
             continue;
         }
-        if let Some(message) = model.unparsable_content(kid) {
-            collector.content_stream_invalid(id, message, UA_WCAG);
-            return;
-        }
-        match model.checked_location(kid) {
-            Ok(location) => {
-                let lists = expected.map_or("an element without a number".to_string(), |(n, g)| {
-                    format!("object {n} {g}")
-                });
-                let names = format!(
-                    "/P names object {} {}, but {lists} lists the element",
-                    actual.0, actual.1
-                );
-                let location = model.named(
-                    kid,
-                    Occurrence {
-                        context: Some(names),
-                        ..location
-                    },
-                );
-                collector.add_issue(
-                    id,
-                    "Structure element names a parent (/P) that does not list it as a kid",
-                    "failed",
-                    UA_WCAG,
-                    location,
-                )
-            }
-            Err(message) => {
-                match parent {
-                    Some(parent) => {
-                        collector.terminate_at_element(model, check, message, UA_WCAG, parent)
-                    }
-                    None => collector.terminate_generic(check, message, UA_WCAG),
-                }
-                return;
-            }
-        }
+        let lists = expected.map_or("an element without a number".to_string(), |(n, g)| {
+            format!("object {n} {g}")
+        });
+        let names = format!(
+            "/P names object {} {}, but {lists} lists the element",
+            actual.0, actual.1
+        );
+        collector.add_element_issue_with(
+            model,
+            kid,
+            "struct-parent/mismatch",
+            "Structure element names a parent (/P) that does not list it as a kid",
+            "failed",
+            UA_WCAG,
+            names,
+        );
     }
 }
 
 /// text-alt (Quality): warns when a text-role element with non-blank content
 /// carries an `/Alt` override.
-fn text_tags_with_alt(
+fn check_text_with_alt(
     model: &StructureModel,
-    kids: &[usize],
+    index: usize,
     pages: &[PageContent],
     collector: &mut IssueCollector,
-) -> Result<bool, &'static str> {
-    const CHECK: &str = "text-alt";
+) {
     const ROLES: &[&str] = &[
         "H",
         "H1",
@@ -205,92 +108,20 @@ fn text_tags_with_alt(
         "Code",
         "Annot",
     ];
-    for &index in kids {
-        if ROLES.contains(&model.elements[index].mapped.as_str())
-            && model.text_entry(index, b"Alt").is_some()
-        {
-            let mut subtree = vec![index];
-            let mut unparsable = None;
-            while let Some(e) = subtree.pop() {
-                model.materialize(e)?;
-                let element = &model.elements[e];
-                for kid in element.kids.iter().rev() {
-                    match *kid {
-                        Kid::Element(child) => subtree.push(child),
-                        Kid::Content(k) => {
-                            if let Some(ContentRef::Mcid {
-                                page: Some(page), ..
-                            }) = element.content.get(k)
-                            {
-                                unparsable = unparsable.or(model.unparsable_page(*page));
-                            }
-                        }
-                    }
-                }
-            }
-            if let Some(message) = unparsable.or_else(|| model.unparsable_content(index)) {
-                collector.content_stream_invalid(CHECK, message, &["quality"]);
-                return Ok(false);
-            }
-            if !crate::rules::text::element_text_checked(model, index, pages)?
-                .chars()
-                .all(char::is_whitespace)
-            {
-                collector.add_issue(
-                    "text-alt/present",
-                    "Text element has alternative text, which can hide the text itself from assistive technology",
-                    "warning",
-                    &["quality"],
-                    model.place(index),
-                );
-            }
-        }
-        model.materialize(index)?;
-        let children: Vec<usize> = model.elements[index]
-            .kids
-            .iter()
-            .filter_map(|k| match *k {
-                Kid::Element(c) => Some(c),
-                Kid::Content(_) => None,
-            })
-            .collect();
-        if !text_tags_with_alt(model, &children, pages, collector)? {
-            return Ok(false);
-        }
-    }
-    Ok(true)
-}
-
-/// Validates destination location walk for headings and captions (`toc-target`).
-fn locate_destination(model: &StructureModel, index: usize, collector: &mut IssueCollector) {
-    const CHECK: &str = "toc-target";
-    if collector.is_terminated(CHECK)
-        || !matches!(
-            model.elements[index].mapped.as_str(),
-            "H" | "H1" | "H2" | "H3" | "H4" | "H5" | "H6" | "Caption"
-        )
-    {
+    let is_text = ROLES.contains(&model.elements[index].mapped.as_str());
+    if !is_text || model.text_entry(index, b"Alt").is_none() {
         return;
     }
-    model.at(index, CHECK);
-    match model.checked_location(index) {
-        Err(message) => collector.terminate_at_element(model, CHECK, message, &["quality"], index),
-        Ok(_) if model.bounds_walk_throws(index) => collector.terminate_at_element(
+    let text = crate::rules::text::element_text(model, index, pages);
+    if !text.chars().all(char::is_whitespace) {
+        collector.add_element_issue(
             model,
-            CHECK,
-            crate::structure_model::NULL_REFERENCE,
-            &["quality"],
             index,
-        ),
-        Ok(location) => {
-            if let Some(message) = location
-                .page_number
-                .and_then(|page| model.unparsable_page(page))
-            {
-                let message = message.to_string();
-                collector.content_stream_invalid(CHECK, &message, &["quality"]);
-            }
-        }
+            "text-alt/present",
+            "Text element has alternative text, which can hide the text itself from assistive technology",
+            "warning",
+            &["quality"],
+        );
     }
 }
 
@@ -315,11 +146,7 @@ pub fn check_structure_tree(
     let (mut plain_heading, mut numbered_heading, mut mixed_at) = (false, false, None);
     let mut repeated_plain: HashMap<usize, bool> = HashMap::new();
     for index in 0..model.elements.len() {
-        if !model.is_reached(index) {
-            continue;
-        }
         let element = &model.elements[index];
-        let location = model.location(index);
 
         if !(plain_heading && numbered_heading) {
             if element.mapped == "H" {
@@ -360,65 +187,40 @@ pub fn check_structure_tree(
         }
 
         if let Some(level) = model.role_map.heading_level(&element.role) {
-            let located = match previous_heading {
-                None if level != 1 => {
-                    if collector.visit_subtree(model, index, "heading-start", &["pdfua"]) {
-                        collector.add_located(
-                            model,
-                            index,
-                            "heading-start/not-h1",
-                            "Document does not start with a level 1 heading",
-                            "failed",
-                            &["pdfua"],
-                            Occurrence {
-                                context: Some(format!("First heading found is H{}", level)),
-                                ..location.clone()
-                            },
-                        );
-                    }
-                    true
-                }
-                Some(prev) if level - 1 > prev => {
-                    collector.visit_subtree(model, index, "heading-levels", &["pdfua"])
-                        && collector.add_located(
-                            model,
-                            index,
-                            "heading-levels/skipped",
-                            "Heading is more than one level below the heading before it",
-                            "failed",
-                            &["pdfua"],
-                            Occurrence {
-                                context: Some(format!(
-                                    "Heading jumped from H{} to H{}",
-                                    prev, level
-                                )),
-                                ..location.clone()
-                            },
-                        )
-                }
-                _ => {
-                    collector.record_pass(&["pdfua"]);
-                    true
-                }
-            };
-            if located {
-                previous_heading = Some(level);
+            match previous_heading {
+                None if level != 1 => collector.add_element_issue_with(
+                    model,
+                    index,
+                    "heading-start/not-h1",
+                    "Document does not start with a level 1 heading",
+                    "failed",
+                    &["pdfua"],
+                    format!("First heading found is H{level}"),
+                ),
+                Some(before) if level - 1 > before => collector.add_element_issue_with(
+                    model,
+                    index,
+                    "heading-levels/skipped",
+                    "Heading is more than one level below the heading before it",
+                    "failed",
+                    &["pdfua"],
+                    format!("Heading jumped from H{before} to H{level}"),
+                ),
+                _ => collector.record_pass(&["pdfua"]),
             }
+            previous_heading = Some(level);
         }
     }
 
     match mixed_at.filter(|_| plain_heading && numbered_heading) {
-        Some(index) => {
-            collector.add_located(
-                model,
-                index,
-                "heading-style/mixed",
-                "Document mixes unnumbered (H) and numbered (H1, H2, ...) headings",
-                "failed",
-                UA_WCAG,
-                model.location(index),
-            );
-        }
+        Some(index) => collector.add_element_issue(
+            model,
+            index,
+            "heading-style/mixed",
+            "Document mixes unnumbered (H) and numbered (H1, H2, ...) headings",
+            "failed",
+            UA_WCAG,
+        ),
         None => collector.record_pass(UA_WCAG),
     }
 

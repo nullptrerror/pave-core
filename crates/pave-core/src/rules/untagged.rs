@@ -159,10 +159,9 @@ pub fn check_untagged_content(
     hooks: &dyn ScanHooks,
     collector: &mut IssueCollector,
 ) {
-    let cutoff = collector.content_cutoff_for("content-tagging");
     let has_root = model.has_root();
     #[cfg(not(target_arch = "wasm32"))]
-    if cutoff.is_none() {
+    {
         let total_leaves: usize = pages.iter().map(|p| p.leaves.len()).sum();
         let workers = std::thread::available_parallelism()
             .map_or(1, usize::from)
@@ -298,170 +297,27 @@ pub fn check_untagged_content(
     }
 
     let mut attached: FastMap<&str, bool> = FastMap::default();
-    let mut last_marks: Option<(usize, bool)> = None;
-    let mut slots = PageKeySlots::new(["objectId", "userLineWidth", "ctm", "userBounds"]);
+    let mut last_marks: Option<usize> = None;
     for page in pages {
-        if cutoff.is_none() {
-            // Fast path: populate `attached` lazily for this page and use `PageKeySlots`.
-            if has_root {
-                for leaf in &page.leaves {
-                    if leaf.artifact || leaf.marks.is_empty() {
-                        continue;
-                    }
-                    let ptr = std::sync::Arc::as_ptr(&leaf.marks) as *const () as usize;
-                    if last_marks.is_some_and(|(p, _)| p == ptr) {
-                        continue;
-                    }
-                    last_marks = Some((ptr, false));
-                    for m in leaf.marks.iter() {
-                        if m.mcid.is_some() {
-                            if let Some(owner) = m.owner.as_deref() {
-                                attached
-                                    .entry(owner)
-                                    .or_insert_with(|| model.owner_attached(owner));
-                            }
-                        }
-                    }
+        if has_root {
+            for leaf in &page.leaves {
+                if leaf.artifact || leaf.marks.is_empty() {
+                    continue;
                 }
-            }
-            check_untagged_slice(page.page_number, &page.leaves, &attached, hooks, collector);
-            continue;
-        }
-        let mut page_passes: usize = 0;
-        let mut seen_untagged_page_path = false;
-        let mut extra_untagged_page_paths: usize = 0;
-        for (index, leaf) in page.leaves.iter().enumerate() {
-            if cutoff.is_some_and(|cut| (page.page_number, index) >= cut) {
-                collector.record_passes(STANDARDS, page_passes);
-                collector.add_issue_n(
-                    "content-tagging/untagged-path",
-                    "Line art is neither tagged nor marked as an artifact",
-                    "failed",
-                    STANDARDS,
-                    Occurrence::at(Some(page.page_number), None),
-                    extra_untagged_page_paths,
-                );
-                return;
-            }
-            let tagged = if leaf.artifact {
-                true
-            } else {
                 let ptr = std::sync::Arc::as_ptr(&leaf.marks) as *const () as usize;
-                match last_marks {
-                    Some((cached_ptr, cached_tagged)) if cached_ptr == ptr => cached_tagged,
-                    _ => {
-                        let is_tagged = leaf.marks.iter().any(|m| {
-                            m.mcid.is_some()
-                                && m.owner.as_deref().is_some_and(|owner| {
-                                    *attached
-                                        .entry(owner)
-                                        .or_insert_with(|| model.owner_attached(owner))
-                                })
-                        });
-                        last_marks = Some((ptr, is_tagged));
-                        is_tagged
+                if last_marks.replace(ptr) == Some(ptr) {
+                    continue;
+                }
+                for m in leaf.marks.iter().filter(|m| m.mcid.is_some()) {
+                    if let Some(owner) = m.owner.as_deref() {
+                        attached
+                            .entry(owner)
+                            .or_insert_with(|| model.owner_attached(owner));
                     }
                 }
-            };
-            match leaf.kind {
-                LeafKind::Text => {
-                    if tagged {
-                        page_passes += leaf.rects.len();
-                    } else {
-                        for i in 0..leaf.rects.len() {
-                            collector.add_issue(
-                                "content-tagging/untagged-text",
-                                "Text is neither tagged nor marked as an artifact",
-                                "failed",
-                                STANDARDS,
-                                Occurrence::at(Some(page.page_number), leaf.reported(i)),
-                            );
-                        }
-                    }
-                }
-                LeafKind::Image => {
-                    if tagged {
-                        page_passes += 1;
-                        continue;
-                    }
-                    let image = slots
-                        .get_str(&leaf.raw, 0)
-                        .and_then(|id| id.split_once(':'))
-                        .and_then(|(n, g)| Some((n.parse().ok()?, g.parse().ok()?)));
-                    collector.add_image_issue(
-                        "content-tagging/untagged-image",
-                        "Image is neither tagged nor marked as an artifact",
-                        "failed",
-                        STANDARDS,
-                        Occurrence::at(Some(page.page_number), leaf.reported(0)),
-                        image,
-                    );
-                }
-                LeafKind::Shading => {}
-                LeafKind::Path => {
-                    if tagged {
-                        page_passes += 1;
-                        continue;
-                    }
-                    if !leaf.in_form {
-                        if seen_untagged_page_path {
-                            extra_untagged_page_paths += 1;
-                        } else {
-                            seen_untagged_page_path = true;
-                            collector.add_issue(
-                                "content-tagging/untagged-path",
-                                "Line art is neither tagged nor marked as an artifact",
-                                "failed",
-                                STANDARDS,
-                                Occurrence::at(Some(page.page_number), None),
-                            );
-                        }
-                        continue;
-                    }
-                    let bounds = if let Some(b) = hooks.untagged_path_bounds(leaf) {
-                        Some(b)
-                    } else {
-                        let pad = slots.get_f64(&leaf.raw, 1).unwrap_or(0.0) / 2.0;
-                        let ctm = slots.get_mat(&leaf.raw, 2);
-                        ctm.and_then(|m| {
-                            let b = slots.get_rect(&leaf.raw, 3)?;
-                            crate::content_model::user_box_oriented_raw(
-                                crate::models::Bounds::new(
-                                    b[0] - pad,
-                                    b[1] - pad,
-                                    b[2] + pad,
-                                    b[3] + pad,
-                                ),
-                                m,
-                                leaf.placement,
-                            )
-                        })
-                        .or_else(|| {
-                            leaf.rects[0].map(|r| {
-                                ctm.map_or(r, |m| crate::content_model::oriented_raw(r, m))
-                            })
-                        })
-                    };
-                    collector.add_issue(
-                        "content-tagging/untagged-path",
-                        "Line art is neither tagged nor marked as an artifact",
-                        "failed",
-                        STANDARDS,
-                        Occurrence::at(Some(page.page_number), bounds),
-                    );
-                }
-                LeafKind::Form => {}
             }
         }
-        collector.record_passes(STANDARDS, page_passes);
-        collector.add_issue_n(
-            "content-tagging/untagged-path",
-            "Line art is neither tagged nor marked as an artifact",
-            "failed",
-            STANDARDS,
-            Occurrence::at(Some(page.page_number), None),
-            extra_untagged_page_paths,
-        );
+        check_untagged_slice(page.page_number, &page.leaves, &attached, hooks, collector);
     }
 }
 

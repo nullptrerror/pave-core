@@ -29,7 +29,6 @@ pub fn check_fonts(
     hooks: &dyn ScanHooks,
     collector: &mut IssueCollector,
 ) {
-    let policy = hooks.rule_policy();
     let values = FontValues::default();
     let mut seen_embedded: FastSet<Arc<str>> = FastSet::default();
     let mut seen_symbolic: FastSet<Arc<str>> = FastSet::default();
@@ -136,9 +135,7 @@ pub fn check_fonts(
                                     .is_some_and(standard),
                             )
                         }
-                        Some(name @ lopdf::Object::Name(_)) => policy
-                            .check_nonsymbolic_tt_encoding_name
-                            .then(|| standard(name)),
+                        Some(name @ lopdf::Object::Name(_)) => Some(standard(name)),
                         Some(_) => None,
                     };
                     match valid {

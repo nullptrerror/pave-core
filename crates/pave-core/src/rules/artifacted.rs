@@ -12,10 +12,9 @@ use crate::content_model::{union, Leaf, LeafKind, Mark, PageContent};
 use crate::fasthash::{FastHasher, FastMap};
 use crate::models::{Bounds, Occurrence};
 use crate::pdf_utils::get_rect;
-use crate::structure_model::{ContentRef, Kid, StructureModel};
+use crate::structure_model::StructureModel;
 use std::hash::Hasher;
 
-const CHECK: &str = "artifact-text";
 const QUALITY: &[&str] = &["quality"];
 
 /// Strict positive-area rectangle intersection.
@@ -54,7 +53,6 @@ fn body(page_box: &Bounds) -> Bounds {
 /// the string in the leaf, and its box.
 fn artifacts_in_body<'p>(
     page: &'p PageContent,
-    stream_local: bool,
     mut found: impl FnMut(&'p Leaf, &[&'p Mark], usize, Bounds),
 ) {
     let Some(body) = page.crop_box.or(page.media_box).map(|b| body(&b)) else {
@@ -66,14 +64,11 @@ fn artifacts_in_body<'p>(
         if nested_artifact(&own).is_some() || !own.iter().any(|m| m.tag == "Artifact") {
             continue;
         }
-        let to_stream = leaf.placement.and_then(crate::content_model::invert);
-        let to_stream = to_stream.filter(|_| stream_local);
         for (i, rect) in leaf.rects.iter().enumerate() {
             let Some(rect) = rect else { continue };
-            let rect = to_stream.map_or(*rect, |m| crate::content_model::map_box(m, *rect));
             let letters = text(leaf, i).any(|t| t.chars().any(char::is_alphabetic));
-            if letters && intersects(&rect, &body) {
-                found(leaf, &own, i, rect);
+            if letters && intersects(rect, &body) {
+                found(leaf, &own, i, *rect);
             }
         }
     }
@@ -103,27 +98,6 @@ fn text_and_place(leaf: &Leaf, string: usize, rect: &Bounds) -> (u64, [i64; 4]) 
     (hasher.finish(), place)
 }
 
-/// First page reachable among an element's kids in document order.
-fn first_page(model: &StructureModel, index: usize) -> Result<Option<u32>, &'static str> {
-    model.materialize(index)?;
-    let element = &model.elements[index];
-    for kid in &element.kids {
-        let page = match *kid {
-            Kid::Element(child) => first_page(model, child)?,
-            Kid::Content(i) => match element.content.get(i) {
-                Some(ContentRef::Mcid { page, .. } | ContentRef::Objr { own_page: page, .. }) => {
-                    *page
-                }
-                None => None,
-            },
-        };
-        if page.is_some() {
-            return Ok(page);
-        }
-    }
-    Ok(None)
-}
-
 pub fn check_artifacted_body_paragraphs(
     model: &StructureModel,
     pages: &[PageContent],
@@ -132,59 +106,25 @@ pub fn check_artifacted_body_paragraphs(
     // Collect Figure elements carrying `/Alt` and `/BBox`, grouped by page.
     let mut figures: FastMap<u32, Vec<Bounds>> = Default::default();
     for index in 0..model.elements.len() {
-        if !model.is_reached(index) {
-            continue;
-        }
         if model.elements[index].mapped != "Figure"
             || model.dict(index).is_none_or(|d| !d.has(b"Alt"))
         {
             continue;
         }
-        model.at(index, CHECK);
-        match first_page(model, index) {
-            Ok(Some(page)) => {
-                if let Some(b) = model.attribute(index, b"BBox").and_then(get_rect) {
-                    figures
-                        .entry(page)
-                        .or_default()
-                        .push(Bounds::new(b[0], b[1], b[2], b[3]));
-                }
-            }
-            Ok(None) => {}
-            Err(message) => {
-                collector.terminate(CHECK, message, QUALITY, Occurrence::document(), usize::MAX);
-                return;
-            }
+        let Some(page) = model.first_page(index) else {
+            continue;
+        };
+        if let Some(b) = model.attribute(index, b"BBox").and_then(get_rect) {
+            let bounds = Bounds::new(b[0], b[1], b[2], b[3]);
+            figures.entry(page).or_default().push(bounds);
         }
     }
     if !model.has_root() {
         return;
     }
-    for page in pages {
-        for (index, leaf) in page.leaves.iter().enumerate().filter(|(_, l)| {
-            l.kind == LeafKind::Text
-                && l.artifact
-                && l.decode_throws.is_some()
-                && !l.strings.is_empty()
-        }) {
-            let own = own_marks(leaf);
-            if nested_artifact(&own).is_some() || !own.iter().any(|m| m.tag == "Artifact") {
-                continue;
-            }
-            if let Some(message) = leaf.decode_throws {
-                return collector.terminate_in_content(
-                    CHECK,
-                    message,
-                    QUALITY,
-                    (page.page_number, index),
-                );
-            }
-        }
-    }
-    let stream_local = model.hooks.rule_policy().stream_local_geometry;
     let mut repeated: FastMap<_, (u32, u32)> = Default::default();
     for page in pages {
-        artifacts_in_body(page, stream_local, |leaf, _, i, rect| {
+        artifacts_in_body(page, |leaf, _, i, rect| {
             let (last, times) = repeated.entry(text_and_place(leaf, i, &rect)).or_default();
             if *last != page.page_number {
                 (*last, *times) = (page.page_number, *times + 1);
@@ -194,7 +134,6 @@ pub fn check_artifacted_body_paragraphs(
     if repeated.is_empty() {
         return;
     }
-    let every_mark = model.hooks.rule_policy().repeat_findings;
     for page in pages {
         let on_page = figures
             .get(&page.page_number)
@@ -212,41 +151,28 @@ pub fn check_artifacted_body_paragraphs(
                 for mark in leaf.marks.iter() {
                     let Some(seq) = mark.seq else { continue };
                     let entry = sequences.entry(seq).or_default();
-                    let to_stream = mark
-                        .placement
-                        .and_then(crate::content_model::invert)
-                        .filter(|_| stream_local);
                     for r in leaf.rects.iter().flatten() {
-                        *entry = union(
-                            *entry,
-                            to_stream.map_or(*r, |m| crate::content_model::map_box(m, *r)),
-                        );
+                        *entry = union(*entry, *r);
                     }
                 }
             }
         }
-        artifacts_in_body(page, stream_local, |leaf, own, i, rect| {
+        artifacts_in_body(page, |leaf, own, i, rect| {
             let container = own.last().and_then(|m| m.seq);
             let container = container.and_then(|s| sequences.get(&s).copied().flatten());
             let in_figure = container.is_some_and(|c| on_page.iter().any(|f| intersects(&c, f)));
             let (_, pages) = repeated[&text_and_place(leaf, i, &rect)];
-            let artifacts = own.iter().filter(|m| m.tag == "Artifact").count();
-            for _ in 0..if every_mark { artifacts } else { 1 } {
-                if in_figure || pages >= REPEATED_ON {
-                    collector.record_pass(QUALITY);
-                    continue;
-                }
-                collector.add_issue(
-                    "artifact-text/in-body",
-                    "Body text is marked as an artifact, so assistive technology skips it",
-                    "warning",
-                    QUALITY,
-                    Occurrence::at(
-                        (!leaf.in_form || !stream_local).then_some(page.page_number),
-                        leaf.reported(i),
-                    ),
-                );
+            if in_figure || pages >= REPEATED_ON {
+                collector.record_pass(QUALITY);
+                return;
             }
+            collector.add_issue(
+                "artifact-text/in-body",
+                "Body text is marked as an artifact, so assistive technology skips it",
+                "warning",
+                QUALITY,
+                Occurrence::at(Some(page.page_number), leaf.reported(i)),
+            );
         });
     }
 }
@@ -307,33 +233,14 @@ pub fn check_artifacts_in_tagged_content(
     collector: &mut IssueCollector,
 ) {
     const STANDARDS: &[&str] = &["pdfua", "wcag"];
-    let cutoff = collector.content_cutoff_for("artifact-nesting");
     for page in pages {
         if page.marked.is_empty() {
             continue;
         }
-        if cutoff.is_some_and(|cut| (page.page_number, 0) >= cut) {
-            continue;
-        }
         let mut sequences = SequenceBounds::new(page);
-        let reached: Option<Vec<Option<u64>>> = cutoff.map(|_| {
-            page.leaves
-                .iter()
-                .scan(None, |most: &mut Option<u64>, l| {
-                    *most = (*most).max(l.marks.iter().filter_map(|m| m.seq).max());
-                    Some(*most)
-                })
-                .collect()
-        });
         let mut page_passes: usize = 0;
         for seq in &page.marked {
             let id = seq["seq"].as_u64().unwrap_or(0);
-            if let (Some(cut), Some(reached)) = (cutoff, reached.as_deref()) {
-                let at = reached.partition_point(|&most| most < Some(id));
-                if (page.page_number, at) >= cut {
-                    break;
-                }
-            }
             let attached =
                 |o: &serde_json::Value| o.as_str().is_some_and(|o| model.owner_attached(o));
             let tagged = !seq["mcid"].is_null() && attached(&seq["ownerId"]);

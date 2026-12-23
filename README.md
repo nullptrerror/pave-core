@@ -57,7 +57,6 @@ Each entry in `issues` names one problem and lists where it occurs:
 ```
 
 - `id` is `<rule>/<finding>`. Match on it in scripts; captions may be reworded.
-- `<rule>/incomplete` means the rule stopped early because the file is damaged.
 - `references` lists the clauses the rule comes from. The full list of rules is in [`issues.rs`](crates/pave-core/src/issues.rs).
 
 See [docs/release.md](docs/release.md) for the release and distribution workflow (npm trusted publishing with provenance, GitHub Releases CLI binaries, and crates.io prerequisites).

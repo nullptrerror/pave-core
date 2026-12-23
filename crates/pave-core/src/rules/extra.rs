@@ -6,7 +6,6 @@
 
 use crate::collector::IssueCollector;
 use crate::context::ValidationContext;
-use crate::hooks::RulePolicy;
 use crate::models::{Bounds, Occurrence};
 use crate::pdf_utils::*;
 use crate::structure_model::{LogicalParent, StructureModel};
@@ -45,13 +44,9 @@ pub fn check_encryption(doc: &lopdf::Document, collector: &mut IssueCollector) {
 pub fn check_file_specifications(
     doc: &lopdf::Document,
     catalog: &Dictionary,
-    unparsable: &std::collections::HashMap<lopdf::ObjectId, String>,
-    policy: RulePolicy,
     collector: &mut IssueCollector,
 ) {
     const CHECK: &str = "embedded-file-name";
-    let skip_streams = !policy.walk_stream_dicts_for_fs;
-    let strict_abort = !policy.report_extra_defects;
     let mut invalid_types: HashSet<Option<lopdf::ObjectId>> = HashSet::new();
     let mut level: Vec<(Option<lopdf::ObjectId>, &Object)> = Vec::new();
     let mut next: Vec<(Option<lopdf::ObjectId>, &Object)> = Vec::new();
@@ -103,8 +98,6 @@ pub fn check_file_specifications(
         defer_refs: bool,
         owner: Option<lopdf::ObjectId>,
         obj: &'a Object,
-        skip_streams: bool,
-        strict_abort: bool,
         seen_gen0: &mut [u64],
         seen_other: &mut crate::fasthash::FastSet<lopdf::ObjectId>,
     ) {
@@ -113,9 +106,7 @@ pub fn check_file_specifications(
                 if !mark_seen(*id, seen_gen0, seen_other) {
                     return;
                 }
-                if strict_abort {
-                    next.push((owner, obj));
-                } else if defer_refs {
+                if defer_refs {
                     pending.push(Pending::Ref(*id));
                     *pending_refs += 1;
                 } else if let Ok(target) = doc.get_object(*id) {
@@ -123,7 +114,7 @@ pub fn check_file_specifications(
                         Object::Dictionary(_) | Object::Array(_) => {
                             next.push((Some(*id), target));
                         }
-                        Object::Stream(_) if !skip_streams => {
+                        Object::Stream(_) => {
                             next.push((Some(*id), target));
                         }
                         Object::Reference(inner) if mark_seen(*inner, seen_gen0, seen_other) => {
@@ -140,7 +131,7 @@ pub fn check_file_specifications(
                     next.push((owner, obj));
                 }
             }
-            Object::Stream(_) if !skip_streams => {
+            Object::Stream(_) => {
                 if defer_refs {
                     pending.push(Pending::Direct(owner, obj));
                 } else {
@@ -158,17 +149,16 @@ pub fn check_file_specifications(
         pending.clear();
         let mut pending_refs: usize = 0;
         #[cfg(not(target_arch = "wasm32"))]
-        let defer_refs = !strict_abort
-            && level
-                .iter()
-                .map(|(_, item)| match item {
-                    Object::Array(a) => a.len(),
-                    Object::Dictionary(d) => d.len(),
-                    Object::Stream(s) if !skip_streams => s.dict.len(),
-                    _ => 0,
-                })
-                .sum::<usize>()
-                >= 2_048;
+        let defer_refs = level
+            .iter()
+            .map(|(_, item)| match item {
+                Object::Array(a) => a.len(),
+                Object::Dictionary(d) => d.len(),
+                Object::Stream(s) => s.dict.len(),
+                _ => 0,
+            })
+            .sum::<usize>()
+            >= 2_048;
         #[cfg(target_arch = "wasm32")]
         let defer_refs = false;
         for &(owner, item) in &level {
@@ -183,14 +173,11 @@ pub fn check_file_specifications(
                             defer_refs,
                             owner,
                             o,
-                            skip_streams,
-                            strict_abort,
                             &mut seen_gen0,
                             &mut seen_other,
                         );
                     }
                 }
-                Object::Stream(_) if skip_streams => {}
                 Object::Dictionary(_) | Object::Stream(_) => {
                     let dict = match item {
                         Object::Stream(stream) => &stream.dict,
@@ -206,15 +193,6 @@ pub fn check_file_specifications(
                             other => other,
                         };
                         let Ok(name) = resolved.as_name() else {
-                            if strict_abort {
-                                return collector.terminate(
-                                    CHECK,
-                                    "Dictionary /Type entry is not a PDF name.",
-                                    &["pdfua"],
-                                    Occurrence::document(),
-                                    usize::MAX,
-                                );
-                            }
                             if invalid_types.insert(owner) {
                                 collector.add_issue(
                                     "file-syntax/type-entry",
@@ -236,8 +214,6 @@ pub fn check_file_specifications(
                                     defer_refs,
                                     owner,
                                     v,
-                                    skip_streams,
-                                    strict_abort,
                                     &mut seen_gen0,
                                     &mut seen_other,
                                 );
@@ -279,38 +255,18 @@ pub fn check_file_specifications(
                             defer_refs,
                             owner,
                             v,
-                            skip_streams,
-                            strict_abort,
                             &mut seen_gen0,
                             &mut seen_other,
                         );
                     }
                 }
                 Object::Reference(id) => {
-                    if let Some(message) = unparsable.get(id).filter(|_| strict_abort) {
-                        return collector.terminate(
-                            CHECK,
-                            message,
-                            &["pdfua"],
-                            Occurrence::document(),
-                            usize::MAX,
-                        );
-                    }
                     if let Ok(target) = doc.get_object(*id) {
-                        if strict_abort && matches!(target, Object::Stream(s) if s.lone_cr_eol) {
-                            return collector.terminate(
-                                CHECK,
-                                "missing line feed after stream keyword",
-                                &["pdfua"],
-                                Occurrence::document(),
-                                usize::MAX,
-                            );
-                        }
                         match target {
                             Object::Dictionary(_) | Object::Array(_) => {
                                 next.push((Some(*id), target));
                             }
-                            Object::Stream(_) if !skip_streams => {
+                            Object::Stream(_) => {
                                 next.push((Some(*id), target));
                             }
                             Object::Reference(inner)
@@ -358,7 +314,7 @@ pub fn check_file_specifications(
                                                                 target,
                                                             ));
                                                         }
-                                                        Object::Stream(_) if !skip_streams => {
+                                                        Object::Stream(_) => {
                                                             out.push(Resolved::Node(
                                                                 Some(id),
                                                                 target,
@@ -415,7 +371,7 @@ pub fn check_file_specifications(
                                     Object::Dictionary(_) | Object::Array(_) => {
                                         next.push((Some(id), target));
                                     }
-                                    Object::Stream(_) if !skip_streams => {
+                                    Object::Stream(_) => {
                                         next.push((Some(id), target));
                                     }
                                     Object::Reference(inner)
@@ -438,9 +394,6 @@ pub fn check_file_specifications(
 /// formula-alt and note-in-paragraph, per structure element.
 pub fn check_element_extras(model: &StructureModel, collector: &mut IssueCollector) {
     for index in 0..model.elements.len() {
-        if !model.is_reached(index) {
-            continue;
-        }
         match model.elements[index].mapped.as_str() {
             "Formula" => {
                 let alt = model
@@ -492,7 +445,7 @@ pub fn check_contents_language(
         let Some(page) = doc.get_object(page_id).ok().and_then(|o| get_dict(doc, o)) else {
             continue;
         };
-        for item in ctx.page_annotations(page).0 {
+        for item in ctx.page_annotations(page) {
             let Some(annot) = get_dict(doc, item) else {
                 continue;
             };
@@ -506,7 +459,7 @@ pub fn check_contents_language(
             let Some(owner) = annot
                 .get_opt(b"StructParent")
                 .and_then(|o| o.as_i64().ok())
-                .and_then(|key| ctx.parent_tree_get(key).ok().flatten())
+                .and_then(|key| ctx.parent_tree_get(key))
                 .and_then(|entry| model.node(entry))
             else {
                 continue;
@@ -548,7 +501,7 @@ pub fn tu_language(
         .is_some();
     if document_lang || model.chain_has(model.node_of(index), b"Lang") {
         collector.record_pass(UA_WCAG);
-    } else if collector.reaches("field-name-language", index) {
+    } else {
         collector.add_issue(
             "field-name-language/undetermined",
             "Language of the form field description (/TU) is not declared",

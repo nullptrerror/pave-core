@@ -262,7 +262,7 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
         else {
             continue;
         };
-        let has_annots = !ctx.page_annotations(page).0.is_empty();
+        let has_annots = !ctx.page_annotations(page).is_empty();
         if !has_annots {
             continue;
         }
@@ -369,18 +369,6 @@ fn check_identifier(xmp: &XmlDocument, text: &str, collector: &mut IssueCollecto
 /// Checks whether the active document title (newer of XMP `dc:title` and Info `/Title`)
 /// looks auto-generated from a file path or file name.
 fn check_title_generated(ctx: &ValidationContext, collector: &mut IssueCollector) {
-    let meta_bad = ctx
-        .hooks
-        .is_metadata_undecodable(ctx.doc)
-        .unwrap_or_else(|| metadata_undecodable(ctx.doc));
-    if ctx.hooks.rule_policy().abort_on_undecodable_metadata && meta_bad {
-        collector.terminate_generic(
-            "title-quality",
-            crate::structure_model::NULL_REFERENCE,
-            &["quality"],
-        );
-        return;
-    }
     let info = ctx
         .doc
         .trailer

@@ -281,17 +281,11 @@ pub fn check_toci_destinations(
     pages: &[PageContent],
     collector: &mut IssueCollector,
 ) {
-    if collector.is_terminated(CHECK) {
-        return;
-    }
     let doc = model.doc;
-    let strict_top = model.hooks.rule_policy().strict_toci_top;
     let headings: Vec<(u32, f64, Vec<char>)> = (0..model.elements.len())
         .filter(|&i| HEADINGS.contains(&model.elements[i].mapped.as_str()))
         .filter_map(|i| {
-            let page = crate::rules::text::first_page(model, i, false)
-                .ok()
-                .flatten()?;
+            let page = model.first_page(i)?;
             let bounds = model.pages(i).bounds_on(page)?;
             Some((
                 page,
@@ -327,16 +321,9 @@ pub fn check_toci_destinations(
         let Some(destination) = link_destination_object(doc, annot) else {
             continue;
         };
-        let titles: Vec<Vec<char>> = if strict_top {
-            let contents = get_dict_entry(doc, annot, b"Contents").and_then(get_str);
-            vec![normalize(&contents.unwrap_or_else(|| {
-                crate::rules::text::element_text(model, link, pages)
-            }))]
-        } else {
-            let titles = titles(model, toci, link, annot, pages);
-            let titles = titles.iter().map(|t| normalize(without_page_number(t)));
-            titles.collect()
-        };
+        let titles = titles(model, toci, link, annot, pages);
+        let titles = titles.iter().map(|t| normalize(without_page_number(t)));
+        let titles: Vec<Vec<char>> = titles.collect();
         let explicit = match resolve_destination(doc, catalog, destination) {
             Destination::Named => {
                 collector.add_element_issue(
@@ -366,16 +353,14 @@ pub fn check_toci_destinations(
             Some(Object::Reference(page_id)) => model.page_number(*page_id),
             _ => None,
         }) else {
-            if !strict_top {
-                collector.add_element_issue(
-                    model,
-                    toci,
-                    &format!("{CHECK}/invalid"),
-                    "Link of this table of contents entry has no valid target",
-                    "warning",
-                    &["quality"],
-                );
-            }
+            collector.add_element_issue(
+                model,
+                toci,
+                &format!("{CHECK}/invalid"),
+                "Link of this table of contents entry has no valid target",
+                "warning",
+                &["quality"],
+            );
             continue;
         };
         let top_at = match explicit.get(1).and_then(get_name_string).as_deref() {
@@ -384,19 +369,13 @@ pub fn check_toci_destinations(
             Some("FitR") => Some(5),
             _ => None,
         };
-        let (top, page) = match top_at.map(|i| explicit.get(i).and_then(get_number)) {
-            Some(Some(top)) => (Some(top), Some(page)),
-            Some(None) if strict_top => continue,
-            None if strict_top => (Some(0.0), None),
-            _ => (None, Some(page)),
-        };
+        let top = top_at.and_then(|i| explicit.get(i).and_then(get_number));
         if titles.is_empty() {
             continue;
         }
-        let on_page = || headings.iter().filter(|h| Some(h.0) == page);
+        let on_page = || headings.iter().filter(|h| h.0 == page);
         // The top of the page shows all of it, and a target above a heading shows the heading.
-        let page_top = page.and_then(|page| page_by_number(pages, page));
-        let page_top = page_top.and_then(|p| p.crop_box.or(p.media_box));
+        let page_top = page_by_number(pages, page).and_then(|p| p.crop_box.or(p.media_box));
         let page_top = page_top.map_or(f64::INFINITY, |b| b.top.max(b.bottom) - 1.0);
         let first_below = top.map_or(f64::INFINITY, |top| {
             let tops = on_page().map(|h| h.1).filter(|&heading| heading <= top);
@@ -404,12 +383,11 @@ pub fn check_toci_destinations(
         });
         let shown = |heading: f64| {
             top.is_none_or(|top| {
-                (top - heading).abs() <= 20.0
-                    || (!strict_top && (top >= page_top || heading == first_below))
+                (top - heading).abs() <= 20.0 || top >= page_top || heading == first_below
             })
         };
         let named = |heading: &[char]| {
-            (strict_top || !heading.is_empty())
+            !heading.is_empty()
                 && titles.iter().any(|text| {
                     contains(heading, text)
                         || contains(text, heading)
@@ -421,18 +399,17 @@ pub fn check_toci_destinations(
             collector.record_pass(&["quality"]);
             continue;
         }
-        if page.is_some_and(|page| is_unchecked(pages, page)) {
+        if is_unchecked(pages, page) {
             continue;
         }
-        let page = page.filter(|_| !strict_top && !on_page().any(|h| named(&h.2)));
-        let untagged = page.is_some_and(|page| {
+        let untagged = !on_page().any(|h| named(&h.2)) && {
             let text = texts.entry(page).or_insert_with(|| page_text(pages, page));
             // The entry itself may be on that page.
             let own = usize::from(model.location(toci).page_number == Some(page));
             let titles = titles.iter().map(|t| t.iter().collect::<String>());
             let mut titles = titles.filter(|title| !title.is_empty());
             titles.any(|title| text.matches(&title).count() > own)
-        });
+        };
         let (finding, caption) = if untagged {
             (
                 "not-a-heading",

@@ -234,8 +234,6 @@ pub struct Leaf {
     pub glyph_rects: Runs<Bounds>,
     /// Text leaves: per-string axis flip flags for rotated text corner reporting.
     pub flips: Vec<[bool; 2]>,
-    /// Text leaves: optional error message when strict font decoding throws.
-    pub decode_throws: Option<&'static str>,
     /// Text leaves: whether the font has a `/ToUnicode` stream.
     pub to_unicode: bool,
     /// Form XObject placement matrix (`/Matrix` * CTM at `Do`).
@@ -264,7 +262,6 @@ impl Leaf {
             strings: Runs::default(),
             glyph_rects: Runs::default(),
             flips: Vec::new(),
-            decode_throws: self.decode_throws,
             to_unicode: self.to_unicode,
             placement: self.placement,
             fill_rect: self.fill_rect.clone(),
@@ -528,8 +525,6 @@ impl PageContent {
             crop_box: self.crop_box,
             rotation: self.rotation,
             unread: self.unread.clone(),
-            unparsable: self.unparsable.clone(),
-            unparsable_escapes: self.unparsable_escapes,
             invalid_colours: Vec::new(),
             content_defects: Vec::new(),
             sequences: Default::default(),
@@ -556,10 +551,6 @@ pub struct PageContent {
     pub rotation: i64,
     /// What could not be analysed; empty when the whole page was.
     pub unread: Vec<Unread>,
-    /// Diagnostic when the page was dropped as unparsable under `RulePolicy::drop_unparsable_pages`.
-    pub unparsable: Option<String>,
-    /// True when `unparsable` escapes element visitor callbacks to terminate the active check.
-    pub unparsable_escapes: bool,
     /// Colour operators with mismatched operand counts (ISO 32000-1, 8.6.8).
     pub invalid_colours: Vec<String>,
     /// Content-stream defects detected during lenient page analysis.
@@ -582,8 +573,6 @@ impl PageContent {
             crop_box: None,
             rotation: 0,
             unread,
-            unparsable: None,
-            unparsable_escapes: false,
             invalid_colours: Vec::new(),
             content_defects: Vec::new(),
             sequences: HashMap::new(),
@@ -1265,7 +1254,6 @@ fn leaf_from_record_ref(
         render_cache: std::sync::OnceLock::new(),
         placement: field(PLACEMENT).and_then(|b| matrix_of(crate::leafcode::View::new(b))),
         flips,
-        decode_throws: None,
         to_unicode: false,
     })
 }
@@ -1562,7 +1550,6 @@ fn leaf_owned(
         render_cache: std::sync::OnceLock::new(),
         placement: found.read(PLACEMENT, matrix_of, matrix_of),
         flips,
-        decode_throws: None,
         to_unicode: false,
     };
     if kind == LeafKind::Text {
@@ -1726,61 +1713,27 @@ pub fn lone_cr_defect(id: ObjectId) -> String {
     )
 }
 
-/// Marker prefix for escaping content-parser exceptions supplied by `ScanHooks::pre_scan`.
-pub const PARSE_EXCEPTION: &str = "\u{1}";
 /// Marker prefix for pre-computed ISO 32000-1 content syntax defects.
 const SYNTAX_DEFECT: &str = "\u{2}";
 
 /// Collects ISO 32000-1 content-stream defects for a page (lone-CR streams, syntax/operator
 /// defects, operator state/operand violations, and indirect references inside embedded CMaps).
 /// `cmap_references` are the fonts whose CMap holds one.
-pub fn content_defects(
-    doc: &Document,
-    contents: &[ObjectId],
+fn content_defects(
     streams: &[ObjectId],
     failing: &HashMap<ObjectId, String>,
     state_violation: Option<&str>,
     cmap_references: &[&str],
 ) -> Vec<String> {
     let mut defects = Vec::new();
-    let decoded = |id: ObjectId| {
-        doc.get_object(id)
-            .ok()
-            .and_then(|o| o.as_stream().ok())
-            .map(|s| {
-                crate::pdf_utils::decompress_stream_or_raw(
-                    s,
-                    crate::pdf_utils::MAX_CONTENT_DECOMPRESSED_BYTES,
-                )
-            })
-    };
     for &id in streams {
         let Some(message) = failing.get(&id) else {
             continue;
         };
-        if let Some(defect) = message.strip_prefix(SYNTAX_DEFECT) {
-            defects.push(defect.to_string());
-            continue;
-        }
-        if !message.starts_with(PARSE_EXCEPTION) {
-            defects.push(lone_cr_defect(id));
-            continue;
-        }
-        let data = if contents.first() == Some(&id) {
-            let mut data = Vec::new();
-            for (i, &c) in contents.iter().enumerate() {
-                if i > 0 {
-                    data.push(b'\n');
-                }
-                data.extend(decoded(c).unwrap_or_default());
-            }
-            data
-        } else {
-            decoded(id).unwrap_or_default()
-        };
-        if let Some(defect) = content_syntax_defect(&data) {
-            defects.push(defect);
-        }
+        defects.push(match message.strip_prefix(SYNTAX_DEFECT) {
+            Some(defect) => defect.to_string(),
+            None => lone_cr_defect(id),
+        });
     }
     if let Some(violation) = state_violation {
         let operator = violation.split('\'').nth(1).unwrap_or("?");
@@ -1802,6 +1755,37 @@ pub fn content_defects(
         ));
     }
     defects
+}
+
+/// Why the content of a page that could not be walked cannot be read: the filter of a stream, or
+/// else the syntax.
+fn undecodable_content(doc: &Document, contents: &[ObjectId]) -> Option<String> {
+    let mut data = Vec::new();
+    for (i, &id) in contents.iter().enumerate() {
+        if i > 0 {
+            data.push(b'\n');
+        }
+        let Some(stream) = doc.get_object(id).ok().and_then(|o| o.as_stream().ok()) else {
+            continue;
+        };
+        let remaining = crate::pdf_utils::MAX_CONTENT_DECOMPRESSED_BYTES.saturating_sub(data.len());
+        match stream.decompressed_content_with_limit(remaining) {
+            Ok(decoded) => data.extend(decoded),
+            Err(lopdf::Error::Decompress(lopdf::DecompressError::MemoryLimitExceeded {
+                ..
+            })) => {
+                return Some(
+                    "Content stream exceeds decompression limit (ISO 32000-1, 7.4)".to_string(),
+                )
+            }
+            Err(reason) => {
+                return Some(format!(
+                    "Content stream cannot be decoded: {reason} (ISO 32000-1, 7.4)"
+                ))
+            }
+        }
+    }
+    content_syntax_defect(&data)
 }
 
 /// Returns true when `op` is a standard PDF content-stream operator (ISO 32000-1, Annex A).
@@ -2544,7 +2528,6 @@ impl Drop for BuildSlot<'_> {
 struct PageBuilder {
     decoders: Decoders,
     cmaps: Arc<CMaps>,
-    throws: HashMap<String, Option<&'static str>>,
     cmap_references: HashMap<String, bool>,
     fonts: FontShare,
     glyphs: Vec<Glyph>,
@@ -2555,7 +2538,6 @@ impl PageBuilder {
         Self {
             decoders: Decoders::sharing(cmaps.clone()),
             cmaps: cmaps.clone(),
-            throws: HashMap::new(),
             cmap_references: HashMap::new(),
             fonts: FontShare::sharing(fonts),
             glyphs: Vec::new(),
@@ -2581,7 +2563,6 @@ impl PageBuilder {
         hooks: &dyn ScanHooks,
     ) -> PageContent {
         let page_number = index as u32 + 1;
-        let drop_unparsable = hooks.rule_policy().drop_unparsable_pages;
         match walked {
             Ok((mut inventory, mut batch, text_ops)) => {
                 let clips = match inventory["clipShapes"].take() {
@@ -2714,16 +2695,6 @@ impl PageBuilder {
                                         hooks,
                                         sidecar_range.map(|(s, e)| (&text_ops, s, e)),
                                     );
-                                    if let Some(font) = l.font_object.as_deref() {
-                                        l.decode_throws = match self.throws.get(font) {
-                                            Some(&known) => known,
-                                            None => {
-                                                *self.throws.entry(font.to_string()).or_insert_with(
-                                                    || hooks.text_decoding_throws(doc, font),
-                                                )
-                                            }
-                                        };
-                                    }
                                     l.compact();
                                     batch.mark_strip_text_runs(i);
                                 }
@@ -2771,15 +2742,6 @@ impl PageBuilder {
                                 hooks,
                                 sidecar_range.map(|(s, e)| (&text_ops, s, e)),
                             );
-                            if let Some(font) = l.font_object.as_deref() {
-                                l.decode_throws = match self.throws.get(font) {
-                                    Some(&known) => known,
-                                    None => *self
-                                        .throws
-                                        .entry(font.to_string())
-                                        .or_insert_with(|| hooks.text_decoding_throws(doc, font)),
-                                };
-                            }
                             batch.mark_strip_text_runs(i);
                             l.compact();
                         } else if !l.clip_shapes.is_empty() {
@@ -2846,94 +2808,46 @@ impl PageBuilder {
                         .filter_map(|(n, g)| Some((n.parse().ok()?, g.parse().ok()?)))
                 };
                 let mut walker_failing: Option<HashMap<ObjectId, String>> = None;
-                if !drop_unparsable {
-                    if let Some(map) = inventory["streamSyntaxDefects"].as_object() {
-                        if !map.is_empty() {
-                            let mut merged = failing.clone();
-                            for (key, val) in map {
-                                let Some(defect) = val.as_str() else {
-                                    continue;
-                                };
-                                let id = if key.is_empty() {
-                                    contents.first().copied()
-                                } else {
-                                    key.split_once(':')
-                                        .and_then(|(n, g)| Some((n.parse().ok()?, g.parse().ok()?)))
-                                };
-                                if let Some(id) = id {
-                                    merged
-                                        .entry(id)
-                                        .or_insert_with(|| format!("{SYNTAX_DEFECT}{defect}"));
-                                }
+                if let Some(map) = inventory["streamSyntaxDefects"].as_object() {
+                    if !map.is_empty() {
+                        let mut merged = failing.clone();
+                        for (key, val) in map {
+                            let Some(defect) = val.as_str() else {
+                                continue;
+                            };
+                            let id = if key.is_empty() {
+                                contents.first().copied()
+                            } else {
+                                key.split_once(':')
+                                    .and_then(|(n, g)| Some((n.parse().ok()?, g.parse().ok()?)))
+                            };
+                            if let Some(id) = id {
+                                merged
+                                    .entry(id)
+                                    .or_insert_with(|| format!("{SYNTAX_DEFECT}{defect}"));
                             }
-                            walker_failing = Some(merged);
                         }
+                        walker_failing = Some(merged);
                     }
                 }
                 let eff_failing = walker_failing.as_ref().unwrap_or(failing);
-                let unparsable = contents
-                    .iter()
-                    .find_map(|id| eff_failing.get(id).cloned())
-                    .or_else(|| text(&inventory["operatorStateViolation"]))
-                    .or_else(|| {
-                        if eff_failing.is_empty() {
-                            None
-                        } else {
-                            painted().find_map(|id: ObjectId| eff_failing.get(&id).cloned())
-                        }
-                    });
-                let (unparsable, unparsable_escapes) = match unparsable {
-                    Some(m) => (
-                        Some(
-                            m.trim_start_matches(PARSE_EXCEPTION)
-                                .trim_start_matches(SYNTAX_DEFECT)
-                                .to_string(),
-                        ),
-                        m.starts_with(PARSE_EXCEPTION),
-                    ),
-                    None => match leaves
-                        .iter()
-                        .filter_map(|l| l.font_object.as_deref())
-                        .find(|f| self.cmap_has_reference(doc, f))
-                    {
-                        Some(_) => (
-                            Some(
-                                "found reference while parsing but no indirect object repository set"
-                                    .to_string(),
-                            ),
-                            true,
-                        ),
-                        None => (None, false),
-                    },
+                let streams: Vec<ObjectId> = if eff_failing.is_empty() {
+                    Vec::new()
+                } else {
+                    contents.iter().copied().chain(painted()).collect()
                 };
-                let (unparsable, unparsable_escapes, content_defects) =
-                    if drop_unparsable || unparsable.is_none() {
-                        (unparsable, unparsable_escapes, Vec::new())
-                    } else {
-                        let streams: Vec<ObjectId> =
-                            contents.iter().copied().chain(painted()).collect();
-                        let cmap_references: Vec<&str> = leaves
-                            .iter()
-                            .filter_map(|l| l.font_object.as_deref())
-                            .filter(|f| self.cmap_has_reference(doc, f))
-                            .collect();
-                        (
-                            None,
-                            false,
-                            content_defects(
-                                doc,
-                                &contents,
-                                &streams,
-                                eff_failing,
-                                text(&inventory["operatorStateViolation"]).as_deref(),
-                                &cmap_references,
-                            ),
-                        )
-                    };
-                if unparsable.is_some() {
-                    leaves.clear();
-                    sequences.clear();
-                } else if !leaves.is_empty() {
+                let cmap_references: Vec<&str> = leaves
+                    .iter()
+                    .filter_map(|l| l.font_object.as_deref())
+                    .filter(|f| self.cmap_has_reference(doc, f))
+                    .collect();
+                let content_defects = content_defects(
+                    &streams,
+                    eff_failing,
+                    text(&inventory["operatorStateViolation"]).as_deref(),
+                    &cmap_references,
+                );
+                if !leaves.is_empty() {
                     // Fields already extracted onto typed `Leaf` members do not need to be
                     // hashed or retained inside `packed::Data`. On text-free pages in default
                     // mode, contrast backdrop path geometry is also never read.
@@ -3272,35 +3186,26 @@ impl PageBuilder {
                         }
                     }
                 }
-                let marked = if unparsable.is_some() {
-                    Vec::new()
-                } else {
-                    match inventory["markedSequences"].take() {
-                        Value::Array(m) => m,
-                        _ => Vec::new(),
-                    }
+                let marked = match inventory["markedSequences"].take() {
+                    Value::Array(m) => m,
+                    _ => Vec::new(),
                 };
-                let mut unread: Vec<Unread> = if unparsable.is_some() {
-                    Vec::new()
-                } else {
-                    serde_json::from_value(inventory["unread"].take()).unwrap_or_default()
-                };
+                let mut unread: Vec<Unread> =
+                    serde_json::from_value(inventory["unread"].take()).unwrap_or_default();
                 for part in &mut unread {
                     part.reported &= !content_defects.is_empty();
                 }
                 let mut sequence_texts = HashMap::new();
-                if unparsable.is_none() {
-                    for seq in &marked {
-                        let (Some(mcid), Some(own)) = (
-                            seq["mcid"].as_i64(),
-                            seq["alt"].as_str().or(seq["actualText"].as_str()),
-                        ) else {
-                            continue;
-                        };
-                        sequence_texts
-                            .entry((text(&seq["streamObjectId"]), mcid))
-                            .or_insert_with(|| own.to_string());
-                    }
+                for seq in &marked {
+                    let (Some(mcid), Some(own)) = (
+                        seq["mcid"].as_i64(),
+                        seq["alt"].as_str().or(seq["actualText"].as_str()),
+                    ) else {
+                        continue;
+                    };
+                    sequence_texts
+                        .entry((text(&seq["streamObjectId"]), mcid))
+                        .or_insert_with(|| own.to_string());
                 }
                 PageContent {
                     page_number,
@@ -3309,8 +3214,6 @@ impl PageBuilder {
                     rotation: inventory["rotation"].as_i64().unwrap_or(0).rem_euclid(360),
                     leaves,
                     unread,
-                    unparsable,
-                    unparsable_escapes,
                     invalid_colours: inventory["invalidColourOperands"]
                         .as_array()
                         .map(|a| {
@@ -3344,104 +3247,38 @@ impl PageBuilder {
                         _ => Vec::new(),
                     })
                     .unwrap_or_default();
-                let rejected = contents.iter().find_map(|id| failing.get(id).cloned());
-                let (unparsable, unparsable_escapes, content_defects) = match rejected {
-                    Some(m) if drop_unparsable => (
-                        Some(m.trim_start_matches(PARSE_EXCEPTION).to_string()),
-                        m.starts_with(PARSE_EXCEPTION),
-                        Vec::new(),
-                    ),
-                    Some(_) => (
-                        None,
-                        false,
-                        content_defects(doc, &contents, &contents, failing, None, &[]),
-                    ),
-                    None if !drop_unparsable && error.ends_with("invalid page Contents") => (
-                        None,
-                        false,
-                        vec![
-                            "Page /Contents entry must be a stream or an array of streams (ISO 32000-1, Table 30)"
-                                .to_string(),
-                        ],
-                    ),
-                    None if !drop_unparsable && error.ends_with("invalid page MediaBox") => (
-                        None,
-                        false,
-                        vec![
-                            "Page /MediaBox entry must be an array of four numbers (ISO 32000-1, 7.9.5 & Table 30)"
-                                .to_string(),
-                        ],
-                    ),
-                    None if !drop_unparsable && error.ends_with("invalid page CropBox") => (
-                        None,
-                        false,
-                        vec![
-                            "Page /CropBox entry must be an array of four numbers (ISO 32000-1, 7.9.5 & Table 30)"
-                                .to_string(),
-                        ],
-                    ),
-                    None if !drop_unparsable
-                        && (error.contains("memory limit")
-                            || error.contains("byte limit")
-                            || error.contains("MemoryLimitExceeded")) =>
-                    {
-                        (
-                            None,
-                            false,
-                            vec![
-                                "Content stream exceeds decompression limit (ISO 32000-1, 7.4)"
-                                    .to_string(),
-                            ],
-                        )
-                    }
-                    None if !drop_unparsable && !contents.is_empty() => {
-                        let mut data = Vec::new();
-                        let mut defect = None;
-                        for (i, &c) in contents.iter().enumerate() {
-                            if i > 0 {
-                                data.push(b'\n');
-                            }
-                            if let Some(s) = doc.get_object(c).ok().and_then(|o| o.as_stream().ok())
-                            {
-                                let remaining = crate::pdf_utils::MAX_CONTENT_DECOMPRESSED_BYTES
-                                    .saturating_sub(data.len());
-                                match s.decompressed_content_with_limit(remaining) {
-                                    Ok(dec) => data.extend(dec),
-                                    Err(lopdf::Error::Decompress(
-                                        lopdf::DecompressError::MemoryLimitExceeded { .. },
-                                    )) => {
-                                        defect = Some(
-                                            "Content stream exceeds decompression limit (ISO 32000-1, 7.4)"
-                                                .to_string(),
-                                        );
-                                        break;
-                                    }
-                                    Err(reason) => {
-                                        defect = Some(format!(
-                                            "Content stream cannot be decoded: {reason} (ISO 32000-1, 7.4)"
-                                        ));
-                                        break;
-                                    }
-                                }
-                            }
-                        }
-                        let defect = defect.or_else(|| content_syntax_defect(&data));
-                        (None, false, defect.into_iter().collect())
-                    }
-                    None => (None, false, Vec::new()),
-                };
-                let unread = if unparsable.is_some() {
-                    Vec::new()
+                let content_defects = if contents.iter().any(|id| failing.contains_key(id)) {
+                    content_defects(&contents, failing, None, &[])
+                } else if error.ends_with("invalid page Contents") {
+                    vec![
+                        "Page /Contents entry must be a stream or an array of streams (ISO 32000-1, Table 30)"
+                            .to_string(),
+                    ]
+                } else if error.ends_with("invalid page MediaBox") {
+                    vec![
+                        "Page /MediaBox entry must be an array of four numbers (ISO 32000-1, 7.9.5 & Table 30)"
+                            .to_string(),
+                    ]
+                } else if error.ends_with("invalid page CropBox") {
+                    vec![
+                        "Page /CropBox entry must be an array of four numbers (ISO 32000-1, 7.9.5 & Table 30)"
+                            .to_string(),
+                    ]
+                } else if error.contains("memory limit")
+                    || error.contains("byte limit")
+                    || error.contains("MemoryLimitExceeded")
+                {
+                    vec![
+                        "Content stream exceeds decompression limit (ISO 32000-1, 7.4)".to_string(),
+                    ]
                 } else {
-                    let reported = !content_defects.is_empty();
-                    vec![Unread {
-                        reason: error,
-                        reported,
-                    }]
+                    undecodable_content(doc, &contents).into_iter().collect()
                 };
+                let unread = vec![Unread {
+                    reason: error,
+                    reported: !content_defects.is_empty(),
+                }];
                 PageContent {
-                    unparsable,
-                    unparsable_escapes,
                     content_defects,
                     ..PageContent::unread(page_number, unread)
                 }

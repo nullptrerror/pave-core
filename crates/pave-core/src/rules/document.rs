@@ -6,7 +6,6 @@
 
 use crate::collector::IssueCollector;
 use crate::context::ValidationContext;
-use crate::hooks::RulePolicy;
 use crate::models::Occurrence;
 use crate::pdf_utils::*;
 use crate::role_map::{structure_type, type_name};
@@ -68,45 +67,6 @@ pub const STANDARD_TYPES: &[&str] = &[
     "Formula",
     "Form",
 ];
-
-/// Reports pages marked unparsable during content walking (one finding or pass per page).
-pub fn check_parsable(pages: &[crate::content_model::PageContent], collector: &mut IssueCollector) {
-    for page in pages {
-        match &page.unparsable {
-            Some(message) => collector.add_issue(
-                "file-syntax/unreadable",
-                &format!("Part of the file could not be read: {message}"),
-                "failed",
-                UA_WCAG,
-                Occurrence::document(),
-            ),
-            None => collector.record_pass(UA_WCAG),
-        }
-    }
-}
-
-/// Reports pages whose `/Annots` array contains an unparsable indirect object.
-pub fn check_annotations_parsable(ctx: &ValidationContext, collector: &mut IssueCollector) {
-    for &page_id in ctx.pages.values() {
-        let Some(page) = ctx
-            .doc
-            .get_object(page_id)
-            .ok()
-            .and_then(|o| get_dict(ctx.doc, o))
-        else {
-            continue;
-        };
-        if let (_, Some(message)) = ctx.page_annotations(page) {
-            collector.add_issue(
-                "file-syntax/unreadable",
-                &format!("Part of the file could not be read: {message}"),
-                "failed",
-                UA_WCAG,
-                Occurrence::document(),
-            );
-        }
-    }
-}
 
 /// Reports colour operators whose operand count does not match their colour space (ISO 32000-1, 8.6.8).
 pub fn check_colour_operands(
@@ -196,6 +156,7 @@ pub fn check_content_defects(
     pages: &[crate::content_model::PageContent],
     collector: &mut IssueCollector,
 ) {
+    collector.record_passes(UA_WCAG, pages.len());
     for page in pages {
         let mut seen = HashSet::new();
         for message in page.content_defects.iter().filter(|m| seen.insert(*m)) {
@@ -225,229 +186,105 @@ pub fn check_content_defects(
     }
 }
 
-/// Checks whose content visitors resolve marked-content owners through the ParentTree.
-const PARENT_RESOLVING: [(&str, &[&str]); 9] = [
-    ("content-tagging", UA_WCAG),
-    ("artifact-nesting", UA_WCAG),
-    ("tagged-nesting", UA_WCAG),
-    ("unicode-mapping", UA_WCAG),
-    ("text-language", UA_WCAG),
-    ("alt-language", UA_WCAG),
-    ("actual-text-language", UA_WCAG),
-    ("expansion-language", UA_WCAG),
-    ("url-text", &["quality"]),
-];
-
-/// Verifies ParentTree lookups and (under strict ancestor typing) `/Type` validity on
-/// marked-content sequence owners.
-pub fn check_parent_lookups(
-    ctx: &ValidationContext,
-    pages: &[crate::content_model::PageContent],
-    collector: &mut IssueCollector,
-) {
-    let mut readable = HashSet::new();
-    let strict_ancestor = ctx.hooks.rule_policy().strict_ancestor_type_in_content;
-    let (mut owners_read, mut ancestors_threw) = (HashSet::new(), false);
-    for page in pages {
-        for (i, leaf) in page.leaves.iter().enumerate() {
-            let Some(mark) = leaf.marks.iter().find(|m| m.mcid.is_some()) else {
-                continue;
-            };
-            let stream = mark
-                .stream
-                .as_deref()
-                .and_then(|s| s.split_once(':'))
-                .and_then(|(n, g)| Some((n.parse().ok()?, g.parse().ok()?)));
-            let Some(&key) = ctx.stream_struct_parents.get(&(page.page_number, stream)) else {
-                continue;
-            };
-            if !readable.contains(&key) {
-                match ctx.parent_tree_get(key) {
-                    Ok(_) => {
-                        readable.insert(key);
-                    }
-                    Err(message) => {
-                        for (check, standards) in PARENT_RESOLVING {
-                            collector.terminate_in_content(
-                                check,
-                                &message,
-                                standards,
-                                (page.page_number, i),
-                            );
-                        }
-                        return;
-                    }
-                }
-            }
-            if strict_ancestor && !ancestors_threw {
-                if let Some(owner) = mark.owner.as_deref().filter(|o| !owners_read.contains(o)) {
-                    if ancestor_type_throws(ctx.doc, owner) {
-                        for (check, standards) in &PARENT_RESOLVING[..8] {
-                            collector.terminate_in_content(
-                                check,
-                                "Structure element ancestor has an unexpected /Type",
-                                standards,
-                                (page.page_number, i),
-                            );
-                        }
-                        ancestors_threw = true;
-                    } else {
-                        owners_read.insert(owner);
-                    }
-                }
-            }
-        }
-    }
-}
-
-/// Returns whether any `/P` ancestor of `owner` (up to `/StructTreeRoot`) has a `/Type`
-/// name other than `StructElem`.
-fn ancestor_type_throws(doc: &lopdf::Document, owner: &str) -> bool {
-    let Some(id) = owner
-        .split_once(':')
-        .and_then(|(n, g)| Some((n.parse::<u32>().ok()?, g.parse::<u16>().ok()?)))
-    else {
-        return false;
-    };
-    let Ok(mut dict) = doc.get_dictionary(id) else {
-        return false;
-    };
-    for _ in 0..256 {
-        let Some(parent) = dict.get_opt(b"P").and_then(|p| get_dict(doc, p)) else {
-            return false;
-        };
-        match get_dict_entry(doc, parent, b"Type").and_then(|t| t.as_name().ok()) {
-            Some(b"StructTreeRoot") => return false,
-            None | Some(b"StructElem") => {}
-            Some(_) => return true,
-        }
-        dict = parent;
-    }
-    false
-}
-
-/// Reports kid-list traversal failures (and records fatal traversal failure in `collector.ext`
-/// when `RulePolicy::record_structure_traversal_failure` is set).
-pub fn check_structure_parsable(model: &StructureModel, collector: &mut IssueCollector) {
-    let (failures, end) = model.traversal();
-    for message in failures {
-        collector.add_issue(
-            "file-syntax/unreadable",
-            &format!("Part of the file could not be read: {message}"),
-            "failed",
-            UA_WCAG,
-            Occurrence::document(),
-        );
-    }
-    if let Some(message) =
-        end.filter(|_| model.hooks.rule_policy().record_structure_traversal_failure)
-    {
-        collector.ext.structure_failure.get_or_insert(message);
-    }
-}
-
 /// Reports structural and kid-list defects recovered during lenient traversal (ISO 32000-1).
 pub fn check_structure_kids(
     model: &StructureModel,
     pages: &[crate::content_model::PageContent],
     collector: &mut IssueCollector,
 ) {
-    if model.hooks.rule_policy().report_extra_defects {
-        crate::rules::marked_ids::check_marked_identifiers(model, pages, collector);
-        let by_number: std::collections::HashMap<u32, &crate::content_model::PageContent> = pages
-            .iter()
-            .filter(|p| p.unread.is_empty())
-            .map(|p| (p.page_number, p))
-            .collect();
-        let streams: std::collections::HashMap<u32, HashSet<&Option<String>>> = by_number
-            .iter()
-            .map(|(&n, p)| (n, p.sequences.keys().map(|(stream, _)| stream).collect()))
-            .collect();
-        for repeated in &model.repeated {
-            let (id, message) = if repeated.above {
-                (
-                    "file-syntax/structure-loop",
-                    "Structure element is one of its own descendants (ISO 32000-1, 14.7.2)",
-                )
-            } else {
-                (
-                    "file-syntax/structure-parents",
-                    "Structure element is listed as a kid more than once (ISO 32000-1, Table 323)",
-                )
-            };
-            let location = model.place(repeated.element);
-            collector.add_issue(id, message, "failed", UA_WCAG, location);
+    crate::rules::marked_ids::check_marked_identifiers(model, pages, collector);
+    let by_number: std::collections::HashMap<u32, &crate::content_model::PageContent> = pages
+        .iter()
+        .filter(|p| p.unread.is_empty())
+        .map(|p| (p.page_number, p))
+        .collect();
+    let streams: std::collections::HashMap<u32, HashSet<&Option<String>>> = by_number
+        .iter()
+        .map(|(&n, p)| (n, p.sequences.keys().map(|(stream, _)| stream).collect()))
+        .collect();
+    for repeated in &model.repeated {
+        let (id, message) = if repeated.above {
+            (
+                "file-syntax/structure-loop",
+                "Structure element is one of its own descendants (ISO 32000-1, 14.7.2)",
+            )
+        } else {
+            (
+                "file-syntax/structure-parents",
+                "Structure element is listed as a kid more than once (ISO 32000-1, Table 323)",
+            )
+        };
+        let location = model.place(repeated.element);
+        collector.add_issue(id, message, "failed", UA_WCAG, location);
+    }
+    for &index in &model.too_deep {
+        const CAPTION: &str = "Structure elements nested too deeply could not be checked";
+        if collector.unchecked.last().map(String::as_str) != Some(CAPTION) {
+            collector.unchecked.push(CAPTION.to_string());
         }
-        for &index in &model.too_deep {
-            const CAPTION: &str = "Structure elements nested too deeply could not be checked";
-            if collector.unchecked.last().map(String::as_str) != Some(CAPTION) {
-                collector.unchecked.push(CAPTION.to_string());
-            }
+        let location = model.place(index);
+        collector.add_issue(
+            "structure-tree/not-checked",
+            CAPTION,
+            "failed",
+            UA_WCAG,
+            location,
+        );
+    }
+    for (index, element) in model.elements.iter().enumerate() {
+        for (id, message) in model.structure_defects(index) {
             let location = model.place(index);
+            collector.add_issue(id, &message, "failed", UA_WCAG, location);
+        }
+        let missing = element.content.iter().find_map(|c| {
+            let crate::structure_model::ContentRef::Mcid {
+                page: Some(page),
+                stream,
+                mcid,
+                ..
+            } = c
+            else {
+                return None;
+            };
+            let pc = by_number.get(page)?;
+            let stream = stream.map(|(n, g)| format!("{n}:{g}"));
+            if stream.is_some() && !streams[page].contains(&stream) {
+                return None;
+            }
+            (!pc.sequences.contains_key(&(stream.clone(), *mcid))).then_some((*page, stream, *mcid))
+        });
+        if let Some((page, stream, mcid)) = missing {
+            let place = stream.map_or(format!("the content of page {page}"), |s| {
+                format!("content stream {} on page {page}", s.replace(':', " "))
+            });
+            let at = Occurrence {
+                context: Some(format!("Identifier {mcid} is not in {place}")),
+                ..model.location(index)
+            };
             collector.add_issue(
-                "structure-tree/not-checked",
-                CAPTION,
+                "file-syntax/marked-content-missing",
+                "Structure element whose marked content is missing (ISO 32000-1, 14.7.4.2)",
                 "failed",
                 UA_WCAG,
-                location,
+                model.named(index, at),
             );
         }
-        for (index, element) in model.elements.iter().enumerate() {
-            for (id, message) in model.structure_defects(index) {
-                let location = model.place(index);
-                collector.add_issue(id, &message, "failed", UA_WCAG, location);
-            }
-            let missing = element.content.iter().find_map(|c| {
-                let crate::structure_model::ContentRef::Mcid {
-                    page: Some(page),
-                    stream,
-                    mcid,
+        if element.content.iter().any(|c| {
+            matches!(
+                c,
+                crate::structure_model::ContentRef::Objr {
+                    unindexed: true,
                     ..
-                } = c
-                else {
-                    return None;
-                };
-                let pc = by_number.get(page)?;
-                let stream = stream.map(|(n, g)| format!("{n}:{g}"));
-                if stream.is_some() && !streams[page].contains(&stream) {
-                    return None;
                 }
-                (!pc.sequences.contains_key(&(stream.clone(), *mcid)))
-                    .then_some((*page, stream, *mcid))
-            });
-            if let Some((page, stream, mcid)) = missing {
-                let place = stream.map_or(format!("the content of page {page}"), |s| {
-                    format!("content stream {} on page {page}", s.replace(':', " "))
-                });
-                let at = Occurrence {
-                    context: Some(format!("Identifier {mcid} is not in {place}")),
-                    ..model.location(index)
-                };
-                collector.add_issue(
-                    "file-syntax/marked-content-missing",
-                    "Structure element whose marked content is missing (ISO 32000-1, 14.7.4.2)",
-                    "failed",
-                    UA_WCAG,
-                    model.named(index, at),
-                );
-            }
-            if element.content.iter().any(|c| {
-                matches!(
-                    c,
-                    crate::structure_model::ContentRef::Objr {
-                        unindexed: true,
-                        ..
-                    }
-                )
-            }) {
-                collector.add_issue(
-                    "file-syntax/structure-page-unlisted",
-                    "Object reference whose page (Pg) is not a page of the document (ISO 32000-1, 14.7.4.3)",
-                    "failed",
-                    UA_WCAG,
-                    model.place(index),
-                );
-            }
+            )
+        }) {
+            collector.add_issue(
+                "file-syntax/structure-page-unlisted",
+                "Object reference whose page (Pg) is not a page of the document (ISO 32000-1, 14.7.4.3)",
+                "failed",
+                UA_WCAG,
+                model.place(index),
+            );
         }
     }
     use crate::structure_model::{INVALID_KID, MCR_PG_NULL, PG_NOT_SET};
@@ -474,26 +311,18 @@ pub fn check_structure_kids(
 
 /// Validates Info `/ModDate` (ISO 32000-2, 7.9.4) and XMP `xmp:ModifyDate` (ISO 8601). PDF/UA
 /// asks for a valid file, but a wrong date keeps nobody from reading it: it is a warning.
-pub fn check_dates(doc: &lopdf::Document, policy: RulePolicy, collector: &mut IssueCollector) {
-    let strict = policy.repeat_findings;
+pub fn check_dates(doc: &lopdf::Document, collector: &mut IssueCollector) {
     let report =
         |collector: &mut IssueCollector, id: &str, caption: &str, key: &str, date: &str| {
-            let (times, status, standards) = if strict {
-                (2, "failed", UA_WCAG)
-            } else {
-                (1, "warning", &["pdfua"] as &[&str])
-            };
             let mut context = format!("{key} is {}", if date.is_empty() { "empty" } else { date });
             if let Some((end, _)) = context.char_indices().nth(80) {
                 context.truncate(end);
             }
-            for _ in 0..times {
-                let place = Occurrence {
-                    context: Some(context.clone()),
-                    ..Occurrence::document()
-                };
-                collector.add_issue(id, caption, status, standards, place);
-            }
+            let place = Occurrence {
+                context: Some(context),
+                ..Occurrence::document()
+            };
+            collector.add_issue(id, caption, "warning", &["pdfua"], place);
         };
     let info = doc.trailer.get_opt(b"Info").and_then(|i| get_dict(doc, i));
     if let Some(date) = info
@@ -510,9 +339,6 @@ pub fn check_dates(doc: &lopdf::Document, policy: RulePolicy, collector: &mut Is
                 "ModDate",
                 &date,
             );
-            if strict {
-                return;
-            }
         }
     }
     let Some(date) = crate::rules::catalog::xmp_modify_date(doc).filter(|d| !d.is_empty()) else {
@@ -767,7 +593,7 @@ pub fn check_document(
     collector: &mut IssueCollector,
 ) {
     check_page_tree(ctx, collector);
-    check_dates(ctx.doc, model.hooks.rule_policy(), collector);
+    check_dates(ctx.doc, collector);
     check_outline_language(ctx, collector);
     check_role_map(ctx, collector);
     check_unmapped_types(model, collector);
@@ -992,10 +818,9 @@ fn check_role_map(ctx: &ValidationContext, collector: &mut IssueCollector) {
         .collect();
 
     let circular = names_on_cycles(&map);
-    let repeats = ctx.hooks.rule_policy().repeat_findings;
     for (from, to) in &entries {
         // A type that is mapped to itself is on a cycle, but keeps its meaning.
-        if STANDARD_TYPES.contains(&from.as_str()) && (from != to || repeats) {
+        if STANDARD_TYPES.contains(&from.as_str()) && from != to {
             collector.add_issue(
                 "role-map-standard/remapped",
                 &format!("Role map changes the meaning of standard type \"{from}\" to \"{to}\""),
@@ -1051,9 +876,6 @@ fn check_unmapped_types(model: &StructureModel, collector: &mut IssueCollector) 
         );
     }
     for (index, element) in model.elements.iter().enumerate() {
-        if !model.is_reached(index) {
-            continue;
-        }
         if STANDARD_TYPES.contains(&element.role.as_str()) {
             continue;
         }
@@ -1078,14 +900,8 @@ fn check_unmapped_types(model: &StructureModel, collector: &mut IssueCollector) 
 /// Checks that every `LI` contains exactly one `LBody` (skipping nested `L` lists).
 fn check_list_items(model: &StructureModel, collector: &mut IssueCollector) {
     for (index, element) in model.elements.iter().enumerate() {
-        if !model.is_reached(index) {
-            continue;
-        }
         if element.mapped != "LI" {
             continue;
-        }
-        if !collector.visit_subtree(model, index, "list-body", &["quality"]) {
-            return;
         }
         fn bodies(model: &StructureModel, index: usize, path: &mut Vec<usize>) -> usize {
             let mut count = 0;

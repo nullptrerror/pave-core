@@ -10,7 +10,7 @@ use crate::models::{Bounds, Occurrence};
 use crate::pdf_utils::*;
 use crate::role_map::{structure_type, RoleMap};
 use lopdf::{Dictionary, Document, Object, ObjectId};
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 static DEFAULT_HOOKS: DefaultHooks = DefaultHooks;
@@ -22,8 +22,6 @@ pub const MCR_PG_NULL: &str =
     "Marked-content reference has no page (/Pg), and neither has its structure element";
 /// Diagnostic raised for a `/K` entry that is neither an integer MCID nor a valid kid dictionary.
 pub const INVALID_KID: &str = "Structure element has a kid (/K) of an unusable type";
-/// Diagnostic message used under strict null-reference termination policies.
-pub const NULL_REFERENCE: &str = "Missing required PDF object reference.";
 
 #[derive(Debug, Clone)]
 pub enum ContentRef {
@@ -35,13 +33,13 @@ pub enum ContentRef {
         stream: Option<ObjectId>,
         mcid: i64,
     },
-    /// Object reference (`OBJR`): resolved page, own `/Pg`, referenced object, and page-index flags.
+    /// Object reference (`OBJR`): resolved page, own `/Pg`, referenced object, and whether the
+    /// own `/Pg` is a page that the page tree does not list.
     Objr {
         page: Option<u32>,
         own_page: Option<u32>,
         object: ObjectId,
         unindexed: bool,
-        unbounded: bool,
     },
 }
 
@@ -142,58 +140,19 @@ pub struct StructureModel<'a> {
     orphan_annotations: RefCell<Option<HashSet<ObjectId>>>,
     /// Per element: page -> bounds of its own content (descendants excluded).
     own_locations: Vec<Places>,
-    /// Per element: active strict kid-list failure message (populated only when
-    /// `RulePolicy::abort_on_kid_list_errors` is true).
-    kid_error: Vec<Option<&'static str>>,
-    /// Per failing element: prefix length of valid kids before the failing kid.
-    kid_error_prefix: Vec<usize>,
-    /// Per element: leniently recovered kid-list defect (populated when
-    /// `RulePolicy::abort_on_kid_list_errors` is false).
+    /// Per element: the first defect of its kid list.
     kid_defects: Vec<Option<&'static str>>,
-    /// Per element: whether its kid list has been materialized in this settlement pass.
-    materialized: RefCell<Vec<bool>>,
-    any_pg_missing: bool,
-    event: Cell<u32>,
-    touches: Cell<u64>,
-    earliest: RefCell<Vec<u32>>,
     attached_memo: RefCell<crate::fasthash::FastMap<ObjectId, bool>>,
     chain_memo: RefCell<crate::fasthash::FastMap<(ObjectId, u8), bool>>,
-    claims: Vec<u32>,
-    /// Pages marked unparsable, with their diagnostic messages.
-    unparsable: HashMap<u32, String>,
-    /// Static message for pages failing subsequent content re-parse.
-    pub reparse_failure: Option<&'static str>,
     /// References to an element that already has its place in the tree, in document order.
     pub repeated: Vec<Repeated>,
     /// Elements whose kids lie below the depth limit and were not read.
     pub too_deep: Vec<usize>,
-    roleless: Vec<(usize, Option<usize>, usize)>,
-    reached: Vec<bool>,
     index_of: crate::fasthash::FastMap<ObjectId, usize>,
-    failing_below: std::cell::OnceCell<Vec<bool>>,
     /// Per element: its number among the kids of its parent with the same type, or 0 if it is
     /// the only one.
     ordinals: std::cell::OnceCell<Vec<u32>>,
-    bounds_throws: RefCell<Vec<Option<bool>>>,
-    walk_pages: RefCell<Vec<Option<Option<u32>>>>,
-    first_kid_pages: RefCell<Vec<FirstKidPage>>,
-    failures_reachable: RefCell<Vec<Option<bool>>>,
-    unparsable_firsts: RefCell<Vec<Option<Option<u32>>>>,
-    rejected: HashMap<ObjectId, &'static str>,
-}
-
-type FirstKidPage = Option<Result<Option<u32>, &'static str>>;
-
-fn intern(message: &str) -> &'static str {
-    static KEPT: std::sync::Mutex<Option<HashSet<&'static str>>> = std::sync::Mutex::new(None);
-    let mut kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
-    let kept = kept.get_or_insert_with(HashSet::new);
-    if let Some(&m) = kept.get(message) {
-        return m;
-    }
-    let m: &'static str = Box::leak(message.to_owned().into_boxed_str());
-    kept.insert(m);
-    m
+    first_pages: RefCell<Vec<Option<Option<u32>>>>,
 }
 
 fn remember<T>(memo: &RefCell<Vec<Option<T>>>, n: usize, index: usize, value: T) {
@@ -202,154 +161,6 @@ fn remember<T>(memo: &RefCell<Vec<Option<T>>>, n: usize, index: usize, value: T)
         memo.resize_with(n, || None);
     }
     memo[index] = Some(value);
-}
-
-/// Sentinel visitor name for the structure traversal itself (runs after element visitors).
-pub const TRAVERSAL: &str = "";
-
-/// Deterministic check registration order used for strict kid-list first-touch settlement.
-const VISITOR_ORDER: [&str; 128] = [
-    "file-syntax",
-    "struct-parent",
-    "struct-integrity",
-    "parent-tree",
-    "cid-registry",
-    "cid-ordering",
-    "cid-supplement",
-    "cid-to-gid-map",
-    "cmap-embedding",
-    "cmap-writing-mode",
-    "cmap-parent",
-    "font-embedding",
-    "truetype-encoding",
-    "symbolic-truetype",
-    "truetype-glyph-names",
-    "content-tagging",
-    "artifact-nesting",
-    "tagged-nesting",
-    "unicode-mapping",
-    "reference-xobject",
-    "layer-name",
-    "layer-auto-state",
-    "embedded-file-name",
-    "document-language",
-    "text-language",
-    "alt-language",
-    "actual-text-language",
-    "expansion-language",
-    "bookmark-language",
-    "annotation-language",
-    "field-name-language",
-    "heading-style",
-    "heading-start",
-    "heading-levels",
-    "heading-per-section",
-    "note-id",
-    "note-id-unique",
-    "trap-network",
-    "widget-tagging",
-    "link-tagging",
-    "annotation-tagging",
-    "printer-mark",
-    "figure-bbox",
-    "table-shape",
-    "header-cells",
-    "nesting-Document",
-    "nesting-Part",
-    "nesting-Art",
-    "nesting-Sect",
-    "nesting-Div",
-    "nesting-BlockQuote",
-    "nesting-Caption",
-    "nesting-TOC",
-    "nesting-TOCI",
-    "nesting-Index",
-    "nesting-Private",
-    "nesting-H",
-    "nesting-H1",
-    "nesting-H2",
-    "nesting-H3",
-    "nesting-H4",
-    "nesting-H5",
-    "nesting-H6",
-    "nesting-P",
-    "nesting-L",
-    "nesting-LI",
-    "nesting-Lbl",
-    "nesting-LBody",
-    "nesting-Table",
-    "nesting-TR",
-    "nesting-TH",
-    "nesting-TD",
-    "nesting-THead",
-    "nesting-TBody",
-    "nesting-TFoot",
-    "nesting-Span",
-    "nesting-Quote",
-    "nesting-Note",
-    "nesting-Reference",
-    "nesting-BibEntry",
-    "nesting-Code",
-    "nesting-Link",
-    "nesting-Annot",
-    "nesting-Ruby",
-    "nesting-RB",
-    "nesting-RT",
-    "nesting-RP",
-    "nesting-Warichu",
-    "nesting-WP",
-    "nesting-WT",
-    "nesting-Figure",
-    "nesting-Formula",
-    "nesting-Form",
-    "content-placement",
-    "role-map-standard",
-    "role-map-custom",
-    "role-map-cycle",
-    "figure-alt",
-    "formula-alt",
-    "field-name",
-    "annotation-alt",
-    "xmp-metadata",
-    "pdfua-identifier",
-    "document-title",
-    "title-display",
-    "tag-suspects",
-    "tagged-flag",
-    "xfa-form",
-    "encryption-access",
-    "tab-order",
-    "text-contrast",
-    "page-language",
-    "title-quality",
-    "artifact-text",
-    "blank-element",
-    "off-page-content",
-    "headings",
-    "bookmarks",
-    "toc-link",
-    "toc-target",
-    "alt-quality",
-    "text-alt",
-    "url-text",
-    "list-body",
-    "table-cells",
-    "note-reference",
-    "note-label",
-    "note-in-paragraph",
-];
-
-fn visitor_rank(check: &str) -> u32 {
-    if check == TRAVERSAL {
-        return 255;
-    }
-    match VISITOR_ORDER.iter().position(|c| *c == check) {
-        Some(rank) => rank as u32,
-        None => {
-            debug_assert!(false, "unknown check {check}");
-            254
-        }
-    }
 }
 
 /// What an element's `/P` entry refers to.
@@ -409,8 +220,6 @@ pub enum LogicalParent {
     Root,
     /// A structure element with mapped role (if `/S` is present) and model index (if reached).
     Element(Option<String>, Option<usize>),
-    /// Error encountered under `RulePolicy::strict_structure_types`.
-    Error(&'static str),
 }
 
 /// Standard `/Placement` layout attribute values (ISO 32000-1, Table 343).
@@ -435,34 +244,7 @@ impl<'a> StructureModel<'a> {
         pages: &BTreeMap<u32, ObjectId>,
         content: &[PageContent],
     ) -> Self {
-        Self::new_with_hooks(
-            doc,
-            root,
-            role_map,
-            pages,
-            content,
-            &HashMap::new(),
-            &DEFAULT_HOOKS,
-        )
-    }
-
-    pub fn new_with(
-        doc: &'a Document,
-        root: Option<&'a Dictionary>,
-        role_map: RoleMap,
-        pages: &BTreeMap<u32, ObjectId>,
-        content: &[PageContent],
-        unparsable: &HashMap<ObjectId, String>,
-    ) -> Self {
-        Self::new_with_hooks(
-            doc,
-            root,
-            role_map,
-            pages,
-            content,
-            unparsable,
-            &DEFAULT_HOOKS,
-        )
+        Self::new_with_hooks(doc, root, role_map, pages, content, &DEFAULT_HOOKS)
     }
 
     pub fn new_with_hooks(
@@ -471,7 +253,6 @@ impl<'a> StructureModel<'a> {
         role_map: RoleMap,
         pages: &BTreeMap<u32, ObjectId>,
         content: &[PageContent],
-        unparsable: &HashMap<ObjectId, String>,
         hooks: &'a dyn ScanHooks,
     ) -> Self {
         let page_numbers = pages.iter().map(|(n, id)| (*id, *n)).collect();
@@ -488,35 +269,14 @@ impl<'a> StructureModel<'a> {
             annotation_pages: HashMap::new(),
             orphan_annotations: RefCell::new(None),
             own_locations: Vec::new(),
-            kid_error: Vec::new(),
-            kid_error_prefix: Vec::new(),
             kid_defects: Vec::new(),
-            materialized: RefCell::new(Vec::new()),
-            any_pg_missing: false,
-            event: Cell::new(0),
-            touches: Cell::new(0),
-            earliest: RefCell::new(Vec::new()),
-            claims: Vec::new(),
             attached_memo: RefCell::new(crate::fasthash::FastMap::default()),
             chain_memo: RefCell::new(crate::fasthash::FastMap::default()),
-            unparsable: content
-                .iter()
-                .filter_map(|p| Some((p.page_number, p.unparsable.clone()?)))
-                .collect(),
-            reparse_failure: None,
             repeated: Vec::new(),
             too_deep: Vec::new(),
-            roleless: Vec::new(),
-            reached: Vec::new(),
             index_of: crate::fasthash::FastMap::default(),
-            failing_below: std::cell::OnceCell::new(),
             ordinals: std::cell::OnceCell::new(),
-            bounds_throws: RefCell::new(Vec::new()),
-            walk_pages: RefCell::new(Vec::new()),
-            first_kid_pages: RefCell::new(Vec::new()),
-            failures_reachable: RefCell::new(Vec::new()),
-            unparsable_firsts: RefCell::new(Vec::new()),
-            rejected: unparsable.iter().map(|(&id, m)| (id, intern(m))).collect(),
+            first_pages: RefCell::new(Vec::new()),
         };
         for (&number, &page) in pages {
             let annots = doc
@@ -539,48 +299,8 @@ impl<'a> StructureModel<'a> {
                 }
             }
         }
-        if !hooks.rule_policy().abort_on_kid_list_errors {
-            let none = vec![None; model.kid_error.len()];
-            model.kid_defects = std::mem::replace(&mut model.kid_error, none);
-        }
-        model.find_reached();
         model.locate(content);
-        model.materialized = RefCell::new(vec![false; model.elements.len()]);
-        model.any_pg_missing = model.kid_error.iter().any(Option::is_some);
-        model.earliest = RefCell::new(vec![u32::MAX; model.elements.len()]);
-        model.claims = vec![u32::MAX; model.elements.len()];
         model
-    }
-
-    /// Finds the elements that can be reached: all but those below a kid list that cannot be read
-    /// to its end and, if the policy says so, below `Private` elements. An element comes after its
-    /// parent, so one pass is enough.
-    fn find_reached(&mut self) {
-        let private_opaque = self.hooks.rule_policy().opaque_private_elements;
-        let mut reached = vec![false; self.elements.len()];
-        for &root in &self.roots {
-            reached[root] = true;
-        }
-        for (index, element) in self.elements.iter().enumerate() {
-            if !reached[index] || private_opaque && element.mapped == "Private" {
-                continue;
-            }
-            let readable = match self.kid_error[index] {
-                Some(_) => self.kid_error_prefix[index].min(element.kids.len()),
-                None => element.kids.len(),
-            };
-            for kid in &element.kids[..readable] {
-                if let Kid::Element(kid) = *kid {
-                    reached[kid] = true;
-                }
-            }
-        }
-        self.reached = reached;
-    }
-
-    /// Whether element `index` can be reached from the root of the structure tree.
-    pub fn is_reached(&self, index: usize) -> bool {
-        self.reached.get(index).copied().unwrap_or(true)
     }
 
     pub fn kid_elements(&self, index: usize) -> impl Iterator<Item = usize> + '_ {
@@ -590,175 +310,11 @@ impl<'a> StructureModel<'a> {
         })
     }
 
-    /// Materializes an element's kid list under strict kid-list error settlement.
-    pub fn materialize(&self, index: usize) -> Result<(), &'static str> {
-        self.touches.set(self.touches.get() + 1);
-        let Some(message) = self.kid_error[index] else {
-            return Ok(());
-        };
-        let event = self.event.get();
-        let earliest = &mut self.earliest.borrow_mut()[index];
-        *earliest = (*earliest).min(event);
-        let mut done = self.materialized.borrow_mut();
-        if done[index] || event > self.claims[index] {
-            return Ok(());
-        }
-        done[index] = true;
-        Err(message)
-    }
-
-    pub fn at(&self, index: usize, check: &str) {
-        self.touches.set(self.touches.get() + 1);
-        self.event
-            .set((index as u32 + 1) * 256 + visitor_rank(check));
-    }
-
-    pub fn before_traversal(&self, check: &str) {
-        self.touches.set(self.touches.get() + 1);
-        self.event.set(visitor_rank(check));
-    }
-
-    pub fn touches(&self) -> u64 {
-        self.touches.get()
-    }
-
-    pub fn settle(&mut self) -> bool {
-        let earliest =
-            std::mem::replace(self.earliest.get_mut(), vec![u32::MAX; self.elements.len()]);
-        self.materialized
-            .get_mut()
-            .iter_mut()
-            .for_each(|d| *d = false);
-        let changed = earliest != self.claims;
-        self.claims = earliest;
-        changed
-    }
-
-    pub fn has_failing_kid_lists(&self) -> bool {
-        self.any_pg_missing
-    }
-
-    pub fn checked_location(&self, index: usize) -> Result<Occurrence, &'static str> {
-        if !self.any_pg_missing {
-            return Ok(self.location(index));
-        }
-        let failing = self.failing_below();
-        let mut stack = vec![index];
-        while let Some(i) = stack.pop() {
-            if !failing[i] {
-                continue;
-            }
-            self.materialize(i)?;
-            stack.extend(self.elements[i].children.iter().rev());
-        }
-        Ok(self.location(index))
-    }
-
-    fn failing_below(&self) -> &[bool] {
-        self.failing_below.get_or_init(|| {
-            let n = self.elements.len();
-            let mut below: Vec<bool> = (0..n)
-                .map(|i| self.kid_error.get(i).is_some_and(Option::is_some))
-                .collect();
-            let mut done = vec![false; n];
-            for start in 0..n {
-                let mut stack = vec![(start, false)];
-                while let Some((i, expanded)) = stack.pop() {
-                    if expanded {
-                        below[i] = below[i] || self.elements[i].children.iter().any(|&c| below[c]);
-                        continue;
-                    }
-                    if done[i] {
-                        continue;
-                    }
-                    done[i] = true;
-                    stack.push((i, true));
-                    stack.extend(
-                        self.elements[i]
-                            .children
-                            .iter()
-                            .filter(|&&c| !done[c])
-                            .map(|&c| (c, false)),
-                    );
-                }
-            }
-            below
-        })
-    }
-
-    pub fn kid_error(&self, index: usize) -> Option<&'static str> {
-        self.kid_error[index]
-    }
-
     pub fn kid_defects(&self) -> impl Iterator<Item = (usize, &'static str)> + '_ {
         self.kid_defects
             .iter()
             .enumerate()
             .filter_map(|(i, d)| Some((i, (*d)?)))
-    }
-
-    pub fn built_kids(&self, index: usize) -> &[Kid] {
-        let kids = &self.elements[index].kids;
-        if self.kid_error[index].is_some() {
-            &kids[..self.kid_error_prefix[index].min(kids.len())]
-        } else {
-            kids
-        }
-    }
-
-    pub fn unbuilt_pg_failures(&self) -> Vec<usize> {
-        let done = self.materialized.borrow();
-        (0..self.elements.len())
-            .filter(|&i| self.kid_error[i].is_some() && !done[i])
-            .collect()
-    }
-
-    /// Walks structure elements in pre-order to collect kid-list traversal failures and
-    /// detect fatal traversal errors (invalid kid or roleless structure element).
-    pub fn traversal(&self) -> (Vec<&'static str>, Option<&'static str>) {
-        let n = self.elements.len();
-        let mut walked = vec![false; n];
-        let mut failures = Vec::new();
-        let mut roleless = self.roleless.iter().peekable();
-        for i in 0..=n {
-            while let Some(&(_, parent, at)) = roleless.next_if(|r| r.0 <= i) {
-                let reached = match parent {
-                    None => true,
-                    Some(p) => {
-                        walked[p] && (self.kid_error[p].is_none() || at < self.kid_error_prefix[p])
-                    }
-                };
-                if reached {
-                    return (failures, Some(NULL_REFERENCE));
-                }
-            }
-            if i == n || !self.is_reached(i) {
-                continue;
-            }
-            let private = std::iter::successors(Some(i), |&a| self.elements[a].parent)
-                .any(|a| self.elements[a].mapped == "Private");
-            self.at(i, TRAVERSAL);
-            match self.materialize(i) {
-                Err(message) if message == INVALID_KID && !private => {
-                    return (failures, Some(message))
-                }
-                Err(message) => failures.push(message),
-                Ok(()) => walked[i] = !private,
-            }
-        }
-        (failures, None)
-    }
-
-    pub fn class_error(&self, index: usize) -> Option<&'static str> {
-        let class = self.dicts[index].get_opt(b"C")?;
-        let class = match class {
-            Object::Reference(id) => self.doc.get_object(*id).ok()?,
-            other => other,
-        };
-        match class {
-            Object::Name(_) | Object::Array(_) => None,
-            _ => Some("Structure attribute (/A or /C) has an unusable type"),
-        }
     }
 
     pub fn dict(&self, index: usize) -> Option<&'a Dictionary> {
@@ -871,7 +427,7 @@ impl<'a> StructureModel<'a> {
     /// says something else is a defect of its own (`struct-parent`), and must not make the
     /// content of the element look untagged as well.
     pub fn above(&self, node: Node<'a>) -> Above<'a> {
-        if let Some(index) = node.index.filter(|&i| self.is_in_tree(i)) {
+        if let Some(index) = node.index {
             return match self.elements[index].parent {
                 Some(parent) => Above::Element(self.node_of(parent)),
                 None => Above::Root,
@@ -894,11 +450,6 @@ impl<'a> StructureModel<'a> {
         std::iter::successors(Some(node), above).take(MOST_LEVELS)
     }
 
-    /// Whether the tree lists element `index`, and may be trusted over its `/P`.
-    fn is_in_tree(&self, index: usize) -> bool {
-        !self.hooks.rule_policy().follow_parent_entries && self.is_reached(index)
-    }
-
     /// Whether the element `id` belongs to the structure tree: the tree lists it, or its `/P`
     /// entries lead to the root or to an element that the tree lists.
     pub fn attached(&self, id: ObjectId) -> bool {
@@ -911,8 +462,7 @@ impl<'a> StructureModel<'a> {
         }
         let is_attached = |node: Node| {
             let parent = || get_dict(self.doc, node.dict.get_opt(b"P")?);
-            node.index.is_some_and(|i| self.is_in_tree(i))
-                || parent().is_some_and(|parent| std::ptr::eq(parent, root))
+            node.index.is_some() || parent().is_some_and(|parent| std::ptr::eq(parent, root))
         };
         let known = self
             .node_at(id)
@@ -966,20 +516,6 @@ impl<'a> StructureModel<'a> {
             Some(parent) if parent.has(b"Kids") => PageRefState::Page,
             _ => PageRefState::Unindexed,
         }
-    }
-
-    fn annotations_rejected(&self, dict: &Dictionary) -> Option<&'static str> {
-        if self.rejected.is_empty() {
-            return None;
-        }
-        let rejected = |o: &Object| {
-            o.as_reference()
-                .ok()
-                .and_then(|id| self.rejected.get(&id).copied())
-        };
-        let page = get_dict(self.doc, dict.get_opt(b"Pg")?)?;
-        let annots = page.get_opt(b"Annots")?;
-        rejected(annots).or_else(|| get_array(self.doc, annots)?.iter().find_map(rejected))
     }
 
     fn page_of(&self, dict: &Dictionary) -> Option<u32> {
@@ -1036,10 +572,6 @@ impl<'a> StructureModel<'a> {
             return None;
         }
         if !dict.has(b"S") {
-            if matches!(type_name, None | Some(b"StructElem")) {
-                let at = parent.map_or(0, |p| self.elements[p].kids.len());
-                self.roleless.push((self.elements.len(), parent, at));
-            }
             return None;
         }
         let role = get_dict_entry(self.doc, dict, b"S")
@@ -1064,14 +596,10 @@ impl<'a> StructureModel<'a> {
             depth,
         });
         self.dicts.push(dict);
-        self.kid_error.push(None);
-        self.kid_error_prefix.push(0);
+        self.kid_defects.push(None);
         let own_page_state = self.page_ref_state(dict);
         let fail = |model: &mut Self, message: &'static str| {
-            if model.kid_error[index].is_none() {
-                model.kid_error[index] = Some(message);
-                model.kid_error_prefix[index] = model.elements[index].kids.len();
-            }
+            model.kid_defects[index].get_or_insert(message);
         };
         for kid in kids(self.doc, dict) {
             let resolved = match kid {
@@ -1104,13 +632,6 @@ impl<'a> StructureModel<'a> {
                         continue;
                     }
                     if kind == Some(b"MCR") || (kd.has(b"MCID") && !kd.has(b"S")) {
-                        if kind != Some(b"MCR") {
-                            self.roleless.push((
-                                self.elements.len(),
-                                Some(index),
-                                self.elements[index].kids.len(),
-                            ));
-                        }
                         let Some(mcid) =
                             get_dict_entry(self.doc, kd, b"MCID").and_then(|m| m.as_i64().ok())
                         else {
@@ -1135,30 +656,15 @@ impl<'a> StructureModel<'a> {
                             },
                         );
                     } else if kind == Some(b"OBJR") {
-                        if let Some(message) = self
-                            .annotations_rejected(kd)
-                            .or_else(|| self.annotations_rejected(dict))
-                        {
-                            fail(self, message);
-                        }
                         if let Ok(Object::Reference(object)) = kd.get(b"Obj") {
                             let object = *object;
-                            let own = self.page_ref_state(kd);
-                            let unbounded = match own {
-                                PageRefState::Page => false,
-                                PageRefState::Unindexed => true,
-                                PageRefState::None => {
-                                    self.page_ref_state(dict) != PageRefState::Page
-                                }
-                            };
                             self.push_content(
                                 index,
                                 ContentRef::Objr {
                                     page: self.page_of(kd).or(page),
                                     own_page: self.page_of(kd),
                                     object,
-                                    unindexed: own == PageRefState::Unindexed,
-                                    unbounded,
+                                    unindexed: self.page_ref_state(kd) == PageRefState::Unindexed,
                                 },
                             );
                         }
@@ -1311,57 +817,12 @@ impl<'a> StructureModel<'a> {
         direct
     }
 
-    pub fn unparsable_content(&self, index: usize) -> Option<&str> {
-        if self.unparsable.is_empty() {
-            return None;
-        }
-        self.first_unparsable(index)
-            .and_then(|page| self.unparsable.get(&page))
-            .map(String::as_str)
-    }
-
-    fn first_unparsable(&self, index: usize) -> Option<u32> {
-        if let Some(&Some(known)) = self.unparsable_firsts.borrow().get(index) {
-            return known;
-        }
-        let own = self.elements[index]
-            .content
-            .iter()
-            .filter_map(|c| match c {
-                ContentRef::Mcid { page: Some(p), .. } if self.unparsable.contains_key(p) => {
-                    Some(*p)
-                }
-                _ => None,
-            })
-            .min();
-        let first = self
-            .kid_elements(index)
-            .filter_map(|c| self.first_unparsable(c))
-            .chain(own)
-            .min();
-        remember(&self.unparsable_firsts, self.elements.len(), index, first);
-        first
-    }
-
-    pub fn unparsable_page(&self, page: u32) -> Option<&str> {
-        self.unparsable.get(&page).map(String::as_str)
-    }
-
-    /// Marks `page` as failing subsequent content re-parsing with `message`.
-    pub fn reparse_fails(&mut self, page: u32, message: &'static str) {
-        self.unparsable
-            .entry(page)
-            .or_insert_with(|| message.to_string());
-        self.reparse_failure = Some(message);
-        self.unparsable_firsts.get_mut().clear();
-    }
-
     pub fn pages(&self, index: usize) -> &Places {
         &self.locations[index]
     }
 
     pub fn location(&self, index: usize) -> Occurrence {
-        match self.walk_page(index) {
+        match self.first_page(index) {
             Some(page) => Occurrence::at(Some(page), self.locations[index].total()),
             None => Occurrence::document(),
         }
@@ -1435,190 +896,37 @@ impl<'a> StructureModel<'a> {
 
     /// Returns whether all content referenced by element `index` and its descendants lies
     /// on a single page.
-    pub fn single_page(&self, index: usize) -> Result<bool, &'static str> {
-        const PG: &str = "Structure element has marked content but no page (/Pg)";
-        fn first(model: &StructureModel, index: usize) -> Result<Option<u32>, &'static str> {
-            model.materialize(index)?;
-            let strict_objr = model.hooks.rule_policy().strict_objr_placement;
+    pub fn single_page(&self, index: usize) -> bool {
+        fn is_on(model: &StructureModel, index: usize, page: Option<u32>) -> bool {
             let element = &model.elements[index];
-            for kid in model.built_kids(index) {
-                match *kid {
-                    Kid::Element(child) => {
-                        if let Some(page) = first(model, child)? {
-                            return Ok(Some(page));
-                        }
-                    }
-                    Kid::Content(k) => match element.content.get(k) {
-                        Some(
-                            ContentRef::Mcid {
-                                page: Some(page), ..
-                            }
-                            | ContentRef::Objr {
-                                own_page: Some(page),
-                                ..
-                            },
-                        ) => return Ok(Some(*page)),
-                        Some(ContentRef::Objr {
-                            unindexed: true, ..
-                        }) if strict_objr => return Err(NULL_REFERENCE),
-                        _ => {}
-                    },
-                }
-            }
-            Ok(None)
-        }
-        fn same(
-            model: &StructureModel,
-            index: usize,
-            page: Option<u32>,
-        ) -> Result<bool, &'static str> {
-            model.materialize(index)?;
-            let strict_objr = model.hooks.rule_policy().strict_objr_placement;
-            let element = &model.elements[index];
-            for kid in model.built_kids(index) {
-                let here = match *kid {
-                    Kid::Element(child) => {
-                        if same(model, child, page)? {
-                            continue;
-                        } else {
-                            return Ok(false);
-                        }
-                    }
-                    Kid::Content(k) => match element.content.get(k) {
-                        Some(ContentRef::Objr {
-                            unindexed: true, ..
-                        }) if strict_objr => return Err(NULL_REFERENCE),
-                        Some(
-                            ContentRef::Mcid { page: None, .. }
-                            | ContentRef::Objr { page: None, .. },
-                        ) if !strict_objr => continue,
-                        Some(
-                            ContentRef::Mcid { page: p, .. } | ContentRef::Objr { page: p, .. },
-                        ) => p.ok_or(PG)?,
-                        None => continue,
-                    },
-                };
-                if Some(here) != page {
-                    return Ok(false);
-                }
-            }
-            Ok(true)
-        }
-        let page = first(self, index)?;
-        same(self, index, page)
-    }
-
-    pub fn walk_page(&self, index: usize) -> Option<u32> {
-        if let Some(&Some(known)) = self.walk_pages.borrow().get(index) {
-            return known;
-        }
-        let element = &self.elements[index];
-        let page = self.built_kids(index).iter().find_map(|kid| match *kid {
-            Kid::Element(child) => self.walk_page(child),
-            Kid::Content(k) => match element.content.get(k) {
-                Some(
-                    ContentRef::Mcid {
-                        page: Some(page), ..
-                    }
-                    | ContentRef::Objr {
-                        own_page: Some(page),
-                        ..
-                    },
-                ) => Some(*page),
-                _ => None,
-            },
-        });
-        remember(&self.walk_pages, self.elements.len(), index, page);
-        page
-    }
-
-    pub fn first_kid_page(&self, index: usize) -> Result<Option<u32>, &'static str> {
-        if let Some(Some(known)) = self.first_kid_pages.borrow().get(index) {
-            return *known;
-        }
-        let strict_objr = self.hooks.rule_policy().strict_objr_placement;
-        let element = &self.elements[index];
-        let mut found = Ok(None);
-        for kid in self.built_kids(index) {
-            match *kid {
-                Kid::Element(child) => match self.first_kid_page(child) {
-                    Ok(None) => continue,
-                    other => {
-                        found = other;
-                        break;
-                    }
-                },
+            element.kids.iter().all(|kid| match *kid {
+                Kid::Element(child) => is_on(model, child, page),
                 Kid::Content(k) => match element.content.get(k) {
                     Some(
-                        ContentRef::Mcid {
-                            page: Some(page), ..
-                        }
-                        | ContentRef::Objr {
-                            own_page: Some(page),
-                            ..
-                        },
-                    ) => {
-                        found = Ok(Some(*page));
-                        break;
-                    }
-                    Some(ContentRef::Objr {
-                        unindexed: true, ..
-                    }) if strict_objr => {
-                        found = Err(NULL_REFERENCE);
-                        break;
-                    }
-                    _ => {}
+                        ContentRef::Mcid { page: own, .. } | ContentRef::Objr { page: own, .. },
+                    ) => own.is_none() || *own == page,
+                    None => true,
                 },
-            }
+            })
         }
-        remember(&self.first_kid_pages, self.elements.len(), index, found);
-        found
+        is_on(self, index, self.first_page(index))
     }
 
-    pub fn failure_reachable(&self, index: usize) -> bool {
-        if let Some(&Some(known)) = self.failures_reachable.borrow().get(index) {
-            return known;
-        }
-        let reachable = self.kid_error[index].is_some()
-            || self
-                .built_kids(index)
-                .iter()
-                .any(|kid| matches!(*kid, Kid::Element(child) if self.failure_reachable(child)));
-        remember(
-            &self.failures_reachable,
-            self.elements.len(),
-            index,
-            reachable,
-        );
-        reachable
-    }
-
-    pub fn page_walk_throws(&self, index: usize) -> bool {
-        if !self.hooks.rule_policy().strict_objr_placement {
-            return false;
-        }
-        self.first_kid_page(index).is_err()
-    }
-
-    pub fn bounds_walk_throws(&self, index: usize) -> bool {
-        if !self.hooks.rule_policy().strict_objr_placement {
-            return false;
-        }
-        if let Some(&Some(known)) = self.bounds_throws.borrow().get(index) {
+    /// The first page that an element or one of its kids names, in document order.
+    pub fn first_page(&self, index: usize) -> Option<u32> {
+        if let Some(&Some(known)) = self.first_pages.borrow().get(index) {
             return known;
         }
         let element = &self.elements[index];
-        let throws = element.content.iter().any(|c| {
-            matches!(
-                c,
-                ContentRef::Objr {
-                    unbounded: true,
-                    ..
-                }
-            )
-        }) || self.kid_elements(index).any(|c| self.bounds_walk_throws(c));
-        remember(&self.bounds_throws, self.elements.len(), index, throws);
-        throws
+        let page = element.kids.iter().find_map(|kid| match *kid {
+            Kid::Element(child) => self.first_page(child),
+            Kid::Content(k) => match *element.content.get(k)? {
+                ContentRef::Mcid { page, .. } => page,
+                ContentRef::Objr { own_page, .. } => own_page,
+            },
+        });
+        remember(&self.first_pages, self.elements.len(), index, page);
+        page
     }
 
     /// Locates a finding on an element's first page, including `/Rect` bounds of referenced
@@ -1628,7 +936,7 @@ impl<'a> StructureModel<'a> {
             let element = &model.elements[index];
             let mut b = None;
             let mut own = false;
-            for kid in model.built_kids(index) {
+            for kid in &element.kids {
                 let part = match *kid {
                     Kid::Element(child) => bounds(model, child, page),
                     Kid::Content(k) => match element.content.get(k) {
@@ -1660,27 +968,10 @@ impl<'a> StructureModel<'a> {
             }
             b
         }
-        match self.walk_page(index) {
+        match self.first_page(index) {
             Some(page) => Occurrence::at(Some(page), bounds(self, index, page)),
             None => Occurrence::document(),
         }
-    }
-
-    pub fn failure_location(&self, index: usize) -> Occurrence {
-        let element = &self.elements[index];
-        let mut places = Places::default();
-        for kid in &element.kids[..self.kid_error_prefix[index].min(element.kids.len())] {
-            match *kid {
-                Kid::Element(child) => {
-                    if self.checked_location(child).is_err() {
-                        return Occurrence::document();
-                    }
-                    places.add_all(&self.locations[child]);
-                }
-                Kid::Content(_) => places.add_all(&self.own_locations[index]),
-            }
-        }
-        Self::occurrence(&places)
     }
 
     pub fn own_location(&self, index: usize) -> Occurrence {
@@ -1715,70 +1006,6 @@ impl<'a> StructureModel<'a> {
             Above::Element(parent) => parent.index,
             Above::Root | Above::Nothing => None,
         }
-    }
-
-    /// The first page of an element above `from`, and whether there is an element above it.
-    pub fn climb(&self, from: usize) -> (bool, Option<u32>) {
-        let mut climbed = false;
-        let mut without_page = HashSet::new();
-        for node in self.chain(self.node_of(from)).skip(1) {
-            climbed = true;
-            let page = match node.index {
-                Some(index) => crate::rules::text::first_page(self, index, false)
-                    .ok()
-                    .flatten(),
-                None => self.raw_first_page(node.dict, 0, &mut without_page),
-            };
-            if page.is_some() {
-                return (climbed, page);
-            }
-        }
-        (climbed, None)
-    }
-
-    /// The first page that an element outside the tree or one of its kids names. `seen` holds the
-    /// elements that are known to name none.
-    fn raw_first_page(
-        &self,
-        dict: &Dictionary,
-        depth: usize,
-        seen: &mut HashSet<*const Dictionary>,
-    ) -> Option<u32> {
-        if depth > 64 || !seen.insert(dict) {
-            return None;
-        }
-        let page = |d: &lopdf::Dictionary| {
-            d.get_opt(b"Pg")
-                .and_then(|p| p.as_reference().ok())
-                .and_then(|id| self.page_number(id))
-        };
-        let kids: Vec<&Object> = match dict.get_opt(b"K") {
-            Some(Object::Array(a)) => a.iter().collect(),
-            Some(o) => vec![o],
-            None => Vec::new(),
-        };
-        for kid in kids {
-            let kid = match kid {
-                Object::Reference(id) => match self.doc.get_object(*id) {
-                    Ok(o) => o,
-                    Err(_) => continue,
-                },
-                o => o,
-            };
-            let found = match kid {
-                Object::Integer(_) => page(dict),
-                Object::Dictionary(d) => match d.get_opt(b"Type").and_then(|t| t.as_name().ok()) {
-                    Some(b"MCR") => page(d).or_else(|| page(dict)),
-                    Some(b"OBJR") => page(d),
-                    _ => self.raw_first_page(d, depth + 1, seen),
-                },
-                _ => None,
-            };
-            if found.is_some() {
-                return found;
-            }
-        }
-        None
     }
 
     pub fn index_of(&self, id: &str) -> Option<usize> {
@@ -1878,7 +1105,6 @@ impl<'a> StructureModel<'a> {
 
     /// The closest element above `index` that is no `NonStruct` wrapper.
     pub fn logical_parent(&self, index: usize) -> LogicalParent {
-        let strict_types = self.hooks.rule_policy().strict_structure_types;
         let mut node = self.node_of(index);
         for _ in 0..256 {
             let parent = match self.above(node) {
@@ -1886,10 +1112,6 @@ impl<'a> StructureModel<'a> {
                 Above::Root => return LogicalParent::Root,
                 Above::Element(parent) => parent,
             };
-            let kind = parent.dict.get_opt(b"Type").and_then(|t| t.as_name().ok());
-            if strict_types && !matches!(kind, None | Some(b"StructElem")) {
-                return LogicalParent::Error("Structure element ancestor has an unexpected /Type");
-            }
             let role = self.mapped_type(parent.dict);
             if role.as_deref() != Some("NonStruct") {
                 return LogicalParent::Element(role, parent.index);
@@ -1900,7 +1122,7 @@ impl<'a> StructureModel<'a> {
     }
 
     /// Collects attribute dictionaries from `/C` (ClassMap) and `/A` in precedence order.
-    pub fn attribute_sources(&self, index: usize) -> Result<Vec<&'a Dictionary>, &'static str> {
+    pub fn attribute_sources(&self, index: usize) -> Vec<&'a Dictionary> {
         let flatten = |object: &'a Object, out: &mut Vec<&'a Dictionary>| match self
             .doc
             .dereference(object)
@@ -1917,7 +1139,6 @@ impl<'a> StructureModel<'a> {
             _ => {}
         };
         let mut sources = Vec::new();
-        let strict_attrs = self.hooks.rule_policy().strict_attributes;
         if let Some(class) = self.dicts[index].get_opt(b"C") {
             let class_map = self
                 .root
@@ -1933,9 +1154,6 @@ impl<'a> StructureModel<'a> {
                         _ => None,
                     })
                     .collect(),
-                _ if strict_attrs => {
-                    return Err("Structure attribute (/A or /C) has an unusable type")
-                }
                 _ => Vec::new(),
             };
             for name in names {
@@ -1949,24 +1167,17 @@ impl<'a> StructureModel<'a> {
         }
         if let Some(a) = self.dicts[index].get_opt(b"A") {
             match self.doc.dereference(a).map(|(_, o)| o) {
-                Ok(Object::Stream(_)) if strict_attrs => {
-                    return Err("Structure attribute (/A) is a stream")
-                }
                 Ok(Object::Stream(stream)) => sources.push(&stream.dict),
                 Ok(Object::Dictionary(_) | Object::Array(_)) => flatten(a, &mut sources),
-                _ if strict_attrs => {
-                    return Err("Structure attribute (/A or /C) has an unusable type")
-                }
                 _ => {}
             }
         }
-        Ok(sources)
+        sources
     }
 
-    pub fn placement(&self, index: usize) -> Result<Option<Placement>, String> {
-        let strict_attrs = self.hooks.rule_policy().strict_attributes;
+    pub fn placement(&self, index: usize) -> Option<Placement> {
         let mut result = None;
-        for dict in self.attribute_sources(index).map_err(str::to_string)? {
+        for dict in self.attribute_sources(index) {
             let Some(value) = dict
                 .get_opt(b"Placement")
                 .and_then(|v| self.doc.dereference(v).ok())
@@ -1980,16 +1191,10 @@ impl<'a> StructureModel<'a> {
                 b"Before" => Placement::Before,
                 b"Start" => Placement::Start,
                 b"End" => Placement::End,
-                other if strict_attrs => {
-                    return Err(format!(
-                        "Unrecognised /Placement value {}",
-                        String::from_utf8_lossy(other)
-                    ))
-                }
                 _ => continue,
             });
         }
-        Ok(result)
+        result
     }
 
     /// Reports ISO 32000-1 dictionary/attribute defects on element `index` recovered during
@@ -2035,7 +1240,7 @@ impl<'a> StructureModel<'a> {
                     .to_string(),
             ));
         }
-        for source in self.attribute_sources(index).unwrap_or_default() {
+        for source in self.attribute_sources(index) {
             let value = |key: &[u8]| {
                 source
                     .get(key)

@@ -99,13 +99,10 @@ pub fn check_tag_use(
     let role = model.elements[index].mapped.clone();
     let role = role.as_str();
     let check = format!("nesting-{role}");
-    if !STANDARD_TYPES.contains(&role) || !collector.reaches(&check, index) {
+    if !STANDARD_TYPES.contains(&role) {
         return;
     }
     let parent = model.logical_parent(index);
-    if let LogicalParent::Error(message) = parent {
-        return collector.terminate(&check, message, UA_WCAG, model.location(index), usize::MAX);
-    }
     let parent_role = match &parent {
         LogicalParent::Element(role, _) => role.as_deref().filter(|r| STANDARD_TYPES.contains(r)),
         _ => None,
@@ -136,16 +133,8 @@ pub fn check_tag_use(
             UA_WCAG,
         )
     };
-    let parent_block = |collector: &mut IssueCollector| -> Option<bool> {
-        match parent_index.map(|p| model.placement(p)) {
-            Some(Err(message)) => {
-                collector.terminate(&check, &message, UA_WCAG, model.location(index), usize::MAX);
-                None
-            }
-            Some(Ok(placement)) => Some(placement == Some(Placement::Block)),
-            None => Some(false),
-        }
-    };
+    let is_block = |index: usize| model.placement(index) == Some(Placement::Block);
+    let parent_block = || parent_index.is_some_and(is_block);
 
     if INLINE_LEVEL.contains(&role) {
         if orphan {
@@ -156,18 +145,7 @@ pub fn check_tag_use(
                 return fail(collector, "not-allowed", &not_allowed(role));
             }
             Some(p) if GROUPING.contains(&p) || PARAGRAPH.contains(&p) || INLINE.contains(&p) => {
-                match model.placement(index) {
-                    Err(message) => {
-                        return collector.terminate(
-                            &check,
-                            &message,
-                            UA_WCAG,
-                            model.location(index),
-                            usize::MAX,
-                        );
-                    }
-                    Ok(placement) => placement == Some(Placement::Block),
-                }
+                is_block(index)
             }
             _ => return collector.record_pass(UA_WCAG),
         };
@@ -193,7 +171,7 @@ pub fn check_tag_use(
             } else if PARAGRAPH.contains(&p) {
                 warn(collector, "block-context", &unusual(role))
             } else if INLINE.contains(&p) {
-                if parent_block(collector) == Some(false) {
+                if !parent_block() {
                     warn(collector, "inline-context", &unusual(role))
                 }
             } else {
@@ -214,7 +192,7 @@ pub fn check_tag_use(
             } else if p.is_some_and(|p| PARAGRAPH.contains(&p)) {
                 warn(collector, "block-context", &unusual(role))
             } else if p.is_some_and(|p| INLINE.contains(&p)) {
-                if parent_block(collector) == Some(false) {
+                if !parent_block() {
                     warn(collector, "inline-context", &unusual(role))
                 }
             } else {
@@ -265,7 +243,7 @@ pub fn check_tag_use(
             } else if PARAGRAPH.contains(&p) {
                 warn(collector, "unusual", &unusual(role))
             } else if INLINE.contains(&p) {
-                if parent_block(collector) == Some(false) {
+                if !parent_block() {
                     warn(collector, "unusual", &unusual(role))
                 }
             } else {
@@ -303,7 +281,7 @@ pub fn check_tag_use(
             } else if p.is_some_and(|p| PARAGRAPH.contains(&p)) {
                 warn(collector, "unusual", &unusual(role))
             } else if p.is_some_and(|p| INLINE.contains(&p) && p != "Note") {
-                if parent_block(collector) == Some(false) {
+                if !parent_block() {
                     warn(collector, "unusual", &unusual(role))
                 }
             } else {
@@ -349,7 +327,7 @@ pub fn check_tag_use(
             } else if PARAGRAPH.contains(&p) {
                 warn(collector, "unusual", &unusual(role))
             } else if INLINE.contains(&p) {
-                if parent_block(collector) == Some(false) {
+                if !parent_block() {
                     warn(collector, "unusual", &unusual(role))
                 }
             } else {

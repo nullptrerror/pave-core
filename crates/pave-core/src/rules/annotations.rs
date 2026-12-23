@@ -31,7 +31,7 @@ pub fn check_annotations(
         else {
             continue;
         };
-        for item in ctx.page_annotations(page).0 {
+        for item in ctx.page_annotations(page) {
             let Some(annot) = get_dict(ctx.doc, item) else {
                 continue;
             };
@@ -45,7 +45,7 @@ pub fn check_annotations(
             let owner = annot
                 .get_opt(b"StructParent")
                 .and_then(|o| o.as_i64().ok())
-                .and_then(|key| ctx.parent_tree_get(key).ok().flatten())
+                .and_then(|key| ctx.parent_tree_get(key))
                 .filter(|entry| matches!(entry, Object::Reference(_)))
                 .and_then(|entry| model.node(entry));
             let is_attached = || owner.is_some_and(|owner| belongs_to_a_tree(model, owner));
@@ -296,8 +296,8 @@ pub fn check_form_fields(
         .iter()
         .filter_map(|(&n, &id)| Some(((n, id), get_dict(ctx.doc, ctx.doc.get_object(id).ok()?)?)))
         .flat_map(|(place, page)| {
-            let annots = ctx.page_annotations(page).0;
-            annots.into_iter().filter_map(move |item| {
+            let annots = ctx.page_annotations(page);
+            annots.iter().filter_map(move |item| {
                 Some((get_dict(ctx.doc, item)? as *const Dictionary, place))
             })
         })
@@ -341,7 +341,7 @@ pub fn check_form_fields(
         }
         let owner_entry = widgets.iter().find_map(|w| {
             let key = w.get_opt(b"StructParent")?.as_i64().ok()?;
-            match ctx.parent_tree_get(key).ok().flatten()? {
+            match ctx.parent_tree_get(key)? {
                 Object::Reference(id) => Some(*id),
                 _ => None,
             }
@@ -361,7 +361,7 @@ pub fn check_form_fields(
                 .is_none_or(|&(_, page)| shown_on_page(ctx, widget, page));
             let alt = widget
                 .get_opt(b"StructParent")
-                .and_then(|key| ctx.parent_tree_get(key.as_i64().ok()?).ok().flatten())
+                .and_then(|key| ctx.parent_tree_get(key.as_i64().ok()?))
                 .and_then(|entry| get_dict(ctx.doc, entry))
                 .and_then(|element| text_entry(ctx, element, b"Alt"));
             !shown || Description::of([alt]) == Description::Present
@@ -371,9 +371,6 @@ pub fn check_form_fields(
             continue;
         }
         const CAPTION: &str = "Form field has no accessible name (/TU or /Alt)";
-        if collector.is_terminated("field-name") {
-            continue;
-        }
         // A field that no element on a page contains is where its first widget is.
         let widget_place = || {
             widgets.iter().find_map(|widget| {
@@ -394,24 +391,9 @@ pub fn check_form_fields(
             Occurrence { context, ..at }
         };
         match owner {
-            Some(index) if model.page_walk_throws(index) || model.bounds_walk_throws(index) => {
-                collector.count_lost("failed", UA_WCAG);
-                collector.terminate_generic(
-                    "field-name",
-                    crate::structure_model::NULL_REFERENCE,
-                    UA_WCAG,
-                );
-            }
             Some(index) => {
-                if collector.reaches("field-name", index) {
-                    collector.add_issue(
-                        "field-name/missing",
-                        CAPTION,
-                        "failed",
-                        UA_WCAG,
-                        place(model.field_location(index)),
-                    );
-                }
+                let at = place(model.field_location(index));
+                collector.add_issue("field-name/missing", CAPTION, "failed", UA_WCAG, at);
             }
             None => {
                 let at = owner_dict

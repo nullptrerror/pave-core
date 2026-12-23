@@ -23,9 +23,6 @@ const LONGEST_ID: usize = 40;
 pub fn check_tags(model: &StructureModel, collector: &mut IssueCollector) {
     let mut tag_use = crate::rules::tag_use::TagUse::default();
     for index in 0..model.elements.len() {
-        if !model.is_reached(index) {
-            continue;
-        }
         let element = &model.elements[index];
         crate::rules::tag_use::check_tag_use(model, index, collector, &mut tag_use);
         match element.mapped.as_str() {
@@ -57,31 +54,23 @@ pub fn check_tags(model: &StructureModel, collector: &mut IssueCollector) {
 }
 
 fn check_figure(model: &StructureModel, index: usize, collector: &mut IssueCollector) {
-    let bbox = model.attribute(index, b"BBox");
-    let has_bbox = if model.hooks.rule_policy().require_four_number_bbox {
-        bbox.and_then(get_rect).is_some()
-    } else {
-        bbox.is_some_and(|b| matches!(b, lopdf::Object::Array(_)))
-    };
+    let bbox = model.attribute(index, b"BBox").and_then(get_rect);
     let actual_text = model
         .dict(index)
         .and_then(|d| get_dict_entry(model.doc, d, b"ActualText"))
         .is_some_and(|o| matches!(o, lopdf::Object::String(..)));
-    const BBOX: &str = "figure-bbox";
-    if actual_text || collector.is_terminated(BBOX) || !collector.reaches(BBOX, index) {
-    } else {
-        model.at(index, BBOX);
-        match model.single_page(index) {
-            Err(message) => collector.terminate_at_element(model, BBOX, message, UA_WCAG, index),
-            Ok(true) if !has_bbox => collector.add_element_issue(
+    if !actual_text {
+        if bbox.is_none() && model.single_page(index) {
+            collector.add_element_issue(
                 model,
                 index,
                 "figure-bbox/missing",
                 "Figure on a single page has no bounding box (/BBox)",
                 "failed",
                 UA_WCAG,
-            ),
-            Ok(_) => collector.record_pass(UA_WCAG),
+            );
+        } else {
+            collector.record_pass(UA_WCAG);
         }
     }
     let alt = model.text_entry(index, b"Alt");
@@ -116,35 +105,18 @@ fn check_figure(model: &StructureModel, index: usize, collector: &mut IssueColle
 /// Checks `toc-link`: every `TOCI` should contain exactly one `Link` descendant
 /// (outside nested `TOC` subtrees).
 fn check_toci_links(model: &StructureModel, index: usize, collector: &mut IssueCollector) {
-    const CHECK: &str = "toc-link";
-    if !collector.reaches(CHECK, index) {
-        return;
-    }
-    fn count(model: &StructureModel, index: usize, build: bool) -> Result<usize, &'static str> {
-        if build {
-            model.materialize(index)?;
-        }
+    fn count(model: &StructureModel, index: usize) -> usize {
         let mut links = 0;
         for &child in &model.elements[index].children {
             let role = model.elements[child].mapped.as_str();
             if !crate::rules::document::STANDARD_TYPES.contains(&role) || role == "TOC" {
                 continue;
             }
-            links += usize::from(role == "Link") + count(model, child, build)?;
+            links += usize::from(role == "Link") + count(model, child);
         }
-        Ok(links)
+        links
     }
-    let build = !collector.is_terminated(CHECK);
-    if build {
-        model.at(index, CHECK);
-    }
-    let links = match count(model, index, build) {
-        Ok(links) => links,
-        Err(message) => {
-            return collector.terminate_at_element(model, CHECK, message, &["quality"], index)
-        }
-    };
-    match links {
+    match count(model, index) {
         0 => collector.add_element_issue(
             model,
             index,
@@ -306,24 +278,6 @@ fn check_table(model: &StructureModel, table: usize, collector: &mut IssueCollec
         }
     }
 
-    const REGULAR: &str = "table-shape";
-    let mut live = !collector.is_terminated(REGULAR) && collector.reaches(REGULAR, table);
-    if live {
-        model.at(table, REGULAR);
-        let groups = std::iter::once(table).chain(
-            model
-                .kid_elements(table)
-                .filter(|&c| matches!(role(c), "THead" | "TBody" | "TFoot")),
-        );
-        if let Some(message) = groups
-            .collect::<Vec<_>>()
-            .into_iter()
-            .find_map(|i| model.materialize(i).err())
-        {
-            collector.terminate_at_element(model, REGULAR, message, UA_WCAG, table);
-            live = false;
-        }
-    }
     let span = |cell: usize, key: &[u8]| {
         model
             .owned_attribute(cell, "Table", key)
@@ -345,13 +299,6 @@ fn check_table(model: &StructureModel, table: usize, collector: &mut IssueCollec
     let (widths, usual, even_below) = shape.widths(rows.len());
     let mut irregular = false;
     for (i, &row) in rows.iter().enumerate() {
-        if live {
-            model.at(table, REGULAR);
-            if let Err(message) = model.materialize(row) {
-                collector.terminate_at_element(model, REGULAR, message, UA_WCAG, table);
-                live = false;
-            }
-        }
         let width = widths[i];
         if width == usual {
             continue;
@@ -359,18 +306,15 @@ fn check_table(model: &StructureModel, table: usize, collector: &mut IssueCollec
         irregular = true;
         let plural = if width == 1 { "" } else { "s" };
         let context = format!("Spans {width} column{plural} instead of {usual}");
-        if !collector.try_issue_visiting(
+        collector.add_element_issue_with(
             model,
-            table,
             row,
             "table-shape/irregular-row",
             "Table row spans a different number of columns than the rest of the table",
             "warning",
             UA_WCAG,
-            Some(context),
-        ) {
-            break;
-        }
+            context,
+        );
     }
     if !rows.is_empty() && !irregular {
         if even_below {
@@ -387,7 +331,6 @@ fn check_table(model: &StructureModel, table: usize, collector: &mut IssueCollec
         }
     }
 
-    const ASSOCIATED: &str = "header-cells";
     let mut cells_in_rows: Vec<usize> = Vec::new();
     let mut stack: Vec<usize> = model
         .kid_elements(table)
@@ -460,30 +403,24 @@ fn check_table(model: &StructureModel, table: usize, collector: &mut IssueCollec
         }
         headers_by_id &= all_found || cells.iter().all(|&c| role(c) != "TD");
     }
-    if model.hooks.rule_policy().report_extra_defects {
-        unknown.sort_unstable_by_key(|&(cell, _)| cell);
-        for (cell, id) in unknown {
-            let id = get_str(id).unwrap_or_default();
-            let id: String = id.chars().take(LONGEST_ID).collect();
-            let place = Occurrence {
-                context: Some(format!("/Headers names \"{id}\"")),
-                ..model.location(cell)
-            };
-            collector.add_issue(
-                "header-cells/unknown",
-                "Data cell names a header cell that its table does not have (/Headers)",
-                "failed",
-                UA_WCAG,
-                model.named(cell, place),
-            );
-        }
+    unknown.sort_unstable_by_key(|&(cell, _)| cell);
+    for (cell, id) in unknown {
+        let id = get_str(id).unwrap_or_default();
+        let id: String = id.chars().take(LONGEST_ID).collect();
+        let place = Occurrence {
+            context: Some(format!("/Headers names \"{id}\"")),
+            ..model.location(cell)
+        };
+        collector.add_issue(
+            "header-cells/unknown",
+            "Data cell names a header cell that its table does not have (/Headers)",
+            "failed",
+            UA_WCAG,
+            model.named(cell, place),
+        );
     }
-    let strict_scope = model.hooks.rule_policy().strict_th_scope_abort;
     let mut by_place: Option<HashSet<usize>> = None;
     for &cell in cells_in_rows.iter().filter(|&&c| role(c) == "TH") {
-        if collector.is_terminated(ASSOCIATED) {
-            break;
-        }
         let named = headers_by_id
             || id_of(cell).is_some_and(|id| {
                 referenced
@@ -497,16 +434,6 @@ fn check_table(model: &StructureModel, table: usize, collector: &mut IssueCollec
             _ if named => true,
             None => false,
             Some(Some(name)) if matches!(name.as_str(), "Row" | "Column" | "Both") => true,
-            Some(_) if strict_scope => {
-                collector.terminate_uncaught(
-                    model,
-                    ASSOCIATED,
-                    "Unrecognised /Scope value",
-                    UA_WCAG,
-                    cell,
-                );
-                break;
-            }
             Some(_) => false,
         };
         if scoped {
@@ -514,10 +441,8 @@ fn check_table(model: &StructureModel, table: usize, collector: &mut IssueCollec
             continue;
         }
         // Only PDF/UA asks for a `/Scope` where the place of the cell is clear.
-        let is_clear = !strict_scope && {
-            let by_place = by_place.get_or_insert_with(|| headers_by_place(model, &rows, span));
-            by_place.contains(&cell)
-        };
+        let by_place = by_place.get_or_insert_with(|| headers_by_place(model, &rows, span));
+        let is_clear = by_place.contains(&cell);
         let (id, caption, standards) = if is_clear {
             collector.record_pass(&["wcag"]);
             (
@@ -532,15 +457,9 @@ fn check_table(model: &StructureModel, table: usize, collector: &mut IssueCollec
                 UA_WCAG,
             )
         };
-        let place = model.location(cell);
-        if !collector.add_located(model, cell, id, caption, "failed", standards, place) {
-            break;
-        }
+        collector.add_element_issue(model, cell, id, caption, "failed", standards);
     }
 
-    if !collector.visit_subtree(model, table, "table-cells", &["quality"]) {
-        return;
-    }
     let mut cells: Vec<&str> = Vec::new();
     let mut stack: Vec<usize> = model.elements[table].children.clone();
     while let Some(e) = stack.pop() {
@@ -661,17 +580,7 @@ pub fn check_parent_tree(
         }
     };
     for (index, element) in model.elements.iter().enumerate() {
-        if !model.is_reached(index) {
-            continue;
-        }
-        if !collector.reaches(CHECK, index) {
-            break;
-        }
-        model.at(index, CHECK);
-        if let Err(message) = model.materialize(index) {
-            return collector.terminate_at_element(model, CHECK, message, UA_WCAG, index);
-        }
-        for kid in model.built_kids(index) {
+        for kid in &element.kids {
             let Kid::Content(k) = *kid else { continue };
             let Some(content) = element.content.get(k) else {
                 continue;
@@ -747,19 +656,6 @@ pub fn check_parent_tree(
                         continue;
                     }
                     let entry = match ctx.parent_tree_get(key) {
-                        Ok(entry) => entry,
-                        Err(message) => {
-                            collector.terminate(
-                                CHECK,
-                                &message,
-                                UA_WCAG,
-                                model.location(index),
-                                index,
-                            );
-                            return;
-                        }
-                    };
-                    let entry = match entry {
                         Some(Object::Reference(id)) => doc.get_object(*id).ok(),
                         other => other,
                     };
@@ -843,19 +739,7 @@ pub fn check_parent_tree(
                     if !has_tree {
                         continue;
                     }
-                    let entry = match ctx.parent_tree_get(key) {
-                        Ok(entry) => entry,
-                        Err(message) => {
-                            collector.terminate(
-                                CHECK,
-                                &message,
-                                UA_WCAG,
-                                model.location(index),
-                                index,
-                            );
-                            return;
-                        }
-                    };
+                    let entry = ctx.parent_tree_get(key);
                     match item(entry, element.id) {
                         Item::This => collector.record_pass(UA_WCAG),
                         Item::Other => report(
