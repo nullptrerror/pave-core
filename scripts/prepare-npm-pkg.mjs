@@ -9,7 +9,6 @@
  *   - Sets exact case-sensitive `repository.url` (required for npm trusted publishing provenance)
  *   - Adds ESM `exports`, `license`, `homepage`, `author`, `keywords`, and `sideEffects: false`
  *   - Copies root `LICENSE` and generates a clean package `README.md`
- *   - Appends structured TypeScript report interfaces (`ScanReport`, `Issue`, `Occurrence`, etc.)
  */
 
 import fs from 'node:fs';
@@ -34,124 +33,6 @@ function parseArgs(argv) {
   return opts;
 }
 
-const REPORT_TYPES = `
-export interface Bounds {
-  left: number;
-  bottom: number;
-  right: number;
-  top: number;
-}
-
-export interface ElementSnippet {
-  kind: string;
-  svg?: string | null;
-  imageData?: string | null;
-  text?: string | null;
-}
-
-export interface Occurrence {
-  pageNumber?: number | null;
-  bounds?: Bounds | null;
-  context?: string | null;
-  snippet?: ElementSnippet | null;
-}
-
-export interface Issue {
-  id: string;
-  caption?: string;
-  /** 'failed', 'warning' or 'not-checked'. */
-  status: string;
-  standards?: string[];
-  occurrenceCount?: number;
-  pages?: Record<string, number>;
-  documentOccurrences?: number;
-  occurrences?: Occurrence[];
-}
-
-export interface ProfileCounts {
-  passed: number;
-  warned: number;
-  failed: number;
-  /** Findings that say that something could not be checked; absent if there are none. */
-  notChecked?: number;
-}
-
-export interface ProfileResult {
-  /** 'passed', 'warning', 'not-checked' or 'failed'. */
-  status: string;
-  counts?: ProfileCounts;
-}
-
-export interface WcagCoverage {
-  /** Criteria that rules checked something for. A person has to judge the rest of them. */
-  partlyChecked: string[];
-  /** Criteria that nothing in the document is about, as far as the rules can tell. */
-  nothingToCheck: string[];
-  /** Criteria that nothing was checked for. */
-  notChecked: string[];
-}
-
-export interface WcagResult extends ProfileResult {
-  version?: string;
-  level?: string;
-  coverage?: WcagCoverage;
-}
-
-export interface ScanReport {
-  schemaVersion?: string;
-  document: {
-    fileName: string;
-    pages: number;
-    sizeBytes?: number;
-    path?: string;
-  };
-  scan?: {
-    durationSeconds?: number;
-    /** Whether every check could be finished. */
-    engineCompleted?: boolean;
-    /** What could not be checked. */
-    errors?: string[];
-  };
-  results?: {
-    pdfua?: ProfileResult;
-    wcag?: WcagResult;
-    quality?: ProfileResult;
-    [key: string]: ProfileResult | undefined;
-  };
-  issues: Issue[];
-}
-
-export interface PageLeaf {
-  k: 0 | 1 | 2 | 3;
-  b: [number, number, number, number];
-  ar: 0 | 1;
-  c: [number, number, number];
-  a?: number;
-  fs?: number;
-  bd?: 0 | 1;
-  len?: number;
-  up?: 0 | 1;
-  dg?: number;
-  bl?: 0 | 1;
-  st?: 0 | 1;
-  fl?: 0 | 1;
-}
-
-export interface PageLeaves {
-  page: number;
-  mediaBox: [number, number, number, number];
-  cropBox: [number, number, number, number];
-  rotation: number;
-  leafCount: number;
-  leaves: PageLeaf[];
-}
-
-export interface PageLeavesDocument {
-  pageCount: number;
-  pages: PageLeaves[];
-}
-`;
-
 const PKG_README = `# @nxf/pave-core
 
 WebAssembly build of the PAVE PDF/UA-1 (ISO 14289-1) and WCAG 2.x accessibility engine.
@@ -164,8 +45,17 @@ import init, { scan_pdf, scan_pdf_json } from '@nxf/pave-core';
 await init();
 const bytes = new Uint8Array(await file.arrayBuffer());
 const report = scan_pdf(bytes, file.name);
+if (!report.scan.engineCompleted) console.warn(report.scan.errors);
 console.log(report.results, report.issues.length);
 \`\`\`
+
+The package has TypeScript declarations of the report (\`ScanReport\`). \`scan_pdf_json\` returns the same report as text.
+
+## What a page paints
+
+\`extract_page_leaves(bytes, pageIndex)\` lists the texts, paths, images and shadings of a page with their boxes and colours. Without an index it lists all pages, or a selection of at most \`maxPages\`.
+
+A page has at most 4,096 entries. \`leavesLeftOut\` says how many more there are; what is painted last is left out. If parts of a page cannot be read, \`errors\` says why. A file that needs a password is an error, as in a scan.
 
 ## Licence
 
@@ -218,14 +108,6 @@ function main() {
 
   fs.copyFileSync(path.join(repoRoot, 'LICENSE'), path.join(pkgDir, 'LICENSE'));
   fs.writeFileSync(path.join(pkgDir, 'README.md'), PKG_README, 'utf8');
-
-  const dtsPath = path.join(pkgDir, 'pave_wasm.d.ts');
-  if (fs.existsSync(dtsPath)) {
-    const existing = fs.readFileSync(dtsPath, 'utf8');
-    if (!existing.includes('export interface ScanReport')) {
-      fs.writeFileSync(dtsPath, `${existing.trimEnd()}\n${REPORT_TYPES}`, 'utf8');
-    }
-  }
 
   fs.writeFileSync(pkgJsonPath, `${JSON.stringify(pkg, null, 2)}\n`, 'utf8');
   console.log(`Prepared @nxf/pave-core v${pkg.version} in ${pkgDir} (repo=${finalUrl})`);
