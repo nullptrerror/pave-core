@@ -11,7 +11,7 @@ use crate::pdf_utils::*;
 use crate::role_map::{structure_type, type_name};
 use crate::structure_model::StructureModel;
 use lopdf::{Dictionary, LostPage};
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 const UA_WCAG: &[&str] = &["pdfua", "wcag"];
 
@@ -193,12 +193,12 @@ pub fn check_structure_kids(
     collector: &mut IssueCollector,
 ) {
     crate::rules::marked_ids::check_marked_identifiers(model, pages, collector);
-    let by_number: std::collections::HashMap<u32, &crate::content_model::PageContent> = pages
+    let by_number: HashMap<u32, &crate::content_model::PageContent> = pages
         .iter()
         .filter(|p| p.unread.is_empty())
         .map(|p| (p.page_number, p))
         .collect();
-    let streams: std::collections::HashMap<u32, HashSet<&Option<String>>> = by_number
+    let streams: HashMap<u32, HashSet<&Option<String>>> = by_number
         .iter()
         .map(|(&n, p)| (n, p.sequences.keys().map(|(stream, _)| stream).collect()))
         .collect();
@@ -632,44 +632,75 @@ fn check_page_tree(ctx: &ValidationContext, collector: &mut IssueCollector) {
     }
 }
 
-/// Collects Form XObjects with `/Ref` referenced from a resource dictionary (recursively
-/// through nested Form XObjects).
-fn collect_ref_xobjects_in_resources(
-    doc: &lopdf::Document,
-    resources: &Dictionary,
-    ref_ids: &HashSet<lopdf::ObjectId>,
-    seen_forms: &mut HashSet<lopdf::ObjectId>,
-    found: &mut Vec<lopdf::ObjectId>,
-) {
-    let Some(xobjs) = get_dict_entry(doc, resources, b"XObject").and_then(|o| get_dict(doc, o))
-    else {
-        return;
-    };
-    for (_, val) in xobjs.iter() {
-        let Ok(id) = val.as_reference() else {
-            continue;
-        };
-        if !seen_forms.insert(id) {
-            continue;
+/// The forms that `resources` name.
+fn listed_forms<'a>(doc: &'a lopdf::Document, resources: &'a Dictionary) -> Option<&'a Dictionary> {
+    get_dict_entry(doc, resources, b"XObject").and_then(|o| get_dict(doc, o))
+}
+
+/// The pages whose resources lead to one of the forms `wanted`, directly or through other forms,
+/// and which of these forms were found. Every dictionary is read once, however many pages and
+/// forms share it.
+fn pages_leading_to(
+    ctx: &ValidationContext,
+    wanted: &HashSet<lopdf::ObjectId>,
+) -> (BTreeSet<u32>, HashSet<lopdf::ObjectId>) {
+    enum User {
+        Page(u32),
+        Forms(*const Dictionary),
+    }
+    let doc = ctx.doc;
+    let mut users: HashMap<*const Dictionary, Vec<User>> = HashMap::new();
+    let mut unread = Vec::new();
+    for (&number, &page) in &ctx.pages {
+        let resources = crate::content_model::page_resources(doc, page);
+        if let Some(forms) = resources.and_then(|r| listed_forms(doc, r)) {
+            let of_these = users.entry(forms).or_default();
+            if of_these.is_empty() {
+                unread.push(forms);
+            }
+            of_these.push(User::Page(number));
         }
-        if ref_ids.contains(&id) {
-            found.push(id);
-        }
-        if let Ok(lopdf::Object::Stream(stream)) = doc.get_object(id) {
-            if stream
-                .dict
-                .get_opt(b"Subtype")
-                .and_then(|v| v.as_name().ok())
-                == Some(b"Form")
-            {
-                if let Some(sub_res) =
-                    get_dict_entry(doc, &stream.dict, b"Resources").and_then(|o| get_dict(doc, o))
-                {
-                    collect_ref_xobjects_in_resources(doc, sub_res, ref_ids, seen_forms, found);
+    }
+    let mut found = HashSet::new();
+    let mut leading = Vec::new();
+    while let Some(forms) = unread.pop() {
+        for id in forms
+            .iter()
+            .filter_map(|(_, form)| form.as_reference().ok())
+        {
+            if wanted.contains(&id) {
+                found.insert(id);
+                leading.push(std::ptr::from_ref(forms));
+            }
+            let Ok(lopdf::Object::Stream(form)) = doc.get_object(id) else {
+                continue;
+            };
+            if form.dict.get_opt(b"Subtype").and_then(|v| v.as_name().ok()) != Some(b"Form") {
+                continue;
+            }
+            let resources = get_dict_entry(doc, &form.dict, b"Resources");
+            let resources = resources.and_then(|o| get_dict(doc, o));
+            if let Some(inner) = resources.and_then(|r| listed_forms(doc, r)) {
+                let of_these = users.entry(inner).or_default();
+                if of_these.is_empty() {
+                    unread.push(inner);
                 }
+                of_these.push(User::Forms(forms));
             }
         }
     }
+    let mut pages = BTreeSet::new();
+    while let Some(forms) = leading.pop() {
+        for user in users.remove(&forms).unwrap_or_default() {
+            match user {
+                User::Page(number) => {
+                    pages.insert(number);
+                }
+                User::Forms(outer) => leading.push(outer),
+            }
+        }
+    }
+    (pages, found)
 }
 
 /// Checks that no Form XObject references an external document via `/Ref` (ISO 14289-1, 7.20),
@@ -693,31 +724,15 @@ fn check_reference_xobjects(ctx: &ValidationContext, collector: &mut IssueCollec
         return;
     }
     ids.sort_unstable();
-    let ref_set: HashSet<lopdf::ObjectId> = ids.iter().copied().collect();
-    let mut located: HashSet<lopdf::ObjectId> = HashSet::new();
-    for (&page_num, &page_id) in &ctx.pages {
-        let Some(page_dict) = doc.get_object(page_id).ok().and_then(|o| get_dict(doc, o)) else {
-            continue;
-        };
-        let Some(resources) =
-            get_dict_entry(doc, page_dict, b"Resources").and_then(|o| get_dict(doc, o))
-        else {
-            continue;
-        };
-        let mut seen_forms = HashSet::new();
-        let mut found = Vec::new();
-        collect_ref_xobjects_in_resources(doc, resources, &ref_set, &mut seen_forms, &mut found);
-        found.sort_unstable();
-        for id in found {
-            located.insert(id);
-            collector.add_issue(
-                "reference-xobject/present",
-                "Page content is imported from another file (reference XObject)",
-                "failed",
-                UA_WCAG,
-                Occurrence::page(page_num),
-            );
-        }
+    let (pages, located) = pages_leading_to(ctx, &ids.iter().copied().collect());
+    for number in pages {
+        collector.add_issue(
+            "reference-xobject/present",
+            "Page content is imported from another file (reference XObject)",
+            "failed",
+            UA_WCAG,
+            Occurrence::page(number),
+        );
     }
     for id in ids {
         if !located.contains(&id) {
@@ -812,7 +827,7 @@ fn check_role_map(ctx: &ValidationContext, collector: &mut IssueCollector) {
         .collect();
     entries.sort_by(|a, b| a.0.cmp(&b.0));
 
-    let map: std::collections::HashMap<&str, &str> = entries
+    let map: HashMap<&str, &str> = entries
         .iter()
         .map(|(k, v)| (k.as_str(), v.as_str()))
         .collect();
@@ -843,7 +858,7 @@ fn check_role_map(ctx: &ValidationContext, collector: &mut IssueCollector) {
 
 /// The names that a chain of mappings leads back to. Each name has one mapping, so walking on
 /// until a name that an earlier walk has seen finds every cycle in one pass.
-fn names_on_cycles<'m>(map: &std::collections::HashMap<&'m str, &'m str>) -> HashSet<&'m str> {
+fn names_on_cycles<'m>(map: &HashMap<&'m str, &'m str>) -> HashSet<&'m str> {
     let mut walked = HashSet::new();
     let mut circular = HashSet::new();
     for &start in map.keys() {

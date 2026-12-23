@@ -17,8 +17,13 @@ use zune_jpeg::JpegDecoder;
 
 /// Maximum pixel count decoded for a single image (guards memory on malformed/huge rasters).
 pub const MAX_IMAGE_PIXELS: usize = 16_777_216;
-/// Maximum byte size expanded from a single compressed stream filter step.
+/// Maximum byte size of the decoded samples of one image.
 const MAX_DECOMPRESSED_BYTES: usize = 128 * 1024 * 1024;
+/// Bytes that a filter may always hand to the next one. What it hands on is still compressed or
+/// written as text, so that it can only be more if the stream itself is large.
+const MAX_HANDED_ON_BYTES: usize = 16 * 1024 * 1024;
+/// Filters of one image that are run at most. Files use one or two.
+const MAX_FILTERS: usize = 16;
 /// Work for the colours of all pixels of one image, as `Space::cost` counts it: about four seconds.
 const MAX_COLOR_WORK: u64 = 1 << 30;
 
@@ -668,7 +673,23 @@ fn decode_image_stream(
                 .collect()
         });
 
-    let decoded = run_filter_pipeline(doc, reading, dict, raw_content, width, height, bpc)?;
+    // Parse colour space from PDF dictionary (optional for JPXDecode which embeds its own).
+    let pdf_space = dict
+        .get(b"ColorSpace")
+        .ok()
+        .filter(|_| !is_stencil)
+        .map(|cs| parse_space(doc, cs, &reading.functions));
+
+    let components = pdf_space
+        .as_ref()
+        .map_or(1, |space| space.components().max(1));
+    let samples = Samples {
+        width,
+        height,
+        bpc,
+        components,
+    };
+    let decoded = run_filter_pipeline(doc, reading, dict, raw_content, &samples)?;
 
     // Stencil image mask (/ImageMask true): 1 bit per pixel.
     if is_stencil {
@@ -701,12 +722,6 @@ fn decode_image_stream(
             alpha_mask: None,
         });
     }
-
-    // Parse colour space from PDF dictionary (optional for JPXDecode which embeds its own).
-    let pdf_space = dict
-        .get(b"ColorSpace")
-        .ok()
-        .map(|cs| parse_space(doc, cs, &reading.functions));
 
     // Colour-key mask (/Mask [min_0 max_0 ...]) operates on raw integer sample values.
     let mask_entry = get_dict_entry(doc, dict, b"Mask");
@@ -1455,24 +1470,87 @@ fn filter_list<'a>(
         .collect()
 }
 
+/// What the samples of an image look like once they are decoded.
+struct Samples {
+    width: usize,
+    height: usize,
+    bpc: usize,
+    components: usize,
+}
+
+impl Samples {
+    /// The bytes of all rows. Data after them is not part of the image.
+    fn bytes(&self) -> usize {
+        let row = self.width.saturating_mul(self.components);
+        let row = row.saturating_mul(self.bpc).div_ceil(8);
+        row.saturating_mul(self.height)
+    }
+}
+
+/// How much a filter may decode.
+#[derive(Clone, Copy)]
+struct Room {
+    bytes: usize,
+    /// Whether what does not fit is not needed. Otherwise, the data is not usable without it.
+    rest_is_unused: bool,
+}
+
+impl Room {
+    fn is_full(self, decoded: &[u8]) -> bool {
+        decoded.len() > self.bytes || self.rest_is_unused && decoded.len() == self.bytes
+    }
+
+    /// The data that fits, or nothing if it is of no use without the rest.
+    fn keep(self, mut decoded: Vec<u8>) -> Option<Vec<u8>> {
+        let is_usable = self.rest_is_unused || decoded.len() <= self.bytes;
+        decoded.truncate(self.bytes);
+        is_usable.then_some(decoded)
+    }
+}
+
 fn run_filter_pipeline(
     doc: &Document,
     reading: &DocumentReading,
     dict: &Dictionary,
     raw: &[u8],
-    width: usize,
-    height: usize,
-    bpc: usize,
+    samples: &Samples,
 ) -> Option<DecodedPayload> {
     let chain = filter_list(doc, dict);
+    if chain.len() > MAX_FILTERS {
+        return None;
+    }
+    let filters = chain.len();
+    let &Samples {
+        width, height, bpc, ..
+    } = samples;
     let mut buf = std::borrow::Cow::Borrowed(raw);
-    for (name, parms) in chain {
+    for (at, (name, parms)) in chain.into_iter().enumerate() {
+        let room = if at + 1 == filters {
+            let bytes = match parms {
+                Some(parms) => bytes_before_predictor(doc, parms, samples.bytes()),
+                None => samples.bytes(),
+            };
+            Room {
+                bytes: bytes.min(MAX_DECOMPRESSED_BYTES),
+                rest_is_unused: bytes <= MAX_DECOMPRESSED_BYTES,
+            }
+        } else {
+            let most = raw.len().saturating_mul(4).max(MAX_HANDED_ON_BYTES);
+            Room {
+                bytes: most.min(MAX_DECOMPRESSED_BYTES),
+                rest_is_unused: false,
+            }
+        };
         match name {
-            b"ASCIIHexDecode" | b"AHx" => buf = std::borrow::Cow::Owned(decode_ascii_hex(&buf)?),
-            b"ASCII85Decode" | b"A85" => buf = std::borrow::Cow::Owned(decode_ascii85(&buf)?),
-            b"RunLengthDecode" | b"RL" => buf = std::borrow::Cow::Owned(decode_run_length(&buf)?),
+            b"ASCIIHexDecode" | b"AHx" => {
+                buf = std::borrow::Cow::Owned(decode_ascii_hex(&buf, room)?)
+            }
+            b"ASCII85Decode" | b"A85" => buf = std::borrow::Cow::Owned(decode_ascii85(&buf, room)?),
+            b"RunLengthDecode" | b"RL" => {
+                buf = std::borrow::Cow::Owned(decode_run_length(&buf, room)?)
+            }
             b"FlateDecode" | b"Fl" => {
-                let mut dec = decode_flate(&buf)?;
+                let mut dec = decode_flate(&buf, room)?;
                 if let Some(p) = parms {
                     dec = apply_predictor(doc, p, dec)?;
                 }
@@ -1484,7 +1562,7 @@ fn run_filter_pipeline(
                     .and_then(|o| o.as_i64().ok())
                     .unwrap_or(1)
                     != 0;
-                let mut dec = decode_lzw(&buf, early_change)?;
+                let mut dec = decode_lzw(&buf, early_change, room)?;
                 if let Some(p) = parms {
                     dec = apply_predictor(doc, p, dec)?;
                 }
@@ -1793,7 +1871,7 @@ fn decode_jbig2(
     Some(DecodedPayload::BilevelU8 { data, w, h })
 }
 
-fn decode_flate(input: &[u8]) -> Option<Vec<u8>> {
+fn decode_flate(input: &[u8], room: Room) -> Option<Vec<u8>> {
     thread_local! {
         static INFLATER: std::cell::RefCell<Decompress> =
             std::cell::RefCell::new(Decompress::new(true));
@@ -1802,23 +1880,18 @@ fn decode_flate(input: &[u8]) -> Option<Vec<u8>> {
         dec: &mut Decompress,
         zlib_header: bool,
         input: &[u8],
+        room: Room,
         out: &mut Vec<u8>,
-    ) -> Result<bool, flate2::DecompressError> {
+    ) -> Result<(), flate2::DecompressError> {
         dec.reset(zlib_header);
         let mut in_pos = 0usize;
         loop {
-            if out.len() > MAX_DECOMPRESSED_BYTES {
-                return Ok(false);
+            if room.is_full(out) {
+                return Ok(());
             }
             if out.len() == out.capacity() {
-                let remaining = MAX_DECOMPRESSED_BYTES
-                    .saturating_add(1)
-                    .saturating_sub(out.len());
-                if remaining == 0 {
-                    return Ok(false);
-                }
-                let grow = remaining.min(out.len().clamp(4096, 4 << 20));
-                out.reserve_exact(grow);
+                let remaining = room.bytes + 1 - out.len();
+                out.reserve_exact(remaining.min(out.len().clamp(4096, 4 << 20)));
             }
             let before_in = dec.total_in();
             let before_out = dec.total_out();
@@ -1828,14 +1901,14 @@ fn decode_flate(input: &[u8]) -> Option<Vec<u8>> {
                 FlushDecompress::None
             };
             match dec.decompress_vec(&input[in_pos..], out, flush) {
-                Ok(Status::StreamEnd) => return Ok(out.len() <= MAX_DECOMPRESSED_BYTES),
+                Ok(Status::StreamEnd) => return Ok(()),
                 Ok(Status::Ok) | Ok(Status::BufError) => {
                     in_pos += (dec.total_in() - before_in) as usize;
                     if dec.total_in() == before_in && dec.total_out() == before_out {
                         if out.len() == out.capacity() {
                             continue;
                         }
-                        return Ok(out.len() <= MAX_DECOMPRESSED_BYTES);
+                        return Ok(());
                     }
                 }
                 Err(e) => return Err(e),
@@ -1847,30 +1920,25 @@ fn decode_flate(input: &[u8]) -> Option<Vec<u8>> {
         .len()
         .saturating_mul(3)
         .clamp(1024, 4 << 20)
-        .min(MAX_DECOMPRESSED_BYTES.saturating_add(1));
+        .min(room.bytes + 1);
     let mut out = Vec::with_capacity(init_cap);
     if input.is_empty() {
         return Some(out);
     }
     INFLATER.with(|cell| {
         let mut dec = cell.borrow_mut();
-        match inflate_into(&mut dec, true, input, &mut out) {
-            Ok(true) => Some(out),
-            Ok(false) => None,
-            Err(_) => {
-                if !out.is_empty() {
-                    return (out.len() <= MAX_DECOMPRESSED_BYTES).then_some(out);
-                }
-                let mut raw_out = Vec::with_capacity(init_cap);
-                let _ = inflate_into(&mut dec, false, input, &mut raw_out);
-                (!raw_out.is_empty() && raw_out.len() <= MAX_DECOMPRESSED_BYTES).then_some(raw_out)
+        if inflate_into(&mut dec, true, input, room, &mut out).is_err() && out.is_empty() {
+            let _ = inflate_into(&mut dec, false, input, room, &mut out);
+            if out.is_empty() {
+                return None;
             }
         }
+        room.keep(out)
     })
 }
 
 /// PDF LZWDecode filter (ISO 32000-1, 7.4.4.2): MSB-first variable-width codes (9..12 bits).
-fn decode_lzw(input: &[u8], early_change: bool) -> Option<Vec<u8>> {
+fn decode_lzw(input: &[u8], early_change: bool, room: Room) -> Option<Vec<u8>> {
     const CLEAR: u16 = 256;
     const EOD: u16 = 257;
     let mut table: Vec<Vec<u8>> = (0..=255u8).map(|b| vec![b]).collect();
@@ -1915,10 +1983,10 @@ fn decode_lzw(input: &[u8], early_change: bool) -> Option<Vec<u8>> {
         } else {
             return None;
         };
-        if out.len() + entry.len() > MAX_DECOMPRESSED_BYTES {
-            return None;
-        }
         out.extend_from_slice(&entry);
+        if room.is_full(&out) {
+            break;
+        }
         if let Some(mut p) = prev {
             if table.len() < 4096 {
                 p.push(entry[0]);
@@ -1935,7 +2003,19 @@ fn decode_lzw(input: &[u8], early_change: bool) -> Option<Vec<u8>> {
         }
         prev = Some(entry);
     }
-    Some(out)
+    room.keep(out)
+}
+
+/// The bytes that a filter has to decode for `bytes` bytes after its predictor. A PNG predictor
+/// has one byte more in each row.
+fn bytes_before_predictor(doc: &Document, parms: &Dictionary, bytes: usize) -> usize {
+    let entry = |key: &[u8]| get_dict_entry(doc, parms, key)?.as_i64().ok();
+    if !matches!(entry(b"Predictor"), Some(10..=15)) {
+        return bytes;
+    }
+    let row = RowLayout::from_params(entry).row_bytes;
+    let rows = bytes.div_ceil(row);
+    rows.saturating_mul(row.saturating_add(1))
 }
 
 /// PDF TIFF Predictor 2 and PNG Predictors 10-15 (ISO 32000-1, 7.4.4.4).
@@ -2086,7 +2166,7 @@ fn paeth(a: u8, b: u8, c: u8) -> u8 {
     }
 }
 
-fn decode_ascii_hex(input: &[u8]) -> Option<Vec<u8>> {
+fn decode_ascii_hex(input: &[u8], room: Room) -> Option<Vec<u8>> {
     let mut out = Vec::with_capacity(input.len() / 2);
     let mut high: Option<u8> = None;
     for &b in input {
@@ -2102,6 +2182,9 @@ fn decode_ascii_hex(input: &[u8]) -> Option<Vec<u8>> {
         };
         if let Some(h) = high.take() {
             out.push((h << 4) | nibble);
+            if room.is_full(&out) {
+                return room.keep(out);
+            }
         } else {
             high = Some(nibble);
         }
@@ -2109,10 +2192,10 @@ fn decode_ascii_hex(input: &[u8]) -> Option<Vec<u8>> {
     if let Some(h) = high {
         out.push(h << 4);
     }
-    Some(out)
+    room.keep(out)
 }
 
-fn decode_ascii85(input: &[u8]) -> Option<Vec<u8>> {
+fn decode_ascii85(input: &[u8], room: Room) -> Option<Vec<u8>> {
     let mut out = Vec::new();
     let mut group = [0u32; 5];
     let mut count = 0usize;
@@ -2128,6 +2211,9 @@ fn decode_ascii85(input: &[u8]) -> Option<Vec<u8>> {
         }
         if b == b'z' && count == 0 {
             out.extend_from_slice(&[0, 0, 0, 0]);
+            if room.is_full(&out) {
+                return room.keep(out);
+            }
             continue;
         }
         if !(b'!'..=b'u').contains(&b) {
@@ -2141,6 +2227,9 @@ fn decode_ascii85(input: &[u8]) -> Option<Vec<u8>> {
                 return None;
             }
             out.extend_from_slice(&(val as u32).to_be_bytes());
+            if room.is_full(&out) {
+                return room.keep(out);
+            }
             count = 0;
         }
     }
@@ -2152,40 +2241,36 @@ fn decode_ascii85(input: &[u8]) -> Option<Vec<u8>> {
         let bytes = (val.min(u32::MAX as u64) as u32).to_be_bytes();
         out.extend_from_slice(&bytes[..count - 1]);
     }
-    Some(out)
+    room.keep(out)
 }
 
-fn decode_run_length(input: &[u8]) -> Option<Vec<u8>> {
+fn decode_run_length(input: &[u8], room: Room) -> Option<Vec<u8>> {
     let mut out = Vec::new();
     let mut i = 0;
-    while i < input.len() {
+    while i < input.len() && !room.is_full(&out) {
         let len = input[i];
         i += 1;
         if len == 128 {
             break;
         } else if len < 128 {
-            let count = len as usize + 1;
-            let end = (i + count).min(input.len());
-            if out.len() + (end - i) > MAX_DECOMPRESSED_BYTES {
-                return None;
-            }
+            let end = (i + len as usize + 1).min(input.len());
             out.extend_from_slice(&input[i..end]);
             i = end;
         } else {
-            let count = 257 - len as usize;
             let byte = *input.get(i)?;
             i += 1;
-            if out.len() + count > MAX_DECOMPRESSED_BYTES {
-                return None;
-            }
-            out.resize(out.len() + count, byte);
+            out.resize(out.len() + 257 - len as usize, byte);
         }
     }
-    Some(out)
+    room.keep(out)
 }
 
 fn decode_hex_str(s: &str) -> Option<Vec<u8>> {
-    decode_ascii_hex(s.as_bytes())
+    let room = Room {
+        bytes: s.len(),
+        rest_is_unused: false,
+    };
+    decode_ascii_hex(s.as_bytes(), room)
 }
 
 /// Reconstructs a `lopdf::Dictionary` from the walker's JSON representation of an inline image dict.
@@ -2322,10 +2407,114 @@ mod tests {
         assert!((bl[2] - 1.0).abs() < 1e-6 && bl[0] < 1e-6);
     }
 
+    /// ISO 32000-1, 7.4: no filter decodes more than it may, whatever the data ask for.
+    #[test]
+    fn filters_stop_at_their_bound() {
+        use std::io::Write;
+        let zeros = vec![0; 1000];
+        let mut flate = flate2::write::ZlibEncoder::new(Vec::new(), Default::default());
+        flate.write_all(&zeros).unwrap();
+        let flate = flate.finish().unwrap();
+        // Clear, eight zeros, end, in codes of nine bits.
+        let codes = [256u32, 0, 0, 0, 0, 0, 0, 0, 0, 257];
+        let bits: Vec<u8> = codes
+            .iter()
+            .flat_map(|code| (0..9).rev().map(move |bit| (code >> bit & 1) as u8))
+            .collect();
+        let byte = |bits: &[u8]| (0..8).fold(0, |b, i| b << 1 | bits.get(i).unwrap_or(&0));
+        let lzw: Vec<u8> = bits.chunks(8).map(byte).collect();
+        type Decode<'a> = Box<dyn Fn(Room) -> Option<Vec<u8>> + 'a>;
+        let decoders: [(&str, usize, Decode); 6] = [
+            ("Flate", 1000, Box::new(|room| decode_flate(&flate, room))),
+            ("LZW", 8, Box::new(|room| decode_lzw(&lzw, true, room))),
+            (
+                "hex",
+                8,
+                Box::new(|room| decode_ascii_hex(b"0000000000000000>", room)),
+            ),
+            (
+                "ASCII85",
+                8,
+                Box::new(|room| decode_ascii85(b"!!!!!!!!!!~>", room)),
+            ),
+            (
+                "ASCII85 z",
+                8,
+                Box::new(|room| decode_ascii85(b"zz~>", room)),
+            ),
+            (
+                "run",
+                128,
+                Box::new(|room| decode_run_length(&[129, 0, 128], room)),
+            ),
+        ];
+        for (name, all, decode) in decoders {
+            let decode = |bytes, rest_is_unused| {
+                let room = Room {
+                    bytes,
+                    rest_is_unused,
+                };
+                decode(room).map(|decoded| decoded.len())
+            };
+            for rest_is_unused in [false, true] {
+                assert_eq!(decode(all, rest_is_unused), Some(all), "{name}");
+                assert_eq!(decode(all + 1, rest_is_unused), Some(all), "{name}");
+            }
+            assert_eq!(decode(all - 1, true), Some(all - 1), "{name}");
+            assert_eq!(decode(all - 1, false), None, "{name}");
+        }
+
+        let decode = |filters: Vec<&str>, params: Option<Dictionary>, data: Vec<u8>| {
+            let filters: Vec<Object> = filters.into_iter().map(Object::from).collect();
+            let mut dict = dictionary! {
+                "Width" => 2, "Height" => 2, "ColorSpace" => "DeviceRGB", "BitsPerComponent" => 8,
+                "Filter" => filters,
+            };
+            if let Some(params) = params {
+                dict.set("DecodeParms", vec![Object::from(params)]);
+            }
+            let mut doc = Document::with_version("1.7");
+            let id = doc.add_object(Stream::new(dict, data));
+            let image = decode_xobject(&doc, id, &Arc::default())?;
+            Some(image.sample(&doc, 0.75, 0.25, [0.5; 3]).0)
+        };
+        // Data after the last pixel does not count, also behind a predictor with rows of its own.
+        let bomb = vec![b'z'; 20_000_000];
+        assert_eq!(
+            decode(vec!["ASCII85Decode"], None, bomb.clone()),
+            Some([0.0; 3])
+        );
+        let mut wide = vec![0u8; 1 + 100];
+        wide[10..13].fill(255);
+        let params = dictionary! { "Predictor" => 15, "Columns" => 100 };
+        let mut flate = flate2::write::ZlibEncoder::new(Vec::new(), Default::default());
+        flate.write_all(&wide).unwrap();
+        let flate = flate.finish().unwrap();
+        let white = decode(vec!["FlateDecode"], Some(params), flate);
+        assert_eq!(white, Some([1.0; 3]));
+        // What one filter hands to the next one has a bound of its own.
+        let mut twice = flate2::write::ZlibEncoder::new(Vec::new(), Default::default());
+        twice.write_all(&bomb).unwrap();
+        let twice = twice.finish().unwrap();
+        assert_eq!(
+            decode(vec!["FlateDecode", "ASCII85Decode"], None, twice),
+            None
+        );
+        // The number of filters, too.
+        let runs = |n| decode(vec!["RunLengthDecode"; n], None, vec![128]);
+        assert!(runs(MAX_FILTERS).is_some());
+        assert!(runs(MAX_FILTERS + 1).is_none());
+    }
+
     #[test]
     fn decodes_png_predictor_and_ascii85() {
         let encoded = b"9jqo^BlbD-BleB1DJ+*+F(f,q~>";
-        assert_eq!(decode_ascii85(encoded).unwrap(), b"Man is distinguished");
+        let room = Room {
+            bytes: 100,
+            rest_is_unused: false,
+        };
+        let decoded = decode_ascii85(encoded, room);
+        assert_eq!(decoded.unwrap(), b"Man is distinguished");
         // 2 rows of 3-byte RGB with PNG Sub filter (type 1): row0 = [10, 20, 30]
         let mut doc = Document::with_version("1.7");
         let parms = dictionary! {

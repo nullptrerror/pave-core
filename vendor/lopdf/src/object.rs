@@ -16,6 +16,9 @@ pub type ObjectId = (u32, u16);
 #[derive(Clone, Default, PartialEq)]
 pub struct Dictionary(IndexMap<Vec<u8>, Object, DictionaryHasher>);
 
+/// PAVE: filters of one stream that are run at most. Files use one or two.
+const MAX_FILTERS: usize = 16;
+
 /// PAVE: process-seeded keyed 64-bit hasher for PDF dictionaries. A dictionary holds no
 /// hasher state of its own (16 bytes less in each, and so in every `Object`); the 128-bit
 /// per-process random seed retains hash-flooding resistance while avoiding SipHash overhead
@@ -1072,6 +1075,12 @@ impl Stream {
                 return Ok((self.content.clone(), true));
             }
         };
+
+        // PAVE: each filter reads all of the data, so a short list of names could take any time.
+        if filters.len() > MAX_FILTERS {
+            let n = filters.len();
+            return Err(Error::InvalidStream(format!("{n} filters are too many")));
+        }
 
         let mut input = self.content.as_slice();
         let mut output = vec![];

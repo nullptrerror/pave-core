@@ -2143,6 +2143,30 @@ fn shared_values_do_not_drive_time() {
             }),
         ),
         (
+            "Resources",
+            Box::new(|d| {
+                for _ in 0..ELEMENTS / 2 {
+                    d.add_page();
+                }
+                d.patches.push(Box::new(|doc| {
+                    let mut forms = lopdf::Dictionary::new();
+                    for i in 0..ELEMENTS {
+                        let form = dictionary! { "Type" => "XObject", "Subtype" => "Form",
+                        "BBox" => vec![0.into(), 0.into(), 1.into(), 1.into()],
+                        "StructParents" => 100_000 + i as i64, "Ref" => dictionary! {} };
+                        let form = doc.add_object(lopdf::Stream::new(form, vec![]));
+                        forms.set(format!("F{i}"), form);
+                    }
+                    let shared = doc.add_object(dictionary! { "XObject" => forms });
+                    for page in doc.get_pages().into_values() {
+                        doc.get_dictionary_mut(page)
+                            .unwrap()
+                            .set("Resources", shared);
+                    }
+                }));
+            }),
+        ),
+        (
             "role map",
             Box::new(|d| {
                 let sect = d.elem(None, "Sect");
