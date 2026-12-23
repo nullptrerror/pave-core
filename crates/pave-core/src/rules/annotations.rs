@@ -297,7 +297,7 @@ pub fn check_form_fields(
         .filter_map(|(&n, &id)| Some(((n, id), get_dict(ctx.doc, ctx.doc.get_object(id).ok()?)?)))
         .flat_map(|(place, page)| {
             let annots = ctx.page_annotations(page);
-            annots.into_iter().filter_map(move |item| {
+            annots.iter().filter_map(move |item| {
                 Some((get_dict(ctx.doc, item)? as *const Dictionary, place))
             })
         })
