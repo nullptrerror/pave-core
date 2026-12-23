@@ -155,8 +155,8 @@ pub struct IssueCollector {
     total_listed: usize,
     /// How many occurrences the report lists at most.
     most: usize,
-    /// Why pages were left out of the analysis, one message per page.
-    pub unchecked: Vec<String>,
+    /// What could not be checked, one message for each page and reason.
+    unchecked: Vec<String>,
     /// The part of PDF/UA that the report is about.
     pub part: u32,
     /// What a `ScanHooks` implementation adds to the report.
@@ -164,6 +164,10 @@ pub struct IssueCollector {
     /// Listed findings `(group, occurrence_idx)` awaiting deferred image XObject preview encoding.
     images: Vec<((usize, usize), lopdf::ObjectId)>,
 }
+
+/// The status of a finding that says that something could not be checked, and of a standard that has
+/// such a finding and no failure.
+pub const NOT_CHECKED: &str = "not-checked";
 
 /// Occurrences that a report lists, for all issues together. A megabyte of PDF can hold hundreds of
 /// thousands, and JavaScript cannot hold a report of more than 512 MB as one string.
@@ -187,6 +191,15 @@ fn limit_listed(groups: &mut [IssueGroup], most: usize) -> Option<usize> {
         lists -= 1;
     }
     None
+}
+
+/// How many findings with `status` there are.
+fn with_status<'c>(counts: &'c mut SummaryCounts, status: &str) -> &'c mut usize {
+    match status {
+        "failed" => &mut counts.failed,
+        NOT_CHECKED => &mut counts.not_checked,
+        _ => &mut counts.warned,
+    }
 }
 
 /// Findings of one group can break different standards: a link without a text breaks one more than
@@ -288,8 +301,11 @@ impl IssueCollector {
             self.counts[i].passed += other.counts[i].passed;
             self.counts[i].warned += other.counts[i].warned;
             self.counts[i].failed += other.counts[i].failed;
+            self.counts[i].not_checked += other.counts[i].not_checked;
         }
-        self.unchecked.extend(other.unchecked);
+        for message in other.unchecked {
+            self.add_unchecked_message(message);
+        }
         self.ext.extra.extend(other.ext.extra);
 
         // Index any deferred image preview slots from `other` so remapping is O(1).
@@ -465,6 +481,45 @@ impl IssueCollector {
         }
     }
 
+    /// Records that something could not be checked for `standards`, which cannot pass then.
+    pub fn add_unchecked(
+        &mut self,
+        id: &str,
+        caption: &str,
+        standards: &[&str],
+        occurrence: Occurrence,
+    ) {
+        self.add_issue(id, caption, NOT_CHECKED, standards, occurrence);
+    }
+
+    /// Adds a `message` to the errors of the scan. The same one follows itself.
+    fn add_unchecked_message(&mut self, message: String) {
+        if self.unchecked.last() != Some(&message) {
+            self.unchecked.push(message);
+        }
+    }
+
+    fn count(
+        &mut self,
+        caption: &str,
+        status: &str,
+        standards: &[&str],
+        page: Option<u32>,
+        n: usize,
+    ) {
+        for std in standards {
+            if let Some(counts) = self.profile_counts(std) {
+                *with_status(counts, status) += n;
+            }
+        }
+        if status == NOT_CHECKED {
+            self.add_unchecked_message(match page {
+                Some(page) => format!("Page {page}: {caption}"),
+                None => caption.to_string(),
+            });
+        }
+    }
+
     pub fn add_issue(
         &mut self,
         id: &str,
@@ -489,15 +544,7 @@ impl IssueCollector {
         if count == 0 {
             return;
         }
-        for std in standards {
-            if let Some(c) = self.profile_counts(std) {
-                if status == "failed" {
-                    c.failed += count;
-                } else {
-                    c.warned += count;
-                }
-            }
-        }
+        self.count(caption, status, standards, occurrence.page_number, count);
         let index = match self.last {
             Some(i)
                 if self.groups[i].id == id
@@ -628,15 +675,7 @@ impl IssueCollector {
         standards: &[&str],
         occurrence: Occurrence,
     ) -> Option<(usize, usize)> {
-        for std in standards {
-            if let Some(c) = self.profile_counts(std) {
-                if status == "failed" {
-                    c.failed += 1
-                } else {
-                    c.warned += 1
-                }
-            }
-        }
+        self.count(caption, status, standards, occurrence.page_number, 1);
         self.push(id, caption, status, standards, occurrence)
     }
 
@@ -717,16 +756,16 @@ impl IssueCollector {
     fn leave_out_part_1(&mut self) {
         let [pdfua, _, quality] = &mut self.counts;
         for group in &mut self.groups {
+            if group.status == NOT_CHECKED {
+                continue;
+            }
             let at = group.standards.iter().position(|s| s == PROFILES[0]);
             let Some(at) = at.filter(|_| !is_in_part_2(&group.id)) else {
                 continue;
             };
             group.standards.remove(at);
             let found = group.occurrence_count;
-            let counted = match group.status.as_str() {
-                "failed" => &mut pdfua.failed,
-                _ => &mut pdfua.warned,
-            };
+            let counted = with_status(pdfua, &group.status);
             *counted = counted.saturating_sub(found);
             if group.standards.is_empty() && ADVICE.contains(&rule_of(&group.id)) {
                 group.standards.push(PROFILES[2].to_string());
@@ -760,6 +799,8 @@ impl IssueCollector {
                 .expect("a profile")];
             let status = if c.failed > 0 {
                 "failed"
+            } else if c.not_checked > 0 {
+                NOT_CHECKED
             } else if c.warned > 0 {
                 "warning"
             } else {
@@ -1032,7 +1073,9 @@ mod tests {
         }
         for col in [&mut seq, &mut b] {
             col.record_passes(&["wcag"], 2);
-            col.unchecked.push("page 2".to_string());
+            let page = Occurrence::page(2);
+            col.add_unchecked("G4-D/not-checked", "cap4", &["wcag"], page.clone());
+            col.add_unchecked("G4-D/not-checked", "cap4", &["wcag"], page);
             col.add_issue("G2-B", "cap2", "warning", &["quality"], Occurrence::page(2));
             col.add_issue("G1-A", "cap1", "failed", &["pdfua"], Occurrence::page(1));
             col.add_issue("G1-A", "cap1", "failed", &["pdfua"], Occurrence::page(2));

@@ -11,7 +11,7 @@
     "engineCompleted": false,
     "durationSeconds": 0.0,
     "errors": [
-      "Page 1: invalid stream: 17 filters are too many"
+      "Page 1: Page content could not be fully checked: invalid stream: 17 filters are too many"
     ]
   },
   "results": {
@@ -20,23 +20,26 @@
       "counts": {
         "passed": 19,
         "warned": 0,
-        "failed": 1
+        "failed": 1,
+        "notChecked": 1
       }
     },
     "wcag": {
-      "status": "passed",
+      "status": "not-checked",
       "counts": {
         "passed": 9,
         "warned": 0,
-        "failed": 0
+        "failed": 0,
+        "notChecked": 1
       }
     },
     "quality": {
-      "status": "passed",
+      "status": "not-checked",
       "counts": {
         "passed": 4,
         "warned": 0,
-        "failed": 0
+        "failed": 0,
+        "notChecked": 1
       }
     }
   },
@@ -51,6 +54,29 @@
       "references": [
         "ISO 14289-1:2014, 6.1",
         "ISO 32000-1:2008"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1
+        }
+      ]
+    },
+    {
+      "id": "page-content/not-checked",
+      "caption": "Page content could not be fully checked: invalid stream: 17 filters are too many",
+      "status": "not-checked",
+      "standards": [
+        "pdfua",
+        "wcag",
+        "quality"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 6.1",
+        "ISO 32000-1:2008, 7.8"
       ],
       "occurrenceCount": 1,
       "pages": {

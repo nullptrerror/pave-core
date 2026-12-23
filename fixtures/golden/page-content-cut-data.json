@@ -11,7 +11,7 @@
     "engineCompleted": false,
     "durationSeconds": 0.0,
     "errors": [
-      "Page 1: compressed content data ends early or is damaged"
+      "Page 1: Page content could not be fully checked: compressed content data ends early or is damaged"
     ]
   },
   "results": {
@@ -20,7 +20,8 @@
       "counts": {
         "passed": 65,
         "warned": 0,
-        "failed": 18
+        "failed": 17,
+        "notChecked": 1
       }
     },
     "wcag": {
@@ -28,15 +29,17 @@
       "counts": {
         "passed": 65,
         "warned": 0,
-        "failed": 17
+        "failed": 16,
+        "notChecked": 1
       }
     },
     "quality": {
-      "status": "passed",
+      "status": "not-checked",
       "counts": {
         "passed": 4,
         "warned": 0,
-        "failed": 0
+        "failed": 0,
+        "notChecked": 1
       }
     }
   },
@@ -65,10 +68,11 @@
     {
       "id": "page-content/not-checked",
       "caption": "Page content could not be fully checked: compressed content data ends early or is damaged",
-      "status": "failed",
+      "status": "not-checked",
       "standards": [
         "pdfua",
-        "wcag"
+        "wcag",
+        "quality"
       ],
       "references": [
         "ISO 14289-1:2014, 6.1",

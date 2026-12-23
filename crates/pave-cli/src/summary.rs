@@ -3,7 +3,7 @@
 
 //! A short summary of a report for people (`--text`).
 
-use pave_core::{IssueGroup, ScanReport};
+use pave_core::{collector::NOT_CHECKED, IssueGroup, ScanReport};
 use std::io::{self, Write};
 
 /// How many runs of pages to list for a finding.
@@ -108,13 +108,14 @@ pub fn write(out: &mut impl Write, report: &ScanReport) -> io::Result<()> {
         let found: Vec<String> = [
             (count("failed"), "error", "errors"),
             (count("warning"), "warning", "warnings"),
+            (count(NOT_CHECKED), "unfinished check", "unfinished checks"),
         ]
         .into_iter()
         .filter(|&(n, ..)| n > 0)
         .map(|(n, one, many)| counted(n, one, many))
         .collect();
         let verdict = match result.status.as_str() {
-            "passed" | "warning" if !report.scan.engine_completed => "not fully checked",
+            NOT_CHECKED => "not fully checked",
             "passed" | "warning" => "no errors found",
             other => other,
         };
@@ -125,13 +126,11 @@ pub fn write(out: &mut impl Write, report: &ScanReport) -> io::Result<()> {
         writeln!(out)?;
     }
 
-    if !report.scan.errors.is_empty() {
-        writeln!(out, "\nNot checked")?;
-        for error in &report.scan.errors {
-            writeln!(out, "  {}", printable(error, usize::MAX))?;
-        }
-    }
-    for (title, status) in [("Errors", "failed"), ("Warnings", "warning")] {
+    for (title, status) in [
+        ("Not checked", NOT_CHECKED),
+        ("Errors", "failed"),
+        ("Warnings", "warning"),
+    ] {
         let mut issues = report.issues.iter().filter(|i| i.status == status);
         if let Some(first) = issues.next() {
             writeln!(out, "\n{title}")?;

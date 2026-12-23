@@ -1,0 +1,70 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "contrast-color-space-array.pdf",
+    "pages": 1,
+    "sizeBytes": 7764
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "passed",
+      "counts": {
+        "passed": 40,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 21,
+        "warned": 0,
+        "failed": 1
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 5,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "text-contrast/below-aa",
+      "caption": "Text contrast is below the WCAG AA minimum",
+      "status": "failed",
+      "standards": [
+        "wcag"
+      ],
+      "references": [
+        "WCAG 2.2, 1.4.3",
+        "WCAG 2.2, 1.4.6"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 595.6,
+            "right": 108.0,
+            "top": 607.6
+          },
+          "context": "Contrast ratio 1.61:1 (minimum 4.5:1 for normal text, 12.0 pt)"
+        }
+      ]
+    }
+  ]
+}

@@ -15,6 +15,8 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 const UA: &[&str] = &["pdfua"];
 const UA_WCAG: &[&str] = &["pdfua", "wcag"];
+/// What unread pages leave open.
+const ALL: &[&str] = &["pdfua", "wcag", "quality"];
 
 /// PDF 1.7 standard structure types (ISO 32000-1, 14.8.4).
 pub const STANDARD_TYPES: &[&str] = &[
@@ -170,19 +172,13 @@ pub fn check_content_defects(
             );
         }
         for part in &page.unread {
-            let reason = part.reason.trim_start_matches("SEMANTIC_PDF_INVALID: ");
-            collector
-                .unchecked
-                .push(format!("Page {}: {reason}", page.page_number));
-            if !part.reported {
-                collector.add_issue(
-                    "page-content/not-checked",
-                    &format!("Page content could not be fully checked: {reason}"),
-                    "failed",
-                    UA_WCAG,
-                    Occurrence::page(page.page_number),
-                );
-            }
+            let reason = part.trim_start_matches("SEMANTIC_PDF_INVALID: ");
+            collector.add_unchecked(
+                "page-content/not-checked",
+                &format!("Page content could not be fully checked: {reason}"),
+                ALL,
+                Occurrence::page(page.page_number),
+            );
         }
     }
 }
@@ -219,17 +215,11 @@ pub fn check_structure_kids(
         collector.add_issue(id, message, "failed", UA, location);
     }
     for &index in &model.too_deep {
-        const CAPTION: &str = "Structure elements nested too deeply could not be checked";
-        if collector.unchecked.last().map(String::as_str) != Some(CAPTION) {
-            collector.unchecked.push(CAPTION.to_string());
-        }
-        let location = model.place(index);
-        collector.add_issue(
+        collector.add_unchecked(
             "structure-tree/not-checked",
-            CAPTION,
-            "failed",
-            UA_WCAG,
-            location,
+            "Structure elements nested too deeply could not be checked",
+            ALL,
+            model.place(index),
         );
     }
     for (index, element) in model.elements.iter().enumerate() {
@@ -605,32 +595,43 @@ pub fn check_document(
 /// Reports pages that cannot be found (ISO 32000-1, 7.7.3). No other rule sees them, so without
 /// this a document would pass although its content was not checked.
 fn check_page_tree(ctx: &ValidationContext, collector: &mut IssueCollector) {
-    const NO_PAGES: &str = "No page can be found, so no content was checked";
-    const MISSING: &str = "Pages could not be found and were not checked";
-    let mut report = |id, caption: &str, occurrences: Vec<Occurrence>| {
-        collector.unchecked.push(caption.to_string());
-        for occurrence in occurrences {
-            collector.add_issue(id, caption, "failed", UA, occurrence);
-        }
-    };
     let lost = ctx.doc.lost_pages();
-    if !lost.is_empty() {
-        let occurrence = |page: &LostPage| Occurrence {
-            context: Some(match page {
-                LostPage::Missing((n, g)) => {
-                    format!("Page tree entry {n} {g} R leads to no dictionary")
-                }
-                LostPage::NotAReference => "Page tree entry is not a reference".to_string(),
-                LostPage::TooMany => "Page tree is too deep or has too many entries".to_string(),
-            }),
-            ..Occurrence::document()
+    for page in &lost {
+        let context = match page {
+            LostPage::Missing((n, g)) => {
+                format!("Page tree entry {n} {g} R leads to no dictionary")
+            }
+            LostPage::NotAReference => "Page tree entry is not a reference".to_string(),
+            // That is no fault of the document.
+            LostPage::TooMany => continue,
         };
-        let occurrences = lost.iter().map(occurrence).collect();
-        report("page-tree/missing-page", MISSING, occurrences);
+        collector.add_issue(
+            "page-tree/missing-page",
+            "Page cannot be found",
+            "failed",
+            UA,
+            Occurrence::document().about(context),
+        );
     }
     if ctx.pages.is_empty() {
-        report("page-tree/no-pages", NO_PAGES, vec![Occurrence::document()]);
+        collector.add_issue(
+            "page-tree/no-pages",
+            "Document has no page that can be found",
+            "failed",
+            UA,
+            Occurrence::document(),
+        );
     }
+    let reason = if lost.contains(&LostPage::TooMany) {
+        "Not all pages were checked: the page tree is too deep or has too many entries"
+    } else if ctx.pages.is_empty() {
+        "No page was checked, because none can be found"
+    } else if !lost.is_empty() {
+        "Pages that cannot be found were not checked"
+    } else {
+        return;
+    };
+    collector.add_unchecked("page-tree/not-checked", reason, ALL, Occurrence::document());
 }
 
 /// The forms that `resources` name.
@@ -778,9 +779,6 @@ fn check_outline_language(ctx: &ValidationContext, collector: &mut IssueCollecto
                     Occurrence::document(),
                 );
             }
-            continue;
-        }
-        if visited.len() > 100_000 {
             continue;
         }
         if has_lang {

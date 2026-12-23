@@ -1,0 +1,73 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "contrast-image-lost.pdf",
+    "pages": 1,
+    "sizeBytes": 8147
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": false,
+    "durationSeconds": 0.0,
+    "errors": [
+      "Page 1: Text contrast could not be checked: an image behind the text cannot be read"
+    ]
+  },
+  "results": {
+    "pdfua": {
+      "status": "passed",
+      "counts": {
+        "passed": 50,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "not-checked",
+      "counts": {
+        "passed": 28,
+        "warned": 0,
+        "failed": 0,
+        "notChecked": 1
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 6,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "text-contrast/not-checked",
+      "caption": "Text contrast could not be checked: an image behind the text cannot be read",
+      "status": "not-checked",
+      "standards": [
+        "wcag"
+      ],
+      "references": [
+        "WCAG 2.2, 1.4.3",
+        "WCAG 2.2, 1.4.6"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 595.6,
+            "right": 172.8,
+            "top": 607.6
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -30,7 +30,8 @@ pub struct DocumentInfo {
 #[serde(rename_all = "camelCase")]
 pub struct ScanInfo {
     pub status: String,
-    /// Whether every page could be analysed; `errors` names the pages that could not.
+    /// Whether every check could be finished. `errors` says what was not checked, and an issue with
+    /// the status `not-checked` which standards that is about.
     pub engine_completed: bool,
     pub duration_seconds: f64,
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
@@ -56,7 +57,8 @@ pub struct StandardResults {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StandardSummary {
-    pub status: String, // "passed", "failed", "warning"
+    /// `failed`, `not-checked`, `warning`, or `passed`: the first of them that a finding has.
+    pub status: String,
     pub counts: SummaryCounts,
 }
 
@@ -66,6 +68,9 @@ pub struct SummaryCounts {
     pub passed: usize,
     pub warned: usize,
     pub failed: usize,
+    /// Findings that say that something could not be checked.
+    #[serde(skip_serializing_if = "is_zero", default)]
+    pub not_checked: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -73,7 +78,8 @@ pub struct SummaryCounts {
 pub struct IssueGroup {
     pub id: String,
     pub caption: String,
-    pub status: String, // "failed", "warning"
+    /// `failed`, `warning`, or `not-checked`, which is no fault of the document for all we know.
+    pub status: String,
     pub standards: Vec<String>,
     /// Standards clauses behind the rule (see [`crate::issues`]).
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
@@ -878,6 +884,7 @@ mod tests {
                         passed: 10,
                         warned: 1,
                         failed: 17_001,
+                        not_checked: 0,
                     },
                 },
                 wcag: StandardSummary {
@@ -886,6 +893,7 @@ mod tests {
                         passed: 10,
                         warned: 1,
                         failed: 17_001,
+                        not_checked: 0,
                     },
                 },
                 quality: Some(StandardSummary {
@@ -894,6 +902,7 @@ mod tests {
                         passed: 4,
                         warned: 0,
                         failed: 0,
+                        not_checked: 0,
                     },
                 }),
             },

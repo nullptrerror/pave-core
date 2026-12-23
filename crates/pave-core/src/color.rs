@@ -317,7 +317,8 @@ fn space_at(
                         none,
                     }
                 }
-                _ => Space::Unknown(0),
+                // A space without parameters can also be an array with only its name.
+                name => device(name).unwrap_or(Space::Unknown(0)),
             }
         }
         _ => Space::Unknown(0),

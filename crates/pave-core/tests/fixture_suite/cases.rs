@@ -2157,6 +2157,39 @@ fixtures! { contrast;
         d.draw(0, &format!("/P <</MCID {m2}>> BDC q 1 1 1 rg BT /F1 12 Tf 72 548 Td {} Tj ET Q EMC", pdf_str("Invisible over light")));
         d.finish()
     };
+    "contrast-image-lost" => "text over an image that cannot be decoded gives text-contrast/not-checked, and none where an opaque box covers that image", || {
+        let mut d = basic();
+        let image = d.image(0, 2, 2, [15, 25, 45]);
+        d.patches.push(Box::new(|doc| {
+            let is_image = |o: &&mut Object| o.as_stream().is_ok_and(|s| s.dict.has(b"Width"));
+            let image = doc.objects.values_mut().find(is_image).unwrap().as_stream_mut().unwrap();
+            image.dict.set("Filter", "DCTDecode");
+            image.set_content(b"no image".to_vec());
+        }));
+        d.draw(0, &format!("/Artifact BMC q 240 0 0 86 64 535 cm /{image} Do Q q 1 g 64 535 240 36 re f Q EMC"));
+        d.para(None, 0, 598.0, "Over the image");
+        d.para(None, 0, 548.0, "Over the box");
+        d.finish()
+    };
+    "contrast-color-lost" => "text in a separation colour whose tint transform cannot be read gives text-contrast/not-checked, and none in the colour /None, which paints nothing", || {
+        let mut d = basic();
+        let space = |colorant: &str| vec![name("Separation"), name(colorant), name("DeviceRGB"), Object::Null];
+        d.resources[0].set("ColorSpace", dictionary! { "Lost" => space("Spot"), "Nothing" => space("None") });
+        for (y, space) in [(598, "Lost"), (548, "Nothing")] {
+            let p = d.elem(None, "P");
+            let mcid = d.mcid(p, 0);
+            d.draw(0, &format!("/P <</MCID {mcid}>> BDC q /{space} cs 1 scn BT /F1 12 Tf 72 {y} Td {} Tj ET Q EMC", pdf_str(space)));
+        }
+        d.finish()
+    };
+    "contrast-color-space-array" => "light text in a colour space that is an array with only the name DeviceRGB (ISO 32000-1, 8.6.3) fails WCAG 1.4.3 AA", || {
+        let mut d = basic();
+        d.resources[0].set("ColorSpace", dictionary! { "CS0" => vec![name("DeviceRGB")] });
+        let p = d.elem(None, "P");
+        let mcid = d.mcid(p, 0);
+        d.draw(0, &format!("/P <</MCID {mcid}>> BDC q /CS0 cs 0.8 0.8 0.8 scn BT /F1 12 Tf 72 598 Td {} Tj ET Q EMC", pdf_str("Light")));
+        d.finish()
+    };
     "contrast-axial-gradient" => "black 12 pt text over a white-to-black axial shading fails WCAG 1.4.3 AA where the gradient turns dark", || {
         let mut d = basic();
         let func = dictionary! {

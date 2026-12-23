@@ -8,9 +8,7 @@ use crate::models::quoted;
 use crate::pdf_utils::{
     get_array, get_dict, get_dict_entry, get_name_string, string_key, StringKey,
 };
-use crate::rules::toci::{
-    destination_point, link_destination_object, resolve_destination, Destination,
-};
+use crate::rules::toci::{destination_point, link_destination_object, NamedDestinations};
 use crate::structure_model::{ContentRef, StructureModel};
 use std::collections::{BTreeMap, HashSet};
 
@@ -25,6 +23,7 @@ pub fn check_notes(
     collector: &mut IssueCollector,
 ) {
     let doc = model.doc;
+    let destinations = NamedDestinations::new(doc, catalog);
     type Rect = (f64, f64, f64, f64);
     let mut targets: BTreeMap<u32, Vec<Rect>> = BTreeMap::new();
     let mut notes: BTreeMap<u32, Vec<(Rect, usize)>> = BTreeMap::new();
@@ -54,9 +53,7 @@ pub fn check_notes(
                 let Some(destination) = link_destination_object(doc, annot) else {
                     continue;
                 };
-                let Destination::Explicit(explicit) =
-                    resolve_destination(doc, catalog, destination)
-                else {
+                let Some(explicit) = destinations.explicit(destination) else {
                     continue;
                 };
                 if let Ok(Some((page, top, left))) = destination_point(model, explicit) {

@@ -11,32 +11,35 @@
     "engineCompleted": false,
     "durationSeconds": 0.0,
     "errors": [
-      "Page 1: cyclic Form XObject"
+      "Page 1: Page content could not be fully checked: cyclic Form XObject"
     ]
   },
   "results": {
     "pdfua": {
-      "status": "failed",
+      "status": "not-checked",
       "counts": {
         "passed": 34,
         "warned": 0,
-        "failed": 1
+        "failed": 0,
+        "notChecked": 1
       }
     },
     "wcag": {
-      "status": "failed",
+      "status": "not-checked",
       "counts": {
         "passed": 17,
         "warned": 0,
-        "failed": 1
+        "failed": 0,
+        "notChecked": 1
       }
     },
     "quality": {
-      "status": "passed",
+      "status": "not-checked",
       "counts": {
         "passed": 4,
         "warned": 0,
-        "failed": 0
+        "failed": 0,
+        "notChecked": 1
       }
     }
   },
@@ -44,10 +47,11 @@
     {
       "id": "page-content/not-checked",
       "caption": "Page content could not be fully checked: cyclic Form XObject",
-      "status": "failed",
+      "status": "not-checked",
       "standards": [
         "pdfua",
-        "wcag"
+        "wcag",
+        "quality"
       ],
       "references": [
         "ISO 14289-1:2014, 6.1",

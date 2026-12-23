@@ -893,9 +893,7 @@ fn every_wcag_failure_names_its_criterion() {
                 continue;
             }
             failed += issue["occurrenceCount"].as_u64().unwrap();
-            // What could not be checked breaks no criterion yet.
-            let is_unknown = issue["id"].as_str().unwrap().ends_with("/not-checked");
-            let named = has("references", "WCAG 2.2, ") || is_unknown;
+            let named = has("references", "WCAG 2.2, ");
             assert!(named, "{} in {}", issue["id"], path.display());
         }
         counted += usize::from(failed > 0);
@@ -1751,17 +1749,22 @@ fn parts_of_tables_and_rubies_have_their_places() {
     }
 }
 
-/// What only a person can settle is a warning: an entry too many in `/CIDSet`, which the standard
-/// does not forbid, and a font program that cannot be read.
+/// An entry too many in `/CIDSet` is only a warning, because the standard does not forbid it. A font
+/// program that cannot be read was not checked.
 #[test]
-fn doubtful_font_programs_give_warnings() {
-    for (name, id) in [
-        ("font-cidset-extra", "font-subset/cidset-extra"),
-        ("font-program-damaged", "font-program/not-checked"),
+fn doubtful_font_programs_do_not_fail() {
+    for (name, id, status) in [
+        ("font-cidset-extra", "font-subset/cidset-extra", "warning"),
+        (
+            "font-program-damaged",
+            "font-program/not-checked",
+            "not-checked",
+        ),
     ] {
         let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
         let issue = report.issues.iter().find(|i| i.id == id);
-        assert_eq!(issue.expect(name).status, "warning", "{name}");
+        assert_eq!(issue.expect(name).status, status, "{name}");
+        assert_eq!(report.results.pdfua.status, status, "{name}");
         assert_eq!(failures(name, "pdfua"), Vec::<String>::new(), "{name}");
     }
 }
@@ -1970,14 +1973,14 @@ fn a_page_that_cannot_be_checked_does_not_pass() {
             .expect("thread")
             .join()
             .expect("no panic");
-        let failed = |standard: &str| {
-            report
-                .issues
-                .iter()
-                .any(|i| i.status == "failed" && i.standards.iter().any(|s| s == standard))
-        };
-        let named = report.scan.errors == [format!("Page 1: {reason}")];
-        if !failed("pdfua") || !failed("wcag") || report.scan.engine_completed || !named {
+        let results = &report.results;
+        let quality = results.quality.as_ref().expect("quality");
+        let unknown = [&results.pdfua, &results.wcag, quality]
+            .iter()
+            .all(|r| r.status == "not-checked" && r.counts.not_checked == 1);
+        let caption = format!("Page content could not be fully checked: {reason}");
+        let named = report.scan.errors == [format!("Page 1: {caption}")];
+        if !unknown || report.scan.engine_completed || !named {
             silent.push((name, report.scan, report.issues));
         }
     }
@@ -2839,11 +2842,14 @@ fn text_on_a_background_beyond_the_limit_does_not_pass() {
         .collect();
     d.resources[0].set("XObject", images);
     let draw = |i: usize| format!("q 612 0 0 792 0 0 cm /I{i} Do Q ");
-    d.draw(0, &(0..1100).map(draw).collect::<String>());
+    let images = (0..1100).map(draw).collect::<String>();
+    d.draw(0, &format!("/Artifact BMC {images} EMC"));
     d.para(None, 0, 700.0, "Text");
     let report = Scanner::scan_bytes(&d.finish(), "layers.pdf", None).expect("scan");
     assert!(!report.scan.engine_completed);
-    assert_eq!(report.results.wcag.status, "failed");
+    assert_eq!(report.results.wcag.status, "not-checked");
+    // That is no matter of PDF/UA.
+    assert_eq!(report.results.pdfua.status, "passed");
     let mut found = report.issues.iter();
     let issue = found.find(|i| i.id == "text-contrast/not-checked");
     assert_eq!(issue.expect("finding").occurrences.len(), 1);
@@ -2860,11 +2866,107 @@ fn structure_below_the_depth_limit_does_not_pass() {
     d.para(Some(last), 0, 700.0, "Text");
     let report = Scanner::scan_bytes(&d.finish(), "deep.pdf", None).expect("scan");
     assert!(!report.scan.engine_completed);
-    assert_eq!(report.results.pdfua.status, "failed");
+    assert_eq!(report.results.pdfua.status, "not-checked");
     assert!(report
         .issues
         .iter()
         .any(|i| i.id == "structure-tree/not-checked"));
+}
+
+/// A font program over the limit is not checked, and the report does not say that it conforms.
+#[test]
+fn a_font_program_over_the_limit_does_not_pass() {
+    let scan = |length: usize| {
+        let mut d = fixture_suite::builder::Doc::new();
+        d.para(None, 0, 700.0, "Text");
+        // Zeros after its end do not change a font program, and take little space in the file.
+        let mut runs = Vec::new();
+        let program = fixture_suite::font::truetype();
+        for part in program.chunks(128) {
+            runs.push(part.len() as u8 - 1);
+            runs.extend_from_slice(part);
+        }
+        let mut left = length - program.len();
+        while left > 0 {
+            let run = if left == 129 { 127 } else { left.min(128) };
+            runs.extend([(257 - run) as u8, 0]);
+            left -= run;
+        }
+        runs.push(128);
+        let is_program = |o: &&mut lopdf::Object| {
+            let stream = o.as_stream().ok();
+            stream.is_some_and(|s| s.dict.has(b"Length1"))
+        };
+        let file = d.d.objects.values_mut().find(is_program);
+        let file = file.expect("a program").as_stream_mut().unwrap();
+        file.dict.set("Filter", "RunLengthDecode");
+        file.dict.set("Length1", length as i64);
+        file.set_content(runs);
+        let report = Scanner::scan_bytes(&d.finish(), "font.pdf", None).expect("scan");
+        let ids: Vec<String> = report.issues.iter().map(|i| i.id.clone()).collect();
+        (
+            report.results.pdfua.status,
+            report.scan.engine_completed,
+            ids,
+        )
+    };
+    let limit = 64 << 20;
+    let quality = "headings/none".to_string();
+    assert_eq!(
+        scan(limit),
+        ("passed".to_string(), true, vec![quality.clone()])
+    );
+    let unknown = vec![quality, "font-program/not-checked".to_string()];
+    assert_eq!(scan(limit + 1), ("not-checked".to_string(), false, unknown));
+}
+
+/// Only the start of a long text is read, but white space there does not hide the text.
+#[test]
+fn a_text_after_much_white_space_is_a_text() {
+    for blanks in [4_095, 4_096, 60_000] {
+        for text in ["X", ""] {
+            let mut d = fixture_suite::builder::Doc::new();
+            let alt = format!("{}{text}", " ".repeat(blanks));
+            d.figure(None, 0, 72.0, 600.0, Some(&alt));
+            let report = Scanner::scan_bytes(&d.finish(), "alt.pdf", None).expect("scan");
+            let missing = report
+                .issues
+                .iter()
+                .any(|i| i.id.starts_with("figure-alt/"));
+            assert_eq!(missing, text.is_empty(), "{blanks} blanks and {text:?}");
+        }
+    }
+}
+
+/// There is no limit to the number of bookmarks that are checked.
+#[test]
+fn every_bookmark_is_checked() {
+    use lopdf::dictionary;
+    const COUNT: usize = 100_001;
+    let mut d = fixture_suite::cases::basic();
+    d.meta.outline = None;
+    d.meta.lang = None;
+    let outlines = d.d.new_object_id();
+    let ids: Vec<_> = (0..COUNT).map(|_| d.d.new_object_id()).collect();
+    for (i, &id) in ids.iter().enumerate() {
+        let mut item = dictionary! {
+            "Title" => lopdf::Object::string_literal("Bookmark"), "Parent" => outlines
+        };
+        if let Some(&next) = ids.get(i + 1) {
+            item.set("Next", next);
+        }
+        d.d.objects.insert(id, item.into());
+    }
+    let (first, last) = (ids[0], ids[COUNT - 1]);
+    let root = dictionary! {
+        "Type" => "Outlines", "First" => first, "Last" => last, "Count" => COUNT as i64
+    };
+    d.d.objects.insert(outlines, root.into());
+    d.catalog_extra.set("Outlines", outlines);
+    let report = Scanner::scan_bytes(&d.finish(), "bookmarks.pdf", None).expect("scan");
+    let mut found = report.issues.iter();
+    let issue = found.find(|i| i.id == "bookmark-language/undetermined");
+    assert_eq!(issue.expect("finding").occurrence_count, COUNT);
 }
 
 /// A file that needs a password says so. Without its trailer, an unencrypted file is still read.

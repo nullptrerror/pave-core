@@ -20,8 +20,9 @@ Options:
   -o, --output <FILE>     Write the report to a file
       --text              Write a short summary for people instead of JSON
       --minify            Write JSON without line breaks
-      --check <STANDARD>  Exit with code 2 if the file fails this standard:
-                          pdfua, wcag or quality. Can be given more than once
+      --check <STANDARD>  Exit with code 2 if the file fails this standard or
+                          could not be fully checked for it: pdfua, wcag or
+                          quality. Can be given more than once
       --batch             Scan the \"<input.pdf><tab><output.json>\" lines from
                           standard input
   -h, --help              Show this help
@@ -30,7 +31,8 @@ Options:
 Exit codes:
   0  The file was scanned
   1  The file could not be scanned, or the command line is wrong
-  2  The file fails a standard given with --check
+  2  The file fails a standard given with --check, or could not be fully
+     checked for it
 ";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,7 +52,8 @@ impl Standard {
         }
     }
 
-    /// Whether `report` has no failure for this standard. What was not checked has not passed.
+    /// Whether `report` has no failure for this standard. If something was not checked for it, it
+    /// has not passed.
     pub fn is_met(self, report: &ScanReport) -> bool {
         let results = &report.results;
         let result = match self {
@@ -58,8 +61,7 @@ impl Standard {
             Self::Wcag => Some(&results.wcag),
             Self::Quality => results.quality.as_ref(),
         };
-        report.scan.engine_completed
-            && result.is_some_and(|r| matches!(r.status.as_str(), "passed" | "warning"))
+        result.is_some_and(|r| matches!(r.status.as_str(), "passed" | "warning"))
     }
 }
 

@@ -11,7 +11,7 @@
     "engineCompleted": false,
     "durationSeconds": 0.0,
     "errors": [
-      "Pages could not be found and were not checked"
+      "Pages that cannot be found were not checked"
     ]
   },
   "results": {
@@ -20,30 +20,33 @@
       "counts": {
         "passed": 33,
         "warned": 0,
-        "failed": 1
+        "failed": 1,
+        "notChecked": 1
       }
     },
     "wcag": {
-      "status": "passed",
+      "status": "not-checked",
       "counts": {
         "passed": 17,
         "warned": 0,
-        "failed": 0
+        "failed": 0,
+        "notChecked": 1
       }
     },
     "quality": {
-      "status": "passed",
+      "status": "not-checked",
       "counts": {
         "passed": 4,
         "warned": 0,
-        "failed": 0
+        "failed": 0,
+        "notChecked": 1
       }
     }
   },
   "issues": [
     {
       "id": "page-tree/missing-page",
-      "caption": "Pages could not be found and were not checked",
+      "caption": "Page cannot be found",
       "status": "failed",
       "standards": [
         "pdfua"
@@ -58,6 +61,25 @@
         {
           "context": "Page tree entry 9999 0 R leads to no dictionary"
         }
+      ]
+    },
+    {
+      "id": "page-tree/not-checked",
+      "caption": "Pages that cannot be found were not checked",
+      "status": "not-checked",
+      "standards": [
+        "pdfua",
+        "wcag",
+        "quality"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 6.1",
+        "ISO 32000-1:2008, 7.7.3"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {}
       ]
     }
   ]

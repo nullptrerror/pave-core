@@ -9,9 +9,12 @@ use crate::collector::IssueCollector;
 use crate::content_model::PageContent;
 use crate::fasthash::FastMap;
 use crate::pdf_utils::{get_array, get_dict, get_dict_entry, get_name_string, get_number, get_str};
+use crate::pdf_utils::{name_tree, resolve};
 use crate::rules::text::{is_unchecked, page_by_number};
 use crate::structure_model::{ContentRef, Kid, StructureModel};
 use lopdf::Object;
+use std::cell::OnceCell;
+use std::collections::HashMap;
 use unicode_normalization::UnicodeNormalization;
 
 const CHECK: &str = "toc-target";
@@ -180,36 +183,55 @@ fn toci_link(model: &StructureModel, index: usize) -> Option<usize> {
     }
 }
 
-fn named_destination<'a>(
+/// The named destinations of a document, which are read when one of them is needed.
+pub(crate) struct NamedDestinations<'a> {
     doc: &'a lopdf::Document,
     catalog: &'a lopdf::Dictionary,
-    name: &[u8],
-) -> Option<&'a Object> {
-    let tree = get_dict_entry(doc, catalog, b"Names")
-        .and_then(|n| get_dict(doc, n))
-        .and_then(|n| get_dict_entry(doc, n, b"Dests"))
-        .and_then(|d| get_dict(doc, d))?;
-    let mut stack = vec![tree];
-    let mut visited = 0;
-    while let Some(node) = stack.pop() {
-        visited += 1;
-        if visited > 100_000 {
-            return None;
-        }
-        if let Some(names) = get_dict_entry(doc, node, b"Names").and_then(|n| get_array(doc, n)) {
-            for pair in names.chunks(2) {
-                if let [key, value] = pair {
-                    if doc.dereference(key).ok().and_then(|(_, k)| k.as_str().ok()) == Some(name) {
-                        return Some(value);
-                    }
-                }
-            }
-        }
-        if let Some(kids) = get_dict_entry(doc, node, b"Kids").and_then(|k| get_array(doc, k)) {
-            stack.extend(kids.iter().rev().filter_map(|k| get_dict(doc, k)));
+    named: OnceCell<HashMap<&'a [u8], &'a Object>>,
+}
+
+impl<'a> NamedDestinations<'a> {
+    pub fn new(doc: &'a lopdf::Document, catalog: &'a lopdf::Dictionary) -> Self {
+        let named = OnceCell::new();
+        Self {
+            doc,
+            catalog,
+            named,
         }
     }
-    None
+
+    fn named(&self, name: &[u8]) -> Option<&'a Object> {
+        let read = || {
+            let old = get_dict_entry(self.doc, self.catalog, b"Dests");
+            let old = old.and_then(|names| get_dict(self.doc, names));
+            let old = old.into_iter().flat_map(|names| names.iter());
+            let old = old.map(|(name, destination)| (name.as_slice(), destination));
+            let mut named = HashMap::new();
+            for (name, destination) in old.chain(name_tree(self.doc, self.catalog, b"Dests")) {
+                named.entry(name).or_insert(destination);
+            }
+            named
+        };
+        self.named.get_or_init(read).get(name).copied()
+    }
+
+    /// What `destination` or its name stands for: an array or a dictionary with one.
+    pub fn resolve(&self, destination: &'a Object) -> Option<&'a Object> {
+        match resolve(self.doc, destination)? {
+            Object::Name(name) => resolve(self.doc, self.named(name)?),
+            Object::String(name, _) => resolve(self.doc, self.named(name)?),
+            object => Some(object),
+        }
+    }
+
+    /// The page and the place on it that `destination` leads to.
+    pub fn explicit(&self, destination: &'a Object) -> Option<&'a Vec<Object>> {
+        match self.resolve(destination)? {
+            Object::Array(array) => Some(array),
+            Object::Dictionary(named) => get_array(self.doc, named.get_opt(b"D")?),
+            _ => None,
+        }
+    }
 }
 
 /// Extracts a Link annotation's destination object (a GoTo action's `/D`, else `/Dest`).
@@ -227,34 +249,6 @@ pub(crate) fn link_destination_object<'a>(
         Some(goto) => goto.get_opt(b"D"),
         None => annot.get_opt(b"Dest"),
     }
-}
-
-pub(crate) enum Destination<'a> {
-    Named,
-    Missing,
-    Explicit(&'a Vec<Object>),
-}
-
-pub(crate) fn resolve_destination<'a>(
-    doc: &'a lopdf::Document,
-    catalog: &'a lopdf::Dictionary,
-    destination: &'a Object,
-) -> Destination<'a> {
-    let explicit = match doc.dereference(destination).map(|(_, d)| d) {
-        Ok(Object::Name(_)) => return Destination::Named,
-        Ok(Object::Array(array)) => Some(array),
-        Ok(Object::String(name, _)) => named_destination(doc, catalog, name).and_then(|value| {
-            match doc.dereference(value).map(|(_, v)| v) {
-                Ok(Object::Array(array)) => Some(array),
-                Ok(Object::Dictionary(d)) => {
-                    get_dict_entry(doc, d, b"D").and_then(|d| get_array(doc, d))
-                }
-                _ => None,
-            }
-        }),
-        _ => None,
-    };
-    explicit.map_or(Destination::Missing, Destination::Explicit)
 }
 
 /// Extracts `(page, top, left)` from an explicit destination array (`XYZ`, `FitH`, `FitBH`, `FitR`).
@@ -282,6 +276,7 @@ pub fn check_toci_destinations(
     collector: &mut IssueCollector,
 ) {
     let doc = model.doc;
+    let destinations = NamedDestinations::new(doc, catalog);
     let headings: Vec<(u32, f64, Vec<char>)> = (0..model.elements.len())
         .filter(|&i| HEADINGS.contains(&model.elements[i].mapped.as_str()))
         .filter_map(|i| {
@@ -324,35 +319,12 @@ pub fn check_toci_destinations(
         let titles = titles(model, toci, link, annot, pages);
         let titles = titles.iter().map(|t| normalize(without_page_number(t)));
         let titles: Vec<Vec<char>> = titles.collect();
-        let explicit = match resolve_destination(doc, catalog, destination) {
-            Destination::Named => {
-                collector.add_element_issue(
-                    model,
-                    toci,
-                    &format!("{CHECK}/unsupported"),
-                    "Target of this table of contents entry could not be checked",
-                    "warning",
-                    &["quality"],
-                );
-                continue;
-            }
-            Destination::Missing => {
-                collector.add_element_issue(
-                    model,
-                    toci,
-                    &format!("{CHECK}/invalid"),
-                    "Link of this table of contents entry has no valid target",
-                    "warning",
-                    &["quality"],
-                );
-                continue;
-            }
-            Destination::Explicit(array) => array,
-        };
-        let Some(page) = (match explicit.first() {
+        let explicit = destinations.explicit(destination);
+        let page = explicit.and_then(|explicit| match explicit.first() {
             Some(Object::Reference(page_id)) => model.page_number(*page_id),
             _ => None,
-        }) else {
+        });
+        let Some((explicit, page)) = explicit.zip(page) else {
             collector.add_element_issue(
                 model,
                 toci,

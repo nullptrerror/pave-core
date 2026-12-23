@@ -10,14 +10,13 @@ use crate::models::{quoted, Bounds, Occurrence};
 use crate::pdf_utils::*;
 use crate::role_map::{structure_type, Standard};
 use crate::rules::annotations::{is_type, shown_on_page};
+use crate::rules::toci::NamedDestinations;
 use crate::structure_model::{Node, StructureModel};
 use lopdf::{Dictionary, Object};
 use std::collections::{HashMap, HashSet};
 
 const UA: &[&str] = &["pdfua"];
 
-/// Nodes of a name tree or an outline that are read at most.
-const MOST_NODES: usize = 100_000;
 /// Levels above an element that are looked at.
 const MOST_LEVELS: usize = 256;
 /// Bytes of a rich text or a plain text that are compared.
@@ -313,34 +312,23 @@ fn check_private_use(model: &StructureModel, index: usize, collector: &mut Issue
 const PRIVATE_USE: &str =
     "Text for assistive technology has characters without a standard meaning (private use area)";
 
-/// The named destinations of a file, and what is a destination to a structure element.
+/// What is a destination to a structure element.
 struct Destinations<'a> {
     doc: &'a lopdf::Document,
-    names: HashMap<&'a [u8], &'a Object>,
+    names: NamedDestinations<'a>,
 }
 
 impl<'a> Destinations<'a> {
     fn new(ctx: &ValidationContext<'a>) -> Self {
-        let doc = ctx.doc;
-        let mut names = HashMap::new();
-        let old = get_dict_entry(doc, ctx.catalog, b"Dests").and_then(|names| get_dict(doc, names));
-        for (name, destination) in old.into_iter().flat_map(|old| old.iter()) {
-            names.entry(name.as_slice()).or_insert(destination);
+        Self {
+            doc: ctx.doc,
+            names: NamedDestinations::new(ctx.doc, ctx.catalog),
         }
-        for (name, destination) in name_tree(ctx, b"Dests") {
-            names.entry(name).or_insert(destination);
-        }
-        Self { doc, names }
     }
 
     /// Whether `destination` leads to a structure element. `None` if it leads nowhere.
     fn is_structured(&self, destination: &'a Object) -> Option<bool> {
-        let object = match resolve(self.doc, destination)? {
-            Object::Name(name) => resolve(self.doc, self.names.get(name.as_slice())?)?,
-            Object::String(name, _) => resolve(self.doc, self.names.get(name.as_slice())?)?,
-            object => object,
-        };
-        let array = match object {
+        let array = match self.names.resolve(destination)? {
             Object::Array(array) => array,
             Object::Dictionary(names) if names.has(b"SD") => return Some(true),
             Object::Dictionary(names) => get_array(self.doc, names.get_opt(b"D")?)?,
@@ -367,34 +355,6 @@ impl<'a> Destinations<'a> {
     }
 }
 
-/// The names and values of a name tree of the catalog.
-fn name_tree<'a>(ctx: &ValidationContext<'a>, name: &[u8]) -> Vec<(&'a [u8], &'a Object)> {
-    let doc = ctx.doc;
-    let trees = get_dict_entry(doc, ctx.catalog, b"Names").and_then(|names| get_dict(doc, names));
-    let tree = trees.and_then(|trees| get_dict(doc, get_dict_entry(doc, trees, name)?));
-    let mut found = Vec::new();
-    let mut seen = HashSet::new();
-    let mut stack: Vec<&Dictionary> = tree.into_iter().collect();
-    while let Some(node) = stack.pop() {
-        if seen.len() >= MOST_NODES || !seen.insert(node as *const Dictionary) {
-            continue;
-        }
-        let entries = get_dict_entry(doc, node, b"Names").and_then(|names| get_array(doc, names));
-        for pair in entries
-            .into_iter()
-            .flat_map(|entries| entries.as_chunks::<2>().0)
-        {
-            if let Some(Object::String(name, _)) = resolve(doc, &pair[0]) {
-                found.push((name.as_slice(), &pair[1]));
-            }
-        }
-        let kids = get_dict_entry(doc, node, b"Kids").and_then(|kids| get_array(doc, kids));
-        let kids = kids.into_iter().flatten().rev();
-        stack.extend(kids.filter_map(|kid| get_dict(doc, kid)));
-    }
-    found
-}
-
 /// structure-destination (8.8) for bookmarks and for the place where the document opens.
 fn check_bookmarks<'a>(
     ctx: &ValidationContext<'a>,
@@ -418,7 +378,7 @@ fn check_bookmarks<'a>(
     let mut stack: Vec<&Dictionary> = Vec::new();
     stack.extend(outlines.and_then(|outlines| next(outlines, b"First")));
     while let Some(item) = stack.pop() {
-        if seen.len() >= MOST_NODES || !seen.insert(item as *const Dictionary) {
+        if !seen.insert(item as *const Dictionary) {
             continue;
         }
         let title = get_dict_entry(doc, item, b"Title").and_then(get_str);
@@ -443,7 +403,7 @@ fn check_bookmarks<'a>(
 /// embedded-file-description (8.14.1): the files in the list of embedded files have a description.
 fn check_embedded_files(ctx: &ValidationContext, collector: &mut IssueCollector) {
     let doc = ctx.doc;
-    for (_, file) in name_tree(ctx, b"EmbeddedFiles") {
+    for (_, file) in name_tree(ctx.doc, ctx.catalog, b"EmbeddedFiles") {
         let Some(file) = get_dict(doc, file) else {
             continue;
         };
