@@ -231,5 +231,15 @@ pub fn recognisable_fields() -> Vec<u8> {
     let mut radio = dictionary! { "FT" => "Btn", "Ff" => 1 << 15, "AS" => "Off" };
     radio.set("Rect", place);
     field(&mut d, 12, dictionary! { "Off" => circle }, radio);
+
+    // A white box with a dot in its middle
+    let dot = form(&mut d, "1 g 0 0 200 20 re f 0 g 96 6 8 8 re f");
+    field(&mut d, 13, dictionary! { "Off" => dot }, check_box("Off"));
+
+    // The page draws a line below a field as a very thin area.
+    let below = y_of(14) - 2;
+    let line = format!("/Artifact BMC 0 g 72 {below} 200 0.1 re f EMC");
+    d.draw(0, &line);
+    field(&mut d, 14, faint, Dictionary::new());
     d.finish()
 }

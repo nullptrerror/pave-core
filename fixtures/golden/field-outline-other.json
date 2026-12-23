@@ -4,7 +4,7 @@
   "document": {
     "fileName": "field-outline-other.pdf",
     "pages": 1,
-    "sizeBytes": 13009
+    "sizeBytes": 13823
   },
   "scan": {
     "status": "completed",
@@ -15,7 +15,7 @@
     "pdfua": {
       "status": "passed",
       "counts": {
-        "passed": 148,
+        "passed": 166,
         "warned": 0,
         "failed": 0
       }
@@ -25,7 +25,7 @@
       "version": "2.2",
       "level": "AA",
       "counts": {
-        "passed": 85,
+        "passed": 96,
         "warned": 0,
         "failed": 0
       },
@@ -96,7 +96,7 @@
     "quality": {
       "status": "passed",
       "counts": {
-        "passed": 18,
+        "passed": 20,
         "warned": 0,
         "failed": 0
       }

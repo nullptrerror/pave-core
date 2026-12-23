@@ -19,6 +19,8 @@ const OUTSIDE: f64 = 10.0;
 const INSIDE: f64 = 30.0;
 /// The distance of the points that are looked at.
 const STEP: f64 = 0.2;
+/// The same for a second look at a field that seems to be faint. Its border can be a thin area.
+const FINE_STEP: f64 = 0.04;
 /// What a point without anything painted there counts for.
 const POINT_WORK: usize = 8;
 /// Colours with less contrast look the same.
@@ -88,18 +90,22 @@ impl View<'_> {
         if self.scene.gave_up() {
             return Outline::Unknown;
         }
-        let mut ratio = self.clearest_side(field);
-        if let Some(shape) = (ratio < LEAST_RATIO)
-            .then(|| self.shape_in(field))
-            .flatten()
-        {
-            ratio = ratio.max(self.clearest_side(&shape));
+        let mut ratio = self.clearest_side(field, STEP);
+        if ratio < LEAST_RATIO {
+            let mut own = self.own_contrast(field);
+            if let Some(shape) = self.shape_in(field).filter(|_| own < LEAST_RATIO) {
+                own = own.max(self.own_contrast(&shape));
+            }
+            if own < SAME || own < LEAST_RATIO && self.shows_text(field) {
+                return Outline::None;
+            }
+            ratio = ratio.max(own);
+        }
+        if ratio < LEAST_RATIO {
+            ratio = ratio.max(self.clearest_side(field, FINE_STEP));
         }
         if self.scene.gave_up() || self.scene.missed_paint() {
             return Outline::Unknown;
-        }
-        if ratio < LEAST_RATIO && (!self.has_own_look(field) || self.shows_text(field)) {
-            return Outline::None;
         }
         Outline::Ratio(ratio)
     }
@@ -121,12 +127,12 @@ impl View<'_> {
     }
 
     /// The contrast of the side of a box that has the most.
-    fn clearest_side(&mut self, field: &Bounds) -> f64 {
+    fn clearest_side(&mut self, field: &Bounds, step: f64) -> f64 {
         let end = self.page.painted_len();
         let mut clearest = 1.0_f64;
         for side in sides(field) {
             let mut ratios = side.map(|line| {
-                let colors = self.colors(&line, end);
+                let colors = self.colors(&line, end, step);
                 let light = |color: &[f64; 3]| wcag_luminance(*color);
                 let darkest = colors.iter().min_by(|a, b| light(a).total_cmp(&light(b)));
                 let lightest = colors.iter().max_by(|a, b| light(a).total_cmp(&light(b)));
@@ -144,12 +150,12 @@ impl View<'_> {
     }
 
     /// The colours along a line, without the parts outside the page.
-    fn colors(&mut self, line: &Line, end: usize) -> Vec<[f64; 3]> {
+    fn colors(&mut self, line: &Line, end: usize, step: f64) -> Vec<[f64; 3]> {
         let ([x0, y0], [x1, y1]) = (line.from, line.to);
         let area = Bounds::new(x0, y0, x1, y1).in_order();
         let (scene, entries) = (&self.scene, &mut self.entries);
         scene.collect_run_entries(end, area, entries);
-        let count = ((x1 - x0).abs().max((y1 - y0).abs()) / STEP).ceil() as usize;
+        let count = ((x1 - x0).abs().max((y1 - y0).abs()) / step).ceil() as usize;
         scene.add_work(count * POINT_WORK);
         let points = (0..=count).map(|n| {
             let part = n as f64 / count.max(1) as f64;
@@ -163,15 +169,18 @@ impl View<'_> {
         points.map(|(x, y)| scene.color_at(entries, x, y)).collect()
     }
 
-    /// Whether the field itself paints something that can be seen.
-    fn has_own_look(&mut self, field: &Bounds) -> bool {
+    /// The most contrast of what the annotations paint in a box with what was there before.
+    fn own_contrast(&mut self, field: &Bounds) -> f64 {
         let (page, all) = (self.page.leaves.len(), self.page.painted_len());
-        sides(field).iter().flatten().any(|line| {
-            let without = self.colors(line, page);
-            let with = self.colors(line, all);
-            let mut both = without.iter().zip(&with);
-            both.any(|(a, b)| wcag_contrast_ratio(*a, *b) > SAME)
-        })
+        let mut most = 1.0_f64;
+        for line in sides(field).iter().flatten() {
+            let without = self.colors(line, page, STEP);
+            let with = self.colors(line, all, STEP);
+            for (before, after) in without.iter().zip(&with) {
+                most = most.max(wcag_contrast_ratio(*before, *after));
+            }
+        }
+        most
     }
 
     /// Whether a text is in the field, or a line of `_` below it.

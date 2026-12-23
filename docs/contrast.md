@@ -54,7 +54,7 @@ About embedded profiles:
 
 `field-outline` looks at the form fields that people can fill in, as [WCAG 2.2, 1.4.11](https://www.w3.org/TR/WCAG22/#non-text-contrast) describes it. A field that can only be recognised by its border or background needs a contrast of 3:1 there. `field-outline/low-contrast` reports fields with less, and gives the ratio.
 
-The colours are compared along three lines across each side of the field, from 10 points outside to its middle, or at most 30 points inside. One side with enough contrast is enough. It can come from the field or from the page, such as a box or a line around it.
+The colours are compared along three lines across each side of the field, from 10 points outside to its middle, or at most 30 points inside. One side with enough contrast is enough. It can come from the field or from the page, such as a box or a line around it. Anything else that the field paints with enough contrast will do too, such as a dot in its middle.
 
 These fields are not reported:
 
