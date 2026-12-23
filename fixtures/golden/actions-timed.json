@@ -1,0 +1,166 @@
+{
+  "schemaVersion": "2.1",
+  "detail": "compact",
+  "document": {
+    "fileName": "actions-timed.pdf",
+    "pages": 1,
+    "sizeBytes": 8436
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "passed",
+      "counts": {
+        "passed": 41,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "passed",
+      "version": "2.2",
+      "level": "AA",
+      "counts": {
+        "passed": 22,
+        "warned": 0,
+        "failed": 0
+      },
+      "coverage": {
+        "partlyChecked": [
+          "1.3.1",
+          "1.4.3",
+          "2.4.2",
+          "2.4.3",
+          "3.1.1",
+          "3.1.2",
+          "4.1.2"
+        ],
+        "nothingToCheck": [
+          "1.1.1",
+          "2.4.4",
+          "3.2.1"
+        ],
+        "notChecked": [
+          "1.2.1",
+          "1.2.2",
+          "1.2.3",
+          "1.2.4",
+          "1.2.5",
+          "1.3.2",
+          "1.3.3",
+          "1.3.4",
+          "1.3.5",
+          "1.4.1",
+          "1.4.2",
+          "1.4.4",
+          "1.4.5",
+          "1.4.10",
+          "1.4.11",
+          "1.4.12",
+          "1.4.13",
+          "2.1.1",
+          "2.1.2",
+          "2.1.4",
+          "2.2.1",
+          "2.2.2",
+          "2.3.1",
+          "2.4.1",
+          "2.4.5",
+          "2.4.6",
+          "2.4.7",
+          "2.4.11",
+          "2.5.1",
+          "2.5.2",
+          "2.5.3",
+          "2.5.4",
+          "2.5.7",
+          "2.5.8",
+          "3.2.2",
+          "3.2.3",
+          "3.2.4",
+          "3.2.6",
+          "3.3.1",
+          "3.3.2",
+          "3.3.3",
+          "3.3.4",
+          "3.3.7",
+          "3.3.8",
+          "4.1.3"
+        ]
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 4,
+        "warned": 5,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "time-limit/script",
+      "caption": "Script starts a timer, which may be a time limit",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "WCAG 2.2, 2.2.1 (A)"
+      ],
+      "occurrenceCount": 4,
+      "pages": {
+        "1": 2
+      },
+      "documentOccurrences": 2,
+      "occurrences": [
+        {
+          "context": "/OpenAction calls setTimeOut"
+        },
+        {
+          "context": "Document script \"Clock\" calls setInterval"
+        },
+        {
+          "pageNumber": 1,
+          "context": "/AA /O calls setInterval"
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 600.0,
+            "right": 272.0,
+            "top": 620.0
+          },
+          "context": "/A calls setTimeOut"
+        }
+      ]
+    },
+    {
+      "id": "time-limit/page",
+      "caption": "Presentation goes on to the next page by itself (/Dur)",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "WCAG 2.2, 2.2.1 (A)"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "context": "After 2 s"
+        }
+      ]
+    }
+  ]
+}

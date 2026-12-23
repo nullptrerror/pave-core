@@ -7,6 +7,7 @@
 mod fixture_suite;
 
 use pave_core::icc::Profile;
+use pave_core::models::Occurrence;
 use pave_core::Scanner;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -3357,6 +3358,56 @@ fn a_contents_entry_is_compared_with_the_heading_that_its_link_shows() {
     assert_eq!(found, expected);
 }
 
+/// What starts without being asked for: actions for the focus (WCAG 2.2, 3.2.1) and for a new value
+/// (3.2.2), and time limits (2.2.1). Only a field that opens something else is a failure.
+#[test]
+fn actions_that_nobody_asked_for_are_reported() {
+    let found = |name: &str| -> Vec<String> {
+        let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+        let issues = report.issues.iter();
+        let lines = issues.flat_map(|issue| {
+            let place = |o: &Occurrence| match (o.page_number, o.bounds) {
+                (Some(_), Some(bounds)) => format!("at {}", bounds.bottom),
+                (Some(page), None) => format!("on page {page}"),
+                _ => "in the document".to_string(),
+            };
+            let line = move |o: &Occurrence| {
+                let context = o.context.as_deref().unwrap_or_default();
+                format!("{} {} {}: {context}", issue.status, issue.id, place(o))
+            };
+            issue.occurrences.iter().map(line)
+        });
+        lines.collect()
+    };
+    let on_focus = [
+        "failed change-on-focus/leaves at 620: /AA /Fo is a URI action",
+        "failed change-on-focus/leaves at 590: /AA /Fo is a SubmitForm action",
+        "warning change-on-focus/unexpected at 560: /AA /Fo is a Named action",
+        "warning change-on-focus/unexpected at 530: /AA /Fo calls setFocus",
+    ];
+    assert_eq!(found("actions-on-focus"), on_focus);
+    assert_eq!(
+        failures("actions-on-focus", "wcag"),
+        ["change-on-focus/leaves"]
+    );
+    assert_eq!(failures("actions-on-focus", "pdfua").len(), 0);
+    let on_input = [
+        "warning change-on-input/unexpected at 620: /AA /K is a SubmitForm action",
+        "warning change-on-input/unexpected at 590: /AA /V calls submitForm",
+        "warning change-on-input/unexpected at 530: /AA /V calls pageNum",
+        "warning change-on-input/unexpected at 470: /A is a SubmitForm action",
+    ];
+    assert_eq!(found("actions-on-input"), on_input);
+    let timed = [
+        "warning time-limit/script in the document: /OpenAction calls setTimeOut",
+        "warning time-limit/script in the document: Document script \"Clock\" calls setInterval",
+        "warning time-limit/script on page 1: /AA /O calls setInterval",
+        "warning time-limit/script at 600: /A calls setTimeOut",
+        "warning time-limit/page on page 1: After 2 s",
+    ];
+    assert_eq!(found("actions-timed"), timed);
+}
+
 /// A gradient that `sh` paints is content like any other (ISO 14289-1, 7.1).
 #[test]
 fn untagged_gradients_are_reported() {
@@ -3861,7 +3912,7 @@ fn a_picture_has_one_preview() {
     let issue = found.find(|i| i.id == "content-tagging/untagged-image");
     let places = &issue.expect("finding").occurrences;
     assert_eq!(places.len(), PAGES);
-    let has_preview = |place: &pave_core::models::Occurrence| {
+    let has_preview = |place: &Occurrence| {
         let snippet = place.snippet.as_ref().expect("snippet");
         snippet.image_data.is_some()
     };

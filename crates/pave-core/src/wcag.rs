@@ -59,7 +59,7 @@ const CRITERIA: [(&str, &str, bool); 55] = [
     ("2.5.8", "AA", false),
     ("3.1.1", "A", true),
     ("3.1.2", "AA", true),
-    ("3.2.1", "A", false),
+    ("3.2.1", "A", true),
     ("3.2.2", "A", false),
     ("3.2.3", "AA", false),
     ("3.2.4", "AA", false),

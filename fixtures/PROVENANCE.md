@@ -7,10 +7,13 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **460**
+Total fixtures: **463**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
+| `pdfs/actions-on-focus.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | fields that open a web address, send the form after a script, go to the last page, move the focus and format a value when they get the focus; a hidden and a read-only one that open a web address |
+| `pdfs/actions-on-input.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | fields that send the form on a keystroke and by a script for a new value, one that formats its value, two widgets of a field with a script, and a check box and a push button that send the form |
+| `pdfs/actions-timed.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a page that is shown for two seconds, and timers in scripts: when the document and a page open, for the whole document, and of a button |
 | `pdfs/annot-button-caption.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a push button with a caption (/MK /CA) and no TU, whose field above it has the type |
 | `pdfs/annot-button-no-name.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a push button with neither a caption nor TU |
 | `pdfs/annot-field-alt-only.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a text field without TU whose Form element has an Alt |

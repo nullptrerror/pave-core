@@ -785,6 +785,45 @@ fn text_field_in(
     id
 }
 
+/// An action of the type `kind` that opens or sends something.
+fn action(kind: &str) -> lopdf::Dictionary {
+    let mut action = dictionary! { "S" => kind };
+    match kind {
+        "URI" => action.set("URI", text_string("https://example.com/")),
+        "GoToR" => {
+            action.set("F", text_string("other.pdf"));
+            action.set("D", vec![0.into(), "Fit".into()]);
+        }
+        "SubmitForm" => action.set("F", text_string("https://example.com/form")),
+        "Named" => action.set("N", "LastPage"),
+        _ => {}
+    }
+    action
+}
+
+fn script(code: &str) -> lopdf::Dictionary {
+    dictionary! { "S" => "JavaScript", "JS" => text_string(code) }
+}
+
+/// A text field at the height `y` with an action for each of some events, and its /Ff.
+fn field_with_actions(
+    d: &mut Doc,
+    y: f32,
+    events: Vec<(&str, lopdf::Dictionary)>,
+    flags: i64,
+) -> lopdf::ObjectId {
+    let id = text_field(d, y, Some("Your name"), true);
+    let mut actions = lopdf::Dictionary::new();
+    for (event, action) in events {
+        actions.set(event, action);
+    }
+    let field = d.d.get_dictionary_mut(id).unwrap();
+    field.set("T", text_string(&format!("name{y}")));
+    field.set("AA", actions);
+    field.set("Ff", flags);
+    id
+}
+
 /// A list box (/FT /Ch) in a Form element, its /Ff `ff` (None: no /Ff): one field
 /// dictionary with a widget kid, or (`merged`) one dictionary that is both.
 fn choice_field(d: &mut Doc, ff: Option<i64>, merged: bool) {
@@ -2058,6 +2097,64 @@ fixtures! { annotations;
         let parent = d.d.add_object(dictionary! { "T" => text_string("person"), "Kids" => kids.map(Object::from).to_vec() });
         for id in kids { d.d.get_dictionary_mut(id).unwrap().set("Parent", parent); }
         d.fields = vec![parent.into()];
+        d.finish()
+    };
+    "actions-on-focus" => "fields that open a web address, send the form after a script, go to the last page, move the focus and format a value when they get the focus; a hidden and a read-only one that open a web address", || {
+        let mut d = basic();
+        field_with_actions(&mut d, 620.0, vec![("Fo", action("URI"))], 0);
+        let mut harmless = script("app.beep(0);");
+        harmless.set("Next", vec![action("SubmitForm").into()]);
+        field_with_actions(&mut d, 590.0, vec![("Fo", harmless)], 0);
+        field_with_actions(&mut d, 560.0, vec![("Fo", action("Named"))], 0);
+        field_with_actions(&mut d, 530.0, vec![("Fo", script("this.getField('other').setFocus();"))], 0);
+        field_with_actions(&mut d, 500.0, vec![("Fo", script("// not submitForm()\nevent.target.value = 'submitForm()';"))], 0);
+        let hidden = field_with_actions(&mut d, 470.0, vec![("Fo", action("URI"))], 0);
+        d.d.get_dictionary_mut(hidden).unwrap().set("F", 2);
+        field_with_actions(&mut d, 440.0, vec![("Fo", action("URI"))], 1);
+        d.finish()
+    };
+    "actions-on-input" => "fields that send the form on a keystroke and by a script for a new value, one that formats its value, two widgets of a field with a script, and a check box and a push button that send the form", || {
+        let mut d = basic();
+        field_with_actions(&mut d, 620.0, vec![("K", action("SubmitForm"))], 0);
+        field_with_actions(&mut d, 590.0, vec![("V", script("this.submitForm({ cURL: 'https://example.com/form' });"))], 0);
+        field_with_actions(&mut d, 560.0, vec![("K", script("AFNumber_Keystroke(2, 0, 0, 0, '', true);")), ("F", script("AFNumber_Format(2, 0, 0, 0, '', true);"))], 0);
+        let widgets = [530.0, 500.0].map(|y| text_field(&mut d, y, None, true));
+        for _ in widgets { d.fields.pop(); }
+        let field = d.d.add_object(dictionary! { "FT" => "Tx", "T" => text_string("both"), "TU" => text_string("Your town"),
+            "Kids" => widgets.map(Object::from).to_vec(), "AA" => dictionary! { "V" => script("this.pageNum = 1;") } });
+        d.fields.push(field.into());
+        for widget in widgets {
+            let widget = d.d.get_dictionary_mut(widget).unwrap();
+            widget.set("Parent", field);
+            widget.remove(b"T");
+        }
+        for (y, flags) in [(470.0, 0), (440.0, 1 << 16)] {
+            let button = text_field(&mut d, y, Some("Send"), true);
+            let button = d.d.get_dictionary_mut(button).unwrap();
+            button.set("T", text_string(&format!("button{y}")));
+            button.set("FT", "Btn");
+            button.set("Ff", flags);
+            button.set("A", action("SubmitForm"));
+        }
+        d.finish()
+    };
+    "actions-timed" => "a page that is shown for two seconds, and timers in scripts: when the document and a page open, for the whole document, and of a button", || {
+        let mut d = basic();
+        d.patches.push(Box::new(|doc| {
+            let page = doc.get_pages()[&1];
+            let page = doc.get_dictionary_mut(page).unwrap();
+            page.set("Dur", 2);
+            page.set("AA", dictionary! { "O" => script("app.setInterval('tick()', 1000);") });
+        }));
+        let clock = d.d.add_object(script("app.setInterval('tick()', 1000);"));
+        let other = d.d.add_object(script("function tick() { } // app.setTimeOut"));
+        d.catalog_extra.set("Names", dictionary! { "JavaScript" => dictionary! { "Names" => vec![text_string("Clock"), clock.into(), text_string("Tick"), other.into()] } });
+        d.catalog_extra.set("OpenAction", script("app.setTimeOut('this.closeDoc(true)', 20000);"));
+        let button = text_field(&mut d, 600.0, Some("Wait"), true);
+        let button = d.d.get_dictionary_mut(button).unwrap();
+        button.set("FT", "Btn");
+        button.set("Ff", 1 << 16);
+        button.set("A", script("app.setTimeOut('tick()', 100);"));
         d.finish()
     };
     "annot-button-caption" => "a push button with a caption (/MK /CA) and no TU, whose field above it has the type", || {

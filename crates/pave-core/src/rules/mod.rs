@@ -1,6 +1,7 @@
 // Copyright 2026 Matias Miranda Noriega (NullPtrError)
 // SPDX-License-Identifier: MPL-2.0
 
+pub mod actions;
 pub mod annotations;
 pub mod artifacted;
 pub mod catalog;
