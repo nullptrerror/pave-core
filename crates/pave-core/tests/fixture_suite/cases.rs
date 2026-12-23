@@ -1027,6 +1027,26 @@ fixtures! { structure;
         }
         d.finish()
     };
+    "heading-text-in-paragraph" => "three titles in the same font and size, of which one is a paragraph and two are level-2 headings, and a title in the size of the level-1 heading that is a paragraph", || {
+        let mut d = basic();
+        for (tag, text, y, size) in [("H2", "First part", 620.0, 16.0), ("P", "Second part", 580.0, 16.0), ("H2", "Third part", 540.0, 16.0), ("P", "Another title", 480.0, 24.0)] {
+            let e = d.elem(None, tag); d.text(e, 0, 72.0, y, size, text); d.para(None, 0, y - 20.0, "This is the text of a part.");
+        }
+        d.finish()
+    };
+    "heading-text-not-in-paragraph" => "a paragraph in the size of the only level-3 heading before it, and after two level-2 headings: paragraphs that are larger, partly smaller, a number, and long, and a caption, in the size of the headings", || {
+        let mut d = basic();
+        let line = |d: &mut Doc, parent, tag: &str, text: &str, y, size| { let e = d.elem(parent, tag); d.text(e, 0, 72.0, y, size, text); e };
+        line(&mut d, None, "P", "Before", 640.0, 20.0); line(&mut d, None, "H2", "First part", 616.0, 16.0); line(&mut d, None, "H3", "Deeper", 592.0, 20.0); line(&mut d, None, "H2", "Second part", 568.0, 16.0);
+        line(&mut d, None, "P", "Larger text", 544.0, 18.0);
+        let mixed = line(&mut d, None, "P", "Large and ", 520.0, 16.0); d.text(mixed, 0, 172.0, 520.0, 12.0, "small");
+        line(&mut d, None, "P", "12,345", 496.0, 16.0);
+        let long = line(&mut d, None, "P", "This is an opening paragraph in large type ", 472.0, 16.0);
+        for i in 1..4 { d.text(long, 0, 72.0, 472.0 - 18.0 * i as f32, 16.0, "that goes on for a couple of lines of text "); }
+        let figure = d.elem(None, "Sect"); let caption = d.elem(Some(figure), "Caption"); line(&mut d, Some(caption), "P", "The caption", 390.0, 16.0);
+        for i in 0..8 { d.para(None, 0, 370.0 - 14.0 * i as f32, "This is a line of the text that most of this page consists of."); }
+        d.finish()
+    };
     "struct-list-ok" => "a list: L, LI with Lbl and LBody", || {
         let mut d = basic(); let l = labelled_list(&mut d, None, 620.0, &["1.", "2."]); d.set(l, "A", list_numbering("Decimal")); d.finish()
     };

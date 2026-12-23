@@ -1058,6 +1058,28 @@ fn a_heading_element_holds_one_heading() {
     assert_eq!(findings_of("heading-text", "heading-text-ok"), []);
 }
 
+/// A paragraph in the font and size of the headings of a document is a heading without its tag.
+#[test]
+fn a_title_is_tagged_as_a_heading() {
+    for (name, expected) in [
+        (
+            "heading-text-in-paragraph",
+            vec![
+                "\"Second part\" looks like an H2 heading",
+                "\"Another title\" looks like an H1 heading",
+            ],
+        ),
+        ("heading-text-not-in-paragraph", vec![]),
+    ] {
+        let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+        let mut issues = report.issues.iter();
+        let found = issues.find(|issue| issue.id == "heading-text/in-paragraph");
+        let places = found.map_or(&[][..], |issue| &issue.occurrences);
+        let contexts: Vec<_> = places.iter().filter_map(|o| o.context.as_deref()).collect();
+        assert_eq!(contexts, expected, "{name}");
+    }
+}
+
 /// ISO 14289-1, 7.21.7: a character maps to a real Unicode value, not to 0, U+FEFF, or U+FFFE
 /// (Matterhorn 31-028 and 31-029). `/ActualText` replaces the text for readers, but does not
 /// change the font.
