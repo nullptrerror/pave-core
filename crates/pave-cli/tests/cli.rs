@@ -75,8 +75,8 @@ fn a_report_is_written_as_json() {
 #[test]
 fn a_report_can_be_read_as_text() {
     let summary = |name: &str| stdout(&pave(&["--text", &fixture(name)]));
-    let note = "A person still has to check what no program can, such as whether the reading \
-                order and the\nalternative texts make sense.\n";
+    let note = "A person still has to check what no program can, such as the reading order, the \
+                alternative\ntexts, and the contrast of icons and charts.\n";
     let expected = "list-labels-in-body.pdf, 1 page
 
 PDF/UA-1     no errors found

@@ -9,6 +9,7 @@ pub mod contrast;
 pub(crate) mod destinations;
 pub mod document;
 pub mod extra;
+pub mod field_outline;
 pub mod font_programs;
 pub mod fonts;
 pub mod headings;

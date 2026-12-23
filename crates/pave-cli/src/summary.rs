@@ -152,8 +152,8 @@ pub fn write(out: &mut impl Write, report: &ScanReport) -> io::Result<()> {
     }
     writeln!(
         out,
-        "A person still has to check what no program can, such as whether the reading order and \
-         the\nalternative texts make sense."
+        "A person still has to check what no program can, such as the reading order, the \
+         alternative\ntexts, and the contrast of icons and charts."
     )
 }
 

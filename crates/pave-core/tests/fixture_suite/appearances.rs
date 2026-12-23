@@ -148,3 +148,88 @@ pub fn damaged() -> Vec<u8> {
     field(&mut d, 0, form, Dictionary::new());
     d.finish()
 }
+
+/// A border of one point in a grey, in a form of 200 by 20 points.
+fn border(gray: f32) -> String {
+    format!("{gray} G 1 w 0.5 0.5 199 19 re S")
+}
+
+fn check_box(state: &str) -> Dictionary {
+    dictionary! { "FT" => "Btn", "AS" => name(state) }
+}
+
+/// Fields that readers can only recognise by something light: a border, a background, the box of a
+/// check box, the border of a list, and a line below the field.
+pub fn faint_fields() -> Vec<u8> {
+    let mut d = basic();
+    let example = form(&mut d, &border(0.93));
+    field(&mut d, 0, example, Dictionary::new());
+    let filled = form(&mut d, "0.9 g 0 0 200 20 re f");
+    field(&mut d, 1, filled, Dictionary::new());
+    let off = form(&mut d, &border(0.7));
+    field(&mut d, 2, dictionary! { "Off" => off }, check_box("Off"));
+    field(&mut d, 3, example, dictionary! { "FT" => "Ch" });
+    let line = form(&mut d, "0.6 G 1 w 0 0.5 m 200 0.5 l S");
+    field(&mut d, 4, line, Dictionary::new());
+    d.finish()
+}
+
+/// Fields that can be recognised, or whose look does not count.
+pub fn recognisable_fields() -> Vec<u8> {
+    let mut d = basic();
+    let y_of = |line: usize| TOP - line * LINE;
+    let faint = form(&mut d, &border(0.93));
+
+    let black = form(&mut d, &border(0.0));
+    field(&mut d, 0, black, Dictionary::new());
+    let line = form(&mut d, "0 G 1 w 0 0.5 m 200 0.5 l S");
+    field(&mut d, 1, line, Dictionary::new());
+    let blue = form(&mut d, "0.2 0.3 0.7 rg 0 0 200 20 re f");
+    field(&mut d, 2, blue, Dictionary::new());
+
+    // The page draws a box around a field, a dark area behind one, and a line of `_` for one.
+    let [boxed, dark, underscores] = [3, 4, 5].map(y_of);
+    d.draw(
+        0,
+        &format!(
+            "/Artifact BMC 0 G 1 w 68 {} 208 28 re S 0.2 g 60 {} 224 28 re f EMC",
+            boxed - 4,
+            dark - 4
+        ),
+    );
+    field(&mut d, 3, faint, Dictionary::new());
+    let white = form(&mut d, "1 g 0 0 200 20 re f");
+    field(&mut d, 4, white, Dictionary::new());
+    let text = d.elem(None, "P");
+    let bar = "_".repeat(27);
+    d.text(text, 0, 72.0, underscores as f32, 12.0, &bar);
+    field(&mut d, 5, faint, Dictionary::new());
+
+    // It shows a text, cannot be changed, is a button, is on, or has no look of its own.
+    let filled_in = form(&mut d, &format!("{} {BLACK}", border(0.93)));
+    field(&mut d, 6, filled_in, Dictionary::new());
+    field(&mut d, 7, faint, dictionary! { "Ff" => 1 });
+    field(&mut d, 8, faint, dictionary! { "F" => 4 + 64 });
+    let button = dictionary! { "FT" => "Btn", "Ff" => 1 << 16 };
+    field(&mut d, 9, faint, button);
+    let states = dictionary! { "Off" => faint, "On" => faint };
+    field(&mut d, 10, states, check_box("On"));
+    let empty = form(&mut d, "");
+    field(&mut d, 11, empty, Dictionary::new());
+
+    // A circle that is smaller than the place of its radio button
+    let half = |sign: i32| {
+        let (left, right, x) = (100 - sign * 5, 100 + sign * 5, 7 * sign);
+        format!(
+            "{left} 10 m {left} {} {right} {} {right} 10 c S",
+            10 + x,
+            10 + x
+        )
+    };
+    let circle = form(&mut d, &format!("0 G 1 w {} {}", half(1), half(-1)));
+    let place = rect([300.0, 400.0, 500.0, 420.0]);
+    let mut radio = dictionary! { "FT" => "Btn", "Ff" => 1 << 15, "AS" => "Off" };
+    radio.set("Rect", place);
+    field(&mut d, 12, dictionary! { "Off" => circle }, radio);
+    d.finish()
+}

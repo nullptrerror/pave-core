@@ -1212,8 +1212,41 @@ fn the_wcag_result_says_what_it_covers() {
     }
     assert!(open.is_subset(&checked), "{open:?} and {checked:?}");
     assert!(checked.len() >= 9, "{checked:?}");
-    let without_rules = &media.not_checked;
-    assert!(checked.iter().all(|number| !without_rules.contains(number)));
+    // The rules for these two only look at links and at fields, but the document may have more.
+    let without_rules = media.not_checked.iter();
+    let mut without_rules = without_rules.filter(|n| !["1.4.1", "1.4.11"].contains(&n.as_str()));
+    assert!(without_rules.all(|number| !checked.contains(number)));
+}
+
+/// A form field has to be recognisable by something with a contrast of 3:1 (WCAG 2.2, 1.4.11). It
+/// only counts if people can change it and if nothing else shows where it is.
+#[test]
+fn fields_need_an_outline_that_can_be_seen() {
+    let found = |name| -> Vec<(i64, String)> {
+        let places = listed("field-outline/low-contrast", name).into_iter();
+        let places = places.map(|place| {
+            let context = place["context"].as_str().expect("a ratio").to_string();
+            (whole(&place)[2], context)
+        });
+        places.collect()
+    };
+    let ratio = |line: i64, ratio: &str| {
+        let context = format!("Contrast ratio {ratio}:1 (minimum 3.0:1)");
+        (610 - 30 * line, context)
+    };
+    assert_eq!(
+        found("field-outline-faint"),
+        [
+            ratio(0, "1.17"),
+            ratio(1, "1.25"),
+            ratio(2, "2.11"),
+            ratio(3, "1.17"),
+            ratio(4, "2.85"),
+        ]
+    );
+    let failed = failures("field-outline-faint", "wcag");
+    assert_eq!(failed, ["field-outline/low-contrast"]);
+    assert!(found("field-outline-other").is_empty());
 }
 
 /// Contrast below the enhanced minimum is advice and leaves the result for level AA alone.

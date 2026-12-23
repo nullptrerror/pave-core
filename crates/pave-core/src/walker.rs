@@ -9,6 +9,7 @@ use crate::color::{space_from_resource, to_rgb, ColorReading, Space};
 use crate::font_values::{simple_widths, CidWidths, FontValues, VerticalWidths};
 use crate::hooks::ColorHooks;
 use crate::leafcode::{RecordBatch, RecordWriter};
+use crate::models::Bounds;
 use crate::page_budget::{self, PageShare};
 use crate::pdf_utils::ReadOnce;
 use crate::standard_fonts::*;
@@ -2870,8 +2871,14 @@ impl<'a> Walker<'a> {
             .filter_map(|annotation| Appearance::of(doc, self.oc, dict(doc, annotation).ok()?))
             .collect();
         // Nothing is behind what is painted later.
-        let last = shown.iter().rposition(|appearance| appearance.has_text);
-        shown.truncate(last.map_or(0, |last| last + 1));
+        let up_to = |last: Option<usize>| last.map_or(0, |last| last + 1);
+        let texts = up_to(shown.iter().rposition(|appearance| appearance.has_text));
+        let fields = up_to(
+            shown
+                .iter()
+                .rposition(|appearance| appearance.field.is_some()),
+        );
+        shown.truncate(texts.max(fields));
         if shown.is_empty() {
             return found;
         }
@@ -2908,18 +2915,25 @@ impl<'a> Walker<'a> {
             if appearance.has_text {
                 found.with_text.push(start..self.leaves.len());
             }
+            let is_incomplete =
+                walked.is_err() || !self.unread.is_empty() || self.color_work > MAX_COLOR_WORK;
+            // What only fields need says nothing about the texts.
+            found.is_incomplete |= is_incomplete && index < texts;
+            found.lacks_fields |= is_incomplete && index < fields;
             if walked.is_err() {
-                found.is_incomplete = true;
                 break;
             }
+        }
+        if !found.lacks_fields {
+            let fields = shown.iter().filter_map(|appearance| appearance.field);
+            found.fields.extend(fields);
         }
 
         self.sequences = sequences;
         self.state_violation = state_violation;
         self.stream_syntax_defects = syntax_defects;
         self.invalid_colours = invalid_colours;
-        let unread = std::mem::replace(&mut self.unread, unread);
-        found.is_incomplete |= !unread.is_empty() || self.color_work > MAX_COLOR_WORK;
+        self.unread = unread;
         found
     }
     /// Maximum outline vertices retained on a leaf (subpaths, stroke outlines, clip shapes).
@@ -5456,6 +5470,8 @@ struct Appearance {
     /// From the space of the form to the page, after the matrix of the form.
     placement: Matrix,
     has_text: bool,
+    /// The place of a form field that can be filled in and may be empty.
+    field: Option<Bounds>,
 }
 
 impl Appearance {
@@ -5501,7 +5517,33 @@ impl Appearance {
             form: form.clone(),
             placement: [x, 0., 0., y, shift(0, x), shift(1, y)],
             has_text,
+            field: is_open_field(doc, annotation)
+                .then(|| Bounds::new(place[0], place[1], place[2], place[3])),
         })
+    }
+}
+
+/// Whether an annotation is a field that readers can change: a text field, a list, or a check box
+/// or a radio button that is off.
+fn is_open_field(doc: &Document, annotation: &Dictionary) -> bool {
+    const READ_ONLY: i64 = 1;
+    const LOCKED: i64 = 1 << 6;
+    let name = |key: &[u8]| resolve(doc, annotation.get_opt(key)?).ok()?.as_name().ok();
+    let inherited = |key: &[u8]| crate::pdf_utils::inherited_field_entry(doc, annotation, key);
+    let number = |value: Option<&Object>| value.and_then(|v| v.as_i64().ok()).unwrap_or(0);
+    let flags = annotation
+        .get_opt(b"F")
+        .and_then(|flags| resolve(doc, flags).ok());
+    if name(b"Subtype") != Some(b"Widget")
+        || number(inherited(b"Ff")) & READ_ONLY != 0
+        || number(flags) & LOCKED != 0
+    {
+        return false;
+    }
+    match inherited(b"FT").and_then(|kind| kind.as_name().ok()) {
+        Some(b"Tx" | b"Ch") => true,
+        Some(b"Btn") => is_check_mark(doc, annotation) && name(b"AS") == Some(b"Off"),
+        _ => false,
     }
 }
 
@@ -5544,6 +5586,9 @@ pub(crate) struct Appearances {
     pub with_text: Vec<std::ops::Range<usize>>,
     /// Whether something could not be read.
     pub is_incomplete: bool,
+    /// The places of the form fields that can be filled in. None if not all can be read.
+    pub fields: Vec<Bounds>,
+    pub lacks_fields: bool,
 }
 
 /// Document-wide cached readings shared across threads walking pages of the same document:
