@@ -1829,6 +1829,37 @@ fn what_only_a_person_can_judge_is_a_warning() {
     }
 }
 
+/// Tags that lead up the page give a notice for the page (Matterhorn 09-001).
+#[test]
+fn a_reversed_reading_order_is_a_warning() {
+    let name = "reading-order-upwards";
+    let places = listed("reading-order/upwards", name);
+    let about = |place: &serde_json::Value| {
+        let context = place["context"].as_str().expect("a context");
+        (place["pageNumber"].as_i64().unwrap(), context.to_string())
+    };
+    let found: Vec<(i64, String)> = places.iter().map(about).collect();
+    let up = |page: i64, steps: usize, from: &str, to: &str| {
+        let steps = format!("{steps} of {steps} steps lead up the page");
+        (
+            page,
+            format!("{steps}, the first from \"{from}\" to \"{to}\""),
+        )
+    };
+    assert_eq!(
+        found,
+        [
+            up(1, 5, "Step 4: Water the tree", "Step 3: Fill the hole"),
+            up(2, 6, "4.", "3."),
+            up(3, 2, "Third line", "Second line"),
+        ]
+    );
+    let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+    assert_eq!(report.results.wcag.status, "warning");
+    assert_eq!(report.results.pdfua.status, "warning");
+    assert!(findings_of("reading-order", "reading-order-other").is_empty());
+}
+
 /// The text, the widths and the glyph lists of a font have to agree with its font program
 /// (ISO 14289-1, 7.21.4 to 7.21.8).
 #[test]

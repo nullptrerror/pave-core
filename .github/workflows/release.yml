@@ -109,6 +109,9 @@ jobs:
           npm --version
           npm pack --dry-run
 
+      - name: Run the examples of the package README in Chrome and Node.js
+        run: node scripts/check-package-readme.mjs crates/pave-wasm/pkg
+
       - name: Publish @nxf/pave-core via OIDC trusted publishing (no NPM_TOKEN)
         if: >-
           (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
