@@ -20,6 +20,7 @@ use crate::rules::{
     },
     fonts::check_fonts,
     headings::check_heading_text,
+    link_color::check_link_colors,
     lists::{check_list_numbering, check_list_tagging},
     media::check_media_clips,
     notes::check_notes,
@@ -238,6 +239,7 @@ impl Scanner {
             run!(c, check_text(model, content, document_has_lang));
             run!(c, check_readable(ctx, model, content, readable));
             run!(c, check_link_text(model, content));
+            run!(c, check_link_colors(ctx, model, content));
             run!(c, check_languages(model, content, document_has_lang));
             run!(
                 c,

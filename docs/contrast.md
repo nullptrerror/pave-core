@@ -49,3 +49,21 @@ About embedded profiles:
 - The table for the relative colorimetric intent (`A2B1`) is used, then `A2B0`, and then the curves and the matrix of the profile. A page can name another intent, which is not looked at.
 - There is no black point compensation. Some viewers have it, which makes the darkest colours of CMYK a little darker.
 - If a profile is damaged, too large ([limits.md](limits.md)) or for another kind of colour, the space in `/Alternate` stands for it, or else the device space with as many components.
+
+## Links within a text
+
+`link-color` compares the colour of a link with the text next to it, as [WCAG 2.2, 1.4.1](https://www.w3.org/TR/WCAG22/#use-of-color) and [failure F73](https://www.w3.org/WAI/WCAG22/Techniques/failures/F73) describe it. A link that has only another colour needs a contrast of 3:1 to that text, or people who do not see the difference cannot find it. `link-color/similar` reports links with less.
+
+A link is not reported if it has another sign:
+
+- a border that the viewer draws, or a line, a box or a picture that is painted at the link and not at the text next to it
+- another font, size or slant
+- a text that is a web or e-mail address
+
+Links that these rules cannot be applied to are left out without a finding:
+
+- links without a word next to them in the same line, such as in a menu or a list
+- links in a table of contents or an index: by their tags, by a row of dots, or because they are page numbers after a comma at the end of a line
+- links in the colour of the text around them, because then the colour does not tell anything
+- links whose area has text in several colours, and texts with a pattern, a transparent colour or a colour that cannot be read
+- links in artifacts

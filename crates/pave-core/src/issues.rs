@@ -415,6 +415,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "ISO 14289-2:2024, 8.7",
         ],
     ),
+    ("link-color", &["WCAG 2.2, 1.4.1 (A)"]),
     (
         "link-description",
         &[

@@ -28,7 +28,7 @@ const CRITERIA: [(&str, &str, bool); 55] = [
     ("1.3.3", "A", false),
     ("1.3.4", "AA", false),
     ("1.3.5", "AA", false),
-    ("1.4.1", "A", false),
+    ("1.4.1", "A", true),
     ("1.4.2", "A", false),
     ("1.4.3", "AA", true),
     ("1.4.4", "AA", false),

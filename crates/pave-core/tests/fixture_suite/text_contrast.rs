@@ -106,7 +106,7 @@ pub fn bold_by_stroke() -> Vec<u8> {
 }
 
 /// The font of the clean document with another name and weight.
-fn named_font(d: &mut Doc, font: &str, weight: i64) -> ObjectId {
+pub fn named_font(d: &mut Doc, font: &str, weight: i64) -> ObjectId {
     let mut copy = d.d.get_dictionary(d.font).unwrap().clone();
     let descriptor = copy.get(b"FontDescriptor").unwrap();
     let descriptor = descriptor.as_reference().unwrap();

@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **470**
+Total fixtures: **473**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -244,6 +244,9 @@ Total fixtures: **470**
 | `pdfs/headings-none.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | paragraphs only, no heading |
 | `pdfs/headings-skip-level.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | H1 followed by H3 |
 | `pdfs/inline-image-nul-padding-before-ei.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | uncompressed 1x1 1-bit inline image mask followed by ISO 32000-1 Table 1 NUL white-space padding before EI (ISO 32000-1, 7.2.2 & 8.9.7) |
+| `pdfs/link-color-elsewhere.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | links that have the colour of the text around them or no text around them: on a line of their own, in a list, in tables of contents, and in an index |
+| `pdfs/link-color-signs.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | links in a text that have another sign than a similar colour: a colour with more contrast, a line, a background, a border, another font, size or slant, and web addresses |
+| `pdfs/link-color-similar.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | links in a text that only a dark blue tells from the black text around them: beside lines that are under and around the whole text, on two lines, and in a line that goes up the page |
 | `pdfs/link-no-contents.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a tagged link annotation without Contents |
 | `pdfs/link-not-tagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a link annotation not in the structure tree |
 | `pdfs/link-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Link element holding its text and annotation (OBJR), with Contents |

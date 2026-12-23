@@ -1,0 +1,284 @@
+// Copyright 2026 Matias Miranda Noriega (NullPtrError)
+// SPDX-License-Identifier: MPL-2.0
+
+//! Files about how links look next to the text around them.
+use super::builder::{pdf_str, rect, text_string, Doc};
+use super::cases::basic;
+use super::text_contrast::named_font;
+use lopdf::{dictionary, Dictionary, Object, ObjectId};
+
+const SIZE: f32 = 12.0;
+/// The advance of each character in the font of the fixtures.
+const ADVANCE: f32 = 0.6;
+const LEFT: f32 = 72.0;
+const DARK_BLUE: &str = "0 0 0.5 rg";
+
+/// A line of text with a link in it.
+struct Line {
+    before: &'static str,
+    link: &'static str,
+    after: &'static str,
+    /// Operators before the text of the link, such as for its colour.
+    look: &'static str,
+    /// What is painted before and after the text. `@l`, `@r`, `@w` and `@y` stand for the left and
+    /// right side of the link, its width and its baseline, in `look` too.
+    paint: [&'static str; 2],
+    /// More entries of the annotation, which has no border otherwise.
+    entries: Dictionary,
+    uri: &'static str,
+}
+
+fn line(link: &'static str) -> Line {
+    Line {
+        before: "Please read ",
+        link,
+        after: " for more.",
+        look: DARK_BLUE,
+        paint: [""; 2],
+        entries: no_border(),
+        uri: "https://example.com/",
+    }
+}
+
+fn no_border() -> Dictionary {
+    dictionary! { "Border" => vec![0.into(), 0.into(), 0.into()] }
+}
+
+fn numbers(values: &[f32]) -> Vec<Object> {
+    values.iter().map(|&v| Object::Real(v as f64)).collect()
+}
+
+fn annotate(d: &mut Doc, owner: ObjectId, entries: Dictionary, uri: &str, area: [f32; 4]) {
+    let to = dictionary! { "S" => "URI", "URI" => text_string(uri) };
+    let mut link = dictionary! { "Subtype" => "Link", "A" => to, "Contents" => text_string("A page"),
+    "Rect" => rect(area) };
+    link.extend(&entries);
+    d.annot(0, link, Some(owner));
+}
+
+/// Adds `line` in a new element `tag`, with the baseline at `y`.
+fn add(d: &mut Doc, tag: &str, y: f32, line: Line) {
+    let step = SIZE * ADVANCE;
+    let left = LEFT + step * line.before.len() as f32;
+    let right = left + step * line.link.len() as f32;
+    let placed = |ops: &str| {
+        let numbers = [("@l", left), ("@r", right), ("@w", right - left), ("@y", y)];
+        numbers.iter().fold(ops.to_string(), |ops, (key, number)| {
+            ops.replace(key, &number.to_string())
+        })
+    };
+    let paint = line.paint.map(placed);
+    let look = placed(line.look);
+    let artifact = |ops: &str| match ops {
+        "" => String::new(),
+        ops => format!("/Artifact BMC q {ops} Q EMC\n"),
+    };
+    let p = d.elem(None, tag);
+    let mut ops = artifact(&paint[0]);
+    let mut part = |d: &mut Doc, owner, tag: &str, x: f32, look: &str, text: &str| {
+        if !text.is_empty() {
+            let mcid = d.mcid(owner, 0);
+            let text = pdf_str(text);
+            ops += &format!(
+                "/{tag} <</MCID {mcid}>> BDC q BT /F1 {SIZE} Tf 1 0 0 1 {x} {y} Tm {look} {text} Tj ET Q EMC\n"
+            );
+        }
+    };
+    part(d, p, tag, LEFT, "", line.before);
+    let link = d.elem(Some(p), "Link");
+    part(d, link, "Link", left, &look, line.link);
+    part(d, p, tag, right, "", line.after);
+    ops += &artifact(&paint[1]);
+    d.draw(0, &ops);
+    let area = [left, y - 3.0, right, y + 10.0];
+    annotate(d, link, line.entries, line.uri, area);
+}
+
+fn page_of(lines: Vec<Line>) -> Doc {
+    let mut d = basic();
+    for (index, line) in lines.into_iter().enumerate() {
+        add(&mut d, "P", 620.0 - 24.0 * index as f32, line);
+    }
+    d
+}
+
+/// Links that only their colour tells from the text around them.
+pub fn similar() -> Vec<u8> {
+    let white = dictionary! { "C" => vec![1.into(), 1.into(), 1.into()] };
+    let mut d = page_of(vec![
+        line("this guide"),
+        Line {
+            after: "",
+            ..line("the end")
+        },
+        Line {
+            before: "",
+            ..line("Our start")
+        },
+        // Lines under the whole text and around it are no sign of a link.
+        Line {
+            paint: ["", "0.5 w 72 @y m 400 @y l S 60 540 300 100 re S"],
+            ..line("underlined text")
+        },
+        Line {
+            entries: white,
+            ..line("a white border")
+        },
+        Line {
+            before: "See section ",
+            ..line("3")
+        },
+    ]);
+
+    // A link that goes on in the next line.
+    let p = d.elem(None, "P");
+    let link = d.elem(Some(p), "Link");
+    let (first, next) = (d.mcid(p, 0), d.mcid(link, 0));
+    let last = d.mcid(p, 0);
+    d.draw(
+        0,
+        &format!(
+            "BT /F1 12 Tf 14 TL 72 440 Td /P <</MCID {first}>> BDC (There are some) Tj EMC \
+             /Link <</MCID {next}>> BDC {DARK_BLUE} ( long) Tj (words) ' EMC \
+             /P <</MCID {last}>> BDC 0 g ( in it) Tj EMC ET"
+        ),
+    );
+    let quads = [
+        [172.8, 450.0, 208.8, 450.0, 172.8, 437.0, 208.8, 437.0],
+        [72.0, 436.0, 108.0, 436.0, 72.0, 423.0, 108.0, 423.0],
+    ];
+    let mut entries = no_border();
+    entries.set("QuadPoints", numbers(&quads.concat()));
+    let area = [72.0, 423.0, 208.8, 450.0];
+    annotate(&mut d, link, entries, "https://example.com/", area);
+
+    // A line that goes up the page.
+    let p = d.elem(None, "P");
+    let link = d.elem(Some(p), "Link");
+    let (first, next) = (d.mcid(p, 0), d.mcid(link, 0));
+    d.draw(
+        0,
+        &format!(
+            "BT /F1 12 Tf 0 1 -1 0 500 300 Tm /P <</MCID {first}>> BDC (Turned ) Tj EMC \
+             /Link <</MCID {next}>> BDC {DARK_BLUE} (upwards) Tj EMC ET"
+        ),
+    );
+    let area = [490.0, 350.4, 503.0, 400.8];
+    annotate(&mut d, link, no_border(), "https://example.com/", area);
+    d.finish()
+}
+
+/// Links that something else tells from the text around them.
+pub fn with_signs() -> Vec<u8> {
+    let underline = dictionary! { "BS" => dictionary! { "S" => "U", "W" => 1 } };
+    let mut d = page_of(vec![
+        Line {
+            look: "0 0.4 0.9 rg",
+            ..line("a light blue")
+        },
+        Line {
+            paint: ["", "0 0 0.5 RG 0.5 w @l @y m @r @y l S"],
+            ..line("a line")
+        },
+        Line {
+            paint: ["0 0 0.5 rg @l @y @w 0.5 re f", ""],
+            ..line("a thin box")
+        },
+        Line {
+            paint: ["1 1 0.8 rg @l @y @w 10 re f", ""],
+            ..line("a background")
+        },
+        Line {
+            entries: Dictionary::new(),
+            ..line("a border")
+        },
+        Line {
+            entries: underline,
+            ..line("a line of the viewer")
+        },
+        Line {
+            look: "0 0 0.5 rg /Other 12 Tf",
+            ..line("another font")
+        },
+        Line {
+            look: "0 0 0.5 rg /F1 11 Tf",
+            ..line("smaller")
+        },
+        Line {
+            look: "0 0 0.5 rg 1 0 0.2 1 @l @y Tm",
+            ..line("slanted")
+        },
+        Line {
+            look: "0 0 0.5 rg 0 0 0.5 RG 2 Tr 0.5 w",
+            ..line("drawn bold")
+        },
+        line("www.example.com"),
+        Line {
+            uri: "https://example.com/some-long-1/address",
+            ..line("long-1/address")
+        },
+        Line {
+            before: "Smith, doi",
+            uri: "https://example.com/10.1000/182",
+            ..line(":10.")
+        },
+    ]);
+    let font = named_font(&mut d, "PaveBox-SemiBold", 600);
+    d.add_font(0, "Other", font);
+    d.finish()
+}
+
+/// Links that no text is around, or that have its colour.
+pub fn elsewhere() -> Vec<u8> {
+    let mut d = page_of(vec![
+        Line {
+            look: "",
+            ..line("as black as the rest")
+        },
+        Line {
+            before: "",
+            after: "",
+            ..line("A link of its own")
+        },
+        Line {
+            before: "1. ",
+            after: "",
+            ..line("An entry of a list")
+        },
+        Line {
+            before: "Introduction . . . . . . . . . ",
+            after: "",
+            ..line("12")
+        },
+        Line {
+            before: "",
+            after: " ............ 13",
+            ..line("The next chapter")
+        },
+        // An entry of an index.
+        Line {
+            before: "Reading order, 7, ",
+            after: ", 19",
+            ..line("12")
+        },
+        Line {
+            before: "Preface, ",
+            after: "",
+            ..line("xiv")
+        },
+    ]);
+    let toc = d.elem(None, "TOC");
+    let entry = d.elem(Some(toc), "TOCI");
+    let (chapter, link) = (d.elem(Some(entry), "Lbl"), d.elem(Some(entry), "Link"));
+    let (first, next) = (d.mcid(chapter, 0), d.mcid(link, 0));
+    d.draw(
+        0,
+        &format!(
+            "BT /F1 12 Tf 72 440 Td /Lbl <</MCID {first}>> BDC (Chapter one ) Tj EMC \
+             /Link <</MCID {next}>> BDC {DARK_BLUE} (The start) Tj EMC ET"
+        ),
+    );
+    let area = [158.4, 437.0, 223.2, 450.0];
+    annotate(&mut d, link, no_border(), "https://example.com/", area);
+    d.finish()
+}
