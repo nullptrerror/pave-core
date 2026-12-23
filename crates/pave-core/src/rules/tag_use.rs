@@ -345,6 +345,12 @@ fn parts<'m>(model: &'m StructureModel, parent: usize) -> Vec<(Option<usize>, &'
     parts
 }
 
+/// The elements in `parent`, with those in a `NonStruct` element in its place.
+pub(crate) fn kids_of(model: &StructureModel, parent: usize) -> Vec<usize> {
+    let parts = parts(model, parent).into_iter();
+    parts.filter_map(|(kid, _)| kid).collect()
+}
+
 /// The parts of a table, a ruby or a warichu that cannot stand where they do among the others
 /// (ISO 32000-1, Tables 337 and 338). What does not belong there at all is reported by itself.
 fn misplaced_parts(model: &StructureModel, parent: usize) -> HashSet<usize> {

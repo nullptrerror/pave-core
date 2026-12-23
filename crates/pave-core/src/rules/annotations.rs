@@ -12,6 +12,7 @@ use crate::pdf_utils::*;
 use crate::role_map::Standard;
 use crate::structure_model::{Above, Node, StructureModel};
 use lopdf::{Dictionary, Object};
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 const UA_WCAG: &[&str] = &["pdfua", "wcag"];
@@ -285,12 +286,13 @@ enum FieldKind {
     Invalid,
 }
 
-/// Classifies an AcroForm field-tree dictionary entry.
-fn field_kind(ctx: &ValidationContext, dict: &Dictionary) -> FieldKind {
+/// What an entry of the field tree is. A kid without a name of its own (`/T`) is a widget of the
+/// field above it, also if it repeats what it would inherit (ISO 32000-1, 12.7.3).
+fn field_kind(ctx: &ValidationContext, dict: &Dictionary, is_kid: bool) -> FieldKind {
     match get_dict_entry(ctx.doc, dict, b"Subtype").map(|s| s.as_name().ok()) {
         None => FieldKind::Field,
-        Some(Some(b"Widget")) if dict.has(b"FT") => FieldKind::MergedWidget,
-        Some(Some(b"Widget")) => FieldKind::Widget,
+        Some(Some(b"Widget")) if is_kid && !dict.has(b"T") => FieldKind::Widget,
+        Some(Some(b"Widget")) => FieldKind::MergedWidget,
         _ => FieldKind::Invalid,
     }
 }
@@ -302,6 +304,18 @@ fn field_kids<'a>(ctx: &ValidationContext<'a>, dict: &'a Dictionary) -> Vec<&'a 
         .flatten()
         .filter_map(|k| get_dict(ctx.doc, k))
         .collect()
+}
+
+/// A widget or a field, and the fields above it.
+fn with_parents<'c, 'a>(
+    ctx: &'c ValidationContext<'a>,
+    dict: &'a Dictionary,
+) -> impl Iterator<Item = &'a Dictionary> + 'c {
+    const LEVELS: usize = 64;
+    let above = |dict: &&'a Dictionary| {
+        get_dict_entry(ctx.doc, dict, b"Parent").and_then(|parent| get_dict(ctx.doc, parent))
+    };
+    std::iter::successors(Some(dict), above).take(LEVELS)
 }
 
 /// The name of a field below the one named `above` (ISO 32000-1, 12.7.3.2), or as much of it as a
@@ -323,15 +337,9 @@ fn full_name(ctx: &ValidationContext, field: &Dictionary, above: &str) -> String
 /// technique PDF12).
 fn button_caption<'a>(ctx: &ValidationContext<'a>, widget: &'a Dictionary) -> Option<String> {
     const PUSH_BUTTON: i64 = 1 << 16;
-    const LEVELS: usize = 64;
     // A widget has the type and the flags of the field above it (ISO 32000-1, 12.7.3.1).
-    let inherited = |key: &[u8]| {
-        let above = |dict: &&'a Dictionary| {
-            get_dict_entry(ctx.doc, dict, b"Parent").and_then(|parent| get_dict(ctx.doc, parent))
-        };
-        let mut levels = std::iter::successors(Some(widget), above).take(LEVELS);
-        levels.find_map(|dict| get_dict_entry(ctx.doc, dict, key))
-    };
+    let inherited =
+        |key: &[u8]| with_parents(ctx, widget).find_map(|dict| get_dict_entry(ctx.doc, dict, key));
     let kind = inherited(b"FT").and_then(|kind| kind.as_name().ok());
     let flags = inherited(b"Ff").and_then(|flags| flags.as_i64().ok());
     if kind != Some(b"Btn") || flags.unwrap_or(0) & PUSH_BUTTON == 0 {
@@ -341,154 +349,247 @@ fn button_caption<'a>(ctx: &ValidationContext<'a>, widget: &'a Dictionary) -> Op
     get_dict_entry(ctx.doc, look, b"CA").and_then(get_str)
 }
 
-/// field-name: a terminal form field needs a `/TU`, or an `/Alt` on the structure element around
-/// each widget that a page shows (ISO 14289-1, 7.18.1).
+/// The widgets of the pages, and which page each is on.
+#[derive(Default)]
+struct Widgets<'a> {
+    all: Vec<&'a Dictionary>,
+    page_of: HashMap<*const Dictionary, (u32, lopdf::ObjectId)>,
+}
+
+impl<'a> Widgets<'a> {
+    fn new(ctx: &ValidationContext<'a>) -> Self {
+        let mut widgets = Self::default();
+        for (&number, &id) in &ctx.pages {
+            let page = ctx.doc.get_object(id).ok();
+            let Some(page) = page.and_then(|page| get_dict(ctx.doc, page)) else {
+                continue;
+            };
+            for annotation in ctx.page_annotations(page) {
+                let Some(annotation) = get_dict(ctx.doc, annotation) else {
+                    continue;
+                };
+                widgets.page_of.insert(annotation, (number, id));
+                if is_type(ctx.doc, annotation, b"Widget") {
+                    widgets.all.push(annotation);
+                }
+            }
+        }
+        widgets
+    }
+
+    fn page(&self, widget: &Dictionary) -> Option<(u32, lopdf::ObjectId)> {
+        self.page_of.get(&std::ptr::from_ref(widget)).copied()
+    }
+
+    /// Whether a page shows `widget`. If no page lists it, nobody knows.
+    fn is_shown(&self, ctx: &ValidationContext, widget: &Dictionary) -> bool {
+        let page = self.page(widget);
+        page.is_none_or(|(_, page)| shown_on_page(ctx, widget, page))
+    }
+}
+
+/// A form field with its widgets.
+struct Field<'a> {
+    dict: &'a Dictionary,
+    /// The name of the field above it.
+    above: Rc<str>,
+    widgets: Vec<&'a Dictionary>,
+}
+
+/// field-name: a form field needs a `/TU`, or an `/Alt` on the structure element around each
+/// widget that a page shows (ISO 14289-1, 7.18.1).
 pub fn check_form_fields(
     ctx: &ValidationContext,
     model: &StructureModel,
     collector: &mut IssueCollector,
 ) {
-    let Some(form) =
-        get_dict_entry(ctx.doc, ctx.catalog, b"AcroForm").and_then(|f| get_dict(ctx.doc, f))
-    else {
-        return;
-    };
-    // Each field, and the name of the field above it.
+    let widgets = Widgets::new(ctx);
+    let mut seen = HashSet::new();
+    for field in listed_fields(ctx, &mut seen) {
+        check_field_name(ctx, model, &widgets, &field, collector);
+    }
+    for field in unlisted_fields(ctx, &widgets, &seen) {
+        check_field_name(ctx, model, &widgets, &field, collector);
+    }
+}
+
+/// The fields in the tree of `/AcroForm /Fields` that have widgets or nothing below them. What is
+/// in the tree is added to `seen`.
+fn listed_fields<'a>(
+    ctx: &ValidationContext<'a>,
+    seen: &mut HashSet<*const Dictionary>,
+) -> Vec<Field<'a>> {
+    let form = get_dict_entry(ctx.doc, ctx.catalog, b"AcroForm");
+    let form = form.and_then(|form| get_dict(ctx.doc, form));
+    let roots = form.and_then(|form| get_dict_entry(ctx.doc, form, b"Fields"));
+    let roots = roots.and_then(|roots| get_array(ctx.doc, roots));
+    // Each field, the name of the field above it, and whether there is one.
     let no_name: Rc<str> = "".into();
-    let mut queue: Vec<(&Dictionary, Rc<str>)> = get_dict_entry(ctx.doc, form, b"Fields")
-        .and_then(|f| get_array(ctx.doc, f))
-        .into_iter()
-        .flatten()
-        .filter_map(|f| Some((get_dict(ctx.doc, f)?, no_name.clone())))
-        .collect();
-    queue.reverse();
-    let page_of: std::collections::HashMap<*const Dictionary, (u32, lopdf::ObjectId)> = ctx
-        .pages
-        .iter()
-        .filter_map(|(&n, &id)| Some(((n, id), get_dict(ctx.doc, ctx.doc.get_object(id).ok()?)?)))
-        .flat_map(|(place, page)| {
-            let annots = ctx.page_annotations(page);
-            annots.iter().filter_map(move |item| {
-                Some((get_dict(ctx.doc, item)? as *const Dictionary, place))
-            })
-        })
-        .collect();
-    let mut seen = std::collections::HashSet::new();
-    while let Some((field, above)) = queue.pop() {
-        if !seen.insert(field as *const Dictionary) {
+    let roots = roots.into_iter().flatten().rev();
+    let roots = roots.filter_map(|root| Some((get_dict(ctx.doc, root)?, no_name.clone(), false)));
+    let mut queue: Vec<(&Dictionary, Rc<str>, bool)> = roots.collect();
+    let mut fields = Vec::new();
+    while let Some((dict, above, is_kid)) = queue.pop() {
+        if !seen.insert(std::ptr::from_ref(dict)) {
             continue;
         }
-        let kind = field_kind(ctx, field);
-        if !matches!(kind, FieldKind::Field | FieldKind::MergedWidget) {
-            continue;
-        }
-        let kids = if kind == FieldKind::Field {
-            field_kids(ctx, field)
-        } else {
-            Vec::new()
-        };
-        let terminal = kind == FieldKind::MergedWidget
-            || kids.iter().all(|k| {
-                !matches!(
-                    field_kind(ctx, k),
-                    FieldKind::Field | FieldKind::MergedWidget
-                )
+        let kind = field_kind(ctx, dict, is_kid);
+        if kind == FieldKind::MergedWidget {
+            let widgets = vec![dict];
+            fields.push(Field {
+                dict,
+                above,
+                widgets,
             });
-        if !terminal {
-            let name: Rc<str> = full_name(ctx, field, &above).into();
-            queue.extend(kids.into_iter().rev().map(|kid| (kid, name.clone())));
             continue;
         }
-        let widgets: Vec<&Dictionary> = if kind == FieldKind::MergedWidget {
-            vec![field]
-        } else {
-            kids.into_iter()
-                .filter(|k| field_kind(ctx, k) == FieldKind::Widget)
-                .collect()
-        };
-        if kind == FieldKind::Field && widgets.is_empty() {
-            collector.record_pass_of("field-name", UA_WCAG);
+        if kind != FieldKind::Field {
             continue;
         }
-        let owner_entry = widgets.iter().find_map(|w| {
-            let key = w.get_opt(b"StructParent")?.as_i64().ok()?;
-            match ctx.parent_tree_get(key)? {
-                Object::Reference(id) => Some(*id),
-                _ => None,
+        let mut widgets = Vec::new();
+        let mut below = Vec::new();
+        for kid in field_kids(ctx, dict) {
+            match field_kind(ctx, kid, true) {
+                FieldKind::Field | FieldKind::MergedWidget => below.push(kid),
+                FieldKind::Widget => widgets.push(kid),
+                FieldKind::Invalid => {}
             }
-        });
-        let owner = owner_entry.and_then(|id| model.index_of(&format!("{}:{}", id.0, id.1)));
-        let owner_dict = owner_entry
-            .and_then(|id| ctx.doc.get_object(id).ok())
-            .and_then(|o| get_dict(ctx.doc, o));
-        let tooltip = get_dict_entry(ctx.doc, field, b"TU").and_then(get_str);
-        let named = Description::of([tooltip]) == Description::Present;
-        if named {
-            crate::rules::extra::tu_language(ctx, model, owner, collector);
         }
-        let widget_described = |widget: &&Dictionary| {
-            let shown = page_of
-                .get(&(*widget as *const Dictionary))
-                .is_none_or(|&(_, page)| shown_on_page(ctx, widget, page));
-            let alt = widget
-                .get_opt(b"StructParent")
-                .and_then(|key| ctx.parent_tree_get(key.as_i64().ok()?))
-                .and_then(|entry| get_dict(ctx.doc, entry))
-                .and_then(|element| text_entry(ctx, element, b"Alt"));
-            !shown || Description::of([alt]) == Description::Present
-        };
-        if named || widgets.iter().all(widget_described) {
-            collector.record_pass_of("field-name", UA_WCAG);
+        seen.extend(widgets.iter().map(|&widget| std::ptr::from_ref(widget)));
+        if !below.is_empty() {
+            let name: Rc<str> = full_name(ctx, dict, &above).into();
+            queue.extend(below.iter().rev().map(|&kid| (kid, name.clone(), true)));
+        }
+        if below.is_empty() || !widgets.is_empty() {
+            fields.push(Field {
+                dict,
+                above,
+                widgets,
+            });
+        }
+    }
+    fields
+}
+
+/// The fields of the widgets that a page shows, but that are not in the field tree, which `seen`
+/// holds. Whoever reads the page meets them all the same.
+fn unlisted_fields<'a>(
+    ctx: &ValidationContext<'a>,
+    widgets: &Widgets<'a>,
+    seen: &HashSet<*const Dictionary>,
+) -> Vec<Field<'a>> {
+    let mut fields: Vec<Field> = Vec::new();
+    let mut place_of: HashMap<*const Dictionary, usize> = HashMap::new();
+    for &widget in &widgets.all {
+        if seen.contains(&std::ptr::from_ref(widget)) || !widgets.is_shown(ctx, widget) {
             continue;
         }
-        // PDF/UA-1 does not count the caption of a button.
-        let has_caption = |widget: &&Dictionary| {
-            Description::of([button_caption(ctx, widget)]) == Description::Present
+        let levels: Vec<&Dictionary> = with_parents(ctx, widget).collect();
+        let named = levels.iter().position(|dict| dict.has(b"T")).unwrap_or(0);
+        let dict = levels[named];
+        let place = *place_of.entry(dict).or_insert(fields.len());
+        if place == fields.len() {
+            let above = levels[named + 1..].iter().rev();
+            let above = above.fold(String::new(), |above, dict| full_name(ctx, dict, &above));
+            fields.push(Field {
+                dict,
+                above: above.into(),
+                widgets: Vec::new(),
+            });
+        }
+        fields[place].widgets.push(widget);
+    }
+    fields
+}
+
+fn check_field_name(
+    ctx: &ValidationContext,
+    model: &StructureModel,
+    widgets_on_pages: &Widgets,
+    field: &Field,
+    collector: &mut IssueCollector,
+) {
+    let widgets = &field.widgets;
+    if widgets.is_empty() {
+        collector.record_pass_of("field-name", UA_WCAG);
+        return;
+    }
+    let owner_entry = widgets.iter().find_map(|w| {
+        let key = w.get_opt(b"StructParent")?.as_i64().ok()?;
+        match ctx.parent_tree_get(key)? {
+            Object::Reference(id) => Some(*id),
+            _ => None,
+        }
+    });
+    let owner = owner_entry.and_then(|id| model.index_of(&format!("{}:{}", id.0, id.1)));
+    let owner_dict = owner_entry
+        .and_then(|id| ctx.doc.get_object(id).ok())
+        .and_then(|o| get_dict(ctx.doc, o));
+    let tooltip = get_dict_entry(ctx.doc, field.dict, b"TU").and_then(get_str);
+    let named = Description::of([tooltip]) == Description::Present;
+    if named {
+        crate::rules::extra::tu_language(ctx, model, owner, collector);
+    }
+    let widget_described = |widget: &&Dictionary| {
+        let shown = widgets_on_pages.is_shown(ctx, widget);
+        let alt = widget
+            .get_opt(b"StructParent")
+            .and_then(|key| ctx.parent_tree_get(key.as_i64().ok()?))
+            .and_then(|entry| get_dict(ctx.doc, entry))
+            .and_then(|element| text_entry(ctx, element, b"Alt"));
+        !shown || Description::of([alt]) == Description::Present
+    };
+    if named || widgets.iter().all(widget_described) {
+        collector.record_pass_of("field-name", UA_WCAG);
+        return;
+    }
+    // PDF/UA-1 does not count the caption of a button.
+    let has_caption = |widget: &&Dictionary| {
+        Description::of([button_caption(ctx, widget)]) == Description::Present
+    };
+    let is_named = |widget: &&Dictionary| widget_described(widget) || has_caption(widget);
+    let standards: &[&str] = if widgets.iter().all(is_named) {
+        collector.record_pass_of("field-name", WCAG);
+        &["pdfua"]
+    } else {
+        UA_WCAG
+    };
+    const CAPTION: &str = "Form field has no accessible name (/TU or /Alt)";
+    // A field that no element on a page contains is where its first widget is.
+    let widget_place = || {
+        widgets.iter().find_map(|widget| {
+            let (number, _) = widgets_on_pages.page(widget)?;
+            let rect = get_dict_entry(ctx.doc, widget, b"Rect")
+                .and_then(|rect| get_rect_resolved(ctx.doc, rect))
+                .map(|r| crate::models::Bounds::new(r[0], r[1], r[2], r[3]));
+            Some(Occurrence::at(Some(number), rect))
+        })
+    };
+    let place = |at: Occurrence| {
+        let at = match at.page_number {
+            Some(_) => at,
+            None => widget_place().unwrap_or(at),
         };
-        let is_named = |widget: &&Dictionary| widget_described(widget) || has_caption(widget);
-        let standards: &[&str] = if widgets.iter().all(is_named) {
-            collector.record_pass_of("field-name", WCAG);
-            &["pdfua"]
-        } else {
-            UA_WCAG
-        };
-        const CAPTION: &str = "Form field has no accessible name (/TU or /Alt)";
-        // A field that no element on a page contains is where its first widget is.
-        let widget_place = || {
-            widgets.iter().find_map(|widget| {
-                let (number, _) = page_of.get(&(*widget as *const Dictionary))?;
-                let rect = get_dict_entry(ctx.doc, widget, b"Rect")
-                    .and_then(|rect| get_rect_resolved(ctx.doc, rect))
-                    .map(|r| crate::models::Bounds::new(r[0], r[1], r[2], r[3]));
-                Some(Occurrence::at(Some(*number), rect))
-            })
-        };
-        let place = |at: Occurrence| {
-            let at = match at.page_number {
-                Some(_) => at,
-                None => widget_place().unwrap_or(at),
-            };
-            let name = full_name(ctx, field, &above);
-            let context = (!name.is_empty()).then(|| format!("Field {name}"));
-            Occurrence { context, ..at }
-        };
-        match owner {
-            Some(index) => {
-                let at = place(model.field_location(index));
-                collector.add_issue("field-name/missing", CAPTION, "failed", standards, at);
-            }
-            None => {
-                let at = owner_dict
-                    .and_then(|d| detached_owner_location(ctx, d))
-                    .unwrap_or_else(Occurrence::document);
-                collector.add_issue(
-                    "field-name/missing",
-                    CAPTION,
-                    "failed",
-                    standards,
-                    place(at),
-                );
-            }
+        let name = full_name(ctx, field.dict, &field.above);
+        let context = (!name.is_empty()).then(|| format!("Field {name}"));
+        Occurrence { context, ..at }
+    };
+    match owner {
+        Some(index) => {
+            let at = place(model.field_location(index));
+            collector.add_issue("field-name/missing", CAPTION, "failed", standards, at);
+        }
+        None => {
+            let at = owner_dict
+                .and_then(|d| detached_owner_location(ctx, d))
+                .unwrap_or_else(Occurrence::document);
+            collector.add_issue(
+                "field-name/missing",
+                CAPTION,
+                "failed",
+                standards,
+                place(at),
+            );
         }
     }
 }

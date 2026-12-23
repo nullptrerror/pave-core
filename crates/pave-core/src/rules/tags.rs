@@ -12,6 +12,8 @@ use crate::pdf_utils::{
     get_array, get_dict_entry, get_name_string, get_rect, get_str, string_key, StringKey,
 };
 use crate::rules::annotations::is_type;
+use crate::rules::readable::Readable;
+use crate::rules::tag_use::kids_of;
 use crate::structure_model::{ContentRef, Kid, StructureModel};
 use lopdf::Object;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -23,7 +25,12 @@ const WCAG: &[&str] = &["wcag"];
 /// How much of a wrong identifier to quote.
 const LONGEST_ID: usize = 40;
 
-pub fn check_tags(model: &StructureModel, part: u32, collector: &mut IssueCollector) {
+pub fn check_tags(
+    model: &StructureModel,
+    readable: &Readable,
+    part: u32,
+    collector: &mut IssueCollector,
+) {
     let mut tag_use = crate::rules::tag_use::TagUse::default();
     for index in 0..model.elements.len() {
         let element = &model.elements[index];
@@ -31,7 +38,7 @@ pub fn check_tags(model: &StructureModel, part: u32, collector: &mut IssueCollec
         match element.mapped.as_str() {
             "Figure" => check_figure(model, index, collector),
             "TOCI" => check_toci_links(model, index, collector),
-            "Table" => check_table(model, index, part, collector),
+            "Table" => check_table(model, readable, index, part, collector),
             _ => {}
         }
         if element.mapped != "Figure" {
@@ -215,15 +222,20 @@ fn most_common(widths: &[i128]) -> i128 {
     usual.next().copied().unwrap_or(0)
 }
 
+/// Columns of a table in which headers are looked for by their place. Spans are numbers from the
+/// file. HTML has the same limit.
+const MOST_COLUMNS: usize = 1000;
+
 /// The header cells whose place shows what they apply to: those that start a row, and those with
-/// no data cell in their rows or in their columns. `span` reads a `RowSpan` or `ColSpan`.
+/// no data cell in their rows or in their columns. An empty cell holds no data, such as the one in
+/// the corner of a table. `span` reads a `RowSpan` or `ColSpan`. Nothing if the table has more than
+/// [`MOST_COLUMNS`].
 fn headers_by_place(
     model: &StructureModel,
+    readable: &Readable,
     rows: &[usize],
     span: impl Fn(usize, &'static [u8]) -> i64,
-) -> HashSet<usize> {
-    /// Spans are numbers from the file. HTML has the same limit.
-    const MOST_COLUMNS: usize = 1000;
+) -> Option<HashSet<usize>> {
     let mut headers: Vec<(usize, Range<usize>, Range<usize>)> = Vec::new();
     // For each column, the first row that no earlier cell reaches.
     let mut free_from = [0; MOST_COLUMNS];
@@ -232,10 +244,10 @@ fn headers_by_place(
     let mut data_until = 0;
     for (row, &element) in rows.iter().enumerate() {
         let mut column = 0;
-        for cell in model.kid_elements(element) {
-            let is_data = match model.elements[cell].mapped.as_str() {
-                "TH" => false,
-                "TD" => true,
+        for cell in kids_of(model, element) {
+            let is_header = match model.elements[cell].mapped.as_str() {
+                "TH" => true,
+                "TD" => false,
                 _ => continue,
             };
             let most = MOST_COLUMNS as i64;
@@ -247,16 +259,13 @@ fn headers_by_place(
             }
             let columns = column..column + width as usize;
             let covered = row..row + height as usize;
-            let Some(free_from) = free_from.get_mut(columns.clone()) else {
-                return HashSet::new();
-            };
-            free_from.fill(covered.end);
+            free_from.get_mut(columns.clone())?.fill(covered.end);
             column = columns.end;
-            if is_data {
+            if is_header {
+                headers.push((cell, covered, columns));
+            } else if !readable.is_empty(cell) {
                 data_columns[columns].fill(true);
                 data_until = data_until.max(covered.end);
-            } else {
-                headers.push((cell, covered, columns));
             }
         }
         data_rows.push(row < data_until);
@@ -277,22 +286,25 @@ fn headers_by_place(
             || data_columns[columns.start] == data_columns[columns.end]
     };
     let clear = headers.into_iter().filter(is_clear);
-    clear.map(|(cell, ..)| cell).collect()
+    Some(clear.map(|(cell, ..)| cell).collect())
 }
 
 /// Table checks: `table-shape`, `header-cells`, and `table-cells`.
-fn check_table(model: &StructureModel, table: usize, part: u32, collector: &mut IssueCollector) {
+fn check_table(
+    model: &StructureModel,
+    readable: &Readable,
+    table: usize,
+    part: u32,
+    collector: &mut IssueCollector,
+) {
     let role = |i: usize| model.elements[i].mapped.as_str();
     let mut rows = Vec::new();
-    for child in model.kid_elements(table) {
+    for child in kids_of(model, table) {
         match role(child) {
             "TR" => rows.push(child),
             "THead" | "TBody" | "TFoot" => {
-                let group_rows: Vec<usize> = model
-                    .kid_elements(child)
-                    .filter(|&r| role(r) == "TR")
-                    .collect();
-                rows.extend(group_rows);
+                let kids = kids_of(model, child).into_iter();
+                rows.extend(kids.filter(|&r| role(r) == "TR"));
             }
             _ => {}
         }
@@ -306,8 +318,8 @@ fn check_table(model: &StructureModel, table: usize, part: u32, collector: &mut 
     };
     let mut shape = TableShape::default();
     for (i, &r) in rows.iter().enumerate() {
-        for c in model
-            .kid_elements(r)
+        for c in kids_of(model, r)
+            .into_iter()
             .filter(|&c| matches!(role(c), "TD" | "TH"))
         {
             // Some producers list a merged cell once for each column it covers.
@@ -444,7 +456,12 @@ fn check_table(model: &StructureModel, table: usize, part: u32, collector: &mut 
             model.named(cell, place),
         );
     }
-    let mut by_place: Option<HashSet<usize>> = None;
+    let mut by_place: Option<Option<HashSet<usize>>> = None;
+    const NO_SCOPE: (&str, &str) = (
+        "header-cells/no-scope",
+        "Header cell does not say which cells it applies to (/Scope)",
+    );
+    let mut is_too_wide = false;
     for &cell in cells_in_rows.iter().filter(|&&c| role(c) == "TH") {
         let named = headers_by_id
             || id_of(cell).is_some_and(|id| {
@@ -467,19 +484,24 @@ fn check_table(model: &StructureModel, table: usize, part: u32, collector: &mut 
         }
         // Only PDF/UA-1 asks for a `/Scope` where the place of the cell is clear. PDF 2.0 says which
         // one such a cell has then (ISO 32000-2, 14.8.4.8.3).
-        let by_place = by_place.get_or_insert_with(|| headers_by_place(model, &rows, span));
-        let is_clear = by_place.contains(&cell);
+        let by_place =
+            by_place.get_or_insert_with(|| headers_by_place(model, readable, &rows, span));
+        let Some(clear) = by_place else {
+            is_too_wide = true;
+            if part == 1 {
+                let (id, caption) = NO_SCOPE;
+                collector.add_element_issue(model, cell, id, caption, "failed", UA);
+            }
+            continue;
+        };
+        let is_clear = clear.contains(&cell);
         if is_clear && scope.is_none() && part == 2 {
             collector.record_pass_of("header-cells", UA_WCAG);
             continue;
         }
         let (id, caption, standards) = if is_clear {
             collector.record_pass_of("header-cells", &["wcag"]);
-            (
-                "header-cells/no-scope",
-                "Header cell does not say which cells it applies to (/Scope)",
-                &["pdfua"] as &[&str],
-            )
+            (NO_SCOPE.0, NO_SCOPE.1, UA)
         } else {
             (
                 "header-cells/unassociated",
@@ -488,6 +510,14 @@ fn check_table(model: &StructureModel, table: usize, part: u32, collector: &mut 
             )
         };
         collector.add_element_issue(model, cell, id, caption, "failed", standards);
+    }
+    if is_too_wide {
+        collector.add_unchecked(
+            "header-cells/not-checked",
+            "Table has too many columns to check which cells its header cells apply to",
+            if part == 1 { WCAG } else { UA_WCAG },
+            model.named(table, model.location(table)),
+        );
     }
 
     let mut cells: Vec<&str> = Vec::new();

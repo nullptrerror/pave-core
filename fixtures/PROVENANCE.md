@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **423**
+Total fixtures: **431**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -20,6 +20,11 @@ Total fixtures: **423**
 | `pdfs/annot-field-not-tagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a text field with TU, not in the structure tree |
 | `pdfs/annot-field-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a text field with TU in a Form element |
 | `pdfs/annot-field-tu-blank.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a text field with an empty TU in a Form element |
+| `pdfs/annot-field-two-widgets.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | one field with TU and two widgets that repeat its /FT, but have no /T of their own (ISO 32000-1, 12.7.3) |
+| `pdfs/annot-field-unlisted-named.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a text field with TU that no /AcroForm lists |
+| `pdfs/annot-field-unlisted.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two text fields without TU that the page shows, but that no /AcroForm lists; one is below a field named person |
+| `pdfs/annot-fields-inherit-type-named.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two fields with TU that inherit /FT from a field without TU |
+| `pdfs/annot-fields-inherit-type.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two fields that inherit /FT from a field with TU, but have no TU of their own (ISO 32000-1, Table 220) |
 | `pdfs/annot-fields-no-tu.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two text fields without TU, both kids of a field named person |
 | `pdfs/annot-inverted-rect.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Untagged Highlight annotation whose /Rect specifies upper-right before lower-left corners is normalized against page /CropBox and checked for tagging and alternative text (ISO 32000-1, 7.9.5) |
 | `pdfs/annot-link-alt-only.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a link annotation without Contents whose Link element has an Alt |
@@ -110,6 +115,7 @@ Total fixtures: **423**
 | `pdfs/doc-lang-empty.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | catalog /Lang that is an empty string, which means the language is unknown (ISO 32000-1, 14.9.2) |
 | `pdfs/doc-lang-iana.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | catalog /Lang i-klingon (an IANA registration) |
 | `pdfs/doc-lang-invalid.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | catalog /Lang that is not a language tag (en_US!) |
+| `pdfs/doc-lang-on-elements-artifacts.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no /Lang in the catalog, but on every element; a page number and a running title are artifacts, for which ISO 14289-1, 7.2 asks for a language and WCAG does not |
 | `pdfs/doc-lang-on-elements-title-default.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no /Lang in the catalog; every element declares a language, but the XMP title only has x-default |
 | `pdfs/doc-lang-on-elements.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no /Lang in the catalog, but every element and the XMP title declare a language |
 | `pdfs/doc-lang-primary-unknown.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | catalog /Lang abcde (a primary subtag of five letters) |
@@ -307,7 +313,9 @@ Total fixtures: **423**
 | `pdfs/struct-table-one-row.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table of one row of data cells |
 | `pdfs/struct-table-rowspan-huge.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table cell that spans four billion rows |
 | `pdfs/struct-table-spans-overflow.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | table cells whose spans are the largest and smallest integers |
+| `pdfs/struct-table-th-empty-corner.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table without Scope whose header cells are in the first row and column, with an empty data cell in the corner (WCAG technique PDF6) |
 | `pdfs/struct-table-th-no-scope.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table with header cells in the first row and column, no Scope or Headers |
+| `pdfs/struct-table-th-nonstruct.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table without Scope whose header row and first data cell are each in a NonStruct element (ISO 32000-1, Table 333) |
 | `pdfs/struct-table-th-places.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table without Scope and Headers: a header row, a header cell that spans two rows and starts them, a title across the table, and a header cell between data cells |
 | `pdfs/struct-table-th-scope-other.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a 2 x 2 table whose first header cell has a non-standard /Scope value /Diagonal (ISO 32000-1, Table 348) |
 | `pdfs/struct-table-title-row.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table whose first row is a title in one cell without a ColSpan, above four rows of three cells |

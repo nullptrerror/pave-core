@@ -24,7 +24,7 @@ use crate::rules::{
     media::check_media_clips,
     notes::check_notes,
     part_2::check_part_2,
-    readable::check_readable,
+    readable::{check_readable, Readable},
     scanned::check_scanned_pages,
     structure::{check_structure_tree, enumerate_structure},
     tags::{check_parent_tree, check_tags},
@@ -241,7 +241,8 @@ impl Scanner {
             run!(c, check_fonts(doc, content, ctx.part));
         };
         let elements = |c: &mut IssueCollector| {
-            run!(c, check_tags(model, ctx.part));
+            let readable = &Readable::new(model, content);
+            run!(c, check_tags(model, readable, ctx.part));
             run!(c, check_list_numbering(model, content, ctx.part));
             run!(c, check_list_tagging(model, content));
             run!(c, check_heading_text(model, content));
@@ -253,7 +254,7 @@ impl Scanner {
             run!(c, check_artifacts_in_tagged_content(model, content));
             run!(c, check_parent_tree(ctx, model, content));
             run!(c, check_text(model, content, document_lang.as_deref()));
-            run!(c, check_readable(ctx, model, content));
+            run!(c, check_readable(ctx, model, content, readable));
             run!(c, check_link_text(model, content));
             run!(c, check_languages(model, content, document_lang.is_some()));
         };
