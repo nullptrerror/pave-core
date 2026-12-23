@@ -5,17 +5,17 @@
 //! Form XObjects, marked-content stacks, and geometry from PDF pages.
 
 use crate::cmap::{CMap, CMaps};
-use crate::color::{is_cmyk_based, space_from_resource, to_rgb_with_hooks, Space};
+use crate::color::{space_from_resource, to_rgb_with_hooks, Space};
 use crate::font_values::{simple_widths, CidWidths, FontValues, VerticalWidths};
 use crate::function::Functions;
 use crate::hooks::{DefaultHooks, ScanHooks};
-use crate::leafcode::{Record, RecordBatch, RecordWriter};
+use crate::leafcode::{RecordBatch, RecordWriter};
 use crate::page_budget::{self, PageShare};
 use crate::pdf_utils::ReadOnce;
 use crate::standard_fonts::*;
-use lopdf::{content::Operations, dictionary, Dictionary, Document, Object, ObjectId};
+use lopdf::{content::Operations, Dictionary, Document, Object, ObjectId};
 use serde_json::{json, Value};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 static DEFAULT_HOOKS: DefaultHooks = DefaultHooks;
@@ -23,7 +23,7 @@ static DEFAULT_HOOKS: DefaultHooks = DefaultHooks;
 const MAX_DEPTH: usize = 64;
 /// `/Parent` links followed up from a page: a page tree may be as deep as the document's
 /// page count; a visited set prevents cycles.
-pub(crate) const MAX_PAGE_TREE_DEPTH: usize = 1 << 16;
+const MAX_PAGE_TREE_DEPTH: usize = 1 << 16;
 // Safety limits sized far beyond ordinary documents (e.g. map pages with tens of thousands of paths).
 const MAX_ITEMS: usize = 20_000_000;
 const OPERATION_LIMIT: &str = "content operation limit";
@@ -36,7 +36,7 @@ const MAX_RECORD_BYTES: usize = 256 << 20;
 const MAX_BYTES: usize = crate::pdf_utils::MAX_CONTENT_DECOMPRESSED_BYTES;
 const CONTENTS_LIMIT: &str = "page content byte limit";
 const PAGE_LIMIT: &str = "page content limit";
-/// Estimated bytes for a point of the path that is being built: it is kept in up to four forms.
+/// Estimated bytes for a point of the path that is being built: lists grow by doubling.
 const PATH_POINT_BYTES: u64 = 150;
 /// Estimated bytes for a point of a clip path, which is kept as JSON.
 const CLIP_POINT_BYTES: u64 = 300;
@@ -64,9 +64,9 @@ pub(crate) fn error(e: impl std::fmt::Display) -> String {
     format!("SEMANTIC_PDF_INVALID: {e}")
 }
 /// Walk error for `Do` naming an XObject absent from `/Resources /XObject`.
-pub const XOBJECT_MISSING: &str = "XObject not in the resources:";
+const XOBJECT_MISSING: &str = "XObject not in the resources:";
 /// Walk error for `Do` naming an XObject entry that is not a stream.
-pub const XOBJECT_NOT_STREAM: &str = "XObject no stream:";
+const XOBJECT_NOT_STREAM: &str = "XObject no stream:";
 /// NUL is a white-space character (ISO 32000-1, Table 1), which lopdf's content parser
 /// rejects; it is replaced by a space outside strings and inline image data, whose
 /// bytes are kept (a NUL there is data, e.g. the high byte of a 2-byte code).
@@ -221,12 +221,6 @@ fn name(d: &Dictionary, key: &[u8]) -> Option<String> {
         .ok()
         .map(|n| String::from_utf8_lossy(n).into_owned())
 }
-fn text_string(doc: &Document, d: &Dictionary, key: &[u8]) -> Option<String> {
-    d.get(key)
-        .ok()
-        .and_then(|o| resolve(doc, o).ok())
-        .and_then(|o| lopdf::decode_text_string(o).ok())
-}
 fn resolved_name(doc: &Document, d: &Dictionary, key: &[u8]) -> Option<String> {
     d.get(key)
         .ok()
@@ -235,38 +229,14 @@ fn resolved_name(doc: &Document, d: &Dictionary, key: &[u8]) -> Option<String> {
         .map(|n| String::from_utf8_lossy(n).into_owned())
 }
 
-/// A font's fields in a text leaf (`font_metadata` and three of its entries), encoded once
-/// for every leaf of the font.
-struct FontFields {
-    metadata: Vec<u8>,
-    base_font_name: Vec<u8>,
-    bbox: Vec<u8>,
-    matrix: Vec<u8>,
+/// A value as leaves keep it, to be written once and copied into each of them.
+fn encoded(value: &Value) -> std::rc::Rc<[u8]> {
+    let mut bytes = Vec::new();
+    crate::leafcode::encode(value, &mut bytes);
+    bytes.into()
 }
 
-impl FontFields {
-    fn new(metadata: &Value) -> FontFields {
-        let encoded = |value: &Value| {
-            let mut bytes = Vec::new();
-            crate::leafcode::encode(value, &mut bytes);
-            bytes
-        };
-        FontFields {
-            metadata: encoded(metadata),
-            base_font_name: encoded(&metadata["baseFontName"]),
-            bbox: encoded(&metadata["fontBBox"]),
-            matrix: encoded(&metadata["fontMatrix"]),
-        }
-    }
-    fn write(&self, r: &mut RecordWriter<'_>) {
-        r.set_encoded("fontMetadata", &self.metadata);
-        r.set_encoded("baseFontName", &self.base_font_name);
-        r.set_encoded("fontBBox", &self.bbox);
-        r.set_encoded("fontMatrix", &self.matrix);
-    }
-}
-
-/// Preserve source font metrics without inventing standard-font replacements.
+/// The font that a text leaf is shown in: its names and its weight.
 fn font_metadata(
     doc: &Document,
     resources: &Dictionary,
@@ -307,26 +277,18 @@ fn font_object_metadata(
         .unwrap_or(font);
     let descriptor_object = metrics_font.get_opt(b"FontDescriptor");
     let descriptor = descriptor_object.map(|o| dict(doc, o)).transpose()?;
-    let bbox_source = descriptor
-        .filter(|d| d.has(b"FontBBox"))
-        .or_else(|| metrics_font.has(b"FontBBox").then_some(metrics_font));
-    let font_bbox = bbox_source
-        .and_then(|d| d.get_opt(b"FontBBox"))
-        .map(|o| numbers::<4>(doc, o))
-        .transpose()?;
-    let matrix_source = font
-        .get_opt(b"FontMatrix")
-        .or_else(|| metrics_font.get_opt(b"FontMatrix"));
-    let font_matrix = matrix_source.map(|o| numbers::<6>(doc, o)).transpose()?;
-    let optional_metric = |key: &[u8]| -> Result<Option<f64>, String> {
-        descriptor
-            .and_then(|d| d.get(key).ok())
-            .map(|o| number(doc, o))
-            .transpose()
-    };
-    Ok(
-        json!({"resourceName":resource_name,"objectId":object_id(font_object),"subtype":subtype,"baseFontName":resolved_name(doc,font,b"BaseFont"),"descendantBaseFontName":resolved_name(doc,metrics_font,b"BaseFont"),"fontDescriptorObjectId":descriptor_object.and_then(object_id),"hasFontDescriptor":descriptor.is_some(),"fontBBox":font_bbox,"fontMatrix":font_matrix,"metricsSource":if descriptor.is_some_and(|d|d.has(b"FontBBox")){Some("FontDescriptor")}else if font_bbox.is_some(){Some("fontDictionary")}else{None},"ascent":optional_metric(b"Ascent")?,"descent":optional_metric(b"Descent")?,"capHeight":optional_metric(b"CapHeight")?,"fontWeight":optional_metric(b"FontWeight")?,"fontName":descriptor.and_then(|d|resolved_name(doc,d,b"FontName")),"embedded":descriptor.is_some_and(|d|d.has(b"FontFile")||d.has(b"FontFile2")||d.has(b"FontFile3"))}),
-    )
+    Ok(json!({
+        "resourceName": resource_name,
+        "objectId": object_id(font_object),
+        "subtype": subtype,
+        "baseFontName": resolved_name(doc, font, b"BaseFont"),
+        "descendantBaseFontName": resolved_name(doc, metrics_font, b"BaseFont"),
+        "fontDescriptorObjectId": descriptor_object.and_then(object_id),
+        "fontName": descriptor.and_then(|d| resolved_name(doc, d, b"FontName")),
+        "fontWeight": descriptor
+            .and_then(|d| d.get_opt(b"FontWeight"))
+            .and_then(|weight| number(doc, weight).ok()),
+    }))
 }
 /// Glyph advances and vertical extent declared by a font dictionary.
 #[derive(Clone)]
@@ -785,10 +747,9 @@ fn extend_bbox(box_opt: &mut Option<[f64; 4]>, p: [f64; 2]) {
     });
 }
 
-/// Fast path for horizontal text under identity Form placement when inventory-only fields
-/// (`glyphOrigins`, `textBounds`, `textRunFlips`) are not requested: computes `run_rects`
-/// and device-space `glyph_rects` in one pass without allocating intermediate `runs` or
-/// `spans` nested vectors.
+/// `glyph_cells` for horizontal text outside forms: the boxes of the runs and of their glyphs in
+/// device space, the indices of the runs that have glyphs (`None`: all), and the text matrix
+/// after them.
 fn glyph_cells_fast(
     font: &FontWidths,
     show: &Object,
@@ -1444,96 +1405,15 @@ fn inherited_resources_owner(doc: &Document, page: ObjectId) -> Option<ResourceO
     }
 }
 
-/// Isolate a page without applying a category filter or changing its content.
-pub fn page_pdf(source: &Document, pages: &[ObjectId], page_index: u32) -> Result<Vec<u8>, String> {
-    let page = *pages
-        .get(page_index as usize)
-        .ok_or("MASK_PAGE_INVALID: page index out of range")?;
-    let attrs = inherited(source, page)?;
-    let mut doc = source.clone();
-    let parent = doc.add_object(
-        dictionary! { "Type" => "Pages", "Kids" => vec![Object::Reference(page)], "Count" => 1 },
-    );
-    let node = doc
-        .get_object_mut(page)
-        .and_then(Object::as_dict_mut)
-        .map_err(error)?;
-    for (k, v) in attrs.iter() {
-        node.set(k.clone(), v.clone());
-    }
-    node.set("Parent", parent);
-    let catalog = doc.catalog_mut().map_err(error)?;
-    catalog.set("Pages", parent);
-    catalog.remove(b"StructTreeRoot");
-    // The source inventory remains authoritative. A rendering-only page must
-    // not retain an entire source page tree through logical structure refs.
-    doc.prune_objects();
-    let mut bytes = Vec::new();
-    doc.save_to(&mut bytes).map_err(error)?;
-    Ok(bytes)
-}
-
-/// Reads a number tree. `nodes` holds the nodes that were read, each with its number of keys, or
-/// `None` while its kids are read.
-fn tree(
-    doc: &Document,
-    value: &Object,
-    output: &mut HashMap<i64, Object>,
-    nodes: &mut HashMap<ObjectId, Option<usize>>,
-    depth: usize,
-) -> Result<(), String> {
-    if depth >= MAX_DEPTH {
-        return Err(error("deep ParentTree"));
-    }
-    let id = value.as_reference().ok();
-    if let Some(id) = id {
-        match nodes.insert(id, None) {
-            None => {}
-            Some(None) => return Err(error("cyclic ParentTree")),
-            Some(Some(0)) => {
-                nodes.insert(id, Some(0));
-                return Ok(());
-            }
-            Some(Some(_)) => return Err(error("duplicate ParentTree key")),
-        }
-    }
-    let keys_before = output.len();
-    let node = dict(doc, value)?;
-    if let Ok(nums) = node.get(b"Nums") {
-        let nums = resolve(doc, nums)?.as_array().map_err(error)?;
-        if nums.len() % 2 != 0 {
-            return Err(error("odd ParentTree Nums"));
-        }
-        for pair in nums.as_chunks::<2>().0 {
-            if output.len() >= MAX_ITEMS {
-                return Err(error("ParentTree item limit"));
-            }
-            let key = resolve(doc, &pair[0])?.as_i64().map_err(error)?;
-            if output.insert(key, pair[1].clone()).is_some() {
-                return Err(error("duplicate ParentTree key"));
-            }
-        }
-    }
-    if let Ok(kids) = node.get(b"Kids") {
-        for kid in resolve(doc, kids)?.as_array().map_err(error)? {
-            tree(doc, kid, output, nodes, depth + 1)?;
-        }
-    }
-    if let Some(id) = id {
-        nodes.insert(id, Some(output.len() - keys_before));
-    }
-    Ok(())
-}
-
 /// Every /Nums pair of a number tree (any depth) with an integer key, the first for each key.
-fn lenient_tree(
+fn number_tree(
     doc: &Document,
     value: &Object,
     output: &mut HashMap<i64, Object>,
     visited: &mut HashSet<usize>,
     depth: usize,
 ) {
-    if depth > 32 || output.len() >= MAX_ITEMS {
+    if depth >= MAX_DEPTH || output.len() >= MAX_ITEMS {
         return;
     }
     let Ok(node) = dict(doc, value) else { return };
@@ -1557,87 +1437,9 @@ fn lenient_tree(
         .and_then(|k| k.as_array().ok())
     {
         for kid in kids {
-            lenient_tree(doc, kid, output, visited, depth + 1);
+            number_tree(doc, kid, output, visited, depth + 1);
         }
     }
-}
-
-struct Structure<'a> {
-    doc: &'a Document,
-    role_map: HashMap<String, String>,
-    nodes: Vec<Value>,
-    references: Vec<Value>,
-    active: HashSet<ObjectId>,
-    visited: HashSet<ObjectId>,
-}
-impl Structure<'_> {
-    fn role_chain(&self, role: &str) -> Result<Vec<String>, String> {
-        let mut chain = vec![role.to_owned()];
-        while let Some(next) = self.role_map.get(chain.last().unwrap()) {
-            if chain.len() >= MAX_DEPTH || chain.contains(next) {
-                return Err(error("cyclic or deep RoleMap"));
-            }
-            chain.push(next.clone());
-        }
-        Ok(chain)
-    }
-    fn kids(
-        &mut self,
-        value: &Object,
-        owner: Option<&str>,
-        page: Option<String>,
-        path: &str,
-        depth: usize,
-    ) -> Result<(), String> {
-        if depth >= MAX_DEPTH || self.nodes.len() + self.references.len() >= MAX_ITEMS {
-            return Err(error("structure traversal limit"));
-        }
-        if let Object::Array(items) = resolve(self.doc, value)? {
-            let items = items.clone();
-            for (i, item) in items.iter().enumerate() {
-                self.kids(item, owner, page.clone(), &format!("{path}/{i}"), depth + 1)?;
-            }
-            return Ok(());
-        }
-        let id = value.as_reference().ok();
-        if let Some(id) = id {
-            if self.active.contains(&id) {
-                return Err(error("cyclic logical structure"));
-            }
-        }
-        match resolve(self.doc,value)? {
-            Object::Integer(mcid) => self.references.push(json!({"kind":"mcid","ownerId":owner,"pageObjectId":page,"streamObjectId":null,"mcid":mcid})),
-            Object::Dictionary(node) => {
-                let node = node.clone();
-                let local_page = node.get_opt(b"Pg").and_then(object_id).or(page);
-                match name(&node,b"Type").as_deref() {
-                    Some("MCR") => {
-                        let mcid = node.get_opt(b"MCID").and_then(|o| o.as_i64().ok());
-                        self.references.push(json!({"kind":"mcid","ownerId":owner,"pageObjectId":local_page,"streamObjectId":node.get_opt(b"Stm").and_then(object_id),"mcid":mcid}));
-                    },
-                    Some("OBJR") => self.references.push(json!({"kind":"object","ownerId":owner,"pageObjectId":local_page,"objectId":node.get_opt(b"Obj").and_then(object_id)})),
-                    _ => {
-                        let Some(role) = name(&node,b"S") else { return Err(error("structure child lacks role or reference type")); };
-                        if let Some(id) = id { if !self.visited.insert(id) { return Err(error("structure element has multiple parents")); } self.active.insert(id); }
-                        let node_id = object_id(value).unwrap_or_else(|| format!("direct:{path}"));
-                        let chain = self.role_chain(&role)?;
-                        self.nodes.push(json!({"id":node_id,"parentId":owner,"role":role,"mappedRole":chain.last(),"roleMappingChain":chain,"pageObjectId":local_page,"title":text_string(self.doc,&node,b"T"),"language":text_string(self.doc,&node,b"Lang"),"actualText":text_string(self.doc,&node,b"ActualText"),"alternateText":text_string(self.doc,&node,b"Alt"),"expansionText":text_string(self.doc,&node,b"E")}));
-                        if let Ok(k) = node.get(b"K") { self.kids(k,Some(&node_id),local_page,&format!("{path}/K"),depth+1)?; }
-                        if let Some(id) = id { self.active.remove(&id); }
-                    }
-                }
-            },
-            Object::Null => (),
-            _ => return Err(error("unsupported logical structure child")),
-        }
-        Ok(())
-    }
-}
-
-/// Writes the bytes `leafcode::encode` writes for `object_json(value)`, without making the
-/// `Value` (a text operator's operands or an inline image dictionary).
-fn encode_object(value: &Object, out: &mut Vec<u8>) {
-    encode_object_inline(value, false, out);
 }
 
 #[inline]
@@ -1674,7 +1476,9 @@ fn inline_val_name(n: &[u8]) -> &[u8] {
     }
 }
 
-fn encode_object_inline(value: &Object, expand_names: bool, out: &mut Vec<u8>) {
+/// Writes a value of an inline image dictionary as `leafcode::encode` writes its JSON.
+/// `expand_names` says whether its names may be abbreviations (ISO 32000-1, Table 94).
+fn encode_object(value: &Object, expand_names: bool, out: &mut Vec<u8>) {
     use crate::leafcode::{float, length, signed, string, unsigned};
     // An object of one entry: its tag, count and key.
     let entry = |key: &str, out: &mut Vec<u8>| {
@@ -1714,7 +1518,7 @@ fn encode_object_inline(value: &Object, expand_names: bool, out: &mut Vec<u8>) {
             out.push(8);
             length(v.len(), out);
             for item in v {
-                encode_object_inline(item, expand_names, out);
+                encode_object(item, expand_names, out);
             }
         }
         Object::Dictionary(d) => {
@@ -1728,7 +1532,7 @@ fn encode_object_inline(value: &Object, expand_names: bool, out: &mut Vec<u8>) {
             for (k, v) in entries {
                 length(k.len(), out);
                 out.extend_from_slice(k.as_bytes());
-                encode_object_inline(v, false, out);
+                encode_object(v, false, out);
             }
         }
         Object::Stream(_) => {
@@ -1741,54 +1545,22 @@ fn encode_object_inline(value: &Object, expand_names: bool, out: &mut Vec<u8>) {
 /// Encodes a zero-alloc borrowed [`lopdf::content::InlineImageFast`] directly into `leafcode`
 /// bytes matching [`encode_inline_image`] bit-for-bit without heap-allocating any `Dictionary`,
 /// `Vec<u8>` keys, `Value`, or hex `String`.
-#[cfg(test)]
 fn encode_inline_image_fast(
     img: &lopdf::content::InlineImageFast<'_>,
     resources: &Dictionary,
     doc: &Document,
     data: &[u8],
-    compact_data: bool,
-    out: &mut Vec<u8>,
-) {
-    encode_inline_image_fast_cached(img, resources, doc, data, compact_data, None, out);
-}
-
-fn encode_inline_image_fast_cached(
-    img: &lopdf::content::InlineImageFast<'_>,
-    resources: &Dictionary,
-    doc: &Document,
-    data: &[u8],
-    compact_data: bool,
     dict_cache: Option<&mut (Vec<u8>, Vec<u8>)>,
     out: &mut Vec<u8>,
 ) {
     use crate::leafcode::{length, signed, string};
     use lopdf::content::{InlineAtom, InlineValue};
-    const DIGITS: &[u8; 16] = b"0123456789abcdef";
-    const HEX_PAIRS: [[u8; 2]; 256] = {
-        let mut table = [[0u8; 2]; 256];
-        let mut i = 0usize;
-        while i < 256 {
-            table[i] = [DIGITS[i >> 4], DIGITS[i & 15]];
-            i += 1;
-        }
-        table
-    };
 
     out.push(9);
     length(2, out);
     length(4, out);
     out.extend_from_slice(b"data");
-    if compact_data {
-        crate::leafcode::hex_bytes(data, out);
-    } else {
-        out.push(7);
-        length(2 * data.len(), out);
-        out.reserve(2 * data.len());
-        for &b in data {
-            out.extend_from_slice(&HEX_PAIRS[b as usize]);
-        }
-    }
+    crate::leafcode::hex_bytes(data, out);
     length(4, out);
     out.extend_from_slice(b"dict");
 
@@ -1882,7 +1654,7 @@ fn encode_inline_image_fast_cached(
             out.extend_from_slice(ks.as_bytes());
         }
         match v {
-            FastVal::Resolved(obj) => encode_object_inline(obj, expand, out),
+            FastVal::Resolved(obj) => encode_object(obj, expand, out),
             FastVal::Inline(InlineValue::Atom(atom)) => encode_atom(*atom, expand, out),
             FastVal::Inline(InlineValue::SubDict(len)) => {
                 let mut sub_buf = img.sub_entries;
@@ -1919,18 +1691,16 @@ fn encode_inline_image_fast_cached(
     }
 }
 
-/// Encodes `{"data": hex(data), "dict": object_json(inline_image_dict(dict))}` directly
-/// into `leafcode` bytes without allocating any `Dictionary`, `Value`, or hex `String`.
+/// Writes an inline image as `{"data": hexadecimal, "dict": dictionary}`, the abbreviations of
+/// its keys and names (ISO 32000-1, Tables 93 and 94) written out.
 fn encode_inline_image(
     dict_in: &Dictionary,
     resources: &Dictionary,
     doc: &Document,
     data: &[u8],
-    compact_data: bool,
     out: &mut Vec<u8>,
 ) {
     use crate::leafcode::length;
-    const DIGITS: &[u8; 16] = b"0123456789abcdef";
 
     // Stack-backed fast path for typical inline-image dictionaries (<= 16 entries, zero heap allocs).
     let mut stack_entries: [(&[u8], &Object, bool); 16] = [(&[], &Object::Null, false); 16];
@@ -1997,27 +1767,9 @@ fn encode_inline_image(
     out.push(9);
     length(2, out);
     // "data": lowercase hex string written directly into `out` via a 2-byte LUT.
-    const HEX_PAIRS: [[u8; 2]; 256] = {
-        let mut table = [[0u8; 2]; 256];
-        let mut i = 0usize;
-        while i < 256 {
-            table[i] = [DIGITS[i >> 4], DIGITS[i & 15]];
-            i += 1;
-        }
-        table
-    };
     length(4, out);
     out.extend_from_slice(b"data");
-    if compact_data {
-        crate::leafcode::hex_bytes(data, out);
-    } else {
-        out.push(7);
-        length(2 * data.len(), out);
-        out.reserve(2 * data.len());
-        for &b in data {
-            out.extend_from_slice(&HEX_PAIRS[b as usize]);
-        }
-    }
+    crate::leafcode::hex_bytes(data, out);
     // "dict": expanded inline-image dictionary.
     length(4, out);
     out.extend_from_slice(b"dict");
@@ -2027,23 +1779,15 @@ fn encode_inline_image(
         for &(k, v, expand) in slice.iter() {
             length(k.len(), out);
             out.extend_from_slice(k);
-            encode_object_inline(v, expand, out);
+            encode_object(v, expand, out);
         }
     } else {
         for &(k, v, expand) in slice.iter() {
             let ks = String::from_utf8_lossy(k);
             length(ks.len(), out);
             out.extend_from_slice(ks.as_bytes());
-            encode_object_inline(v, expand, out);
+            encode_object(v, expand, out);
         }
-    }
-}
-/// `encode_object` of an array of these objects.
-fn encode_objects(values: &[Object], out: &mut Vec<u8>) {
-    out.push(8);
-    crate::leafcode::length(values.len(), out);
-    for value in values {
-        encode_object(value, out);
     }
 }
 #[cfg(test)]
@@ -2067,72 +1811,6 @@ fn object_json(value: &Object) -> Value {
         Object::Stream(_) => json!({"stream":true}),
     }
 }
-/// Expands abbreviated inline-image dictionary keys and colour-space/filter names per ISO 32000-1, Table 93-94.
-pub fn inline_image_dict(dict: &Dictionary) -> Dictionary {
-    let key = |k: &[u8]| -> Vec<u8> {
-        match k {
-            b"BPC" => b"BitsPerComponent".to_vec(),
-            b"CS" => b"ColorSpace".to_vec(),
-            b"D" => b"Decode".to_vec(),
-            b"DP" => b"DecodeParms".to_vec(),
-            b"F" => b"Filter".to_vec(),
-            b"H" => b"Height".to_vec(),
-            b"IM" => b"ImageMask".to_vec(),
-            b"I" => b"Interpolate".to_vec(),
-            b"W" => b"Width".to_vec(),
-            k => k.to_vec(),
-        }
-    };
-    let name = |n: &[u8]| -> Vec<u8> {
-        match n {
-            b"CMYK" => b"DeviceCMYK".to_vec(),
-            b"G" => b"DeviceGray".to_vec(),
-            b"RGB" => b"DeviceRGB".to_vec(),
-            b"I" => b"Indexed".to_vec(),
-            b"AHx" => b"ASCIIHexDecode".to_vec(),
-            b"A85" => b"ASCII85Decode".to_vec(),
-            b"CCF" => b"CCITTFaxDecode".to_vec(),
-            b"DCT" => b"DCTDecode".to_vec(),
-            b"Fl" => b"FlateDecode".to_vec(),
-            b"LZW" => b"LZWDecode".to_vec(),
-            b"RL" => b"RunLengthDecode".to_vec(),
-            n => n.to_vec(),
-        }
-    };
-    let mut out = Dictionary::new();
-    for (k, v) in dict.iter() {
-        let v = match v {
-            Object::Name(n) => Object::Name(name(n)),
-            Object::Array(a) => Object::Array(
-                a.iter()
-                    .map(|o| match o {
-                        Object::Name(n) => Object::Name(name(n)),
-                        o => o.clone(),
-                    })
-                    .collect(),
-            ),
-            v => v.clone(),
-        };
-        let full = key(k);
-        if full != *k || !out.has(&full) {
-            out.set(full, v);
-        }
-    }
-    out
-}
-
-/// Bytes as lower-case hexadecimal.
-#[cfg(test)]
-fn hex(bytes: &[u8]) -> String {
-    const DIGITS: &[u8; 16] = b"0123456789abcdef";
-    let mut out = String::with_capacity(2 * bytes.len());
-    for b in bytes {
-        out.push(DIGITS[(b >> 4) as usize] as char);
-        out.push(DIGITS[(b & 15) as usize] as char);
-    }
-    out
-}
-
 fn multiply(a: Matrix, b: Matrix) -> Matrix {
     [
         a[0] * b[0] + a[2] * b[1],
@@ -2156,19 +1834,13 @@ fn invert(m: Matrix) -> Option<Matrix> {
 }
 /// Returns whether an axis-aligned clip rectangle spans at least 1.5 units on both axes
 /// on a 1/64-unit quantized grid.
-pub fn clip_rect_rounds_out(r: [f64; 4]) -> bool {
+fn clip_rect_rounds_out(r: [f64; 4]) -> bool {
     let grid = |v: f64| ((v as f32) * 64. + 0.5) as i64;
     let (w, h) = (
         (grid(r[2]) - grid(r[0])).abs(),
         (grid(r[3]) - grid(r[1])).abs(),
     );
     w >= 96 && h >= 96
-}
-
-/// A fresh clip identity (unique in the process; 0 is a content stream's initial clip).
-fn next_clip_id() -> u64 {
-    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
 fn intersect(clip: Option<[f64; 4]>, new: Option<[f64; 4]>) -> Option<[f64; 4]> {
@@ -2328,126 +2000,6 @@ fn rectangle(m: Matrix, a: [f64; 4]) -> [f64; 4] {
     .unwrap()
 }
 
-#[derive(Default)]
-struct Group {
-    fragments: Vec<usize>,
-    bounds: Option<[f64; 4]>,
-    complete: bool,
-}
-impl Group {
-    fn add(&mut self, leaf: &Value) {
-        let Some(index) = leaf["index"].as_u64().map(|n| n as usize) else {
-            return;
-        };
-        if self.fragments.contains(&index) {
-            return;
-        }
-        if self.fragments.is_empty() {
-            self.complete = true;
-        }
-        self.fragments.push(index);
-        let bounds = leaf["bounds"].as_array().and_then(|a| {
-            if a.len() != 4 {
-                return None;
-            }
-            Some([
-                a[0].as_f64()?,
-                a[1].as_f64()?,
-                a[2].as_f64()?,
-                a[3].as_f64()?,
-            ])
-        });
-        if let Some(b) = bounds {
-            self.bounds = Some(match self.bounds {
-                Some(a) => [
-                    a[0].min(b[0]),
-                    a[1].min(b[1]),
-                    a[2].max(b[2]),
-                    a[3].max(b[3]),
-                ],
-                None => b,
-            });
-        }
-        self.complete &= bounds.is_some()
-            && leaf["clippingPresent"] != true
-            && leaf["stroked"] != true
-            && leaf["geometryKind"] != "path-curve-extrema";
-    }
-    fn value(&self) -> Value {
-        json!({"fragmentIndices":self.fragments,"bounds":self.bounds,"boundsComplete":self.complete})
-    }
-}
-
-fn groups(leaves: &[Value], nodes: &[Value]) -> (Vec<Value>, Vec<Value>) {
-    let parents = nodes
-        .iter()
-        .filter_map(|n| {
-            Some((
-                n["id"].as_str()?.to_owned(),
-                n["parentId"].as_str().map(str::to_owned),
-            ))
-        })
-        .collect::<HashMap<_, _>>();
-    let mut mcids: HashMap<String, (Value, Group)> = HashMap::new();
-    let mut elements: HashMap<String, Group> = HashMap::new();
-    for leaf in leaves {
-        // A Form's declared bounding rectangle is not its descendants' ink.
-        if leaf["kind"] == "form" {
-            continue;
-        }
-        if let Some(marks) = leaf["markedContent"].as_array() {
-            for mark in marks {
-                if !mark["mcid"].is_null() {
-                    let key = format!(
-                        "{}:{}:{}",
-                        mark["streamObjectId"], mark["mcid"], mark["ownerId"]
-                    );
-                    mcids
-                        .entry(key)
-                        .or_insert_with(|| (mark.clone(), Group::default()))
-                        .1
-                        .add(leaf);
-                }
-                let mut owner = mark["ownerId"].as_str().map(str::to_owned);
-                let mut seen = HashSet::new();
-                while let Some(id) = owner {
-                    if !seen.insert(id.clone()) {
-                        break;
-                    }
-                    elements.entry(id.clone()).or_default().add(leaf);
-                    owner = parents.get(&id).cloned().flatten();
-                }
-            }
-        }
-    }
-    let mut mcids = mcids.into_iter().collect::<Vec<_>>();
-    mcids.sort_by(|a, b| a.0.cmp(&b.0));
-    let mcids = mcids
-        .into_iter()
-        .map(|(_, (mut identity, group))| {
-            if let Some(m) = identity.as_object_mut() {
-                m.extend(group.value().as_object().unwrap().clone());
-            }
-            identity
-        })
-        .collect();
-    let mut elements = elements.into_iter().collect::<Vec<_>>();
-    elements.sort_by(|a, b| a.0.cmp(&b.0));
-    let elements=elements.into_iter().map(|(id,group)|{
-        let mut value=group.value();
-        let mut refs=Vec::new();let mut keys=HashSet::new();
-        for index in &group.fragments {
-            if let Some(marks)=leaves[*index]["markedContent"].as_array(){for mark in marks{
-                if mark["mcid"].is_null(){continue;}
-                let reference=json!({"mcid":mark["mcid"],"streamObjectId":mark["streamObjectId"],"ownerId":mark["ownerId"]});
-                if keys.insert(reference.to_string()){refs.push(reference);}
-            }}
-        }
-        value["id"]=json!(id);value["ownerId"]=json!(id);value["mcids"]=json!(refs);value
-    }).collect();
-    (mcids, elements)
-}
-
 /// Inline storage for up to 4 colour components (Gray, RGB, CMYK, Lab) with Rc fallback
 /// for high-dimensional DeviceN spaces, eliminating heap allocations on colour ops and `q`/`Q`.
 #[derive(Clone)]
@@ -2505,16 +2057,12 @@ impl std::ops::Deref for ColorValues {
 #[derive(Clone, Copy)]
 struct CachedFill {
     rgb: Option<[f64; 3]>,
-    sampled_tint: bool,
-    from_cmyk: bool,
-    gray: bool,
     short: bool,
 }
 
 #[derive(Clone, Copy)]
 struct CachedStroke {
     rgb: Option<[f64; 3]>,
-    gray: bool,
     short: bool,
 }
 
@@ -2595,8 +2143,6 @@ impl Drop for ClipSize {
 #[derive(Clone)]
 struct RareState {
     line_cap: i64,
-    line_join: i64,
-    miter_limit: f64,
     dashed: bool,
     dash: Option<std::rc::Rc<[f64]>>,
     dash_phase: f64,
@@ -2611,17 +2157,13 @@ struct RareState {
     /// The clip paths that are not axis-aligned rectangles (those `clip` bounds exactly):
     /// device-space subpaths, flattened, and whether the even-odd rule applies.
     clip_shapes: Option<std::rc::Rc<Vec<std::rc::Rc<ClipShape>>>>,
-    /// Enclosing transparency groups (11.6.6): the soft masks, product of constant fill
-    /// alphas and whether a blend mode was current when each was painted. They apply to
-    /// the group's result, while its content starts without them.
-    group_masks: Option<std::rc::Rc<Vec<Value>>>,
-    group_masks_encoded: Option<std::rc::Rc<[u8]>>,
+    /// The product of the constant fill alphas that were current when the enclosing
+    /// transparency groups (11.6.6) were painted. It applies to the result of a group, whose
+    /// content starts without it.
     group_alpha: f64,
-    group_blend: bool,
-    /// The current non-Normal blend mode, and those of enclosing transparency groups.
+    /// The current blend mode if it is not Normal.
     blend_mode: Option<std::rc::Rc<str>>,
-    group_blend_modes: Option<std::rc::Rc<Vec<String>>>,
-    /// Enclosing transparency groups, outermost first, as the rasterizer composites them:
+    /// Enclosing transparency groups, outermost first, as the renderer composites them:
     /// id, blend mode, constant alpha, isolation, soft mask and device bounds.
     groups: Option<std::rc::Rc<Vec<Value>>>,
     groups_encoded: Option<std::rc::Rc<[u8]>>,
@@ -2631,8 +2173,6 @@ impl Default for RareState {
     fn default() -> Self {
         Self {
             line_cap: 0,
-            line_join: 0,
-            miter_limit: 10.,
             dashed: false,
             dash: None,
             dash_phase: 0.,
@@ -2642,12 +2182,8 @@ impl Default for RareState {
             soft_mask: false,
             blend: false,
             clip_shapes: None,
-            group_masks: None,
-            group_masks_encoded: None,
             group_alpha: 1.,
-            group_blend: false,
             blend_mode: None,
-            group_blend_modes: None,
             groups: None,
             groups_encoded: None,
         }
@@ -2687,8 +2223,6 @@ struct State {
     render_mode: i64,
     /// CTM at the start of the content stream: pattern space maps into this space.
     base_ctm: Matrix,
-    /// CTM relative to the current content stream's start (`cm` operators from the identity).
-    local_ctm: Matrix,
     clipped: bool,
     line_width: f64,
     fill_space: StateSpace,
@@ -2699,10 +2233,6 @@ struct State {
     stroke_cache: std::cell::Cell<Option<CachedStroke>>,
     fill_alpha: f64,
     stroke_alpha: f64,
-    /// The identity of the clip in effect: a new one whenever a clipping path (or a form's
-    /// /BBox) is intersected in, the old one again after Q. The rasterizer keeps its clips
-    /// as objects and compares them by identity (see the leaves' `clipId`).
-    clip_id: u64,
     /// True when a new clip was intersected into an already-empty clip region.
     clip_null: bool,
     /// Bounds of the clipping region (intersection of clip path bounds), when clipped.
@@ -2726,9 +2256,6 @@ impl State {
         let sp = self.fill_space.as_space();
         let cached = CachedFill {
             rgb: rgb_within_limit(sp, &self.fill, hooks, work),
-            sampled_tint: crate::color::is_sampled_tint(sp),
-            from_cmyk: is_cmyk_based(sp),
-            gray: matches!(sp, Space::Gray),
             short: !matches!(sp, Space::Pattern(_) | Space::Unknown(_))
                 && self.fill.len() < sp.components(),
         };
@@ -2744,7 +2271,6 @@ impl State {
         let sp = self.stroke_space.as_space();
         let cached = CachedStroke {
             rgb: rgb_within_limit(sp, &self.stroke, hooks, work),
-            gray: matches!(sp, Space::Gray),
             short: !matches!(sp, Space::Pattern(_) | Space::Unknown(_))
                 && self.stroke.len() < sp.components(),
         };
@@ -2770,7 +2296,6 @@ impl Default for State {
             rise: 0.,
             render_mode: 0,
             base_ctm: IDENTITY,
-            local_ctm: IDENTITY,
             clipped: false,
             line_width: 1.,
             fill_space: StateSpace::Gray,
@@ -2781,7 +2306,6 @@ impl Default for State {
             stroke_cache: std::cell::Cell::new(None),
             fill_alpha: 1.,
             stroke_alpha: 1.,
-            clip_id: 0,
             clip_null: false,
             clip: None,
             rare: None,
@@ -3021,88 +2545,6 @@ fn encode_subpaths(subpaths: &[Vec<[f64; 2]>], out: &mut Vec<u8>) {
     }
 }
 
-fn encode_stroke_curves(segments: &[Vec<Segment>], out: &mut Vec<u8>) {
-    let total_segs: usize = segments.iter().map(Vec::len).sum();
-    out.reserve(5 + segments.len() * 5 + total_segs * 23);
-    out.push(8);
-    crate::leafcode::length(segments.len(), out);
-    for sub in segments {
-        out.push(8);
-        crate::leafcode::length(sub.len(), out);
-        for &seg in sub {
-            match seg {
-                Segment::Point(p) => encode_point_2d(p, out),
-                Segment::Cubic(c) => {
-                    out.push(8);
-                    crate::leafcode::length(3, out);
-                    encode_point_2d(c[0], out);
-                    encode_point_2d(c[1], out);
-                    encode_point_2d(c[2], out);
-                }
-            }
-        }
-    }
-}
-
-fn encode_path_ops(uops: &[PathOp], out: &mut Vec<u8>) {
-    out.reserve(5 + uops.len() * 29);
-    out.push(8);
-    crate::leafcode::length(uops.len(), out);
-    for &op in uops {
-        match op {
-            PathOp::Move(p) | PathOp::Line(p) if p[0].is_finite() && p[1].is_finite() => {
-                let mut buf = [0u8; 29];
-                buf[0] = 8;
-                buf[1..5].copy_from_slice(&3u32.to_le_bytes());
-                buf[5] = 7;
-                buf[6..10].copy_from_slice(&1u32.to_le_bytes());
-                buf[10] = if matches!(op, PathOp::Move(_)) {
-                    b'm'
-                } else {
-                    b'l'
-                };
-                buf[11] = 6;
-                buf[12..20].copy_from_slice(&p[0].to_bits().to_le_bytes());
-                buf[20] = 6;
-                buf[21..29].copy_from_slice(&p[1].to_bits().to_le_bytes());
-                out.extend_from_slice(&buf);
-            }
-            PathOp::Curve(c) if c.iter().all(|v| v.is_finite()) => {
-                let mut buf = [0u8; 65];
-                buf[0] = 8;
-                buf[1..5].copy_from_slice(&7u32.to_le_bytes());
-                buf[5] = 7;
-                buf[6..10].copy_from_slice(&1u32.to_le_bytes());
-                buf[10] = b'c';
-                let mut pos = 11usize;
-                for &v in &c {
-                    buf[pos] = 6;
-                    buf[pos + 1..pos + 9].copy_from_slice(&v.to_bits().to_le_bytes());
-                    pos += 9;
-                }
-                out.extend_from_slice(&buf);
-            }
-            PathOp::Close => {
-                out.extend_from_slice(&[8, 1, 0, 0, 0, 7, 1, 0, 0, 0, b'h']);
-            }
-            _ => {
-                let (name, nums): (&str, &[f64]) = match op {
-                    PathOp::Move(ref p) => ("m", p),
-                    PathOp::Line(ref p) => ("l", p),
-                    PathOp::Curve(ref c) => ("c", c),
-                    PathOp::Close => ("h", &[]),
-                };
-                out.push(8);
-                crate::leafcode::length(1 + nums.len(), out);
-                crate::leafcode::string(name, out);
-                for &n in nums {
-                    crate::leafcode::float(n, out);
-                }
-            }
-        }
-    }
-}
-
 fn encode_bools(bools: &[bool], force_last_true: bool, out: &mut Vec<u8>) {
     out.reserve(5 + bools.len());
     out.push(8);
@@ -3119,25 +2561,6 @@ fn encode_bools(bools: &[bool], force_last_true: bool, out: &mut Vec<u8>) {
     }
 }
 
-/// Encodes `{"closed": [...], "points": [...]}` in exact BTreeMap sorted key order (`"closed"`, `"points"`),
-/// matching `serde_json::json!({"points": &user, "closed": c})` without heap-allocating any `Value`.
-fn encode_fill_shape(
-    points: &[Vec<[f64; 2]>],
-    closed: &[bool],
-    force_last_true: bool,
-    out: &mut Vec<u8>,
-) {
-    out.push(9);
-    crate::leafcode::length(2, out);
-    crate::leafcode::length(6, out);
-    out.extend_from_slice(b"closed");
-    encode_bools(closed, force_last_true, out);
-    crate::leafcode::length(6, out);
-    out.extend_from_slice(b"points");
-    encode_subpaths(points, out);
-}
-
-#[inline]
 fn encode_rect_4(r: [f64; 4], out: &mut Vec<u8>) {
     out.push(8);
     crate::leafcode::length(4, out);
@@ -3201,22 +2624,6 @@ fn encode_opt_flips(flips: Option<&[[bool; 2]]>, out: &mut Vec<u8>) {
     }
 }
 
-fn encode_opt_f64_runs(runs: Option<&[Vec<f64>]>, out: &mut Vec<u8>) {
-    let Some(runs) = runs else {
-        out.push(0);
-        return;
-    };
-    out.push(8);
-    crate::leafcode::length(runs.len(), out);
-    for run in runs {
-        out.push(8);
-        crate::leafcode::length(run.len(), out);
-        for &v in run {
-            crate::leafcode::float(v, out);
-        }
-    }
-}
-
 /// The current marked-content stack in `leafcode`, with its flags. `BMC`, `BDC`, and `EMC` add or
 /// drop one mark, whatever the depth.
 struct MarksCache {
@@ -3271,8 +2678,7 @@ impl MarksCache {
     }
 }
 
-/// Flat sidecar buffer holding raw PDF text-show string operands and group indices for
-/// validator batch mode, avoiding `leafcode` per-byte encoding and per-leaf heap allocations.
+/// The strings that the text leaves of a page show, in one list and not in the leaves' records.
 #[derive(Default)]
 pub(crate) struct TextOperands {
     bytes: Vec<u8>,
@@ -3328,21 +2734,22 @@ impl TextOperands {
             .partition_point(|&(idx, _, _)| (idx as usize) < start_leaf)
     }
 
-    #[inline]
+    /// The entries of the strings of leaf `leaf_index`, none if it is no text. `cursor` moves
+    /// along the leaves, which are asked for in ascending order.
     pub(crate) fn next_for_leaf(
         &self,
         leaf_index: usize,
         cursor: &mut usize,
-    ) -> Option<(usize, usize)> {
-        while *cursor < self.leaves.len() && (self.leaves[*cursor].0 as usize) < leaf_index {
+    ) -> std::ops::Range<usize> {
+        while (self.leaves.get(*cursor)).is_some_and(|leaf| (leaf.0 as usize) < leaf_index) {
             *cursor += 1;
         }
-        if *cursor < self.leaves.len() && self.leaves[*cursor].0 as usize == leaf_index {
-            let (_, s, e) = self.leaves[*cursor];
-            *cursor += 1;
-            Some((s as usize, e as usize))
-        } else {
-            None
+        match self.leaves.get(*cursor) {
+            Some(&(leaf, start, end)) if leaf as usize == leaf_index => {
+                *cursor += 1;
+                start as usize..end as usize
+            }
+            _ => 0..0,
         }
     }
 
@@ -3358,75 +2765,19 @@ impl TextOperands {
     }
 }
 
-/// A path operator in user space as the rasterizer builds the path (`rasterPath`): m, l
-/// and c (v and y written out) with their numbers, and h; as JSON `["c", x1, y1, ...]`.
-#[derive(Clone, Copy)]
-enum PathOp {
-    Move([f64; 2]),
-    Line([f64; 2]),
-    Curve([f64; 6]),
-    Close,
-}
-impl serde::Serialize for PathOp {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        use serde::ser::SerializeSeq;
-        let (name, numbers): (&str, &[f64]) = match self {
-            PathOp::Move(p) => ("m", p),
-            PathOp::Line(p) => ("l", p),
-            PathOp::Curve(c) => ("c", c),
-            PathOp::Close => ("h", &[]),
-        };
-        let mut seq = serializer.serialize_seq(Some(1 + numbers.len()))?;
-        seq.serialize_element(name)?;
-        for n in numbers {
-            seq.serialize_element(n)?;
-        }
-        seq.end()
-    }
-}
-/// A device-space subpath's start point or segment with its curve kept (`strokeCurves`): a
-/// point (`[x, y]`), or a cubic's two control points and end (`[[x, y] x 3]`).
-#[derive(Clone, Copy)]
-enum Segment {
-    Point([f64; 2]),
-    Cubic([[f64; 2]; 3]),
-}
-impl serde::Serialize for Segment {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        match self {
-            Segment::Point(p) => p.serialize(serializer),
-            Segment::Cubic(c) => c.serialize(serializer),
-        }
-    }
-}
-
 /// The lists of a path's subpaths kept when it is painted, for the subpaths of the paths
-/// after it: not three lists of a few points made per subpath (a map has millions).
+/// after it: not a list of a few points made per subpath (a map has millions).
 #[derive(Default)]
-struct Subpaths {
-    points: Vec<Vec<[f64; 2]>>,
-    segments: Vec<Vec<Segment>>,
-}
+struct Subpaths(Vec<Vec<[f64; 2]>>);
 
 impl Subpaths {
-    /// Lists kept, of each kind, and the most room a kept list may have.
+    /// Lists kept, and the most room a kept list may have.
     const KEPT: usize = 64;
     const ROOM: usize = 256;
 
     /// A subpath's list of points, starting with `first`.
     fn points(&mut self, first: [f64; 2]) -> Vec<[f64; 2]> {
-        match self.points.pop() {
-            Some(mut list) => {
-                list.push(first);
-                list
-            }
-            None => vec![first],
-        }
-    }
-
-    /// A subpath's list of segments, starting with `first`.
-    fn segments(&mut self, first: Segment) -> Vec<Segment> {
-        match self.segments.pop() {
+        match self.0.pop() {
             Some(mut list) => {
                 list.push(first);
                 list
@@ -3436,22 +2787,11 @@ impl Subpaths {
     }
 
     /// Takes back a painted path's lists, emptied (those with much room are dropped).
-    fn keep(
-        &mut self,
-        shape: &mut Vec<Vec<[f64; 2]>>,
-        user: &mut Vec<Vec<[f64; 2]>>,
-        segments: &mut Vec<Vec<Segment>>,
-    ) {
-        for mut list in shape.drain(..).chain(user.drain(..)) {
-            if self.points.len() < Self::KEPT && list.capacity() <= Self::ROOM {
+    fn keep(&mut self, shape: &mut Vec<Vec<[f64; 2]>>) {
+        for mut list in shape.drain(..) {
+            if self.0.len() < Self::KEPT && list.capacity() <= Self::ROOM {
                 list.clear();
-                self.points.push(list);
-            }
-        }
-        for mut list in segments.drain(..) {
-            if self.segments.len() < Self::KEPT && list.capacity() <= Self::ROOM {
-                list.clear();
-                self.segments.push(list);
+                self.0.push(list);
             }
         }
     }
@@ -3504,7 +2844,8 @@ enum CachedPatternRef {
     Resource(Value),
 }
 
-type FontCacheEntry = (Option<std::sync::Arc<FontWidths>>, std::rc::Rc<FontFields>);
+/// A font's widths and its encoded `fontMetadata`.
+type FontCacheEntry = (Option<std::sync::Arc<FontWidths>>, std::rc::Rc<[u8]>);
 type DocumentFontsCache = HashMap<ObjectId, Option<std::sync::Arc<FontWidths>>>;
 type ColorSpaceCacheEntry = (StateSpace, ColorValues);
 type PatternCacheEntry = Option<(CachedPatternRef, Matrix, Option<std::rc::Rc<[u8]>>)>;
@@ -3521,7 +2862,6 @@ struct CachedSMaskMeta {
     group: String,
     subtype: Option<String>,
     backdrop: Option<Vec<f64>>,
-    transfer: bool,
     transfer_function: Option<String>,
 }
 
@@ -3539,8 +2879,6 @@ struct ParsedExtGState {
     stroke_alpha: Option<f64>,
     line_width: Option<f64>,
     line_cap: Option<i64>,
-    line_join: Option<i64>,
-    miter_limit: Option<f64>,
     dash: Option<CachedDash>,
     smask: CachedSMask,
     blend: Option<(bool, Option<std::rc::Rc<str>>)>,
@@ -3569,7 +2907,6 @@ struct Walker<'a> {
     stream_unpainted: usize,
     /// Enclosing Form/Image XObject depth hidden by `/OC` (ISO 32000-1, 8.11.3.3).
     xobject_oc_hidden: usize,
-    limitations: HashSet<String>,
     active_forms: HashSet<ObjectId>,
     operations: usize,
     decoded_bytes: usize,
@@ -3606,22 +2943,14 @@ struct Walker<'a> {
     ext_gstates: HashMap<(usize, Vec<u8>), ExtGStateCacheEntry>,
     /// Last ExtGState resource lookup for O(1) repeated `gs` hits.
     last_gs: Option<(usize, Vec<u8>, ExtGStateCacheEntry)>,
-    /// True if any emitted leaf had `state.clipped == true`.
-    any_clipped: bool,
     /// Pooled subpath vectors reused across path operators.
     subpaths: Subpaths,
     /// Reusable character-code scratch buffer for `glyph_cells`.
     codes_scratch: Vec<(u32, usize)>,
-    /// Whether leaves include JSON inventory-only fields (index, operationIndex, glyphOrigins, etc.).
-    inventory_fields: bool,
-    /// When true, capture raw text-show string operands into `text_operands` instead of
-    /// leafcode-encoding `"operands"` onto each text leaf record.
-    sidecar_operands: bool,
-    /// Flat sidecar buffer of raw text-show operands for validator batch mode.
+    /// The strings that the text leaves show.
     text_operands: TextOperands,
     /// Document-level cached readings shared across pages (`DocumentReading`).
-    reading: Option<&'a DocumentReading>,
-    functions: &'a Functions,
+    reading: &'a DocumentReading,
     /// Every marked-content sequence with an MCID, painted or not: `(stream, mcid)`.
     sequences: Vec<Value>,
     /// First operator state or operand violation encountered (ISO 32000-2, Figure 9 / Annex A).
@@ -3629,18 +2958,64 @@ struct Walker<'a> {
     /// What the walk left out, see [`Unread`].
     unread: Vec<Unread>,
     /// First ISO 32000-1 content-stream syntax/operator defect per walked stream (`""` = page).
-    stream_syntax_defects: HashMap<String, String>,
-    /// Validator mode: allow content streams ending with open graphics states or marked-content
-    /// sequences to close implicitly at stream end.
-    lenient: bool,
+    stream_syntax_defects: BTreeMap<String, String>,
     /// Marked-content sequences begun so far (numbers each sequence instance).
     sequence_count: u64,
     /// Colour operators whose operand count does not match their colour space (ISO 32000-1,
-    /// 8.6.8): the first ones as messages, and how many there were.
+    /// 8.6.8): the first ones as messages.
     invalid_colours: Vec<String>,
-    invalid_colour_count: usize,
 }
-impl Walker<'_> {
+impl<'a> Walker<'a> {
+    fn new(
+        doc: &'a Document,
+        parents: &'a HashMap<i64, Object>,
+        reading: &'a DocumentReading,
+        hooks: &'a dyn ScanHooks,
+    ) -> Self {
+        Walker {
+            oc: reading.oc(doc),
+            doc,
+            parents,
+            hooks,
+            reading,
+            leaves: RecordBatch::default(),
+            clip_table: Vec::new(),
+            clip_ids: HashMap::new(),
+            clip_uses: 0,
+            clip_bytes: Default::default(),
+            stream_unpainted: 0,
+            xobject_oc_hidden: 0,
+            active_forms: HashSet::new(),
+            operations: 0,
+            decoded_bytes: 0,
+            mark_bytes: 0,
+            glyphs: 0,
+            strings: 0,
+            path_points: 0,
+            share: None,
+            color_work: 0,
+            oc_hidden: HashMap::new(),
+            fonts: HashMap::new(),
+            fonts_by_id: HashMap::new(),
+            last_font: None,
+            color_spaces: HashMap::new(),
+            last_cs: None,
+            patterns: HashMap::new(),
+            last_pattern: None,
+            ext_gstates: HashMap::new(),
+            last_gs: None,
+            subpaths: Default::default(),
+            codes_scratch: Vec::new(),
+            text_operands: TextOperands::default(),
+            sequences: Vec::new(),
+            state_violation: None,
+            unread: Vec::new(),
+            stream_syntax_defects: BTreeMap::new(),
+            sequence_count: 0,
+            invalid_colours: Vec::new(),
+        }
+    }
+
     /// The widths of a font, read once for each font object of the document.
     fn font_widths(
         &self,
@@ -3661,9 +3036,7 @@ impl Walker<'_> {
             let widths = font_object_widths(self.doc, font_object, values);
             Ok::<_, String>(widths?.map(Arc::new))
         };
-        let Some(reading) = self.reading else {
-            return read(&FontValues::default());
-        };
+        let reading = self.reading;
         let Object::Reference(id) = font_object else {
             return read(&reading.font_values);
         };
@@ -3721,48 +3094,28 @@ impl Walker<'_> {
     }
     /// Maximum outline vertices retained on a leaf (subpaths, stroke outlines, clip shapes).
     fn outline_cap(&self) -> usize {
-        if self.lenient {
-            1 << 20
-        } else {
-            4096
-        }
+        1 << 20
     }
-    fn owner(&self, key: Option<i64>, mcid: i64) -> Result<Option<String>, String> {
-        let Some(entry) = key.and_then(|k| self.parents.get(&k)) else {
-            return Ok(None);
-        };
+    fn owner(&self, key: Option<i64>, mcid: i64) -> Option<String> {
+        let entry = key.and_then(|k| self.parents.get(&k))?;
         let entry = match resolve(self.doc, entry) {
-            Err(_) if self.lenient => return Ok(None),
-            entry => entry?,
+            Err(_) => return None,
+            Ok(entry) => entry,
         };
         let Object::Array(items) = entry else {
-            return if self.lenient {
-                Ok(None)
-            } else {
-                Err(error("MCID ParentTree entry is not an array"))
-            };
+            return None;
         };
-        Ok(usize::try_from(mcid)
+        usize::try_from(mcid)
             .ok()
             .and_then(|i| items.get(i))
-            .and_then(object_id))
+            .and_then(object_id)
     }
     /// The clip shapes table (`clipShapeIds` of a leaf index it).
     fn clip_values(&self) -> Vec<Value> {
         self.clip_table.iter().map(|s| s.value.clone()).collect()
     }
-    /// Notes a limitation of the inventory (deduplicated).
-    #[inline]
-    fn limitation(&mut self, note: &'static str) {
-        if !self.inventory_fields {
-            return;
-        }
-        if !self.limitations.contains(note) {
-            self.limitations.insert(note.to_owned());
-        }
-    }
     /// Records a painted object (a leaf): common graphics state fields plus per-kind `extra`.
-    /// `paint_flags`: bit 0 = fill used, bit 1 = stroke used (ignored when `full_fields` is true).
+    /// `paint_flags`: bit 0 = fill used, bit 1 = stroke used.
     #[allow(clippy::too_many_arguments)]
     fn leaf(
         &mut self,
@@ -3771,22 +3124,15 @@ impl Walker<'_> {
         marks: &MarksCache,
         state: &State,
         bounds: Option<[f64; 4]>,
-        geometry: &str,
         paint_flags: u8,
         extra: impl FnOnce(&mut RecordWriter<'_>),
     ) {
         let artifact = marks.artifact;
         let oc_hidden = marks.oc_hidden || self.xobject_oc_hidden > 0;
-        if state.clipped {
-            self.any_clipped = true;
-        }
         let hooks = self.hooks;
-        let inventory_fields = self.inventory_fields;
-        let full_fields = inventory_fields;
-        let need_fill = full_fields || (paint_flags & 1) != 0;
-        let need_stroke = full_fields || (paint_flags & 2) != 0;
+        let need_fill = (paint_flags & 1) != 0;
+        let need_stroke = (paint_flags & 2) != 0;
         let stream_unpainted = self.stream_unpainted;
-        let leaf_index = self.leaves.len() as u64;
         let fill_c = if need_fill {
             Some(state.resolved_fill(hooks, &mut self.color_work))
         } else {
@@ -3801,49 +3147,32 @@ impl Walker<'_> {
         let clip_table = &mut self.clip_table;
         let clip_uses = &mut self.clip_uses;
         self.leaves.push_with(|r| {
-            if full_fields || oc_hidden {
+            if oc_hidden {
                 r.set_bool("ocHidden", oc_hidden);
             }
-            if inventory_fields {
-                r.set_u64("index", leaf_index);
-            }
             r.set_str("kind", kind);
-            if inventory_fields || stream.is_some() {
+            if stream.is_some() {
                 r.set_opt_str("streamObjectId", stream);
             }
-            if inventory_fields || !marks.is_empty() {
+            if !marks.is_empty() {
                 r.set_encoded("markedContent", &marks.encoded);
             }
             r.set_bool("artifact", artifact);
             let path_needs_ctm = stream.is_some()
                 || ((paint_flags & 2) != 0 && state.rare.as_deref().is_some_and(|r| r.dashed));
-            if full_fields || kind != "path" || path_needs_ctm {
+            if kind != "path" || path_needs_ctm {
                 r.set_f64_slice("ctm", &state.ctm);
             }
-            if inventory_fields || bounds.is_some() {
+            if bounds.is_some() {
                 r.set_opt_f64_slice("bounds", bounds.as_ref().map(|b| b.as_slice()));
             }
-            if inventory_fields {
-                r.set_str("geometryKind", geometry);
-            }
-            if full_fields {
-                r.set_bool("clippingPresent", state.clipped);
-            }
             if let Some(fill_c) = &fill_c {
-                if inventory_fields || fill_c.rgb.is_some() {
+                if fill_c.rgb.is_some() {
                     r.set_opt_f64_slice("fillColor", fill_c.rgb.as_ref().map(|c| c.as_slice()));
                 }
             }
-            if full_fields {
-                let fc = fill_c.as_ref().expect("full_fields computes fill");
-                let sc = stroke_c.as_ref().expect("full_fields computes stroke");
-                r.set_bool("fillSampledTint", fc.sampled_tint);
-                r.set_bool("fillFromCmyk", fc.from_cmyk);
-                r.set_bool("fillGray", fc.gray);
-                r.set_bool("strokeGray", sc.gray);
-            }
             if let Some(stroke_c) = &stroke_c {
-                if inventory_fields || stroke_c.rgb.is_some() {
+                if stroke_c.rgb.is_some() {
                     r.set_opt_f64_slice("strokeColor", stroke_c.rgb.as_ref().map(|c| c.as_slice()));
                 }
             }
@@ -3855,8 +3184,6 @@ impl Walker<'_> {
                 };
                 if let Some(bytes) = fill_pat {
                     r.set_encoded("fillPattern", bytes);
-                } else if inventory_fields {
-                    r.set_null("fillPattern");
                 }
                 let stroke_pat = if need_stroke && state.stroke_space.is_pattern() {
                     rare.stroke_pattern.as_deref()
@@ -3865,22 +3192,16 @@ impl Walker<'_> {
                 };
                 if let Some(bytes) = stroke_pat {
                     r.set_encoded("strokePattern", bytes);
-                } else if inventory_fields {
-                    r.set_null("strokePattern");
                 }
                 let eff_fill_alpha = state.fill_alpha * rare.group_alpha;
                 let eff_stroke_alpha = state.stroke_alpha * rare.group_alpha;
-                if full_fields || (need_fill && eff_fill_alpha != 1.0) {
+                if need_fill && eff_fill_alpha != 1.0 {
                     r.set_f64("fillAlpha", eff_fill_alpha);
                 }
-                if full_fields || (need_stroke && eff_stroke_alpha != 1.0) {
+                if need_stroke && eff_stroke_alpha != 1.0 {
                     r.set_f64("strokeAlpha", eff_stroke_alpha);
                 }
-                let has_group_masks = rare.group_masks.as_deref().is_some_and(|v| !v.is_empty());
-                if full_fields {
-                    r.set_bool("softMask", rare.soft_mask || has_group_masks);
-                }
-                if full_fields || rare.soft_mask {
+                if rare.soft_mask {
                     r.set_bool("ownSoftMask", rare.soft_mask);
                 }
                 let smask_grp = if rare.soft_mask {
@@ -3888,74 +3209,33 @@ impl Walker<'_> {
                 } else {
                     None
                 };
-                if inventory_fields || smask_grp.is_some() {
+                if smask_grp.is_some() {
                     r.set_option("softMaskGroup", smask_grp);
                 }
-                if let Some(enc) = rare.group_masks_encoded.as_deref() {
-                    r.set_encoded("groupMasks", enc);
-                } else if inventory_fields {
-                    r.set_values("groupMasks", &[]);
-                }
-                if full_fields {
-                    r.set_bool("blendMode", rare.blend || rare.group_blend);
-                }
-                if inventory_fields || rare.blend_mode.is_some() {
+                if rare.blend_mode.is_some() {
                     r.set_opt_str("blendModeName", rare.blend_mode.as_deref());
-                }
-                if inventory_fields {
-                    r.set(
-                        "groupBlendModes",
-                        rare.group_blend_modes
-                            .as_deref()
-                            .map_or(&[][..], Vec::as_slice),
-                    );
                 }
                 if let Some(enc) = rare.groups_encoded.as_deref() {
                     r.set_encoded("groups", enc);
-                } else if inventory_fields {
-                    r.set_values("groups", &[]);
                 }
             } else {
-                if inventory_fields {
-                    r.set_null("fillPattern");
-                    r.set_null("strokePattern");
-                }
-                if full_fields || (need_fill && state.fill_alpha != 1.0) {
+                if need_fill && state.fill_alpha != 1.0 {
                     r.set_f64("fillAlpha", state.fill_alpha);
                 }
-                if full_fields || (need_stroke && state.stroke_alpha != 1.0) {
+                if need_stroke && state.stroke_alpha != 1.0 {
                     r.set_f64("strokeAlpha", state.stroke_alpha);
                 }
-                if full_fields {
-                    r.set_bool("softMask", false);
-                    r.set_bool("ownSoftMask", false);
-                }
-                if inventory_fields {
-                    r.set_option("softMaskGroup", None);
-                    r.set_values("groupMasks", &[]);
-                }
-                if full_fields {
-                    r.set_bool("blendMode", false);
-                }
-                if inventory_fields {
-                    r.set_opt_str("blendModeName", None);
-                    r.set("groupBlendModes", &[] as &[String]);
-                    r.set_values("groups", &[]);
-                }
             }
-            if full_fields {
-                r.set_u64("clipId", state.clip_id);
-            }
-            if full_fields || state.clip_null {
+            if state.clip_null {
                 r.set_bool("clipNull", state.clip_null);
             }
-            if full_fields || (need_fill && state.fill_alpha != 1.0) {
+            if need_fill && state.fill_alpha != 1.0 {
                 r.set_f64("ownFillAlpha", state.fill_alpha);
             }
-            if full_fields || (need_stroke && state.stroke_alpha != 1.0) {
+            if need_stroke && state.stroke_alpha != 1.0 {
                 r.set_f64("ownStrokeAlpha", state.stroke_alpha);
             }
-            if inventory_fields || state.clip.is_some() {
+            if state.clip.is_some() {
                 r.set_opt_f64_slice("clipBounds", state.clip.as_ref().map(|c| c.as_slice()));
             }
             extra(r);
@@ -4020,7 +3300,6 @@ impl Walker<'_> {
     }
     /// Records a colour operator whose operand count does not match its colour space.
     fn invalid_colour(&mut self, operator: &str, given: usize, space: &Space) {
-        self.invalid_colour_count += 1;
         if self.invalid_colours.len() >= 100 {
             return;
         }
@@ -4060,11 +3339,8 @@ impl Walker<'_> {
         let mut check_syntax = !self.stream_syntax_defects.contains_key(defect_key);
         let mut compatibility = 0usize;
         let mut state = initial;
-        let inventory_fields = self.inventory_fields;
-        let retain_path_details = inventory_fields;
         state.base_ctm = state.ctm;
-        state.local_ctm = IDENTITY;
-        let track_user_path = retain_path_details || state.base_ctm != IDENTITY;
+        let track_user_path = state.base_ctm != IDENTITY;
         let mut stack = Vec::new();
         let mut marks = inherited_marks.to_vec();
         let mut marks_cache = MarksCache::from_marks(&marks);
@@ -4079,33 +3355,12 @@ impl Walker<'_> {
         let mut shape: Vec<Vec<[f64; 2]>> = Vec::new();
         // Per subpath of `shape`: whether it is closed (h, re, or s/b/b* for the last one).
         let mut closed: Vec<bool> = Vec::new();
-        // The same subpaths in user space (before the CTM), for the renderer's thin-rectangle rule.
-        let mut user: Vec<Vec<[f64; 2]>> = Vec::new();
-        // The same device-space subpaths with their curves kept: a start point, then per
-        // segment its end ([x, y]) or a cubic's two control points and end ([[x, y] x 3]).
-        let mut segments: Vec<Vec<Segment>> = Vec::new();
-        let mut curves = false;
-        // The path's operators in user space (m, l, c with v and y written out, h; re as
-        // m l l l h), as the rasterizer builds it.
-        let mut uops: Vec<PathOp> = Vec::new();
         let mut clip_pending = false;
         let mut clip_even_odd = false;
         let mut objects = ObjectState::PAGE;
         // Identifiers of marked content that this painting of the stream has used.
         let mut identifiers: HashSet<i64> = HashSet::new();
-        let tolerant = self.lenient;
-        let stream_mode = tolerant || self.state_violation.is_none();
-        let predecoded = if !stream_mode {
-            let content = Operations::decode_strict(&cleaned).map_err(error)?;
-            self.operations += content.len();
-            if self.operations > MAX_ITEMS {
-                return Err(error(OPERATION_LIMIT));
-            }
-            Some(content)
-        } else {
-            None
-        };
-        /// Why an operator failed. A `Skip` costs only that operator in lenient mode.
+        /// Why an operator failed. A `Skip` costs only that operator.
         enum StepErr {
             Skip(String),
             Stop(String),
@@ -4192,12 +3447,10 @@ impl Walker<'_> {
         let mut inline_dict_cache: (Vec<u8>, Vec<u8>) = (Vec::new(), Vec::new());
         let mut step = |op_index: usize,
                         fast_op: lopdf::content::FastOp<'_>|
-         -> Result<(), StepErr> {
-            if stream_mode {
-                self.operations += 1;
-                if self.operations > MAX_ITEMS {
-                    return Err(StepErr::Stop(error(OPERATION_LIMIT)));
-                }
+         -> Result<(), String> {
+            self.operations += 1;
+            if self.operations > MAX_ITEMS {
+                return Err(error(OPERATION_LIMIT));
             }
             if op_index.is_multiple_of(1024) {
                 crate::wasm_memory::grow_ahead();
@@ -4209,10 +3462,10 @@ impl Walker<'_> {
                 }
                 self.leaves = RecordBatch::default();
                 self.sequences = Vec::new();
-                return Err(StepErr::Stop(error("page record limit")));
+                return Err(error("page record limit"));
             }
             if op_index.is_multiple_of(64) {
-                self.check_size().map_err(StepErr::Stop)?;
+                self.check_size()?;
             }
             let (operator, fast_nums, general_ops): (&str, Option<&[f64]>, Option<&[Object]>) =
                 match fast_op {
@@ -4227,55 +3480,46 @@ impl Walker<'_> {
                                 self.state_violation.get_or_insert_with(||format!("Operator '{operator}' is not permitted at this point (ISO 32000-2, Figure 9)"));
                             }
                         }
-                        let mut stencil = false;
-                        if self.lenient {
-                            let im_val = img.entries[..img.len as usize]
-                                .iter()
-                                .find(|(k, _)| *k == b"IM")
-                                .or_else(|| {
-                                    img.entries[..img.len as usize]
-                                        .iter()
-                                        .find(|(k, _)| *k == b"ImageMask")
-                                })
-                                .map(|(_, v)| *v);
-                            stencil = matches!(
-                                im_val,
-                                Some(lopdf::content::InlineValue::Atom(
-                                    lopdf::content::InlineAtom::Bool(true)
-                                ))
-                            );
-                        }
+                        let im_val = img.entries[..img.len as usize]
+                            .iter()
+                            .find(|(k, _)| *k == b"IM")
+                            .or_else(|| {
+                                img.entries[..img.len as usize]
+                                    .iter()
+                                    .find(|(k, _)| *k == b"ImageMask")
+                            })
+                            .map(|(_, v)| *v);
+                        let stencil = matches!(
+                            im_val,
+                            Some(lopdf::content::InlineValue::Atom(
+                                lopdf::content::InlineAtom::Bool(true)
+                            ))
+                        );
                         let doc_ref = self.doc;
-                        let skip_inline_payload = !inventory_fields
-                            && (state.clip_null
-                                || self.stream_unpainted > 0
-                                || marks_cache.oc_hidden
-                                || self.xobject_oc_hidden > 0);
-                        let emit_payload = self.lenient && !skip_inline_payload;
+                        let skip_inline_payload = state.clip_null
+                            || self.stream_unpainted > 0
+                            || marks_cache.oc_hidden
+                            || self.xobject_oc_hidden > 0;
+                        let emit_payload = !skip_inline_payload;
                         self.leaf(
                             "image",
                             stream.as_deref(),
                             &marks_cache,
                             &state,
                             Some(rectangle(state.ctm, [0., 0., 1., 1.])),
-                            "transformed-image-unit-square",
                             1,
                             |r| {
                                 r.set_bool("inline", true);
-                                if inventory_fields {
-                                    r.set_u64("operationIndex", op_index as u64);
-                                }
                                 if stencil {
                                     r.set_bool("stencil", true);
                                 }
                                 if emit_payload {
                                     r.set_written("inlineImage", |out| {
-                                        encode_inline_image_fast_cached(
+                                        encode_inline_image_fast(
                                             img,
                                             resources,
                                             doc_ref,
                                             img.data,
-                                            !inventory_fields,
                                             Some(&mut inline_dict_cache),
                                             out,
                                         );
@@ -4315,42 +3559,17 @@ impl Walker<'_> {
                                     extend_bbox(&mut upath_box, [x, y]);
                                     ucur = [x, y];
                                 }
-                                if retain_path_details {
-                                    uops.push(PathOp::Line([x, y]));
-                                }
                                 if closed.last() == Some(&true) {
                                     let start =
                                         shape.last().and_then(|s| s.first()).copied().unwrap_or(p);
                                     shape.push(self.subpaths.points(start));
                                     closed.push(false);
-                                    if retain_path_details {
-                                        let u = user
-                                            .last()
-                                            .and_then(|s| s.first())
-                                            .copied()
-                                            .unwrap_or([x, y]);
-                                        user.push(self.subpaths.points(u));
-                                        segments
-                                            .push(self.subpaths.segments(Segment::Point(start)));
-                                    }
                                 }
                                 if shape.is_empty() {
                                     shape.push(self.subpaths.points(p));
                                     closed.push(false);
-                                    if retain_path_details {
-                                        user.push(self.subpaths.points([x, y]));
-                                        segments.push(self.subpaths.segments(Segment::Point(p)));
-                                    }
                                 } else {
                                     shape.last_mut().unwrap().push(p);
-                                    if retain_path_details {
-                                        if let Some(u) = user.last_mut() {
-                                            u.push([x, y]);
-                                        }
-                                        if let Some(g) = segments.last_mut() {
-                                            g.push(Segment::Point(p));
-                                        }
-                                    }
                                 }
                                 return Ok(());
                             }
@@ -4368,27 +3587,9 @@ impl Walker<'_> {
                                     if let Some(last) = shape.last_mut() {
                                         last[0] = p;
                                     }
-                                    if retain_path_details {
-                                        if let Some(u) = user.last_mut() {
-                                            u[0] = [x, y];
-                                        }
-                                        if let Some(g) = segments.last_mut() {
-                                            g[0] = Segment::Point(p);
-                                        }
-                                        if let Some(last_op) = uops.last_mut() {
-                                            *last_op = PathOp::Move([x, y]);
-                                        }
-                                    }
                                 } else {
-                                    if retain_path_details {
-                                        uops.push(PathOp::Move([x, y]));
-                                    }
                                     shape.push(self.subpaths.points(p));
                                     closed.push(false);
-                                    if retain_path_details {
-                                        user.push(self.subpaths.points([x, y]));
-                                        segments.push(self.subpaths.segments(Segment::Point(p)));
-                                    }
                                 }
                                 pending_move = Some((p, [x, y]));
                                 return Ok(());
@@ -4402,9 +3603,6 @@ impl Walker<'_> {
                                 if track_user_path {
                                     extend_bbox(&mut upath_box, mu);
                                 }
-                            }
-                            if retain_path_details {
-                                uops.push(PathOp::Close);
                             }
                             if let Some(c) = closed.last_mut() {
                                 *c = true;
@@ -4421,15 +3619,6 @@ impl Walker<'_> {
                                     if track_user_path {
                                         extend_bbox(&mut upath_box, mu);
                                     }
-                                }
-                                if retain_path_details {
-                                    uops.extend([
-                                        PathOp::Move([x, y]),
-                                        PathOp::Line([x + w, y]),
-                                        PathOp::Line([x + w, y + h]),
-                                        PathOp::Line([x, y + h]),
-                                        PathOp::Close,
-                                    ]);
                                 }
                                 if track_user_path {
                                     extend_bbox(&mut upath_box, [x, y]);
@@ -4449,19 +3638,6 @@ impl Walker<'_> {
                                 sub.extend_from_slice(&corners[1..]);
                                 shape.push(sub);
                                 closed.push(true);
-                                if retain_path_details {
-                                    let mut segs =
-                                        self.subpaths.segments(Segment::Point(corners[0]));
-                                    segs.extend(corners[1..].iter().map(|&p| Segment::Point(p)));
-                                    segments.push(segs);
-                                    let mut own = self.subpaths.points([x, y]);
-                                    own.extend_from_slice(&[
-                                        [x + w, y],
-                                        [x + w, y + h],
-                                        [x, y + h],
-                                    ]);
-                                    user.push(own);
-                                }
                                 return Ok(());
                             }
                         }
@@ -4475,7 +3651,6 @@ impl Walker<'_> {
                                         extend_bbox(&mut upath_box, mu);
                                     }
                                 }
-                                curves = true;
                                 let p0 = point(state.ctm, x1, y1);
                                 let p1 = point(state.ctm, x2, y2);
                                 let end = point(state.ctm, x3, y3);
@@ -4483,9 +3658,6 @@ impl Walker<'_> {
                                     let u0 = [x1, y1];
                                     let u1 = [x2, y2];
                                     let uend = [x3, y3];
-                                    if retain_path_details {
-                                        uops.push(PathOp::Curve([x1, y1, x2, y2, x3, y3]));
-                                    }
                                     extend_bbox(&mut upath_box, uend);
                                     let (ext, elen) = cubic_extrema(ucur, u0, u1, uend);
                                     for &ep in &ext[..elen] {
@@ -4505,11 +3677,6 @@ impl Walker<'_> {
                                             geometric_cubic_extrema(start, p0, p1, end);
                                         for &gp in &gext[..glen] {
                                             extend_bbox(&mut path_box, gp);
-                                        }
-                                        if retain_path_details {
-                                            if let Some(g) = segments.last_mut() {
-                                                g.push(Segment::Cubic([p0, p1, end]));
-                                            }
                                         }
                                         sub.reserve(8);
                                         for &[w0, w1, w2, w3] in &CUBIC_WEIGHTS {
@@ -4551,7 +3718,6 @@ impl Walker<'_> {
                         if objects.0 & 1 != 0 {
                             if let Some(n) = num6(fast_nums, general_ops) {
                                 state.ctm = multiply(state.ctm, n);
-                                state.local_ctm = multiply(state.local_ctm, n);
                                 return Ok(());
                             }
                         }
@@ -4786,17 +3952,16 @@ impl Walker<'_> {
                         }
                         stack.push(state.clone());
                     }
-                    "Q" => match stack.pop() {
-                        Some(prev) => state = prev,
-                        None if self.lenient => {}
-                        None => return Err(error("unmatched Q").into()),
-                    },
+                    "Q" => {
+                        if let Some(saved) = stack.pop() {
+                            state = saved;
+                        }
+                    }
                     "cm" => {
                         let Some(n) = operand_numbers::<6>(self.doc, op.operands)? else {
                             return Err(error("invalid cm").into());
                         };
                         state.ctm = multiply(state.ctm, n);
-                        state.local_ctm = multiply(state.local_ctm, n);
                     }
                     "BMC" | "BDC" => {
                         if marks.len() >= MAX_NESTING {
@@ -4820,10 +3985,7 @@ impl Walker<'_> {
                             .and_then(|o| dict(self.doc, o).ok())
                             .and_then(|d| d.get_opt(b"MCID"))
                             .and_then(|o| o.as_i64().ok());
-                        let owner = match mcid {
-                            Some(m) => self.owner(key, m)?,
-                            None => None,
-                        };
+                        let owner = mcid.and_then(|m| self.owner(key, m));
                         // Language and replacement texts carried by the sequence's property list.
                         let property = |key: &[u8]| {
                             properties
@@ -4853,7 +4015,7 @@ impl Walker<'_> {
                             };
                         let mark = json!({"seq":self.sequence_count+1,"ocHidden":oc_hidden,"tag":String::from_utf8_lossy(tag),"mcid":mcid,"ownerId":owner,"streamObjectId":stream,"lang":property(b"Lang"),"actualText":property(b"ActualText"),"alt":property(b"Alt"),"expansionText":property(b"E"),"type":name_property(b"Type"),"subtype":name_property(b"Subtype"),"placement":(state.base_ctm!=IDENTITY).then_some(state.base_ctm)});
                         // A sequence with replacement texts keeps its mark stack (enclosing marks, then its
-                        // own): the validator evaluates those of sequences that paint nothing too.
+                        // own): the texts of sequences that paint nothing are checked too.
                         let keeps_stack = !mark["alt"].is_null()
                             || !mark["actualText"].is_null()
                             || !mark["expansionText"].is_null();
@@ -4888,8 +4050,8 @@ impl Walker<'_> {
                             }
                             self.sequences.push(sequence);
                         }
-                        // The validator also needs sequences without an MCID (artifact nesting), empty ones included.
-                        else if self.lenient {
+                        // Sequences without an MCID are kept for the nesting of artifacts, empty ones too.
+                        else {
                             self.sequences.push(json!({"mcid":null,"tag":String::from_utf8_lossy(tag),"streamObjectId":stream,"seq":self.sequence_count+1,
                         "taggedOwners":tagged_owners,"marks":stack()}));
                         }
@@ -4897,11 +4059,7 @@ impl Walker<'_> {
                         marks.push(mark);
                     }
                     "EMC" => {
-                        if marks.len() <= inherited_marks.len() {
-                            if !self.lenient {
-                                return Err(error("unmatched EMC").into());
-                            }
-                        } else {
+                        if marks.len() > inherited_marks.len() {
                             marks.pop();
                             marks_cache.pop();
                         }
@@ -4919,27 +4077,9 @@ impl Walker<'_> {
                                 if let Some(last) = shape.last_mut() {
                                     last[0] = p;
                                 }
-                                if retain_path_details {
-                                    if let Some(u) = user.last_mut() {
-                                        u[0] = [n[0], n[1]];
-                                    }
-                                    if let Some(g) = segments.last_mut() {
-                                        g[0] = Segment::Point(p);
-                                    }
-                                    if let Some(last_op) = uops.last_mut() {
-                                        *last_op = PathOp::Move([n[0], n[1]]);
-                                    }
-                                }
                             } else {
-                                if retain_path_details {
-                                    uops.push(PathOp::Move([n[0], n[1]]));
-                                }
                                 shape.push(self.subpaths.points(p));
                                 closed.push(false);
-                                if retain_path_details {
-                                    user.push(self.subpaths.points([n[0], n[1]]));
-                                    segments.push(self.subpaths.segments(Segment::Point(p)));
-                                }
                             }
                             pending_move = Some((p, [n[0], n[1]]));
                         } else {
@@ -4954,42 +4094,18 @@ impl Walker<'_> {
                                 extend_bbox(&mut upath_box, [n[0], n[1]]);
                                 ucur = [n[0], n[1]];
                             }
-                            if retain_path_details {
-                                uops.push(PathOp::Line([n[0], n[1]]));
-                            }
                             // After h, a segment starts a new subpath at the closed one's start (8.5.2.1).
                             if closed.last() == Some(&true) {
                                 let start =
                                     shape.last().and_then(|s| s.first()).copied().unwrap_or(p);
                                 shape.push(self.subpaths.points(start));
                                 closed.push(false);
-                                if retain_path_details {
-                                    let u = user
-                                        .last()
-                                        .and_then(|s| s.first())
-                                        .copied()
-                                        .unwrap_or([n[0], n[1]]);
-                                    user.push(self.subpaths.points(u));
-                                    segments.push(self.subpaths.segments(Segment::Point(start)));
-                                }
                             }
                             if shape.is_empty() {
                                 shape.push(self.subpaths.points(p));
                                 closed.push(false);
-                                if retain_path_details {
-                                    user.push(self.subpaths.points([n[0], n[1]]));
-                                    segments.push(self.subpaths.segments(Segment::Point(p)));
-                                }
                             } else {
                                 shape.last_mut().unwrap().push(p);
-                                if retain_path_details {
-                                    if let Some(u) = user.last_mut() {
-                                        u.push([n[0], n[1]]);
-                                    }
-                                    if let Some(g) = segments.last_mut() {
-                                        g.push(Segment::Point(p));
-                                    }
-                                }
                             }
                         }
                     }
@@ -4999,9 +4115,6 @@ impl Walker<'_> {
                             if track_user_path {
                                 extend_bbox(&mut upath_box, mu);
                             }
-                        }
-                        if retain_path_details {
-                            uops.push(PathOp::Close);
                         }
                         if let Some(c) = closed.last_mut() {
                             *c = true;
@@ -5030,7 +4143,6 @@ impl Walker<'_> {
                         if !n.len().is_multiple_of(2) {
                             return Err(error("invalid curve").into());
                         }
-                        curves = true;
                         let (mut device, mut own) = ([[0.; 2]; 3], [[0.; 2]; 3]);
                         let (all_points, all_own);
                         let (points, u): (&[[f64; 2]], &[[f64; 2]]) = if listed {
@@ -5062,11 +4174,6 @@ impl Walker<'_> {
                                     ("y", 2) => (u[0], end),
                                     _ => (ucur, end),
                                 };
-                                if retain_path_details {
-                                    uops.push(PathOp::Curve([
-                                        c1[0], c1[1], c2[0], c2[1], end[0], end[1],
-                                    ]));
-                                }
                                 extend_bbox(&mut upath_box, end);
                                 let (ext, elen) = cubic_extrema(ucur, c1, c2, end);
                                 for &ep in &ext[..elen] {
@@ -5095,11 +4202,6 @@ impl Walker<'_> {
                                 for &gp in &gext[..glen] {
                                     extend_bbox(&mut path_box, gp);
                                 }
-                                if retain_path_details {
-                                    if let Some(g) = segments.last_mut() {
-                                        g.push(Segment::Cubic([c1, c2, end]));
-                                    }
-                                }
                                 sub.reserve(8);
                                 for &[w0, w1, w2, w3] in &CUBIC_WEIGHTS {
                                     sub.push([
@@ -5120,15 +4222,6 @@ impl Walker<'_> {
                                 extend_bbox(&mut upath_box, mu);
                             }
                         }
-                        if retain_path_details {
-                            uops.extend([
-                                PathOp::Move([n[0], n[1]]),
-                                PathOp::Line([n[0] + n[2], n[1]]),
-                                PathOp::Line([n[0] + n[2], n[1] + n[3]]),
-                                PathOp::Line([n[0], n[1] + n[3]]),
-                                PathOp::Close,
-                            ]);
-                        }
                         if track_user_path {
                             extend_bbox(&mut upath_box, [n[0], n[1]]);
                             extend_bbox(&mut upath_box, [n[0] + n[2], n[1] + n[3]]);
@@ -5148,18 +4241,6 @@ impl Walker<'_> {
                         sub.extend_from_slice(&corners[1..]);
                         shape.push(sub);
                         closed.push(true);
-                        if retain_path_details {
-                            let mut segs = self.subpaths.segments(Segment::Point(corners[0]));
-                            segs.extend(corners[1..].iter().map(|&p| Segment::Point(p)));
-                            segments.push(segs);
-                            let mut own = self.subpaths.points([n[0], n[1]]);
-                            own.extend_from_slice(&[
-                                [n[0] + n[2], n[1]],
-                                [n[0] + n[2], n[1] + n[3]],
-                                [n[0], n[1] + n[3]],
-                            ]);
-                            user.push(own);
-                        }
                     }
                     "W" | "W*" => {
                         clip_pending = true;
@@ -5180,21 +4261,10 @@ impl Walker<'_> {
                             }
                         }
                     }
-                    // Join, miter limit, and dash operators (ISO 32000-1, Table 57).
-                    "j" => {
+                    // The line join and miter limit are only checked for being numbers.
+                    "j" | "M" => {
                         if let Some(first) = op.operands.first() {
-                            let j = number(self.doc, first)? as i64;
-                            if j != 0 || state.rare.is_some() {
-                                state.rare_mut().line_join = j;
-                            }
-                        }
-                    }
-                    "M" => {
-                        if let Some(first) = op.operands.first() {
-                            let m = number(self.doc, first)?;
-                            if m != 10. || state.rare.is_some() {
-                                state.rare_mut().miter_limit = m;
-                            }
+                            number(self.doc, first)?;
                         }
                     }
                     "d" => {
@@ -5308,7 +4378,7 @@ impl Walker<'_> {
                                             self.doc,
                                             resources,
                                             name,
-                                            self.functions,
+                                            &self.reading.functions,
                                             self.hooks,
                                         );
                                         let initial = ColorValues::initial_for(&space_raw);
@@ -5558,11 +4628,6 @@ impl Walker<'_> {
                                                 .map(decimal);
                                             let line_cap =
                                                 gs.get_opt(b"LC").and_then(|o| o.as_i64().ok());
-                                            let line_join =
-                                                gs.get_opt(b"LJ").and_then(|o| o.as_i64().ok());
-                                            let miter_limit = gs
-                                                .get_opt(b"ML")
-                                                .and_then(|o| number(self.doc, o).ok());
                                             let dash = gs
                                                 .get_opt(b"D")
                                                 .and_then(|o| resolve(self.doc, o).ok())
@@ -5624,12 +4689,6 @@ impl Walker<'_> {
                                                                         self.doc, m, b"S",
                                                                     ),
                                                                     backdrop,
-                                                                    transfer: m
-                                                                        .get_opt(b"TR")
-                                                                        .is_some_and(|t| {
-                                                                            t.as_name().ok()
-                                                                                != Some(b"Identity")
-                                                                        }),
                                                                     transfer_function: m
                                                                         .get_opt(b"TR")
                                                                         .and_then(object_id),
@@ -5669,8 +4728,6 @@ impl Walker<'_> {
                                                     stroke_alpha,
                                                     line_width,
                                                     line_cap,
-                                                    line_join,
-                                                    miter_limit,
                                                     dash,
                                                     smask,
                                                     blend,
@@ -5705,8 +4762,6 @@ impl Walker<'_> {
                                         state.line_width = w;
                                     }
                                     let needs_rare = gs.line_cap.is_some()
-                                        || gs.line_join.is_some()
-                                        || gs.miter_limit.is_some()
                                         || gs.dash.is_some()
                                         || matches!(gs.smask, CachedSMask::Active(_))
                                         || (matches!(gs.smask, CachedSMask::None)
@@ -5719,12 +4774,6 @@ impl Walker<'_> {
                                         let rare = state.rare_mut();
                                         if let Some(c) = gs.line_cap {
                                             rare.line_cap = c;
-                                        }
-                                        if let Some(j) = gs.line_join {
-                                            rare.line_join = j;
-                                        }
-                                        if let Some(m) = gs.miter_limit {
-                                            rare.miter_limit = m;
                                         }
                                         if let Some(ref d) = gs.dash {
                                             rare.dashed = d.dashed;
@@ -5745,7 +4794,6 @@ impl Walker<'_> {
                                                         "subtype": m.subtype,
                                                         "matrix": ctm,
                                                         "backdrop": m.backdrop,
-                                                        "transfer": m.transfer,
                                                         "transferFunction": m.transfer_function
                                                     }))
                                                 });
@@ -5774,174 +4822,73 @@ impl Walker<'_> {
                             let cap = self.outline_cap();
                             let points = shape.iter().map(Vec::len).sum::<usize>();
                             let fills = !matches!(op.operator, "S" | "s");
-                            let skip_unpainted_geom = !inventory_fields
-                                && !retain_path_details
-                                && (state.clip_null
-                                    || self.stream_unpainted > 0
-                                    || marks_cache.oc_hidden
-                                    || self.xobject_oc_hidden > 0);
+                            let skip_unpainted_geom = state.clip_null
+                                || self.stream_unpainted > 0
+                                || marks_cache.oc_hidden
+                                || self.xobject_oc_hidden > 0;
                             self.leaf(
                                 "path",
                                 stream.as_deref(),
                                 &marks_cache,
                                 &state,
                                 path_box,
-                                if curves {
-                                    "path-curve-extrema"
-                                } else {
-                                    "path-centerline-or-fill"
-                                },
                                 u8::from(fills) | (u8::from(stroke) << 1),
                                 |r| {
                                     r.set_str("operator", op.operator);
-                                    if inventory_fields {
-                                        r.set_u64("operationIndex", op_index as u64);
-                                    }
-                                    if track_user_path {
-                                        if inventory_fields || upath_box.is_some() {
-                                            r.set_opt_f64_slice(
-                                                "userBounds",
-                                                upath_box.as_ref().map(|b| b.as_slice()),
-                                            );
-                                        }
-                                    } else if inventory_fields {
-                                        r.set_null("userBounds");
+                                    if let Some(bounds) = &upath_box {
+                                        r.set_f64_slice("userBounds", bounds);
                                     }
                                     r.set_bool("stroked", stroke);
-                                    if state.base_ctm != IDENTITY {
-                                        r.set_f64_slice("localCtm", &state.local_ctm);
-                                    }
                                     if stroke {
                                         let scale = (state.ctm[0] * state.ctm[3]
                                             - state.ctm[1] * state.ctm[2])
                                             .abs()
                                             .sqrt();
-                                        if inventory_fields
-                                            || retain_path_details
-                                            || stream.is_some()
-                                        {
+                                        if stream.is_some() {
                                             r.set_f64("userLineWidth", state.line_width);
                                         }
                                         r.set_f64("lineWidth", state.line_width * scale);
-                                        let (line_cap, line_join, miter_limit, dashed) =
-                                            match state.rare.as_deref() {
-                                                Some(rare) => (
-                                                    rare.line_cap,
-                                                    rare.line_join,
-                                                    rare.miter_limit,
-                                                    rare.dashed,
-                                                ),
-                                                None => (0, 0, 10., false),
-                                            };
-                                        if retain_path_details || line_cap != 0 {
-                                            r.set_i64("lineCap", line_cap);
+                                        if let Some(rare) = state.rare.as_deref() {
+                                            if rare.line_cap != 0 {
+                                                r.set_i64("lineCap", rare.line_cap);
+                                            }
+                                            if rare.dashed {
+                                                r.set_bool("rasterDash", true);
+                                                r.set_f64_slice(
+                                                    "rasterDashArray",
+                                                    rare.dash.as_deref().unwrap_or(&[]),
+                                                );
+                                                r.set_f64("rasterDashPhase", rare.dash_phase);
+                                            }
                                         }
-                                        if retain_path_details {
-                                            r.set_i64("rasterLineJoin", line_join);
-                                        }
-                                        if retain_path_details {
-                                            r.set_f64("rasterMiterLimit", miter_limit);
-                                        }
-                                        if retain_path_details || dashed {
-                                            r.set_bool("rasterDash", dashed);
-                                        }
-                                        if dashed {
-                                            let rare = state.rare.as_deref().unwrap();
-                                            r.set_f64_slice(
-                                                "rasterDashArray",
-                                                rare.dash.as_deref().unwrap_or(&[]),
-                                            );
-                                            r.set_f64("rasterDashPhase", rare.dash_phase);
-                                        } else if inventory_fields {
-                                            r.set_null("rasterDashArray");
-                                            r.set_null("rasterDashPhase");
-                                        }
-                                    } else if inventory_fields {
-                                        r.set_null("userLineWidth");
-                                        r.set_null("lineWidth");
-                                        r.set_null("lineCap");
-                                        r.set_null("rasterLineJoin");
-                                        r.set_null("rasterMiterLimit");
-                                        r.set_null("rasterDash");
-                                        r.set_null("rasterDashArray");
-                                        r.set_null("rasterDashPhase");
                                     }
                                     if fills && points <= cap && !skip_unpainted_geom {
                                         r.set_written("subpaths", |out| {
-                                            if inventory_fields
-                                                || !crate::leafcode::encode_packed_subpaths(
-                                                    &shape, out,
-                                                )
+                                            if !crate::leafcode::encode_packed_subpaths(&shape, out)
                                             {
                                                 encode_subpaths(&shape, out);
                                             }
                                         });
-                                    } else if inventory_fields {
-                                        r.set_null("subpaths");
                                     }
                                     // Stroked outlines (centre lines, flattened) and which are closed.
                                     if stroke && points <= cap && !skip_unpainted_geom {
                                         r.set_written("strokeSubpaths", |out| {
-                                            if inventory_fields
-                                                || !crate::leafcode::encode_packed_subpaths(
-                                                    &shape, out,
-                                                )
+                                            if !crate::leafcode::encode_packed_subpaths(&shape, out)
                                             {
                                                 encode_subpaths(&shape, out);
                                             }
                                         });
-                                    } else if inventory_fields {
-                                        r.set_null("strokeSubpaths");
-                                    }
-                                    // The stroked subpaths with their curves (renderers subdivide them their own way).
-                                    if retain_path_details && stroke && curves && points <= cap {
-                                        r.set_written("strokeCurves", |out| {
-                                            encode_stroke_curves(&segments, out)
-                                        });
-                                    } else if inventory_fields {
-                                        r.set_null("strokeCurves");
-                                    }
-                                    // Small line-only fills in user space, with their closed flags (renderers adjust thin rectangles).
-                                    if retain_path_details
-                                        && fills
-                                        && !curves
-                                        && (4..=10)
-                                            .contains(&user.iter().map(Vec::len).sum::<usize>())
-                                    {
-                                        let close_last = matches!(op.operator, "b" | "b*");
-                                        r.set_written("fillShape", |out| {
-                                            encode_fill_shape(&user, &closed, close_last, out)
-                                        });
-                                    } else if inventory_fields {
-                                        r.set_null("fillShape");
-                                    }
-                                    if retain_path_details && uops.len() <= cap {
-                                        r.set_written("rasterPath", |out| {
-                                            encode_path_ops(&uops, out)
-                                        });
-                                    } else if inventory_fields {
-                                        r.set_null("rasterPath");
                                     }
                                     if stroke {
                                         let close_last = matches!(op.operator, "s" | "b" | "b*");
                                         r.set_written("strokeClosed", |out| {
                                             encode_bools(&closed, close_last, out)
                                         });
-                                    } else if inventory_fields {
-                                        r.set_null("strokeClosed");
                                     }
                                 },
                             );
-                            if stroke {
-                                self.limitation(
-                                    "Stroke bounds exclude cap, join and line-width expansion.",
-                                );
-                            }
                         }
                         if clip_pending {
-                            if retain_path_details {
-                                state.clip_id = next_clip_id();
-                            }
                             if state.clip.is_some_and(|c| !(c[2] > c[0] && c[3] > c[1])) {
                                 state.clip_null = true;
                             }
@@ -6019,9 +4966,7 @@ impl Walker<'_> {
                                 !clip_rect_rounds_out([x0, y0, x1, y1])
                             };
                             let rectangle = area_count == 1
-                                && only_area.is_some_and(|a| {
-                                    is_axis_rectangle(a) && (!retain_path_details || !narrow(a))
-                                });
+                                && only_area.is_some_and(|a| is_axis_rectangle(a) && (!!narrow(a)));
                             if !rectangle
                                 && !shape.is_empty()
                                 && shape.iter().map(Vec::len).sum::<usize>() <= self.outline_cap()
@@ -6034,7 +4979,8 @@ impl Walker<'_> {
                                 let points = shape.iter().map(Vec::len).sum();
                                 let _size = ClipSize::new(points, &self.clip_bytes);
                                 self.check_size().map_err(StepErr::Stop)?;
-                                let value = json!({"evenOdd":clip_even_odd,"subpaths":&shape,"path":if retain_path_details && uops.len()<=self.outline_cap() {Some(&uops)} else {None},"ctm":ctm});
+                                let value =
+                                    json!({"evenOdd":clip_even_odd,"subpaths":&shape,"ctm":ctm});
                                 std::rc::Rc::make_mut(list)
                                     .push(std::rc::Rc::new(ClipShape { value, _size }));
                             }
@@ -6042,11 +4988,9 @@ impl Walker<'_> {
                         path_box = None;
                         upath_box = None;
                         pending_move = None;
-                        self.subpaths.keep(&mut shape, &mut user, &mut segments);
+                        self.subpaths.keep(&mut shape);
                         closed.clear();
-                        uops.clear();
                         self.path_points = 0;
-                        curves = false;
                         if clip_pending {
                             state.clipped = true;
                             clip_pending = false;
@@ -6107,13 +5051,9 @@ impl Walker<'_> {
                                     &marks_cache,
                                     &state,
                                     Some(rectangle(state.ctm, [0., 0., 1., 1.])),
-                                    "transformed-image-unit-square",
                                     1,
                                     |r| {
                                         r.set_opt_str("objectId", x_id.as_deref());
-                                        if inventory_fields {
-                                            r.set_u64("operationIndex", op_index as u64);
-                                        }
                                         if stencil {
                                             r.set_bool("stencil", true);
                                         }
@@ -6134,14 +5074,13 @@ impl Walker<'_> {
                                 }
                                 // A transparency group's content starts with no soft mask, alpha 1 and the
                                 // Normal blend mode; the current ones apply to the group as a whole.
-                                let group_dict = x
+                                let group = x
                                     .dict
                                     .get_opt(b"Group")
                                     .and_then(|g| dict(self.doc, g).ok())
                                     .filter(|g| name(g, b"S").as_deref() == Some("Transparency"));
-                                let group = group_dict.is_some();
                                 let state_rare = state.rare.as_deref();
-                                if let Some(g) = group_dict {
+                                if let Some(g) = group {
                                     let isolated = g
                                         .get_opt(b"I")
                                         .and_then(|o| resolve(self.doc, o).ok())
@@ -6172,41 +5111,7 @@ impl Walker<'_> {
                                         crate::leafcode::encode(v, &mut enc);
                                     }
                                     child_rare.groups_encoded = Some(std::rc::Rc::from(enc));
-                                }
-                                if group {
-                                    let child_rare = child.rare_mut();
-                                    if state_rare.is_some_and(|r| r.soft_mask) {
-                                        let masks_rc = child_rare
-                                            .group_masks
-                                            .get_or_insert_with(|| std::rc::Rc::new(Vec::new()));
-                                        std::rc::Rc::make_mut(masks_rc).push(
-                                            state_rare
-                                                .and_then(|r| r.soft_mask_group.as_deref())
-                                                .cloned()
-                                                .unwrap_or(Value::Null),
-                                        );
-                                        let mut enc = Vec::with_capacity(64);
-                                        enc.push(8);
-                                        crate::leafcode::length(masks_rc.len(), &mut enc);
-                                        for v in masks_rc.iter() {
-                                            crate::leafcode::encode(v, &mut enc);
-                                        }
-                                        child_rare.group_masks_encoded =
-                                            Some(std::rc::Rc::from(enc));
-                                    }
                                     child_rare.group_alpha *= state.fill_alpha;
-                                    child_rare.group_blend |= state_rare.is_some_and(|r| r.blend);
-                                    if let Some(mode) =
-                                        state_rare.and_then(|r| r.blend_mode.as_ref())
-                                    {
-                                        if inventory_fields {
-                                            let modes_rc =
-                                                child_rare.group_blend_modes.get_or_insert_with(
-                                                    || std::rc::Rc::new(Vec::new()),
-                                                );
-                                            std::rc::Rc::make_mut(modes_rc).push(mode.to_string());
-                                        }
-                                    }
                                     child_rare.blend_mode = None;
                                     child_rare.soft_mask = false;
                                     child_rare.soft_mask_group = None;
@@ -6226,13 +5131,9 @@ impl Walker<'_> {
                                     &marks_cache,
                                     &child,
                                     bounds,
-                                    "declared-form-bbox",
                                     0,
                                     |r| {
                                         r.set("objectId", &x_id);
-                                        if inventory_fields {
-                                            r.set("operationIndex", &op_index);
-                                        }
                                     },
                                 );
                                 let form_id = value.as_reference().ok();
@@ -6274,9 +5175,6 @@ impl Walker<'_> {
                                 if !complete {
                                     self.leave_out(error(DAMAGED_DATA), false);
                                 }
-                                if retain_path_details {
-                                    child.clip_id = next_clip_id();
-                                }
                                 if child.clip.is_some_and(|c| !(c[2] > c[0] && c[3] > c[1])) {
                                     child.clip_null = true;
                                 }
@@ -6301,9 +5199,7 @@ impl Walker<'_> {
                                 }
                                 walk_res.map_err(StepErr::Stop)?;
                             }
-                            _ => {
-                                self.limitation("Unknown XObject subtype was not classified.");
-                            }
+                            _ => {}
                         }
                     }
                     "BT" => {
@@ -6381,9 +5277,6 @@ impl Walker<'_> {
                                     Object::String(_, _) | Object::Integer(_) | Object::Real(_)
                                 )
                             }) {
-                                if !self.lenient {
-                                    return Err(error("invalid TJ element").into());
-                                }
                                 let stream_key = stream.as_deref().unwrap_or("");
                                 self.stream_syntax_defects
                                 .entry(stream_key.to_string())
@@ -6422,10 +5315,8 @@ impl Walker<'_> {
                                 let font_obj = Object::Reference(font_id);
                                 let metadata = font_object_metadata(self.doc, &font_obj, None)?;
                                 let widths = self.font_widths_for_object(&font_obj)?;
-                                self.fonts_by_id.insert(
-                                    font_id,
-                                    (widths, std::rc::Rc::new(FontFields::new(&metadata))),
-                                );
+                                self.fonts_by_id
+                                    .insert(font_id, (widths, encoded(&metadata)));
                             }
                             self.fonts_by_id[&font_id].clone()
                         } else {
@@ -6452,10 +5343,8 @@ impl Walker<'_> {
                                         )?;
                                         let widths =
                                             self.font_widths(resources, state.font.as_deref())?;
-                                        self.fonts.insert(
-                                            font_key.clone(),
-                                            (widths, std::rc::Rc::new(FontFields::new(&metadata))),
-                                        );
+                                        self.fonts
+                                            .insert(font_key.clone(), (widths, encoded(&metadata)));
                                     }
                                     let entry = self.fonts[&font_key].clone();
                                     self.last_font =
@@ -6468,316 +5357,228 @@ impl Walker<'_> {
                         // Declared-width glyph cells (advance x Ascent/Descent), including spaces.
                         // Each string of a TJ array produces its own run; textBounds is their union.
                         let mut end_matrix: Option<Matrix> = None;
-                        let (text_bounds, text_runs, advance) =
-                            match (&font_widths_opt, state.text_known) {
-                                (Some(font), true)
-                                    if !inventory_fields
-                                        && state.base_ctm == IDENTITY
-                                        && font.writing.is_none() =>
-                                {
-                                    let (run_rects, glyph_rects, kept_opt, after) =
-                                        glyph_cells_fast(
-                                            font,
-                                            show,
-                                            &state,
-                                            &mut self.codes_scratch,
+                        let (text_runs, advance) = match (&font_widths_opt, state.text_known) {
+                            (Some(font), true)
+                                if state.base_ctm == IDENTITY && font.writing.is_none() =>
+                            {
+                                let (run_rects, glyph_rects, kept_opt, after) =
+                                    glyph_cells_fast(font, show, &state, &mut self.codes_scratch)?;
+                                end_matrix = Some(after);
+                                (
+                                    Some((run_rects, None, glyph_rects, kept_opt, None)),
+                                    Some(0.0),
+                                )
+                            }
+                            (Some(font), true) => {
+                                let (runs, mut devices, advance, after, spans) =
+                                    glyph_cells(font, show, &state, &mut self.codes_scratch)?;
+                                end_matrix = Some(after);
+                                // Map each run's text-space span through its stream-local CTM and Form placement.
+                                let placement = state.base_ctm;
+                                let identity_placement = placement == IDENTITY;
+                                let local = if identity_placement {
+                                    state.ctm
+                                } else {
+                                    invert(placement)
+                                        .map_or(state.ctm, |inverse| multiply(inverse, state.ctm))
+                                };
+                                let oblique = !identity_placement
+                                    && ((placement[0].abs() > 1e-9 && placement[1].abs() > 1e-9)
+                                        || (placement[2].abs() > 1e-9
+                                            && placement[3].abs() > 1e-9));
+                                let extent = |k: usize, n: usize| -> Option<(f64, f64)> {
+                                    let c = &runs[k][..n];
+                                    Some((c.first()?[0], c.last()?[2]))
+                                };
+                                let device = |k: usize, n: usize| -> Option<[f64; 4]> {
+                                    extent(k, n)?;
+                                    let (b, t) = (runs[k][0][1], runs[k][0][3]);
+                                    if oblique {
+                                        let (start, span) = &spans[k];
+                                        let (t0, t1) = (span[0][0], span[n - 1][1]);
+                                        let m = multiply(local, *start);
+                                        let own = bbox(
+                                            &[[t0, b], [t1, b], [t1, t], [t0, t]]
+                                                .map(|p| point(m, p[0], p[1])),
                                         )?;
-                                    end_matrix = Some(after);
-                                    (
-                                        None,
-                                        Some((
-                                            run_rects,
-                                            Vec::new(),
-                                            None,
-                                            glyph_rects,
-                                            kept_opt,
-                                            None,
-                                        )),
-                                        Some(0.0),
+                                        return bbox(&[
+                                            point(placement, own[0], own[1]),
+                                            point(placement, own[2], own[3]),
+                                        ]);
+                                    }
+                                    let (start, span) = &spans[k];
+                                    let (t0, t1) = (span[0][0], span[n - 1][1]);
+                                    let m = multiply(state.ctm, *start);
+                                    bbox(
+                                        &[[t0, b], [t1, b], [t1, t], [t0, t]]
+                                            .map(|p| point(m, p[0], p[1])),
                                     )
+                                };
+                                let orig_run_count = runs.len();
+                                let mut kept = Vec::with_capacity(orig_run_count);
+                                let mut run_rects = Vec::with_capacity(orig_run_count);
+                                for (k, run) in runs.iter().enumerate() {
+                                    if let Some(rect) = device(k, run.len()) {
+                                        kept.push(k);
+                                        run_rects.push(rect);
+                                    }
                                 }
-                                (Some(font), true) => {
-                                    let (runs, mut devices, advance, after, spans) =
-                                        glyph_cells(font, show, &state, &mut self.codes_scratch)?;
-                                    end_matrix = Some(after);
-                                    let union = |rects: &[[f64; 4]]| {
-                                        bbox(
-                                            &rects
-                                                .iter()
-                                                .flat_map(|r| [[r[0], r[1]], [r[2], r[3]]])
-                                                .collect::<Vec<_>>(),
-                                        )
-                                    };
-                                    // Map each run's text-space span through its stream-local CTM and Form placement.
-                                    let placement = state.base_ctm;
-                                    let identity_placement = placement == IDENTITY;
-                                    let local = if identity_placement {
-                                        state.ctm
-                                    } else {
-                                        invert(placement).map_or(state.ctm, |inverse| {
-                                            multiply(inverse, state.ctm)
-                                        })
-                                    };
-                                    let oblique = !identity_placement
-                                        && ((placement[0].abs() > 1e-9
-                                            && placement[1].abs() > 1e-9)
-                                            || (placement[2].abs() > 1e-9
-                                                && placement[3].abs() > 1e-9));
-                                    let extent = |k: usize, n: usize| -> Option<(f64, f64)> {
-                                        let c = &runs[k][..n];
-                                        Some((c.first()?[0], c.last()?[2]))
-                                    };
-                                    let device = |k: usize, n: usize| -> Option<[f64; 4]> {
-                                        extent(k, n)?;
-                                        let (b, t) = (runs[k][0][1], runs[k][0][3]);
-                                        if oblique {
+                                // Under an oblique Form placement, preserve each run's box in form-local space.
+                                let owns: Option<Vec<[f64; 4]>> = oblique.then(|| {
+                                    kept.iter()
+                                        .filter_map(|&k| {
+                                            let n = runs[k].len();
+                                            let (b, t) = (runs[k][0][1], runs[k][0][3]);
                                             let (start, span) = &spans[k];
                                             let (t0, t1) = (span[0][0], span[n - 1][1]);
                                             let m = multiply(local, *start);
-                                            let own = bbox(
+                                            bbox(
                                                 &[[t0, b], [t1, b], [t1, t], [t0, t]]
                                                     .map(|p| point(m, p[0], p[1])),
-                                            )?;
-                                            return bbox(&[
-                                                point(placement, own[0], own[1]),
-                                                point(placement, own[2], own[3]),
-                                            ]);
-                                        }
-                                        let (start, span) = &spans[k];
-                                        let (t0, t1) = (span[0][0], span[n - 1][1]);
-                                        let m = multiply(state.ctm, *start);
-                                        bbox(
-                                            &[[t0, b], [t1, b], [t1, t], [t0, t]]
-                                                .map(|p| point(m, p[0], p[1])),
-                                        )
-                                    };
-                                    let orig_run_count = runs.len();
-                                    let mut kept = Vec::with_capacity(orig_run_count);
-                                    let mut run_rects = Vec::with_capacity(orig_run_count);
-                                    for (k, run) in runs.iter().enumerate() {
-                                        if let Some(rect) = device(k, run.len()) {
-                                            kept.push(k);
-                                            run_rects.push(rect);
-                                        }
-                                    }
-                                    // Under an oblique Form placement, preserve each run's box in form-local space.
-                                    let owns: Option<Vec<[f64; 4]>> = oblique.then(|| {
-                                        kept.iter()
-                                            .filter_map(|&k| {
-                                                let n = runs[k].len();
-                                                let (b, t) = (runs[k][0][1], runs[k][0][3]);
-                                                let (start, span) = &spans[k];
-                                                let (t0, t1) = (span[0][0], span[n - 1][1]);
-                                                let m = multiply(local, *start);
-                                                bbox(
-                                                    &[[t0, b], [t1, b], [t1, t], [t0, t]]
-                                                        .map(|p| point(m, p[0], p[1])),
-                                                )
-                                            })
-                                            .collect()
-                                    });
-                                    // Glyph origins along the text line (text space, from the operator's start).
-                                    let origins: Vec<Vec<f64>> = if inventory_fields {
-                                        kept.iter()
-                                            .map(|&k| runs[k].iter().map(|c| c[0]).collect())
-                                            .collect()
-                                    } else {
-                                        Vec::new()
-                                    };
-                                    // Per-glyph cells in device space, mapping form-local bounds under oblique placements.
-                                    let glyph_rects: Vec<Vec<[f64; 4]>> = kept
-                                        .iter()
-                                        .map(|&k| {
-                                            if oblique {
-                                                let (start, span) = &spans[k];
-                                                let m = multiply(local, *start);
-                                                runs[k]
-                                                    .iter()
-                                                    .zip(span)
-                                                    .zip(&devices[k])
-                                                    .map(|((cell, s), device)| {
-                                                        let (t0, t1, b, t) = (
-                                                            s[0],
-                                                            s[0] + cell[2] - cell[0],
-                                                            cell[1],
-                                                            cell[3],
-                                                        );
-                                                        bbox(
-                                                            &[[t0, b], [t1, b], [t1, t], [t0, t]]
-                                                                .map(|p| point(m, p[0], p[1])),
-                                                        )
-                                                        .and_then(|own| {
-                                                            bbox(&[
-                                                                point(placement, own[0], own[1]),
-                                                                point(placement, own[2], own[3]),
-                                                            ])
-                                                        })
-                                                        .unwrap_or(*device)
-                                                    })
-                                                    .collect()
-                                            } else {
-                                                std::mem::take(&mut devices[k])
-                                            }
+                                            )
                                         })
-                                        .collect();
-                                    // Track per-run axis flips introduced by Form placement rotation or mirroring.
-                                    // Under identity placement (page-level text), flips are always `[false, false]`.
-                                    let flips: Option<Vec<[bool; 2]>> = if identity_placement
-                                        && !inventory_fields
-                                    {
-                                        None
-                                    } else if identity_placement || font.writing.is_some() {
-                                        Some(vec![[false, false]; kept.len()])
-                                    } else {
-                                        Some(
-                                            kept.iter()
-                                                .map(|&k| &runs[k])
-                                                .map(|cells| {
-                                                    let (x0, x1) =
-                                                        (cells[0][0], cells[cells.len() - 1][2]);
-                                                    let (x0, x1) = (x0.min(x1), x0.max(x1));
-                                                    let user = rectangle(
-                                                        state.text_matrix,
-                                                        [x0, cells[0][1], x1, cells[0][3]],
+                                        .collect()
+                                });
+                                // Per-glyph cells in device space, mapping form-local bounds under oblique placements.
+                                let glyph_rects: Vec<Vec<[f64; 4]>> = kept
+                                    .iter()
+                                    .map(|&k| {
+                                        if oblique {
+                                            let (start, span) = &spans[k];
+                                            let m = multiply(local, *start);
+                                            runs[k]
+                                                .iter()
+                                                .zip(span)
+                                                .zip(&devices[k])
+                                                .map(|((cell, s), device)| {
+                                                    let (t0, t1, b, t) = (
+                                                        s[0],
+                                                        s[0] + cell[2] - cell[0],
+                                                        cell[1],
+                                                        cell[3],
                                                     );
-                                                    let (p, q) = (
-                                                        point(local, user[0], user[1]),
-                                                        point(local, user[2], user[3]),
-                                                    );
-                                                    let (lo, hi) = (
-                                                        [p[0].min(q[0]), p[1].min(q[1])],
-                                                        [p[0].max(q[0]), p[1].max(q[1])],
-                                                    );
-                                                    let (first, second) = (
-                                                        point(placement, lo[0], lo[1]),
-                                                        point(placement, hi[0], hi[1]),
-                                                    );
-                                                    [first[0] > second[0], first[1] > second[1]]
+                                                    bbox(
+                                                        &[[t0, b], [t1, b], [t1, t], [t0, t]]
+                                                            .map(|p| point(m, p[0], p[1])),
+                                                    )
+                                                    .and_then(|own| {
+                                                        bbox(&[
+                                                            point(placement, own[0], own[1]),
+                                                            point(placement, own[2], own[3]),
+                                                        ])
+                                                    })
+                                                    .unwrap_or(*device)
                                                 })
-                                                .collect(),
-                                        )
-                                    };
-                                    let kept_opt =
-                                        if !inventory_fields && kept.len() == orig_run_count {
-                                            None
+                                                .collect()
                                         } else {
-                                            Some(kept)
-                                        };
-                                    // (The text's bounds only for the inventory read as JSON: not in the validator's records.)
-                                    (
-                                        if inventory_fields {
-                                            union(&run_rects)
-                                        } else {
-                                            None
-                                        },
-                                        Some((
-                                            run_rects,
-                                            origins,
-                                            flips,
-                                            glyph_rects,
-                                            kept_opt,
-                                            owns,
-                                        )),
-                                        Some(advance),
+                                            std::mem::take(&mut devices[k])
+                                        }
+                                    })
+                                    .collect();
+                                // Track per-run axis flips introduced by Form placement rotation or mirroring.
+                                // Under identity placement (page-level text), flips are always `[false, false]`.
+                                let flips: Option<Vec<[bool; 2]>> = if identity_placement {
+                                    None
+                                } else if identity_placement || font.writing.is_some() {
+                                    Some(vec![[false, false]; kept.len()])
+                                } else {
+                                    Some(
+                                        kept.iter()
+                                            .map(|&k| &runs[k])
+                                            .map(|cells| {
+                                                let (x0, x1) =
+                                                    (cells[0][0], cells[cells.len() - 1][2]);
+                                                let (x0, x1) = (x0.min(x1), x0.max(x1));
+                                                let user = rectangle(
+                                                    state.text_matrix,
+                                                    [x0, cells[0][1], x1, cells[0][3]],
+                                                );
+                                                let (p, q) = (
+                                                    point(local, user[0], user[1]),
+                                                    point(local, user[2], user[3]),
+                                                );
+                                                let (lo, hi) = (
+                                                    [p[0].min(q[0]), p[1].min(q[1])],
+                                                    [p[0].max(q[0]), p[1].max(q[1])],
+                                                );
+                                                let (first, second) = (
+                                                    point(placement, lo[0], lo[1]),
+                                                    point(placement, hi[0], hi[1]),
+                                                );
+                                                [first[0] > second[0], first[1] > second[1]]
+                                            })
+                                            .collect(),
                                     )
-                                }
-                                _ => (None, None, None),
-                            };
+                                };
+                                let kept_opt = if kept.len() == orig_run_count {
+                                    None
+                                } else {
+                                    Some(kept)
+                                };
+                                (
+                                    Some((run_rects, flips, glyph_rects, kept_opt, owns)),
+                                    Some(advance),
+                                )
+                            }
+                            _ => (None, None),
+                        };
                         // Which of the operator's strings each run is (strings without glyphs make none).
                         let (
                             text_runs,
-                            glyph_origins,
                             text_run_flips,
                             glyph_rects,
                             text_run_strings,
                             text_runs_own,
                         ) = match text_runs {
-                            Some((r, o, f, g, k, w)) => (Some(r), Some(o), f, Some(g), k, w),
-                            None => (None, None, None, None, None, None),
+                            Some((r, f, g, k, w)) => (Some(r), f, Some(g), k, w),
+                            None => (None, None, None, None, None),
                         };
-                        let sidecar_operands = self.sidecar_operands;
-                        if sidecar_operands {
-                            let leaf_idx = self.leaves.len();
-                            self.text_operands.push_show(leaf_idx, show);
-                        }
+                        self.text_operands.push_show(self.leaves.len(), show);
                         self.leaf(
                             "text",
                             stream.as_deref(),
                             &marks_cache,
                             &state,
                             None,
-                            "requires-glyph-decoder",
                             3,
                             |r| {
-                                if inventory_fields {
-                                    r.set_u64("operationIndex", op_index as u64);
-                                }
                                 r.set_str("operator", op.operator);
-                                if !sidecar_operands {
-                                    r.set_written("operands", |out| {
-                                        encode_objects(op.operands, out)
-                                    });
-                                }
-                                if inventory_fields || state.font.is_some() {
+                                if state.font.is_some() {
                                     r.set_opt_str("fontName", state.font.as_deref());
                                 }
-                                metadata.write(r);
+                                r.set_encoded("fontMetadata", &metadata);
                                 r.set_f64("fontSize", state.font_size);
-                                if inventory_fields || state.text_known {
+                                if state.text_known {
                                     r.set_opt_f64_slice(
                                         "textMatrix",
                                         state.text_known.then_some(state.text_matrix.as_slice()),
                                     );
                                 }
-                                if inventory_fields {
-                                    r.set_f64_slice("textLineMatrix", &state.text_line);
-                                    r.set_f64("charSpacing", state.char_space);
-                                    r.set_f64("wordSpacing", state.word_space);
-                                }
-                                r.set_f64("horizontalScale", state.horizontal_scale);
-                                r.set_f64("textRise", state.rise);
                                 r.set_i64("renderMode", state.render_mode);
-                                if inventory_fields {
-                                    r.set_opt_f64_slice(
-                                        "textBounds",
-                                        text_bounds.as_ref().map(|b| b.as_slice()),
-                                    );
-                                }
-                                if inventory_fields || text_runs.is_some() {
+                                if text_runs.is_some() {
                                     r.set_written("textRuns", |out| {
                                         encode_opt_rects(text_runs.as_deref(), out)
                                     });
                                 }
-                                if inventory_fields || text_runs_own.is_some() {
+                                if text_runs_own.is_some() {
                                     r.set_written("textRunsOwn", |out| {
                                         encode_opt_rects(text_runs_own.as_deref(), out)
                                     });
                                 }
-                                if inventory_fields || text_run_strings.is_some() {
+                                if text_run_strings.is_some() {
                                     r.set_written("textRunStrings", |out| {
                                         encode_opt_usizes(text_run_strings.as_deref(), out)
                                     });
                                 }
-                                if inventory_fields || text_run_flips.is_some() {
+                                if text_run_flips.is_some() {
                                     r.set_written("textRunFlips", |out| {
                                         encode_opt_flips(text_run_flips.as_deref(), out)
                                     });
                                 }
-                                if inventory_fields {
-                                    r.set_written("glyphOrigins", |out| {
-                                        encode_opt_f64_runs(glyph_origins.as_deref(), out)
-                                    });
-                                }
-                                if inventory_fields || glyph_rects.is_some() {
+                                if glyph_rects.is_some() {
                                     r.set_written("glyphRects", |out| {
                                         encode_opt_rect_runs(glyph_rects.as_deref(), out)
                                     });
-                                }
-                                if inventory_fields {
-                                    r.set_opt_str(
-                                        "textBoundsSource",
-                                        text_bounds.map(|_| "declared-widths"),
-                                    );
                                 }
                             },
                         );
@@ -6785,7 +5586,6 @@ impl Walker<'_> {
                             (Some(_), Some(after)) => state.text_matrix = after,
                             _ => state.text_known = false,
                         }
-                        self.limitation("Text bounds and Unicode require font/glyph decoding; raw PDF strings are not Unicode text.");
                     }
                     "sh" => {
                         let shading_name = op.operands.first().and_then(|o| o.as_name().ok());
@@ -6821,36 +5621,19 @@ impl Walker<'_> {
                             &marks_cache,
                             &state,
                             bbox,
-                            if bbox.is_some() {
-                                "shading-bbox"
-                            } else {
-                                "requires-shading-bounds"
-                            },
                             0,
                             |r| {
-                                if inventory_fields {
-                                    r.set("operationIndex", &op_index);
-                                }
                                 r.set("shadingId", &shading);
                                 if let Some(res) = &shading_resource {
                                     r.set("shadingResource", res);
                                 }
                             },
                         );
-                        if bbox.is_none() {
-                            self.limitation(
-                                "Shading bounds require the shading domain and clipping geometry.",
-                            );
-                        }
                     }
                     // lopdf decodes BI...ID...EI into one operation; like an image XObject it paints the unit square.
-                    // The validator's renderer also gets the image itself (when lopdf kept its data).
+                    // The renderer gets the image itself too, if lopdf kept its data.
                     "BI" => {
-                        let inline_stream = op
-                            .operands
-                            .first()
-                            .and_then(|o| o.as_stream().ok())
-                            .filter(|_| self.lenient);
+                        let inline_stream = op.operands.first().and_then(|o| o.as_stream().ok());
                         let mut stencil = false;
                         if let Some(s) = inline_stream {
                             stencil = s
@@ -6861,24 +5644,19 @@ impl Walker<'_> {
                                 == Some(true);
                         }
                         let doc_ref = self.doc;
-                        let skip_inline_payload = !inventory_fields
-                            && (state.clip_null
-                                || self.stream_unpainted > 0
-                                || marks_cache.oc_hidden
-                                || self.xobject_oc_hidden > 0);
+                        let skip_inline_payload = state.clip_null
+                            || self.stream_unpainted > 0
+                            || marks_cache.oc_hidden
+                            || self.xobject_oc_hidden > 0;
                         self.leaf(
                             "image",
                             stream.as_deref(),
                             &marks_cache,
                             &state,
                             Some(rectangle(state.ctm, [0., 0., 1., 1.])),
-                            "transformed-image-unit-square",
                             1,
                             |r| {
                                 r.set_bool("inline", true);
-                                if inventory_fields {
-                                    r.set_u64("operationIndex", op_index as u64);
-                                }
                                 if stencil {
                                     r.set_bool("stencil", true);
                                 }
@@ -6886,12 +5664,7 @@ impl Walker<'_> {
                                     if let Some(s) = inline_stream {
                                         r.set_written("inlineImage", |out| {
                                             encode_inline_image(
-                                                &s.dict,
-                                                resources,
-                                                doc_ref,
-                                                &s.content,
-                                                !inventory_fields,
-                                                out,
+                                                &s.dict, resources, doc_ref, &s.content, out,
                                             );
                                         });
                                     }
@@ -6904,7 +5677,7 @@ impl Walker<'_> {
                 Ok(())
             })();
             match res {
-                Err(StepErr::Skip(reason)) if self.lenient => {
+                Err(StepErr::Skip(reason)) => {
                     self.xobject_oc_hidden = hidden;
                     // Operands that do not fit the operator are reported as such.
                     let zeros = vec![Object::Real(0.); fast_nums.map_or(0, <[f64]>::len)];
@@ -6914,76 +5687,44 @@ impl Walker<'_> {
                     }
                     Ok(())
                 }
-                other => other,
+                Err(StepErr::Stop(reason)) => Err(reason),
+                Ok(()) => Ok(()),
             }
         };
-        if stream_mode {
-            let mut op_index = 0usize;
-            let (mut damage, mut lost) = (None, None);
-            let mut on_damage = |found, rest_lost: bool| {
-                damage.get_or_insert(found);
-                if rest_lost {
-                    lost = Some(found);
-                }
-            };
-            // (One call for both modes, so that the compiler can put `step` into the loop.)
-            let read = Operations::for_each_fast(
-                &cleaned,
-                if tolerant { Some(&mut on_damage) } else { None },
-                |op| {
-                    let r = step(op_index, op);
-                    op_index += 1;
-                    r
-                },
+        let mut op_index = 0usize;
+        let (mut damage, mut lost) = (None, None);
+        let mut on_damage = |found, rest_lost: bool| {
+            damage.get_or_insert(found);
+            if rest_lost {
+                lost = Some(found);
+            }
+        };
+        let read = Operations::for_each_fast(&cleaned, Some(&mut on_damage), |op| {
+            let r = step(op_index, op);
+            op_index += 1;
+            r
+        });
+        if let Some(damage) = damage {
+            self.stream_syntax_defects.insert(
+                defect_key.to_string(),
+                crate::content_model::syntax_error(damage),
             );
-            if let Some(damage) = damage {
-                self.stream_syntax_defects.insert(
-                    defect_key.to_string(),
-                    crate::content_model::syntax_error(damage),
-                );
-                // The stream can lose its rest, or be no content at all. The page that draws it
-                // keeps the rest of its content.
-                if let Some(damage) = lost {
-                    self.leave_out(error(damage), true);
-                } else if mostly_unreadable(&cleaned) {
-                    self.leave_out(error("the content stream is mostly unreadable"), true);
-                }
-            }
-            match read {
-                Ok(()) => {}
-                Err(lopdf::content::ContentEachError::Parse(e)) => {
-                    self.state_violation = None;
-                    return Err(error(e));
-                }
-                Err(lopdf::content::ContentEachError::Callback(StepErr::Stop(reason), _)) => {
-                    if !self.lenient {
-                        self.state_violation = None;
-                    }
-                    return Err(reason);
-                }
-                Err(lopdf::content::ContentEachError::Callback(StepErr::Skip(reason), rest)) => {
-                    if self.state_violation.is_some() {
-                        if let Err(parse_err) = Operations::validate_strict_tail(rest) {
-                            self.state_violation = None;
-                            return Err(error(parse_err));
-                        }
-                    }
-                    return Err(reason);
-                }
-            }
-        } else if let Some(content) = predecoded {
-            for (op_index, op) in content.iter().enumerate() {
-                if let Err(StepErr::Skip(reason) | StepErr::Stop(reason)) =
-                    step(op_index, lopdf::content::FastOp::General(op))
-                {
-                    return Err(reason);
-                }
+            // The stream can lose its rest, or be no content at all. The page that draws it
+            // keeps the rest of its content.
+            if let Some(damage) = lost {
+                self.leave_out(error(damage), true);
+            } else if mostly_unreadable(&cleaned) {
+                self.leave_out(error("the content stream is mostly unreadable"), true);
             }
         }
-        if !self.lenient && (!stack.is_empty() || marks.len() != inherited_marks.len()) {
-            return Err(error("unbalanced graphics or marked content"));
+        match read {
+            Ok(()) => Ok(()),
+            Err(lopdf::content::ContentEachError::Parse(e)) => {
+                self.state_violation = None;
+                Err(error(e))
+            }
+            Err(lopdf::content::ContentEachError::Callback(reason, _)) => Err(reason),
         }
-        Ok(())
     }
 }
 
@@ -7003,26 +5744,7 @@ fn mostly_unreadable(content: &[u8]) -> bool {
     errors + unknown > known
 }
 
-/// Content leaves of a Form XObject painted with `ctm` (using default hooks).
-pub fn form_leaves(
-    doc: &Document,
-    form: ObjectId,
-    ctm: Matrix,
-) -> Result<(Vec<Value>, Vec<Value>), String> {
-    form_leaves_with_hooks(doc, form, ctm, &DEFAULT_HOOKS)
-}
-
-/// Content leaves of a Form XObject painted with `ctm` and `hooks`.
-pub fn form_leaves_with_hooks(
-    doc: &Document,
-    form: ObjectId,
-    ctm: Matrix,
-    hooks: &dyn ScanHooks,
-) -> Result<(Vec<Value>, Vec<Value>), String> {
-    stream_leaves(doc, form, ctm, true, hooks)
-}
-
-/// What a form or a pattern's cell paints, as `validator_inventory_records` has it for a page.
+/// What a form or a pattern's cell paints, as records like those of a page.
 pub(crate) struct Painted {
     pub leaves: RecordBatch,
     pub clips: Vec<Value>,
@@ -7036,7 +5758,7 @@ pub(crate) struct PaintCost {
     pub record_bytes: usize,
 }
 
-/// `form_leaves` for the renderer, for a form that uses the fonts and functions of others.
+/// What a form paints with `ctm`.
 pub(crate) fn form_painted(
     doc: &Document,
     form: ObjectId,
@@ -7044,38 +5766,19 @@ pub(crate) fn form_painted(
     reading: &DocumentReading,
     cost: &mut PaintCost,
 ) -> Result<Painted, String> {
-    stream_painted(
-        doc,
-        form,
-        ctm,
-        true,
-        false,
-        Some(reading),
-        &DEFAULT_HOOKS,
-        cost,
-    )
+    let matrix = match doc.get_object(form).and_then(Object::as_stream) {
+        Ok(stream) => stream.dict.get(b"Matrix").ok(),
+        Err(_) => None,
+    };
+    let ctm = match matrix {
+        Some(matrix) => multiply(ctm, numbers::<6>(doc, matrix)?),
+        None => ctm,
+    };
+    stream_painted(doc, form, ctm, reading, cost)
 }
 
-/// Leaves of a tiling pattern's cell (ISO 32000-1, 8.7.3.1) painted with `matrix` (default hooks).
-pub fn pattern_leaves(
-    doc: &Document,
-    pattern: ObjectId,
-    matrix: Matrix,
-) -> Result<(Vec<Value>, Vec<Value>), String> {
-    pattern_leaves_with_hooks(doc, pattern, matrix, &DEFAULT_HOOKS)
-}
-
-/// Leaves of a tiling pattern's cell painted with `matrix` and `hooks`.
-pub fn pattern_leaves_with_hooks(
-    doc: &Document,
-    pattern: ObjectId,
-    matrix: Matrix,
-    hooks: &dyn ScanHooks,
-) -> Result<(Vec<Value>, Vec<Value>), String> {
-    stream_leaves(doc, pattern, matrix, false, hooks)
-}
-
-/// `pattern_leaves` for the renderer, for a pattern that uses the fonts and functions of others.
+/// What the cell of a tiling pattern paints. `matrix` is that of the cell, so the pattern's own
+/// does not apply.
 pub(crate) fn pattern_painted(
     doc: &Document,
     pattern: ObjectId,
@@ -7083,122 +5786,14 @@ pub(crate) fn pattern_painted(
     reading: &DocumentReading,
     cost: &mut PaintCost,
 ) -> Result<Painted, String> {
-    stream_painted(
-        doc,
-        pattern,
-        matrix,
-        false,
-        false,
-        Some(reading),
-        &DEFAULT_HOOKS,
-        cost,
-    )
+    stream_painted(doc, pattern, matrix, reading, cost)
 }
 
-/// Content leaves parsed from raw stream bytes with `ctm`, `clip`, and `hooks`.
-pub fn content_leaves_with_hooks(
-    doc: &Document,
-    bytes: &[u8],
-    ctm: Matrix,
-    clip: [f64; 4],
-    name: &str,
-    hooks: &dyn ScanHooks,
-) -> Result<(Vec<Value>, Vec<Value>), String> {
-    let resources = Dictionary::new();
-    let mut state = State {
-        ctm,
-        ..State::default()
-    };
-    state.clipped = true;
-    state.clip = intersect(None, Some(rectangle(ctm, clip)));
-    let parents = HashMap::new();
-    let oc = OcConfig::from_doc(doc);
-    let functions = Functions::default();
-    let mut walker = Walker {
-        oc: &oc,
-        doc,
-        parents: &parents,
-        hooks,
-        leaves: RecordBatch::default(),
-        clip_table: Vec::new(),
-        clip_ids: HashMap::new(),
-        clip_uses: 0,
-        stream_unpainted: 0,
-        xobject_oc_hidden: 0,
-        limitations: HashSet::new(),
-        active_forms: HashSet::new(),
-        operations: 0,
-        decoded_bytes: bytes.len(),
-        mark_bytes: 0,
-        glyphs: 0,
-        strings: 0,
-        path_points: 0,
-        clip_bytes: Default::default(),
-        share: None,
-        color_work: 0,
-        oc_hidden: HashMap::new(),
-        fonts: HashMap::new(),
-        fonts_by_id: HashMap::new(),
-        last_font: None,
-        color_spaces: HashMap::new(),
-        last_cs: None,
-        patterns: HashMap::new(),
-        last_pattern: None,
-        ext_gstates: HashMap::new(),
-        last_gs: None,
-        any_clipped: false,
-        subpaths: Default::default(),
-        codes_scratch: Vec::new(),
-        inventory_fields: true,
-        sidecar_operands: false,
-        text_operands: TextOperands::default(),
-        sequences: Vec::new(),
-        state_violation: None,
-        unread: Vec::new(),
-        stream_syntax_defects: HashMap::new(),
-        sequence_count: 0,
-        lenient: true,
-        invalid_colours: Vec::new(),
-        invalid_colour_count: 0,
-        reading: None,
-        functions: &functions,
-    };
-    walker.walk(
-        bytes,
-        &resources,
-        None,
-        None,
-        Some(name.to_string()),
-        state,
-        &[],
-        0,
-    )?;
-    let clips = walker.clip_values();
-    Ok((walker.leaves.iter().map(|r| r.to_value()).collect(), clips))
-}
-
-fn stream_leaves(
-    doc: &Document,
-    form: ObjectId,
-    ctm: Matrix,
-    apply_matrix: bool,
-    hooks: &dyn ScanHooks,
-) -> Result<(Vec<Value>, Vec<Value>), String> {
-    let mut cost = PaintCost::default();
-    let painted = stream_painted(doc, form, ctm, apply_matrix, true, None, hooks, &mut cost)?;
-    let leaves = painted.leaves.iter().map(|r| r.to_value()).collect();
-    Ok((leaves, painted.clips))
-}
-
-#[allow(clippy::too_many_arguments)]
 fn stream_painted(
     doc: &Document,
     form: ObjectId,
     ctm: Matrix,
-    apply_matrix: bool,
-    inventory_fields: bool,
-    reading: Option<&DocumentReading>,
-    hooks: &dyn ScanHooks,
+    reading: &DocumentReading,
     cost: &mut PaintCost,
 ) -> Result<Painted, String> {
     let stream = doc
@@ -7213,21 +5808,18 @@ fn stream_painted(
         .transpose()?
         .cloned()
         .unwrap_or_default();
-    let mut state = State {
-        ctm,
-        ..State::default()
-    };
-    if let (true, Ok(matrix)) = (apply_matrix, stream.dict.get(b"Matrix")) {
-        state.ctm = multiply(ctm, numbers::<6>(doc, matrix)?);
-    }
     let bounds = stream
         .dict
         .get_opt(b"BBox")
         .map(|o| numbers::<4>(doc, o))
         .transpose()?
-        .map(|b| rectangle(state.ctm, b));
-    state.clipped = true;
-    state.clip = intersect(None, bounds);
+        .map(|b| rectangle(ctm, b));
+    let state = State {
+        ctm,
+        clipped: true,
+        clip: intersect(None, bounds),
+        ..State::default()
+    };
     // What cannot be read may be as long as any other.
     cost.bytes = MAX_BYTES;
     let bytes = stream
@@ -7235,57 +5827,8 @@ fn stream_painted(
         .map_err(error)?;
     cost.bytes = bytes.len();
     let parents = HashMap::new();
-    let unshared = DocumentReading::default();
-    let shared = reading.unwrap_or(&unshared);
-    let mut walker = Walker {
-        oc: shared.oc(doc),
-        doc,
-        parents: &parents,
-        hooks,
-        leaves: RecordBatch::default(),
-        clip_table: Vec::new(),
-        clip_ids: HashMap::new(),
-        clip_uses: 0,
-        stream_unpainted: 0,
-        xobject_oc_hidden: 0,
-        limitations: HashSet::new(),
-        active_forms: HashSet::from([form]),
-        operations: 0,
-        decoded_bytes: bytes.len(),
-        mark_bytes: 0,
-        glyphs: 0,
-        strings: 0,
-        path_points: 0,
-        clip_bytes: Default::default(),
-        share: None,
-        color_work: 0,
-        oc_hidden: HashMap::new(),
-        fonts: HashMap::new(),
-        fonts_by_id: HashMap::new(),
-        last_font: None,
-        color_spaces: HashMap::new(),
-        last_cs: None,
-        patterns: HashMap::new(),
-        last_pattern: None,
-        ext_gstates: HashMap::new(),
-        last_gs: None,
-        any_clipped: false,
-        subpaths: Default::default(),
-        codes_scratch: Vec::new(),
-        inventory_fields,
-        sidecar_operands: false,
-        text_operands: TextOperands::default(),
-        sequences: Vec::new(),
-        state_violation: None,
-        unread: Vec::new(),
-        stream_syntax_defects: HashMap::new(),
-        sequence_count: 0,
-        lenient: true,
-        invalid_colours: Vec::new(),
-        invalid_colour_count: 0,
-        reading,
-        functions: &shared.functions,
-    };
+    let mut walker = Walker::new(doc, &parents, reading, &DEFAULT_HOOKS);
+    walker.decoded_bytes = bytes.len();
     let resources_owner = match stream.dict.get_opt(b"Resources") {
         Some(Object::Reference(id)) => Some(ResourceOwner::ResourcesDict(*id)),
         Some(_) => Some(ResourceOwner::ObjectWithResources(form)),
@@ -7313,129 +5856,69 @@ fn stream_painted(
     })
 }
 
-pub fn inventory(doc: &Document, pages: &[ObjectId], page_index: u32) -> Result<Value, String> {
-    inventory_with(
-        doc,
-        pages,
-        page_index,
-        true,
-        false,
-        false,
-        &DocumentReading::default(),
-        None,
-        &DEFAULT_HOOKS,
-    )
-    .map(|(inventory, _, _)| inventory)
-}
-
-/// `inventory` for document-wide validation: an unreadable ParentTree leaves MCIDs unowned
-/// (recording `parentTreeError`) instead of rejecting the page.
-pub fn validator_inventory(
-    doc: &Document,
-    pages: &[ObjectId],
-    page_index: u32,
-) -> Result<Value, String> {
-    inventory_with(
-        doc,
-        pages,
-        page_index,
-        false,
-        false,
-        false,
-        &DocumentReading::default(),
-        None,
-        &DEFAULT_HOOKS,
-    )
-    .map(|(inventory, _, _)| inventory)
-}
-
-/// `validator_inventory_records` sharing document-wide cached readings across pages.
-pub fn validator_inventory_records_with(
-    doc: &Document,
-    pages: &[ObjectId],
-    page_index: u32,
-    reading: &DocumentReading,
-) -> Result<(Value, Vec<Record>), String> {
-    validator_inventory_records_with_hooks(doc, pages, page_index, reading, &DEFAULT_HOOKS)
-}
-
-/// `validator_inventory_records_with` parameterized by `ScanHooks`.
-pub fn validator_inventory_records_with_hooks(
-    doc: &Document,
-    pages: &[ObjectId],
-    page_index: u32,
-    reading: &DocumentReading,
-    hooks: &dyn ScanHooks,
-) -> Result<(Value, Vec<Record>), String> {
-    inventory_with(
-        doc, pages, page_index, false, true, false, reading, None, hooks,
-    )
-    .map(|(inventory, batch, _)| (inventory, batch.into_records()))
-}
-
-/// Internal batch variant avoiding per-leaf `Record` allocations when packing immediately.
-pub(crate) fn validator_inventory_batch_with_hooks(
-    doc: &Document,
-    pages: &[ObjectId],
-    page_index: u32,
-    reading: &DocumentReading,
-    share: &PageShare<'_>,
-    hooks: &dyn ScanHooks,
-) -> Result<(Value, RecordBatch, TextOperands), String> {
-    let share = Some(share);
-    inventory_with(
-        doc, pages, page_index, false, true, true, reading, share, hooks,
-    )
+/// What a page paints, and what is wrong with its content.
+pub(crate) struct PageWalk {
+    pub media_box: Option<[f64; 4]>,
+    pub crop_box: Option<[f64; 4]>,
+    pub rotation: i64,
+    pub leaves: RecordBatch,
+    /// The operands of the text operators, by leaf.
+    pub text_operands: TextOperands,
+    /// The clip paths that `clipShapeIds` of a leaf name.
+    pub clips: Vec<Value>,
+    /// Every marked-content sequence, painted or not.
+    pub sequences: Vec<Value>,
+    /// The first operator that is not permitted where it is.
+    pub state_violation: Option<String>,
+    /// The first syntax error of each content stream, by object (`""` is the page itself).
+    pub syntax_defects: BTreeMap<String, String>,
+    pub invalid_colours: Vec<String>,
+    pub unread: Vec<Unread>,
 }
 
 /// Document-wide cached readings shared across threads walking pages of the same document:
-/// optional-content config, lenient ParentTree, indirect font width tables, the values that fonts
+/// optional-content config, ParentTree, indirect font width tables, the values that fonts
 /// share, and the functions.
 #[derive(Default)]
 pub struct DocumentReading {
     oc: std::sync::OnceLock<OcConfig>,
-    parent_tree: std::sync::OnceLock<ParentTree>,
+    parent_tree: std::sync::OnceLock<HashMap<i64, Object>>,
     fonts: std::sync::Mutex<DocumentFontsCache>,
     pub(crate) font_values: FontValues,
     pub(crate) functions: Functions,
 }
 
-/// A ParentTree's entries by key, and any error encountered while reading it strictly.
-type ParentTree = (HashMap<i64, Object>, Option<String>);
-
 impl DocumentReading {
     fn oc(&self, doc: &Document) -> &OcConfig {
         self.oc.get_or_init(|| OcConfig::from_doc(doc))
     }
+
+    /// The entries of the document's ParentTree by key, as far as they can be read.
+    fn parent_tree(&self, doc: &Document) -> &HashMap<i64, Object> {
+        self.parent_tree.get_or_init(|| {
+            let mut parents = HashMap::new();
+            let root = doc.catalog().and_then(|c| c.get(b"StructTreeRoot"));
+            let root = root.ok().and_then(|root| dict(doc, root).ok());
+            if let Some(tree) = root.and_then(|root| root.get_opt(b"ParentTree")) {
+                number_tree(doc, tree, &mut parents, &mut HashSet::new(), 0);
+            }
+            parents
+        })
+    }
 }
 
-/// Reads a ParentTree for validation: strictly, or else what can be read of it.
-fn lenient_parent_tree(doc: &Document, parent_tree: &Object) -> ParentTree {
-    let mut parents = HashMap::new();
-    let Err(e) = tree(doc, parent_tree, &mut parents, &mut HashMap::new(), 0) else {
-        return (parents, None);
-    };
-    parents.clear();
-    lenient_tree(doc, parent_tree, &mut parents, &mut HashSet::new(), 0);
-    (parents, Some(e))
-}
-
-#[allow(clippy::too_many_arguments)]
-fn inventory_with(
+/// Reads the content of a page. An error if nothing of it can be read.
+pub(crate) fn walk_page(
     doc: &Document,
     pages: &[ObjectId],
-    page_index: u32,
-    strict_parent_tree: bool,
-    records: bool,
-    sidecar_operands: bool,
+    page_index: usize,
     reading: &DocumentReading,
     share: Option<&PageShare<'_>>,
     hooks: &dyn ScanHooks,
-) -> Result<(Value, RecordBatch, TextOperands), String> {
+) -> Result<PageWalk, String> {
     let page = *pages
-        .get(page_index as usize)
+        .get(page_index)
         .ok_or("MASK_PAGE_INVALID: page index out of range")?;
-    let page_id = format!("{}:{}", page.0, page.1);
     let page_dict = doc.get_dictionary(page).map_err(error)?;
     let attrs = inherited(doc, page)?;
     let box_attr =
@@ -7448,7 +5931,7 @@ fn inventory_with(
     let crop_raw = box_attr(&attrs, b"CropBox", "invalid page CropBox")?;
     let media = match box_attr(&attrs, b"MediaBox", "invalid page MediaBox")? {
         Some(m) => Some(m),
-        None if !strict_parent_tree => match crop_raw {
+        None => match crop_raw {
             Some(c) => Some(c),
             None => box_attr(page_dict, b"TrimBox", "invalid page TrimBox")
                 .ok()
@@ -7464,84 +5947,6 @@ fn inventory_with(
                         .flatten()
                 }),
         },
-        None => return Err(error("missing MediaBox")),
-    };
-    let crop = crop_raw.or(media);
-    let rotation = attrs
-        .get_opt(b"Rotate")
-        .and_then(|o| o.as_i64().ok())
-        .unwrap_or(0);
-    let user_unit = page_dict
-        .get_opt(b"UserUnit")
-        .filter(|o| !matches!(resolve(doc, o), Ok(Object::Null)))
-        .map(|o| number(doc, o))
-        .transpose()?
-        .unwrap_or(1.);
-    let mut read_here: Option<ParentTree> = None;
-    let mut read_before: Option<&ParentTree> = None;
-    let mut structure = Structure {
-        doc,
-        role_map: HashMap::new(),
-        nodes: Vec::new(),
-        references: Vec::new(),
-        active: HashSet::new(),
-        visited: HashSet::new(),
-    };
-    let mut structure_error = None;
-    if let Ok(root) = doc.catalog().and_then(|c| c.get(b"StructTreeRoot")) {
-        // ISO 32000-1, 7.3.9: specifying null as a dictionary entry's value is equivalent
-        // to omitting the entry.
-        if !matches!(resolve(doc, root), Ok(Object::Null)) {
-            let root = dict(doc, root)?;
-            let logical = if !strict_parent_tree {
-                Ok(())
-            } else {
-                (|structure: &mut Structure| -> Result<(), String> {
-                    if let Ok(map) = root.get(b"RoleMap") {
-                        if !matches!(resolve(doc, map), Ok(Object::Null)) {
-                            for (k, v) in dict(doc, map)?.iter() {
-                                let target = resolve(doc, v)?.as_name().map_err(error)?;
-                                structure.role_map.insert(
-                                    String::from_utf8_lossy(k).into_owned(),
-                                    String::from_utf8_lossy(target).into_owned(),
-                                );
-                            }
-                        }
-                    }
-                    if let Ok(k) = root.get(b"K") {
-                        if !matches!(resolve(doc, k), Ok(Object::Null)) {
-                            structure.kids(k, None, None, "root/K", 0)?;
-                        }
-                    }
-                    Ok(())
-                })(&mut structure)
-            };
-            if let Err(e) = logical {
-                if strict_parent_tree {
-                    return Err(e);
-                }
-                structure.nodes.clear();
-                structure.references.clear();
-                structure_error = Some(e);
-            }
-            if let Ok(parent_tree) = root.get(b"ParentTree") {
-                if !matches!(resolve(doc, parent_tree), Ok(Object::Null)) {
-                    if strict_parent_tree {
-                        let mut parents = HashMap::new();
-                        tree(doc, parent_tree, &mut parents, &mut HashMap::new(), 0)?;
-                        read_here = Some((parents, None));
-                    } else {
-                        let read = || lenient_parent_tree(doc, parent_tree);
-                        read_before = Some(reading.parent_tree.get_or_init(read));
-                    }
-                }
-            }
-        }
-    }
-    let no_tree: ParentTree = (HashMap::new(), None);
-    let (parents, parent_tree_error) = match (read_before, &read_here) {
-        (Some(read), _) | (None, Some(read)) => (&read.0, read.1.clone()),
-        (None, None) => (&no_tree.0, None),
     };
     let resources = attrs
         .get_opt(b"Resources")
@@ -7549,83 +5954,35 @@ fn inventory_with(
         .map(|o| dict(doc, o))
         .transpose();
     let (resources, resources_error) = match resources {
-        Err(reason) if !strict_parent_tree => (Dictionary::new(), Some(reason)),
-        resources => (resources?.cloned().unwrap_or_default(), None),
+        Err(reason) => (Dictionary::new(), Some(reason)),
+        Ok(resources) => (resources.cloned().unwrap_or_default(), None),
     };
     let (bytes, complete) = checked_page_content(doc, page, share)?;
-    let key = page_dict
-        .get_opt(b"StructParents")
-        .and_then(|o| o.as_i64().ok());
-    let mut walker = Walker {
-        oc: reading.oc(doc),
-        doc,
-        parents,
-        hooks,
-        leaves: RecordBatch::with_capacity_hint(bytes.len()),
-        clip_table: Vec::new(),
-        clip_ids: HashMap::new(),
-        clip_uses: 0,
-        stream_unpainted: 0,
-        xobject_oc_hidden: 0,
-        limitations: HashSet::new(),
-        active_forms: HashSet::new(),
-        operations: 0,
-        decoded_bytes: bytes.len(),
-        mark_bytes: 0,
-        glyphs: 0,
-        strings: 0,
-        path_points: 0,
-        clip_bytes: Default::default(),
-        color_work: 0,
-        oc_hidden: HashMap::new(),
-        fonts: HashMap::new(),
-        fonts_by_id: HashMap::new(),
-        last_font: None,
-        color_spaces: HashMap::new(),
-        last_cs: None,
-        patterns: HashMap::new(),
-        last_pattern: None,
-        ext_gstates: HashMap::new(),
-        last_gs: None,
-        any_clipped: false,
-        subpaths: Default::default(),
-        codes_scratch: Vec::new(),
-        inventory_fields: !records,
-        sidecar_operands,
-        text_operands: TextOperands::default(),
-        sequences: Vec::new(),
-        state_violation: None,
-        unread: Vec::new(),
-        stream_syntax_defects: HashMap::new(),
-        sequence_count: 0,
-        lenient: !strict_parent_tree,
-        invalid_colours: Vec::new(),
-        invalid_colour_count: 0,
-        reading: Some(reading),
-        share,
-        functions: &reading.functions,
-    };
+    let mut walker = Walker::new(doc, reading.parent_tree(doc), reading, hooks);
+    walker.leaves = RecordBatch::with_capacity_hint(bytes.len());
+    walker.decoded_bytes = bytes.len();
+    walker.share = share;
     if let Some(reason) = resources_error {
         walker.leave_out(reason, false);
     }
     if !complete {
         walker.leave_out(error(DAMAGED_DATA), false);
     }
-    let resources_owner = inherited_resources_owner(doc, page);
-    match walker.walk(
+    let walked = walker.walk(
         &bytes,
         &resources,
-        resources_owner,
-        key,
+        inherited_resources_owner(doc, page),
+        page_dict
+            .get_opt(b"StructParents")
+            .and_then(|o| o.as_i64().ok()),
         None,
         State::default(),
         &[],
         0,
-    ) {
-        // What was read before a limit was reached stays.
-        Err(reason) if walker.lenient => walker.leave_out(reason, false),
-        Err(_) if walker.state_violation.is_some() => {}
-        result => result?,
+    );
+    // What was read before a limit was reached stays.
+    if let Err(reason) = walked {
+        walker.leave_out(reason, false);
     }
     if walker.color_work > MAX_COLOR_WORK {
         walker.leave_out(error("colour function limit"), false);
@@ -7634,118 +5991,33 @@ fn inventory_with(
         share.add_work(page_budget::work(0, walker.operations));
         share.add_extra(walker.clip_bytes.get());
     }
-    let mut annotations = Vec::new();
-    if let Ok(annots) = page_dict.get(b"Annots") {
-        if let Ok(arr) = resolve(doc, annots).and_then(|o| o.as_array().map_err(error)) {
-            for annotation in arr {
-                if annotations.len() >= MAX_ITEMS {
-                    return Err(error("annotation item limit"));
-                }
-                // A reference to an object that is missing or could not be read is null (ISO 32000
-                // 7.3.10): no annotation, not a page whose content cannot be analysed.
-                let Ok(d) = dict(doc, annotation) else {
-                    continue;
-                };
-                // Likewise, an annotation lacking a valid 4-number /Rect (ISO 32000-1, 12.5.2)
-                // must not abort page content walking and discard text/path leaves.
-                let Ok(bounds) = d
-                    .get(b"Rect")
-                    .map_err(error)
-                    .and_then(|r| numbers::<4>(doc, r))
-                else {
-                    continue;
-                };
-                let normalized = [
-                    bounds[0].min(bounds[2]),
-                    bounds[1].min(bounds[3]),
-                    bounds[0].max(bounds[2]),
-                    bounds[1].max(bounds[3]),
-                ];
-                let key = d.get_opt(b"StructParent").and_then(|o| o.as_i64().ok());
-                annotations.push(json!({"id":object_id(annotation),"subtype":name(d,b"Subtype"),"bounds":normalized,"ownerId":key.and_then(|k|parents.get(&k)).and_then(object_id),"flags":d.get_opt(b"F").and_then(|o|o.as_i64().ok()),"geometryKind":"annotation-rect"}));
-            }
-        }
-    }
-    if walker.any_clipped {
-        walker
-            .limitations
-            .insert("Geometric bounds do not apply clipping intersections or soft masks.".into());
-    }
-    let (leaves, records) = if records {
-        (Vec::new(), std::mem::take(&mut walker.leaves))
-    } else {
-        (
-            walker
-                .leaves
-                .iter()
-                .map(|r| r.to_value())
-                .collect::<Vec<_>>(),
-            RecordBatch::default(),
-        )
+    let clips = std::mem::take(&mut walker.clip_table).into_iter();
+    let value = |shape: std::rc::Rc<ClipShape>| {
+        std::rc::Rc::try_unwrap(shape).map_or_else(|r| r.value.clone(), |s| s.value)
     };
-    let (mcid_groups, element_groups) = groups(&leaves, &structure.nodes);
-    let artifact_indices = leaves
-        .iter()
-        .filter(|v| v["artifact"] == true)
-        .map(|v| v["index"].clone())
-        .collect::<Vec<_>>();
-    let unowned_indices = leaves
-        .iter()
-        .filter(|v| {
-            v["kind"] != "form"
-                && !v["markedContent"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .any(|m| !m["ownerId"].is_null())
-        })
-        .map(|v| v["index"].clone())
-        .collect::<Vec<_>>();
-    let mut limitations = walker.limitations.into_iter().collect::<Vec<_>>();
-    limitations.sort();
-    let owners = key
-        .and_then(|k| parents.get(&k))
-        .map(|o| resolve(doc, o))
-        .transpose()?
-        .and_then(|o| o.as_array().ok())
-        .map(|entries| {
-            entries
-                .iter()
-                .enumerate()
-                .map(|(mcid, o)| json!({"mcid":mcid,"ownerId":object_id(o)}))
-                .collect::<Vec<_>>()
-        })
-        .unwrap_or_default();
-    let clip_shapes: Vec<Value> = walker
-        .clip_table
-        .into_iter()
-        .map(|s| std::rc::Rc::try_unwrap(s).map_or_else(|r| r.value.clone(), |s| s.value))
-        .collect();
-    let mut inventory = json!({"version":1,"pageIndex":page_index,"pageObjectId":page_id,"page":{"pageIndex":page_index,"pageObjectId":page_id,"mediaBox":media,"cropBox":crop,"rotation":rotation,"userUnit":user_unit},"coordinateSystem":"PDF user space; unrotated left/bottom/right/top; no UserUnit scaling","mediaBox":media,"cropBox":crop,"rotation":rotation,"userUnit":user_unit,"roleMap":structure.role_map,"mcidOwners":owners,"operatorStateViolation":walker.state_violation,"unread":walker.unread,"streamSyntaxDefects":walker.stream_syntax_defects,"invalidColourOperands":walker.invalid_colours,"invalidColourOperandCount":walker.invalid_colour_count,"limitations":limitations,"glyphBoundsComplete":false,"parentTreeError":parent_tree_error,"structureError":structure_error});
-    // The arrays of values are moved in (json! would serialize each into a copy of itself).
-    let object = inventory.as_object_mut().expect("an object");
-    for (key, values) in [
-        ("clipShapes", clip_shapes),
-        ("structureNodes", structure.nodes),
-        ("structureReferences", structure.references),
-        ("mcidGroups", mcid_groups),
-        ("structureGroups", element_groups),
-        ("contentLeaves", leaves),
-        ("markedSequences", walker.sequences),
-        ("artifactFragmentIndices", artifact_indices),
-        ("unownedFragmentIndices", unowned_indices),
-        ("annotations", annotations),
-    ] {
-        object.insert(key.to_string(), Value::Array(values));
-    }
-    Ok((inventory, records, walker.text_operands))
+    Ok(PageWalk {
+        media_box: media,
+        crop_box: crop_raw.or(media),
+        rotation: attrs
+            .get_opt(b"Rotate")
+            .and_then(|o| o.as_i64().ok())
+            .unwrap_or(0),
+        clips: clips.map(value).collect(),
+        leaves: walker.leaves,
+        text_operands: walker.text_operands,
+        sequences: walker.sequences,
+        state_violation: walker.state_violation,
+        syntax_defects: walker.stream_syntax_defects,
+        invalid_colours: walker.invalid_colours,
+        unread: walker.unread,
+    })
 }
 
 /// Concatenates `/Contents` array streams per ISO 32000-1, 7.7.3.3 (Table 30):
 /// separates adjacent streams with LF when between lexical tokens or after a `%` comment,
 /// while preserving split literal strings `(...)`, hex strings `<...>`, and inline-image
 /// `BI ... ID ... EI` payloads without injecting corrupting newline bytes.
-pub(crate) struct ContentStreamJoiner {
+struct ContentStreamJoiner {
     out: Vec<u8>,
     parts: usize,
     scanned: usize,
@@ -7970,7 +6242,7 @@ impl ContentStreamJoiner {
         self.scanned = len;
     }
 
-    pub(crate) fn push_owned(&mut self, part: Vec<u8>) {
+    fn push_owned(&mut self, part: Vec<u8>) {
         if self.parts == 0 && self.out.is_empty() {
             self.out = part;
             self.parts = 1;
@@ -8114,6 +6386,19 @@ fn checked_page_content(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::leafcode::Record;
+    use lopdf::dictionary;
+
+    /// A page read on its own.
+    fn walked(doc: &Document, page: ObjectId) -> PageWalk {
+        let reading = DocumentReading::default();
+        walk_page(doc, &[page], 0, &reading, None, &DefaultHooks).unwrap()
+    }
+    /// The leaves of a page as JSON values.
+    fn leaves_of(doc: &Document, page: ObjectId) -> Vec<Value> {
+        let leaves = walked(doc, page).leaves;
+        leaves.iter().map(|leaf| leaf.to_value()).collect()
+    }
 
     /// `operand_numbers` is `number` over the operands collected, then their count checked.
     #[test]
@@ -8173,12 +6458,12 @@ mod tests {
         ];
         for object in &objects {
             let (mut direct, mut via) = (Vec::new(), Vec::new());
-            encode_object(object, &mut direct);
+            encode_object(object, false, &mut direct);
             crate::leafcode::encode(&object_json(object), &mut via);
             assert_eq!(direct, via, "{object:?}");
         }
         let (mut direct, mut via) = (Vec::new(), Vec::new());
-        encode_objects(&objects, &mut direct);
+        encode_object(&Object::Array(objects.clone()), false, &mut direct);
         crate::leafcode::encode(
             &Value::Array(objects.iter().map(object_json).collect()),
             &mut via,
@@ -8202,8 +6487,8 @@ mod tests {
         assert_eq!(widths.width(0xD6D0, 2), 777.);
     }
     /// Three pages with marked content owned through a ParentTree whose two kids hold keys 0
-    /// and 1, and 1 again with 2 when `duplicate` (a tree that cannot be read whole).
-    fn owned_pages(duplicate: bool) -> (Document, Vec<ObjectId>) {
+    /// and 1, and 1 again with 2 when `duplicate`. Also gives the owner of each page's content.
+    fn owned_pages(duplicate: bool) -> (Document, Vec<ObjectId>, Vec<ObjectId>) {
         let mut doc = Document::with_version("1.7");
         let tree_id = doc.new_object_id();
         let elements: Vec<ObjectId> = (0..4)
@@ -8227,33 +6512,30 @@ mod tests {
         let catalog =
             doc.add_object(dictionary! {"Type"=>"Catalog","Pages"=>tree_id,"StructTreeRoot"=>root});
         doc.trailer.set("Root", catalog);
-        (doc, pages)
+        (doc, pages, elements)
     }
     #[test]
     fn pages_walked_with_a_shared_reading_are_walked_alike() {
-        let walk = |doc: &Document, pages: &[ObjectId], i: u32, reading: &DocumentReading| {
-            let (inventory, records) =
-                validator_inventory_records_with(doc, pages, i, reading).unwrap();
-            let records: Vec<_> = records.iter().map(Record::to_value).collect();
-            (inventory, records)
+        let walk = |doc: &Document, pages: &[ObjectId], i: usize, reading: &DocumentReading| {
+            let walk = walk_page(doc, pages, i, reading, None, &DefaultHooks).unwrap();
+            let leaves: Vec<_> = walk.leaves.iter().map(|leaf| leaf.to_value()).collect();
+            (leaves, walk.sequences)
         };
         for duplicate in [false, true] {
-            let (doc, pages) = owned_pages(duplicate);
+            let (doc, pages, elements) = owned_pages(duplicate);
             let shared = DocumentReading::default();
-            for i in 0..3 {
+            for (i, (number, generation)) in elements.into_iter().take(3).enumerate() {
                 let alone = walk(&doc, &pages, i, &DocumentReading::default());
                 assert_eq!(
                     walk(&doc, &pages, i, &shared),
                     alone,
                     "{duplicate}, page {i}"
                 );
-                assert!(!alone.1[0]["markedContent"][0]["ownerId"].is_null());
-                if duplicate {
-                    assert_eq!(
-                        alone.0["parentTreeError"],
-                        json!("SEMANTIC_PDF_INVALID: duplicate ParentTree key")
-                    );
-                }
+                assert_eq!(
+                    alone.0[0]["markedContent"][0]["ownerId"],
+                    format!("{number}:{generation}"),
+                    "{duplicate}, page {i}"
+                );
             }
         }
     }
@@ -8332,79 +6614,17 @@ mod tests {
         doc
     }
     #[test]
-    fn original_page_keeps_content_appearances_and_inheritance() {
-        let source = fixture();
-        let pages = source.get_pages().into_values().collect::<Vec<_>>();
-        let result = Document::load_mem(&page_pdf(&source, &pages, 0).unwrap()).unwrap();
-        let selected = result.get_pages()[&1];
-        assert_eq!(
-            source.get_page_content(pages[0]),
-            result.get_page_content(selected)
-        );
-        assert_eq!(
-            result
-                .get_dictionary(selected)
-                .unwrap()
-                .get(b"Annots")
-                .unwrap()
-                .as_array()
-                .unwrap()
-                .len(),
-            3
-        );
-        assert!(result.catalog().unwrap().has(b"AcroForm"));
-        assert!(page_pdf(&source, &pages, 1)
-            .unwrap_err()
-            .starts_with("MASK_PAGE_INVALID"));
-    }
-    #[test]
-    fn inventory_preserves_mcid_owner_and_never_invents_glyph_bounds() {
-        let source = fixture();
-        let pages = source.get_pages().into_values().collect::<Vec<_>>();
-        let result = inventory(&source, &pages, 0).unwrap();
-        assert_eq!(result["annotations"].as_array().unwrap().len(), 3);
-        assert!(!result["structureNodes"].as_array().unwrap().is_empty());
-        let texts = result["contentLeaves"]
-            .as_array()
-            .unwrap()
+    fn text_leaves_have_their_owner_and_no_bounds() {
+        let doc = fixture();
+        let leaves = leaves_of(&doc, doc.get_pages()[&1]);
+        assert_eq!(leaves.len(), 2);
+        assert!(leaves
             .iter()
-            .filter(|v| v["kind"] == "text")
-            .collect::<Vec<_>>();
-        assert!(!texts.is_empty());
-        assert!(texts.iter().all(|v| v["bounds"].is_null()));
-        assert!(texts.iter().any(|v| v["artifact"] == true));
-        assert!(result["mcidOwners"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|v| !v["ownerId"].is_null()));
-        assert_eq!(result["glyphBoundsComplete"], false);
-        assert!(result["limitations"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|v| v.as_str().unwrap().contains("glyph")));
-    }
-    #[test]
-    fn role_map_chains_and_cycles_are_explicit() {
-        let source = fixture();
-        let mut structure = Structure {
-            doc: &source,
-            role_map: HashMap::from([
-                ("Custom".into(), "Intermediate".into()),
-                ("Intermediate".into(), "P".into()),
-            ]),
-            nodes: vec![],
-            references: vec![],
-            active: HashSet::new(),
-            visited: HashSet::new(),
-        };
-        assert_eq!(
-            structure.role_chain("Custom").unwrap(),
-            ["Custom", "Intermediate", "P"]
-        );
-        structure.role_map.insert("P".into(), "Custom".into());
-        assert!(structure.role_chain("Custom").is_err());
+            .all(|leaf| leaf["kind"] == "text" && leaf["bounds"].is_null()));
+        assert_eq!(leaves[0]["artifact"], false);
+        assert!(leaves[0]["markedContent"][0]["ownerId"].is_string());
+        assert_eq!(leaves[1]["artifact"], true);
+        assert!(leaves[1]["markedContent"][0]["ownerId"].is_null());
     }
     #[test]
     fn matrix_order_preserves_pdf_user_space() {
@@ -8440,13 +6660,8 @@ mod tests {
             "Resources",
             dictionary! {"XObject"=>dictionary!{"Fm"=>form}},
         );
-        let result = inventory(&doc, &[page], 0).unwrap();
-        let leaf = result["contentLeaves"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|v| v["kind"] == "path")
-            .unwrap();
+        let leaves = leaves_of(&doc, page);
+        let leaf = leaves.iter().find(|v| v["kind"] == "path").unwrap();
         assert_eq!(leaf["bounds"], json!([18., 35., 22., 47.]));
         assert_eq!(
             leaf["markedContent"][0]["ownerId"],
@@ -8456,15 +6671,9 @@ mod tests {
             leaf["markedContent"][0]["streamObjectId"],
             format!("{}:{}", form.0, form.1)
         );
-        assert_eq!(result["structureNodes"][0]["mappedRole"], "P");
-        assert_eq!(
-            result["mcidGroups"][0]["bounds"],
-            json!([18., 35., 22., 47.])
-        );
-        assert_eq!(result["mcidGroups"][0]["boundsComplete"], false); // Form clipping is explicit.
     }
     #[test]
-    fn malformed_text_or_parent_tree_is_rejected() {
+    fn wrong_operands_are_named_and_the_first_owner_of_a_key_counts() {
         let mut doc = fixture();
         let page = doc.get_pages()[&1];
         let contents = doc.add_object(lopdf::Stream::new(
@@ -8476,19 +6685,17 @@ mod tests {
             .as_dict_mut()
             .unwrap()
             .set("Contents", contents);
-        let result = inventory(&doc, &[page], 0).unwrap();
         assert_eq!(
-            result["operatorStateViolation"],
-            "Operator 'Tj' has operand 1 of the wrong type; expected string"
+            walked(&doc, page).state_violation.as_deref(),
+            Some("Operator 'Tj' has operand 1 of the wrong type; expected string")
         );
-        let mut map = HashMap::new();
-        let bad = dictionary! {"Nums"=>vec![1.into(),Object::Null,1.into(),Object::Null]};
-        assert!(tree(&doc, &bad.into(), &mut map, &mut HashMap::new(), 0)
-            .unwrap_err()
-            .contains("duplicate"));
+        let twice = dictionary! {"Nums"=>vec![1.into(),2.into(),1.into(),3.into(),"x".into(),4.into(),5.into()]};
+        let mut entries = HashMap::new();
+        number_tree(&doc, &twice.into(), &mut entries, &mut HashSet::new(), 0);
+        assert_eq!(entries, HashMap::from([(1, 2.into())]));
     }
     #[test]
-    fn text_leaves_preserve_font_descriptor_bbox_without_guessing_ink_bounds() {
+    fn text_leaves_name_their_font_and_use_standard_widths() {
         let mut doc = fixture();
         let page = doc.get_pages()[&1];
         let descriptor=doc.add_object(dictionary!{"Type"=>"FontDescriptor","FontName"=>"Helvetica","FontBBox"=>vec![(-166).into(),(-225).into(),1000.into(),931.into()],"Ascent"=>718,"Descent"=>-207});
@@ -8500,33 +6707,24 @@ mod tests {
         let node = doc.get_object_mut(page).unwrap().as_dict_mut().unwrap();
         node.set("Contents", content);
         node.set("Resources", dictionary! {"Font"=>dictionary!{"F1"=>font}});
-        let result = inventory(&doc, &[page], 0).unwrap();
-        let leaf = &result["contentLeaves"][0];
-        assert_eq!(leaf["baseFontName"], "Helvetica");
-        assert_eq!(leaf["fontBBox"], json!([-166., -225., 1000., 931.]));
-        assert_eq!(leaf["fontMetadata"]["metricsSource"], "FontDescriptor");
-        assert_eq!(leaf["fontMetadata"]["ascent"], 718.);
+        let leaf = &leaves_of(&doc, page)[0];
+        assert_eq!(leaf["fontMetadata"]["baseFontName"], "Helvetica");
         assert_eq!(leaf["fontMetadata"]["fontName"], "Helvetica");
         assert!(leaf["fontMetadata"]["fontWeight"].is_null());
-        assert!(leaf["fontMatrix"].is_null());
         assert!(leaf["bounds"].is_null());
         let cid=doc.add_object(dictionary!{"Type"=>"Font","Subtype"=>"CIDFontType2","BaseFont"=>"CustomCID","FontDescriptor"=>descriptor});
         let type0=doc.add_object(dictionary!{"Type"=>"Font","Subtype"=>"Type0","BaseFont"=>"Composite","DescendantFonts"=>vec![Object::Reference(cid)]});
         let resources = dictionary! {"Font"=>dictionary!{"F0"=>type0}};
         let metadata = font_metadata(&doc, &resources, Some("F0")).unwrap();
-        assert_eq!(metadata["fontBBox"], json!([-166., -225., 1000., 931.]));
         assert_eq!(metadata["baseFontName"], "Composite");
         assert_eq!(metadata["descendantBaseFontName"], "CustomCID");
         let plain = dictionary! {"Font"=>dictionary!{"F1"=>dictionary!{"Subtype"=>"Type1","BaseFont"=>"Helvetica"}}};
         let metadata = font_metadata(&doc, &plain, Some("F1")).unwrap();
         assert_eq!(metadata["baseFontName"], "Helvetica");
-        assert!(metadata["fontBBox"].is_null());
-        assert!(metadata["fontMatrix"].is_null());
-        assert!(metadata["metricsSource"].is_null());
         // Standard 14 without /Widths: AFM width of 'x' (500) with the descriptor's Ascent/Descent.
         assert_eq!(
-            leaf["textBounds"],
-            json!([0., 385. - 0.207 * 18., 9., 385. + 0.718 * 18.])
+            leaf["textRuns"],
+            json!([[0., 385. - 0.207 * 18., 9., 385. + 0.718 * 18.]])
         );
         let alias = dictionary! {"Subtype"=>"TrueType","BaseFont"=>"Arial,Bold","Encoding"=>dictionary!{"Differences"=>vec![65.into(),Object::Name(b"space".to_vec())]}};
         let widths = font_widths(
@@ -8561,7 +6759,7 @@ mod tests {
         assert!(font_widths(&doc, &unknown, Some("F3")).unwrap().is_none());
     }
     #[test]
-    fn unreadable_structure_tree_keeps_validator_content() {
+    fn content_is_read_without_a_readable_structure_tree() {
         let mut doc = fixture();
         let page = doc.get_pages()[&1];
         let bad = doc.add_object(dictionary! {"Type"=>"StructElem","K"=>0});
@@ -8573,10 +6771,7 @@ mod tests {
             .as_dict_mut()
             .unwrap()
             .set("StructTreeRoot", root);
-        assert!(inventory(&doc, &[page], 0).is_err());
-        let result = validator_inventory(&doc, &[page], 0).unwrap();
-        assert!(!result["contentLeaves"].as_array().unwrap().is_empty());
-        assert!(result["structureError"].is_null());
+        assert_eq!(leaves_of(&doc, page).len(), 2);
     }
     #[test]
     fn text_run_box_ends_at_last_glyph_origin_plus_width() {
@@ -8597,9 +6792,7 @@ mod tests {
         let node = doc.get_object_mut(page).unwrap().as_dict_mut().unwrap();
         node.set("Contents", content);
         node.set("Resources", dictionary! {"Font"=>dictionary!{"F1"=>font}});
-        let right = inventory(&doc, &[page], 0).unwrap()["contentLeaves"][0]["textRuns"][0][2]
-            .as_f64()
-            .unwrap();
+        let right = leaves_of(&doc, page)[0]["textRuns"][0][2].as_f64().unwrap();
         assert!((right - 107.66).abs() < 1e-9, "{}", right);
     }
     #[test]
@@ -8624,25 +6817,22 @@ mod tests {
             "Resources",
             dictionary! {"Font"=>dictionary!{"F1"=>font,"F0"=>type0}},
         );
-        let result = inventory(&doc, &[page], 0).unwrap();
-        let leaves = result["contentLeaves"].as_array().unwrap();
+        let leaves = leaves_of(&doc, page);
         // Descriptor Ascent/Descent, not FontBBox; the trailing space (2.5 + word spacing) moves the cursor.
-        assert_eq!(leaves[0]["textBounds"], json!([100., 198., 107.5, 208.]));
-        assert_eq!(leaves[0]["textBoundsSource"], "declared-widths");
+        assert_eq!(leaves[0]["textRuns"], json!([[100., 198., 107.5, 208.]]));
         assert!(leaves[0]["bounds"].is_null());
         // Second show starts after x + space + Tw = 9.5; its TJ adjustment of -1000 adds 10 between glyphs.
         assert_eq!(
             leaves[1]["textMatrix"],
             json!([1., 0., 0., 1., 109.5, 200.])
         );
-        assert_eq!(leaves[1]["textBounds"], json!([109.5, 198., 129.5, 208.]));
         // A TJ array keeps one run per string, as separate content items.
         assert_eq!(
             leaves[1]["textRuns"],
             json!([[109.5, 198., 114.5, 208.], [124.5, 198., 129.5, 208.]])
         );
         // Identity-H: two-byte CIDs, /W list and range forms; word spacing never applies.
-        assert_eq!(leaves[2]["textBounds"], json!([0., -2., 10., 8.]));
+        assert_eq!(leaves[2]["textRuns"], json!([[0., -2., 10., 8.]]));
     }
     #[test]
     fn identity_v_text_follows_vertical_writing_metrics() {
@@ -8659,10 +6849,7 @@ mod tests {
         let node = doc.get_object_mut(page).unwrap().as_dict_mut().unwrap();
         node.set("Contents", content);
         node.set("Resources", dictionary! {"Font"=>dictionary!{"F0"=>type0}});
-        let runs = |doc: &Document| {
-            let result = inventory(doc, &[page], 0).unwrap();
-            result["contentLeaves"][0]["textRuns"].clone()
-        };
+        let runs = |doc: &Document| leaves_of(doc, page)[0]["textRuns"].clone();
         assert_eq!(
             runs(&doc),
             json!([[97., 189.2, 103., 199.2], [97., 184.2, 103., 194.2]])
@@ -8710,11 +6897,10 @@ mod tests {
             "Resources",
             dictionary! {"Font"=>dictionary!{"F0"=>type0,"F3"=>type3}},
         );
-        let result = inventory(&doc, &[page], 0).unwrap();
-        let leaves = result["contentLeaves"].as_array().unwrap();
-        assert_eq!(leaves[0]["textBounds"], json!([0., -2., 2.5, 8.]));
-        assert_eq!(leaves[1]["textBounds"], json!([2.5, -2., 12.5, 8.]));
-        assert_eq!(leaves[2]["textBounds"], json!([0., 50., 0.71, 60.]));
+        let leaves = leaves_of(&doc, page);
+        assert_eq!(leaves[0]["textRuns"], json!([[0., -2., 2.5, 8.]]));
+        assert_eq!(leaves[1]["textRuns"], json!([[2.5, -2., 12.5, 8.]]));
+        assert_eq!(leaves[2]["textRuns"], json!([[0., 50., 0.71, 60.]]));
     }
     #[test]
     fn tj_numbers_fold_into_the_string_step_and_curves_are_bounded_by_their_extrema() {
@@ -8731,8 +6917,7 @@ mod tests {
         let node = doc.get_object_mut(page).unwrap().as_dict_mut().unwrap();
         node.set("Contents", content);
         node.set("Resources", dictionary! {"Font"=>dictionary!{"F1"=>font}});
-        let result = inventory(&doc, &[page], 0).unwrap();
-        let leaves = result["contentLeaves"].as_array().unwrap();
+        let leaves = leaves_of(&doc, page);
         let runs = leaves[0]["textRuns"].as_array().unwrap();
         for run in runs {
             assert_eq!(run[1].as_f64(), Some(176.6));
@@ -8740,47 +6925,28 @@ mod tests {
         assert_eq!(leaves[1]["bounds"], json!([0., 0., 100., 75.]));
     }
     #[test]
-    fn path_operators_and_curves_are_written_as_json_arrays() {
+    fn painted_paths_have_their_subpaths_in_device_space() {
         let mut doc = fixture();
         let page = doc.get_pages()[&1];
         let content = doc.add_object(lopdf::Stream::new(
             Dictionary::new(),
-            b"2 0 0 2 0 0 cm 10 20 m 30 40 l 1 2 3 4 5 6 c 7 8 9 10 v h 0 0 5 5 re B".to_vec(),
+            b"2 0 0 2 0 0 cm 10 20 m 30 40 l h 30 0 m 40 0 l 0 0 5 5 re B".to_vec(),
         ));
         doc.get_object_mut(page)
             .unwrap()
             .as_dict_mut()
             .unwrap()
             .set("Contents", content);
-        let result = inventory(&doc, &[page], 0).unwrap();
-        let leaf = &result["contentLeaves"][0];
-        assert_eq!(
-            leaf["rasterPath"],
-            json!([
-                ["m", 10., 20.],
-                ["l", 30., 40.],
-                ["c", 1., 2., 3., 4., 5., 6.],
-                ["c", 5., 6., 7., 8., 9., 10.],
-                ["h"],
-                ["m", 0., 0.],
-                ["l", 5., 0.],
-                ["l", 5., 5.],
-                ["l", 0., 5.],
-                ["h"]
-            ])
-        );
-        assert_eq!(
-            leaf["strokeCurves"],
-            json!([
-                [
-                    [20., 40.],
-                    [60., 80.],
-                    [[2., 4.], [6., 8.], [10., 12.]],
-                    [[10., 12.], [14., 16.], [18., 20.]]
-                ],
-                [[0., 0.], [10., 0.], [10., 10.], [0., 10.]]
-            ])
-        );
+        let leaf = &leaves_of(&doc, page)[0];
+        let subpaths = json!([
+            [[20., 40.], [60., 80.]],
+            [[60., 0.], [80., 0.]],
+            [[0., 0.], [10., 0.], [10., 10.], [0., 10.]]
+        ]);
+        assert_eq!(leaf["subpaths"], subpaths);
+        assert_eq!(leaf["strokeSubpaths"], subpaths);
+        assert_eq!(leaf["strokeClosed"], json!([true, false, true]));
+        assert_eq!(leaf["bounds"], json!([0., 0., 80., 80.]));
     }
     #[test]
     fn a_string_advance_scales_by_tz_over_100_last() {
@@ -8798,8 +6964,7 @@ mod tests {
         let node = doc.get_object_mut(page).unwrap().as_dict_mut().unwrap();
         node.set("Contents", content);
         node.set("Resources", dictionary! {"Font"=>dictionary!{"F1"=>font}});
-        let result = inventory(&doc, &[page], 0).unwrap();
-        let leaves = result["contentLeaves"].as_array().unwrap();
+        let leaves = leaves_of(&doc, page);
         assert_eq!(
             leaves[0]["textRuns"][1][1].as_f64(),
             Some(419.62319999999994)
@@ -8858,38 +7023,6 @@ mod tests {
         crate::leafcode::encode_serialize(&subpaths, &mut b);
         assert_eq!(a, b);
 
-        let segs = vec![vec![
-            Segment::Point([1.0, 2.0]),
-            Segment::Cubic([[3.0, 4.0], [5.0, 6.0], [7.0, 8.0]]),
-        ]];
-        a.clear();
-        b.clear();
-        encode_stroke_curves(&segs, &mut a);
-        crate::leafcode::encode_serialize(&segs, &mut b);
-        assert_eq!(a, b);
-
-        let ops = vec![
-            PathOp::Move([0.0, 1.0]),
-            PathOp::Line([2.0, 3.0]),
-            PathOp::Curve([1.0, 2.0, 3.0, 4.0, 5.0, 6.0]),
-            PathOp::Close,
-        ];
-        a.clear();
-        b.clear();
-        encode_path_ops(&ops, &mut a);
-        crate::leafcode::encode_serialize(&ops, &mut b);
-        assert_eq!(a, b);
-
-        let closed = vec![true, false];
-        a.clear();
-        b.clear();
-        encode_fill_shape(&subpaths, &closed, true, &mut a);
-        crate::leafcode::encode(
-            &json!({"points": &subpaths, "closed": [true, true]}),
-            &mut b,
-        );
-        assert_eq!(a, b);
-
         let mut rec_direct = Record::default();
         rec_direct.set_bool("b", true);
         rec_direct.set_null("n");
@@ -8941,14 +7074,7 @@ mod tests {
         crate::leafcode::encode_serialize(&flips, &mut b);
         assert_eq!(a, b);
 
-        let origins = Some(vec![vec![0.0, 12.5], vec![]]);
-        a.clear();
-        b.clear();
-        encode_opt_f64_runs(origins.as_deref(), &mut a);
-        crate::leafcode::encode_serialize(&origins, &mut b);
-        assert_eq!(a, b);
-
-        // Verify direct `encode_inline_image` matches `inline_image_dict` + `object_json` + `hex` bit-for-bit.
+        // An inline image: its abbreviations written out and its colour space looked up.
         let doc = Document::with_version("1.7");
         let resources = dictionary! {
             "ColorSpace" => dictionary! { "CS1" => Object::Name(b"DeviceRGB".to_vec()) }
@@ -8962,35 +7088,22 @@ mod tests {
             "IM" => false,
             "D" => vec![Object::Integer(0), Object::Integer(1)],
         };
-        let mut expanded = inline_image_dict(&raw_dict);
-        expanded.set("ColorSpace", Object::Name(b"DeviceRGB".to_vec()));
-        let expected_val = json!({"dict": object_json(&Object::Dictionary(expanded)), "data": hex(&[0x01, 0xab, 0xff])});
+        let expected = json!({
+            "data": "01abff",
+            "dict": {
+                "Width": 2,
+                "Height": 1,
+                "BitsPerComponent": 8,
+                "ColorSpace": {"name": "DeviceRGB"},
+                "Filter": [{"name": "ASCII85Decode"}, {"name": "FlateDecode"}],
+                "ImageMask": false,
+                "Decode": [0, 1]
+            }
+        });
         a.clear();
         b.clear();
-        encode_inline_image(
-            &raw_dict,
-            &resources,
-            &doc,
-            &[0x01, 0xab, 0xff],
-            false,
-            &mut a,
-        );
-        crate::leafcode::encode(&expected_val, &mut b);
-        assert_eq!(a, b);
-        let mut compact_a = Vec::new();
-        encode_inline_image(
-            &raw_dict,
-            &resources,
-            &doc,
-            &[0x01, 0xab, 0xff],
-            true,
-            &mut compact_a,
-        );
-        assert_eq!(
-            crate::leafcode::decode(&mut compact_a.as_slice()),
-            expected_val
-        );
-
+        encode_inline_image(&raw_dict, &resources, &doc, &[0x01, 0xab, 0xff], &mut a);
+        assert_eq!(crate::leafcode::decode(&mut a.as_slice()), expected);
         // Verify `encode_inline_image_fast` matches `encode_inline_image` bit-for-bit across
         // unfiltered device colorspaces, filtered + `/DP <<...>>` sub-dictionaries, stencil masks,
         // and `/Resources/ColorSpace` resolution.
@@ -9011,7 +7124,6 @@ mod tests {
                 &resources,
                 &doc,
                 &flat_stream.content,
-                false,
                 &mut expected_bytes,
             );
             let mut fast_hits = 0usize;
@@ -9024,7 +7136,7 @@ mod tests {
                         &resources,
                         &doc,
                         img.data,
-                        false,
+                        None,
                         &mut fast_bytes,
                     );
                 }
@@ -9037,7 +7149,7 @@ mod tests {
     }
 
     #[test]
-    fn validator_walk_preserves_leaves_across_unmatched_q_and_emc() {
+    fn content_after_unmatched_q_and_emc_is_read() {
         let mut doc = fixture();
         let page = doc.get_pages()[&1];
         let content = doc.add_object(lopdf::Stream::new(
@@ -9049,17 +7161,9 @@ mod tests {
             .as_dict_mut()
             .unwrap()
             .set("Contents", content);
-        // Strict inventory still rejects unmatched Q.
-        assert!(inventory(&doc, &[page], 0).is_err());
-        // Lenient validator mode preserves all three painted paths before and after stray Q/EMC.
-        let val = validator_inventory(&doc, &[page], 0).unwrap();
-        let paths: Vec<_> = val["contentLeaves"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter(|v| v["kind"] == "path")
-            .collect();
-        assert_eq!(paths.len(), 3);
+        let leaves = leaves_of(&doc, page);
+        assert_eq!(leaves.len(), 3);
+        assert!(leaves.iter().all(|leaf| leaf["kind"] == "path"));
     }
 
     #[test]
