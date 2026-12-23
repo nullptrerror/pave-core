@@ -1307,7 +1307,12 @@ fixtures! { document;
     "doc-title-path" => "title is a Windows path in Info and XMP", || {
         let mut d = basic(); let t = "C:\\Users\\fixture\\report.docx"; d.meta.title = Some(t.into()); d.meta.xmp_title = Some(t.into()); d.finish()
     };
-    "doc-no-outline" => "headings and no outline (bookmarks)", || { let mut d = basic(); d.meta.outline = None; d.finish() };
+    "doc-no-outline" => "headings and no outline (bookmarks) in a document of one page, which needs none", || { let mut d = basic(); d.meta.outline = None; d.finish() };
+    "doc-no-outline-two-pages" => "headings and no outline (bookmarks) in a document of two pages", || {
+        let mut d = basic(); d.meta.outline = None;
+        let next = d.add_page(); let heading = d.elem(None, "H2"); d.text(heading, next, 72.0, 690.0, 16.0, "The next page");
+        d.finish()
+    };
     "doc-lang-private-use" => "catalog /Lang x-fixture (a private use tag)", || { let mut d = basic(); d.meta.lang = Some("x-fixture".into()); d.finish() };
     "doc-lang-iana" => "catalog /Lang i-klingon (an IANA registration)", || { let mut d = basic(); d.meta.lang = Some("i-klingon".into()); d.finish() };
     "doc-lang-primary-unknown" => "catalog /Lang abcde (a primary subtag of five letters)", || { let mut d = basic(); d.meta.lang = Some("abcde".into()); d.finish() };
