@@ -3,6 +3,7 @@
 - **Upstream crate:** `lopdf` `0.45.0`
 - **Upstream repository:** `https://github.com/J-F-Liu/lopdf`
 - **Upstream licence:** `MIT` (see `LICENSE`)
+- **Version of this fork:** its own number, which does not say which upstream version it is based on. It goes up with every release that changes the patches.
 
 ## Patches applied
 

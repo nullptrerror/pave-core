@@ -11,7 +11,18 @@ Pure Rust and WebAssembly PDF/UA-1 (ISO 14289-1), PDF/UA-2 (ISO 14289-2), Matter
 - **WebAssembly package (`@nxf/pave-core`):** browser and Node ESM WebAssembly bindings (`crates/pave-wasm`).
 - **Opt-in AI layout detection weights:** clean-room ONNX models (`pave-ai-clean-v1-fp16w.onnx` / `int8w`, trained on permissively licensed public datasets) are distributed separately via [GitHub Releases (`models-v1`)](https://github.com/nullptrerror/pave-core/releases/tag/models-v1); no model binaries are stored in git.
 
-## Quick Start
+## Installation
+
+| For | |
+| --- | --- |
+| Browser, without an installation | [pave.nxf.ai](https://pave.nxf.ai) |
+| Command line | `cargo install pave-cli`, or a program from the [releases](https://github.com/nullptrerror/pave-core/releases) |
+| JavaScript | `npm install @nxf/pave-core`, with [examples](crates/pave-wasm/README.md) |
+| Rust | `cargo add pave-core` |
+
+[CHANGELOG.md](CHANGELOG.md) lists what changed in each version.
+
+## Build from source
 
 ```sh
 # Format, lint, test, and dependency audit
@@ -146,4 +157,4 @@ See [docs/release.md](docs/release.md) for the release and distribution workflow
 
 ## Licence
 
-Copyright 2026 Matias Miranda Noriega (NullPtrError). Licensed under the [Mozilla Public License 2.0](LICENSE) (`MPL-2.0`). Vendored libraries under `vendor/` keep their own upstream licences and patch notes (`PATCHES.md`).
+Copyright 2026 Matias Miranda Noriega (NullPtrError). Licensed under the [Mozilla Public License 2.0](LICENSE) (`MPL-2.0`). Vendored libraries under `vendor/` keep their own upstream licences and patch notes (`PATCHES.md`). The npm package and the archives with the programs contain `THIRD-PARTY-LICENSES.txt`, with the licences of all libraries in them.
