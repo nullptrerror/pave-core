@@ -5,7 +5,9 @@
 
 use crate::collector::IssueCollector;
 use crate::models::quoted;
-use crate::pdf_utils::{get_dict, get_dict_entry, get_name_string, string_key, StringKey};
+use crate::pdf_utils::{
+    get_array, get_dict, get_dict_entry, get_name_string, string_key, StringKey,
+};
 use crate::rules::toci::{
     destination_point, link_destination_object, resolve_destination, Destination,
 };
@@ -67,6 +69,8 @@ pub fn check_notes(
                 }
             }
             "Note" => {
+                // PDF 2.0 has an own type for notes. `/Ref` connects them, so they need no `/ID`.
+                let is_new = model.elements[index].pdf2_type().is_some();
                 let id = model
                     .dict(index)
                     .and_then(|d| get_dict_entry(doc, d, b"ID"))
@@ -86,7 +90,7 @@ pub fn check_notes(
                             format!("The /ID is {}", quoted(&id)),
                         );
                     }
-                } else {
+                } else if !is_new {
                     collector.add_element_issue(
                         model,
                         index,
@@ -107,6 +111,15 @@ pub fn check_notes(
                         "warning",
                         &["quality"],
                     );
+                }
+                let refers = |note: &lopdf::Dictionary| {
+                    get_dict_entry(doc, note, b"Ref")
+                        .and_then(|to| get_array(doc, to))
+                        .is_some_and(|to| !to.is_empty())
+                };
+                if is_new && model.dict(index).is_some_and(refers) {
+                    collector.record_pass(&["quality"]);
+                    continue;
                 }
                 let Some(page) = model.first_page(index) else {
                     continue;

@@ -3955,6 +3955,79 @@ fixtures! { contrast;
         draw_form(&mut d, filters, (hex + ">").into_bytes());
         d.finish()
     };
+    "namespace-types" => "PDF 2.0 types, a formula in MathML, and types of an own namespace that is mapped to PDF 2.0, in a file that is no PDF/UA-1 (ISO 32000-2, 14.7.4 and 14.8.6)", || {
+        let mut d = basic();
+        d.meta.pdfua_part = Some(2);
+        let pdf2 = d.namespace("http://iso.org/pdf2/ssn", &[]);
+        let own = d.namespace("https://example.com/ns", &[("section", "H2", pdf2), ("emphasis", "Em", pdf2), ("note", "FENote", pdf2)]);
+        let mut typed = |parent, tag: &str, space| {
+            let e = d.elem(parent, tag);
+            d.set(e, "NS", space);
+            e
+        };
+        let title = typed(None, "Title", pdf2);
+        let section = typed(None, "section", own);
+        let aside = typed(None, "Aside", pdf2);
+        let beside = typed(Some(aside), "P", pdf2);
+        let strong = typed(Some(beside), "Strong", pdf2);
+        let emphasis = typed(Some(beside), "emphasis", own);
+        let note = typed(None, "note", own);
+        let label = typed(Some(note), "Lbl", pdf2);
+        let body = typed(Some(note), "P", pdf2);
+        let mark = typed(Some(beside), "Lbl", pdf2);
+        let connected = typed(Some(beside), "FENote", pdf2);
+        let its_label = typed(Some(connected), "Lbl", pdf2);
+        let texts = [
+            (title, 620.0, "Title of the document"),
+            (section, 600.0, "Section"),
+            (strong, 580.0, "Strong text."),
+            (emphasis, 565.0, "Text with stress."),
+            (label, 120.0, "1"),
+            (body, 105.0, "A note."),
+            (mark, 550.0, "2"),
+            (its_label, 90.0, "2"),
+        ];
+        for (e, y, text) in texts {
+            d.text(e, 0, 72.0, y, 12.0, text);
+        }
+        d.set(connected, "Ref", vec![Object::Reference(mark)]);
+        math_formula(&mut d);
+        d.finish()
+    };
+    "namespace-types-unmapped" => "TOC, which is no type of the PDF 2.0 namespace, a type of an own namespace whose mapping ends in a type of it without a mapping, and a type of a namespace without mappings that /RoleMap maps (ISO 32000-2, 14.8.6)", || {
+        let mut d = basic();
+        d.meta.pdfua_part = Some(2);
+        d.role_map.set("caption", "Caption");
+        let pdf2 = d.namespace("http://iso.org/pdf2/ssn", &[]);
+        let html = d.namespace("http://www.w3.org/1999/xhtml", &[]);
+        let own = d.namespace("https://example.com/ns", &[("text", "p", html)]);
+        for (tag, space, y) in [("TOC", pdf2, 620.0), ("text", own, 600.0), ("caption", html, 580.0)] {
+            let e = d.elem(None, tag);
+            d.set(e, "NS", space);
+            if tag != "TOC" {
+                d.text(e, 0, 72.0, y, 12.0, "Some text.");
+            }
+        }
+        d.finish()
+    };
+    "namespace-in-pdfua-1" => "a formula in MathML in a PDF/UA-1 file: PDF 1.7 knows no namespaces, so the elements need a mapping in /RoleMap and the formula needs a text (ISO 14289-1, 7.1 and 7.7)", || {
+        let mut d = basic();
+        math_formula(&mut d);
+        d.finish()
+    };
+}
+
+/// The formula `x = 1` in MathML elements.
+fn math_formula(d: &mut Doc) {
+    let mathml = d.namespace("http://www.w3.org/1998/Math/MathML", &[]);
+    let formula = d.elem(None, "Formula");
+    let math = d.elem(Some(formula), "math");
+    d.set(math, "NS", mathml);
+    for (tag, x, text) in [("mi", 72.0, "x"), ("mo", 84.0, "="), ("mn", 96.0, "1")] {
+        let e = d.elem(Some(math), tag);
+        d.set(e, "NS", mathml);
+        d.text(e, 0, x, 540.0, 12.0, text);
+    }
 }
 
 fn page_tree(doc: &mut lopdf::Document) -> &mut lopdf::Dictionary {

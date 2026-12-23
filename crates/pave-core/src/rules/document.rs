@@ -6,7 +6,7 @@
 
 use crate::collector::IssueCollector;
 use crate::context::ValidationContext;
-use crate::models::Occurrence;
+use crate::models::{quoted, Occurrence};
 use crate::pdf_utils::*;
 use crate::role_map::{structure_type, type_name};
 use crate::structure_model::StructureModel;
@@ -876,22 +876,28 @@ fn check_unmapped_types(model: &StructureModel, collector: &mut IssueCollector) 
         );
     }
     for (index, element) in model.elements.iter().enumerate() {
-        if STANDARD_TYPES.contains(&element.role.as_str()) {
-            continue;
-        }
-        if model.role_map.is_mapped_to_standard(&element.role) {
-            collector.record_pass(UA_WCAG);
+        if element.standard.is_some() {
+            if !STANDARD_TYPES.contains(&element.role.as_str()) {
+                collector.record_pass(UA_WCAG);
+            }
         } else {
-            collector.add_element_issue(
-                model,
-                index,
+            let caption = format!(
+                "Custom structure type \"{}\" is not mapped to a standard type",
+                element.role
+            );
+            let place = match model.namespace(index) {
+                Some(uri) => Occurrence {
+                    context: Some(format!("The type is in the namespace {}", quoted(&uri))),
+                    ..model.location(index)
+                },
+                None => model.location(index),
+            };
+            collector.add_issue(
                 "role-map-custom/unmapped",
-                &format!(
-                    "Custom structure type \"{}\" is not mapped to a standard type",
-                    element.role
-                ),
+                &caption,
                 "failed",
                 UA_WCAG,
+                model.named(index, place),
             );
         }
     }

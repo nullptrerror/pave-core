@@ -8,6 +8,7 @@ use crate::collector::IssueCollector;
 use crate::context::ValidationContext;
 use crate::models::{Bounds, Occurrence};
 use crate::pdf_utils::*;
+use crate::role_map::Standard;
 use crate::structure_model::{LogicalParent, StructureModel};
 use lopdf::{Dictionary, Object};
 use std::collections::HashSet;
@@ -391,6 +392,14 @@ pub fn check_file_specifications(
     }
 }
 
+/// Whether a formula is also there as MathML elements, which say more than a text.
+fn has_math(model: &StructureModel, formula: usize) -> bool {
+    model.kid_elements(formula).any(|kid| {
+        let kid = &model.elements[kid];
+        kid.mapped == "math" && kid.standard == Some(Standard::MathMl)
+    })
+}
+
 /// formula-alt and note-in-paragraph, per structure element.
 pub fn check_element_extras(model: &StructureModel, collector: &mut IssueCollector) {
     for index in 0..model.elements.len() {
@@ -399,7 +408,8 @@ pub fn check_element_extras(model: &StructureModel, collector: &mut IssueCollect
                 let alt = model
                     .text_entry(index, b"Alt")
                     .is_some_and(|a| !a.chars().all(char::is_whitespace));
-                if model.text_entry(index, b"ActualText").is_some() || alt {
+                if model.text_entry(index, b"ActualText").is_some() || alt || has_math(model, index)
+                {
                     collector.record_pass(UA_WCAG);
                 } else {
                     collector.add_element_issue(
@@ -412,7 +422,8 @@ pub fn check_element_extras(model: &StructureModel, collector: &mut IssueCollect
                     );
                 }
             }
-            "Note" => {
+            // The notes of PDF 2.0 may be where the text refers to them.
+            "Note" if model.elements[index].pdf2_type().is_none() => {
                 if matches!(model.logical_parent(index), LogicalParent::Element(Some(ref role), _) if role == "P")
                 {
                     collector.add_element_issue(

@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **383**
+Total fixtures: **386**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -209,6 +209,9 @@ Total fixtures: **383**
 | `pdfs/meta-lang-unknown-primary-2letter.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Catalog /Lang set to an unassigned two-letter subtag (JP) reports unknown primary language subtag (ISO 14289-1, 7.2 / BCP 47) |
 | `pdfs/meta-pdfua-wrong-prefix.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | XMP metadata declaring pdfua:part with wrong XML prefix pdfuaia instead of pdfuaid (ISO 14289-1, Clause 5) |
 | `pdfs/meta-pdfuaid-dual-prefix-wrong.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | XMP declares both pdfuaid and pdfuadd for the PDF/UA namespace URI but writes pdfuadd:part instead of pdfuaid:part (ISO 14289-1, Clause 5) |
+| `pdfs/namespace-in-pdfua-1.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a formula in MathML in a PDF/UA-1 file: PDF 1.7 knows no namespaces, so the elements need a mapping in /RoleMap and the formula needs a text (ISO 14289-1, 7.1 and 7.7) |
+| `pdfs/namespace-types-unmapped.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | TOC, which is no type of the PDF 2.0 namespace, a type of an own namespace whose mapping ends in a type of it without a mapping, and a type of a namespace without mappings that /RoleMap maps (ISO 32000-2, 14.8.6) |
+| `pdfs/namespace-types.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | PDF 2.0 types, a formula in MathML, and types of an own namespace that is mapped to PDF 2.0, in a file that is no PDF/UA-1 (ISO 32000-2, 14.7.4 and 14.8.6) |
 | `pdfs/page-content-cut-data.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Form XObject whose compressed data ends early: what comes before the end is checked, and page-content/not-checked says that the rest is missing (ISO 32000-1, 7.4.4) |
 | `pdfs/page-content-cyclic-form.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page whose two Form XObjects draw each other cannot be checked, which page-content/not-checked reports instead of passing the page (ISO 32000-1, 8.10) |
 | `pdfs/page-invalid-mediabox-array.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page with malformed 3-number /MediaBox array reports file-syntax/content-stream instead of silently passing (ISO 32000-1, 7.9.5 & Table 30) |

@@ -2853,3 +2853,50 @@ fn findings_say_what_they_are_about() {
         assert_eq!(context, Some(expected), "{name}: {id}");
     }
 }
+
+/// Types of a namespace mean what that namespace says (ISO 32000-2, 14.8.6), but not in a file that
+/// says it is PDF/UA-1.
+#[test]
+fn types_have_namespaces() {
+    let ids = |name: &str| {
+        let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+        let ids = report.issues.iter().map(|issue| issue.id.clone());
+        ids.collect::<Vec<_>>()
+    };
+    assert_eq!(
+        ids("namespace-types"),
+        ["pdfua-identifier/other-part", "note-reference/none"]
+    );
+    let report = Scanner::scan_bytes(&build("namespace-types-unmapped"), "", None).expect("scan");
+    let unmapped = report
+        .issues
+        .iter()
+        .filter(|i| i.id == "role-map-custom/unmapped");
+    let unmapped: Vec<_> = unmapped
+        .map(|issue| {
+            let context = issue.occurrences[0].context.as_deref();
+            (issue.caption.as_str(), context.expect("a namespace"))
+        })
+        .collect();
+    assert_eq!(
+        unmapped,
+        [
+            (
+                "Custom structure type \"TOC\" is not mapped to a standard type",
+                "The type is in the namespace \"http://iso.org/pdf2/ssn\" (Document/TOC)",
+            ),
+            (
+                "Custom structure type \"text\" is not mapped to a standard type",
+                "The type is in the namespace \"https://example.com/ns\"",
+            ),
+            (
+                "Custom structure type \"caption\" is not mapped to a standard type",
+                "The type is in the namespace \"http://www.w3.org/1999/xhtml\"",
+            ),
+        ]
+    );
+    let in_part_1 = ids("namespace-in-pdfua-1");
+    let count = |id: &str| in_part_1.iter().filter(|found| *found == id).count();
+    assert_eq!(count("role-map-custom/unmapped"), 4);
+    assert_eq!(count("formula-alt/missing"), 1);
+}

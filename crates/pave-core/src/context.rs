@@ -264,6 +264,12 @@ impl<'a> ValidationContext<'a> {
             }
         }
 
+        // PDF/UA-1 is about PDF 1.7, which knows no namespaces.
+        let mut role_map = RoleMap::new(role_map);
+        if crate::rules::catalog::declared_part(doc, catalog) != Some(1) {
+            role_map = role_map.with_namespaces();
+        }
+
         let mut parent_tree = HashMap::new();
         let mut object_parents = HashMap::new();
         if let Some(st_dict) = struct_tree_root {
@@ -318,7 +324,7 @@ impl<'a> ValidationContext<'a> {
             doc,
             catalog,
             pages,
-            role_map: RoleMap::new(role_map),
+            role_map,
             struct_tree_root_id,
             struct_tree_root,
             parent_tree,

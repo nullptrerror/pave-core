@@ -1,10 +1,12 @@
 // Copyright 2026 Matias Miranda Noriega (NullPtrError)
 // SPDX-License-Identifier: MPL-2.0
 
-//! `/RoleMap`: which standard structure type a custom type stands for (ISO 32000-1, 14.7.3).
+//! `/RoleMap` and namespaces: which standard structure type a type stands for (ISO 32000-1,
+//! 14.7.3; ISO 32000-2, 14.7.4 and 14.8.6).
 
+use crate::pdf_utils::{get_array, get_dict, get_dict_entry, get_str};
 use crate::rules::document::STANDARD_TYPES;
-use lopdf::Object;
+use lopdf::{Dictionary, Document, Object, ObjectId};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -22,6 +24,67 @@ pub fn structure_type(object: &Object) -> Option<String> {
     object.as_name().ok().map(type_name)
 }
 
+/// The types of the PDF 2.0 namespace that PDF 1.7 has as well (ISO 32000-2, 14.8.4).
+const KEPT_TYPES: &[&str] = &[
+    "Document",
+    "Part",
+    "Sect",
+    "Div",
+    "NonStruct",
+    "P",
+    "H",
+    "H1",
+    "H2",
+    "H3",
+    "H4",
+    "H5",
+    "H6",
+    "Lbl",
+    "Span",
+    "Link",
+    "Annot",
+    "Form",
+    "Ruby",
+    "RB",
+    "RT",
+    "RP",
+    "Warichu",
+    "WT",
+    "WP",
+    "L",
+    "LI",
+    "LBody",
+    "Table",
+    "TR",
+    "TH",
+    "TD",
+    "THead",
+    "TBody",
+    "TFoot",
+    "Caption",
+    "Figure",
+    "Formula",
+];
+
+/// The types that PDF 2.0 added, each with the type of PDF 1.7 that comes closest to it.
+const ADDED_TYPES: &[(&str, &str)] = &[
+    ("DocumentFragment", "Art"),
+    ("Aside", "Div"),
+    ("Title", "P"),
+    ("FENote", "Note"),
+    ("Sub", "Span"),
+    ("Em", "Span"),
+    ("Strong", "Span"),
+    ("Artifact", "Private"),
+];
+
+/// Entries of `/RoleMapNS` that are read for all namespaces of a file together. Many namespaces
+/// can share one dictionary, so a small file could ask for any number.
+const MAX_NAMESPACE_ENTRIES: usize = 100_000;
+
+/// The namespace of an element without `/NS`. Its mappings are in `/RoleMap`.
+const DEFAULT: usize = 0;
+
 fn is_standard(role: &str) -> bool {
     STANDARD_TYPES.contains(&role)
 }
@@ -35,94 +98,322 @@ fn extended_level(role: &str) -> Option<u32> {
     digits.parse().ok().filter(|&n| n > 6)
 }
 
-/// Where the mappings of one name lead.
-#[derive(Debug, Clone)]
-struct End {
-    mapped: Arc<str>,
-    extended_level: Option<u32>,
+/// Which standard a type is from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Standard {
+    /// PDF 1.7 has it, and PDF 2.0 may have it as well.
+    Pdf17,
+    /// Only PDF 2.0 has it. Its name is given, and `Hn` for the headings past `H6`.
+    Pdf2(&'static str),
+    MathMl,
 }
 
-/// The entries of `/RoleMap`, each followed to its end once.
-#[derive(Debug, Clone, Default)]
+/// What a structure type means after its mappings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Meaning<S> {
+    /// The type that the rules take it for: a type of PDF 1.7 if the mappings lead to a standard
+    /// type that has one, otherwise the last name they reach.
+    pub mapped: S,
+    /// The standard type that the mappings lead to, if they do.
+    pub standard: Option<Standard>,
+    /// The level of a numbered heading: that of `H1` to `H6` after mapping, or that of the first
+    /// of `H7`, `H8`, ... on the way to another type.
+    pub heading_level: Option<u32>,
+}
+
+impl<'s> Meaning<&'s str> {
+    fn of(mapped: &'s str, standard: Option<Standard>) -> Self {
+        let heading_level = match mapped.as_bytes() {
+            [b'H', digit @ b'1'..=b'6'] => Some(u32::from(digit - b'0')),
+            _ => extended_level(mapped),
+        };
+        Self {
+            mapped,
+            standard,
+            heading_level,
+        }
+    }
+
+    fn to_owned(self) -> Meaning<Arc<str>> {
+        Meaning {
+            mapped: self.mapped.into(),
+            standard: self.standard,
+            heading_level: self.heading_level,
+        }
+    }
+}
+
+impl Meaning<Arc<str>> {
+    fn borrowed(&self) -> Meaning<&str> {
+        Meaning {
+            mapped: &self.mapped,
+            standard: self.standard,
+            heading_level: self.heading_level,
+        }
+    }
+}
+
+/// The namespaces whose types have a fixed meaning, and all others.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Pdf17,
+    Pdf2,
+    MathMl,
+    Other,
+}
+
+impl Kind {
+    fn of(namespace: &Dictionary, doc: &Document) -> Self {
+        let uri = get_dict_entry(doc, namespace, b"NS")
+            .filter(|uri| matches!(uri, Object::String(text, _) if text.len() < 256))
+            .and_then(get_str);
+        match uri.as_deref() {
+            Some("http://iso.org/pdf/ssn") => Kind::Pdf17,
+            Some("http://iso.org/pdf2/ssn") => Kind::Pdf2,
+            Some("http://www.w3.org/1998/Math/MathML") => Kind::MathMl,
+            _ => Kind::Other,
+        }
+    }
+
+    /// The meaning of `role`, if it is a standard type of this namespace.
+    fn standard(self, role: &str) -> Option<Meaning<&str>> {
+        match self {
+            Kind::Pdf17 => is_standard(role).then(|| Meaning::of(role, Some(Standard::Pdf17))),
+            Kind::Pdf2 if KEPT_TYPES.contains(&role) => {
+                Some(Meaning::of(role, Some(Standard::Pdf17)))
+            }
+            Kind::Pdf2 if extended_level(role).is_some() => {
+                Some(Meaning::of(role, Some(Standard::Pdf2("Hn"))))
+            }
+            Kind::Pdf2 => ADDED_TYPES
+                .iter()
+                .find(|(name, _)| *name == role)
+                .map(|&(name, nearest)| Meaning::of(nearest, Some(Standard::Pdf2(name)))),
+            Kind::MathMl => Some(Meaning {
+                heading_level: None,
+                ..Meaning::of(role, Some(Standard::MathMl))
+            }),
+            Kind::Other => None,
+        }
+    }
+}
+
+/// A namespace: its mappings, each to a type of a namespace, and where each of them leads.
+#[derive(Debug, Clone)]
+struct Space {
+    kind: Kind,
+    entries: HashMap<String, (usize, String)>,
+    ends: HashMap<String, Meaning<Arc<str>>>,
+}
+
+impl Space {
+    fn new(kind: Kind) -> Self {
+        Self {
+            kind,
+            entries: HashMap::new(),
+            ends: HashMap::new(),
+        }
+    }
+}
+
+/// The mappings of a file, each followed to its end once.
+#[derive(Debug, Clone)]
 pub struct RoleMap {
-    entries: HashMap<String, String>,
-    ends: HashMap<String, End>,
+    /// The default namespace and those that [`RoleMap::enter`] has met.
+    spaces: Vec<Space>,
+    /// The places in `spaces` by namespace dictionary, or nothing if the file has no namespaces.
+    places: Option<HashMap<ObjectId, usize>>,
+    /// How many more entries of `/RoleMapNS` may be read.
+    room: usize,
+}
+
+impl Default for RoleMap {
+    fn default() -> Self {
+        Self::new(HashMap::new())
+    }
 }
 
 impl RoleMap {
+    /// The mappings of `/RoleMap`. Namespaces are not used: PDF 1.7 does not have them.
     pub fn new(entries: HashMap<String, String>) -> Self {
-        let mut ends: HashMap<String, End> = HashMap::with_capacity(entries.len());
-        for start in entries.keys() {
-            let mut path: Vec<&str> = Vec::new();
-            let mut places: HashMap<&str, usize> = HashMap::new();
-            let mut name = start.as_str();
-            let stop = |name: &str, extended_level| End {
-                mapped: name.into(),
-                extended_level,
-            };
-            let mut end = loop {
-                if is_standard(name) {
-                    break stop(name, None);
-                }
-                if let Some(end) = ends.get(name) {
-                    break end.clone();
-                }
-                if let Some(&at) = places.get(name) {
-                    // A name on a cycle stands for itself.
-                    for round in path.drain(at..) {
-                        ends.insert(round.to_string(), stop(round, extended_level(round)));
-                    }
-                    break stop(name, extended_level(name));
-                }
-                let Some(next) = entries.get(name) else {
-                    break stop(name, extended_level(name));
-                };
-                places.insert(name, path.len());
-                path.push(name);
-                name = next;
-            };
-            for name in path.into_iter().rev() {
-                end.extended_level = extended_level(name).or(end.extended_level);
-                ends.insert(name.to_string(), end.clone());
+        let entries = entries.into_iter().map(|(from, to)| (from, (DEFAULT, to)));
+        let mut map = Self {
+            spaces: vec![Space {
+                entries: entries.collect(),
+                ..Space::new(Kind::Pdf17)
+            }],
+            places: None,
+            room: MAX_NAMESPACE_ENTRIES,
+        };
+        map.follow(DEFAULT);
+        map
+    }
+
+    /// Uses the namespaces that elements name in `/NS`.
+    pub fn with_namespaces(mut self) -> Self {
+        self.places.get_or_insert_with(HashMap::new);
+        self
+    }
+
+    /// Whether the file uses namespaces.
+    pub fn has_namespaces(&self) -> bool {
+        self.places.is_some()
+    }
+
+    /// The meaning of the type `role` of `element`. Its namespace is read if it is a new one.
+    pub fn enter<'s>(
+        &'s mut self,
+        doc: &Document,
+        element: &Dictionary,
+        role: &'s str,
+    ) -> Meaning<&'s str> {
+        if let (Some(places), Ok(Object::Reference(id))) = (&self.places, element.get(b"NS")) {
+            if !places.contains_key(id) {
+                let first = self.spaces.len();
+                self.load(doc, *id);
+                self.follow(first);
             }
         }
-        Self { entries, ends }
+        self.meaning(element, role)
     }
 
-    /// The type that `role` stands for: a standard type if its mappings lead to one, otherwise
-    /// the last name they reach. A standard type stands for itself.
-    pub fn mapped<'s>(&'s self, role: &'s str) -> &'s str {
-        match self.ends.get(role) {
-            Some(end) if !is_standard(role) => &end.mapped,
-            _ => role,
+    /// The meaning of the type `role` of `element`. A namespace that [`RoleMap::enter`] has not met
+    /// is taken for the default one.
+    pub fn meaning<'s>(&'s self, element: &Dictionary, role: &'s str) -> Meaning<&'s str> {
+        let space = match (&self.places, element.get(b"NS")) {
+            (Some(places), Ok(Object::Reference(id))) => places.get(id).copied(),
+            _ => None,
+        };
+        self.meaning_in(space.unwrap_or(DEFAULT), role)
+    }
+
+    fn meaning_in<'s>(&'s self, space: usize, role: &'s str) -> Meaning<&'s str> {
+        let place = &self.spaces[space];
+        if let Some(meaning) = place.kind.standard(role) {
+            return meaning;
+        }
+        match place.ends.get(role) {
+            Some(end) => end.borrowed(),
+            None => self.unmapped(space, role),
         }
     }
 
-    pub fn is_mapped_to_standard(&self, role: &str) -> bool {
-        is_standard(self.mapped(role))
-    }
-
-    /// The heading level of a numbered heading: that of `H1` to `H6` after mapping, or that of the
-    /// first of `H7`, `H8`, ... on the way to another type.
-    pub fn heading_level(&self, role: &str) -> Option<u32> {
-        if let [b'H', digit @ b'1'..=b'6'] = self.mapped(role).as_bytes() {
-            return Some(u32::from(digit - b'0'));
+    /// The meaning of a type without a mapping in its namespace. Readers that know no namespaces
+    /// use `/RoleMap` for it, so that is the best guess; but only the namespace of PDF 1.7 is the
+    /// same as the default one.
+    fn unmapped<'s>(&'s self, space: usize, role: &'s str) -> Meaning<&'s str> {
+        if space == DEFAULT {
+            return Meaning::of(role, None);
         }
-        if is_standard(role) {
-            return None;
-        }
-        match self.ends.get(role) {
-            Some(end) => end.extended_level,
-            None => extended_level(role),
+        let guess = self.meaning_in(DEFAULT, role);
+        let same = self.spaces[space].kind == Kind::Pdf17;
+        Meaning {
+            standard: guess.standard.filter(|_| same),
+            ..guess
         }
     }
 
-    /// The names whose own mapping leads to a name that is neither standard nor mapped, sorted.
-    pub fn dead_ends(&self) -> Vec<&str> {
-        let mut names: Vec<&str> = self
-            .entries
+    /// Reads the namespace `id` and those that its mappings name.
+    fn load(&mut self, doc: &Document, id: ObjectId) {
+        let places = self.places.get_or_insert_with(HashMap::new);
+        places.insert(id, self.spaces.len());
+        self.spaces.push(Space::new(Kind::Other));
+        let mut waiting = vec![id];
+        while let Some(id) = waiting.pop() {
+            let reference = Object::Reference(id);
+            let Some(namespace) = get_dict(doc, &reference) else {
+                continue;
+            };
+            let place = places[&id];
+            self.spaces[place].kind = Kind::of(namespace, doc);
+            let entries =
+                get_dict_entry(doc, namespace, b"RoleMapNS").and_then(|m| get_dict(doc, m));
+            for (from, to) in entries.into_iter().flat_map(|entries| entries.iter()) {
+                if self.room == 0 {
+                    return;
+                }
+                self.room -= 1;
+                // A name, or an array of a name and its namespace.
+                let pair = get_array(doc, to);
+                let name = pair.map_or(Some(to), |pair| pair.first());
+                let name = name.and_then(|name| structure_type(doc.dereference(name).ok()?.1));
+                let Some(name) = name else {
+                    continue;
+                };
+                let target = match pair.and_then(|pair| pair.get(1)) {
+                    Some(&Object::Reference(id)) => *places.entry(id).or_insert_with(|| {
+                        waiting.push(id);
+                        self.spaces.push(Space::new(Kind::Other));
+                        self.spaces.len() - 1
+                    }),
+                    _ => DEFAULT,
+                };
+                self.spaces[place]
+                    .entries
+                    .insert(type_name(from), (target, name));
+            }
+        }
+    }
+
+    /// Follows the mappings of the namespaces from `first` on. Those before it are done, and none
+    /// of them leads to a later one.
+    fn follow(&mut self, first: usize) {
+        let new = &self.spaces[first..];
+        let mut ends: Vec<HashMap<String, Meaning<Arc<str>>>> = new
             .iter()
-            .filter(|(_, to)| !is_standard(to) && !self.entries.contains_key(*to))
+            .map(|space| HashMap::with_capacity(space.entries.len()))
+            .collect();
+        for (at, space) in self.spaces.iter().enumerate().skip(first) {
+            for start in space.entries.keys() {
+                let mut path: Vec<(usize, &str)> = Vec::new();
+                let mut places: HashMap<(usize, &str), usize> = HashMap::new();
+                let mut step = (at, start.as_str());
+                let mut end = loop {
+                    let (space, role) = step;
+                    if space < first {
+                        break self.meaning_in(space, role).to_owned();
+                    }
+                    if let Some(meaning) = self.spaces[space].kind.standard(role) {
+                        break meaning.to_owned();
+                    }
+                    if let Some(end) = ends[space - first].get(role) {
+                        break end.clone();
+                    }
+                    if let Some(&at) = places.get(&step) {
+                        // A type on a cycle stands for itself.
+                        for (space, role) in path.drain(at..) {
+                            let end = self.unmapped(space, role).to_owned();
+                            ends[space - first].insert(role.to_string(), end);
+                        }
+                        break self.unmapped(space, role).to_owned();
+                    }
+                    let Some((space, next)) = self.spaces[space].entries.get(role) else {
+                        break self.unmapped(space, role).to_owned();
+                    };
+                    places.insert(step, path.len());
+                    path.push(step);
+                    step = (*space, next);
+                };
+                for (space, role) in path.into_iter().rev() {
+                    if !matches!(end.mapped.as_bytes(), [b'H', b'1'..=b'6']) {
+                        end.heading_level = extended_level(role).or(end.heading_level);
+                    }
+                    ends[space - first].insert(role.to_string(), end.clone());
+                }
+            }
+        }
+        for (space, ends) in self.spaces[first..].iter_mut().zip(ends) {
+            space.ends = ends;
+        }
+    }
+
+    /// The names in `/RoleMap` whose own mapping leads to a name that is neither standard nor
+    /// mapped, sorted.
+    pub fn dead_ends(&self) -> Vec<&str> {
+        let entries = &self.spaces[DEFAULT].entries;
+        let mut names: Vec<&str> = entries
+            .iter()
+            .filter(|(_, (_, to))| !is_standard(to) && !entries.contains_key(to))
             .map(|(from, _)| from.as_str())
             .collect();
         names.sort_unstable();
@@ -133,6 +424,7 @@ impl RoleMap {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lopdf::dictionary;
 
     fn map(entries: &[(&str, &str)]) -> RoleMap {
         RoleMap::new(
@@ -166,8 +458,9 @@ mod tests {
             ("B", "B"),
             ("Self", "Self"),
         ] {
-            assert_eq!(roles.mapped(role), mapped, "{role}");
-            assert_eq!(roles.is_mapped_to_standard(role), mapped == "P", "{role}");
+            let meaning = roles.meaning(&Dictionary::new(), role);
+            assert_eq!(meaning.mapped, mapped, "{role}");
+            assert_eq!(meaning.standard.is_some(), mapped == "P", "{role}");
         }
         assert_eq!(roles.dead_ends(), ["Loose"]);
     }
@@ -200,8 +493,137 @@ mod tests {
             ("P", None),
             ("H99999999999", None),
         ] {
-            assert_eq!(roles.heading_level(role), level, "{role}");
+            let meaning = roles.meaning(&Dictionary::new(), role);
+            assert_eq!(meaning.heading_level, level, "{role}");
         }
+    }
+
+    /// Adds a namespace. A mapping goes to a type of another one, or of the default one.
+    fn add_namespace(
+        doc: &mut Document,
+        uri: &str,
+        to: &[(&str, &str, Option<ObjectId>)],
+    ) -> ObjectId {
+        let mut entries = Dictionary::new();
+        for &(from, to, space) in to {
+            let to = Object::Name(to.into());
+            entries.set(
+                from,
+                match space {
+                    Some(space) => vec![to, space.into()].into(),
+                    None => to,
+                },
+            );
+        }
+        doc.add_object(dictionary! { "NS" => Object::string_literal(uri), "RoleMapNS" => entries })
+    }
+
+    #[test]
+    fn namespaces_give_types_their_meaning() {
+        let mut doc = Document::new();
+        let pdf17 = add_namespace(&mut doc, "http://iso.org/pdf/ssn", &[]);
+        let to_itself = [("Q", "Q"), ("H11", "H11"), ("Document", "Book")];
+        let ring = doc.new_object_id();
+        let to_itself = to_itself.map(|(from, to)| (from, to, Some(ring)));
+        let pdf2 = add_namespace(&mut doc, "http://iso.org/pdf2/ssn", &to_itself);
+        let namespace = doc.objects.remove(&pdf2).expect("the namespace");
+        doc.objects.insert(ring, namespace);
+        let pdf2 = ring;
+        let mathml = add_namespace(&mut doc, "http://www.w3.org/1998/Math/MathML", &[]);
+        let own = add_namespace(
+            &mut doc,
+            "https://example.com/ns",
+            &[
+                ("title", "Title", Some(pdf2)),
+                ("deep", "H9", Some(pdf2)),
+                ("quote", "BlockQuote", Some(pdf17)),
+                ("formula", "math", Some(mathml)),
+                ("custom", "Custom", None),
+                ("contents", "TOC", Some(pdf2)),
+            ],
+        );
+        let mut roles = map(&[("Custom", "Sect"), ("Title", "H1")]).with_namespaces();
+        for (space, role, mapped, standard, level) in [
+            (None, "Title", "H1", Some(Standard::Pdf17), Some(1)),
+            (None, "Aside", "Aside", None, None),
+            (Some(pdf17), "Custom", "Sect", Some(Standard::Pdf17), None),
+            (
+                Some(pdf2),
+                "Title",
+                "P",
+                Some(Standard::Pdf2("Title")),
+                None,
+            ),
+            (Some(pdf2), "H2", "H2", Some(Standard::Pdf17), Some(2)),
+            (
+                Some(pdf2),
+                "H11",
+                "H11",
+                Some(Standard::Pdf2("Hn")),
+                Some(11),
+            ),
+            (
+                Some(pdf2),
+                "Document",
+                "Document",
+                Some(Standard::Pdf17),
+                None,
+            ),
+            (Some(pdf2), "TOC", "TOC", None, None),
+            (Some(pdf2), "Q", "Q", None, None),
+            (Some(pdf2), "Custom", "Sect", None, None),
+            (Some(mathml), "mi", "mi", Some(Standard::MathMl), None),
+            (Some(mathml), "H7", "H7", Some(Standard::MathMl), None),
+            (Some(own), "title", "P", Some(Standard::Pdf2("Title")), None),
+            (Some(own), "deep", "H9", Some(Standard::Pdf2("Hn")), Some(9)),
+            (
+                Some(own),
+                "quote",
+                "BlockQuote",
+                Some(Standard::Pdf17),
+                None,
+            ),
+            (Some(own), "formula", "math", Some(Standard::MathMl), None),
+            (Some(own), "custom", "Sect", Some(Standard::Pdf17), None),
+            (Some(own), "contents", "TOC", None, None),
+            (Some(own), "P", "P", None, None),
+            (Some((99, 0)), "P", "P", None, None),
+        ] {
+            let mut element = Dictionary::new();
+            if let Some(space) = space {
+                element.set("NS", space);
+            }
+            let expected = Meaning {
+                mapped,
+                standard,
+                heading_level: level,
+            };
+            assert_eq!(roles.enter(&doc, &element, role), expected, "{role}");
+            assert_eq!(roles.meaning(&element, role), expected, "{role}");
+        }
+        let plain = map(&[("Title", "H1")]);
+        let title = dictionary! { "NS" => pdf2 };
+        assert_eq!(plain.meaning(&title, "Title").mapped, "H1");
+    }
+
+    #[test]
+    fn shared_mappings_are_read_a_limited_number_of_times() {
+        let mut doc = Document::new();
+        let mut entries = Dictionary::new();
+        for i in 0..2_000 {
+            entries.set(
+                format!("T{i}"),
+                Object::Name(format!("T{}", i + 1).into_bytes()),
+            );
+        }
+        let entries = doc.add_object(entries);
+        let mut roles = RoleMap::default().with_namespaces();
+        for _ in 0..500 {
+            let namespace = doc.add_object(dictionary! { "RoleMapNS" => entries });
+            roles.enter(&doc, &dictionary! { "NS" => namespace }, "T0");
+        }
+        let read: usize = roles.spaces.iter().map(|space| space.entries.len()).sum();
+        assert_eq!((read, roles.room), (MAX_NAMESPACE_ENTRIES, 0));
     }
 
     #[test]

@@ -1,0 +1,183 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "namespace-in-pdfua-1.pdf",
+    "pages": 1,
+    "sizeBytes": 8306
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 54,
+        "warned": 0,
+        "failed": 5
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 53,
+        "warned": 0,
+        "failed": 5
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 4,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "formula-alt/missing",
+      "caption": "Formula has no alternative text",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.7",
+        "Matterhorn 17-002",
+        "WCAG 2.2, 1.1.1"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 537.6,
+            "right": 103.2,
+            "top": 549.6
+          }
+        }
+      ]
+    },
+    {
+      "id": "role-map-custom/unmapped",
+      "caption": "Custom structure type \"math\" is not mapped to a standard type",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.1",
+        "Matterhorn 02-001"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 537.6,
+            "right": 103.2,
+            "top": 549.6
+          }
+        }
+      ]
+    },
+    {
+      "id": "role-map-custom/unmapped",
+      "caption": "Custom structure type \"mi\" is not mapped to a standard type",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.1",
+        "Matterhorn 02-001"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 537.6,
+            "right": 79.2,
+            "top": 549.6
+          }
+        }
+      ]
+    },
+    {
+      "id": "role-map-custom/unmapped",
+      "caption": "Custom structure type \"mo\" is not mapped to a standard type",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.1",
+        "Matterhorn 02-001"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 84.0,
+            "bottom": 537.6,
+            "right": 91.2,
+            "top": 549.6
+          }
+        }
+      ]
+    },
+    {
+      "id": "role-map-custom/unmapped",
+      "caption": "Custom structure type \"mn\" is not mapped to a standard type",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.1",
+        "Matterhorn 02-001"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 96.0,
+            "bottom": 537.6,
+            "right": 103.2,
+            "top": 549.6
+          }
+        }
+      ]
+    }
+  ]
+}
