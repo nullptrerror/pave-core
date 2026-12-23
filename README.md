@@ -7,7 +7,7 @@ Pure Rust and WebAssembly PDF/UA-1 (ISO 14289-1), Matterhorn Protocol, and WCAG 
 ## Deliverables
 
 - **Rust library (`pave-core`):** embeddable scanner with extensible `ScanHooks` trait (`crates/pave-core`).
-- **Command-line tool (`pave`, crate `pave-cli`):** standalone CLI binary emitting JSON accessibility reports (`crates/pave-cli`).
+- **Command-line tool (`pave`, crate `pave-cli`):** standalone CLI binary that writes JSON reports or a short text summary (`crates/pave-cli`).
 - **WebAssembly package (`@nxf/pave-core`):** browser and Node ESM WebAssembly bindings (`crates/pave-wasm`).
 - **Opt-in AI layout detection weights:** clean-room ONNX models (`pave-ai-clean-v1-fp16w.onnx` / `int8w`, trained on permissively licensed public datasets) are distributed separately via [GitHub Releases (`models-v1`)](https://github.com/nullptrerror/pave-core/releases/tag/models-v1); no model binaries are stored in git.
 
@@ -22,12 +22,23 @@ cargo deny check
 
 # Build the native CLI
 cargo build --release -p pave-cli
-./target/release/pave path/to/document.pdf --minify
+./target/release/pave path/to/document.pdf --text
 
 # Build the @nxf/pave-core WebAssembly package
 wasm-pack build crates/pave-wasm --target web --release --out-dir pkg
 node scripts/prepare-npm-pkg.mjs --pkg-dir crates/pave-wasm/pkg
 ```
+
+## Command line
+
+```sh
+pave document.pdf                    # JSON report on standard output
+pave document.pdf -o report.json     # JSON report in a file
+pave document.pdf --text             # short summary for people
+pave document.pdf --check pdfua      # exit code 2 if the file fails PDF/UA-1
+```
+
+`pave --help` lists all options. The wording of the text summary may change, so scripts should read the JSON report.
 
 ## Reading a report
 
