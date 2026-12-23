@@ -311,6 +311,13 @@ fn labels(model: &StructureModel, index: usize, pages: &[PageContent]) -> Option
         .collect()
 }
 
+/// Whether an item of the list `index` has a label element.
+fn has_labels(model: &StructureModel, index: usize) -> bool {
+    let is = |kid: usize, tag: &str| model.elements[kid].mapped == tag;
+    let mut items = model.kid_elements(index).filter(|&kid| is(kid, "LI"));
+    items.any(|item| model.kid_elements(item).any(|kid| is(kid, "Lbl")))
+}
+
 /// The value of `ListNumbering` on element `index` itself.
 fn own_numbering(model: &StructureModel, index: usize) -> Option<String> {
     let value = model.owned_attribute(index, "List", b"ListNumbering");
@@ -386,11 +393,31 @@ fn other_bullet(model: &StructureModel, index: usize, labels: &[Label]) -> Optio
 pub fn check_list_numbering(
     model: &StructureModel,
     pages: &[PageContent],
+    part: u32,
     collector: &mut IssueCollector,
 ) {
     for (index, element) in model.elements.iter().enumerate() {
         if element.mapped != "L" {
             continue;
+        }
+        if part == 2 {
+            let value = numbering(model, index).map(|(value, _)| value);
+            let none = value.as_deref().is_none_or(|value| value == "None");
+            if none && has_labels(model, index) {
+                collector.add_element_issue_with(
+                    model,
+                    index,
+                    "list-numbering/not-stated",
+                    "List has labels, but does not state their kind (ListNumbering)",
+                    "failed",
+                    PDFUA,
+                    match value {
+                        Some(_) => "ListNumbering is None".to_string(),
+                        None => "The list has no ListNumbering attribute".to_string(),
+                    },
+                );
+                continue;
+            }
         }
         let labels = labels(model, index, pages);
         if let Some(start) = labels_in_bodies(model, index, pages, labels.as_deref()) {

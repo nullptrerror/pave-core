@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **387**
+Total fixtures: **404**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -121,6 +121,7 @@ Total fixtures: **387**
 | `pdfs/doc-outlines-cycle.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Catalog /Outlines containing a cyclic /Next loop between two outline items reports file-syntax/unreadable (ISO 32000-1, 12.3.3) |
 | `pdfs/doc-pdfua-amd-prefix.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a PDF/UA amendment property written with another prefix for the PDF/UA namespace |
 | `pdfs/doc-pdfua-part-2.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | XMP pdfuaid:part 2 |
+| `pdfs/doc-pdfua-part-3.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | XMP pdfuaid:part 3 |
 | `pdfs/doc-span-lang-empty.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Span with an empty /Lang in an English document |
 | `pdfs/doc-static-xfa-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Catalog with /AcroForm /XFA config packet setting dynamicRender to forbidden and no /NeedsRendering true passes ISO 14289-1, 7.15 |
 | `pdfs/doc-struct-tree-root-null.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Catalog /StructTreeRoot set to null is treated as omitted rather than aborting page content walking (ISO 32000-1, 7.3.9) |
@@ -391,6 +392,22 @@ Total fixtures: **387**
 | `pdfs/tree-text-in-list.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | text directly in a list element and in a Sect |
 | `pdfs/tree-widget-in-p.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a text field whose widget's OBJR is in a paragraph, not a Form element |
 | `pdfs/tree-widget-objr-no-pg.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a text field without /TU whose OBJR in a Form element has no /Pg and whose Form has no /Pg (ISO 32000-1, Table 325) |
+| `pdfs/ua2-annotation-texts.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a PDF/UA-2 file with a Stamp whose icon has a name, a Stamp without a name, and a Highlight, all without /Contents (ISO 14289-2, 8.9.2.4) |
+| `pdfs/ua2-annotations.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a PDF/UA-2 file with a hidden Highlight, a Popup and a Sound in Annot elements, a description that differs from /Alt, rich text that differs from the plain text, and no /Tabs (ISO 14289-2, 8.9) |
+| `pdfs/ua2-destinations.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a PDF/UA-2 file whose opening action, bookmark and link lead to a place on a page, a Link element with two targets, and one with one target on two lines (ISO 14289-2, 8.2.5.20 and 8.8) |
+| `pdfs/ua2-edition-unknown.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | PDF/UA-2 metadata with pdfuaid:rev 2023 (ISO 14289-2, 5) |
+| `pdfs/ua2-fields.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a PDF/UA-2 file with a form field without a label, one with a label and actions but no description, one without a size, and two in one Form element (ISO 14289-2, 8.9.2.4.13 and 8.10) |
+| `pdfs/ua2-files.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a PDF/UA-2 file with an XFA form, and an embedded and attached file without /Desc and /AFRelationship (ISO 14289-2, 8.9.2.4.10, 8.10.1 and 8.14.1) |
+| `pdfs/ua2-no-edition.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | PDF/UA-2 metadata without pdfuaid:rev (ISO 14289-2, 5) |
+| `pdfs/ua2-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a PDF/UA-2 file with a table of contents that names its heading, a footnote, a table without /Scope, a formula in MathML, a list, a labelled form field, a comment with rich text, an attached file, and a bookmark and a link that lead to a structure element (ISO 14289-2) |
+| `pdfs/ua2-only-part-1.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a PDF/UA-2 file with a skipped heading level, a comment outside the structure tree and /Tabs /W, which only PDF/UA-1 forbids |
+| `pdfs/ua2-pdf-1-7.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a PDF 1.7 file that says it is PDF/UA-2 and whose Document element is of no namespace (ISO 14289-2, 6.1 and 8.2.5.2) |
+| `pdfs/ua2-private-use.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a PDF/UA-2 file with characters of a private use area in a bookmark, the /Alt of a figure and the /Contents of an annotation (ISO 14289-2, 8.4.3) |
+| `pdfs/ua2-supplements.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a PDF/UA-2 file with CID fonts for an older and a newer supplement of the character collection than their CMap (ISO 14289-2, 8.4.5.3.1) |
+| `pdfs/ua2-table-and-list.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a PDF/UA-2 file with a table with a row of two cells instead of three, and a list with labels but no ListNumbering (ISO 14289-2, 8.2.5.25 and 8.2.5.26) |
+| `pdfs/ua2-title.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a PDF/UA-2 file with a Title that holds two paragraphs, which PDF 2.0 allows |
+| `pdfs/ua2-two-top-elements.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a PDF/UA-2 file with a paragraph next to the Document element (ISO 14289-2, 8.2.5.2) |
+| `pdfs/ua2-types.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a PDF/UA-2 file with a heading H, a Note, an FENote of an unknown type, a table of contents entry without /Ref, MathML outside a formula, and a type that is mapped to its own namespace |
 | `pdfs/xobject-reference-ref.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Form XObject carrying a /Ref external document reference dictionary (ISO 14289-1, 7.20) |
 | `pdfs/xobject-shared-resources-dag.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Multiple Form XObjects sharing a single /Resources dictionary with their page terminate in linear time without exponential traversal blowup (ISO 32000-1, 8.10) |
 | `pdfs/xobject-tagged-form-reused.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a form with tagged content that is painted twice on the first page and once on the second (ISO 14289-1, 7.20) |

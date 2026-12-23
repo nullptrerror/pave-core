@@ -23,6 +23,7 @@ use crate::rules::{
     lists::{check_list_numbering, check_list_tagging},
     media::check_media_clips,
     notes::check_notes,
+    part_2::check_part_2,
     structure::{check_structure_tree, enumerate_structure},
     tags::{check_parent_tree, check_tags},
     text::{
@@ -163,6 +164,7 @@ impl Scanner {
             size_bytes: Some(bytes.len() as u64),
         };
 
+        collector.part = ctx.part;
         drop_document(doc);
         phase("drop_doc");
         let (mut report, ext) = collector.into_report_with_ext(doc_info, duration);
@@ -231,13 +233,14 @@ impl Scanner {
             run!(c, check_annotations(ctx, model));
             run!(c, check_form_fields(ctx, model));
             run!(c, check_untagged_content(model, content));
+            run!(c, check_part_2(ctx, model));
         };
         let fonts = |c: &mut IssueCollector| {
-            run!(c, check_fonts(doc, content));
+            run!(c, check_fonts(doc, content, ctx.part));
         };
         let elements = |c: &mut IssueCollector| {
-            run!(c, check_tags(model));
-            run!(c, check_list_numbering(model, content));
+            run!(c, check_tags(model, ctx.part));
+            run!(c, check_list_numbering(model, content, ctx.part));
             run!(c, check_list_tagging(model, content));
             run!(c, check_heading_text(model, content));
             run!(c, check_toci_destinations(model, ctx.catalog, content));

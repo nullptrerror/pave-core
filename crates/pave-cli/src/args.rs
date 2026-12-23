@@ -8,7 +8,10 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 pub const HELP: &str = "\
-Checks a PDF file against PDF/UA-1 and WCAG 2.2.
+Checks a PDF file against PDF/UA and WCAG 2.2.
+
+A file whose metadata says that it is PDF/UA-2 is checked against PDF/UA-2, and
+any other file against PDF/UA-1.
 
 Usage: pave [OPTIONS] <input.pdf>
        pave --batch [--minify]

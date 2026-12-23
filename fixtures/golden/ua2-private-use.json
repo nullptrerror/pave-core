@@ -1,0 +1,85 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "ua2-private-use.pdf",
+    "pages": 1,
+    "sizeBytes": 8481
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfuaPart": 2,
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 50,
+        "warned": 0,
+        "failed": 3
+      }
+    },
+    "wcag": {
+      "status": "passed",
+      "counts": {
+        "passed": 44,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 6,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "private-use/in-text",
+      "caption": "Text for assistive technology has characters without a standard meaning (private use area)",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-2:2024, 8.4.3",
+        "ISO 14289-2:2024, 8.6"
+      ],
+      "occurrenceCount": 3,
+      "pages": {
+        "1": 2
+      },
+      "documentOccurrences": 1,
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 500.0,
+            "right": 172.0,
+            "top": 600.0
+          },
+          "context": "In /Alt"
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 400.0,
+            "bottom": 600.0,
+            "right": 420.0,
+            "top": 620.0
+          },
+          "context": "Square annotation"
+        },
+        {
+          "context": "Bookmark \"ADA \""
+        }
+      ]
+    }
+  ]
+}

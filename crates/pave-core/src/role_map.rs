@@ -101,10 +101,13 @@ fn extended_level(role: &str) -> Option<u32> {
 /// Which standard a type is from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Standard {
-    /// PDF 1.7 has it, and PDF 2.0 may have it as well.
+    /// The namespace of PDF 1.7, which is the default one.
     Pdf17,
-    /// Only PDF 2.0 has it. Its name is given, and `Hn` for the headings past `H6`.
-    Pdf2(&'static str),
+    /// The namespace of PDF 2.0. PDF 1.7 has the type as well.
+    Pdf2,
+    /// The namespace of PDF 2.0. PDF 1.7 does not have the type. Its name is given, and `Hn` for
+    /// the headings past `H6`.
+    Added(&'static str),
     MathMl,
 }
 
@@ -180,15 +183,15 @@ impl Kind {
         match self {
             Kind::Pdf17 => is_standard(role).then(|| Meaning::of(role, Some(Standard::Pdf17))),
             Kind::Pdf2 if KEPT_TYPES.contains(&role) => {
-                Some(Meaning::of(role, Some(Standard::Pdf17)))
+                Some(Meaning::of(role, Some(Standard::Pdf2)))
             }
             Kind::Pdf2 if extended_level(role).is_some() => {
-                Some(Meaning::of(role, Some(Standard::Pdf2("Hn"))))
+                Some(Meaning::of(role, Some(Standard::Added("Hn"))))
             }
             Kind::Pdf2 => ADDED_TYPES
                 .iter()
                 .find(|(name, _)| *name == role)
-                .map(|&(name, nearest)| Meaning::of(nearest, Some(Standard::Pdf2(name)))),
+                .map(|&(name, nearest)| Meaning::of(nearest, Some(Standard::Added(name)))),
             Kind::MathMl => Some(Meaning {
                 heading_level: None,
                 ..Meaning::of(role, Some(Standard::MathMl))
@@ -280,11 +283,15 @@ impl RoleMap {
     /// The meaning of the type `role` of `element`. A namespace that [`RoleMap::enter`] has not met
     /// is taken for the default one.
     pub fn meaning<'s>(&'s self, element: &Dictionary, role: &'s str) -> Meaning<&'s str> {
+        self.meaning_in(self.space_of(element), role)
+    }
+
+    fn space_of(&self, element: &Dictionary) -> usize {
         let space = match (&self.places, element.get(b"NS")) {
             (Some(places), Ok(Object::Reference(id))) => places.get(id).copied(),
             _ => None,
         };
-        self.meaning_in(space.unwrap_or(DEFAULT), role)
+        space.unwrap_or(DEFAULT)
     }
 
     fn meaning_in<'s>(&'s self, space: usize, role: &'s str) -> Meaning<&'s str> {
@@ -311,6 +318,29 @@ impl RoleMap {
             standard: guess.standard.filter(|_| same),
             ..guess
         }
+    }
+
+    /// The name in its own namespace that the mappings of `role` lead back to, if they do before
+    /// they reach a standard type. PDF/UA-2 forbids this (ISO 14289-2, 8.2.4).
+    pub fn mapped_back<'s>(&'s self, element: &Dictionary, role: &'s str) -> Option<&'s str> {
+        const MOST_STEPS: usize = 64;
+        let first = self.space_of(element);
+        if first == DEFAULT {
+            return None;
+        }
+        let kind = |space: usize| self.spaces[space].kind;
+        let (mut space, mut role) = (first, role);
+        for _ in 0..MOST_STEPS {
+            if kind(space).standard(role).is_some() {
+                return None;
+            }
+            let (to, name) = self.spaces[space].entries.get(role)?;
+            if *to == first || (kind(*to) == kind(first) && kind(first) != Kind::Other) {
+                return Some(name);
+            }
+            (space, role) = (*to, name);
+        }
+        None
     }
 
     /// Reads the namespace `id` and those that its mappings name.
@@ -551,22 +581,22 @@ mod tests {
                 Some(pdf2),
                 "Title",
                 "P",
-                Some(Standard::Pdf2("Title")),
+                Some(Standard::Added("Title")),
                 None,
             ),
-            (Some(pdf2), "H2", "H2", Some(Standard::Pdf17), Some(2)),
+            (Some(pdf2), "H2", "H2", Some(Standard::Pdf2), Some(2)),
             (
                 Some(pdf2),
                 "H11",
                 "H11",
-                Some(Standard::Pdf2("Hn")),
+                Some(Standard::Added("Hn")),
                 Some(11),
             ),
             (
                 Some(pdf2),
                 "Document",
                 "Document",
-                Some(Standard::Pdf17),
+                Some(Standard::Pdf2),
                 None,
             ),
             (Some(pdf2), "TOC", "TOC", None, None),
@@ -574,8 +604,20 @@ mod tests {
             (Some(pdf2), "Custom", "Sect", None, None),
             (Some(mathml), "mi", "mi", Some(Standard::MathMl), None),
             (Some(mathml), "H7", "H7", Some(Standard::MathMl), None),
-            (Some(own), "title", "P", Some(Standard::Pdf2("Title")), None),
-            (Some(own), "deep", "H9", Some(Standard::Pdf2("Hn")), Some(9)),
+            (
+                Some(own),
+                "title",
+                "P",
+                Some(Standard::Added("Title")),
+                None,
+            ),
+            (
+                Some(own),
+                "deep",
+                "H9",
+                Some(Standard::Added("Hn")),
+                Some(9),
+            ),
             (
                 Some(own),
                 "quote",

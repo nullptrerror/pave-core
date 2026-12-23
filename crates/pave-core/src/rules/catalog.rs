@@ -60,7 +60,20 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
     // contain an XFA form even when `/NeedsRendering true` is present; when `/AcroForm /XFA` is
     // present, the form is dynamic if `/NeedsRendering` is `true` or the XFA `config` packet
     // requests `<dynamicRender>required</dynamicRender>`.
-    if has_dynamic_xfa(ctx.doc, ctx.catalog) {
+    let has_xfa = || {
+        let form = get_dict_entry(ctx.doc, ctx.catalog, b"AcroForm");
+        let form = form.and_then(|form| get_dict(ctx.doc, form));
+        form.is_some_and(|form| get_dict_entry(ctx.doc, form, b"XFA").is_some())
+    };
+    if ctx.part == 2 && has_xfa() {
+        collector.add_issue(
+            "xfa-form/present",
+            "Document has an XFA form, which PDF/UA-2 forbids",
+            "failed",
+            &["pdfua"],
+            Occurrence::document(),
+        );
+    } else if has_dynamic_xfa(ctx.doc, ctx.catalog) {
         collector.add_issue(
             "xfa-form/dynamic",
             "Document is a dynamic XFA form, which PDF/UA forbids",
@@ -184,7 +197,7 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
         collector.record_pass(standards);
 
         if let Some(xml_str) = xmp_text.as_deref() {
-            check_identifier(xml_doc, xml_str, collector);
+            check_identifier(xml_doc, xml_str, ctx.part, collector);
 
             // Check for Document Title in XMP (`dc:title`)
             let has_title = xml_doc.descendants().any(|n| {
@@ -246,7 +259,8 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
 
     check_title_generated(ctx, collector);
 
-    // 6. Tab order: every page with annotations must use structure order (`/Tabs /S`).
+    // 6. Tab order: every page with annotations must use structure order (`/Tabs /S`). PDF 2.0 has
+    // two more orders, and PDF/UA-2 takes them too (ISO 14289-2, 8.9.3.3).
     for (&page_num, &page_id) in &ctx.pages {
         let Some(page) = ctx
             .doc
@@ -260,12 +274,22 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
         if !has_annots {
             continue;
         }
-        if get_dict_entry(ctx.doc, page, b"Tabs")
-            .and_then(get_name_string)
-            .as_deref()
-            == Some("S")
-        {
+        let tabs = get_dict_entry(ctx.doc, page, b"Tabs").and_then(get_name_string);
+        let is_ordered = match tabs.as_deref() {
+            Some("S") => true,
+            Some("A" | "W") => ctx.part == 2,
+            _ => false,
+        };
+        if is_ordered {
             collector.record_pass(standards);
+        } else if ctx.part == 2 {
+            collector.add_issue(
+                "tab-order/not-stated",
+                "Page has annotations, but does not state their tab order (/Tabs is not A, S or W)",
+                "failed",
+                standards,
+                Occurrence::page(page_num),
+            );
         } else {
             collector.add_issue(
                 "tab-order/not-structure",
@@ -343,9 +367,15 @@ fn named_part<'x>(properties: &[Property<'x>]) -> Option<&'x str> {
     parts.next().map(|&(_, value, _)| value)
 }
 
-/// pdfua-identifier (ISO 14289-1, 5): `pdfuaid:part` must be 1, and the properties of the PDF/UA
-/// namespace must use the `pdfuaid` prefix.
-fn check_identifier(xmp: &XmlDocument, text: &str, collector: &mut IssueCollector) {
+/// pdfua-identifier (ISO 14289-1, 5; ISO 14289-2, 5): `pdfuaid:part` must be 1 or 2, a file for
+/// part 2 must name the year of the edition, and the properties of the PDF/UA namespace must use
+/// the `pdfuaid` prefix.
+fn check_identifier(
+    xmp: &XmlDocument,
+    text: &str,
+    part_checked: u32,
+    collector: &mut IssueCollector,
+) {
     const UA: &[&str] = &["pdfua"];
     let properties = identification(xmp, text);
     let part = named_part(&properties);
@@ -367,9 +397,31 @@ fn check_identifier(xmp: &XmlDocument, text: &str, collector: &mut IssueCollecto
             "Document does not declare itself as PDF/UA-1 in its XMP metadata",
             Some("pdfuaid:part not found in XMP metadata".to_string()),
         ),
+        Some(_) if part_checked == 2 => {
+            const EDITION: &str = "2024";
+            let revisions = properties.iter().filter(|(name, ..)| *name == "rev");
+            match revisions.max_by_key(|&&(_, value, prefixed)| (prefixed, value == EDITION)) {
+                Some((_, EDITION, true)) => collector.record_pass(UA),
+                Some((_, value, true)) => report(
+                    "edition",
+                    "Document does not name the edition of PDF/UA-2 that it follows (pdfuaid:rev 2024)",
+                    Some(format!("pdfuaid:rev is {}", quoted(value))),
+                ),
+                Some(_) => report(
+                    "wrong-prefix",
+                    "PDF/UA revision entry does not use the pdfuaid prefix",
+                    None,
+                ),
+                None => report(
+                    "edition",
+                    "Document does not name the edition of PDF/UA-2 that it follows (pdfuaid:rev 2024)",
+                    Some("pdfuaid:rev not found in XMP metadata".to_string()),
+                ),
+            }
+        }
         Some(part) if part.trim_start_matches('0') != "1" => report(
             "other-part",
-            "Document declares another part of PDF/UA, not PDF/UA-1",
+            "Document declares an unknown part of PDF/UA",
             Some(format!("pdfuaid:part is {part:.20}")),
         ),
         Some(_) => {

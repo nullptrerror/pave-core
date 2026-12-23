@@ -48,7 +48,8 @@
       ],
       "references": [
         "ISO 14289-1:2014, 7.4.4",
-        "Matterhorn 14-007"
+        "Matterhorn 14-007",
+        "WCAG 2.2, 1.3.1"
       ],
       "occurrenceCount": 1,
       "pages": {

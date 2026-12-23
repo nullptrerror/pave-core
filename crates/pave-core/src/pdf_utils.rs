@@ -140,7 +140,7 @@ const PDF_DOC_ENCODING: [u16; 256] = [
 
 /// Bytes of a text string that are read. The checks ask whether a text is blank or looks like a
 /// file name, which its start tells. Many objects can share one long string, and each decodes it.
-const MAX_TEXT_BYTES: usize = 4 << 10;
+pub const MAX_TEXT_BYTES: usize = 4 << 10;
 
 /// The start of a text string in UTF-8.
 const UTF8_MARK: &[u8] = b"\xEF\xBB\xBF";
