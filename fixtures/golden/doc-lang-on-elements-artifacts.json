@@ -94,11 +94,11 @@
       }
     },
     "quality": {
-      "status": "failed",
+      "status": "passed",
       "counts": {
-        "passed": 3,
+        "passed": 4,
         "warned": 0,
-        "failed": 1
+        "failed": 0
       }
     }
   },
@@ -138,22 +138,6 @@
         {
           "context": "The catalog has no /Lang"
         }
-      ]
-    },
-    {
-      "id": "bookmarks/missing",
-      "caption": "Document has headings but no bookmarks",
-      "status": "failed",
-      "standards": [
-        "quality"
-      ],
-      "references": [
-        "WCAG 2.2, 2.4.5 (AA)"
-      ],
-      "occurrenceCount": 1,
-      "documentOccurrences": 1,
-      "occurrences": [
-        {}
       ]
     },
     {

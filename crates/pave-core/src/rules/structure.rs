@@ -241,17 +241,19 @@ pub fn check_structure_tree(
             &["quality"],
             Occurrence::document(),
         );
-    } else if get_dict_entry(ctx.doc, ctx.catalog, b"Outlines")
-        .and_then(|o| get_dict(ctx.doc, o))
-        .and_then(|o| get_dict_entry(ctx.doc, o, b"First"))
-        .and_then(|f| get_dict(ctx.doc, f))
-        .is_some()
+    } else if ctx.pages.len() < 2
+        || get_dict_entry(ctx.doc, ctx.catalog, b"Outlines")
+            .and_then(|o| get_dict(ctx.doc, o))
+            .and_then(|o| get_dict_entry(ctx.doc, o, b"First"))
+            .and_then(|f| get_dict(ctx.doc, f))
+            .is_some()
     {
+        // Bookmarks lead to other pages, so a document of one page needs none.
         collector.record_pass(&["quality"]);
     } else {
         collector.add_issue(
             "bookmarks/missing",
-            "Document has headings but no bookmarks",
+            "Document has headings and several pages, but no bookmarks",
             "failed",
             &["quality"],
             Occurrence::document(),
