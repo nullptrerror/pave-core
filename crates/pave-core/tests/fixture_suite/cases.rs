@@ -1354,6 +1354,20 @@ fixtures! { tags;
         let block = d.elem(Some(p), "Span"); d.set(block, "A", dictionary! { "O" => "Layout", "Placement" => "Block" }); line(&mut d, block, y, "Block span");
         d.finish()
     };
+    "tags-part-as-only-root" => "a Part as the only top element, with a Part, a Sect, an Art and a Div in it", || {
+        let mut d = basic(); let part = d.document_elem; d.set(part, "S", name("Part"));
+        let y = each(&mut d, Some(part), &["Part", "Sect", "Art", "Div"], 630.0);
+        let sect = d.elem(None, "Sect"); each(&mut d, Some(sect), &["Part"], y); d.finish()
+    };
+    "tags-text-in-caption-and-div" => "Span, Quote and Link directly in the caption of a figure and in a Div", || {
+        let mut d = basic(); let f = d.figure(None, 0, 72.0, 450.0, Some("A blue square")); let caption = d.elem(Some(f), "Caption");
+        let y = each(&mut d, Some(caption), &["Span", "Quote", "Link"], 630.0);
+        let div = d.elem(None, "Div"); each(&mut d, Some(div), &["Span", "Quote", "Link"], y); d.finish()
+    };
+    "tags-blocks-in-note" => "a Note in a section of endnotes that contains blocks of 7 types and a heading", || {
+        let mut d = basic(); let s = d.elem(None, "Sect"); let note = d.elem(Some(s), "Note"); d.set(note, "ID", text_string("note1"));
+        each(&mut d, Some(note), &["P", "L", "Table", "Sect", "Div", "Part", "Figure", "H2"], 630.0); d.finish()
+    };
     "tags-in-list" => "elements of 21 types directly in a list", || {
         let mut d = basic(); let l = d.elem(None, "L");
         each(&mut d, Some(l), &["Figure", "Div", "Sect", "Art", "Table", "H1", "H2", "H3", "H4", "H5", "H6", "Link", "Reference", "Annot", "Quote", "LBody", "Lbl", "TOC", "TOCI", "Part", "P"], 630.0);
