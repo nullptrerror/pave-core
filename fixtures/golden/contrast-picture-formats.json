@@ -1,0 +1,264 @@
+{
+  "schemaVersion": "2.1",
+  "detail": "compact",
+  "document": {
+    "fileName": "contrast-picture-formats.pdf",
+    "pages": 1,
+    "sizeBytes": 13679
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "passed",
+      "counts": {
+        "passed": 145,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "version": "2.2",
+      "level": "AA",
+      "counts": {
+        "passed": 80,
+        "warned": 0,
+        "failed": 14
+      },
+      "coverage": {
+        "partlyChecked": [
+          "1.3.1",
+          "1.4.3",
+          "2.4.2",
+          "3.1.1",
+          "3.1.2"
+        ],
+        "nothingToCheck": [
+          "1.1.1",
+          "2.4.3",
+          "2.4.4",
+          "3.2.1",
+          "4.1.2"
+        ],
+        "notChecked": [
+          "1.2.1",
+          "1.2.2",
+          "1.2.3",
+          "1.2.4",
+          "1.2.5",
+          "1.3.2",
+          "1.3.3",
+          "1.3.4",
+          "1.3.5",
+          "1.4.1",
+          "1.4.2",
+          "1.4.4",
+          "1.4.5",
+          "1.4.10",
+          "1.4.11",
+          "1.4.12",
+          "1.4.13",
+          "2.1.1",
+          "2.1.2",
+          "2.1.4",
+          "2.2.1",
+          "2.2.2",
+          "2.3.1",
+          "2.4.1",
+          "2.4.5",
+          "2.4.6",
+          "2.4.7",
+          "2.4.11",
+          "2.5.1",
+          "2.5.2",
+          "2.5.3",
+          "2.5.4",
+          "2.5.7",
+          "2.5.8",
+          "3.2.2",
+          "3.2.3",
+          "3.2.4",
+          "3.2.6",
+          "3.3.1",
+          "3.3.2",
+          "3.3.3",
+          "3.3.4",
+          "3.3.7",
+          "3.3.8",
+          "4.1.3"
+        ]
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 18,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "text-contrast/below-aa",
+      "caption": "Text contrast is below the WCAG AA minimum",
+      "status": "failed",
+      "standards": [
+        "wcag"
+      ],
+      "references": [
+        "WCAG 2.2, 1.4.3 (AA)"
+      ],
+      "occurrenceCount": 14,
+      "pages": {
+        "1": 14
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 80.0,
+            "bottom": 582.6,
+            "right": 144.8,
+            "top": 594.6
+          },
+          "context": "Contrast ratio 2.26:1 (minimum 4.5:1 for normal text, 12.0 pt)"
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 230.0,
+            "bottom": 582.6,
+            "right": 302.0,
+            "top": 594.6
+          },
+          "context": "Contrast ratio 2.40:1 (minimum 4.5:1 for normal text, 12.0 pt)"
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 80.0,
+            "bottom": 512.6,
+            "right": 144.8,
+            "top": 524.6
+          },
+          "context": "Contrast ratio 2.26:1 (minimum 4.5:1 for normal text, 12.0 pt)"
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 230.0,
+            "bottom": 512.6,
+            "right": 302.0,
+            "top": 524.6
+          },
+          "context": "Contrast ratio 2.40:1 (minimum 4.5:1 for normal text, 12.0 pt)"
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 80.0,
+            "bottom": 442.6,
+            "right": 144.8,
+            "top": 454.6
+          },
+          "context": "Contrast ratio 3.66:1 (minimum 4.5:1 for normal text, 12.0 pt)"
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 230.0,
+            "bottom": 442.6,
+            "right": 302.0,
+            "top": 454.6
+          },
+          "context": "Contrast ratio 2.85:1 (minimum 4.5:1 for normal text, 12.0 pt)"
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 80.0,
+            "bottom": 372.6,
+            "right": 144.8,
+            "top": 384.6
+          },
+          "context": "Contrast ratio 3.66:1 (minimum 4.5:1 for normal text, 12.0 pt)"
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 230.0,
+            "bottom": 372.6,
+            "right": 302.0,
+            "top": 384.6
+          },
+          "context": "Contrast ratio 2.85:1 (minimum 4.5:1 for normal text, 12.0 pt)"
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 80.0,
+            "bottom": 302.6,
+            "right": 144.8,
+            "top": 314.6
+          },
+          "context": "Contrast ratio 3.66:1 (minimum 4.5:1 for normal text, 12.0 pt)"
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 230.0,
+            "bottom": 302.6,
+            "right": 302.0,
+            "top": 314.6
+          },
+          "context": "Contrast ratio 2.85:1 (minimum 4.5:1 for normal text, 12.0 pt)"
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 80.0,
+            "bottom": 232.6,
+            "right": 144.8,
+            "top": 244.6
+          },
+          "context": "Contrast ratio 3.66:1 (minimum 4.5:1 for normal text, 12.0 pt)"
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 230.0,
+            "bottom": 232.6,
+            "right": 302.0,
+            "top": 244.6
+          },
+          "context": "Contrast ratio 2.85:1 (minimum 4.5:1 for normal text, 12.0 pt)"
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 80.0,
+            "bottom": 162.6,
+            "right": 144.8,
+            "top": 174.6
+          },
+          "context": "Contrast ratio 3.66:1 (minimum 4.5:1 for normal text, 12.0 pt)"
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 230.0,
+            "bottom": 162.6,
+            "right": 302.0,
+            "top": 174.6
+          },
+          "context": "Contrast ratio 2.85:1 (minimum 4.5:1 for normal text, 12.0 pt)"
+        }
+      ]
+    }
+  ]
+}

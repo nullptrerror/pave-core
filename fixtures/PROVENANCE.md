@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **484**
+Total fixtures: **485**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -116,6 +116,7 @@ Total fixtures: **484**
 | `pdfs/contrast-low-on-fill.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | dark gray 12 pt text over a dark gray filled rectangle (~1.25:1) fails WCAG 1.4.3 AA |
 | `pdfs/contrast-mask-backdrop.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | black text on dark boxes behind soft masks with a CMYK group (ISO 32000-1, Table 144): the backdrop colour is black by default and hides the box, a white one shows it |
 | `pdfs/contrast-mesh.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | black text on the same gradient as an axial shading and as meshes of the types 4 to 7 (ISO 32000-1, 8.7.4.5), which gives 1.31:1 for all of them, and on the background of a shading pattern beside its mesh, 1.66:1 |
+| `pdfs/contrast-picture-formats.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | texts on pictures as JPEG 2000 (lossless and lossy), CCITT fax (group 4, and group 3 with lines in one and in two dimensions) and JBIG2 (arithmetic and MMR coding) |
 | `pdfs/contrast-smask-text.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Luminosity /SMask Form XObjects containing painted text modulate masked text opacity: white mask text preserves 21:1 contrast while 0.2 gray mask text fails AA contrast (ISO 32000-1, 11.6.5.2) |
 | `pdfs/contrast-stencil.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | white text on image masks (ISO 32000-1, 8.9.6.2): on a black one it passes, on one that is painted with a light gradient it fails WCAG 1.4.3 AA at 1.61:1 |
 | `pdfs/contrast-text-clip-beside.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | black text on white paper, in the area of a black box that only shows through letters beside the text |

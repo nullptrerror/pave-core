@@ -3,3 +3,6 @@
 * text=auto eol=lf
 *.bcmap binary
 *.pdf binary
+*.fax binary
+*.jbig2 binary
+*.jp2 binary

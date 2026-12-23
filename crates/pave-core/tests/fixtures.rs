@@ -4315,3 +4315,41 @@ fn placeholders_are_no_descriptions() {
     let gibberish = contexts("alt-quality/placeholder", "text-alt-gibberish");
     assert!(gibberish.is_empty());
 }
+
+/// The pictures behind the texts are read in every format, and give a contrast.
+#[test]
+fn texts_on_pictures_have_a_contrast() {
+    let places = listed("text-contrast/below-aa", "contrast-picture-formats");
+    assert_eq!(places.len(), 14);
+    let found = findings_of("text-contrast", "contrast-picture-formats");
+    assert!(
+        !found.iter().any(|(id, _)| id == "not-checked"),
+        "{found:?}"
+    );
+}
+
+/// The larger document of the comparison with WebAssembly reaches what only larger files do.
+#[test]
+fn the_larger_document_reaches_the_limits() {
+    use fixture_suite::large;
+    let pdf = large::document();
+    let report = Scanner::scan_bytes(&pdf, "large.pdf", None).expect("scan");
+    let most = |id: &str| {
+        let issue = report.issues.iter().find(|issue| issue.id == id);
+        let issue = issue.unwrap_or_else(|| panic!("no {id}"));
+        (issue.occurrence_count, issue.occurrences.len())
+    };
+    let untagged = most("content-tagging/untagged-text");
+    assert_eq!(untagged, (large::UNTAGGED, large::UNTAGGED));
+    let (figures, listed) = most("figure-alt/missing");
+    assert!(figures > large::FIGURES, "{figures}");
+    assert!(listed < figures, "{listed}");
+
+    let leaves = pave_core::leaf_export::extract_page_leaves(&pdf, None, None).expect("leaves");
+    let shapes = &leaves.pages[1];
+    assert_eq!(
+        shapes.leaf_count + shapes.leaves_left_out,
+        large::SHAPES + 2
+    );
+    assert!(shapes.leaves_left_out > 0);
+}
