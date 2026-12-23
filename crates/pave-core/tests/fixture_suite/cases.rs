@@ -1105,6 +1105,10 @@ fixtures! { structure;
         &[("TH", dictionary! { "ID" => text_string("column") })],
         &[("TD", dictionary! { "Headers" => vec![text_string("other")] })],
     ]);
+    "struct-table-headers-data-cell" => "a table whose last data cell names a header cell and, as another header, a data cell; a header cell names one that does not exist", || table(&[
+        &[("TH", dictionary! { "ID" => text_string("column"), "Scope" => "Column", "Headers" => vec![text_string("other")] }), ("TH", dictionary! { "Scope" => "Column" })],
+        &[("TD", dictionary! { "ID" => text_string("first") }), ("TD", dictionary! { "Headers" => vec![text_string("column"), text_string("first")] })],
+    ]);
     "struct-table-rowspan-huge" => "a table cell that spans four billion rows", || table(&[
         &[("TH", dictionary! { "Scope" => "Column", "RowSpan" => 4_000_000_000_i64 }), ("TH", dictionary! { "Scope" => "Column" })],
         &[("TD", dictionary! {})],

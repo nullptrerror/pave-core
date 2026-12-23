@@ -1030,7 +1030,7 @@ fn header_cells_need_a_scope_only_without_headers_and_ids() {
         ),
         (
             "struct-table-headers-unknown",
-            vec!["header-cells/no-scope"],
+            vec!["header-cells/unknown", "header-cells/no-scope"],
         ),
     ] {
         assert_eq!(failures(name, "pdfua"), expected, "{name}");
@@ -2566,4 +2566,15 @@ fn wcag_needs_no_scope_where_the_place_of_a_header_cell_is_clear() {
     assert_eq!(found("struct-table-th-no-scope"), [no_scope(5)]);
     assert_eq!(failures("struct-table-th-no-scope", "wcag"), [""; 0]);
     assert_eq!(found("struct-table-th-places"), [no_scope(5), unclear(1)]);
+}
+
+/// A header cell that a data cell names in `/Headers` has to be a `TH` of the same table.
+#[test]
+fn headers_name_header_cells_of_the_table() {
+    assert_eq!(findings_of("header-cells", "struct-table-headers-ids"), []);
+    let unknown = |id: &str| ("unknown".to_string(), format!("/Headers names \"{id}\""));
+    let found = findings_of("header-cells", "struct-table-headers-unknown");
+    assert_eq!(found[0], unknown("other"));
+    let found = findings_of("header-cells", "struct-table-headers-data-cell");
+    assert_eq!(found, [unknown("first")]);
 }
