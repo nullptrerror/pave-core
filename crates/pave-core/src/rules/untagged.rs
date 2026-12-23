@@ -7,7 +7,6 @@
 use crate::collector::IssueCollector;
 use crate::content_model::{Leaf, LeafKind, PageContent};
 use crate::fasthash::FastMap;
-use crate::hooks::ScanHooks;
 use crate::models::Occurrence;
 use crate::packed::PageKeySlots;
 use crate::structure_model::StructureModel;
@@ -19,7 +18,6 @@ fn check_untagged_slice(
     page_number: u32,
     leaves: &[Leaf],
     attached: &FastMap<&str, bool>,
-    hooks: &dyn ScanHooks,
     collector: &mut IssueCollector,
 ) {
     const OBJ_ID: usize = 0;
@@ -108,12 +106,10 @@ fn check_untagged_slice(
                     }
                     continue;
                 }
-                let bounds = if let Some(b) = hooks.untagged_path_bounds(leaf) {
-                    Some(b)
-                } else {
-                    let pad = slots.get_f64(&leaf.raw, USER_LW).unwrap_or(0.0) / 2.0;
-                    let ctm = slots.get_mat(&leaf.raw, CTM);
-                    ctm.and_then(|m| {
+                let pad = slots.get_f64(&leaf.raw, USER_LW).unwrap_or(0.0) / 2.0;
+                let ctm = slots.get_mat(&leaf.raw, CTM);
+                let bounds = ctm
+                    .and_then(|m| {
                         let b = slots.get_rect(&leaf.raw, USER_BOUNDS)?;
                         crate::content_model::user_box_oriented_raw(
                             crate::models::Bounds::new(
@@ -129,8 +125,7 @@ fn check_untagged_slice(
                     .or_else(|| {
                         leaf.rects[0]
                             .map(|r| ctm.map_or(r, |m| crate::content_model::oriented_raw(r, m)))
-                    })
-                };
+                    });
                 collector.add_issue(
                     "content-tagging/untagged-path",
                     "Line art is neither tagged nor marked as an artifact",
@@ -156,7 +151,6 @@ fn check_untagged_slice(
 pub fn check_untagged_content(
     model: &StructureModel,
     pages: &[PageContent],
-    hooks: &dyn ScanHooks,
     collector: &mut IssueCollector,
 ) {
     let has_root = model.has_root();
@@ -257,7 +251,6 @@ pub fn check_untagged_content(
                                                         page.page_number,
                                                         &page.leaves,
                                                         attached_ref,
-                                                        hooks,
                                                         &mut c,
                                                     );
                                                 }
@@ -267,7 +260,6 @@ pub fn check_untagged_content(
                                                     page_number,
                                                     leaves,
                                                     attached_ref,
-                                                    hooks,
                                                     &mut c,
                                                 );
                                             }
@@ -317,7 +309,7 @@ pub fn check_untagged_content(
                 }
             }
         }
-        check_untagged_slice(page.page_number, &page.leaves, &attached, hooks, collector);
+        check_untagged_slice(page.page_number, &page.leaves, &attached, collector);
     }
 }
 

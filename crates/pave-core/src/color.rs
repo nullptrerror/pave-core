@@ -239,9 +239,7 @@ fn space_at(
                     let matrix = numbers(b"Matrix", 9).map(|m| std::array::from_fn(|i| m[i]));
                     match white {
                         None => Space::Rgb,
-                        Some(white) => Space::CalRgb(Arc::new(CalRgb::new_with_hooks(
-                            white, gamma, matrix, hooks,
-                        ))),
+                        Some(white) => Space::CalRgb(Arc::new(CalRgb::new(white, gamma, matrix))),
                     }
                 }
                 b"Lab" => {
@@ -370,37 +368,14 @@ pub fn to_rgb_with_hooks(space: &Space, components: &[f64], hooks: &dyn ScanHook
                 .collect();
             Some(t.eval8(&bytes).map(|v| v as f64 / 255.))
         }
-        Space::CalRgb(cal) => match &cal.transform {
-            Some(t) => Some(
-                t.eval8(&[
-                    quantize_byte(c(0)),
-                    quantize_byte(c(1)),
-                    quantize_byte(c(2)),
-                ])
-                .map(|v| v as f64 / 255.),
-            ),
-            None => Some(cal_rgb_to_srgb(cal, [c(0), c(1), c(2)])),
-        },
+        Space::CalRgb(cal) => Some(cal_rgb_to_srgb(cal, [c(0), c(1), c(2)])),
         Space::Cmyk => Some(
             hooks
                 .convert_cmyk(c(0), c(1), c(2), c(3))
                 .unwrap_or_else(|| cmyk_to_rgb(c(0), c(1), c(2), c(3))),
         ),
         Space::IccCmyk(None) => Some(cmyk_to_rgb(c(0), c(1), c(2), c(3))),
-        Space::Lab { white, range } => {
-            if let Some(t) = hooks.lab_transform() {
-                let v = |i: usize, limits| within(components.get(i).copied().unwrap_or(0.), limits);
-                let bytes = [
-                    v(0, [0., 100.]) * 2.55,
-                    v(1, [range[0], range[1]]) + 128.,
-                    v(2, [range[2], range[3]]) + 128.,
-                ]
-                .map(|v| v.clamp(0., 255.) as u8);
-                Some(t.eval8(&bytes).map(|v| v as f64 / 255.))
-            } else {
-                Some(lab_to_srgb(components, white, range))
-            }
-        }
+        Space::Lab { white, range } => Some(lab_to_srgb(components, white, range)),
         Space::Indexed { base, high, table } => {
             let index =
                 (components.first().copied().unwrap_or(0.).round().max(0.) as usize).min(*high);
@@ -428,17 +403,7 @@ pub fn to_rgb_with_hooks(space: &Space, components: &[f64], hooks: &dyn ScanHook
             if *none {
                 return None;
             }
-            let quantized: Vec<f64>;
-            let input = if hooks.walker_policy().quantize_tint_inputs {
-                quantized = components
-                    .iter()
-                    .map(|t| (t.clamp(0., 1.) * 255.).round_ties_even() / 255.)
-                    .collect();
-                &quantized
-            } else {
-                components
-            };
-            let output = function.as_ref()?.evaluate(input)?;
+            let output = function.as_ref()?.evaluate(components)?;
             to_rgb_with_hooks(alternate, &output, hooks)
         }
         Space::Pattern(_) | Space::Unknown(_) => None,
@@ -587,37 +552,20 @@ fn cal_rgb_to_srgb(cal: &CalRgb, abc: [f64; 3]) -> Rgb {
     [compand(rl), compand(gl), compand(bl)]
 }
 
-/// CalRGB colour space parameters (`/WhitePoint`, `/Gamma`, `/Matrix`) and optional
-/// transform supplied by `ScanHooks::build_cal_rgb_transform`.
+/// CalRGB colour space parameters (`/WhitePoint`, `/Gamma`, `/Matrix`).
 #[derive(Debug)]
 pub struct CalRgb {
     pub white: [f64; 3],
     pub gamma: Option<[f64; 3]>,
     pub matrix: Option<[f64; 9]>,
-    pub transform: Option<Arc<dyn ColorTransform>>,
 }
 
 impl CalRgb {
     pub fn new(white: [f64; 3], gamma: Option<[f64; 3]>, matrix: Option<[f64; 9]>) -> Self {
-        Self::new_with_hooks(white, gamma, matrix, &DEFAULT_HOOKS)
-    }
-
-    pub fn new_with_hooks(
-        white: [f64; 3],
-        gamma: Option<[f64; 3]>,
-        matrix: Option<[f64; 9]>,
-        hooks: &dyn ScanHooks,
-    ) -> Self {
-        let transform = hooks.build_cal_rgb_transform(
-            white,
-            gamma.unwrap_or([1.; 3]),
-            matrix.unwrap_or([1., 0., 0., 0., 1., 0., 0., 0., 1.]),
-        );
         CalRgb {
             white,
             gamma,
             matrix,
-            transform,
         }
     }
 }

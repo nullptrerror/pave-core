@@ -8,14 +8,11 @@
 //! fonts) or byte by byte (simple fonts).
 
 use crate::cmap::{CMap, CMaps, CodespaceRange};
-use crate::hooks::{CustomCMap, DefaultHooks, ScanHooks};
 use crate::pdf_utils::*;
 use crate::standard_fonts::{DINGBATS_UNICODE, GLYPH_UNICODE};
 use lopdf::{Dictionary, Document, Object, ObjectId};
 use std::collections::HashMap;
 use std::sync::Arc;
-
-static DEFAULT_HOOKS: DefaultHooks = DefaultHooks;
 
 #[derive(Clone, Copy)]
 #[repr(u8)]
@@ -192,8 +189,6 @@ pub struct Decoder {
     to_unicode_stream: bool,
     /// Simple fonts: codes neither named by `/Differences` nor covered by an encoding table.
     unencoded: Vec<bool>,
-    /// Optional custom predefined CMap splitter supplied by `ScanHooks::custom_cmap`.
-    custom_cmap: Option<&'static dyn CustomCMap>,
     /// Composite fonts without `/ToUnicode` over one of Adobe's CJK collections (ISO 32000-1,
     /// 9.10.2; see `crate::cjk`): optional predefined CMap (`None` = Identity-H/V) and collection.
     collection: Option<(Option<Arc<crate::cjk::CMap>>, &'static str)>,
@@ -205,40 +200,26 @@ impl std::fmt::Debug for Decoder {
             .field("composite", &self.composite)
             .field("codespace", &self.codespace())
             .field("to_unicode_stream", &self.to_unicode_stream)
-            .field("has_custom_cmap", &self.custom_cmap.is_some())
             .finish()
     }
 }
 
 impl Decoder {
     pub fn new(doc: &Document, font: &Dictionary) -> Self {
-        Self::with_hooks(doc, font, &CMaps::default(), &DEFAULT_HOOKS)
+        Self::sharing(doc, font, &CMaps::default())
     }
 
-    /// Builds a decoder that shares CMaps through `cmaps` and applies `hooks`.
-    pub fn with_hooks(
-        doc: &Document,
-        font: &Dictionary,
-        cmaps: &CMaps,
-        hooks: &dyn ScanHooks,
-    ) -> Self {
+    /// Builds a decoder that shares CMaps through `cmaps`.
+    pub fn sharing(doc: &Document, font: &Dictionary, cmaps: &CMaps) -> Self {
         let subtype = get_dict_entry(doc, font, b"Subtype")
             .and_then(get_name_string)
             .unwrap_or_default();
         let composite = subtype == "Type0";
         let to_unicode = cmaps.to_unicode(doc, font);
-        let custom_cmap = match get_dict_entry(doc, font, b"Encoding") {
+        let predefined = match get_dict_entry(doc, font, b"Encoding") {
             Some(Object::Name(name)) if composite => std::str::from_utf8(name)
                 .ok()
-                .and_then(|n| hooks.custom_cmap(n)),
-            _ => None,
-        };
-        let predefined = match get_dict_entry(doc, font, b"Encoding") {
-            Some(Object::Name(name)) if composite && custom_cmap.is_none() => {
-                std::str::from_utf8(name)
-                    .ok()
-                    .and_then(crate::cjk::predefined)
-            }
+                .and_then(crate::cjk::predefined),
             _ => None,
         };
         let encoding_cmap = composite.then(|| {
@@ -252,7 +233,7 @@ impl Decoder {
         let (encoding, unencoded) = if composite {
             (Vec::new(), Vec::new())
         } else {
-            simple_encoding(doc, font, &subtype, hooks)
+            simple_encoding(doc, font, &subtype)
         };
         let encoding = encoding
             .into_iter()
@@ -276,17 +257,12 @@ impl Decoder {
             encoding,
             to_unicode_stream,
             unencoded,
-            custom_cmap,
             collection,
         }
     }
 
     fn codespace(&self) -> &[CodespaceRange] {
         self.encoding_cmap.as_ref().map_or(&[], |c| &c.codespace)
-    }
-
-    pub fn has_to_unicode(&self) -> bool {
-        self.to_unicode.is_some()
     }
 
     pub fn has_to_unicode_stream(&self) -> bool {
@@ -301,30 +277,22 @@ impl Decoder {
 
     /// Decodes `bytes` and appends resulting glyphs into `glyphs`.
     pub fn decode_into(&self, bytes: &[u8], glyphs: &mut Vec<Glyph>) {
-        if self.custom_cmap.is_none() {
-            glyphs.reserve(if self.two_byte_full {
-                bytes.len() / 2
-            } else {
-                bytes.len()
-            });
-        }
+        glyphs.reserve(if self.two_byte_full {
+            bytes.len() / 2
+        } else {
+            bytes.len()
+        });
         let mut i = 0;
-        let custom_codes = self.custom_cmap.map(|cmap| cmap.split_codes(bytes));
-        let mut custom_codes = custom_codes.iter().flatten();
         while i < bytes.len() {
-            let (code, length) = match self.custom_cmap {
-                Some(_) => match custom_codes.next() {
-                    Some(&c) => c,
-                    None => break,
-                },
-                None if !self.composite => (bytes[i] as u32, 1),
-                None if self.two_byte_full => {
+            let (code, length) = match (self.composite, self.two_byte_full) {
+                (false, _) => (bytes[i] as u32, 1),
+                (true, true) => {
                     if bytes.len() - i < 2 {
                         break;
                     }
                     (((bytes[i] as u32) << 8) | bytes[i + 1] as u32, 2)
                 }
-                None => {
+                (true, false) => {
                     let (length, matched_codespace) =
                         match_codespace(self.codespace(), &bytes[i..]);
                     // ISO 32000-1, 9.7.6.2: trailing bytes shorter than the matched/partial
@@ -584,22 +552,17 @@ pub fn agl_unicode(name: &str, dingbats: bool) -> Option<String> {
 }
 
 /// Builds the 256-entry Unicode table and unencoded flags for a simple font without `/ToUnicode`:
-/// `/Differences` names resolved via `hooks.decode_glyph_name` or `agl_unicode`, falling back
-/// to the named encoding (or `/BaseEncoding`) via `hooks.simple_encoding_table` or ISO 32000-1
-/// Annex D (`crate::encodings`), and defaulting to built-in encodings for standard Type 1 fonts.
+/// `/Differences` names, else the named encoding (or `/BaseEncoding`) of ISO 32000-1 Annex D, else
+/// the built-in encoding of a standard Type 1 font.
 fn simple_encoding(
     doc: &Document,
     font: &Dictionary,
     subtype: &str,
-    hooks: &dyn ScanHooks,
 ) -> (Vec<Option<String>>, Vec<bool>) {
     let base_font = get_dict_entry(doc, font, b"BaseFont")
         .and_then(get_name_string)
         .unwrap_or_default();
     let pick_named = |name: &str| -> Option<&'static [Option<&'static str>; 256]> {
-        if let Some(t) = hooks.simple_encoding_table(name) {
-            return Some(t);
-        }
         match name {
             "WinAnsiEncoding" | "MacRomanEncoding" | "MacExpertEncoding" | "StandardEncoding" => {
                 crate::encodings::table_by_name(name)
@@ -607,11 +570,7 @@ fn simple_encoding(
             _ => None,
         }
     };
-    let pick_builtin = |name: &str| -> Option<&'static [Option<&'static str>; 256]> {
-        hooks
-            .simple_encoding_table(name)
-            .or_else(|| crate::encodings::table_by_name(name))
-    };
+    let pick_builtin = crate::encodings::table_by_name;
     let (base, names) = match get_dict_entry(doc, font, b"Encoding") {
         Some(Object::Name(name)) => (pick_named(&String::from_utf8_lossy(name)), None),
         Some(Object::Dictionary(d)) => (
@@ -651,9 +610,7 @@ fn simple_encoding(
     let mut unencoded = vec![table.is_none(); 256];
     for (code, name) in names.into_iter().flatten() {
         let name = String::from_utf8_lossy(name);
-        unicode[code] = hooks
-            .decode_glyph_name(&name, dingbats)
-            .unwrap_or_else(|| agl_unicode(&name, dingbats));
+        unicode[code] = agl_unicode(&name, dingbats);
         unencoded[code] = false;
     }
     (unicode, unencoded)
@@ -674,25 +631,15 @@ impl Decoders {
         }
     }
 
-    /// Decoder for a font given as `"num:gen"` using default hooks.
+    /// Decoder for a font given as `"num:gen"`.
     pub fn get(&mut self, doc: &Document, font_object: Option<&str>) -> Option<&Decoder> {
-        self.get_with_hooks(doc, font_object, &DEFAULT_HOOKS)
-    }
-
-    /// Decoder for a font given as `"num:gen"` using `hooks`.
-    pub fn get_with_hooks(
-        &mut self,
-        doc: &Document,
-        font_object: Option<&str>,
-        hooks: &dyn ScanHooks,
-    ) -> Option<&Decoder> {
         let key = font_object?;
         if !self.cache.contains_key(key) {
             let decoder = (|| {
                 let (n, g) = key.split_once(':')?;
                 let id: ObjectId = (n.parse().ok()?, g.parse().ok()?);
                 let font = doc.get_object(id).ok().and_then(|o| get_dict(doc, o))?;
-                Some(Decoder::with_hooks(doc, font, &self.cmaps, hooks))
+                Some(Decoder::sharing(doc, font, &self.cmaps))
             })();
             self.cache.insert(key.to_string(), decoder);
         }
@@ -706,20 +653,9 @@ impl Decoders {
         key: String,
         font: &Dictionary,
     ) -> Option<&Decoder> {
-        self.get_direct_with_hooks(doc, key, font, &DEFAULT_HOOKS)
-    }
-
-    /// Decoder for a direct font dictionary using `hooks`.
-    pub fn get_direct_with_hooks(
-        &mut self,
-        doc: &Document,
-        key: String,
-        font: &Dictionary,
-        hooks: &dyn ScanHooks,
-    ) -> Option<&Decoder> {
         self.cache
             .entry(key)
-            .or_insert_with(|| Some(Decoder::with_hooks(doc, font, &self.cmaps, hooks)))
+            .or_insert_with(|| Some(Decoder::sharing(doc, font, &self.cmaps)))
             .as_ref()
     }
 }

@@ -34,6 +34,6 @@ pub mod text;
 pub mod walker;
 pub mod wasm_memory;
 
-pub use hooks::{DefaultHooks, ScanHooks, WalkerPolicy};
+pub use hooks::{DefaultHooks, ScanHooks};
 pub use models::*;
 pub use scanner::Scanner;

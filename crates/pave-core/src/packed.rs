@@ -635,20 +635,6 @@ impl Raw {
         None
     }
 
-    /// Fields as the walker encoded them (`encoded`), found in one pass; None for an object
-    /// not read from its record.
-    pub fn encoded_fields<const N: usize>(&self, keys: &[&str; N]) -> Option<[Option<&[u8]>; N]> {
-        match &self.0 {
-            Repr::Record(fields) => Some(
-                fields
-                    .record
-                    .positions(keys)
-                    .map(|i| i.map(|i| fields.record.value_bytes(i))),
-            ),
-            _ => None,
-        }
-    }
-
     /// Cached variant of `encoded_fields` using a per-builder `FieldPositionsCache` to reuse
     /// key positions across records sharing the same `Arc<[Key]>`.
     #[inline]
@@ -1019,7 +1005,7 @@ fn encode_records(records: &[Record]) -> Option<Data> {
 /// Packs kept records from a contiguous [`RecordBatch`] directly into [`Data`].
 fn encode_batch_data(batch: &RecordBatch, exclude: &[&str]) -> Option<Data> {
     const STRIP: [&str; 4] = ["textRuns", "textRunFlips", "glyphOrigins", "glyphRects"];
-    const GEOM: [&str; 25] = [
+    const GEOM: [&str; 23] = [
         "subpaths",
         "strokeSubpaths",
         "strokeClosed",
@@ -1028,8 +1014,6 @@ fn encode_batch_data(batch: &RecordBatch, exclude: &[&str]) -> Option<Data> {
         "stencil",
         "clipBounds",
         "lineWidth",
-        "rasterLineWidth",
-        "rasterLineCap",
         "lineCap",
         "rasterDash",
         "rasterDashArray",
@@ -1078,9 +1062,7 @@ fn encode_batch_data(batch: &RecordBatch, exclude: &[&str]) -> Option<Data> {
                         && !(strip && STRIP.contains(&k))
                         && !(drop_geom && GEOM.contains(&k))
                         && !(drop_ctm && k == "ctm")
-                        && !(drop_geom
-                            && drop_ctm
-                            && matches!(k, "userLineWidth" | "rasterUserLineWidth"))
+                        && !(drop_geom && drop_ctm && k == "userLineWidth")
                         && !list[i + 1..].iter().any(|later| later.as_str() == k)
                 })
                 .map(|i| i as u16)

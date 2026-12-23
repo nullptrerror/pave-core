@@ -383,30 +383,6 @@ impl<'a> StructureModel<'a> {
         known.contains(&object)
     }
 
-    pub fn element_at(&self, page: u32, y: f64) -> Option<usize> {
-        const SLACK: f64 = 1.0;
-        let located: Vec<(usize, Bounds)> = (0..self.elements.len())
-            .filter_map(|i| {
-                let loc = self.own_location(i);
-                (loc.page_number == Some(page)).then_some(())?;
-                Some((i, loc.bounds?))
-            })
-            .collect();
-        let area = |b: &Bounds| (b.right - b.left).abs() * (b.top - b.bottom).abs();
-        located
-            .iter()
-            .filter(|(_, b)| b.bottom - SLACK <= y && y <= b.top + SLACK)
-            .min_by(|a, b| area(&a.1).total_cmp(&area(&b.1)))
-            .map(|(i, _)| *i)
-            .or_else(|| {
-                located
-                    .iter()
-                    .filter(|(_, b)| b.top <= y)
-                    .max_by(|a, b| a.1.top.total_cmp(&b.1.top))
-                    .map(|(i, _)| *i)
-            })
-    }
-
     /// The structure element `object`, which may be outside the tree.
     pub fn node(&self, object: &'a Object) -> Option<Node<'a>> {
         let id = object.as_reference().ok();
@@ -469,20 +445,6 @@ impl<'a> StructureModel<'a> {
             .is_some_and(|node| self.chain(node).take(MOST_LEVELS).any(is_attached));
         self.attached_memo.borrow_mut().insert(id, known);
         known
-    }
-
-    pub fn declared_parent_role(&self, index: usize) -> Option<String> {
-        let DeclaredParent::Object(id) = self.declared_parent(index) else {
-            return None;
-        };
-        let dict = self
-            .doc
-            .get_object(id)
-            .ok()
-            .and_then(|o| get_dict(self.doc, o))?;
-        get_dict_entry(self.doc, dict, b"S")
-            .and_then(structure_type)
-            .map(|s| self.role_map.mapped(&s).to_string())
     }
 
     pub fn declared_parent(&self, index: usize) -> DeclaredParent {
@@ -974,17 +936,6 @@ impl<'a> StructureModel<'a> {
         }
     }
 
-    pub fn own_location(&self, index: usize) -> Occurrence {
-        Self::occurrence(&self.own_locations[index])
-    }
-
-    fn occurrence(places: &Places) -> Occurrence {
-        match places.0.first() {
-            Some(&(page, _)) => Occurrence::at(Some(page), places.total()),
-            None => Occurrence::document(),
-        }
-    }
-
     pub fn descendants(&self, index: usize) -> Vec<usize> {
         let mut out = Vec::new();
         let mut stack = self.elements[index].children.clone();
@@ -1001,26 +952,10 @@ impl<'a> StructureModel<'a> {
         })
     }
 
-    pub fn parent_element(&self, index: usize) -> Option<usize> {
-        match self.above(self.node_of(index)) {
-            Above::Element(parent) => parent.index,
-            Above::Root | Above::Nothing => None,
-        }
-    }
-
     pub fn index_of(&self, id: &str) -> Option<usize> {
         let (n, g) = id.split_once(':')?;
         let id: ObjectId = (n.parse().ok()?, g.parse().ok()?);
         self.index_of.get(&id).copied()
-    }
-
-    pub fn inherited_lang(&self, index: usize) -> Option<String> {
-        std::iter::once(index)
-            .chain(self.ancestors(index))
-            .find_map(|i| {
-                self.text_entry(i, b"Lang")
-                    .filter(|l| crate::rules::text::is_language(l))
-            })
     }
 
     pub fn text_entry(&self, index: usize, key: &[u8]) -> Option<String> {
