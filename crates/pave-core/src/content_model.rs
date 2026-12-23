@@ -1553,6 +1553,7 @@ impl KeptPages {
         page < self.end()
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     fn wastes(&self) -> bool {
         self.memory.wastes() || self.work.wastes()
     }
