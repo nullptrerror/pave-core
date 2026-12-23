@@ -1,0 +1,608 @@
+// Copyright 2026 Matias Miranda Noriega (NullPtrError)
+// SPDX-License-Identifier: MPL-2.0
+
+//! What there is to read in each structure element, and the checks of elements without it:
+//! blank elements, links without a name, and images and shapes that no text stands for.
+
+use crate::collector::IssueCollector;
+use crate::content_model::{parse_marks, union_all, Leaf, LeafKind, Mark, PageContent};
+use crate::context::ValidationContext;
+use crate::fasthash::FastMap;
+use crate::models::{Bounds, Occurrence};
+use crate::pdf_utils::{get_dict, get_dict_entry, get_rect_resolved, get_str};
+use crate::rules::annotations::{is_type, link_address, shown_on_page};
+use crate::rules::text::page_index_by_number;
+use crate::structure_model::{parse_id, ContentRef, Kid, StructureModel};
+use crate::text::Glyph;
+use lopdf::Dictionary;
+
+/// The parts of the content of an element, one bit for each.
+type Parts = u8;
+/// Visible characters, or an `/ActualText` with some.
+const TEXT: Parts = 1;
+/// A text alternative (`/Alt`).
+const ALT: Parts = 1 << 1;
+const IMAGES: Parts = 1 << 2;
+/// Paths and shadings.
+const SHAPES: Parts = 1 << 3;
+/// Form XObjects. What they show is there too.
+const FORMS: Parts = 1 << 4;
+/// Annotations and other objects, and content on a page that is not in the page tree.
+const OBJECTS: Parts = 1 << 5;
+/// A link annotation, which is also one of the `OBJECTS`.
+const LINKS: Parts = 1 << 6;
+/// Content of a page that could not be read completely.
+const UNREAD: Parts = 1 << 7;
+
+const NOT_BLANK: Parts = TEXT | IMAGES | SHAPES | FORMS | OBJECTS | UNREAD;
+
+/// How many points the outlines of shapes need to be taken for drawn text. A line or a box has up
+/// to 5, and so has a letter like `l`.
+const DRAWN_TEXT_POINTS: u32 = 100;
+
+/// Shapes that take up more than this share of the width and the height of a page are a frame
+/// around it.
+const PAGE_FRAME: f64 = 0.75;
+/// Shapes that are so many times as high as they are wide are a brace or an ornament.
+const BRACE: f64 = 4.0;
+
+/// How wide and high an image must be to show something, in points.
+const SMALLEST_IMAGE: f64 = 6.0;
+
+/// An image in the content of an element.
+struct TaggedImage {
+    element: usize,
+    page: usize,
+    leaf: usize,
+}
+
+/// What there is to read in each structure element.
+pub struct Readable {
+    /// The parts of each element with all that is in it.
+    parts: Vec<Parts>,
+    /// The points of the filled shapes in each element with all that is in it.
+    points: Vec<u32>,
+    /// The first image that is directly in an element, for each element that has one.
+    images: Vec<TaggedImage>,
+    /// What stands for each element: something that it has itself or an element around it.
+    stands_for: Vec<Parts>,
+}
+
+/// In `stands_for`: an `/ActualText` or `/Alt` that is not blank.
+const NAME: Parts = 1;
+/// In `stands_for`: a `Figure` or `Formula`, which has checks of its own.
+const PICTURE: Parts = 1 << 1;
+
+fn is_blank(text: &str) -> bool {
+    text.chars().all(char::is_whitespace)
+}
+
+/// What the marks of a sequence make of what is in it.
+#[derive(Clone, Copy)]
+enum Replacement {
+    /// An `/ActualText` stands for all of it: a blank one or not.
+    Text { blank: bool },
+    /// It is what it is, with a text alternative or without.
+    Nothing { alt: bool },
+}
+
+impl Replacement {
+    /// The outermost `/ActualText` counts.
+    fn of(marks: &[Mark]) -> Self {
+        match marks.iter().find_map(|m| m.actual_text.as_deref()) {
+            Some(text) => Replacement::Text {
+                blank: is_blank(text),
+            },
+            None => Replacement::Nothing {
+                alt: (marks.iter()).any(|m| m.alt.as_deref().is_some_and(|alt| !is_blank(alt))),
+            },
+        }
+    }
+
+    fn apply(self, parts: Parts) -> Parts {
+        match self {
+            Replacement::Text { blank: true } => 0,
+            Replacement::Text { blank: false } => TEXT,
+            Replacement::Nothing { alt: true } => parts | ALT,
+            Replacement::Nothing { alt: false } => parts,
+        }
+    }
+}
+
+type Sequence = (Option<String>, i64);
+
+/// What the replacement texts in and around each sequence of `page` add to it. They count for
+/// sequences without any content too.
+fn replaced_sequences(page: &PageContent) -> FastMap<Sequence, Parts> {
+    let mut found: FastMap<Sequence, Parts> = Default::default();
+    for record in page.marked.iter().filter(|r| !r["marks"].is_null()) {
+        let marks = parse_marks(&record["marks"]);
+        for (at, mark) in marks.iter().enumerate() {
+            if let Some(mcid) = mark.mcid {
+                let parts = Replacement::of(&marks[at..]).apply(0);
+                if parts != 0 {
+                    *found.entry((mark.stream.clone(), mcid)).or_default() |= parts;
+                }
+            }
+        }
+    }
+    found
+}
+
+/// Whether the page shows what a drawing operation paints.
+pub(crate) fn is_shown(leaf: &Leaf) -> bool {
+    let is_hidden = |key| leaf.raw.is_true(key);
+    !is_hidden("ocHidden") && !is_hidden("streamUnpainted") && !is_hidden("clipNull")
+}
+
+fn parts_of(leaf: &Leaf) -> Parts {
+    match leaf.kind {
+        LeafKind::Text if leaf.strings.items().all(Glyph::is_blank) => 0,
+        LeafKind::Text => TEXT,
+        LeafKind::Image => IMAGES,
+        LeafKind::Path | LeafKind::Shading => SHAPES,
+        LeafKind::Form => FORMS,
+    }
+}
+
+impl Readable {
+    pub fn new(model: &StructureModel, pages: &[PageContent]) -> Self {
+        let count = model.elements.len();
+        let mut readable = Readable {
+            parts: vec![0; count],
+            points: vec![0; count],
+            images: Vec::new(),
+            stands_for: vec![0; count],
+        };
+        let mut replaced: Vec<Option<FastMap<Sequence, Parts>>> = Vec::new();
+        replaced.resize_with(pages.len(), || None);
+        // An element comes after the one that it is in.
+        for index in (0..count).rev() {
+            let element = &model.elements[index];
+            let (mut parts, mut points) = (0, 0u32);
+            for kid in &element.kids {
+                match *kid {
+                    Kid::Element(kid) => {
+                        parts |= readable.parts[kid];
+                        points = points.saturating_add(readable.points[kid]);
+                    }
+                    Kid::Content(at) => {
+                        let Some(content) = element.content.get(at) else {
+                            continue;
+                        };
+                        let ContentRef::Mcid {
+                            page: Some(page),
+                            stream,
+                            mcid,
+                            ..
+                        } = *content
+                        else {
+                            parts |= OBJECTS;
+                            continue;
+                        };
+                        let Some(at) = page_index_by_number(pages, page) else {
+                            continue;
+                        };
+                        let stream = stream.map(|(n, g)| format!("{n}:{g}"));
+                        let replaced =
+                            replaced[at].get_or_insert_with(|| replaced_sequences(&pages[at]));
+                        let sequence = (stream, mcid);
+                        parts |= replaced.get(&sequence).copied().unwrap_or(0);
+                        if !pages[at].unread.is_empty() {
+                            parts |= UNREAD;
+                        }
+                        let (found, more) = readable.sequence(index, at, &pages[at], &sequence);
+                        parts |= found;
+                        points = points.saturating_add(more);
+                    }
+                }
+            }
+            let is_link = |a: &Dictionary| is_type(model.doc, a, b"Link");
+            if parts & OBJECTS != 0 && model.annotations(index).any(is_link) {
+                parts |= LINKS;
+            }
+            if model.has_text_entry(index, b"ActualText") {
+                parts &= LINKS;
+                if model.has_visible_text(index, b"ActualText") {
+                    parts |= TEXT;
+                    readable.stands_for[index] |= NAME;
+                }
+            }
+            if model.has_visible_text(index, b"Alt") {
+                parts |= ALT;
+                readable.stands_for[index] |= NAME;
+            }
+            if matches!(element.mapped.as_str(), "Figure" | "Formula") {
+                readable.stands_for[index] |= PICTURE;
+            }
+            readable.parts[index] = parts;
+            readable.points[index] = points;
+        }
+        readable.images.reverse();
+        for index in 0..count {
+            if let Some(parent) = model.elements[index].parent {
+                readable.stands_for[index] |= readable.stands_for[parent];
+            }
+        }
+        readable
+    }
+
+    /// The parts of a marked-content sequence of element `element` and the points of its shapes.
+    fn sequence(
+        &mut self,
+        element: usize,
+        at: usize,
+        page: &PageContent,
+        sequence: &Sequence,
+    ) -> (Parts, u32) {
+        let (mut parts, mut points) = (0, 0u32);
+        let mut last: Option<(*const Mark, Replacement, bool)> = None;
+        let mut has_image = self.images.last().is_some_and(|i| i.element == element);
+        for &index in page.sequences.get(sequence).into_iter().flatten() {
+            let leaf = &page.leaves[index];
+            let (replacement, is_inmost) = match last {
+                Some((marks, replacement, inmost)) if marks == leaf.marks.as_ptr() => {
+                    (replacement, inmost)
+                }
+                _ => {
+                    let is_it = |m: &Mark| m.mcid == Some(sequence.1) && m.stream == sequence.0;
+                    let start = leaf.marks.iter().rposition(is_it).unwrap_or(0);
+                    let marks = &leaf.marks[start..];
+                    let inmost = marks.iter().skip(1).all(|m| m.mcid.is_none());
+                    let replacement = Replacement::of(marks);
+                    last = Some((leaf.marks.as_ptr(), replacement, inmost));
+                    (replacement, inmost)
+                }
+            };
+            parts |= replacement.apply(parts_of(leaf));
+            if !is_inmost || !matches!(replacement, Replacement::Nothing { alt: false }) {
+                continue;
+            }
+            points = points.saturating_add(leaf.points);
+            let is_candidate = leaf.kind == LeafKind::Image && !has_image;
+            if is_candidate && shows_something(page, leaf) && !is_behind_text(page, index) {
+                has_image = true;
+                self.images.push(TaggedImage {
+                    element,
+                    page: at,
+                    leaf: index,
+                });
+            }
+        }
+        (parts, points)
+    }
+
+    fn has(&self, index: usize, parts: Parts) -> bool {
+        self.parts[index] & parts != 0
+    }
+
+    fn is_blank(&self, index: usize) -> bool {
+        !self.has(index, NOT_BLANK)
+    }
+}
+
+/// Whether an image is on the page and large enough to show something.
+fn shows_something(page: &PageContent, leaf: &Leaf) -> bool {
+    let visible = leaf.union().zip(page.crop_box.or(page.media_box));
+    is_shown(leaf)
+        && visible.is_none_or(|(image, page)| {
+            let width = image.right.min(page.right) - image.left.max(page.left);
+            let height = image.top.min(page.top) - image.bottom.max(page.bottom);
+            width >= SMALLEST_IMAGE && height >= SMALLEST_IMAGE
+        })
+}
+
+/// Whether text is painted on a good part of an image right after it. Such an image is the shadow
+/// or the background of the text.
+fn is_behind_text(page: &PageContent, image: usize) -> bool {
+    const NEXT: usize = 64;
+    const SHARE: f64 = 0.3;
+    let Some(area) = page.leaves[image].union() else {
+        return false;
+    };
+    let next = page.leaves[image + 1..].iter().take(NEXT);
+    let text = next.filter(|leaf| parts_of(leaf) == TEXT && is_shown(leaf));
+    let on_image = text.filter_map(Leaf::union).map(|text| {
+        let width = text.right.min(area.right) - text.left.max(area.left);
+        let height = text.top.min(area.top) - text.bottom.max(area.bottom);
+        width.max(0.0) * height.max(0.0)
+    });
+    on_image.sum::<f64>() >= SHARE * (area.right - area.left) * (area.top - area.bottom)
+}
+
+/// The checks of what there is to read in the elements.
+pub fn check_readable(
+    ctx: &ValidationContext,
+    model: &StructureModel,
+    pages: &[PageContent],
+    collector: &mut IssueCollector,
+) {
+    let readable = Readable::new(model, pages);
+    check_blank_elements(model, &readable, collector);
+    check_link_names(ctx, model, &readable, collector);
+    check_tagged_images(ctx, model, pages, &readable, collector);
+    check_drawn_text(model, pages, &readable, collector);
+}
+
+/// Structure types whose elements should hold text.
+const TEXT_TYPES: &[&str] = &[
+    "H",
+    "H1",
+    "H2",
+    "H3",
+    "H4",
+    "H5",
+    "H6",
+    "P",
+    "Lbl",
+    "Quote",
+    "Note",
+    "Reference",
+    "BibEntry",
+    "Code",
+    "Annot",
+    "L",
+    "Table",
+    "Caption",
+    "BlockQuote",
+];
+
+/// `blank-element` (Quality): warns on text-bearing structure elements
+/// whose content consists solely of whitespace. An empty table cell is no fault, whatever it
+/// holds, and the elements in a blank element are not reported as well.
+fn check_blank_elements(
+    model: &StructureModel,
+    readable: &Readable,
+    collector: &mut IssueCollector,
+) {
+    // Whether each element is in a blank one or in a blank table cell. The closest element that
+    // is checked or a cell decides.
+    let mut in_blank = vec![false; model.elements.len()];
+    for (index, element) in model.elements.iter().enumerate() {
+        let mapped = element.mapped.as_str();
+        let is_checked = TEXT_TYPES.contains(&mapped);
+        let is_around = if is_checked || matches!(mapped, "TD" | "TH") {
+            readable.is_blank(index)
+        } else {
+            in_blank[index]
+        };
+        for kid in model.kid_elements(index) {
+            in_blank[kid] = is_around;
+        }
+        if !is_checked {
+            continue;
+        }
+        if !readable.is_blank(index) || in_blank[index] {
+            collector.record_pass(&["quality"]);
+            continue;
+        }
+        let mut occurrence = model.location(index);
+        if occurrence.page_number.is_none() {
+            let mut above = model.ancestors(index);
+            occurrence.page_number = above.find_map(|element| model.first_page(element));
+        }
+        collector.add_issue(
+            "blank-element/whitespace",
+            "Structure element holds nothing but whitespace",
+            "warning",
+            &["quality"],
+            model.named(index, occurrence),
+        );
+    }
+}
+
+/// A link annotation that a page shows.
+struct ShownLink<'a> {
+    page: u32,
+    annotation: &'a Dictionary,
+}
+
+/// The link annotations that pages show for the `Link` element `index`, but not those of another
+/// `Link` in it.
+fn shown_links<'a>(
+    ctx: &ValidationContext,
+    model: &StructureModel<'a>,
+    index: usize,
+) -> Vec<ShownLink<'a>> {
+    let mut links = Vec::new();
+    let mut open = vec![index];
+    while let Some(at) = open.pop() {
+        for content in &model.elements[at].content {
+            let ContentRef::Objr {
+                page: Some(page),
+                object,
+                ..
+            } = *content
+            else {
+                continue;
+            };
+            let annotation = (model.doc.get_object(object).ok())
+                .and_then(|object| get_dict(model.doc, object))
+                .filter(|annotation| is_type(model.doc, annotation, b"Link"));
+            let page_id = ctx.pages.get(&page);
+            if let Some((annotation, &page_id)) = annotation.zip(page_id) {
+                if shown_on_page(ctx, annotation, page_id) {
+                    links.push(ShownLink { page, annotation });
+                }
+            }
+        }
+        let kids = model.elements[at].children.iter().rev().copied();
+        open.extend(kids.filter(|&kid| model.elements[kid].mapped != "Link"));
+    }
+    links
+}
+
+fn has_description(link: &ShownLink, model: &StructureModel) -> bool {
+    get_dict_entry(model.doc, link.annotation, b"Contents")
+        .and_then(get_str)
+        .is_some_and(|text| !is_blank(&text))
+}
+
+/// `link-name`: a link must have a name, from the text or the text alternatives in its element or
+/// from the description of its annotation. PDF/UA asks for the description in any case
+/// (`link-description`), so this is only about WCAG.
+fn check_link_names(
+    ctx: &ValidationContext,
+    model: &StructureModel,
+    readable: &Readable,
+    collector: &mut IssueCollector,
+) {
+    const WCAG: &[&str] = &["wcag"];
+    for (index, element) in model.elements.iter().enumerate() {
+        if element.mapped != "Link" || !readable.has(index, LINKS) {
+            continue;
+        }
+        if readable.has(index, TEXT | ALT) || readable.stands_for[index] & NAME != 0 {
+            collector.record_pass(WCAG);
+            continue;
+        }
+        let links = shown_links(ctx, model, index);
+        let Some(first) = links.first().filter(|_| !readable.has(index, UNREAD)) else {
+            continue;
+        };
+        if links.iter().any(|link| has_description(link, model)) {
+            collector.record_pass(WCAG);
+            continue;
+        }
+        let place = get_dict_entry(model.doc, first.annotation, b"Rect")
+            .and_then(|rect| get_rect_resolved(model.doc, rect))
+            .map(|r| Bounds::new(r[0], r[1], r[2], r[3]));
+        collector.add_issue(
+            "link-name/missing",
+            "Link has no text, no text alternative, and no description",
+            "failed",
+            WCAG,
+            Occurrence {
+                context: link_address(ctx, first.annotation).map(|to| format!("Link to {to}")),
+                ..Occurrence::at(Some(first.page), place)
+            },
+        );
+    }
+}
+
+/// `tagged-image` (Quality): an image that is part of the text should be in a `Figure` or have a
+/// text alternative some other way. Whether it matters is for a person to say.
+fn check_tagged_images(
+    ctx: &ValidationContext,
+    model: &StructureModel,
+    pages: &[PageContent],
+    readable: &Readable,
+    collector: &mut IssueCollector,
+) {
+    for image in &readable.images {
+        let index = image.element;
+        if readable.stands_for[index] & PICTURE != 0 {
+            continue;
+        }
+        if readable.stands_for[index] & NAME != 0 {
+            collector.record_pass(&["quality"]);
+            continue;
+        }
+        let mut around = std::iter::once(index).chain(model.ancestors(index));
+        let link = around.find(|&at| model.elements[at].mapped == "Link");
+        if let Some(link) = link.filter(|&link| readable.has(link, LINKS)) {
+            let links = shown_links(ctx, model, link);
+            if links.iter().any(|link| has_description(link, model)) {
+                collector.record_pass(&["quality"]);
+                continue;
+            }
+            // `link-name` reports it.
+            if !links.is_empty() && !readable.has(link, TEXT | ALT) {
+                continue;
+            }
+        }
+        let page = &pages[image.page];
+        let leaf = &page.leaves[image.leaf];
+        let object = leaf.raw.get_str("objectId").and_then(parse_id);
+        collector.add_image_issue(
+            "tagged-image/no-alternative",
+            "Image in the text is not in a Figure and has no alternative text",
+            "warning",
+            &["quality"],
+            Occurrence::at(Some(page.page_number), leaf.reported(0)).about(model.in_element(index)),
+            object,
+        );
+    }
+}
+
+/// Where the outlines in element `index` are on the first page that has some, if they
+/// may be text.
+fn drawn_shapes(model: &StructureModel, pages: &[PageContent], index: usize) -> Option<Occurrence> {
+    let mut found: Option<(usize, Bounds)> = None;
+    for at in std::iter::once(index).chain(model.descendants(index)) {
+        for content in &model.elements[at].content {
+            let ContentRef::Mcid {
+                page: Some(page),
+                stream,
+                mcid,
+                ..
+            } = *content
+            else {
+                continue;
+            };
+            let Some(page) = page_index_by_number(pages, page) else {
+                continue;
+            };
+            if found.is_some_and(|(first, _)| first < page) {
+                continue;
+            }
+            let sequence = (stream.map(|(n, g)| format!("{n}:{g}")), mcid);
+            let leaves = pages[page].sequences.get(&sequence).into_iter().flatten();
+            let shapes = leaves.map(|&leaf| &pages[page].leaves[leaf]);
+            let shapes = shapes
+                .filter(|leaf| leaf.points > 0)
+                .filter_map(Leaf::union);
+            let before = found.filter(|&(first, _)| first == page);
+            let shapes = shapes.chain(before.map(|(_, bounds)| bounds));
+            if let Some(bounds) = union_all(shapes) {
+                found = Some((page, bounds));
+            }
+        }
+    }
+    let (page, bounds) = found?;
+    let page = &pages[page];
+    let is_frame = page.crop_box.or(page.media_box).is_some_and(|area| {
+        let share = |from: f64, to: f64, all: f64| (to - from).abs() > PAGE_FRAME * all;
+        share(bounds.left, bounds.right, area.right - area.left)
+            && share(bounds.bottom, bounds.top, area.top - area.bottom)
+    });
+    let is_brace = bounds.top - bounds.bottom > BRACE * (bounds.right - bounds.left);
+    (!is_frame && !is_brace).then(|| Occurrence::at(Some(page.page_number), Some(bounds)))
+}
+
+/// `drawn-text` (Quality): a heading or paragraph that consists of shapes may be text that was
+/// turned into outlines, which nothing can read.
+fn check_drawn_text(
+    model: &StructureModel,
+    pages: &[PageContent],
+    readable: &Readable,
+    collector: &mut IssueCollector,
+) {
+    let mut found = Vec::new();
+    let mut is_told = vec![false; model.elements.len()];
+    for (index, element) in model.elements.iter().enumerate().rev() {
+        let is_text = matches!(
+            element.mapped.as_str(),
+            "P" | "H" | "H1" | "H2" | "H3" | "H4" | "H5" | "H6"
+        );
+        let looks_drawn = is_text
+            && !is_told[index]
+            && readable.points[index] >= DRAWN_TEXT_POINTS
+            && !readable.has(index, TEXT | ALT | IMAGES | OBJECTS | UNREAD)
+            && readable.stands_for[index] == 0;
+        let place = looks_drawn.then(|| drawn_shapes(model, pages, index));
+        if let Some(parent) = element.parent {
+            is_told[parent] |= is_told[index] || looks_drawn;
+        }
+        found.extend(place.flatten().map(|place| (index, place)));
+    }
+    for (index, place) in found.into_iter().rev() {
+        collector.add_issue(
+            "drawn-text/no-alternative",
+            "Heading or paragraph consists of shapes and has no text",
+            "warning",
+            &["quality"],
+            place.about(model.in_element(index)),
+        );
+    }
+}

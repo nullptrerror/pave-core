@@ -559,6 +559,57 @@ fn text_field(d: &mut Doc, y: f32, tu: Option<&str>, tagged: bool) -> lopdf::Obj
     text_field_in(d, y, tu, form)
 }
 
+/// A link annotation without a description at the height `y`, in element `owner`.
+fn link_annotation(d: &mut Doc, owner: lopdf::ObjectId, y: f32) {
+    let to = dictionary! { "S" => "URI", "URI" => text_string("https://example.com/") };
+    let border: Vec<lopdf::Object> = vec![0.into(), 0.into(), 0.into()];
+    let link = dictionary! { "Subtype" => "Link", "Border" => border, "A" => to,
+    "Rect" => rect([72.0, y - 2.0, 120.0, y + 12.0]) };
+    d.annot(0, link, Some(owner));
+}
+
+/// A grey image in element `owner` at [x, y, width, height], with `entries` on its marked content.
+fn tagged_image(d: &mut Doc, owner: lopdf::ObjectId, entries: &str, place: [f32; 4]) {
+    let [x, y, width, height] = place;
+    let (im, mcid) = (d.image(0, 2, 2, [128, 128, 128]), d.mcid(owner, 0));
+    d.draw(
+        0,
+        &format!(
+            "/P <</MCID {mcid} {entries}>> BDC q {width} 0 0 {height} {x} {y} cm /{im} Do Q EMC"
+        ),
+    );
+}
+
+/// Path operators for `count` letters `o` from (`x`, `y`), as programs write text as outlines.
+fn drawn_letters(x: f32, y: f32, size: f32, count: usize) -> String {
+    let mut ops = String::new();
+    for i in 0..count {
+        let middle = (x + size * (i as f32 + 0.5), y + size / 2.0);
+        for radius in [size * 0.45, size * 0.3] {
+            let (r, k) = (radius, radius * 0.55);
+            let at = |dx: f32, dy: f32| format!("{:.2} {:.2}", middle.0 + dx, middle.1 + dy);
+            ops += &format!("{} m ", at(r, 0.0));
+            for (dx, dy) in [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)] {
+                let (ex, ey) = (-dy, dx);
+                ops += &format!(
+                    "{} {} {} c ",
+                    at(dx * r + ex * k, dy * r + ey * k),
+                    at(ex * r + dx * k, ey * r + dy * k),
+                    at(ex * r, ey * r)
+                );
+            }
+            ops += "h ";
+        }
+    }
+    ops + "f*"
+}
+
+/// An image that covers page 0, in the marked content that `open` starts.
+fn page_image(d: &mut Doc, open: &str) {
+    let im = d.image(0, 2, 2, [200, 200, 190]);
+    d.draw(0, &format!("{open} q 612 0 0 792 0 0 cm /{im} Do Q EMC"));
+}
+
 /// A push button with the widget as a kid of the field.
 fn push_button(d: &mut Doc, caption: Option<&str>) {
     let form = d.elem(None, "Form");
@@ -1293,6 +1344,103 @@ fixtures! { structure;
     };
     "struct-formula-no-alt" => "a Formula without alternate text", || {
         let mut d = basic(); let p = d.elem(None, "P"); let f = d.elem(Some(p), "Formula"); d.text(f, 0, 72.0, 620.0, 12.0, "E = mc2"); d.finish()
+    };
+    "struct-replacement-blank" => "two Figures and a Formula whose only text alternative is a blank /ActualText, the second Figure without /BBox", || {
+        let mut d = basic();
+        let figure = d.figure(None, 0, 72.0, 450.0, None); d.set(figure, "ActualText", text_string(""));
+        let figure = d.figure(None, 0, 200.0, 450.0, None); d.set(figure, "ActualText", text_string(" ")); d.set(figure, "A", dictionary! { "O" => "Layout", "Placement" => "Block" });
+        let p = d.elem(None, "P"); let formula = d.elem(Some(p), "Formula"); d.set(formula, "ActualText", text_string("")); d.text(formula, 0, 72.0, 620.0, 12.0, "E = mc2");
+        d.finish()
+    };
+    "struct-replacement-text" => "a Figure and a Formula whose text alternative is an /ActualText", || {
+        let mut d = basic();
+        let figure = d.figure(None, 0, 72.0, 450.0, None); d.set(figure, "ActualText", text_string("Stop"));
+        let p = d.elem(None, "P"); let formula = d.elem(Some(p), "Formula"); d.set(formula, "ActualText", text_string("E = mc2")); d.text(formula, 0, 72.0, 620.0, 12.0, "E = mc2");
+        d.finish()
+    };
+    "struct-link-no-name" => "links without a description whose Link elements hold no text: only the annotation, a drawn square, a Span with a blank /ActualText over the text", || {
+        let mut d = basic();
+        for (i, y) in [600.0, 560.0, 520.0].into_iter().enumerate() {
+            let p = d.para(None, 0, y + 14.0, "Text before the link."); let l = d.elem(Some(p), "Link");
+            if i == 1 { let mcid = d.mcid(l, 0); d.draw(0, &format!("/Link <</MCID {mcid}>> BDC 0 0 1 rg 72 {y} 12 12 re f 0 g EMC")); }
+            if i == 2 { let s = d.elem(Some(l), "Span"); d.set(s, "ActualText", text_string(" ")); d.text(s, 0, 72.0, y, 12.0, "Link"); }
+            link_annotation(&mut d, l, y);
+        }
+        d.finish()
+    };
+    "struct-link-named" => "links without a description that have a name: from a text, a Figure with /Alt, the /Alt of the marked content, the /Alt of the paragraph", || {
+        let mut d = basic();
+        link(&mut d, 640.0, "Example", None);
+        let p = d.elem(None, "P"); let l = d.elem(Some(p), "Link"); d.figure(Some(l), 0, 72.0, 500.0, Some("Example")); link_annotation(&mut d, l, 500.0);
+        for (y, on_content) in [(460.0, true), (420.0, false)] {
+            let p = d.elem(None, "P"); let l = d.elem(Some(p), "Link"); let mcid = d.mcid(l, 0);
+            let alt = if on_content { "/Alt (Example)" } else { "" };
+            d.draw(0, &format!("/Link <</MCID {mcid} {alt}>> BDC 72 {y} 12 12 re f EMC"));
+            if !on_content { d.set(p, "Alt", text_string("Example")); }
+            link_annotation(&mut d, l, y);
+        }
+        d.finish()
+    };
+    "content-image-in-text" => "images in paragraphs without a Figure: alone, and the image in a link without a description after its text", || {
+        let mut d = basic();
+        let p = d.elem(None, "P"); tagged_image(&mut d, p, "", [72.0, 420.0, 200.0, 200.0]);
+        let l = link(&mut d, 390.0, "Example", None); tagged_image(&mut d, l, "", [140.0, 385.0, 20.0, 20.0]);
+        d.finish()
+    };
+    "content-image-in-text-ok" => "images in paragraphs that need no Figure: with /Alt or /ActualText on the element, above it or on the marked content, a tiny one, the shadow of a text, and one in a link with a description", || {
+        let mut d = basic();
+        let p = d.elem(None, "P"); d.set(p, "Alt", text_string("A grey square")); tagged_image(&mut d, p, "", [72.0, 560.0, 60.0, 60.0]);
+        let p = d.elem(None, "P"); d.set(p, "ActualText", text_string("Grey")); let s = d.elem(Some(p), "Span"); tagged_image(&mut d, s, "", [172.0, 560.0, 60.0, 60.0]);
+        let p = d.elem(None, "P"); tagged_image(&mut d, p, "/Alt (A grey square)", [272.0, 560.0, 60.0, 60.0]);
+        let p = d.para(None, 0, 540.0, "A dot"); tagged_image(&mut d, p, "", [120.0, 540.0, 3.0, 3.0]);
+        let p = d.elem(None, "P"); let im = d.image(0, 2, 2, [230, 230, 230]); let mcid = d.mcid(p, 0);
+        d.draw(0, &format!("/P <</MCID {mcid}>> BDC q 90 0 0 18 70 498 cm /{im} Do Q BT /F1 12 Tf 72 500 Td (With shadow) Tj ET EMC"));
+        let l = link(&mut d, 460.0, "Example", Some("Example")); tagged_image(&mut d, l, "", [140.0, 455.0, 20.0, 20.0]);
+        d.finish()
+    };
+    "content-drawn-text" => "a heading and a paragraph whose letters are outlines without a text", || {
+        let mut d = Doc::new();
+        for (tag, y, size) in [("H1", 700.0, 24.0), ("P", 660.0, 12.0)] {
+            let e = d.elem(None, tag); let mcid = d.mcid(e, 0); let letters = drawn_letters(72.0, y, size, 6);
+            d.draw(0, &format!("/{tag} <</MCID {mcid}>> BDC {letters} EMC"));
+        }
+        d.finish()
+    };
+    "content-drawn-text-ok" => "outlines in paragraphs that are no unreadable text: beside a text, with /ActualText, with /Alt on the marked content, a line, a brace, a frame around the page", || {
+        let mut d = basic();
+        let p = d.para(None, 0, 620.0, "Text"); let mcid = d.mcid(p, 0); let letters = drawn_letters(120.0, 620.0, 12.0, 6);
+        d.draw(0, &format!("/P <</MCID {mcid}>> BDC {letters} EMC"));
+        let p = d.elem(None, "P"); d.set(p, "ActualText", text_string("oooooo")); let mcid = d.mcid(p, 0); let letters = drawn_letters(72.0, 590.0, 12.0, 6);
+        d.draw(0, &format!("/P <</MCID {mcid}>> BDC {letters} EMC"));
+        for (alt, ops) in [("/Alt (oooooo)", drawn_letters(72.0, 560.0, 12.0, 6)), ("", "72 550 200 1 re f".to_string()),
+            ("", format!("q 0.1 0 0 1 65 0 cm {} Q", drawn_letters(72.0, 440.0, 50.0, 2))),
+            ("", ["20 20 572 2 re", &drawn_letters(552.0, 750.0, 20.0, 2).replace("f*", ""), "h f*"].join(" "))] {
+            let p = d.elem(None, "P"); let mcid = d.mcid(p, 0); d.draw(0, &format!("/P <</MCID {mcid} {alt}>> BDC {ops} EMC"));
+        }
+        d.finish()
+    };
+    "content-scan-no-text" => "a page that shows nothing but an image, which is an artifact", || {
+        let mut d = Doc::new(); page_image(&mut d, "/Artifact BMC"); d.finish()
+    };
+    "content-scan-hidden-text" => "two pages that show nothing but an image: one with invisible text on it, one with text under two strips of the image", || {
+        let mut d = Doc::new(); page_image(&mut d, "/Artifact BMC");
+        let h1 = d.elem(None, "H1"); let mcid = d.mcid(h1, 0);
+        d.draw(0, &format!("/H1 <</MCID {mcid}>> BDC BT 3 Tr /F1 24 Tf 72 700 Td (Recognised heading) Tj ET EMC"));
+        let page = d.add_page(); d.para(None, page, 700.0, "Recognised text.");
+        let im = d.image(page, 2, 2, [200, 200, 190]);
+        d.draw(page, &format!("/Artifact BMC q 612 0 0 396 0 0 cm /{im} Do Q q 612 0 0 396 0 396 cm /{im} Do Q EMC")); d.finish()
+    };
+    "content-scan-figure" => "a page that shows nothing but an image, which is a Figure with the /Alt \"scan\"", || {
+        let mut d = Doc::new(); let f = d.elem(None, "Figure"); d.set(f, "Alt", text_string("scan"));
+        d.set(f, "A", dictionary! { "O" => "Layout", "Placement" => "Block", "BBox" => rect([0.0, 0.0, 612.0, 792.0]) });
+        let mcid = d.mcid(f, 0); page_image(&mut d, &format!("/Figure <</MCID {mcid}>> BDC")); d.finish()
+    };
+    "content-image-behind-page" => "a text on an image that covers the page, and an image on half of a page with invisible text", || {
+        let mut d = Doc::new(); page_image(&mut d, "/Artifact BMC");
+        let h1 = d.elem(None, "H1"); d.text(h1, 0, 72.0, 700.0, 24.0, "On an image");
+        let page = d.add_page(); let im = d.image(page, 2, 2, [200, 200, 190]); d.draw(page, &format!("/Artifact BMC q 612 0 0 396 0 0 cm /{im} Do Q EMC"));
+        let p = d.elem(None, "P"); let mcid = d.mcid(p, page);
+        d.draw(page, &format!("/P <</MCID {mcid}>> BDC BT 3 Tr /F1 12 Tf 72 300 Td (Invisible) Tj ET EMC")); d.finish()
     };
     "struct-figure-alt-filename" => "a Figure whose alternate text is a file name", || { let mut d = basic(); d.figure(None, 0, 72.0, 450.0, Some("image001.png")); d.finish() };
     "struct-figure-inline" => "a Figure placed in a paragraph as a block", || { let mut d = basic(); let p = d.para(None, 0, 620.0, "Paragraph."); d.figure(Some(p), 0, 72.0, 450.0, Some("A blue square")); d.finish() };

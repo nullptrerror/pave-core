@@ -1,0 +1,81 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "content-drawn-text.pdf",
+    "pages": 1,
+    "sizeBytes": 11993
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "passed",
+      "counts": {
+        "passed": 23,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "passed",
+      "counts": {
+        "passed": 11,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 4,
+        "warned": 2,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "drawn-text/no-alternative",
+      "caption": "Heading or paragraph consists of shapes and has no text",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 13-001",
+        "WCAG 2.2, 1.1.1",
+        "WCAG 2.2, 1.4.5"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 73.2,
+            "bottom": 701.2,
+            "right": 214.8,
+            "top": 722.8
+          },
+          "context": "In element H1"
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.6,
+            "bottom": 660.6,
+            "right": 143.4,
+            "top": 671.4
+          },
+          "context": "In element P"
+        }
+      ]
+    }
+  ]
+}

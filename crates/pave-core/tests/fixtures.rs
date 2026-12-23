@@ -930,6 +930,107 @@ fn wcag_is_judged_apart_from_pdfua() {
     }
 }
 
+/// A blank replacement text says nothing about a figure or formula, so WCAG 1.1.1 is not met.
+/// PDF/UA does not ask for more than an `/ActualText`, as the public veraPDF files have it.
+#[test]
+fn a_blank_replacement_text_is_no_alternative_for_wcag() {
+    let blank = failures("struct-replacement-blank", "wcag");
+    assert_eq!(
+        blank,
+        [
+            "figure-alt/blank-replacement",
+            "formula-alt/blank-replacement"
+        ]
+    );
+    assert_eq!(
+        failures("struct-replacement-blank", "pdfua"),
+        ["figure-bbox/missing"]
+    );
+    for standard in ["pdfua", "wcag"] {
+        assert_eq!(failures("struct-replacement-text", standard), [""; 0]);
+    }
+}
+
+/// Where the findings of `id` in fixture `name` are: the page, the left and the bottom.
+fn places(id: &str, name: &str) -> Vec<(u32, i64, i64)> {
+    let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+    let issues = report.issues.iter().filter(|issue| issue.id == id);
+    issues
+        .flat_map(|issue| &issue.occurrences)
+        .map(|found| {
+            let bounds = found.bounds.expect("bounds");
+            let round = |value: f64| value.round() as i64;
+            (
+                found.page_number.unwrap(),
+                round(bounds.left),
+                round(bounds.bottom),
+            )
+        })
+        .collect()
+}
+
+/// WCAG 4.1.2 and 2.4.4: a link needs a name, from its text, a text alternative, or its description.
+#[test]
+fn links_without_a_name_fail_wcag() {
+    let id = "link-name/missing";
+    let found = places(id, "struct-link-no-name");
+    assert_eq!(found, [(1, 72, 598), (1, 72, 558), (1, 72, 518)]);
+    assert_eq!(failures("struct-link-no-name", "wcag"), [id]);
+    for name in [
+        "struct-link-named",
+        "link-no-contents",
+        "annot-link-alt-only",
+    ] {
+        assert_eq!(failures(name, "wcag"), [""; 0], "{name}");
+    }
+}
+
+/// An image or drawn text that nothing can read asks for a look, but it is no failure.
+#[test]
+fn images_and_outlines_in_the_text_ask_for_a_review() {
+    for (id, name, found) in [
+        (
+            "tagged-image/no-alternative",
+            "content-image-in-text",
+            [(1, 72, 420), (1, 140, 385)],
+        ),
+        (
+            "drawn-text/no-alternative",
+            "content-drawn-text",
+            [(1, 73, 701), (1, 73, 661)],
+        ),
+    ] {
+        assert_eq!(places(id, name), found, "{name}");
+        assert_eq!(places(id, &format!("{name}-ok")), [], "{name}");
+        assert_eq!(failures(name, "wcag"), [""; 0], "{name}");
+    }
+}
+
+/// A page that shows nothing but an image may be a scan, with recognised text or without.
+#[test]
+fn pages_that_are_an_image_ask_for_a_review() {
+    let of_pages = |name: &str| {
+        let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+        let issues = report.issues.into_iter();
+        let issues = issues.filter(|issue| issue.id.starts_with("scanned-page/"));
+        let found = issues.map(|issue| {
+            assert_eq!(
+                (issue.status.as_str(), &issue.standards[..]),
+                ("warning", &["quality".to_string()][..])
+            );
+            let pages = issue.occurrences.iter().map(|at| at.page_number.unwrap());
+            (issue.id, pages.collect::<Vec<_>>())
+        });
+        found.collect::<Vec<_>>()
+    };
+    let no_text = [("scanned-page/no-text".to_string(), vec![1])];
+    assert_eq!(of_pages("content-scan-no-text"), no_text);
+    assert_eq!(of_pages("content-scan-figure"), no_text);
+    let hidden = [("scanned-page/hidden-text".to_string(), vec![1, 2])];
+    assert_eq!(of_pages("content-scan-hidden-text"), hidden);
+    assert_eq!(of_pages("content-image-behind-page"), []);
+}
+
 /// The report in the README is one that the scanner writes.
 #[test]
 fn readme_shows_a_real_report() {

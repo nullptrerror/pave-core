@@ -220,6 +220,10 @@ pub const RULES: &[(&str, &[&str])] = &[
             "ISO 14289-2:2024, 8.11.1",
         ],
     ),
+    (
+        "drawn-text",
+        &["Matterhorn 13-001", "WCAG 2.2, 1.1.1", "WCAG 2.2, 1.4.5"],
+    ),
     ("embedded-file-description", &["ISO 14289-2:2024, 8.14.1"]),
     (
         "embedded-file-name",
@@ -389,6 +393,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "ISO 32000-1:2008, 14.9.3",
         ],
     ),
+    ("link-name", &["WCAG 2.2, 4.1.2", "WCAG 2.2, 2.4.4"]),
     (
         "link-tagging",
         &[
@@ -992,6 +997,10 @@ pub const RULES: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "scanned-page",
+        &["Matterhorn 08-001", "WCAG 2.2, 1.1.1", "WCAG 2.2, 1.4.5"],
+    ),
+    (
         "struct-parent",
         &[
             "ISO 14289-1:2014, 7.1",
@@ -1055,6 +1064,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "ISO 14289-2:2024, 6.2",
         ],
     ),
+    ("tagged-image", &["Matterhorn 13-001", "WCAG 2.2, 1.1.1"]),
     (
         "tagged-nesting",
         &[

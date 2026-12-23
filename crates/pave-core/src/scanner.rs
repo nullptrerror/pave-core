@@ -24,11 +24,13 @@ use crate::rules::{
     media::check_media_clips,
     notes::check_notes,
     part_2::check_part_2,
+    readable::check_readable,
+    scanned::check_scanned_pages,
     structure::{check_structure_tree, enumerate_structure},
     tags::{check_parent_tree, check_tags},
     text::{
         check_content_outside_page, check_languages, check_link_text,
-        check_marked_content_position, check_text, check_whitespace_tags,
+        check_marked_content_position, check_text,
     },
     toci::check_toci_destinations,
     untagged::check_untagged_content,
@@ -251,7 +253,7 @@ impl Scanner {
             run!(c, check_artifacts_in_tagged_content(model, content));
             run!(c, check_parent_tree(ctx, model, content));
             run!(c, check_text(model, content, document_lang.as_deref()));
-            run!(c, check_whitespace_tags(model, content));
+            run!(c, check_readable(ctx, model, content));
             run!(c, check_link_text(model, content));
             run!(c, check_languages(model, content, document_lang.is_some()));
         };
@@ -264,6 +266,7 @@ impl Scanner {
         let rest = |c: &mut IssueCollector| {
             run!(c, check_marked_content_position(model, content));
             run!(c, check_content_outside_page(content));
+            run!(c, check_scanned_pages(doc, content));
             run!(c, check_document(ctx, model));
             run!(c, check_structure_kids(model, content));
         };

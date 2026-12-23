@@ -1,0 +1,80 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "content-scan-hidden-text.pdf",
+    "pages": 2,
+    "sizeBytes": 8246
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "passed",
+      "counts": {
+        "passed": 39,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "passed",
+      "counts": {
+        "passed": 19,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 4,
+        "warned": 2,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "scanned-page/hidden-text",
+      "caption": "Page shows only an image; check that its hidden text says the same",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 08-001",
+        "WCAG 2.2, 1.1.1",
+        "WCAG 2.2, 1.4.5"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 1,
+        "2": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 0.0,
+            "bottom": 0.0,
+            "right": 612.0,
+            "top": 792.0
+          }
+        },
+        {
+          "pageNumber": 2,
+          "bounds": {
+            "left": 0.0,
+            "bottom": 0.0,
+            "right": 612.0,
+            "top": 792.0
+          }
+        }
+      ]
+    }
+  ]
+}

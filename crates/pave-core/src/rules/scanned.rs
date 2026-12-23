@@ -1,0 +1,164 @@
+// Copyright 2026 Matias Miranda Noriega (NullPtrError)
+// SPDX-License-Identifier: MPL-2.0
+
+//! `scanned-page` (Quality): pages that show nothing but an image, as scans do. The image may be a
+//! photo, and recognised text may be fine, so this asks a person to look.
+
+use crate::collector::IssueCollector;
+use crate::content_model::{Leaf, LeafKind, PageContent};
+use crate::models::{Bounds, Occurrence};
+use crate::pdf_utils::get_dict;
+use crate::rules::readable::is_shown;
+use crate::structure_model::parse_id;
+use crate::text::Glyph;
+use lopdf::Document;
+
+/// The share of a page that its images must cover.
+const COVERED: f64 = 0.8;
+/// Images may lie next to and on each other, so points of the page are counted that they lie on:
+/// this many in each direction.
+const POINTS: usize = 25;
+
+/// Reports the pages that images cover and that show no text of the document. Text that is an
+/// artifact, such as a stamp, is none.
+pub fn check_scanned_pages(doc: &Document, pages: &[PageContent], collector: &mut IssueCollector) {
+    for page in pages.iter().filter(|page| page.unread.is_empty()) {
+        let Some(area) = page.crop_box.or(page.media_box) else {
+            continue;
+        };
+        if !is_covered(page, area) {
+            continue;
+        }
+        let (id, caption) = match text_on(doc, page, area) {
+            PageText::Shown => {
+                collector.record_pass(&["quality"]);
+                continue;
+            }
+            PageText::Hidden => (
+                "scanned-page/hidden-text",
+                "Page shows only an image; check that its hidden text says the same",
+            ),
+            PageText::None => (
+                "scanned-page/no-text",
+                "Page shows only an image and has no text; check what the image shows",
+            ),
+        };
+        let occurrence = Occurrence::at(Some(page.page_number), Some(area));
+        collector.add_issue(id, caption, "warning", &["quality"], occurrence);
+    }
+}
+
+fn shown_images(page: &PageContent) -> impl Iterator<Item = (usize, &Leaf, Bounds)> {
+    let leaves = page.leaves.iter().enumerate();
+    leaves
+        .filter(|(_, leaf)| leaf.kind == LeafKind::Image && is_shown(leaf))
+        .filter_map(|(at, leaf)| Some((at, leaf, leaf.union()?)))
+}
+
+fn is_covered(page: &PageContent, area: Bounds) -> bool {
+    let on_page = |image: Bounds| {
+        let across = image.right.min(area.right) - image.left.max(area.left);
+        let up = image.top.min(area.top) - image.bottom.max(area.bottom);
+        across.max(0.0) * up.max(0.0)
+    };
+    let sum: f64 = shown_images(page).map(|(.., image)| on_page(image)).sum();
+    let size = (area.right - area.left) * (area.top - area.bottom);
+    if size <= 0.0 || sum < COVERED * size {
+        return false;
+    }
+    let images = Grid::new(area, shown_images(page).map(|(at, _, image)| (at, image)));
+    let count = images.last.iter().flatten().flatten().count();
+    count as f64 >= COVERED * (POINTS * POINTS) as f64
+}
+
+/// The last image that lies on each point of a page.
+struct Grid {
+    area: Bounds,
+    last: [[Option<usize>; POINTS]; POINTS],
+}
+
+impl Grid {
+    fn new(area: Bounds, images: impl Iterator<Item = (usize, Bounds)>) -> Self {
+        let mut last = [[None; POINTS]; POINTS];
+        let step = |from: f64, to: f64| (to - from) / POINTS as f64;
+        for (at, image) in images {
+            for (row, points) in last.iter_mut().enumerate() {
+                let y = area.bottom + (row as f64 + 0.5) * step(area.bottom, area.top);
+                if y < image.bottom || y > image.top {
+                    continue;
+                }
+                for (column, point) in points.iter_mut().enumerate() {
+                    let x = area.left + (column as f64 + 0.5) * step(area.left, area.right);
+                    if x >= image.left && x <= image.right {
+                        *point = Some(at);
+                    }
+                }
+            }
+        }
+        Grid { area, last }
+    }
+
+    /// The last image on the point closest to the middle of `text`.
+    fn on(&self, text: Bounds) -> Option<usize> {
+        let point = |from: f64, to: f64, middle: f64| {
+            let share = (middle - from) / (to - from);
+            ((share * POINTS as f64).max(0.0) as usize).min(POINTS - 1)
+        };
+        let row = point(
+            self.area.bottom,
+            self.area.top,
+            (text.bottom + text.top) / 2.0,
+        );
+        let column = point(
+            self.area.left,
+            self.area.right,
+            (text.left + text.right) / 2.0,
+        );
+        self.last[row][column]
+    }
+}
+
+enum PageText {
+    Shown,
+    Hidden,
+    None,
+}
+
+fn text_on(doc: &Document, page: &PageContent, area: Bounds) -> PageText {
+    let mut found = PageText::None;
+    let opaque = shown_images(page).filter(|(_, leaf, _)| is_opaque(doc, leaf));
+    let opaque = Grid::new(area, opaque.map(|(at, _, image)| (at, image)));
+    for (at, leaf) in page.leaves.iter().enumerate() {
+        if leaf.kind != LeafKind::Text || leaf.artifact || !is_shown(leaf) {
+            continue;
+        }
+        let is_painted = !matches!(leaf.raw.get_i64("renderMode"), Some(3 | 7))
+            && leaf.raw.get_f64("fillAlpha") != Some(0.0);
+        for (i, bounds) in leaf.rects.iter().enumerate() {
+            let glyphs = leaf.strings.get(i).unwrap_or_default();
+            if glyphs.iter().all(Glyph::is_blank) {
+                continue;
+            }
+            let is_under = |text: Bounds| opaque.on(text).is_some_and(|image| image > at);
+            if is_painted && !bounds.is_some_and(is_under) {
+                return PageText::Shown;
+            }
+            found = PageText::Hidden;
+        }
+    }
+    found
+}
+
+/// Whether nothing shows through an image, as far as its dictionary and the graphics state tell.
+fn is_opaque(doc: &Document, image: &Leaf) -> bool {
+    let raw = &image.raw;
+    let is_plain = !raw.is_true("stencil")
+        && !raw.is_true("ownSoftMask")
+        && raw.get_f64("fillAlpha").is_none_or(|alpha| alpha >= 1.0)
+        && raw
+            .get_str("blendModeName")
+            .is_none_or(|mode| matches!(mode, "Normal" | "Compatible"));
+    let object = raw.get_str("objectId").and_then(parse_id);
+    let dict = object.and_then(|id| get_dict(doc, doc.get_object(id).ok()?));
+    is_plain && dict.is_none_or(|dict| !dict.has(b"SMask") && !dict.has(b"Mask"))
+}
