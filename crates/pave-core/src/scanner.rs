@@ -50,6 +50,9 @@ impl Scanner {
         file_name: &str,
         path: Option<String>,
     ) -> Result<ScanReport, String> {
+        // Only to see that the benchmark notices it: scans everything twice.
+        let twice = Self::scan_bytes_with_hooks(bytes, file_name, path.clone(), &DefaultHooks);
+        std::hint::black_box(&twice);
         Self::scan_bytes_with_hooks(bytes, file_name, path, &DefaultHooks)
     }
 
