@@ -8,9 +8,10 @@
  *   - Sets package name to `@nxf/pave-core`
  *   - Sets exact case-sensitive `repository.url` (required for npm trusted publishing provenance)
  *   - Adds ESM `exports`, `license`, `homepage`, `author`, `keywords`, and `sideEffects: false`
- *   - Copies the root `LICENSE` and `crates/pave-wasm/README.md`
+ *   - Copies the root `LICENSE` and `crates/pave-wasm/README.md`, and collects the licences of the libraries
  */
 
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -71,7 +72,7 @@ function main() {
   files.add('pave_wasm_bg.wasm.d.ts');
   files.add('LICENSE');
   files.add('README.md');
-  pkg.files = [...files].filter((f) => fs.existsSync(path.join(pkgDir, f)) || f === 'LICENSE' || f === 'README.md');
+  files.add('THIRD-PARTY-LICENSES.txt');
 
   // Remove wasm-pack's .gitignore so npm pack includes generated files cleanly.
   const gi = path.join(pkgDir, '.gitignore');
@@ -79,6 +80,11 @@ function main() {
 
   fs.copyFileSync(path.join(repoRoot, 'LICENSE'), path.join(pkgDir, 'LICENSE'));
   fs.copyFileSync(path.join(repoRoot, 'crates', 'pave-wasm', 'README.md'), path.join(pkgDir, 'README.md'));
+  const collect = path.join(repoRoot, 'scripts', 'third-party-licenses.mjs');
+  const licenses = path.join(pkgDir, 'THIRD-PARTY-LICENSES.txt');
+  execFileSync(process.execPath, [collect, 'pave-wasm', 'wasm32-unknown-unknown', licenses], { stdio: 'inherit' });
+
+  pkg.files = [...files].filter((f) => fs.existsSync(path.join(pkgDir, f)));
 
   fs.writeFileSync(pkgJsonPath, `${JSON.stringify(pkg, null, 2)}\n`, 'utf8');
   console.log(`Prepared @nxf/pave-core v${pkg.version} in ${pkgDir} (repo=${finalUrl})`);

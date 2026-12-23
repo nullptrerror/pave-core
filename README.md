@@ -157,4 +157,4 @@ See [docs/release.md](docs/release.md) for the release and distribution workflow
 
 ## Licence
 
-Copyright 2026 Matias Miranda Noriega (NullPtrError). Licensed under the [Mozilla Public License 2.0](LICENSE) (`MPL-2.0`). Vendored libraries under `vendor/` keep their own upstream licences and patch notes (`PATCHES.md`).
+Copyright 2026 Matias Miranda Noriega (NullPtrError). Licensed under the [Mozilla Public License 2.0](LICENSE) (`MPL-2.0`). Vendored libraries under `vendor/` keep their own upstream licences and patch notes (`PATCHES.md`). The npm package and the archives with the programs contain `THIRD-PARTY-LICENSES.txt`, with the licences of all libraries in them.

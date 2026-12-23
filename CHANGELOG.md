@@ -37,6 +37,7 @@ SPEED
 **For developers**
 
 - The npm package has complete TypeScript declarations, and its README shows how to scan in a Web Worker.
+- The npm package and the programs come with the licences of all libraries in them.
 - [docs/accuracy.md](https://github.com/nullptrerror/pave-core/blob/v0.2.0/docs/accuracy.md) compares the results with two public sets of test files. In the veraPDF corpus, 239 of 240 wrong files are noticed.
 
 ### Upgrading from 0.1

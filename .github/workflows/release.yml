@@ -169,6 +169,9 @@ jobs:
       - name: Build pave CLI (dist profile)
         run: cargo build --profile dist --locked -p pave-cli --target ${{ matrix.target }}
 
+      - name: Collect the licences of the libraries
+        run: node scripts/third-party-licenses.mjs pave-cli ${{ matrix.target }} THIRD-PARTY-LICENSES.txt
+
       - name: Package CLI archive (Unix)
         if: matrix.archive == 'tar.gz'
         shell: bash
@@ -177,7 +180,7 @@ jobs:
           STAGE="pave-${TAG}-${{ matrix.target }}"
           mkdir -p "dist/${STAGE}"
           cp "target/${{ matrix.target }}/dist/${{ matrix.bin }}" "dist/${STAGE}/"
-          cp LICENSE README.md "dist/${STAGE}/"
+          cp LICENSE THIRD-PARTY-LICENSES.txt README.md "dist/${STAGE}/"
           tar -C dist -czf "dist/${STAGE}.tar.gz" "${STAGE}"
 
       - name: Package CLI archive (Windows)
@@ -188,7 +191,7 @@ jobs:
           $stage = "pave-$tag-${{ matrix.target }}"
           New-Item -ItemType Directory -Force -Path "dist/$stage" | Out-Null
           Copy-Item "target/${{ matrix.target }}/dist/${{ matrix.bin }}" "dist/$stage/"
-          Copy-Item LICENSE, README.md "dist/$stage/"
+          Copy-Item LICENSE, THIRD-PARTY-LICENSES.txt, README.md "dist/$stage/"
           Compress-Archive -Path "dist/$stage/*" -DestinationPath "dist/$stage.zip" -Force
 
       - name: Upload packaged CLI artifact
