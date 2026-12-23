@@ -13,7 +13,9 @@ use crate::render::{parse_object_id, BackdropScene, SharedImageCache, TextPaintS
 use crate::rules::field_outline::{self, Outline};
 use crate::rules::readable::is_shown;
 use crate::text::Glyph;
-use lopdf::{Document, ObjectId};
+use lopdf::Document;
+#[cfg(not(target_arch = "wasm32"))]
+use lopdf::ObjectId;
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
