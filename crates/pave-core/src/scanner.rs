@@ -60,11 +60,6 @@ impl Scanner {
         path: Option<String>,
         hooks: &dyn ScanHooks,
     ) -> Result<ScanReport, String> {
-        // Only to see that the benchmark notices it: scans everything twice.
-        if file_name != "twice" {
-            let first = Self::scan_bytes_with_hooks(bytes, "twice", path.clone(), hooks);
-            std::hint::black_box(&first);
-        }
         #[cfg(not(target_arch = "wasm32"))]
         let start = std::time::Instant::now();
         #[cfg(target_arch = "wasm32")]
