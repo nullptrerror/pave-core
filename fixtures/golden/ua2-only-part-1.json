@@ -127,7 +127,11 @@
             "right": 130.8,
             "top": 631.2
           },
-          "context": "Heading jumped from H1 to H3"
+          "context": "Heading jumped from H1 to H3",
+          "element": {
+            "path": "Document/H3",
+            "objectNumber": 13
+          }
         }
       ]
     },

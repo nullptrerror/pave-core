@@ -127,7 +127,7 @@
           "bounds": {
             "left": 72.0,
             "bottom": 695.2,
-            "right": 230.40000000000003,
+            "right": 230.4,
             "top": 719.2
           },
           "context": "Font PaveBox: character code 65"
@@ -137,7 +137,7 @@
           "bounds": {
             "left": 72.0,
             "bottom": 657.6,
-            "right": 439.19999999999965,
+            "right": 439.2,
             "top": 669.6
           },
           "context": "Font PaveBox: character code 84"
@@ -164,8 +164,12 @@
           "bounds": {
             "left": 72.0,
             "bottom": 695.2,
-            "right": 230.40000000000003,
+            "right": 230.4,
             "top": 719.2
+          },
+          "element": {
+            "path": "Document/H1",
+            "objectNumber": 8
           }
         },
         {
@@ -173,8 +177,12 @@
           "bounds": {
             "left": 72.0,
             "bottom": 657.6,
-            "right": 439.19999999999965,
+            "right": 439.2,
             "top": 669.6
+          },
+          "element": {
+            "path": "Document/P",
+            "objectNumber": 9
           }
         }
       ]

@@ -275,7 +275,13 @@
       },
       "occurrences": [
         {
-          "pageNumber": 1
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 600.0,
+            "right": 172.0,
+            "top": 620.0
+          }
         }
       ]
     }

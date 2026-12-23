@@ -126,6 +126,10 @@
             "bottom": 614.0,
             "right": 132.0,
             "top": 638.0
+          },
+          "element": {
+            "path": "Document/Table",
+            "objectNumber": 10
           }
         }
       ]
@@ -156,7 +160,11 @@
             "right": 120.0,
             "top": 638.0
           },
-          "context": "In element Table, but its parts cannot be in this order"
+          "context": "In element Table, but its parts cannot be in this order",
+          "element": {
+            "path": "Document/Table/TR",
+            "objectNumber": 11
+          }
         }
       ]
     },
@@ -186,7 +194,11 @@
             "right": 132.0,
             "top": 624.0
           },
-          "context": "In element Table, but its parts cannot be in this order"
+          "context": "In element Table, but its parts cannot be in this order",
+          "element": {
+            "path": "Document/Table/TBody",
+            "objectNumber": 13
+          }
         }
       ]
     }

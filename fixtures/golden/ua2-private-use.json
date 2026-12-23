@@ -129,7 +129,11 @@
             "right": 172.0,
             "top": 600.0
           },
-          "context": "In /Alt"
+          "context": "In /Alt",
+          "element": {
+            "path": "Document/Figure",
+            "objectNumber": 15
+          }
         },
         {
           "pageNumber": 1,

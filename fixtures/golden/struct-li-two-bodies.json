@@ -124,10 +124,14 @@
           "bounds": {
             "left": 72.0,
             "bottom": 597.6,
-            "right": 151.20000000000002,
+            "right": 151.2,
             "top": 629.6
           },
-          "context": "The item has 2 LBody elements"
+          "context": "The item has 2 LBody elements",
+          "element": {
+            "path": "Document/L/LI",
+            "objectNumber": 11
+          }
         }
       ]
     }

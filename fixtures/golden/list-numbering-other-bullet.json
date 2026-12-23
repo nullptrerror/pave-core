@@ -129,7 +129,11 @@
             "right": 138.8,
             "top": 629.6
           },
-          "context": "ListNumbering is Decimal, but the labels are bullets"
+          "context": "ListNumbering is Decimal, but the labels are bullets",
+          "element": {
+            "path": "Document/L[1]",
+            "objectNumber": 10
+          }
         },
         {
           "pageNumber": 1,
@@ -139,7 +143,11 @@
             "right": 138.8,
             "top": 569.6
           },
-          "context": "ListNumbering is Square, but the labels are of the kind Disc"
+          "context": "ListNumbering is Square, but the labels are of the kind Disc",
+          "element": {
+            "path": "Document/L[2]",
+            "objectNumber": 17
+          }
         }
       ]
     }

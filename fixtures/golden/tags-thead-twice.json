@@ -126,6 +126,10 @@
             "bottom": 572.0,
             "right": 132.0,
             "top": 638.0
+          },
+          "element": {
+            "path": "Document/Table",
+            "objectNumber": 10
           }
         }
       ]
@@ -156,7 +160,11 @@
             "right": 132.0,
             "top": 638.0
           },
-          "context": "In element Table, but its parts cannot be in this order"
+          "context": "In element Table, but its parts cannot be in this order",
+          "element": {
+            "path": "Document/Table/THead[1]",
+            "objectNumber": 11
+          }
         },
         {
           "pageNumber": 1,
@@ -166,7 +174,11 @@
             "right": 132.0,
             "top": 624.0
           },
-          "context": "In element Table, but its parts cannot be in this order"
+          "context": "In element Table, but its parts cannot be in this order",
+          "element": {
+            "path": "Document/Table/THead[2]",
+            "objectNumber": 14
+          }
         }
       ]
     },
@@ -196,7 +208,11 @@
             "right": 132.0,
             "top": 596.0
           },
-          "context": "In element Table, but its parts cannot be in this order"
+          "context": "In element Table, but its parts cannot be in this order",
+          "element": {
+            "path": "Document/Table/TFoot",
+            "objectNumber": 20
+          }
         }
       ]
     },
@@ -226,7 +242,11 @@
             "right": 132.0,
             "top": 582.0
           },
-          "context": "In element Table, but its parts cannot be in this order"
+          "context": "In element Table, but its parts cannot be in this order",
+          "element": {
+            "path": "Document/Table/TBody[2]",
+            "objectNumber": 23
+          }
         }
       ]
     }

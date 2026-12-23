@@ -67,7 +67,8 @@ Each entry in `issues` names one problem and lists where it occurs:
     {
       "pageNumber": 1,
       "bounds": { "left": 72.0, "bottom": 617.2, "right": 156.0, "top": 631.2 },
-      "context": "Heading jumped from H1 to H3"
+      "context": "Heading jumped from H1 to H3",
+      "element": { "path": "Document/H3", "objectNumber": 10 }
     }
   ]
 }
@@ -77,6 +78,7 @@ Each entry in `issues` names one problem and lists where it occurs:
 - `status` is `failed`, `warning`, or `not-checked`. A warning asks a person to look and fails nothing. `not-checked` says that something could not be checked, which is no fault of the document for all we know. [docs/limits.md](docs/limits.md) lists when that happens.
 - `standards` says which results the finding counts for: `pdfua`, `wcag`, or `quality`. A file can break PDF/UA and still pass WCAG, as with a skipped heading level.
 - `references` lists the clauses that the rule comes from. A finding that counts as a WCAG failure names the success criterion that it breaks, with its level. The full list of rules is in [`issues.rs`](crates/pave-core/src/issues.rs).
+- `occurrences` lists the places of the finding. `bounds` is a box in points on the page `pageNumber`, from the lower left corner. `element` names the structure element that the finding is about by its path and the number of its object in the file. If the element is on several pages, `element.otherPages` has its box on each of the others. [docs/limits.md](docs/limits.md#what-a-report-lists) says when a list is not complete.
 
 `results` holds one result for each standard. Its `status` is the first of these that one of its findings has: `failed`, `not-checked`, `warning`, and otherwise `passed`. So a file only passes a standard if every check for it could be finished. `scan.engineCompleted` is `false` if any check of the scan was not finished, and `scan.errors` says what was left out.
 

@@ -128,7 +128,11 @@
             "right": 126.0,
             "top": 638.0
           },
-          "context": "In element Part"
+          "context": "In element Part",
+          "element": {
+            "path": "Part/Part",
+            "objectNumber": 10
+          }
         },
         {
           "pageNumber": 1,
@@ -138,7 +142,11 @@
             "right": 126.0,
             "top": 624.0
           },
-          "context": "In element Sect"
+          "context": "In element Sect",
+          "element": {
+            "path": "Part/Sect[1]",
+            "objectNumber": 11
+          }
         },
         {
           "pageNumber": 1,
@@ -148,7 +156,11 @@
             "right": 120.0,
             "top": 610.0
           },
-          "context": "In element Art"
+          "context": "In element Art",
+          "element": {
+            "path": "Part/Art",
+            "objectNumber": 12
+          }
         },
         {
           "pageNumber": 1,
@@ -158,7 +170,11 @@
             "right": 120.0,
             "top": 596.0
           },
-          "context": "In element Div"
+          "context": "In element Div",
+          "element": {
+            "path": "Part/Div",
+            "objectNumber": 13
+          }
         },
         {
           "pageNumber": 1,
@@ -168,7 +184,11 @@
             "right": 126.0,
             "top": 582.0
           },
-          "context": "In element Part"
+          "context": "In element Part",
+          "element": {
+            "path": "Part/Sect[2]/Part",
+            "objectNumber": 15
+          }
         }
       ]
     }

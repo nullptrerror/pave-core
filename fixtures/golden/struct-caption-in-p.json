@@ -124,10 +124,14 @@
           "bounds": {
             "left": 72.0,
             "bottom": 617.6,
-            "right": 165.60000000000002,
+            "right": 165.6,
             "top": 629.6
           },
-          "context": "In element P"
+          "context": "In element P",
+          "element": {
+            "path": "Document/P[2]/Caption",
+            "objectNumber": 11
+          }
         }
       ]
     }

@@ -129,7 +129,11 @@
             "right": 272.0,
             "top": 620.0
           },
-          "context": "Field address.street"
+          "context": "Field address.street",
+          "element": {
+            "path": "Document/Form[1]",
+            "objectNumber": 10
+          }
         },
         {
           "pageNumber": 1,
@@ -139,7 +143,11 @@
             "right": 272.0,
             "top": 580.0
           },
-          "context": "Field address.city"
+          "context": "Field address.city",
+          "element": {
+            "path": "Document/Form[2]",
+            "objectNumber": 13
+          }
         }
       ]
     }

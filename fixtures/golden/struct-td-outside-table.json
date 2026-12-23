@@ -129,7 +129,11 @@
             "right": 144.0,
             "top": 629.6
           },
-          "context": "In element Document"
+          "context": "In element Document",
+          "element": {
+            "path": "Document/TD",
+            "objectNumber": 10
+          }
         }
       ]
     }

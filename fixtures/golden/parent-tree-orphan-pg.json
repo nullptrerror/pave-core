@@ -118,7 +118,11 @@
       "documentOccurrences": 1,
       "occurrences": [
         {
-          "context": "Structure element Document/P[2]"
+          "context": "Structure element Document/P[2]",
+          "element": {
+            "path": "Document/P[2]",
+            "objectNumber": 11
+          }
         }
       ]
     },
@@ -137,7 +141,11 @@
       "documentOccurrences": 1,
       "occurrences": [
         {
-          "context": "Structure element Document/P[3]"
+          "context": "Structure element Document/P[3]",
+          "element": {
+            "path": "Document/P[3]",
+            "objectNumber": 12
+          }
         }
       ]
     }

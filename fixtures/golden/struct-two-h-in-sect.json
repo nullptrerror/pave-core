@@ -126,6 +126,10 @@
             "bottom": 696.4,
             "right": 126.0,
             "top": 714.4
+          },
+          "element": {
+            "path": "Document/Sect/H[1]",
+            "objectNumber": 9
           }
         },
         {
@@ -135,6 +139,10 @@
             "bottom": 656.4,
             "right": 136.8,
             "top": 674.4
+          },
+          "element": {
+            "path": "Document/Sect/H[2]",
+            "objectNumber": 10
           }
         }
       ]

@@ -129,7 +129,11 @@
             "right": 138.8,
             "top": 629.6
           },
-          "context": "ListNumbering is Disc, but the labels start with 1. and 2."
+          "context": "ListNumbering is Disc, but the labels start with 1. and 2.",
+          "element": {
+            "path": "Document/L",
+            "objectNumber": 10
+          }
         }
       ]
     }

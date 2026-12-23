@@ -124,7 +124,7 @@
           "bounds": {
             "left": 72.0,
             "bottom": 577.6,
-            "right": 194.40000000000003,
+            "right": 194.4,
             "top": 589.6
           },
           "context": "Identifier 2 is used again in the content of the page"
@@ -134,7 +134,7 @@
           "bounds": {
             "left": 72.0,
             "bottom": 517.6,
-            "right": 151.20000000000002,
+            "right": 151.2,
             "top": 529.6
           },
           "context": "Identifier 0 is used again in the form 11 0"

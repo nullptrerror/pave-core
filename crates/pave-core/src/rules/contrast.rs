@@ -642,7 +642,7 @@ impl<'a> PageCheck<'a> {
                     Contrast::Unknown(reason) => unknown = Some(reason),
                 }
             }
-            let place = Occurrence::at(Some(self.page.page_number), leaf.reported(item));
+            let place = Occurrence::at(Some(self.page.page_number), leaf.bounds(item));
             let text = best.map(|ratio| Measured {
                 ratio,
                 points,

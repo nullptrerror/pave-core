@@ -14,6 +14,11 @@ use lopdf::Document;
 
 const STANDARDS: &[&str] = &["pdfua", "wcag"];
 
+pub const UNTAGGED_PATH: &str = "content-tagging/untagged-path";
+const PATH_CAPTION: &str = "Line art is neither tagged nor marked as an artifact";
+/// How many places of untagged paths the report lists for one page.
+pub const MOST_PATHS: usize = 1_000;
+
 fn check_untagged_slice(
     page_number: u32,
     leaves: &[Leaf],
@@ -21,14 +26,11 @@ fn check_untagged_slice(
     collector: &mut IssueCollector,
 ) {
     const OBJ_ID: usize = 0;
-    const USER_LW: usize = 1;
-    const CTM: usize = 2;
-    const USER_BOUNDS: usize = 3;
-    let mut slots = PageKeySlots::new(["objectId", "userLineWidth", "ctm", "userBounds"]);
+    let mut slots = PageKeySlots::new(["objectId"]);
     let mut last_marks: Option<(usize, bool)> = None;
     let mut page_passes: usize = 0;
-    let mut seen_untagged_page_path = false;
-    let mut extra_untagged_page_paths: usize = 0;
+    let mut listed_paths: usize = 0;
+    let mut more_paths: usize = 0;
 
     for leaf in leaves {
         let tagged = if leaf.artifact {
@@ -62,7 +64,7 @@ fn check_untagged_slice(
                             "Text is neither tagged nor marked as an artifact",
                             "failed",
                             STANDARDS,
-                            Occurrence::at(Some(page_number), leaf.reported(i)),
+                            Occurrence::at(Some(page_number), leaf.bounds(i)),
                         );
                     }
                 }
@@ -81,14 +83,14 @@ fn check_untagged_slice(
                     "Image is neither tagged nor marked as an artifact",
                     "failed",
                     STANDARDS,
-                    Occurrence::at(Some(page_number), leaf.reported(0)),
+                    Occurrence::at(Some(page_number), leaf.bounds(0)),
                     image,
                 );
             }
             LeafKind::Shading => {
                 // Nothing is painted without a shading, or through an empty clip.
                 let exists = !leaf.raw.is_null("shadingId") || !leaf.raw.is_null("shadingResource");
-                let place = leaf.reported(0);
+                let place = leaf.bounds(0);
                 let is_flat = |b: Bounds| b.left == b.right || b.bottom == b.top;
                 if !exists || leaf.raw.is_true("clipNull") || place.is_some_and(is_flat) {
                     continue;
@@ -110,55 +112,26 @@ fn check_untagged_slice(
                     page_passes += 1;
                     continue;
                 }
-                if !leaf.in_form {
-                    if seen_untagged_page_path {
-                        extra_untagged_page_paths += 1;
-                    } else {
-                        seen_untagged_page_path = true;
-                        collector.add_issue(
-                            "content-tagging/untagged-path",
-                            "Line art is neither tagged nor marked as an artifact",
-                            "failed",
-                            STANDARDS,
-                            Occurrence::at(Some(page_number), None),
-                        );
-                    }
+                if listed_paths == MOST_PATHS {
+                    more_paths += 1;
                     continue;
                 }
-                let pad = slots.get_f64(&leaf.raw, USER_LW).unwrap_or(0.0) / 2.0;
-                let ctm = slots.get_mat(&leaf.raw, CTM);
-                let bounds = ctm
-                    .and_then(|m| {
-                        let b = slots.get_rect(&leaf.raw, USER_BOUNDS)?;
-                        crate::content_model::user_box_oriented_raw(
-                            Bounds::new(b[0] - pad, b[1] - pad, b[2] + pad, b[3] + pad),
-                            m,
-                            leaf.placement,
-                        )
-                    })
-                    .or_else(|| {
-                        leaf.rects[0]
-                            .map(|r| ctm.map_or(r, |m| crate::content_model::oriented_raw(r, m)))
-                    });
-                collector.add_issue(
-                    "content-tagging/untagged-path",
-                    "Line art is neither tagged nor marked as an artifact",
-                    "failed",
-                    STANDARDS,
-                    Occurrence::at(Some(page_number), bounds),
-                );
+                let place = Occurrence::at(Some(page_number), leaf.bounds(0));
+                let is_new =
+                    collector.add_place(UNTAGGED_PATH, PATH_CAPTION, "failed", STANDARDS, place);
+                listed_paths += usize::from(is_new);
             }
             LeafKind::Form => {}
         }
     }
     collector.record_passes_of("content-tagging", STANDARDS, page_passes);
-    collector.add_issue_n(
-        "content-tagging/untagged-path",
-        "Line art is neither tagged nor marked as an artifact",
+    collector.count_more(
+        UNTAGGED_PATH,
+        PATH_CAPTION,
         "failed",
         STANDARDS,
-        Occurrence::at(Some(page_number), None),
-        extra_untagged_page_paths,
+        page_number,
+        more_paths,
     );
 }
 

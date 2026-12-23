@@ -163,6 +163,10 @@
             "bottom": 600.0,
             "right": 172.0,
             "top": 650.0
+          },
+          "element": {
+            "path": "Document/Figure",
+            "objectNumber": 10
           }
         }
       ]
@@ -192,6 +196,10 @@
             "bottom": 600.0,
             "right": 172.0,
             "top": 650.0
+          },
+          "element": {
+            "path": "Document/Figure",
+            "objectNumber": 10
           }
         }
       ]
@@ -219,7 +227,7 @@
           "bounds": {
             "left": 72.0,
             "bottom": 695.2,
-            "right": 230.40000000000003,
+            "right": 230.4,
             "top": 719.2
           }
         },
@@ -228,7 +236,7 @@
           "bounds": {
             "left": 72.0,
             "bottom": 657.6,
-            "right": 439.19999999999965,
+            "right": 439.2,
             "top": 669.6
           }
         },

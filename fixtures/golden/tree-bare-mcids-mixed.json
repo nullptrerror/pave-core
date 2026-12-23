@@ -118,7 +118,11 @@
       "documentOccurrences": 1,
       "occurrences": [
         {
-          "context": "Structure element Document/Figure"
+          "context": "Structure element Document/Figure",
+          "element": {
+            "path": "Document/Figure",
+            "objectNumber": 11
+          }
         }
       ]
     },
@@ -137,7 +141,11 @@
       "documentOccurrences": 1,
       "occurrences": [
         {
-          "context": "Structure element Document/Table"
+          "context": "Structure element Document/Table",
+          "element": {
+            "path": "Document/Table",
+            "objectNumber": 16
+          }
         }
       ]
     },
@@ -156,7 +164,11 @@
       "documentOccurrences": 1,
       "occurrences": [
         {
-          "context": "The item has no LBody (Document/L/LI)"
+          "context": "The item has no LBody (Document/L/LI)",
+          "element": {
+            "path": "Document/L/LI",
+            "objectNumber": 15
+          }
         }
       ]
     },
@@ -182,24 +194,48 @@
           "bounds": {
             "left": 72.0,
             "bottom": 657.6,
-            "right": 439.19999999999965,
+            "right": 439.2,
             "top": 719.2
+          },
+          "element": {
+            "path": "Document",
+            "objectNumber": 6
           }
         },
         {
-          "context": "Structure element Document/Sect"
+          "context": "Structure element Document/Sect",
+          "element": {
+            "path": "Document/Sect",
+            "objectNumber": 10
+          }
         },
         {
-          "context": "Structure element Document/Figure"
+          "context": "Structure element Document/Figure",
+          "element": {
+            "path": "Document/Figure",
+            "objectNumber": 11
+          }
         },
         {
-          "context": "Structure element Document/P[2]/Span"
+          "context": "Structure element Document/P[2]/Span",
+          "element": {
+            "path": "Document/P[2]/Span",
+            "objectNumber": 13
+          }
         },
         {
-          "context": "Structure element Document/L/LI"
+          "context": "Structure element Document/L/LI",
+          "element": {
+            "path": "Document/L/LI",
+            "objectNumber": 15
+          }
         },
         {
-          "context": "Structure element Document/Table/TR"
+          "context": "Structure element Document/Table/TR",
+          "element": {
+            "path": "Document/Table/TR",
+            "objectNumber": 17
+          }
         }
       ]
     }

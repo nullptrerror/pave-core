@@ -128,7 +128,11 @@
             "right": 115.2,
             "top": 629.6
           },
-          "context": "2 paragraphs start with a bullet"
+          "context": "2 paragraphs start with a bullet",
+          "element": {
+            "path": "Document/P[2]",
+            "objectNumber": 10
+          }
         }
       ]
     }

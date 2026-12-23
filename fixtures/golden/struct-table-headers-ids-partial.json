@@ -126,6 +126,10 @@
             "bottom": 617.6,
             "right": 100.8,
             "top": 629.6
+          },
+          "element": {
+            "path": "Document/Table/TR[1]/TH[1]",
+            "objectNumber": 12
           }
         }
       ]

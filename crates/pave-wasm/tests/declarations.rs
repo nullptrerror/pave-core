@@ -200,12 +200,18 @@ fn full_report() -> ScanReport {
         image_data: Some(String::new()),
         text: Some(String::new()),
     };
-    let occurrence = Occurrence {
-        page_number: Some(1),
-        bounds: Some(Bounds::new(0.0, 0.0, 1.0, 1.0)),
-        context: Some(String::new()),
-        snippet: Some(Box::new(snippet)),
-    };
+    let bounds = Some(Bounds::new(0.0, 0.0, 1.0, 1.0));
+    let mut occurrence = Occurrence::at(Some(1), bounds).about(String::new());
+    occurrence.snippet = Some(Box::new(snippet));
+    occurrence.element = Some(Box::new(ElementPlace {
+        path: String::new(),
+        object_number: Some(1),
+        page_count: Some(2),
+        other_pages: vec![PagePlace {
+            page_number: 2,
+            bounds,
+        }],
+    }));
     ScanReport {
         schema_version: "2.1".to_string(),
         detail: "compact".to_string(),

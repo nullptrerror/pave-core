@@ -126,6 +126,10 @@
             "bottom": 617.6,
             "right": 223.2,
             "top": 629.6
+          },
+          "element": {
+            "path": "Document/Table",
+            "objectNumber": 10
           }
         }
       ]
@@ -156,7 +160,11 @@
             "right": 223.2,
             "top": 629.6
           },
-          "context": "In element Table"
+          "context": "In element Table",
+          "element": {
+            "path": "Document/Table/P",
+            "objectNumber": 11
+          }
         }
       ]
     }

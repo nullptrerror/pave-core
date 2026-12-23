@@ -125,10 +125,14 @@
           "bounds": {
             "left": 72.0,
             "bottom": 617.2,
-            "right": 265.20000000000005,
+            "right": 265.2,
             "top": 631.2
           },
-          "context": "The next heading goes on with in the next line"
+          "context": "The next heading goes on with in the next line",
+          "element": {
+            "path": "Document/H2[1]",
+            "objectNumber": 10
+          }
         }
       ]
     }

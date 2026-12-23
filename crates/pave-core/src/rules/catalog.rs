@@ -33,12 +33,8 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
             "Document does not declare itself as tagged",
             "failed",
             UA_WCAG,
-            Occurrence {
-                page_number: None,
-                bounds: None,
-                context: Some("Catalog /MarkInfo /Marked is missing or false".to_string()),
-                snippet: None,
-            },
+            Occurrence::document()
+                .about("Catalog /MarkInfo /Marked is missing or false".to_string()),
         );
     }
 
@@ -177,12 +173,8 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
             "Window shows the file name instead of the document title",
             "failed",
             UA_WCAG,
-            Occurrence {
-                page_number: None,
-                bounds: None,
-                context: Some("ViewerPreferences /DisplayDocTitle is missing or false".to_string()),
-                snippet: None,
-            },
+            Occurrence::document()
+                .about("ViewerPreferences /DisplayDocTitle is missing or false".to_string()),
         );
     }
 

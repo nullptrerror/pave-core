@@ -124,10 +124,14 @@
           "bounds": {
             "left": 72.0,
             "bottom": 617.6,
-            "right": 230.39999999999998,
+            "right": 230.4,
             "top": 629.6
           },
-          "context": "/P names object 8 0, but object 6 0 lists the element"
+          "context": "/P names object 8 0, but object 6 0 lists the element",
+          "element": {
+            "path": "Document/P[2]",
+            "objectNumber": 10
+          }
         }
       ]
     }

@@ -128,6 +128,10 @@
             "bottom": 450.0,
             "right": 172.0,
             "top": 550.0
+          },
+          "element": {
+            "path": "Document/Figure",
+            "objectNumber": 10
           }
         }
       ]

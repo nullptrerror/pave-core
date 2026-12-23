@@ -128,6 +128,10 @@
             "bottom": 537.6,
             "right": 103.2,
             "top": 549.6
+          },
+          "element": {
+            "path": "Document/Formula",
+            "objectNumber": 11
           }
         }
       ]
@@ -157,6 +161,10 @@
             "bottom": 537.6,
             "right": 103.2,
             "top": 549.6
+          },
+          "element": {
+            "path": "Document/Formula/math",
+            "objectNumber": 12
           }
         }
       ]
@@ -186,6 +194,10 @@
             "bottom": 537.6,
             "right": 79.2,
             "top": 549.6
+          },
+          "element": {
+            "path": "Document/Formula/math/mi",
+            "objectNumber": 13
           }
         }
       ]
@@ -215,6 +227,10 @@
             "bottom": 537.6,
             "right": 91.2,
             "top": 549.6
+          },
+          "element": {
+            "path": "Document/Formula/math/mo",
+            "objectNumber": 14
           }
         }
       ]
@@ -244,6 +260,10 @@
             "bottom": 537.6,
             "right": 103.2,
             "top": 549.6
+          },
+          "element": {
+            "path": "Document/Formula/math/mn",
+            "objectNumber": 15
           }
         }
       ]

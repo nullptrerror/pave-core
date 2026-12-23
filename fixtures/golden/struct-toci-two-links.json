@@ -124,9 +124,13 @@
             "left": 72.0,
             "bottom": 617.6,
             "right": 180.4,
-            "top": 629.6
+            "top": 634.0
           },
-          "context": "The entry has 2 links"
+          "context": "The entry has 2 links",
+          "element": {
+            "path": "Document/TOC/TOCI",
+            "objectNumber": 11
+          }
         }
       ]
     }

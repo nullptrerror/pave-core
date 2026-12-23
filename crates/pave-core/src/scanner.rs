@@ -120,6 +120,9 @@ impl Scanner {
         let mut collector = Self::run_checks(&ctx, &model, &content, hooks);
         phase("run_checks");
 
+        collector.name_elements(&model);
+        phase("name_elements");
+
         drop(model);
         #[cfg(not(target_arch = "wasm32"))]
         drop_content_parallel(content);

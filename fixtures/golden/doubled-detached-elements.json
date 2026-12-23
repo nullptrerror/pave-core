@@ -118,7 +118,11 @@
       "documentOccurrences": 1,
       "occurrences": [
         {
-          "context": "/P names object 51 0, but object 6 0 lists the element (Document/P[2])"
+          "context": "/P names object 51 0, but object 6 0 lists the element (Document/P[2])",
+          "element": {
+            "path": "Document/P[2]",
+            "objectNumber": 10
+          }
         }
       ]
     },
@@ -139,7 +143,11 @@
       "occurrences": [
         {
           "pageNumber": 1,
-          "context": "Structure element Document/P[2]"
+          "context": "Structure element Document/P[2]",
+          "element": {
+            "path": "Document/P[2]",
+            "objectNumber": 10
+          }
         }
       ]
     }

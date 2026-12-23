@@ -127,7 +127,11 @@
             "right": 147.6,
             "top": 714.4
           },
-          "context": "First heading found is H2"
+          "context": "First heading found is H2",
+          "element": {
+            "path": "Document/H2",
+            "objectNumber": 8
+          }
         }
       ]
     }

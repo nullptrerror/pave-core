@@ -128,7 +128,7 @@ pub fn check_font_programs(
             let (page, leaf, string) = finding.place;
             let page = &pages[page];
             let mut occurrence =
-                Occurrence::at(Some(page.page_number), page.leaves[leaf].reported(string));
+                Occurrence::at(Some(page.page_number), page.leaves[leaf].bounds(string));
             let label = super::fonts::font_label(doc, font.font);
             occurrence.context = Some(if finding.detail.is_empty() {
                 label

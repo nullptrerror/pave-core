@@ -133,6 +133,10 @@
           "context": "In element P",
           "snippet": {
             "kind": "image"
+          },
+          "element": {
+            "path": "Document/P[7]",
+            "objectNumber": 16
           }
         }
       ]

@@ -151,8 +151,12 @@
           "bounds": {
             "left": 72.0,
             "bottom": 577.6,
-            "right": 165.60000000000002,
-            "top": 589.6
+            "right": 200.0,
+            "top": 594.0
+          },
+          "element": {
+            "path": "Document/TOC/TOCI[3]",
+            "objectNumber": 18
           }
         }
       ]
@@ -177,8 +181,12 @@
           "bounds": {
             "left": 72.0,
             "bottom": 557.6,
-            "right": 136.8,
-            "top": 569.6
+            "right": 200.0,
+            "top": 574.0
+          },
+          "element": {
+            "path": "Document/TOC/TOCI[4]",
+            "objectNumber": 21
           }
         },
         {
@@ -186,8 +194,12 @@
           "bounds": {
             "left": 72.0,
             "bottom": 537.6,
-            "right": 165.60000000000002,
-            "top": 549.6
+            "right": 200.0,
+            "top": 554.0
+          },
+          "element": {
+            "path": "Document/TOC/TOCI[5]",
+            "objectNumber": 24
           }
         }
       ]
@@ -212,8 +224,12 @@
           "bounds": {
             "left": 72.0,
             "bottom": 517.6,
-            "right": 79.2,
-            "top": 529.6
+            "right": 200.0,
+            "top": 534.0
+          },
+          "element": {
+            "path": "Document/TOC/TOCI[6]",
+            "objectNumber": 27
           }
         }
       ]

@@ -126,7 +126,11 @@
             "right": 172.0,
             "top": 550.0
           },
-          "context": "The text is \"image001.png\""
+          "context": "The text is \"image001.png\"",
+          "element": {
+            "path": "Document/Figure",
+            "objectNumber": 10
+          }
         }
       ]
     }

@@ -128,7 +128,11 @@
             "right": 126.0,
             "top": 638.0
           },
-          "context": "In element L"
+          "context": "In element L",
+          "element": {
+            "path": "Document/L",
+            "objectNumber": 10
+          }
         }
       ]
     },
@@ -157,7 +161,11 @@
             "right": 144.0,
             "top": 610.0
           },
-          "context": "In element Sect"
+          "context": "In element Sect",
+          "element": {
+            "path": "Document/Sect",
+            "objectNumber": 13
+          }
         }
       ]
     }

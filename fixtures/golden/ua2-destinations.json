@@ -124,8 +124,12 @@
           "bounds": {
             "left": 72.0,
             "bottom": 597.6,
-            "right": 136.8,
-            "top": 609.6
+            "right": 200.0,
+            "top": 612.0
+          },
+          "element": {
+            "path": "Document/P[3]/Link",
+            "objectNumber": 19
           }
         }
       ]

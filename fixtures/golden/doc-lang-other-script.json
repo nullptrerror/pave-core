@@ -123,7 +123,7 @@
           "bounds": {
             "left": 72.0,
             "bottom": 425.6,
-            "right": 395.9999999999997,
+            "right": 396.0,
             "top": 437.6
           },
           "context": "\"https://example.org/a/long/address/with/words\""
@@ -152,7 +152,7 @@
           "bounds": {
             "left": 72.0,
             "bottom": 617.6,
-            "right": 194.40000000000003,
+            "right": 194.4,
             "top": 629.6
           },
           "context": "/Lang is \"en-US\", but this is in Cyrillic script: \"мама читает книгу\""
@@ -162,7 +162,7 @@
           "bounds": {
             "left": 72.0,
             "bottom": 569.6,
-            "right": 194.40000000000003,
+            "right": 194.4,
             "top": 581.6
           },
           "context": "/Lang is \"ru-Latn\", but this is in Cyrillic script: \"мама читает книгу\""
@@ -172,7 +172,7 @@
           "bounds": {
             "left": 72.0,
             "bottom": 449.6,
-            "right": 446.39999999999964,
+            "right": 446.4,
             "top": 461.6
           },
           "context": "/Lang is \"ru\", but this is in Latin script: \"This line is a whole sentence, and it is in English.\""
@@ -182,7 +182,7 @@
           "bounds": {
             "left": 72.0,
             "bottom": 353.6,
-            "right": 187.20000000000005,
+            "right": 187.2,
             "top": 365.6
           },
           "context": "/Lang is \"en-US\", but this is in Han and Kana script: \"吾輩は猫である。名前はまだ無い。\""

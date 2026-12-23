@@ -128,7 +128,11 @@
             "right": 220.8,
             "top": 609.6
           },
-          "context": "Spans 9223372036854775808 columns instead of 18446744073709551614"
+          "context": "Spans 9223372036854775808 columns instead of 18446744073709551614",
+          "element": {
+            "path": "Document/Table/TR[2]",
+            "objectNumber": 14
+          }
         }
       ]
     }

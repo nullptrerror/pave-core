@@ -124,8 +124,12 @@
           "bounds": {
             "left": 72.0,
             "bottom": 617.6,
-            "right": 201.60000000000002,
+            "right": 201.6,
             "top": 629.6
+          },
+          "element": {
+            "path": "Sect",
+            "objectNumber": 10
           }
         }
       ]

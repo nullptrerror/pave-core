@@ -126,6 +126,10 @@
             "bottom": 637.2,
             "right": 130.8,
             "top": 651.2
+          },
+          "element": {
+            "path": "Document/H",
+            "objectNumber": 13
           }
         }
       ]
@@ -150,8 +154,12 @@
           "bounds": {
             "left": 72.0,
             "bottom": 617.6,
-            "right": 151.20000000000002,
+            "right": 151.2,
             "top": 629.6
+          },
+          "element": {
+            "path": "Document/Note",
+            "objectNumber": 14
           }
         }
       ]
@@ -179,7 +187,11 @@
             "right": 136.8,
             "top": 69.6
           },
-          "context": "NoteType is \"Sidenote\""
+          "context": "NoteType is \"Sidenote\"",
+          "element": {
+            "path": "Document/P[2]/FENote",
+            "objectNumber": 17
+          }
         }
       ]
     },
@@ -205,6 +217,10 @@
             "bottom": 577.6,
             "right": 136.8,
             "top": 589.6
+          },
+          "element": {
+            "path": "Document/TOC/TOCI",
+            "objectNumber": 19
           }
         }
       ]
@@ -231,6 +247,10 @@
             "bottom": 557.6,
             "right": 79.2,
             "top": 569.6
+          },
+          "element": {
+            "path": "Document/P[3]/math",
+            "objectNumber": 22
           }
         }
       ]
@@ -258,7 +278,11 @@
             "right": 136.8,
             "top": 549.6
           },
-          "context": "\"remark\" to \"text\""
+          "context": "\"remark\" to \"text\"",
+          "element": {
+            "path": "Document/remark",
+            "objectNumber": 25
+          }
         }
       ]
     },
@@ -284,6 +308,10 @@
             "bottom": 577.6,
             "right": 136.8,
             "top": 589.6
+          },
+          "element": {
+            "path": "Document/TOC/TOCI",
+            "objectNumber": 19
           }
         }
       ]
@@ -308,8 +336,12 @@
           "bounds": {
             "left": 72.0,
             "bottom": 617.6,
-            "right": 151.20000000000002,
+            "right": 151.2,
             "top": 629.6
+          },
+          "element": {
+            "path": "Document/Note",
+            "objectNumber": 14
           }
         },
         {
@@ -319,6 +351,10 @@
             "bottom": 57.6,
             "right": 136.8,
             "top": 69.6
+          },
+          "element": {
+            "path": "Document/P[2]/FENote",
+            "objectNumber": 17
           }
         }
       ]
@@ -343,8 +379,12 @@
           "bounds": {
             "left": 72.0,
             "bottom": 617.6,
-            "right": 151.20000000000002,
+            "right": 151.2,
             "top": 629.6
+          },
+          "element": {
+            "path": "Document/Note",
+            "objectNumber": 14
           }
         }
       ]

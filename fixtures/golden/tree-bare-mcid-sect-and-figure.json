@@ -118,7 +118,11 @@
       "documentOccurrences": 1,
       "occurrences": [
         {
-          "context": "Structure element Document/Figure"
+          "context": "Structure element Document/Figure",
+          "element": {
+            "path": "Document/Figure",
+            "objectNumber": 11
+          }
         }
       ]
     },
@@ -137,10 +141,18 @@
       "documentOccurrences": 2,
       "occurrences": [
         {
-          "context": "Structure element Document/Sect"
+          "context": "Structure element Document/Sect",
+          "element": {
+            "path": "Document/Sect",
+            "objectNumber": 10
+          }
         },
         {
-          "context": "Structure element Document/Figure"
+          "context": "Structure element Document/Figure",
+          "element": {
+            "path": "Document/Figure",
+            "objectNumber": 11
+          }
         }
       ]
     }

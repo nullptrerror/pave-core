@@ -123,8 +123,12 @@
           "bounds": {
             "left": 72.0,
             "bottom": 617.6,
-            "right": 151.20000000000002,
-            "top": 629.6
+            "right": 160.0,
+            "top": 634.0
+          },
+          "element": {
+            "path": "Document/TOC/TOCI",
+            "objectNumber": 11
           }
         }
       ]

@@ -124,10 +124,14 @@
           "bounds": {
             "left": 72.0,
             "bottom": 617.6,
-            "right": 187.20000000000005,
+            "right": 187.2,
             "top": 629.6
           },
-          "context": "In element Div"
+          "context": "In element Div",
+          "element": {
+            "path": "Document/Div/Document",
+            "objectNumber": 11
+          }
         }
       ]
     }

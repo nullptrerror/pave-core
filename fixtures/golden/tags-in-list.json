@@ -129,7 +129,11 @@
             "right": 108.0,
             "top": 638.0
           },
-          "context": "In element L"
+          "context": "In element L",
+          "element": {
+            "path": "Document/L/Figure",
+            "objectNumber": 11
+          }
         }
       ]
     },
@@ -156,6 +160,10 @@
             "bottom": 628.0,
             "right": 108.0,
             "top": 638.0
+          },
+          "element": {
+            "path": "Document/L/Figure",
+            "objectNumber": 11
           }
         }
       ]
@@ -186,7 +194,11 @@
             "right": 120.0,
             "top": 624.0
           },
-          "context": "In element L"
+          "context": "In element L",
+          "element": {
+            "path": "Document/L/Div",
+            "objectNumber": 12
+          }
         }
       ]
     },
@@ -216,7 +228,11 @@
             "right": 126.0,
             "top": 610.0
           },
-          "context": "In element L"
+          "context": "In element L",
+          "element": {
+            "path": "Document/L/Sect",
+            "objectNumber": 13
+          }
         }
       ]
     },
@@ -246,7 +262,11 @@
             "right": 120.0,
             "top": 596.0
           },
-          "context": "In element L"
+          "context": "In element L",
+          "element": {
+            "path": "Document/L/Art",
+            "objectNumber": 14
+          }
         }
       ]
     },
@@ -276,7 +296,11 @@
             "right": 132.0,
             "top": 582.0
           },
-          "context": "In element L"
+          "context": "In element L",
+          "element": {
+            "path": "Document/L/Table",
+            "objectNumber": 15
+          }
         }
       ]
     },
@@ -303,6 +327,10 @@
             "bottom": 572.0,
             "right": 132.0,
             "top": 582.0
+          },
+          "element": {
+            "path": "Document/L/Table",
+            "objectNumber": 15
           }
         }
       ]
@@ -333,7 +361,11 @@
             "right": 114.0,
             "top": 568.0
           },
-          "context": "In element L"
+          "context": "In element L",
+          "element": {
+            "path": "Document/L/H1",
+            "objectNumber": 18
+          }
         }
       ]
     },
@@ -363,7 +395,11 @@
             "right": 114.0,
             "top": 554.0
           },
-          "context": "In element L"
+          "context": "In element L",
+          "element": {
+            "path": "Document/L/H2",
+            "objectNumber": 19
+          }
         }
       ]
     },
@@ -393,7 +429,11 @@
             "right": 114.0,
             "top": 540.0
           },
-          "context": "In element L"
+          "context": "In element L",
+          "element": {
+            "path": "Document/L/H3",
+            "objectNumber": 20
+          }
         }
       ]
     },
@@ -423,7 +463,11 @@
             "right": 114.0,
             "top": 526.0
           },
-          "context": "In element L"
+          "context": "In element L",
+          "element": {
+            "path": "Document/L/H4",
+            "objectNumber": 21
+          }
         }
       ]
     },
@@ -453,7 +497,11 @@
             "right": 114.0,
             "top": 512.0
           },
-          "context": "In element L"
+          "context": "In element L",
+          "element": {
+            "path": "Document/L/H5",
+            "objectNumber": 22
+          }
         }
       ]
     },
@@ -483,7 +531,11 @@
             "right": 114.0,
             "top": 498.0
           },
-          "context": "In element L"
+          "context": "In element L",
+          "element": {
+            "path": "Document/L/H6",
+            "objectNumber": 23
+          }
         }
       ]
     },
@@ -513,7 +565,11 @@
             "right": 126.0,
             "top": 484.0
           },
-          "context": "In element L"
+          "context": "In element L",
+          "element": {
+            "path": "Document/L/Link",
+            "objectNumber": 24
+          }
         }
       ]
     },
@@ -543,7 +599,11 @@
             "right": 156.0,
             "top": 470.0
           },
-          "context": "In element L"
+          "context": "In element L",
+          "element": {
+            "path": "Document/L/Reference",
+            "objectNumber": 25
+          }
         }
       ]
     },
@@ -573,7 +633,11 @@
             "right": 132.0,
             "top": 456.0
           },
-          "context": "In element L"
+          "context": "In element L",
+          "element": {
+            "path": "Document/L/Annot",
+            "objectNumber": 26
+          }
         }
       ]
     },
@@ -603,7 +667,11 @@
             "right": 132.0,
             "top": 442.0
           },
-          "context": "In element L"
+          "context": "In element L",
+          "element": {
+            "path": "Document/L/Quote",
+            "objectNumber": 27
+          }
         }
       ]
     },
@@ -633,7 +701,11 @@
             "right": 132.0,
             "top": 428.0
           },
-          "context": "In element L"
+          "context": "In element L",
+          "element": {
+            "path": "Document/L/LBody",
+            "objectNumber": 28
+          }
         }
       ]
     },
@@ -663,7 +735,11 @@
             "right": 120.0,
             "top": 414.0
           },
-          "context": "In element L"
+          "context": "In element L",
+          "element": {
+            "path": "Document/L/Lbl",
+            "objectNumber": 29
+          }
         }
       ]
     },
@@ -693,7 +769,11 @@
             "right": 126.0,
             "top": 400.0
           },
-          "context": "In element L"
+          "context": "In element L",
+          "element": {
+            "path": "Document/L/TOC",
+            "objectNumber": 30
+          }
         }
       ]
     },
@@ -719,6 +799,10 @@
             "bottom": 390.0,
             "right": 126.0,
             "top": 400.0
+          },
+          "element": {
+            "path": "Document/L/TOC/TOCI",
+            "objectNumber": 31
           }
         },
         {
@@ -728,6 +812,10 @@
             "bottom": 376.0,
             "right": 126.0,
             "top": 386.0
+          },
+          "element": {
+            "path": "Document/L/TOCI",
+            "objectNumber": 32
           }
         }
       ]
@@ -758,7 +846,11 @@
             "right": 126.0,
             "top": 386.0
           },
-          "context": "In element L"
+          "context": "In element L",
+          "element": {
+            "path": "Document/L/TOCI",
+            "objectNumber": 32
+          }
         }
       ]
     },
@@ -788,7 +880,11 @@
             "right": 126.0,
             "top": 372.0
           },
-          "context": "In element L"
+          "context": "In element L",
+          "element": {
+            "path": "Document/L/Part",
+            "objectNumber": 33
+          }
         }
       ]
     },
@@ -818,7 +914,11 @@
             "right": 108.0,
             "top": 358.0
           },
-          "context": "In element L"
+          "context": "In element L",
+          "element": {
+            "path": "Document/L/P",
+            "objectNumber": 34
+          }
         }
       ]
     },
@@ -847,7 +947,11 @@
             "right": 120.0,
             "top": 624.0
           },
-          "context": "In element Div"
+          "context": "In element Div",
+          "element": {
+            "path": "Document/L/Div",
+            "objectNumber": 12
+          }
         },
         {
           "pageNumber": 1,
@@ -857,7 +961,11 @@
             "right": 126.0,
             "top": 610.0
           },
-          "context": "In element Sect"
+          "context": "In element Sect",
+          "element": {
+            "path": "Document/L/Sect",
+            "objectNumber": 13
+          }
         },
         {
           "pageNumber": 1,
@@ -867,7 +975,11 @@
             "right": 120.0,
             "top": 596.0
           },
-          "context": "In element Art"
+          "context": "In element Art",
+          "element": {
+            "path": "Document/L/Art",
+            "objectNumber": 14
+          }
         },
         {
           "pageNumber": 1,
@@ -877,7 +989,11 @@
             "right": 126.0,
             "top": 372.0
           },
-          "context": "In element Part"
+          "context": "In element Part",
+          "element": {
+            "path": "Document/L/Part",
+            "objectNumber": 33
+          }
         }
       ]
     }

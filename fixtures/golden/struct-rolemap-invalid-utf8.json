@@ -130,6 +130,10 @@
             "bottom": 617.6,
             "right": 108.0,
             "top": 629.6
+          },
+          "element": {
+            "path": "Document/PDFDocument",
+            "objectNumber": 10
           }
         }
       ]
