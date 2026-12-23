@@ -20,7 +20,7 @@ A pushed tag `v*.*.*` releases a version with `.github/workflows/release.yml`. P
 The workflow then does these steps:
 
 1. **Checks:** formatting, lints, tests, licences, and that the tag, the version and `CHANGELOG.md` agree.
-2. **crates.io:** `scripts/publish-crates.sh` publishes the crates that have a new version, each after the ones that it needs.
+2. **crates.io:** `scripts/publish-crates.sh --publish` publishes the crates that have a new version, each after the ones that it needs.
 3. **npm:** builds `@nxf/pave-core`, runs the examples of its README in Chrome and Node.js, and publishes it with provenance.
 4. **GitHub:** builds the program `pave` for Windows, macOS and Linux, and publishes the release with the notes and `SHA256SUMS.txt`.
 
