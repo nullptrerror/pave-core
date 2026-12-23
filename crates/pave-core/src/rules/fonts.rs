@@ -16,6 +16,7 @@ use lopdf::{Document, ObjectId};
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
+const UA: &[&str] = &["pdfua"];
 const UA_WCAG: &[&str] = &["pdfua", "wcag"];
 
 pub(super) fn invisible(leaf: &Leaf) -> bool {
@@ -36,7 +37,12 @@ fn with_detail(place: &Occurrence, detail: String) -> Occurrence {
     place.clone().about(format!("{label}: {detail}"))
 }
 
-pub fn check_fonts(doc: &Document, pages: &[PageContent], collector: &mut IssueCollector) {
+pub fn check_fonts(
+    doc: &Document,
+    pages: &[PageContent],
+    part: u32,
+    collector: &mut IssueCollector,
+) {
     let values = FontValues::default();
     let mut seen_embedded: FastSet<Arc<str>> = FastSet::default();
     let mut seen_symbolic: FastSet<Arc<str>> = FastSet::default();
@@ -189,7 +195,14 @@ pub fn check_fonts(doc: &Document, pages: &[PageContent], collector: &mut IssueC
             // cid-to-gid-map (ISO 14289-1, 7.21.3.2) and Type 0 CMap consistency (7.21.3.1, 7.21.3.3).
             if check_type2 {
                 if let Some(font) = font_dict.filter(|_| subtype == "Type0") {
-                    check_type0_cmap_consistency(doc, font, &values.cmaps, &location, collector);
+                    check_type0_cmap_consistency(
+                        doc,
+                        font,
+                        &values.cmaps,
+                        part,
+                        &location,
+                        collector,
+                    );
                 }
             }
             if let Some(descendant) = font_dict
@@ -328,6 +341,7 @@ fn check_type0_cmap_consistency(
     doc: &Document,
     font: &lopdf::Dictionary,
     cmaps: &CMaps,
+    part: u32,
     location: &Occurrence,
     collector: &mut IssueCollector,
 ) {
@@ -351,9 +365,8 @@ fn check_type0_cmap_consistency(
                 check_cid_system_info_compatibility(
                     doc,
                     font,
-                    Some(reg.as_bytes()),
-                    Some(ord.as_bytes()),
-                    Some(sup),
+                    (Some(reg.as_bytes()), Some(ord.as_bytes()), Some(sup)),
+                    part,
                     location,
                     collector,
                 );
@@ -427,7 +440,12 @@ fn check_type0_cmap_consistency(
     let cmap_ord = get_dict_entry(doc, cmap_csi, b"Ordering").and_then(|o| o.as_str().ok());
     let cmap_sup = get_dict_entry(doc, cmap_csi, b"Supplement").and_then(|o| o.as_i64().ok());
     check_cid_system_info_compatibility(
-        doc, font, cmap_reg, cmap_ord, cmap_sup, location, collector,
+        doc,
+        font,
+        (cmap_reg, cmap_ord, cmap_sup),
+        part,
+        location,
+        collector,
     );
 }
 
@@ -436,9 +454,8 @@ fn check_type0_cmap_consistency(
 fn check_cid_system_info_compatibility(
     doc: &Document,
     font: &lopdf::Dictionary,
-    cmap_reg: Option<&[u8]>,
-    cmap_ord: Option<&[u8]>,
-    cmap_sup: Option<i64>,
+    (cmap_reg, cmap_ord, cmap_sup): (Option<&[u8]>, Option<&[u8]>, Option<i64>),
+    part: u32,
     location: &Occurrence,
     collector: &mut IssueCollector,
 ) {
@@ -482,7 +499,18 @@ fn check_cid_system_info_compatibility(
     }
     let cid_sup = get_dict_entry(doc, cid_csi, b"Supplement").and_then(|o| o.as_i64().ok());
     if let (Some(cs), Some(fs)) = (cmap_sup, cid_sup) {
-        if fs < cs {
+        // Each part of PDF/UA asks for the opposite (ISO 14289-2, 8.4.5.3.1).
+        if part == 2 {
+            if fs > cs {
+                collector.add_issue(
+                    "cid-supplement/too-high",
+                    "CID font is made for a newer character collection supplement than its CMap",
+                    "failed",
+                    UA,
+                    with_detail(location, format!("{fs} in the font and {cs} in the CMap")),
+                );
+            }
+        } else if fs < cs {
             collector.add_issue(
                 "cid-supplement/too-low",
                 "CID font supports an older character collection supplement than its CMap needs",

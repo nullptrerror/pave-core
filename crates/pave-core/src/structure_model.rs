@@ -74,10 +74,10 @@ pub struct Element {
 }
 
 impl Element {
-    /// The type that it stands for, if only PDF 2.0 has it (see [`Standard::Pdf2`]).
+    /// The type that it stands for, if only PDF 2.0 has it (see [`Standard::Added`]).
     pub fn pdf2_type(&self) -> Option<&'static str> {
         match self.standard {
-            Some(Standard::Pdf2(name)) => Some(name),
+            Some(Standard::Added(name)) => Some(name),
             _ => None,
         }
     }
@@ -980,6 +980,17 @@ impl<'a> StructureModel<'a> {
         out
     }
 
+    /// The annotations that element `index` itself refers to.
+    pub fn annotations(&self, index: usize) -> impl Iterator<Item = &'a Dictionary> + Clone + '_ {
+        let content = self.elements[index].content.iter();
+        content.filter_map(|content| match content {
+            ContentRef::Objr { object, .. } => {
+                get_dict(self.doc, self.doc.get_object(*object).ok()?)
+            }
+            _ => None,
+        })
+    }
+
     pub fn ancestors(&self, index: usize) -> impl Iterator<Item = usize> + '_ {
         std::iter::successors(self.elements[index].parent, move |&i| {
             self.elements[i].parent
@@ -1075,6 +1086,12 @@ impl<'a> StructureModel<'a> {
     pub fn mapped_type(&self, element: &Dictionary) -> Option<String> {
         let role = get_dict_entry(self.doc, element, b"S").and_then(structure_type)?;
         Some(self.role_map.meaning(element, &role).mapped.to_string())
+    }
+
+    /// The standard type that the structure element `element` stands for.
+    pub fn standard_type(&self, element: &Dictionary) -> Option<Standard> {
+        let role = get_dict_entry(self.doc, element, b"S").and_then(structure_type)?;
+        self.role_map.meaning(element, &role).standard
     }
 
     pub fn owner_attached(&self, id: &str) -> bool {

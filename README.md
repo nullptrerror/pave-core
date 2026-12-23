@@ -1,6 +1,6 @@
 # pave-core
 
-Pure Rust and WebAssembly PDF/UA-1 (ISO 14289-1), Matterhorn Protocol, and WCAG 2.x accessibility engine.
+Pure Rust and WebAssembly PDF/UA-1 (ISO 14289-1), PDF/UA-2 (ISO 14289-2), Matterhorn Protocol, and WCAG 2.x accessibility engine.
 
 `pave-core` parses PDF structure trees, fonts, content streams, colour spaces, transparency groups, soft masks, and WCAG 2.1/2.2 contrast ratios with `#![forbid(unsafe_code)]` across all workspace crates, producing deterministic JSON reports byte-identical between native and WebAssembly builds.
 
@@ -35,10 +35,14 @@ node scripts/prepare-npm-pkg.mjs --pkg-dir crates/pave-wasm/pkg
 pave document.pdf                    # JSON report on standard output
 pave document.pdf -o report.json     # JSON report in a file
 pave document.pdf --text             # short summary for people
-pave document.pdf --check pdfua      # exit code 2 if the file fails PDF/UA-1
+pave document.pdf --check pdfua      # exit code 2 if the file fails PDF/UA
 ```
 
 `pave --help` lists all options. The wording of the text summary may change, so scripts should read the JSON report.
+
+## PDF/UA-1 or PDF/UA-2
+
+A file whose metadata says that it is PDF/UA-2 (`pdfuaid:part` is 2) is checked against PDF/UA-2, and any other file against PDF/UA-1. In a report about PDF/UA-2, `results.pdfuaPart` is 2, and `references` names clauses of ISO 14289-2.
 
 ## Reading a report
 

@@ -3,7 +3,7 @@
 
 use crate::fasthash::FastMap;
 use crate::hooks::CollectorExtensionData;
-use crate::issues::references;
+use crate::issues::{is_in_part_2, references_for, rule_of, ADVICE};
 use crate::models::*;
 use crate::structure_model::StructureModel;
 use std::collections::{BTreeMap, HashMap};
@@ -157,6 +157,8 @@ pub struct IssueCollector {
     most: usize,
     /// Why pages were left out of the analysis, one message per page.
     pub unchecked: Vec<String>,
+    /// The part of PDF/UA that the report is about.
+    pub part: u32,
     /// What a `ScanHooks` implementation adds to the report.
     pub ext: CollectorExtensionData,
     /// Listed findings `(group, occurrence_idx)` awaiting deferred image XObject preview encoding.
@@ -187,6 +189,16 @@ fn limit_listed(groups: &mut [IssueGroup], most: usize) -> Option<usize> {
     None
 }
 
+/// Findings of one group can break different standards: a link without a text breaks one more than
+/// a link without a description.
+fn add_standards(group: &mut IssueGroup, standards: &[impl AsRef<str>]) {
+    for standard in standards {
+        if !group.standards.iter().any(|s| s == standard.as_ref()) {
+            group.standards.push(standard.as_ref().to_string());
+        }
+    }
+}
+
 impl Default for IssueCollector {
     fn default() -> Self {
         Self::new()
@@ -211,6 +223,7 @@ impl IssueCollector {
             total_listed: 0,
             most,
             unchecked: Vec::new(),
+            part: 1,
             ext: CollectorExtensionData::default(),
             images: Vec::new(),
         }
@@ -300,6 +313,7 @@ impl IssueCollector {
             );
             if let Some(&dst_idx) = self.index.get(&key) {
                 let dst_group = &mut self.groups[dst_idx];
+                add_standards(dst_group, &ogroup.standards);
                 dst_group.occurrence_count += ogroup.occurrence_count;
                 dst_group.document_occurrences += ogroup.document_occurrences;
                 let dst_pages = &mut self.page_counts[dst_idx];
@@ -488,7 +502,8 @@ impl IssueCollector {
             Some(i)
                 if self.groups[i].id == id
                     && self.groups[i].caption == caption
-                    && self.groups[i].status == status =>
+                    && self.groups[i].status == status
+                    && self.groups[i].standards.len() >= standards.len() =>
             {
                 i
             }
@@ -637,7 +652,8 @@ impl IssueCollector {
             Some(i)
                 if self.groups[i].id == id
                     && self.groups[i].caption == caption
-                    && self.groups[i].status == status =>
+                    && self.groups[i].status == status
+                    && self.groups[i].standards.len() >= standards.len() =>
             {
                 i
             }
@@ -677,7 +693,7 @@ impl IssueCollector {
                 caption: caption.to_string(),
                 status: status.to_string(),
                 standards: standards.iter().map(|s| s.to_string()).collect(),
-                references: references(id).iter().map(|s| s.to_string()).collect(),
+                references: Vec::new(),
                 occurrence_count: 0,
                 pages: BTreeMap::new(),
                 document_occurrences: 0,
@@ -685,6 +701,7 @@ impl IssueCollector {
             });
             self.groups.len() - 1
         });
+        add_standards(&mut self.groups[index], standards);
         if self.listed.len() < self.groups.len() {
             self.listed
                 .resize_with(self.groups.len(), GroupListed::default);
@@ -694,6 +711,29 @@ impl IssueCollector {
             self.cut.resize(self.groups.len(), false);
         }
         index
+    }
+
+    /// Takes requirements that only PDF/UA-1 has out of a report about PDF/UA-2.
+    fn leave_out_part_1(&mut self) {
+        let [pdfua, _, quality] = &mut self.counts;
+        for group in &mut self.groups {
+            let at = group.standards.iter().position(|s| s == PROFILES[0]);
+            let Some(at) = at.filter(|_| !is_in_part_2(&group.id)) else {
+                continue;
+            };
+            group.standards.remove(at);
+            let found = group.occurrence_count;
+            let counted = match group.status.as_str() {
+                "failed" => &mut pdfua.failed,
+                _ => &mut pdfua.warned,
+            };
+            *counted = counted.saturating_sub(found);
+            if group.standards.is_empty() && ADVICE.contains(&rule_of(&group.id)) {
+                group.standards.push(PROFILES[2].to_string());
+                group.status = "warning".to_string();
+                quality.warned += found;
+            }
+        }
     }
 
     pub fn into_report(self, doc_info: DocumentInfo, duration_seconds: f64) -> ScanReport {
@@ -706,6 +746,13 @@ impl IssueCollector {
         duration_seconds: f64,
     ) -> (ScanReport, CollectorExtensionData) {
         self.flush_page_counts();
+        if self.part == 2 {
+            self.leave_out_part_1();
+        }
+        for group in &mut self.groups {
+            let clauses = references_for(&group.id, self.part);
+            group.references = clauses.map(str::to_string).collect();
+        }
         let summary = |profile: &str| {
             let c = &self.counts[PROFILES
                 .iter()
@@ -724,6 +771,7 @@ impl IssueCollector {
             }
         };
         let results = StandardResults {
+            pdfua_part: self.part,
             pdfua: summary("pdfua"),
             wcag: summary("wcag"),
             quality: Some(summary("quality")),
@@ -746,6 +794,8 @@ impl IssueCollector {
                 .groups
                 .into_iter()
                 .zip(self.page_counts)
+                // Nothing is left of a finding that only breaks the other part of PDF/UA.
+                .filter(|(group, _)| self.part == 1 || !group.standards.is_empty())
                 .map(|(mut group, pages)| {
                     group.pages = pages
                         .into_iter()

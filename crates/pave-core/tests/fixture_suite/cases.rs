@@ -4,6 +4,7 @@
 //! The fixtures: each a function building one PDF from `basic()`, a clean tagged PDF/UA document
 //! with a heading and a paragraph, changed in one way. Names say what is wrong; `about` says how.
 use super::builder::{name, pdf_str, rect, text_string, with_shorter_length, Doc, Fixture};
+use super::part_2;
 use lopdf::{dictionary, Object};
 
 /// The clean document: a level-1 heading and a paragraph on one page.
@@ -623,6 +624,7 @@ fixtures! { basics;
     "doc-display-doc-title-missing" => "no ViewerPreferences", || { let mut d = basic(); d.meta.display_doc_title = None; d.finish() };
     "doc-no-pdfua-id" => "XMP without pdfuaid:part", || { let mut d = basic(); d.meta.pdfua_part = None; d.finish() };
     "doc-pdfua-part-2" => "XMP pdfuaid:part 2", || { let mut d = basic(); d.meta.pdfua_part = Some(2); d.finish() };
+    "doc-pdfua-part-3" => "XMP pdfuaid:part 3", || { let mut d = basic(); d.meta.pdfua_part = Some(3); d.finish() };
     "doc-not-marked" => "MarkInfo /Marked false", || { let mut d = basic(); d.meta.marked = Some(false); d.finish() };
     "doc-suspects" => "MarkInfo /Suspects true (ISO 14289-1, 7.1)", || {
         let mut d = basic();
@@ -3975,9 +3977,7 @@ fixtures! { contrast;
         d.finish()
     };
     "namespace-types" => "PDF 2.0 types, a formula in MathML, and types of an own namespace that is mapped to PDF 2.0, in a file that is no PDF/UA-1 (ISO 32000-2, 14.7.4 and 14.8.6)", || {
-        let mut d = basic();
-        d.meta.pdfua_part = Some(2);
-        let pdf2 = d.namespace("http://iso.org/pdf2/ssn", &[]);
+        let (mut d, pdf2) = part_2::basic_2();
         let own = d.namespace("https://example.com/ns", &[("section", "H2", pdf2), ("emphasis", "Em", pdf2), ("note", "FENote", pdf2)]);
         let mut typed = |parent, tag: &str, space| {
             let e = d.elem(parent, tag);
@@ -4014,10 +4014,8 @@ fixtures! { contrast;
         d.finish()
     };
     "namespace-types-unmapped" => "TOC, which is no type of the PDF 2.0 namespace, a type of an own namespace whose mapping ends in a type of it without a mapping, and a type of a namespace without mappings that /RoleMap maps (ISO 32000-2, 14.8.6)", || {
-        let mut d = basic();
-        d.meta.pdfua_part = Some(2);
+        let (mut d, pdf2) = part_2::basic_2();
         d.role_map.set("caption", "Caption");
-        let pdf2 = d.namespace("http://iso.org/pdf2/ssn", &[]);
         let html = d.namespace("http://www.w3.org/1999/xhtml", &[]);
         let own = d.namespace("https://example.com/ns", &[("text", "p", html)]);
         for (tag, space, y) in [("TOC", pdf2, 620.0), ("text", own, 600.0), ("caption", html, 580.0)] {
@@ -4029,6 +4027,22 @@ fixtures! { contrast;
         }
         d.finish()
     };
+    "ua2-ok" => "a PDF/UA-2 file with a table of contents that names its heading, a footnote, a table without /Scope, a formula in MathML, a list, a labelled form field, a comment with rich text, an attached file, and a bookmark and a link that lead to a structure element (ISO 14289-2)", part_2::conforming;
+    "ua2-no-edition" => "PDF/UA-2 metadata without pdfuaid:rev (ISO 14289-2, 5)", || part_2::without_edition("");
+    "ua2-edition-unknown" => "PDF/UA-2 metadata with pdfuaid:rev 2023 (ISO 14289-2, 5)", || part_2::without_edition("<pdfuaid:rev>2023</pdfuaid:rev>");
+    "ua2-pdf-1-7" => "a PDF 1.7 file that says it is PDF/UA-2 and whose Document element is of no namespace (ISO 14289-2, 6.1 and 8.2.5.2)", part_2::old_version;
+    "ua2-two-top-elements" => "a PDF/UA-2 file with a paragraph next to the Document element (ISO 14289-2, 8.2.5.2)", part_2::two_top_elements;
+    "ua2-types" => "a PDF/UA-2 file with a heading H, a Note, an FENote of an unknown type, a table of contents entry without /Ref, MathML outside a formula, and a type that is mapped to its own namespace", part_2::types;
+    "ua2-title" => "a PDF/UA-2 file with a Title that holds two paragraphs, which PDF 2.0 allows", part_2::title;
+    "ua2-table-and-list" => "a PDF/UA-2 file with a table with a row of two cells instead of three, and a list with labels but no ListNumbering (ISO 14289-2, 8.2.5.25 and 8.2.5.26)", part_2::table_and_list;
+    "ua2-only-part-1" => "a PDF/UA-2 file with a skipped heading level, a comment outside the structure tree and /Tabs /W, which only PDF/UA-1 forbids", part_2::only_part_1;
+    "ua2-destinations" => "a PDF/UA-2 file whose opening action, bookmark and link lead to a place on a page, a Link element with two targets, and one with one target on two lines (ISO 14289-2, 8.2.5.20 and 8.8)", part_2::destinations;
+    "ua2-annotations" => "a PDF/UA-2 file with a hidden Highlight, a Popup and a Sound in Annot elements, a description that differs from /Alt, rich text that differs from the plain text, and no /Tabs (ISO 14289-2, 8.9)", part_2::annotations;
+    "ua2-annotation-texts" => "a PDF/UA-2 file with a Stamp whose icon has a name, a Stamp without a name, and a Highlight, all without /Contents (ISO 14289-2, 8.9.2.4)", part_2::annotation_texts;
+    "ua2-supplements" => "a PDF/UA-2 file with CID fonts for an older and a newer supplement of the character collection than their CMap (ISO 14289-2, 8.4.5.3.1)", part_2::supplements;
+    "ua2-files" => "a PDF/UA-2 file with an XFA form, and an embedded and attached file without /Desc and /AFRelationship (ISO 14289-2, 8.9.2.4.10, 8.10.1 and 8.14.1)", part_2::files;
+    "ua2-fields" => "a PDF/UA-2 file with a form field without a label, one with a label and actions but no description, one without a size, and two in one Form element (ISO 14289-2, 8.9.2.4.13 and 8.10)", part_2::fields;
+    "ua2-private-use" => "a PDF/UA-2 file with characters of a private use area in a bookmark, the /Alt of a figure and the /Contents of an annotation (ISO 14289-2, 8.4.3)", part_2::private_use;
     "namespace-in-pdfua-1" => "a formula in MathML in a PDF/UA-1 file: PDF 1.7 knows no namespaces, so the elements need a mapping in /RoleMap and the formula needs a text (ISO 14289-1, 7.1 and 7.7)", || {
         let mut d = basic();
         math_formula(&mut d);
@@ -4037,7 +4051,7 @@ fixtures! { contrast;
 }
 
 /// The formula `x = 1` in MathML elements.
-fn math_formula(d: &mut Doc) {
+pub fn math_formula(d: &mut Doc) {
     let mathml = d.namespace("http://www.w3.org/1998/Math/MathML", &[]);
     let formula = d.elem(None, "Formula");
     let math = d.elem(Some(formula), "math");

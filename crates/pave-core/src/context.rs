@@ -14,6 +14,8 @@ pub struct ValidationContext<'a> {
     pub catalog: &'a Dictionary,
     pub pages: BTreeMap<u32, ObjectId>,
     pub role_map: RoleMap,
+    /// The part of PDF/UA that the file is checked against: 2 if its metadata names it, else 1.
+    pub part: u32,
     pub struct_tree_root_id: Option<ObjectId>,
     pub struct_tree_root: Option<&'a Dictionary>,
     pub parent_tree: HashMap<i64, Vec<Option<ObjectId>>>,
@@ -266,7 +268,8 @@ impl<'a> ValidationContext<'a> {
 
         // PDF/UA-1 is about PDF 1.7, which knows no namespaces.
         let mut role_map = RoleMap::new(role_map);
-        if crate::rules::catalog::declared_part(doc, catalog) != Some(1) {
+        let declared = crate::rules::catalog::declared_part(doc, catalog);
+        if declared != Some(1) {
             role_map = role_map.with_namespaces();
         }
 
@@ -325,6 +328,7 @@ impl<'a> ValidationContext<'a> {
             catalog,
             pages,
             role_map,
+            part: declared.filter(|&part| part == 2).unwrap_or(1),
             struct_tree_root_id,
             struct_tree_root,
             parent_tree,

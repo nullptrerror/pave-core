@@ -12,12 +12,13 @@
     "durationSeconds": 0.0
   },
   "results": {
+    "pdfuaPart": 2,
     "pdfua": {
       "status": "failed",
       "counts": {
         "passed": 32,
         "warned": 0,
-        "failed": 1
+        "failed": 4
       }
     },
     "wcag": {
@@ -39,21 +40,72 @@
   },
   "issues": [
     {
-      "id": "pdfua-identifier/other-part",
-      "caption": "Document declares another part of PDF/UA, not PDF/UA-1",
+      "id": "pdfua-identifier/edition",
+      "caption": "Document does not name the edition of PDF/UA-2 that it follows (pdfuaid:rev 2024)",
       "status": "failed",
       "standards": [
         "pdfua"
       ],
       "references": [
-        "ISO 14289-1:2014, 5",
-        "Matterhorn 06-002"
+        "ISO 14289-2:2024, 5"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,
       "occurrences": [
         {
-          "context": "pdfuaid:part is 2"
+          "context": "pdfuaid:rev not found in XMP metadata"
+        }
+      ]
+    },
+    {
+      "id": "pdf-version/not-2",
+      "caption": "File is not PDF 2.0, which PDF/UA-2 requires",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-2:2024, 6.1"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {
+          "context": "The version is \"1.7\""
+        }
+      ]
+    },
+    {
+      "id": "document-element/namespace",
+      "caption": "Document element at the top is not of the PDF 2.0 namespace",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-2:2024, 8.2.5.2"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {}
+      ]
+    },
+    {
+      "id": "structure-destination/of-bookmark",
+      "caption": "Bookmark leads to a place on a page, not to a structure element",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-2:2024, 8.8"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {
+          "context": "Bookmark \"ADA fixture\""
         }
       ]
     }

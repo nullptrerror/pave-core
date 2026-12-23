@@ -43,6 +43,10 @@ pub struct ScanInfo {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StandardResults {
+    /// The part of PDF/UA that `pdfua` is about: 2 if the metadata of the file names it. Left out
+    /// of the JSON report for part 1.
+    #[serde(skip_serializing_if = "is_part_1", default = "part_1")]
+    pub pdfua_part: u32,
     pub pdfua: StandardSummary,
     pub wcag: StandardSummary,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -87,6 +91,14 @@ pub struct IssueGroup {
 
 fn is_zero(value: &usize) -> bool {
     *value == 0
+}
+
+fn is_part_1(part: &u32) -> bool {
+    *part == 1
+}
+
+fn part_1() -> u32 {
+    1
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -859,6 +871,7 @@ mod tests {
                 extensions,
             },
             results: StandardResults {
+                pdfua_part: 1,
                 pdfua: StandardSummary {
                     status: "failed".to_string(),
                     counts: SummaryCounts {
