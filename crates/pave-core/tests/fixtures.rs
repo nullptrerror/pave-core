@@ -1162,6 +1162,34 @@ fn a_wrong_date_or_parent_is_reported_once() {
     }
 }
 
+/// The form of a date breaks the file format, but keeps nobody from reading the document.
+#[test]
+fn a_wrong_date_is_only_a_warning() {
+    let name = "doc-dates-wrong";
+    let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+    let found = report.issues.iter().map(|i| {
+        let context = i.occurrences[0].context.as_deref();
+        (i.id.as_str(), i.status.as_str(), context.unwrap_or(""))
+    });
+    let found: Vec<_> = found.collect();
+    let expected = [
+        (
+            "file-syntax/date",
+            "warning",
+            "ModDate is 20250115022357+01'00'",
+        ),
+        (
+            "file-syntax/xmp-date",
+            "warning",
+            "xmp:ModifyDate is 2025-01-15T02:23:57+0100",
+        ),
+    ];
+    assert_eq!(found, expected);
+    for issue in &report.issues {
+        assert_eq!(issue.standards, ["pdfua"], "{}", issue.id);
+    }
+}
+
 /// A wrong `/P` is a defect, but the tree still says where the element belongs: its content is
 /// tagged, inherits from the elements that contain it, and is nested as the tree says.
 #[test]
@@ -1215,6 +1243,45 @@ fn ordered_lists_say_how_they_are_numbered() {
         assert_eq!(findings_of("list-numbering", name), expected, "{name}");
     }
     for name in ["struct-list-ok", "list-numbering-ok"] {
+        assert_eq!(findings_of("list-numbering", name), [], "{name}");
+    }
+}
+
+/// ISO 32000-1, Tables 336 and 347: the label of a list item is in an `Lbl` element, and
+/// `ListNumbering` names the kind of label.
+#[test]
+fn labels_of_list_items_are_tagged_and_named() {
+    let name = "list-labels-in-body";
+    let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+    let issue = report.issues.iter().find(|i| i.id == "list-label/in-body");
+    let places = &issue.expect(name).occurrences;
+    let contexts: Vec<_> = places.iter().map(|o| o.context.as_deref()).collect();
+    assert_eq!(
+        contexts,
+        [
+            Some("The items start with 1. and 2."),
+            Some("The items start with a bullet")
+        ]
+    );
+
+    let name = "list-numbering-other-bullet";
+    let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+    let issue = report
+        .issues
+        .iter()
+        .find(|i| i.id == "list-numbering/other-bullet");
+    let places = &issue.expect(name).occurrences;
+    let contexts: Vec<_> = places.iter().map(|o| o.context.as_deref()).collect();
+    assert_eq!(
+        contexts,
+        [
+            Some("ListNumbering is Decimal, but the labels are bullets"),
+            Some("ListNumbering is Square, but the labels are of the kind Disc"),
+        ]
+    );
+
+    for name in ["list-labels-ok", "list-numbering-ok", "struct-list-ok"] {
+        assert_eq!(findings_of("list-label", name), [], "{name}");
         assert_eq!(findings_of("list-numbering", name), [], "{name}");
     }
 }

@@ -288,6 +288,14 @@ pub const RULES: &[(&str, &[&str])] = &[
         &["Matterhorn 09-005", "ISO 32000-1:2008, Table 336"],
     ),
     (
+        "list-label",
+        &[
+            "Matterhorn 01-006",
+            "ISO 32000-1:2008, Table 336",
+            "WCAG 2.2, 1.3.1",
+        ],
+    ),
+    (
         "list-numbering",
         &[
             "ISO 14289-1:2014, 7.6",
