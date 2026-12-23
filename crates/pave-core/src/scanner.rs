@@ -7,6 +7,7 @@ use crate::context::ValidationContext;
 use crate::hooks::{DefaultHooks, ScanHooks};
 use crate::models::{DocumentInfo, ScanReport};
 use crate::rules::{
+    actions::check_actions,
     annotations::{check_annotations, check_form_fields},
     artifacted::{check_artifacted_body_paragraphs, check_artifacts_in_tagged_content},
     catalog::{check_catalog_and_metadata, metadata_undecodable},
@@ -211,6 +212,7 @@ impl Scanner {
             run!(c, check_structure_tree(ctx, model));
             run!(c, check_annotations(ctx, model));
             run!(c, check_form_fields(ctx, model));
+            run!(c, check_actions(ctx));
             run!(c, check_untagged_content(model, content));
             run!(c, check_part_2(ctx, model));
         };

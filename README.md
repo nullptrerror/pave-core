@@ -103,7 +103,7 @@ Set the first to 0 and remove the second before you compare or hash reports. The
   "counts": { "passed": 17, "warned": 0, "failed": 0 },
   "coverage": {
     "partlyChecked": ["1.3.1", "1.4.3", "2.4.2", "3.1.1", "3.1.2"],
-    "nothingToCheck": ["1.1.1", "2.4.3", "2.4.4", "4.1.2"],
+    "nothingToCheck": ["1.1.1", "2.4.3", "2.4.4", "3.2.1", "4.1.2"],
     "notChecked": ["1.2.1", "1.2.2", "..."]
   }
 }

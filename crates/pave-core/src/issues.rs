@@ -131,6 +131,8 @@ pub const RULES: &[(&str, &[&str])] = &[
         ],
     ),
     ("bookmarks", &["WCAG 2.2, 2.4.5 (AA)"]),
+    ("change-on-focus", &["WCAG 2.2, 3.2.1 (A)"]),
+    ("change-on-input", &["WCAG 2.2, 3.2.2 (A)"]),
     (
         "cid-ordering",
         &[
@@ -1124,6 +1126,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "ISO 14289-2:2024, 8.4.4",
         ],
     ),
+    ("time-limit", &["WCAG 2.2, 2.2.1 (A)"]),
     (
         "title-display",
         &[
