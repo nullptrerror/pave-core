@@ -5,12 +5,13 @@
 //! untagged links, marked-content placement, and WCAG 2.x luminance math.
 
 use crate::collector::IssueCollector;
-use crate::content_model::{union, union_all, Leaf, LeafKind, PageContent};
+use crate::content_model::{union, union_all, Leaf, LeafKind, Mark, PageContent};
+use crate::language::{self, Tag};
 use crate::models::{quoted, Bounds, Occurrence};
 use crate::structure_model::{ContentRef, Kid, StructureModel};
 use crate::text::Glyph;
 use std::collections::hash_map::Entry;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 const UA_WCAG: &[&str] = &["pdfua", "wcag"];
 
@@ -52,7 +53,7 @@ fn owner_scope(
 }
 
 fn mark_scope_of<'p>(
-    marks: &'p [crate::content_model::Mark],
+    marks: &'p [Mark],
     key: &[u8],
     scope: &mut impl FnMut(&'p str) -> OwnerScope,
 ) -> bool {
@@ -66,7 +67,7 @@ fn mark_scope_of<'p>(
         let own = if key == b"ActualText" {
             m.actual_text.is_some()
         } else {
-            m.lang.is_some() && owned.is_none()
+            m.declares_language() && owned.is_none()
         };
         (own && m.tag == "Span")
             || owned.is_some_and(|o| {
@@ -196,10 +197,10 @@ fn check_text_on_page<'p>(
 pub fn check_text(
     model: &StructureModel,
     pages: &[PageContent],
-    document_lang: Option<&str>,
+    document_has_lang: bool,
     collector: &mut IssueCollector,
 ) {
-    let need_lang = document_lang.is_none();
+    let need_lang = !document_has_lang;
 
     #[cfg(not(target_arch = "wasm32"))]
     if pages.len() >= 2 {
@@ -255,7 +256,6 @@ pub fn check_text(
             }
             if slices.len() >= 2 {
                 let owners_ref = &owners;
-                let has_doc_lang = document_lang.is_some();
                 let n_tasks = slices.len();
                 let active_workers = workers.min(n_tasks);
                 let next_task = std::sync::atomic::AtomicUsize::new(0);
@@ -279,7 +279,7 @@ pub fn check_text(
                                             check_text_on_page(
                                                 page,
                                                 |owner| owners_ref[owner],
-                                                has_doc_lang,
+                                                document_has_lang,
                                                 &mut c,
                                             );
                                         }
@@ -315,7 +315,7 @@ pub fn check_text(
             .or_insert_with(|| owner_scope(model, owner, need_lang, &mut actual_memo))
     };
     for page in pages {
-        check_text_on_page(page, &mut scope, document_lang.is_some(), collector);
+        check_text_on_page(page, &mut scope, document_has_lang, collector);
     }
 }
 
@@ -682,7 +682,7 @@ pub fn check_link_text(
     }
 }
 
-fn mark_scope(model: &StructureModel, marks: &[crate::content_model::Mark], key: &[u8]) -> bool {
+fn mark_scope(model: &StructureModel, marks: &[Mark], key: &[u8]) -> bool {
     marks.iter().any(|m| {
         let owned = m
             .owner
@@ -691,13 +691,66 @@ fn mark_scope(model: &StructureModel, marks: &[crate::content_model::Mark], key:
         let own = if key == b"ActualText" {
             m.actual_text.is_some()
         } else {
-            m.lang.is_some() && owned.is_none()
+            m.declares_language() && owned.is_none()
         };
         (own && m.tag == "Span") || owned.is_some_and(|o| model.owner_chain_has(o, key))
     })
 }
 
-/// Checks `alt-language`, `actual-text-language`, and `expansion-language`.
+/// Checks `part-language`: `/Lang` of an element or a sequence is a code that software knows.
+fn check_part_languages(
+    model: &StructureModel,
+    pages: &[PageContent],
+    collector: &mut IssueCollector,
+) {
+    let mut judge = |owner: &str, tag: &str, place: Occurrence| match Tag::read(tag).problem() {
+        Some((finding, problem, status)) => collector.add_issue(
+            &format!("part-language/{finding}"),
+            &format!("Language of part of the content {problem}"),
+            status,
+            UA_WCAG,
+            place.about(format!("The {owner}'s {}", language::describe(tag))),
+        ),
+        None => collector.record_pass_of("part-language", UA_WCAG),
+    };
+    for index in 0..model.elements.len() {
+        let tag = model.text_entry(index, b"Lang");
+        if let Some(tag) = tag.filter(|tag| Tag::read(tag) != Tag::Empty) {
+            judge("element", &tag, model.place(index));
+        }
+    }
+    for page in pages {
+        // The wrong tags by the number of their sequence, with the place of the content.
+        let mut wrong: BTreeMap<u64, (&str, Option<Bounds>)> = BTreeMap::new();
+        let mut without: Option<*const [Mark]> = None;
+        for leaf in &page.leaves {
+            let marks = std::sync::Arc::as_ptr(&leaf.marks);
+            if without == Some(marks) {
+                continue;
+            }
+            without = Some(marks);
+            for mark in leaf.marks.iter().filter(|m| m.tag == "Span") {
+                let (Some(sequence), Some(tag)) = (mark.seq, mark.lang.as_deref()) else {
+                    continue;
+                };
+                if Tag::read(tag).problem().is_some() {
+                    without = None;
+                    let (_, bounds) = wrong.entry(sequence).or_insert((tag, None));
+                    for r in leaf.rects.iter().flatten() {
+                        *bounds = union(*bounds, *r);
+                    }
+                }
+            }
+        }
+        for (tag, bounds) in wrong.into_values() {
+            let place = Occurrence::at(Some(page.page_number), bounds);
+            judge("sequence", tag, place);
+        }
+    }
+}
+
+/// Checks `alt-language`, `actual-text-language`, and `expansion-language`, and the languages
+/// that parts of the content declare.
 pub fn check_languages(
     model: &StructureModel,
     pages: &[PageContent],
@@ -716,6 +769,7 @@ pub fn check_languages(
         "expansion-language/undetermined",
         "Language of the abbreviation expansion (/E) is not declared",
     );
+    check_part_languages(model, pages, collector);
     for index in 0..model.elements.len() {
         let has_alt = model.has_text_entry(index, b"Alt");
         let has_actual = model.has_text_entry(index, b"ActualText");

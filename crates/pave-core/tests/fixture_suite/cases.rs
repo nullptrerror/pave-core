@@ -196,6 +196,48 @@ fn form_of_lines(d: &mut Doc, lines: &[(i64, &str)], tagged: bool) {
     }
 }
 
+/// Values of `/Lang`. Those from the middle on do not say what language a text is in.
+pub const LANGUAGE_VALUES: [&str; 20] = [
+    "en",
+    "EN-gb",
+    "fil",
+    "haw-US",
+    "sr-Latn-RS",
+    "de\0",
+    "zxx",
+    "i-klingon",
+    "sgn-US",
+    "az-Cyrl",
+    "",
+    " ",
+    "english please",
+    "en_US",
+    "eng",
+    "zzz",
+    "und",
+    "mul-DE",
+    "qaa",
+    "x-none",
+];
+
+/// Texts of all kinds that need a language, in a document with this `/Lang`.
+pub fn texts_with_language(lang: Option<&str>) -> Doc {
+    let mut d = basic();
+    d.meta.lang = lang.map(str::to_string);
+    d.figure(None, 0, 72.0, 450.0, Some("A blue square"));
+    let s = d.elem(None, "P");
+    let span = d.elem(Some(s), "Span");
+    d.set(span, "ActualText", text_string("Actual words"));
+    d.text(span, 0, 72.0, 420.0, 12.0, "Actual");
+    let e = d.elem(None, "P");
+    let abbr = d.elem(Some(e), "Span");
+    d.set(abbr, "E", text_string("Americans with Disabilities Act"));
+    d.text(abbr, 0, 72.0, 400.0, 12.0, "ADA");
+    link(&mut d, 380.0, "Example link", Some("Example link"));
+    text_field(&mut d, 340.0, Some("Your name"), true);
+    d
+}
+
 /// Two paragraphs that each declare their language, in a document that does not.
 fn language_on_elements() -> Doc {
     let mut d = Doc::new();
@@ -1063,14 +1105,17 @@ fixtures! { document;
         d.finish()
     };
     "doc-no-lang-texts" => "no /Lang anywhere, with alternate, actual and expansion texts, a link's Contents, a field's TU", || {
-        let mut d = basic(); d.meta.lang = None;
-        d.figure(None, 0, 72.0, 450.0, Some("A blue square"));
-        let s = d.elem(None, "P"); let span = d.elem(Some(s), "Span"); d.set(span, "ActualText", text_string("Actual words"));
-        d.text(span, 0, 72.0, 420.0, 12.0, "Actual");
-        let e = d.elem(None, "P"); let abbr = d.elem(Some(e), "Span"); d.set(abbr, "E", text_string("Americans with Disabilities Act"));
-        d.text(abbr, 0, 72.0, 400.0, 12.0, "ADA");
-        link(&mut d, 380.0, "Example link", Some("Example link"));
-        text_field(&mut d, 340.0, Some("Your name"), true);
+        texts_with_language(None).finish()
+    };
+    "doc-lang-on-parts" => "no /Lang in the catalog; paragraphs, and Span marked-content sequences in artifacts, each with another /Lang: some name a language, some do not", || {
+        let mut d = Doc::new(); d.meta.lang = None; d.meta.outline = None;
+        for (i, lang) in LANGUAGE_VALUES.iter().enumerate() {
+            let y = 740.0 - 24.0 * i as f32;
+            let e = d.elem(None, "P"); d.set(e, "Lang", text_string(lang));
+            d.text(e, 0, 72.0, y, 10.0, "Paragraph");
+            let lang = super::builder::pdf_str(lang);
+            d.draw(0, &format!("/Artifact BMC /Span <</Lang {lang}>> BDC BT /F1 10 Tf 300 {y} Td (Sequence) Tj ET EMC EMC"));
+        }
         d.finish()
     };
     "doc-span-lang-empty" => "a Span with an empty /Lang in an English document", || {

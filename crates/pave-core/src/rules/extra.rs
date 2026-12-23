@@ -458,9 +458,7 @@ pub fn check_contents_language(
     collector: &mut IssueCollector,
 ) {
     let doc = ctx.doc;
-    let document_lang = get_dict_entry(doc, ctx.catalog, b"Lang")
-        .and_then(get_str)
-        .is_some();
+    let document_lang = crate::language::is_declared(doc, ctx.catalog);
     for (&page_number, &page_id) in &ctx.pages {
         let Some(page) = doc.get_object(page_id).ok().and_then(|o| get_dict(doc, o)) else {
             continue;
@@ -516,9 +514,7 @@ pub fn tu_language(
     let Some(index) = owner else {
         return;
     };
-    let document_lang = get_dict_entry(ctx.doc, ctx.catalog, b"Lang")
-        .and_then(get_str)
-        .is_some();
+    let document_lang = crate::language::is_declared(ctx.doc, ctx.catalog);
     if document_lang || model.chain_has(model.node_of(index), b"Lang") {
         collector.record_pass_of("field-name-language", UA_WCAG);
     } else {

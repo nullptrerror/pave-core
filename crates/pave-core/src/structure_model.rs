@@ -6,6 +6,7 @@
 
 use crate::content_model::{union, union_all, LeafKind, PageContent};
 use crate::hooks::{DefaultHooks, ScanHooks};
+use crate::language::Tag;
 use crate::models::{quoted, Bounds, Occurrence};
 use crate::pdf_utils::*;
 use crate::render::parse_object_id;
@@ -1016,17 +1017,20 @@ impl<'a> StructureModel<'a> {
             .and_then(get_str)
     }
 
-    /// Fast check for whether `index`'s dictionary holds a string text entry for `key`,
-    /// avoiding UTF-8/UTF-16 decoding when the key is absent (the overwhelmingly common case).
+    /// Whether element `index` has the text `key`. A `/Lang` only counts if it declares a
+    /// language.
     #[inline]
     pub fn has_text_entry(&self, index: usize, key: &[u8]) -> bool {
-        let Some(dict) = self.dicts.get(index) else {
-            return false;
-        };
-        let Some(entry) = get_dict_entry(self.doc, dict, key) else {
-            return false;
-        };
-        matches!(entry, Object::String(..)) || get_str(entry).is_some()
+        let dict = self.dicts.get(index);
+        dict.is_some_and(|dict| self.holds_text(dict, key))
+    }
+
+    fn holds_text(&self, dict: &Dictionary, key: &[u8]) -> bool {
+        // Most elements do not have the entry, and most texts need not be decoded.
+        get_dict_entry(self.doc, dict, key).is_some_and(|entry| match key {
+            b"Lang" => get_str(entry).is_some_and(|tag| Tag::read(&tag).is_declaration()),
+            _ => matches!(entry, Object::String(..)) || get_str(entry).is_some(),
+        })
     }
 
     /// Whether element `index` has the text `key`, and it is more than white space.
@@ -1065,13 +1069,9 @@ impl<'a> StructureModel<'a> {
             .is_some_and(|node| self.chain_has(node, key))
     }
 
-    /// Whether `node` or an element above it has the text string `key`.
+    /// Whether `node` or an element above it has the text `key`, as in [`Self::has_text_entry`].
     pub fn chain_has(&self, node: Node<'a>, key: &[u8]) -> bool {
-        self.chain(node).any(|node| {
-            get_dict_entry(self.doc, node.dict, key).is_some_and(|entry| {
-                matches!(entry, Object::String(..)) || get_str(entry).is_some()
-            })
-        })
+        self.chain(node).any(|node| self.holds_text(node.dict, key))
     }
 
     pub fn owner_chain_role(&self, id: &str, role: &str) -> bool {

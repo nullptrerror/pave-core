@@ -6,7 +6,6 @@ use crate::content_model;
 use crate::context::ValidationContext;
 use crate::hooks::{DefaultHooks, ScanHooks};
 use crate::models::{DocumentInfo, ScanReport};
-use crate::pdf_utils::{get_dict_entry, get_str};
 use crate::rules::{
     annotations::{check_annotations, check_form_fields},
     artifacted::{check_artifacted_body_paragraphs, check_artifacts_in_tagged_content},
@@ -198,7 +197,7 @@ impl Scanner {
         run!(&mut collector, check_media_clips(ctx));
         run!(&mut collector, check_encryption(doc));
 
-        let document_lang = get_dict_entry(doc, ctx.catalog, b"Lang").and_then(get_str);
+        let document_has_lang = crate::language::is_declared(doc, ctx.catalog);
         let files = |c: &mut IssueCollector| {
             run!(c, check_file_specifications(doc, ctx.catalog));
         };
@@ -229,10 +228,10 @@ impl Scanner {
             run!(c, check_artifacted_body_paragraphs(model, content));
             run!(c, check_artifacts_in_tagged_content(model, content));
             run!(c, check_parent_tree(ctx, model, content));
-            run!(c, check_text(model, content, document_lang.as_deref()));
+            run!(c, check_text(model, content, document_has_lang));
             run!(c, check_readable(ctx, model, content, readable));
             run!(c, check_link_text(model, content));
-            run!(c, check_languages(model, content, document_lang.is_some()));
+            run!(c, check_languages(model, content, document_has_lang));
         };
         let check_contrast = |doc, content, c: &mut IssueCollector| {
             hooks.check_contrast(doc, content, c);

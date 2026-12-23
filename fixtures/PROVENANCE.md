@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **455**
+Total fixtures: **456**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -141,6 +141,7 @@ Total fixtures: **455**
 | `pdfs/doc-lang-on-elements-artifacts.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no /Lang in the catalog, but on every element; a page number and a running title are artifacts, for which ISO 14289-1, 7.2 asks for a language and WCAG does not |
 | `pdfs/doc-lang-on-elements-title-default.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no /Lang in the catalog; every element declares a language, but the XMP title only has x-default |
 | `pdfs/doc-lang-on-elements.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no /Lang in the catalog, but every element and the XMP title declare a language |
+| `pdfs/doc-lang-on-parts.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no /Lang in the catalog; paragraphs, and Span marked-content sequences in artifacts, each with another /Lang: some name a language, some do not |
 | `pdfs/doc-lang-primary-unknown.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | catalog /Lang abcde (a primary subtag of five letters) |
 | `pdfs/doc-lang-private-use.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | catalog /Lang x-fixture (a private use tag) |
 | `pdfs/doc-metadata-flate-invalid.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | XMP metadata stream declaring /FlateDecode while containing uncompressed XML (ISO 32000-1, 7.3.8.2) |

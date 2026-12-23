@@ -3434,6 +3434,88 @@ fn every_form_field_needs_its_own_description() {
     }
 }
 
+/// Only a value that names a language declares one (ISO 32000-1, 14.9.2; BCP 47).
+#[test]
+fn a_language_has_to_be_named() {
+    use fixture_suite::cases::{texts_with_language, LANGUAGE_VALUES};
+    /// The findings about languages, without those about the catalog's value itself.
+    fn undetermined(lang: Option<&str>) -> Vec<(String, usize)> {
+        let pdf = texts_with_language(lang).finish();
+        let report = Scanner::scan_bytes(&pdf, "language.pdf", None).expect("scan");
+        let found = report.issues.into_iter();
+        found
+            .filter(|i| i.id.ends_with("-language/undetermined"))
+            .map(|i| (i.id, i.occurrence_count))
+            .collect()
+    }
+    let none = undetermined(None);
+    assert_eq!(none.len(), 8, "{none:?}");
+    let (named, not_named) = LANGUAGE_VALUES.split_at(LANGUAGE_VALUES.len() / 2);
+    for value in named {
+        assert_eq!(undetermined(Some(value)), [], "{value:?}");
+    }
+    for value in not_named {
+        assert_eq!(undetermined(Some(value)), none, "{value:?}");
+    }
+
+    let name = "doc-lang-on-parts";
+    let count = places("text-language/undetermined", name).len();
+    assert_eq!(count, 2 * not_named.len());
+    let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+    for (finding, values) in [
+        ("malformed", ["english please", "en_US"].as_slice()),
+        ("unknown", &["eng", "zzz"]),
+        ("private", &["qaa", "x-none"]),
+        ("irregular", &["i-klingon"]),
+    ] {
+        let id = format!("part-language/{finding}");
+        let failed = ["malformed", "unknown"].contains(&finding);
+        let status = if failed { "failed" } else { "warning" };
+        let found = report.issues.iter().filter(|i| i.id == id);
+        assert!(found.clone().all(|i| i.status == status), "{finding}");
+        let places = found.flat_map(|i| &i.occurrences);
+        let contexts: Vec<_> = places.filter_map(|o| o.context.as_deref()).collect();
+        assert_eq!(contexts.len(), 2 * values.len(), "{contexts:?}");
+        for value in values {
+            let value = format!("/Lang is \"{value}\"");
+            let about = contexts.iter().filter(|c| c.contains(&value));
+            assert_eq!(about.count(), 2, "{value}: {contexts:?}");
+        }
+    }
+}
+
+/// What the catalog's `/Lang` says about the document's language.
+#[test]
+fn the_document_language_is_a_registered_code() {
+    for (value, finding) in [
+        ("fil", None),
+        ("haw", None),
+        ("EN-gb", None),
+        ("en-US\0", None),
+        ("", Some("page-language/missing")),
+        (" ", Some("page-language/missing")),
+        ("en_US", Some("page-language/malformed")),
+        ("zzz", Some("page-language/unknown")),
+        ("eng", Some("page-language/unknown")),
+        ("abcd", Some("page-language/unknown")),
+        ("qaa", Some("page-language/private")),
+        ("qtz-DE", Some("page-language/private")),
+        ("x-none", Some("page-language/private")),
+        ("und", Some("page-language/unspecific")),
+        ("MUL", Some("page-language/unspecific")),
+        ("mis", Some("page-language/unspecific")),
+        ("zxx", Some("page-language/none")),
+        ("i-klingon", Some("page-language/irregular")),
+    ] {
+        let mut d = fixture_suite::cases::basic();
+        d.meta.lang = Some(value.into());
+        let report = Scanner::scan_bytes(&d.finish(), "language.pdf", None).expect("scan");
+        let ids = report.issues.iter().map(|i| i.id.as_str());
+        let found: Vec<_> = ids.filter(|id| id.starts_with("page-language/")).collect();
+        assert_eq!(found, Vec::from_iter(finding), "{value:?}");
+    }
+}
+
 /// Artifacts are not read aloud, so WCAG does not ask for their language.
 #[test]
 fn the_language_of_artifacts_only_matters_for_pdfua() {

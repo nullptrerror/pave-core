@@ -47,6 +47,14 @@ pub struct Mark {
     pub placement: Option<[f64; 6]>,
 }
 
+impl Mark {
+    /// Whether the property list declares a language for the sequence.
+    pub fn declares_language(&self) -> bool {
+        let tag = self.lang.as_deref();
+        tag.is_some_and(|tag| crate::language::Tag::read(tag).is_declaration())
+    }
+}
+
 /// Flattened storage for per-item runs (glyphs or glyph bounding boxes) across a text leaf.
 #[derive(Debug, Clone)]
 pub struct Runs<T> {
