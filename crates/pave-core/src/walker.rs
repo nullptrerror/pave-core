@@ -52,14 +52,6 @@ const MAX_NESTING: usize = 4096;
 pub type Matrix = [f64; 6];
 const IDENTITY: Matrix = [1., 0., 0., 1., 0., 0.];
 
-/// Part of a page's content that could not be analysed.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct Unread {
-    pub reason: String,
-    /// Whether another finding names the cause.
-    pub reported: bool,
-}
-
 pub(crate) fn error(e: impl std::fmt::Display) -> String {
     format!("SEMANTIC_PDF_INVALID: {e}")
 }
@@ -2111,6 +2103,12 @@ impl StateSpace {
     fn is_pattern(&self) -> bool {
         matches!(self, Self::Other(rc) if matches!(rc.as_ref(), Space::Pattern(_)))
     }
+
+    /// Whether something is painted in this space although it has no colour in RGB: neither with a
+    /// pattern nor with the colorant `/None`, which leaves no marks.
+    fn paints_unknown(&self) -> bool {
+        !self.is_pattern() && !matches!(self.as_space(), Space::Tint { none: true, .. })
+    }
 }
 
 /// A clip path as JSON. Its size counts for the page as long as something keeps it.
@@ -2959,8 +2957,8 @@ struct Walker<'a> {
     sequences: Vec<Value>,
     /// First operator state or operand violation encountered (ISO 32000-2, Figure 9 / Annex A).
     state_violation: Option<String>,
-    /// What the walk left out, see [`Unread`].
-    unread: Vec<Unread>,
+    /// What the walk left out, and why.
+    unread: Vec<String>,
     /// First ISO 32000-1 content-stream syntax/operator defect per walked stream (`""` = page).
     stream_syntax_defects: BTreeMap<String, String>,
     /// Marked-content sequences begun so far (numbers each sequence instance).
@@ -3088,12 +3086,10 @@ impl<'a> Walker<'a> {
         }
         Ok(())
     }
-    /// Notes that part of the page was not read. `reported` says whether a syntax defect names
-    /// the cause.
-    fn leave_out(&mut self, reason: String, reported: bool) {
-        let unread = Unread { reason, reported };
-        if self.unread.len() < MAX_REASONS && !self.unread.contains(&unread) {
-            self.unread.push(unread);
+    /// Notes why part of the page was not read.
+    fn leave_out(&mut self, reason: String) {
+        if self.unread.len() < MAX_REASONS && !self.unread.contains(&reason) {
+            self.unread.push(reason);
         }
     }
     /// Maximum outline vertices retained on a leaf (subpaths, stroke outlines, clip shapes).
@@ -3179,6 +3175,14 @@ impl<'a> Walker<'a> {
                 if stroke_c.rgb.is_some() {
                     r.set_opt_f64_slice("strokeColor", stroke_c.rgb.as_ref().map(|c| c.as_slice()));
                 }
+            }
+            let is_lost = match (&fill_c, &stroke_c) {
+                (Some(color), _) => color.rgb.is_none() && state.fill_space.paints_unknown(),
+                (None, Some(color)) => color.rgb.is_none() && state.stroke_space.paints_unknown(),
+                (None, None) => false,
+            };
+            if kind == "text" && is_lost {
+                r.set_bool("lostColor", true);
             }
             if let Some(rare) = state.rare.as_deref() {
                 let fill_pat = if need_fill && state.fill_space.is_pattern() {
@@ -5181,7 +5185,7 @@ impl<'a> Walker<'a> {
                                     })?;
                                 self.decoded_bytes += child_bytes.len();
                                 if !complete {
-                                    self.leave_out(error(DAMAGED_DATA), false);
+                                    self.leave_out(error(DAMAGED_DATA));
                                 }
                                 if child.clip.is_some_and(|c| !(c[2] > c[0] && c[3] > c[1])) {
                                     child.clip_null = true;
@@ -5691,7 +5695,7 @@ impl<'a> Walker<'a> {
                     let zeros = vec![Object::Real(0.); fast_nums.map_or(0, <[f64]>::len)];
                     let operands = general_ops.unwrap_or(&zeros);
                     if operand_violation(operator, operands).is_none() {
-                        self.leave_out(reason, false);
+                        self.leave_out(reason);
                     }
                     Ok(())
                 }
@@ -5720,9 +5724,9 @@ impl<'a> Walker<'a> {
             // The stream can lose its rest, or be no content at all. The page that draws it
             // keeps the rest of its content.
             if let Some(damage) = lost {
-                self.leave_out(error(damage), true);
+                self.leave_out(error(damage));
             } else if mostly_unreadable(&cleaned) {
-                self.leave_out(error("the content stream is mostly unreadable"), true);
+                self.leave_out(error("the content stream is mostly unreadable"));
             }
         }
         match read {
@@ -5879,7 +5883,7 @@ pub(crate) struct PageWalk {
     /// The first syntax error of each content stream, by object (`""` is the page itself).
     pub syntax_defects: BTreeMap<String, String>,
     pub invalid_colours: Vec<String>,
-    pub unread: Vec<Unread>,
+    pub unread: Vec<String>,
 }
 
 /// Document-wide cached readings shared across threads walking pages of the same document:
@@ -5969,10 +5973,10 @@ pub(crate) fn walk_page(
     walker.decoded_bytes = bytes.len();
     walker.share = share;
     if let Some(reason) = resources_error {
-        walker.leave_out(reason, false);
+        walker.leave_out(reason);
     }
     if !complete {
-        walker.leave_out(error(DAMAGED_DATA), false);
+        walker.leave_out(error(DAMAGED_DATA));
     }
     let walked = walker.walk(
         &bytes,
@@ -5988,10 +5992,10 @@ pub(crate) fn walk_page(
     );
     // What was read before a limit was reached stays.
     if let Err(reason) = walked {
-        walker.leave_out(reason, false);
+        walker.leave_out(reason);
     }
     if walker.color_work > MAX_COLOR_WORK {
-        walker.leave_out(error("colour function limit"), false);
+        walker.leave_out(error("colour function limit"));
     }
     if let Some(share) = share {
         share.add_work(page_budget::work(0, walker.operations));

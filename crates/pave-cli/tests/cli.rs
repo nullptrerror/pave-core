@@ -91,15 +91,16 @@ Warnings
     assert_eq!(summary("list-labels-in-body"), format!("{expected}{note}"));
     let expected = "page-tree-missing-page.pdf, 1 page
 
-PDF/UA-1  failed (1 error)
-WCAG 2.2  not fully checked
-Quality   not fully checked
+PDF/UA-1  failed (1 error, 1 unfinished check)
+WCAG 2.2  not fully checked (1 unfinished check)
+Quality   not fully checked (1 unfinished check)
 
 Not checked
-  Pages could not be found and were not checked
+  Pages that cannot be found were not checked
+    page-tree/not-checked (PDF/UA, WCAG, quality)
 
 Errors
-  Pages could not be found and were not checked
+  Page cannot be found
     page-tree/missing-page (PDF/UA)
     Page tree entry 9999 0 R leads to no dictionary
 ";
@@ -125,6 +126,11 @@ fn a_standard_that_is_not_met_gives_an_exit_code() {
     // Warnings are no failures, but what was not checked has not passed.
     assert_eq!(code("list-labels-in-body", &["quality"]), Some(0));
     assert_eq!(code("page-tree-missing-page", &["quality"]), Some(2));
+    assert_eq!(code("font-program-damaged", &["pdfua"]), Some(2));
+    // That only matters for the standard that the check belongs to.
+    assert_eq!(code("font-program-damaged", &["wcag"]), Some(0));
+    assert_eq!(code("contrast-image-lost", &["pdfua"]), Some(0));
+    assert_eq!(code("contrast-image-lost", &["wcag"]), Some(2));
 }
 
 #[test]

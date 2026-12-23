@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use lopdf::{Dictionary, Document, Object};
-use std::collections::HashMap;
+use std::borrow::Cow;
+use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -141,6 +142,8 @@ const PDF_DOC_ENCODING: [u16; 256] = [
 /// Bytes of a text string that are read. The checks ask whether a text is blank or looks like a
 /// file name, which its start tells. Many objects can share one long string, and each decodes it.
 pub const MAX_TEXT_BYTES: usize = 4 << 10;
+/// Bytes of white space at the start of a text string that are passed over.
+const MAX_BLANK_BYTES: usize = 64 << 10;
 
 /// The start of a text string in UTF-8.
 const UTF8_MARK: &[u8] = b"\xEF\xBB\xBF";
@@ -150,50 +153,105 @@ const UTF8_MARK: &[u8] = b"\xEF\xBB\xBF";
 /// trailing NUL characters removed. Names are read as UTF-8.
 pub fn get_str(obj: &Object) -> Option<String> {
     match obj {
-        Object::String(bytes, _) => {
-            let bytes = &bytes[..bytes.len().min(MAX_TEXT_BYTES)];
-            if bytes.len() >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF {
-                if bytes.len() % 2 != 0 {
-                    let u16_chars: Vec<u16> = bytes[2..]
-                        .as_chunks::<2>()
-                        .0
-                        .iter()
-                        .map(|c| u16::from_be_bytes([c[0], c[1]]))
-                        .collect();
-                    return String::from_utf16(&u16_chars).ok();
-                }
-                let mut units = Vec::with_capacity(bytes.len() / 2);
-                let mut escaped = false;
-                for c in bytes[2..].as_chunks::<2>().0 {
-                    let unit = u16::from_be_bytes([c[0], c[1]]);
-                    if unit == 0x001B {
-                        escaped = !escaped;
-                        continue;
-                    }
-                    if !escaped {
-                        units.push(unit);
-                    }
-                }
-                Some(String::from_utf16_lossy(&units))
-            } else if let Some(bytes) = bytes.strip_prefix(UTF8_MARK) {
-                let text = String::from_utf8_lossy(bytes);
-                Some(text.split('\u{1b}').step_by(2).collect())
-            } else {
-                let mut text: String = bytes
-                    .iter()
-                    .map(|&b| {
-                        char::from_u32(PDF_DOC_ENCODING[b as usize] as u32).unwrap_or('\u{FFFD}')
-                    })
-                    .collect();
-                while text.ends_with('\0') {
-                    text.pop();
-                }
-                Some(text)
-            }
-        }
+        Object::String(bytes, _) if bytes.len() > MAX_TEXT_BYTES => decode_text(&start_of(bytes)),
+        Object::String(bytes, _) => decode_text(bytes),
         Object::Name(name) => String::from_utf8(name.clone()).ok(),
         _ => None,
     }
+}
+
+/// The first [`MAX_TEXT_BYTES`] of a long text string, after the white space that it starts with if
+/// that is all there is in them.
+fn start_of(bytes: &[u8]) -> Cow<'_, [u8]> {
+    let (mark, unit) = if bytes.starts_with(b"\xFE\xFF") {
+        (2, 2)
+    } else if bytes.starts_with(UTF8_MARK) {
+        (UTF8_MARK.len(), 1)
+    } else {
+        (0, 1)
+    };
+    let text = &bytes[mark..];
+    let is_blank = |unit: &&[u8]| {
+        let code = unit.iter().fold(0, |code, &b| code << 8 | u32::from(b));
+        let is_space = |c: char| c == '\0' || c.is_whitespace();
+        (unit.len() == 2 || code < 0x80) && char::from_u32(code).is_some_and(is_space)
+    };
+    let start = &text[..text.len().min(MAX_BLANK_BYTES)];
+    let blank = unit * start.chunks_exact(unit).take_while(is_blank).count();
+    if mark + blank < MAX_TEXT_BYTES {
+        return Cow::Borrowed(&bytes[..MAX_TEXT_BYTES]);
+    }
+    let rest = &text[blank..];
+    let rest = &rest[..rest.len().min(MAX_TEXT_BYTES - mark)];
+    Cow::Owned([&bytes[..mark], rest].concat())
+}
+
+fn decode_text(bytes: &[u8]) -> Option<String> {
+    if bytes.len() >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF {
+        if !bytes.len().is_multiple_of(2) {
+            let u16_chars: Vec<u16> = bytes[2..]
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|c| u16::from_be_bytes([c[0], c[1]]))
+                .collect();
+            return String::from_utf16(&u16_chars).ok();
+        }
+        let mut units = Vec::with_capacity(bytes.len() / 2);
+        let mut escaped = false;
+        for c in bytes[2..].as_chunks::<2>().0 {
+            let unit = u16::from_be_bytes([c[0], c[1]]);
+            if unit == 0x001B {
+                escaped = !escaped;
+                continue;
+            }
+            if !escaped {
+                units.push(unit);
+            }
+        }
+        Some(String::from_utf16_lossy(&units))
+    } else if let Some(bytes) = bytes.strip_prefix(UTF8_MARK) {
+        let text = String::from_utf8_lossy(bytes);
+        Some(text.split('\u{1b}').step_by(2).collect())
+    } else {
+        let mut text: String = bytes
+            .iter()
+            .map(|&b| char::from_u32(PDF_DOC_ENCODING[b as usize] as u32).unwrap_or('\u{FFFD}'))
+            .collect();
+        while text.ends_with('\0') {
+            text.pop();
+        }
+        Some(text)
+    }
+}
+
+/// The names and values of the name tree `name` of the catalog.
+pub fn name_tree<'a>(
+    doc: &'a Document,
+    catalog: &'a Dictionary,
+    name: &[u8],
+) -> Vec<(&'a [u8], &'a Object)> {
+    let trees = get_dict_entry(doc, catalog, b"Names").and_then(|names| get_dict(doc, names));
+    let tree = trees.and_then(|trees| get_dict(doc, get_dict_entry(doc, trees, name)?));
+    let mut found = Vec::new();
+    let mut seen = HashSet::new();
+    let mut stack: Vec<&Dictionary> = tree.into_iter().collect();
+    while let Some(node) = stack.pop() {
+        if !seen.insert(node as *const Dictionary) {
+            continue;
+        }
+        let entries = get_dict_entry(doc, node, b"Names").and_then(|names| get_array(doc, names));
+        let pairs = entries.into_iter().flat_map(|all| all.as_chunks::<2>().0);
+        for [key, value] in pairs {
+            if let Some(Object::String(name, _)) = resolve(doc, key) {
+                found.push((name.as_slice(), value));
+            }
+        }
+        let kids = get_dict_entry(doc, node, b"Kids").and_then(|kids| get_array(doc, kids));
+        let kids = kids.into_iter().flatten().rev();
+        stack.extend(kids.filter_map(|kid| get_dict(doc, kid)));
+    }
+    found
 }
 
 /// A byte string, such as an `/ID`, for comparing it with others: its length and as much of its
@@ -301,6 +359,21 @@ mod tests {
         assert_eq!(text(b"\xFE\xFF\0c\0a\0f\0\xE9"), "café");
         assert_eq!(text("\u{feff}café".as_bytes()), "café");
         assert_eq!(text("\u{feff}".as_bytes()), "");
+        // The white space at the start of a long string is passed over.
+        for blanks in [MAX_TEXT_BYTES - 1, MAX_TEXT_BYTES, 60_000] {
+            let blank = " ".repeat(blanks);
+            let long = "x".repeat(MAX_TEXT_BYTES);
+            assert_eq!(text(format!("{blank}X").as_bytes()).trim(), "X");
+            assert!(text(format!("\u{feff}{blank}\u{e9}{long}").as_bytes()).contains("\u{e9}xx"));
+            let wide: Vec<u16> = format!("\u{feff}{blank}\u{e9}{long}")
+                .encode_utf16()
+                .collect();
+            let wide: Vec<u8> = wide.iter().flat_map(|unit| unit.to_be_bytes()).collect();
+            assert!(
+                blanks > 20_000 || text(&wide).contains("\u{e9}xx"),
+                "{blanks}"
+            );
+        }
         // Language escape sequences
         assert_eq!(text(b"\xFE\xFF\0\x1B\0f\0r\0\x1B\0a"), "a");
         assert_eq!(text("\u{feff}a\u{1b}frFR\u{1b}b".as_bytes()), "ab");

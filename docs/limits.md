@@ -1,0 +1,46 @@
+# Limits
+
+A small PDF can ask for any amount of work and memory. So that a scan always ends, `pave-core` stops at the limits below. Real files hardly reach them: they were set with the largest of about 12,000 public files in mind.
+
+## When something is not checked
+
+If a limit or damage in the file stops a check, the report has a finding with the status `not-checked`. The file then does not pass the standards that the check belongs to, `scan.engineCompleted` is `false`, and `--check` gives the exit code 2 for these standards.
+
+| Finding | Standards | When |
+| --- | --- | --- |
+| `page-tree/not-checked` | all | The page tree is more than 256 levels deep or has more than twice as many entries as the file has objects. Also if pages cannot be found. |
+| `page-content/not-checked` | all | The content of a page is over one of the limits below. Also if it is damaged. |
+| `structure-tree/not-checked` | all | Structure elements are nested more than 256 levels deep. |
+| `font-program/not-checked` | PDF/UA | A font program has more than 64 MiB, or all of them together more than 512 MiB. Also if a font program cannot be read. |
+| `text-contrast/not-checked` | WCAG | What is painted behind the text of a page takes too much work, or an image there has more than 16,777,216 pixels or 128 MiB. Also if that image or the colour of the text cannot be read. |
+
+Limits for the content of a page:
+
+| What | Limit |
+| --- | --- |
+| Decoded content streams, with the forms that the page draws | 256 MiB |
+| Operations | 20,000,000 |
+| Forms inside each other | 64 levels |
+| Saved graphics states (`q`) or marked-content sequences inside each other | 4,096 levels |
+| Filters of one stream | 16 |
+| Memory for what the page paints (estimate) | 512 MiB |
+| Memory for what all pages paint (estimate) | 1.5 GiB |
+
+## What a report lists
+
+A finding lists at most 10,000 places without a position for each page, and all findings together list at most 1,000,000 places. `occurrenceCount` and `pages` still count all of them.
+
+## What is read only in part
+
+These limits do not show in the report. Files that reach them are rare.
+
+| What | Limit |
+| --- | --- |
+| Text strings, such as alternative texts and titles | 4,096 bytes, after up to 64 KiB of white space |
+| Name of a structure type | 512 bytes |
+| Attribute objects or classes of one structure element | 256 |
+| Entries of all `/RoleMapNS` dictionaries together | 100,000 |
+| Entries of a `/Differences` array | 1,024 |
+| A CMap | 8 MiB and 256 code space ranges |
+| Columns of a table | 1,000: the headers of a wider table are not checked against its cells |
+| Objects of a file whose cross-reference table has to be rebuilt | 1,000,000 |

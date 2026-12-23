@@ -59,6 +59,7 @@ export interface Occurrence {
 export interface Issue {
   id: string;
   caption?: string;
+  /** 'failed', 'warning' or 'not-checked'. */
   status: string;
   standards?: string[];
   occurrenceCount?: number;
@@ -71,9 +72,12 @@ export interface ProfileCounts {
   passed: number;
   warned: number;
   failed: number;
+  /** Findings that say that something could not be checked; absent if there are none. */
+  notChecked?: number;
 }
 
 export interface ProfileResult {
+  /** 'passed', 'warning', 'not-checked' or 'failed'. */
   status: string;
   counts?: ProfileCounts;
 }
@@ -88,6 +92,10 @@ export interface ScanReport {
   };
   scan?: {
     durationSeconds?: number;
+    /** Whether every check could be finished. */
+    engineCompleted?: boolean;
+    /** What could not be checked. */
+    errors?: string[];
   };
   results?: {
     pdfua?: ProfileResult;

@@ -35,8 +35,14 @@ node scripts/prepare-npm-pkg.mjs --pkg-dir crates/pave-wasm/pkg
 pave document.pdf                    # JSON report on standard output
 pave document.pdf -o report.json     # JSON report in a file
 pave document.pdf --text             # short summary for people
-pave document.pdf --check pdfua      # exit code 2 if the file fails PDF/UA
+pave document.pdf --check pdfua      # exit code 2 unless the file passes PDF/UA
 ```
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | The file was scanned. With `--check`, it has no failure and no unfinished check for the standards given. |
+| 1 | The file cannot be scanned, the report cannot be written, or an option is wrong. |
+| 2 | With `--check`: the file fails one of the standards, or could not be fully checked for it. |
 
 `pave --help` lists all options. The wording of the text summary may change, so scripts should read the JSON report.
 
@@ -68,8 +74,11 @@ Each entry in `issues` names one problem and lists where it occurs:
 ```
 
 - `id` is `<rule>/<finding>`. Match on it in scripts; captions may be reworded.
+- `status` is `failed`, `warning`, or `not-checked`. A warning asks a person to look and fails nothing. `not-checked` says that something could not be checked, which is no fault of the document for all we know. [docs/limits.md](docs/limits.md) lists when that happens.
 - `standards` says which results the finding counts for: `pdfua`, `wcag`, or `quality`. A file can break PDF/UA and still pass WCAG, as with a skipped heading level.
 - `references` lists the clauses that the rule comes from. A finding that counts as a WCAG failure names the success criterion that it breaks. The full list of rules is in [`issues.rs`](crates/pave-core/src/issues.rs).
+
+`results` holds one result for each standard. Its `status` is the first of these that one of its findings has: `failed`, `not-checked`, `warning`, and otherwise `passed`. So a file only passes a standard if every check for it could be finished. `scan.engineCompleted` is `false` if any check of the scan was not finished, and `scan.errors` says what was left out.
 
 See [docs/release.md](docs/release.md) for the release and distribution workflow (npm trusted publishing with provenance, GitHub Releases CLI binaries, and crates.io prerequisites).
 

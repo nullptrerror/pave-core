@@ -9,7 +9,7 @@
 //! that is read here is left out, and a font whose program cannot be read gives a warning.
 
 use super::fonts::{invisible, resolve_direct_font};
-use crate::collector::IssueCollector;
+use crate::collector::{IssueCollector, NOT_CHECKED};
 use crate::content_model::{LeafKind, PageContent};
 use crate::fasthash::{FastMap, FastSet};
 use crate::font_program::{cff::Cff, truetype::TrueType, FontProgram};
@@ -84,7 +84,14 @@ pub fn check_font_programs(
     for group in order.chunk_by(same) {
         let stream = sources[group[0]].as_ref().expect("filtered").program;
         let limit = left.min(MAX_AUX_DECOMPRESSED_BYTES);
-        let data = stream.plain_content_and_completeness(limit).ok();
+        let data = stream.plain_content_and_completeness(limit);
+        let is_over_limit = matches!(
+            data,
+            Err(lopdf::Error::Decompress(
+                lopdf::DecompressError::MemoryLimitExceeded { .. }
+            ))
+        );
+        let data = data.ok();
         left -= data.as_ref().map_or(0, |(data, _)| data.len());
         // A program that is not all there would seem to lack glyphs.
         let program = data
@@ -100,8 +107,12 @@ pub fn check_font_programs(
                     passed: 0,
                     findings: vec![Finding {
                         id: "font-program/not-checked",
-                        caption: "Embedded font program could not be read",
-                        status: "warning",
+                        caption: if is_over_limit {
+                            "Embedded font program is too large and was not checked"
+                        } else {
+                            "Embedded font program cannot be read and was not checked"
+                        },
+                        status: NOT_CHECKED,
                         place: fonts[i].codes[0].place,
                         detail: String::new(),
                     }],

@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **420**
+Total fixtures: **423**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -76,9 +76,12 @@ Total fixtures: **420**
 | `pdfs/contrast-alpha-text.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | black 12 pt text with 0.25 fill opacity (rendered light gray ~1.84:1 on white) fails WCAG 1.4.3 AA |
 | `pdfs/contrast-axial-gradient.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | black 12 pt text over a white-to-black axial shading fails WCAG 1.4.3 AA where the gradient turns dark |
 | `pdfs/contrast-calrgb-gamma.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | CalRGB text with /Gamma [1 1 1] and D65 sRGB /Matrix converts 0.5 linear gray to ~0.735 sRGB (~1.84:1 on white) and fails WCAG 1.4.3 AA, while high-gamma CalRGB [0.5 0.5 0.5] (/Gamma [4 4 4]) renders near-black (~15:1) and passes (ISO 32000-1, 8.6.5.3) |
+| `pdfs/contrast-color-lost.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | text in a separation colour whose tint transform cannot be read gives text-contrast/not-checked, and none in the colour /None, which paints nothing |
+| `pdfs/contrast-color-space-array.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | light text in a colour space that is an array with only the name DeviceRGB (ISO 32000-1, 8.6.3) fails WCAG 1.4.3 AA |
 | `pdfs/contrast-direct-shading-pattern.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | white 12 pt text over a rectangle filled with a direct inline Type 2 shading /Pattern dictionary passes WCAG 1.4.3 AA (ISO 32000-1, 8.7.4.2 Table 76) |
 | `pdfs/contrast-direct-shading-resource.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | white 12 pt text over a direct inline Form /Resources /Shading dark axial gradient passes WCAG 1.4.3 AA, while white text over a direct inline page /Resources /Shading light gradient fails (ISO 32000-1, 7.8.3 Table 33 & 8.7.4.3) |
 | `pdfs/contrast-image-backdrop.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | white text over a dark image passes while white text over a light image fails WCAG 1.4.3 AA |
+| `pdfs/contrast-image-lost.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | text over an image that cannot be decoded gives text-contrast/not-checked, and none where an opaque box covers that image |
 | `pdfs/contrast-invisible-tr3-exempt.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | invisible 3 Tr and 0 ca light-gray text is skipped by contrast checking |
 | `pdfs/contrast-large-14pt-bold.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | large 14 pt bold text (FontWeight 700, #888888, ~3.54:1) on white passes WCAG 1.4.3 AA (3:1 threshold) |
 | `pdfs/contrast-large-18pt-pass.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | large 18 pt gray text (#888888, ~3.54:1) on white passes WCAG 1.4.3 AA (3:1 threshold) and warns on WCAG 1.4.6 AAA |

@@ -10,7 +10,6 @@ use crate::models::Bounds;
 pub use crate::packed::Raw;
 use crate::page_budget::{self, PageBudget, PageShare, Reading};
 use crate::text::{Decoders, Glyph};
-use crate::walker::Unread;
 use lopdf::{Document, ObjectId};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
@@ -502,8 +501,8 @@ pub struct PageContent {
     pub crop_box: Option<Bounds>,
     /// Page `/Rotate` normalized modulo 360.
     pub rotation: i64,
-    /// What could not be analysed; empty when the whole page was.
-    pub unread: Vec<Unread>,
+    /// Why parts of the page could not be analysed; empty when the whole page was.
+    pub unread: Vec<String>,
     /// Colour operators with mismatched operand counts (ISO 32000-1, 8.6.8).
     pub invalid_colours: Vec<String>,
     /// Defects of the content streams.
@@ -518,7 +517,7 @@ pub struct PageContent {
 
 impl PageContent {
     /// A page of which nothing was read, and why.
-    fn unread(page_number: u32, unread: Vec<Unread>) -> Self {
+    fn unread(page_number: u32, unread: Vec<String>) -> Self {
         Self {
             page_number,
             leaves: Vec::new(),
@@ -537,8 +536,7 @@ impl PageContent {
     /// A page past the limit for the content of the whole document.
     fn past_limit(index: usize) -> Self {
         let reason = page_budget::DOCUMENT_LIMIT.to_string();
-        let reported = false;
-        Self::unread(index as u32 + 1, vec![Unread { reason, reported }])
+        Self::unread(index as u32 + 1, vec![reason])
     }
 }
 
@@ -1362,7 +1360,7 @@ fn content_defects(
 }
 
 /// Why the content of a page that could not be walked cannot be read: the filter of a stream, or
-/// else the syntax.
+/// else the syntax. A stream that is over the limit is no fault of the document.
 fn undecodable_content(doc: &Document, contents: &[ObjectId]) -> Option<String> {
     let mut data = Vec::new();
     for (i, &id) in contents.iter().enumerate() {
@@ -1377,11 +1375,7 @@ fn undecodable_content(doc: &Document, contents: &[ObjectId]) -> Option<String> 
             Ok(decoded) => data.extend(decoded),
             Err(lopdf::Error::Decompress(lopdf::DecompressError::MemoryLimitExceeded {
                 ..
-            })) => {
-                return Some(
-                    "Content stream exceeds decompression limit (ISO 32000-1, 7.4)".to_string(),
-                )
-            }
+            })) => return None,
             Err(reason) => {
                 return Some(format!(
                     "Content stream cannot be decoded: {reason} (ISO 32000-1, 7.4)"
@@ -2073,7 +2067,7 @@ impl PageBuilder {
                 state_violation,
                 syntax_defects,
                 invalid_colours,
-                mut unread,
+                unread,
             }) => {
                 let clip_table: Vec<std::sync::Arc<Value>> =
                     clips.into_iter().map(std::sync::Arc::new).collect();
@@ -2659,9 +2653,6 @@ impl PageBuilder {
                         }
                     }
                 }
-                for part in &mut unread {
-                    part.reported &= !content_defects.is_empty();
-                }
                 let mut sequence_texts = HashMap::new();
                 for seq in &marked {
                     let (Some(mcid), Some(own)) = (
@@ -2724,23 +2715,15 @@ impl PageBuilder {
                         "Page /CropBox entry must be an array of four numbers (ISO 32000-1, 7.9.5 & Table 30)"
                             .to_string(),
                     ]
-                } else if error.contains("memory limit")
-                    || error.contains("byte limit")
-                    || error.contains("MemoryLimitExceeded")
-                {
-                    vec![
-                        "Content stream exceeds decompression limit (ISO 32000-1, 7.4)".to_string(),
-                    ]
+                } else if error.contains("limit") || error.contains("MemoryLimitExceeded") {
+                    // No fault of the document.
+                    Vec::new()
                 } else {
                     undecodable_content(doc, &contents).into_iter().collect()
                 };
-                let unread = vec![Unread {
-                    reason: error,
-                    reported: !content_defects.is_empty(),
-                }];
                 PageContent {
                     content_defects,
-                    ..PageContent::unread(page_number, unread)
+                    ..PageContent::unread(page_number, vec![error])
                 }
             }
         }

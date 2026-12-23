@@ -394,6 +394,8 @@ struct Work {
     steps: Rc<Cell<u64>>,
     /// The memory of all patterns and masks that exist now.
     sub_scene_bytes: Rc<Cell<usize>>,
+    /// Whether a colour depends on an image that cannot be decoded.
+    needs_lost_image: Rc<Cell<bool>>,
 }
 
 impl Work {
@@ -728,6 +730,12 @@ impl<'a> BackdropScene<'a> {
     /// Whether the page needs more work than `MAX_WORK`. The colours found since are wrong.
     pub fn gave_up(&self) -> bool {
         self.index.work.is_over()
+    }
+
+    /// Whether a colour found since the last call depends on an image that cannot be decoded or is
+    /// too large.
+    pub fn missed_an_image(&self) -> bool {
+        self.index.work.needs_lost_image.take()
     }
 
     /// Fast-path check: returns `Some(rgb)` when `rect` has a provably uniform solid backdrop
@@ -1943,7 +1951,10 @@ impl SceneIndex {
         fill_rgb: [f64; 3],
     ) -> Option<([f64; 3], f64)> {
         let sample = |image: &Option<Arc<DecodedImage>>| {
-            let image = image.as_ref()?;
+            let Some(image) = image else {
+                self.work.needs_lost_image.set(true);
+                return None;
+            };
             self.work.add(image.sample_cost());
             Some(image.sample(doc, u, v, fill_rgb))
         };

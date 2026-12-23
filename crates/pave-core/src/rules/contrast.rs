@@ -82,12 +82,21 @@ pub fn wcag_contrast_ratio(a: [f64; 3], b: [f64; 3]) -> f64 {
     contrast_from_lums(wcag_luminance(a), wcag_luminance(b))
 }
 
+/// Why the contrast of a text is unknown.
+const TOO_COMPLEX: &str = "Text contrast could not be fully checked: the background is too complex";
+const LOST_IMAGE: &str =
+    "Text contrast could not be checked: an image behind the text cannot be read";
+const LOST_COLOR: &str =
+    "Text contrast could not be checked: the colour of the text cannot be read";
+
 #[derive(Default)]
 struct PageContrastOutput {
     passes: usize,
     issues: Vec<(bool, Occurrence)>,
-    /// The first text that was not checked, because the page needs too much work.
-    unchecked: Option<Occurrence>,
+    /// Texts whose contrast is unknown, and why.
+    unchecked: Vec<(&'static str, Occurrence)>,
+    /// Whether the page needs too much work. What follows the last unchecked text is unknown.
+    gave_up: bool,
 }
 
 impl PageContrastOutput {
@@ -229,12 +238,8 @@ pub fn check_contrast(doc: &Document, pages: &[PageContent], collector: &mut Iss
 
     for res in results.into_iter().flatten() {
         collector.record_passes(WCAG, res.passes);
-        if let Some(first) = res.unchecked {
-            const CAPTION: &str =
-                "Text contrast could not be fully checked: the background is too complex";
-            let page = first.page_number.unwrap_or_default();
-            collector.unchecked.push(format!("Page {page}: {CAPTION}"));
-            collector.add_issue("text-contrast/not-checked", CAPTION, "failed", WCAG, first);
+        for (reason, place) in res.unchecked {
+            collector.add_unchecked("text-contrast/not-checked", reason, WCAG, place);
         }
         for (is_aa_fail, occ) in res.issues {
             if is_aa_fail {
@@ -345,7 +350,7 @@ fn evaluate_page_contrast(
             leaf,
             &mut out,
         );
-        if out.unchecked.is_some() {
+        if out.gave_up {
             break;
         }
     }
@@ -456,7 +461,8 @@ fn check_text_leaf<'a>(
     } else {
         leaf.raw.get_rgb("fillColor")
     };
-    if fg_solid.is_none() && !style.has_fg_pattern() {
+    let is_color_lost = leaf.raw.is_true("lostColor");
+    if fg_solid.is_none() && !style.has_fg_pattern() && !is_color_lost {
         return;
     }
 
@@ -533,6 +539,11 @@ fn check_text_leaf<'a>(
             }
         }
 
+        if is_color_lost {
+            out.unchecked.push((LOST_COLOR, place(run_idx)));
+            continue;
+        }
+
         // Fast path: uniform solid backdrop across the exact sampled interior of the text run.
         let has_prior_backdrop = first_backdrop_idx.is_some_and(|first| first < leaf_idx);
         if !has_clip_shapes {
@@ -556,8 +567,13 @@ fn check_text_leaf<'a>(
                             });
                             let uniform = scene.uniform_backdrop_for_box(leaf_idx, &style, env);
                             if scene.gave_up() {
-                                out.unchecked = Some(place(run_idx));
+                                out.unchecked.push((TOO_COMPLEX, place(run_idx)));
+                                out.gave_up = true;
                                 return;
+                            }
+                            if scene.missed_an_image() {
+                                out.unchecked.push((LOST_IMAGE, place(run_idx)));
+                                continue;
                             }
                             uniform
                         };
@@ -611,8 +627,13 @@ fn check_text_leaf<'a>(
             fixed_fg_lum,
         );
         if scene.gave_up() {
-            out.unchecked = Some(place(run_idx));
+            out.unchecked.push((TOO_COMPLEX, place(run_idx)));
+            out.gave_up = true;
             return;
+        }
+        if scene.missed_an_image() {
+            out.unchecked.push((LOST_IMAGE, place(run_idx)));
+            continue;
         }
 
         let Some(ratio) = worst_ratio else {

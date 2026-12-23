@@ -8,16 +8,20 @@
   },
   "scan": {
     "status": "completed",
-    "engineCompleted": true,
-    "durationSeconds": 0.0
+    "engineCompleted": false,
+    "durationSeconds": 0.0,
+    "errors": [
+      "Page 1: Embedded font program cannot be read and was not checked"
+    ]
   },
   "results": {
     "pdfua": {
-      "status": "warning",
+      "status": "not-checked",
       "counts": {
         "passed": 41,
-        "warned": 1,
-        "failed": 0
+        "warned": 0,
+        "failed": 0,
+        "notChecked": 1
       }
     },
     "wcag": {
@@ -40,8 +44,8 @@
   "issues": [
     {
       "id": "font-program/not-checked",
-      "caption": "Embedded font program could not be read",
-      "status": "warning",
+      "caption": "Embedded font program cannot be read and was not checked",
+      "status": "not-checked",
       "standards": [
         "pdfua"
       ],
