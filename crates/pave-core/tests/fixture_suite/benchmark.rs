@@ -19,13 +19,14 @@ pub const DOCUMENTS: [(&str, Build); 10] = [
     ("pages-5364", || simple_pages(5_364)),
     ("form-empty", || drawn_form(2_000, "0 0 m 9 9 l n\n", true)),
     ("form-empty-none", || drawn_form(2_000, "", true)),
-    ("form-paths", || drawn_form(400, SQUARE, true)),
-    ("form-paths-inline", || drawn_form(400, SQUARE, false)),
+    ("form-paths", || drawn_form(400, PATH, true)),
+    ("form-paths-inline", || drawn_form(400, PATH, false)),
     ("content-33-mib", || long_content(33, true)),
     ("content-33-mib-plain", || long_content(33, false)),
 ];
 
-const SQUARE: &str = "80 80 9 9 re f\n";
+/// A path with a few points, so that the pages stay below the limits of a scan
+const PATH: &str = "80 80 m 90 85 l 99 95 l 95 120 l 90 130 90 140 85 150 c 80 145 75 140 70 130 c 65 120 l 70 100 l h f\n";
 /// The size of a form that many pages draw
 const FORM: usize = 100 << 10;
 
