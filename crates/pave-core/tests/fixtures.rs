@@ -1037,6 +1037,27 @@ fn header_cells_need_a_scope_only_without_headers_and_ids() {
     }
 }
 
+/// A heading element holds one heading: neither a whole paragraph nor only one of its lines.
+#[test]
+fn a_heading_element_holds_one_heading() {
+    for (name, id, context) in [
+        (
+            "heading-text-long",
+            "paragraph",
+            "The heading has more than 200 characters",
+        ),
+        (
+            "heading-text-split",
+            "split",
+            "The next heading goes on with in the next line",
+        ),
+    ] {
+        let found = findings_of("heading-text", name);
+        assert_eq!(found, [(id.to_string(), context.to_string())], "{name}");
+    }
+    assert_eq!(findings_of("heading-text", "heading-text-ok"), []);
+}
+
 /// ISO 14289-1, 7.21.7: a character maps to a real Unicode value, not to 0, U+FEFF, or U+FFFE
 /// (Matterhorn 31-028 and 31-029). `/ActualText` replaces the text for readers, but does not
 /// change the font.

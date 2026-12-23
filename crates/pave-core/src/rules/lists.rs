@@ -21,10 +21,6 @@ const QUALITY: &[&str] = &["quality"];
 /// How far to look for a label. It stands at the start of an element, and a file may nest many
 /// elements around the same content.
 const LABEL_KIDS: usize = 500;
-const LABEL_EXTENT: Extent = Extent {
-    bytes: LABEL_LENGTH,
-    leaves: 100,
-};
 /// Two numbered paragraphs in a row may be chance.
 const FEWEST_NUMBERED: usize = 3;
 const FEWEST_BULLETED: usize = 2;
@@ -172,7 +168,7 @@ impl Label {
 }
 
 /// `text` without white space and invisible characters around it.
-fn trimmed(text: &str) -> &str {
+pub(super) fn trimmed(text: &str) -> &str {
     text.trim_matches(|c: char| {
         c.is_whitespace() || matches!(c, '\0' | '\u{ad}' | '\u{200b}'..='\u{200f}' | '\u{feff}')
     })
@@ -233,9 +229,19 @@ impl Count {
 /// The start of the text of element `index`, long enough for a label. The text of inner lists
 /// belongs to their own items.
 fn opening_text(model: &StructureModel, index: usize, pages: &[PageContent]) -> String {
+    start_of_text(model, index, pages, LABEL_LENGTH)
+}
+
+/// The text of element `index` without inner lists, at least its first `length` bytes.
+pub(super) fn start_of_text(
+    model: &StructureModel,
+    index: usize,
+    pages: &[PageContent],
+    length: usize,
+) -> String {
     let mut text = String::new();
     let mut kids_left = LABEL_KIDS;
-    add_text(model, index, pages, &mut text, &mut kids_left);
+    add_text(model, index, pages, length, &mut text, &mut kids_left);
     text
 }
 
@@ -243,18 +249,23 @@ fn add_text(
     model: &StructureModel,
     index: usize,
     pages: &[PageContent],
+    length: usize,
     text: &mut String,
     kids_left: &mut usize,
 ) {
+    let extent = Extent {
+        bytes: length,
+        leaves: length.max(100),
+    };
     let element = &model.elements[index];
     for kid in &element.kids {
-        if *kids_left == 0 || trimmed(text).len() >= LABEL_LENGTH {
+        if *kids_left == 0 || trimmed(text).len() >= length {
             return;
         }
         *kids_left -= 1;
         match *kid {
             Kid::Element(kid) if model.elements[kid].mapped != "L" => {
-                add_text(model, kid, pages, text, kids_left);
+                add_text(model, kid, pages, length, text, kids_left);
             }
             Kid::Element(_) => {}
             Kid::Content(at) => {
@@ -269,7 +280,7 @@ fn add_text(
                 };
                 if let Some(page) = page_by_number(pages, *page) {
                     let stream = stream.map(|(n, g)| format!("{n}:{g}"));
-                    let start = sequence_text_with(page, stream, *mcid, LABEL_EXTENT, &mut None);
+                    let start = sequence_text_with(page, stream, *mcid, extent, &mut None);
                     text.push_str(&start);
                 }
             }
