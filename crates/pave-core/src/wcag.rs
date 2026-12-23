@@ -24,7 +24,7 @@ const CRITERIA: [(&str, &str, bool); 55] = [
     ("1.2.4", "AA", false),
     ("1.2.5", "AA", false),
     ("1.3.1", "A", true),
-    ("1.3.2", "A", false),
+    ("1.3.2", "A", true),
     ("1.3.3", "A", false),
     ("1.3.4", "AA", false),
     ("1.3.5", "AA", false),
@@ -74,9 +74,10 @@ const CRITERIA: [(&str, &str, bool); 55] = [
     ("4.1.3", "AA", false),
 ];
 
-/// Criteria about many things, of which the rules only look at one: links within a text and form
-/// fields. A document without them can still have others, such as charts.
-const FOR_ONE_THING: [&str; 2] = ["1.4.1", "1.4.11"];
+/// Criteria about many things, of which the rules only look at one: tagged texts below each other,
+/// links within a text, and form fields. A document without them can still have others, such as
+/// charts.
+const FOR_ONE_THING: [&str; 3] = ["1.3.2", "1.4.1", "1.4.11"];
 
 /// Which criteria a scan looked at, by number.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

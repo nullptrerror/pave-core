@@ -22,6 +22,7 @@ pub mod other_script;
 pub mod part_2;
 pub mod placeholder;
 pub mod readable;
+pub mod reading_order;
 pub mod running_headers;
 pub mod scanned;
 pub mod structure;

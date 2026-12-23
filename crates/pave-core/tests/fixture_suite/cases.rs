@@ -4,7 +4,9 @@
 //! The fixtures: each a function building one PDF from `basic()`, a clean tagged PDF/UA document
 //! with a heading and a paragraph, changed in one way. Names say what is wrong; `about` says how.
 use super::builder::{name, pdf_str, rect, text_string, with_shorter_length, Doc, Fixture};
-use super::{appearances, icc, links, notices, part_2, pictures, places, text_contrast};
+use super::{
+    appearances, icc, links, notices, part_2, pictures, places, reading_order, text_contrast,
+};
 use lopdf::{dictionary, Object, Stream};
 
 /// The clean document: a level-1 heading and a paragraph on one page.
@@ -4901,6 +4903,8 @@ fixtures! { place;
     "notice-form-copies" => "four copies of a form, whose first line is no running header", notices::copies_of_a_form;
     "notice-scope-contradictory" => "a table with two header rows, of which the second has /Scope /Row, and a row whose header cell has /Scope /Column; a form in a table with an empty data cell", notices::contradictory_scopes;
     "notice-server-map" => "links with /IsMap true, with /IsMap false and without it", notices::server_maps;
+    "reading-order-upwards" => "three pages whose tags lead from the bottom to the top: a heading with paragraphs, a list, and lines on a page with /Rotate 90", reading_order::upwards;
+    "reading-order-other" => "pages with columns, a box in the margin, a footer that comes first, a table, four boxes, and lines that run up the page, all in a good order", reading_order::other_orders;
     "contrast-picture-formats" => "texts on pictures as JPEG 2000 (lossless and lossy), CCITT fax (group 4, and group 3 with lines in one and in two dimensions) and JBIG2 (arithmetic and MMR coding)", pictures::texts_on_pictures;
     "place-table-two-pages" => "a table without header cells whose rows are at the bottom of a page and at the top of the next", places::table_on_two_pages;
     "place-line-art" => "50 boxes on a page that are neither tagged nor artifacts, one of them a line, and 1,100 on the next page", || places::untagged_boxes(50, 1_100);
