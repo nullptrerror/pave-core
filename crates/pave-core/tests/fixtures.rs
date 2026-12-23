@@ -1707,6 +1707,46 @@ fn unicode_values_stand_for_characters() {
     assert_eq!(failures(replaced, "wcag"), Vec::<String>::new());
 }
 
+/// Readers cannot make sense of U+FFFD and of the characters of private use areas. Bullets and
+/// other labels need no text, and neither does what another text stands for.
+#[test]
+fn symbols_need_a_text() {
+    let places = |id: &str, name: &str| -> Vec<(String, i64)> {
+        let found = listed(id, name).into_iter();
+        let found = found.map(|place| {
+            let context = place["context"].as_str().unwrap();
+            let value = context.strip_prefix("Font PaveBoxCID: ").expect(context);
+            (value.to_string(), whole(&place)[2])
+        });
+        found.collect()
+    };
+    let place = |value: &str, bottom| (value.to_string(), bottom);
+    for name in ["text-symbols", "ua2-symbols"] {
+        assert_eq!(
+            places("unicode-mapping/private-use", name),
+            [place("U+E001", 618), place("U+F0001", 594)],
+            "{name}"
+        );
+        assert_eq!(
+            places("unicode-mapping/replacement", name),
+            [place("U+FFFD", 570)],
+            "{name}"
+        );
+        assert_eq!(failures(name, "wcag"), ["unicode-mapping/replacement"]);
+    }
+    assert_eq!(failures("text-symbols", "pdfua"), Vec::<String>::new());
+    assert_eq!(failures("ua2-symbols", "pdfua"), ["private-use/in-content"]);
+    assert_eq!(
+        places("private-use/in-content", "ua2-symbols"),
+        [
+            place("U+E001", 618),
+            place("U+F0001", 594),
+            place("U+F0B7", 546),
+            place("U+E001", 498)
+        ]
+    );
+}
+
 /// The text, the widths and the glyph lists of a font have to agree with its font program
 /// (ISO 14289-1, 7.21.4 to 7.21.8).
 #[test]

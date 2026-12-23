@@ -281,10 +281,11 @@ fn is_same_target(a: &[Option<&Object>; 6], b: &[Option<&Object>; 6]) -> bool {
 /// Whether `text` has characters whose meaning only its author knows.
 fn has_private_use(text: &str) -> bool {
     // All of them have UTF-8 forms that start with one of these bytes.
-    text.bytes().any(|b| matches!(b, 0xEE | 0xEF | 0xF3 | 0xF4))
-        && text.chars().any(|c| {
-            matches!(c, '\u{E000}'..='\u{F8FF}' | '\u{F0000}'..='\u{FFFFD}' | '\u{100000}'..='\u{10FFFD}')
-        })
+    text.bytes().any(|b| matches!(b, 0xEE | 0xEF | 0xF3 | 0xF4)) && text.chars().any(is_private_use)
+}
+
+pub(crate) fn is_private_use(c: char) -> bool {
+    matches!(c, '\u{E000}'..='\u{F8FF}' | '\u{F0000}'..='\u{FFFFD}' | '\u{100000}'..='\u{10FFFD}')
 }
 
 /// private-use (8.4.3): a text for readers has no characters of a private use area.

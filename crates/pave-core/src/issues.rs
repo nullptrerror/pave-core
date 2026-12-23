@@ -1003,6 +1003,7 @@ pub const RULES: &[(&str, &[&str])] = &[
         "private-use",
         &["ISO 14289-2:2024, 8.4.3", "ISO 14289-2:2024, 8.6"],
     ),
+    ("private-use/in-content", &["ISO 14289-2:2024, 8.4.3"]),
     (
         "reference-xobject",
         &["ISO 14289-1:2014, 7.20", "Matterhorn 30-001"],
@@ -1203,6 +1204,8 @@ pub const RULES: &[(&str, &[&str])] = &[
             "WCAG 2.2, 1.1.1 (A)",
         ],
     ),
+    ("unicode-mapping/private-use", &["WCAG 2.2, 1.1.1 (A)"]),
+    ("unicode-mapping/replacement", &["WCAG 2.2, 1.1.1 (A)"]),
     ("url-text", &["WCAG 2.2, 2.4.4 (A)"]),
     ("widget-size", &["ISO 14289-2:2024, 8.9.2.4.13"]),
     (

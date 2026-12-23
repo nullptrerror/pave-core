@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **473**
+Total fixtures: **475**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -418,6 +418,7 @@ Total fixtures: **473**
 | `pdfs/text-pg-not-in-document.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a structure element whose /Pg is a page that is not in the page tree |
 | `pdfs/text-symbol-differences-widths.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | untagged text in Symbol and ZapfDingbats without /Widths, with /Differences naming glyphs from their built-in encodings |
 | `pdfs/text-symbolic-tt-encoding.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | the box font flagged symbolic but with /Encoding WinAnsiEncoding |
+| `pdfs/text-symbols.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | texts with characters of private use areas and U+FFFD in running text, in front of a text, in a label and in an artifact, and some that another text stands for |
 | `pdfs/text-tounicode-byte-order-mark.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a glyph that /ToUnicode maps to U+FEFF (ISO 14289-1, 7.21.7) |
 | `pdfs/text-tounicode-name.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a font whose /ToUnicode entry is a name (/Identity-H) instead of a CMap stream (ISO 32000-1, Table 111) |
 | `pdfs/text-tounicode-noncharacter.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a glyph that /ToUnicode maps to a letter and U+FFFE (ISO 14289-1, 7.21.7) |
@@ -473,6 +474,7 @@ Total fixtures: **473**
 | `pdfs/ua2-pdf-1-7.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a PDF 1.7 file that says it is PDF/UA-2 and whose Document element is of no namespace (ISO 14289-2, 6.1 and 8.2.5.2) |
 | `pdfs/ua2-private-use.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a PDF/UA-2 file with characters of a private use area in a bookmark, the /Alt of a figure and the /Contents of an annotation (ISO 14289-2, 8.4.3) |
 | `pdfs/ua2-supplements.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a PDF/UA-2 file with CID fonts for an older and a newer supplement of the character collection than their CMap (ISO 14289-2, 8.4.5.3.1) |
+| `pdfs/ua2-symbols.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | the texts of text-symbols in a PDF/UA-2 file, which needs a text for each character of a private use area (ISO 14289-2, 8.4.3) |
 | `pdfs/ua2-table-and-list.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a PDF/UA-2 file with a table with a row of two cells instead of three, and a list with labels but no ListNumbering (ISO 14289-2, 8.2.5.25 and 8.2.5.26) |
 | `pdfs/ua2-title.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a PDF/UA-2 file with a Title that holds two paragraphs, which PDF 2.0 allows |
 | `pdfs/ua2-two-top-elements.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a PDF/UA-2 file with a paragraph next to the Document element (ISO 14289-2, 8.2.5.2) |

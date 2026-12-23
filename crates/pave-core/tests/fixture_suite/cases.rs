@@ -164,6 +164,65 @@ fn glyph_mapped_to(value: &str, actual_text: Option<&str>) -> Vec<u8> {
     d.finish()
 }
 
+/// Adds texts with characters that stand for no known one: in running text, alone, in front of a
+/// text, in a label, in an artifact, and where another text stands for them.
+pub fn add_symbols(d: &mut Doc) {
+    // The codes from 1 on: a letter, two of private use areas, a bullet, U+FFFD and the space of
+    // fonts for symbols.
+    let values = ["0041", "E001", "DB80DC01", "F0B7", "FFFD", "F020"];
+    let mapped = values.iter().enumerate();
+    let mapped: String = mapped
+        .map(|(index, value)| format!("<{:04X}> <{value}>\n", index + 1))
+        .collect();
+    let cmap = format!(
+        "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Pave-UCS def /CMapType 2 def\n\
+         1 begincodespacerange <0000> <FFFF> endcodespacerange 6 beginbfchar\n{mapped}endbfchar endcmap\n\
+         CMapName currentdict /CMap defineresource pop end end"
+    );
+    let stream = Stream::new(lopdf::Dictionary::new(), cmap.into_bytes());
+    let to_unicode = d.d.add_object(stream);
+    let font = d.type0_font(Some(name("Identity")));
+    let entries = d.d.get_dictionary_mut(font).unwrap();
+    entries.set("ToUnicode", to_unicode);
+    d.add_font(0, "C1", font);
+
+    let (letter, symbol, far, bullet, lost) = ("0001", "0002", "0003", "0004", "0005");
+    let shown = [
+        format!("<{letter}{symbol}{letter}>"),
+        format!("<{far}>"),
+        format!("<{letter}{lost}>"),
+        format!("<{bullet}0006{letter}>"),
+    ];
+    for (index, shown) in shown.iter().enumerate() {
+        let p = d.elem(None, "P");
+        d.text_in(p, 0, "C1", 72.0, 620.0 - 24.0 * index as f32, 12.0, shown);
+    }
+    let list = d.elem(None, "L");
+    d.set(
+        list,
+        "A",
+        dictionary! { "O" => "List", "ListNumbering" => "Disc" },
+    );
+    let item = d.elem(Some(list), "LI");
+    let (label, body) = (d.elem(Some(item), "Lbl"), d.elem(Some(item), "LBody"));
+    d.text_in(label, 0, "C1", 72.0, 500.0, 12.0, &format!("<{symbol}>"));
+    d.text(body, 0, 90.0, 500.0, 12.0, "An entry");
+    for (tag, key, y) in [("P", "ActualText", 476.0), ("Figure", "Alt", 452.0)] {
+        let e = d.elem(None, tag);
+        d.set(e, key, text_string("A star"));
+        if tag == "Figure" {
+            let layout = dictionary! { "O" => "Layout", "Placement" => "Block",
+            "BBox" => rect([72.0, 448.0, 90.0, 466.0]) };
+            d.set(e, "A", layout);
+        }
+        d.text_in(e, 0, "C1", 72.0, y, 12.0, &format!("<{symbol}{lost}>"));
+    }
+    d.draw(
+        0,
+        &format!("/Artifact BMC BT /C1 12 Tf 72 40 Td <{symbol}{lost}> Tj ET EMC"),
+    );
+}
+
 /// A paragraph for each text, with its `/Lang` or without, in an English document.
 fn texts_in_scripts(texts: &[(Option<&str>, &str)]) -> Doc {
     let mut d = basic();
@@ -2303,6 +2362,9 @@ fixtures! { text;
     "text-tounicode-byte-order-mark" => "a glyph that /ToUnicode maps to U+FEFF (ISO 14289-1, 7.21.7)", || glyph_mapped_to("FEFF", None);
     "text-tounicode-noncharacter" => "a glyph that /ToUnicode maps to a letter and U+FFFE (ISO 14289-1, 7.21.7)", || glyph_mapped_to("0041FFFE", None);
     "text-tounicode-nul-replaced" => "a glyph that /ToUnicode maps to U+0000, in a paragraph with /ActualText", || glyph_mapped_to("0000", Some("A"));
+    "text-symbols" => "texts with characters of private use areas and U+FFFD in running text, in front of a text, in a label and in an artifact, and some that another text stands for", || {
+        let mut d = basic(); add_symbols(&mut d); d.finish()
+    };
     "text-tounicode-name" => "a font whose /ToUnicode entry is a name (/Identity-H) instead of a CMap stream (ISO 32000-1, Table 111)", || {
         let mut d = basic(); let f = d.font; d.d.get_dictionary_mut(f).unwrap().set("ToUnicode", name("Identity-H")); d.finish()
     };
@@ -4780,6 +4842,9 @@ fixtures! { contrast;
     "ua2-files" => "a PDF/UA-2 file with an XFA form, and an embedded and attached file without /Desc and /AFRelationship (ISO 14289-2, 8.9.2.4.10, 8.10.1 and 8.14.1)", part_2::files;
     "ua2-fields" => "a PDF/UA-2 file with a form field without a label, one with a label and actions but no description, one without a size, and two in one Form element (ISO 14289-2, 8.9.2.4.13 and 8.10)", part_2::fields;
     "ua2-private-use" => "a PDF/UA-2 file with characters of a private use area in a bookmark, the /Alt of a figure and the /Contents of an annotation (ISO 14289-2, 8.4.3)", part_2::private_use;
+    "ua2-symbols" => "the texts of text-symbols in a PDF/UA-2 file, which needs a text for each character of a private use area (ISO 14289-2, 8.4.3)", || {
+        let (mut d, _) = part_2::basic_2(); add_symbols(&mut d); d.finish()
+    };
     "namespace-in-pdfua-1" => "a formula in MathML in a PDF/UA-1 file: PDF 1.7 knows no namespaces, so the elements need a mapping in /RoleMap and the formula needs a text (ISO 14289-1, 7.1 and 7.7)", || {
         let mut d = basic();
         math_formula(&mut d);
