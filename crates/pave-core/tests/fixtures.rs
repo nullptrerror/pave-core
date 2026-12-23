@@ -2125,6 +2125,17 @@ fn shared_values_do_not_drive_time() {
             }),
         ),
         (
+            "C",
+            Box::new(|d| {
+                let span = dictionary! { "O" => "Table", "ColSpan" => 1 };
+                let span = Object::from(d.d.add_object(span));
+                d.class_map.set("wide", vec![span; ELEMENTS]);
+                let table = d.elem(None, "Table");
+                let row = d.elem(Some(table), "TR");
+                many(d, row, "TD", "C", &"wide".into());
+            }),
+        ),
+        (
             "THead",
             Box::new(|d| {
                 let table = d.elem(None, "Table");
