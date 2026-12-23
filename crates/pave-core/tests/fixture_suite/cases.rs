@@ -4,7 +4,7 @@
 //! The fixtures: each a function building one PDF from `basic()`, a clean tagged PDF/UA document
 //! with a heading and a paragraph, changed in one way. Names say what is wrong; `about` says how.
 use super::builder::{name, pdf_str, rect, text_string, with_shorter_length, Doc, Fixture};
-use super::{icc, part_2};
+use super::{icc, part_2, text_contrast};
 use lopdf::{dictionary, Object, Stream};
 
 /// The clean document: a level-1 heading and a paragraph on one page.
@@ -2405,6 +2405,12 @@ fixtures! { contrast;
         d.draw(0, &format!("/P <</MCID {m2}>> BDC q /GS0 gs 0.9 0.9 0.9 rg BT /F1 12 Tf 72 575 Td {} Tj ET Q EMC", pdf_str("Hidden OCR ca0")));
         d.finish()
     };
+    "contrast-text-clip" => "text in render mode 7, which only clips, takes the colour of what is painted through it (ISO 32000-1, 9.3.6): a grey box (2.85:1), a light gradient, a black box and nothing", text_contrast::clip_text;
+    "contrast-text-outlined" => "text with a fill and a stroke (ISO 32000-1, Table 106): a transparent fill with a light stroke fails WCAG 1.4.3 AA at 1.61:1, a light fill with a black stroke passes", text_contrast::outlined_text;
+    "contrast-text-clip-beside" => "black text on white paper, in the area of a black box that only shows through letters beside the text", text_contrast::beside_clip;
+    "contrast-bold-stroke" => "14 pt text at 3.55:1 that is bold because of a stroke in the colour of its fill passes WCAG 1.4.3 AA; with a hairline or a stroke in another colour it is not bold", text_contrast::bold_by_stroke;
+    "contrast-bold-font" => "14 pt text at 3.55:1 in fonts with the weight 600 or a condensed width fails WCAG 1.4.3 AA; in bold fonts it passes", text_contrast::bold_by_font;
+    "contrast-artifact" => "a light footer and another light artifact are pointed out, a watermark and a background are not", text_contrast::artifacts;
     "meta-pdfua-wrong-prefix" => "XMP metadata declaring pdfua:part with wrong XML prefix pdfuaia instead of pdfuaid (ISO 14289-1, Clause 5)", || {
         let mut d = basic();
         let x = super::builder::xmp(Some("ADA fixture"), Some(1))

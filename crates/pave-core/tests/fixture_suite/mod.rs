@@ -8,5 +8,6 @@ pub mod font;
 pub mod hostile;
 pub mod icc;
 pub mod part_2;
+pub mod text_contrast;
 
 pub use cases::all;

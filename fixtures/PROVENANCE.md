@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **439**
+Total fixtures: **445**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -79,7 +79,10 @@ Total fixtures: **439**
 | `pdfs/contrast-aa-fail-white.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | normal 12 pt light-gray text (#999999, ~2.85:1) on a white page fails WCAG 1.4.3 AA |
 | `pdfs/contrast-aaa-warning.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | normal 12 pt medium-gray text (#666666, ~5.74:1) on a white page passes WCAG 1.4.3 AA and warns on WCAG 1.4.6 AAA |
 | `pdfs/contrast-alpha-text.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | black 12 pt text with 0.25 fill opacity (rendered light gray ~1.84:1 on white) fails WCAG 1.4.3 AA |
+| `pdfs/contrast-artifact.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a light footer and another light artifact are pointed out, a watermark and a background are not |
 | `pdfs/contrast-axial-gradient.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | black 12 pt text over a white-to-black axial shading fails WCAG 1.4.3 AA where the gradient turns dark |
+| `pdfs/contrast-bold-font.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | 14 pt text at 3.55:1 in fonts with the weight 600 or a condensed width fails WCAG 1.4.3 AA; in bold fonts it passes |
+| `pdfs/contrast-bold-stroke.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | 14 pt text at 3.55:1 that is bold because of a stroke in the colour of its fill passes WCAG 1.4.3 AA; with a hairline or a stroke in another colour it is not bold |
 | `pdfs/contrast-calgray.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | text with the CalGray value 0.45 and /Gamma left out, 1, 1.8 and 2.2 (ISO 32000-1, 8.6.5.2) has the contrast ratios 2.10:1, 2.10:1, 3.65:1 and 4.73:1 |
 | `pdfs/contrast-calrgb-gamma.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | CalRGB text with /Gamma [1 1 1] and D65 sRGB /Matrix converts 0.5 linear gray to ~0.735 sRGB (1.91:1 on white) and fails WCAG 1.4.3 AA, while high-gamma CalRGB [0.5 0.5 0.5] (/Gamma [4 4 4]) renders near-black (~15:1) and passes (ISO 32000-1, 8.6.5.3) |
 | `pdfs/contrast-color-lost.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | text in a separation colour whose tint transform cannot be read gives text-contrast/not-checked, and none in the colour /None, which paints nothing |
@@ -100,6 +103,9 @@ Total fixtures: **439**
 | `pdfs/contrast-large-18pt-pass.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | large 18 pt gray text (#888888, ~3.54:1) on white passes WCAG 1.4.3 AA (3:1 threshold) and warns on WCAG 1.4.6 AAA |
 | `pdfs/contrast-low-on-fill.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | dark gray 12 pt text over a dark gray filled rectangle (~1.25:1) fails WCAG 1.4.3 AA |
 | `pdfs/contrast-smask-text.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Luminosity /SMask Form XObjects containing painted text modulate masked text opacity: white mask text preserves 21:1 contrast while 0.2 gray mask text fails AA contrast (ISO 32000-1, 11.6.5.2) |
+| `pdfs/contrast-text-clip-beside.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | black text on white paper, in the area of a black box that only shows through letters beside the text |
+| `pdfs/contrast-text-clip.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | text in render mode 7, which only clips, takes the colour of what is painted through it (ISO 32000-1, 9.3.6): a grey box (2.85:1), a light gradient, a black box and nothing |
+| `pdfs/contrast-text-outlined.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | text with a fill and a stroke (ISO 32000-1, Table 106): a transparent fill with a light stroke fails WCAG 1.4.3 AA at 1.61:1, a light fill with a black stroke passes |
 | `pdfs/contrast-tiling-pattern-alpha.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Semi-transparent colored PatternType 1 tiling pattern filling text preserves pattern alpha during foreground compositing and fails AA contrast (ISO 32000-1, 8.7.3 and 11.3.4) |
 | `pdfs/contrast-tiling-pattern-smask-shading.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Non-recursive PatternType 2 shading patterns inside a depth-2 Luminosity /SMask within a PatternType 1 tiling pattern evaluate accurately for WCAG contrast (ISO 32000-1, 8.7.4 and 11.6.5.2) |
 | `pdfs/contrast-tiling-pattern-text.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Colored PatternType 1 tiling patterns whose cell paints text contribute to both backdrop fills and pattern-filled text contrast evaluation (ISO 32000-1, 8.7.3) |

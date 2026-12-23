@@ -5,10 +5,12 @@
 //! SC 1.4.6 Contrast (Enhanced) AAA) built on `crate::render::BackdropScene`.
 
 use crate::collector::IssueCollector;
-use crate::content_model::{each_parallel, Leaf, LeafKind, PageContent, IDENTITY};
+use crate::content_model::{each_parallel, Leaf, LeafKind, Mark, PageContent, IDENTITY};
 use crate::models::{Bounds, Occurrence};
 use crate::pdf_utils::{get_dict, get_dict_entry};
-use crate::render::{BackdropScene, SharedImageCache, TextPaintStyle};
+use crate::render::{parse_object_id, BackdropScene, SharedImageCache, TextPaintStyle};
+use crate::rules::readable::is_shown;
+use crate::text::Glyph;
 use lopdf::{Document, ObjectId};
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
@@ -26,6 +28,8 @@ const AAA_LARGE_RATIO: f64 = 4.5;
 /// WCAG 2.1/2.2 large-scale text thresholds (in PDF points, 1/72 inch).
 const LARGE_REGULAR_PT: f64 = 18.0;
 const LARGE_BOLD_PT: f64 = 14.0;
+/// How wide a stroke around the glyphs has to be to make a text bold, as a share of its size.
+const BOLD_STROKE: f64 = 0.02;
 const PT_EPSILON: f64 = 1e-2;
 const RATIO_EPSILON: f64 = 1e-4;
 
@@ -89,10 +93,48 @@ const LOST_IMAGE: &str =
 const LOST_COLOR: &str =
     "Text contrast could not be checked: the colour of the text cannot be read";
 
+/// What a text with little contrast is reported as.
+#[derive(Clone, Copy)]
+enum Level {
+    BelowAa,
+    BelowAaa,
+    /// Text in an artifact below the minimum of AA.
+    Artifact,
+}
+
+/// The contrast of a string, and what decides how much it needs.
+struct Measured {
+    ratio: f64,
+    points: f64,
+    is_large: bool,
+}
+
+impl Measured {
+    fn needs(&self) -> [f64; 2] {
+        if self.is_large {
+            [AA_LARGE_RATIO, AAA_LARGE_RATIO]
+        } else {
+            [AA_NORMAL_RATIO, AAA_NORMAL_RATIO]
+        }
+    }
+
+    fn is_below(&self, least: f64) -> bool {
+        self.ratio + RATIO_EPSILON < least
+    }
+
+    fn describe(&self, least: &str) -> String {
+        let scale = if self.is_large { "large" } else { "normal" };
+        let Self { ratio, points, .. } = self;
+        format!("Contrast ratio {ratio:.2}:1 ({least} for {scale} text, {points:.1} pt)")
+    }
+}
+
 #[derive(Default)]
 struct PageContrastOutput {
     passes: usize,
-    issues: Vec<(bool, Occurrence)>,
+    issues: Vec<(Level, Occurrence)>,
+    /// The number of the artifact that the last issue is about, and its contrast.
+    last_artifact: Option<(u64, f64)>,
     /// Texts whose contrast is unknown, and why.
     unchecked: Vec<(&'static str, Occurrence)>,
     /// Whether the page needs too much work. What follows the last unchecked text is unknown.
@@ -100,34 +142,48 @@ struct PageContrastOutput {
 }
 
 impl PageContrastOutput {
-    #[allow(clippy::too_many_arguments)]
-    fn record(
-        &mut self,
-        page_number: u32,
-        bounds: Option<Bounds>,
-        ratio: f64,
-        aa_min: f64,
-        aaa_min: f64,
-        large: bool,
-        pt_size: f64,
-    ) {
-        let scale = if large { "large" } else { "normal" };
-        if ratio + RATIO_EPSILON < aa_min {
-            let mut occ = Occurrence::at(Some(page_number), bounds);
-            occ.context = Some(format!(
-                "Contrast ratio {ratio:.2}:1 (minimum {aa_min:.1}:1 for {scale} text, {pt_size:.1} pt)"
-            ));
-            self.issues.push((true, occ));
-        } else if ratio + RATIO_EPSILON < aaa_min {
-            self.passes += 1;
-            let mut occ = Occurrence::at(Some(page_number), bounds);
-            occ.context = Some(format!(
-                "Contrast ratio {ratio:.2}:1 (enhanced {aaa_min:.1}:1 recommended for {scale} text, {pt_size:.1} pt)"
-            ));
-            self.issues.push((false, occ));
-        } else {
-            self.passes += 1;
+    fn record(&mut self, mut place: Occurrence, text: &Measured) {
+        let [aa, aaa] = text.needs();
+        if text.is_below(aa) {
+            place.context = Some(text.describe(&format!("minimum {aa:.1}:1")));
+            self.issues.push((Level::BelowAa, place));
+            return;
         }
+        self.passes += 1;
+        if text.is_below(aaa) {
+            let least = format!("enhanced {aaa:.1}:1 recommended");
+            place.context = Some(text.describe(&least));
+            self.issues.push((Level::BelowAaa, place));
+        }
+    }
+
+    /// Records a string of an artifact. All strings of the artifact `number` are one place, with
+    /// the least contrast of them.
+    fn record_artifact(&mut self, mut place: Occurrence, text: &Measured, number: Option<u64>) {
+        let [aa, _] = text.needs();
+        if !text.is_below(aa) {
+            return;
+        }
+        place.context = Some(text.describe(&format!("minimum {aa:.1}:1")));
+        let last = self.last_artifact.filter(|(last, _)| Some(*last) == number);
+        if let (Some((_, ratio)), Some((_, whole))) = (last, self.issues.last_mut()) {
+            whole.bounds = match (whole.bounds, place.bounds) {
+                (Some(a), Some(b)) => Some(Bounds::new(
+                    a.left.min(b.left),
+                    a.bottom.min(b.bottom),
+                    a.right.max(b.right),
+                    a.top.max(b.top),
+                )),
+                (a, b) => a.or(b),
+            };
+            if text.ratio >= ratio {
+                return;
+            }
+            whole.context = place.context;
+        } else {
+            self.issues.push((Level::Artifact, place));
+        }
+        self.last_artifact = number.map(|number| (number, text.ratio));
     }
 }
 
@@ -206,11 +262,7 @@ pub fn check_contrast(doc: &Document, pages: &[PageContent], collector: &mut Iss
                     if leaf.kind != LeafKind::Image {
                         continue;
                     }
-                    if let Some(id) = leaf
-                        .raw
-                        .get_str("objectId")
-                        .and_then(crate::render::parse_object_id)
-                    {
+                    if let Some(id) = leaf.raw.get_str("objectId").and_then(parse_object_id) {
                         if seen_on_page.insert(id) {
                             cost = cost.saturating_add(stream_decode_weight(doc, id));
                         }
@@ -241,24 +293,28 @@ pub fn check_contrast(doc: &Document, pages: &[PageContent], collector: &mut Iss
         for (reason, place) in res.unchecked {
             collector.add_unchecked("text-contrast/not-checked", reason, WCAG, place);
         }
-        for (is_aa_fail, occ) in res.issues {
-            if is_aa_fail {
-                collector.add_issue(
+        for (level, place) in res.issues {
+            let (id, caption, status, standards) = match level {
+                Level::BelowAa => (
                     "text-contrast/below-aa",
                     "Text contrast is below the WCAG AA minimum",
                     "failed",
                     WCAG,
-                    occ,
-                );
-            } else {
-                collector.add_issue(
+                ),
+                Level::BelowAaa => (
                     "text-contrast/below-aaa",
                     "Text contrast is below the WCAG AAA level",
                     "warning",
-                    &["quality"],
-                    occ,
-                );
-            }
+                    &["quality"][..],
+                ),
+                Level::Artifact => (
+                    "text-contrast/artifact",
+                    "Text in an artifact has less contrast than text needs",
+                    "warning",
+                    &["quality"][..],
+                ),
+            };
+            collector.add_issue(id, caption, status, standards, place);
         }
     }
 }
@@ -283,16 +339,7 @@ fn page_text_roi(page: &PageContent, page_box: Option<Bounds>) -> Option<[f64; 4
             ],
         });
     };
-    for leaf in &page.leaves {
-        if leaf.kind != LeafKind::Text
-            || leaf.artifact
-            || leaf.raw.is_true("ocHidden")
-            || leaf.raw.is_true("streamUnpainted")
-            || leaf.raw.is_true("clipNull")
-            || matches!(leaf.raw.get_i64("renderMode"), Some(3 | 7))
-        {
-            continue;
-        }
+    for leaf in page.leaves.iter().filter(|leaf| is_checked(leaf)) {
         for r in leaf.rects.iter().flatten() {
             add(*r);
         }
@@ -312,49 +359,394 @@ fn page_text_roi(page: &PageContent, page_box: Option<Bounds>) -> Option<[f64; 4
     })
 }
 
+/// Whether the contrast of a leaf is checked: a text that the page shows, unless it is an artifact
+/// that says that it is decoration.
+fn is_checked(leaf: &Leaf) -> bool {
+    /// No paint at all (ISO 32000-1, Table 106).
+    const INVISIBLE: i64 = 3;
+    let is_decoration = |mark: &Mark| {
+        mark.kind.as_deref() == Some("Background") || mark.subtype.as_deref() == Some("Watermark")
+    };
+    leaf.kind == LeafKind::Text
+        && is_shown(leaf)
+        && leaf.raw.get_i64("renderMode") != Some(INVISIBLE)
+        && !(leaf.artifact && leaf.marks.iter().any(is_decoration))
+}
+
 fn evaluate_page_contrast(
     doc: &Document,
     page: &PageContent,
     shared_images: Arc<SharedImageCache>,
 ) -> PageContrastOutput {
-    let mut out = PageContrastOutput::default();
-    let first_backdrop_idx = page
-        .leaves
-        .iter()
-        .position(|l| matches!(l.kind, LeafKind::Path | LeafKind::Image | LeafKind::Shading));
-    // Construct BackdropScene lazily only if a visible text leaf actually appears after a
-    // backdrop leaf, culling backdrop entries outside the page's text ROI.
-    let mut scene: Option<BackdropScene<'_>> = None;
-    let page_box = page.crop_box.or(page.media_box);
-    let mut text_roi: Option<Option<[f64; 4]>> = None;
-    let mut bold_cache: HashMap<usize, bool> = HashMap::new();
-    let mut run_entries: Vec<u32> = Vec::new();
-    let mut cell_entries: Vec<u32> = Vec::new();
-
-    for (leaf_idx, leaf) in page.leaves.iter().enumerate() {
-        if leaf.kind != LeafKind::Text {
-            continue;
-        }
-        check_text_leaf(
-            doc,
-            page,
-            &mut scene,
-            &mut text_roi,
-            &shared_images,
-            first_backdrop_idx,
-            &mut bold_cache,
-            &mut run_entries,
-            &mut cell_entries,
-            page_box,
-            leaf_idx,
-            leaf,
-            &mut out,
-        );
-        if out.gave_up {
-            break;
+    let is_backdrop = |leaf: &Leaf| {
+        matches!(
+            leaf.kind,
+            LeafKind::Path | LeafKind::Image | LeafKind::Shading
+        )
+    };
+    let mut check = PageCheck {
+        doc,
+        page,
+        page_box: page.crop_box.or(page.media_box),
+        shared_images,
+        first_backdrop: page.leaves.iter().position(is_backdrop),
+        scene: None,
+        bold_fonts: HashMap::new(),
+        run_entries: Vec::new(),
+        cell_entries: Vec::new(),
+        out: PageContrastOutput::default(),
+    };
+    // The content comes first, so artifacts cannot use up the work for it.
+    for of_artifacts in [false, true] {
+        for (index, leaf) in page.leaves.iter().enumerate() {
+            if leaf.artifact == of_artifacts && is_checked(leaf) && !check.out.gave_up {
+                check.check_text(index, leaf);
+            }
         }
     }
-    out
+    check.out
+}
+
+/// What the shapes of a text show.
+enum Ink {
+    Solid([f64; 3]),
+    /// A shading or a tiling pattern.
+    Pattern,
+    /// What is painted later through a clip made of these shapes.
+    Through(u32),
+    /// A colour that cannot be read.
+    Lost,
+}
+
+/// One way in which a text is painted. A text can be filled and stroked.
+struct Paint {
+    ink: Ink,
+    style: TextPaintStyle,
+    alpha: f64,
+    /// The luminance of the text, if it is the same on every background.
+    luminance: Option<f64>,
+}
+
+impl Paint {
+    fn new(ink: Ink, style: TextPaintStyle, alpha: f64) -> Self {
+        let is_fixed = style.is_plain_uniform_eligible() && style.blend().is_normal();
+        let luminance = match ink {
+            Ink::Solid(rgb) if is_fixed && alpha >= 1.0 - 1e-12 => Some(wcag_luminance(rgb)),
+            _ => None,
+        };
+        Self {
+            ink,
+            style,
+            alpha,
+            luminance,
+        }
+    }
+
+    /// The fill or the stroke of a text, if it shows anything.
+    fn of(leaf: &Leaf, stroke: bool) -> Option<Self> {
+        let [pattern, color, lost, own_alpha, whole_alpha] = if stroke {
+            [
+                "strokePattern",
+                "strokeColor",
+                "lostStroke",
+                "ownStrokeAlpha",
+                "strokeAlpha",
+            ]
+        } else {
+            [
+                "fillPattern",
+                "fillColor",
+                "lostFill",
+                "ownFillAlpha",
+                "fillAlpha",
+            ]
+        };
+        let own_alpha = leaf.raw.get_f64(own_alpha).unwrap_or(1.0).clamp(0.0, 1.0);
+        let whole_alpha = leaf.raw.get_f64(whole_alpha).unwrap_or(own_alpha);
+        // Invisible, such as the text of a scan with `0 ca` instead of `3 Tr`.
+        if own_alpha <= 1e-6 || whole_alpha <= 1e-6 {
+            return None;
+        }
+        let style = TextPaintStyle::from_leaf(leaf, pattern);
+        let ink = if leaf.raw.is_true(lost) {
+            Ink::Lost
+        } else if style.has_fg_pattern() {
+            Ink::Pattern
+        } else {
+            Ink::Solid(leaf.raw.get_rgb(color)?)
+        };
+        Some(Self::new(ink, style, own_alpha))
+    }
+
+    /// All paints of a text (ISO 32000-1, Table 106).
+    fn all_of(leaf: &Leaf) -> Vec<Self> {
+        let paints = match leaf.raw.get_i64("renderMode").unwrap_or(0) {
+            1 | 5 => [None, Self::of(leaf, true)],
+            2 | 6 => {
+                let (fill, stroke) = (Self::of(leaf, false), Self::of(leaf, true));
+                let is_same = is_stroked_like_filled(leaf) && fill.is_some();
+                [fill, stroke.filter(|_| !is_same)]
+            }
+            7 => {
+                let style = TextPaintStyle::from_leaf(leaf, "");
+                [
+                    Some(Self::new(Ink::Through(leaf.text_clip), style, 1.0)),
+                    None,
+                ]
+            }
+            _ => [Self::of(leaf, false), None],
+        };
+        paints.into_iter().flatten().collect()
+    }
+
+    /// The contrast of a text in one colour on a background in one colour.
+    fn ratio_on(&self, backdrop: [f64; 3], color: [f64; 3]) -> f64 {
+        match self.luminance {
+            Some(luminance) => contrast_from_lums(luminance, wcag_luminance(backdrop)),
+            None => {
+                let rendered = self.style.composite_uniform(backdrop, color, self.alpha);
+                wcag_contrast_ratio(rendered, backdrop)
+            }
+        }
+    }
+}
+
+/// Whether the stroke of a text has the colour of its fill and is as opaque.
+fn is_stroked_like_filled(leaf: &Leaf) -> bool {
+    const TOLERANCE: f64 = 0.05;
+    let is_close = |a: f64, b: f64| (a - b).abs() < TOLERANCE;
+    let colors = (
+        leaf.raw.get_rgb("fillColor"),
+        leaf.raw.get_rgb("strokeColor"),
+    );
+    let alpha = |key| leaf.raw.get_f64(key).unwrap_or(1.0);
+    let (Some(fill), Some(stroke)) = colors else {
+        return false;
+    };
+    fill.iter().zip(stroke).all(|(a, b)| is_close(*a, b))
+        && is_close(alpha("ownFillAlpha"), alpha("ownStrokeAlpha"))
+}
+
+/// A string of a text, or what the page shows of it.
+struct Run<'r> {
+    visible: Bounds,
+    page_box: Option<Bounds>,
+    clip: Option<[f64; 4]>,
+    /// Each glyph with its cell. Nothing if the cells are unknown.
+    glyphs: &'r [Glyph],
+    cells: &'r [Bounds],
+}
+
+impl Run<'_> {
+    /// Tight boxes around the sample points of the cells of all visible glyphs, with these cells.
+    fn cells(&self) -> impl Iterator<Item = (Bounds, Bounds)> + '_ {
+        let glyphs = self.glyphs.iter().zip(self.cells);
+        let shown = glyphs
+            .filter(|(glyph, _)| !is_whitespace_glyph(glyph.text.as_deref(), glyph.nul))
+            .filter_map(|(_, cell)| visible_intersection(*cell, self.page_box, self.clip));
+        let whole = (self.glyphs.is_empty() || self.cells.is_empty()).then_some(self.visible);
+        let cells = shown.chain(whole);
+        cells.filter_map(|cell| Some((cell_sample_box(cell)?, cell)))
+    }
+
+    /// The box around all sample points. Staying inside of it avoids the lines under a text and
+    /// the borders of table cells.
+    fn envelope(&self) -> Option<Bounds> {
+        let boxes = self.cells().map(|(samples, _)| samples);
+        boxes.reduce(|a, b| Bounds {
+            left: a.left.min(b.left),
+            bottom: a.bottom.min(b.bottom),
+            right: a.right.max(b.right),
+            top: a.top.max(b.top),
+        })
+    }
+}
+
+/// The contrast of one paint of a string.
+enum Contrast {
+    /// It shows nothing.
+    None,
+    Ratio(f64),
+    Unknown(&'static str),
+}
+
+/// The check of one page.
+struct PageCheck<'a> {
+    doc: &'a Document,
+    page: &'a PageContent,
+    page_box: Option<Bounds>,
+    shared_images: Arc<SharedImageCache>,
+    first_backdrop: Option<usize>,
+    /// Built when a text is the first to need it.
+    scene: Option<BackdropScene<'a>>,
+    bold_fonts: HashMap<usize, bool>,
+    run_entries: Vec<u32>,
+    cell_entries: Vec<u32>,
+    out: PageContrastOutput,
+}
+
+impl<'a> PageCheck<'a> {
+    fn check_text(&mut self, index: usize, leaf: &Leaf) {
+        let paints = Paint::all_of(leaf);
+        if paints.is_empty() {
+            return;
+        }
+        let points = effective_font_size_pt(leaf);
+        let font = Arc::as_ptr(&leaf.font) as usize;
+        let is_bold = *(self.bold_fonts.entry(font))
+            .or_insert_with(|| is_bold_font(self.doc, leaf))
+            || is_drawn_bold(leaf, points);
+        let is_large = is_large_scale(points, is_bold);
+        let clip = leaf.raw.get_rect("clipBounds");
+        for item in 0..leaf.rects.len() {
+            let rect = leaf.rects[item];
+            let visible = rect.and_then(|r| visible_intersection(r, self.page_box, clip));
+            let Some(visible) = visible else { continue };
+            let glyphs = leaf.strings.get(item);
+            let is_blank = |g: &Glyph| is_whitespace_glyph(g.text.as_deref(), g.nul);
+            if glyphs.is_some_and(|glyphs| glyphs.iter().all(is_blank)) {
+                continue;
+            }
+            let run = Run {
+                visible,
+                page_box: self.page_box,
+                clip,
+                glyphs: glyphs.unwrap_or_default(),
+                cells: leaf.glyph_rects.get(item).unwrap_or_default(),
+            };
+            // A text can be read if either its fill or its stroke can be.
+            let (mut best, mut unknown): (Option<f64>, _) = (None, None);
+            for paint in &paints {
+                match self.contrast(index, paint, &run) {
+                    Contrast::None => {}
+                    Contrast::Ratio(ratio) => best = Some(best.map_or(ratio, |b| b.max(ratio))),
+                    Contrast::Unknown(reason) => unknown = Some(reason),
+                }
+            }
+            let place = Occurrence::at(Some(self.page.page_number), leaf.reported(item));
+            let text = best.map(|ratio| Measured {
+                ratio,
+                points,
+                is_large,
+            });
+            // What is unknown does not matter if the rest can be read.
+            let is_enough = |text: &Measured| !text.is_below(text.needs()[0]) && !self.out.gave_up;
+            let text = text.filter(|text| unknown.is_none() || is_enough(text));
+            match (text, unknown) {
+                (Some(text), _) if leaf.artifact => {
+                    let artifact = leaf.marks.iter().find(|mark| mark.tag == "Artifact");
+                    let number = artifact.and_then(|mark| mark.seq);
+                    self.out.record_artifact(place, &text, number);
+                }
+                (Some(text), _) => self.out.record(place, &text),
+                (None, Some(reason)) if !leaf.artifact => self.out.unchecked.push((reason, place)),
+                _ => {}
+            }
+            if self.out.gave_up {
+                return;
+            }
+        }
+    }
+
+    fn contrast(&mut self, index: usize, paint: &Paint, run: &Run) -> Contrast {
+        if matches!(paint.ink, Ink::Lost) {
+            return Contrast::Unknown(LOST_COLOR);
+        }
+        let Some(envelope) = run.envelope() else {
+            return Contrast::None;
+        };
+        let solid = match paint.ink {
+            Ink::Solid(color) => Some(color),
+            _ => None,
+        };
+        let is_on_paper = self.first_backdrop.is_none_or(|first| first > index);
+        let is_uniform = paint.style.is_uniform_backdrop_eligible(envelope);
+        if let (Some(color), true, true) = (solid, is_on_paper, is_uniform) {
+            return Contrast::Ratio(paint.ratio_on([1.0; 3], color));
+        }
+        let scene = self.scene.get_or_insert_with(|| {
+            let roi = page_text_roi(self.page, self.page_box);
+            BackdropScene::new(self.doc, self.page, Arc::clone(&self.shared_images), roi)
+        });
+        let uniform = solid.and_then(|color| {
+            let backdrop = scene.uniform_backdrop_for_box(index, &paint.style, envelope)?;
+            Some(paint.ratio_on(backdrop, color))
+        });
+        let ratio = uniform.or_else(|| {
+            scene.collect_run_entries(index, run.visible, &mut self.run_entries);
+            let is_crowded = self.run_entries.len() > 8;
+            let mut worst: Option<f64> = None;
+            for (samples, cell) in run.cells() {
+                let entries: &[u32] = if is_crowded {
+                    let entries = &mut self.cell_entries;
+                    scene.filter_entries_for_box(&self.run_entries, samples, entries);
+                    entries
+                } else {
+                    &self.run_entries
+                };
+                let uniform = solid.and_then(|color| {
+                    let style = &paint.style;
+                    let backdrop = scene.uniform_backdrop_in_entries(entries, style, samples)?;
+                    Some(paint.ratio_on(backdrop, color))
+                });
+                if let Some(ratio) = uniform.or_else(|| median_ratio(scene, entries, paint, cell)) {
+                    worst = Some(worst.map_or(ratio, |worst| worst.min(ratio)));
+                }
+            }
+            worst
+        });
+        if scene.gave_up() {
+            self.out.gave_up = true;
+            return Contrast::Unknown(TOO_COMPLEX);
+        }
+        if scene.missed_an_image() {
+            return Contrast::Unknown(LOST_IMAGE);
+        }
+        ratio.map_or(Contrast::None, Contrast::Ratio)
+    }
+}
+
+/// The median contrast of 3 x 3 points in the middle of the cell of a glyph. It passes over stray
+/// edges, but not over patches, gradients and pictures.
+fn median_ratio(
+    scene: &BackdropScene<'_>,
+    entries: &[u32],
+    paint: &Paint,
+    cell: Bounds,
+) -> Option<f64> {
+    let (width, height) = (cell.right - cell.left, cell.top - cell.bottom);
+    let mut ratios = [0.0f64; 9];
+    let mut count = 0usize;
+    for &v in &SAMPLE_V {
+        let y = cell.bottom + height * v;
+        for &u in &SAMPLE_U {
+            let x = cell.left + width * u;
+            let ink = match paint.ink {
+                Ink::Solid(color) => Some((color, 1.0)),
+                Ink::Pattern => scene.sample_text_pattern(&paint.style, x, y),
+                Ink::Through(clip) => scene.sample_through_text(clip, x, y),
+                Ink::Lost => None,
+            };
+            let Some((color, alpha)) = ink else { continue };
+            let alpha = (paint.alpha * alpha).clamp(0.0, 1.0);
+            let (backdrop, rendered) = scene.sample_backdrop_and_text_in_entries(
+                entries,
+                &paint.style,
+                color,
+                alpha,
+                x,
+                y,
+            );
+            ratios[count] = match paint.luminance {
+                Some(luminance) => contrast_from_lums(luminance, wcag_luminance(backdrop)),
+                None => wcag_contrast_ratio(rendered, backdrop),
+            };
+            count += 1;
+        }
+    }
+    let ratios = &mut ratios[..count];
+    ratios.sort_by(|a, b| a.total_cmp(b));
+    ratios.get(count / 2).copied()
 }
 
 /// Tight bounding box of the 3x3 interior sample coordinates (`SAMPLE_U` x `SAMPLE_V`) inside `cell`.
@@ -375,447 +767,6 @@ fn cell_sample_box(cell: Bounds) -> Option<Bounds> {
         right: x0 + w * SAMPLE_U[2],
         top: y0 + h * SAMPLE_V[2],
     })
-}
-
-/// Tight union of `cell_sample_box` across every visible non-whitespace glyph in the run.
-/// Keeping the check inside the exact sampled `[0.40..0.70]` vertical core avoids false hits
-/// against underlines and table-cell border rules while remaining mathematically identical to
-/// evaluating every 3x3 sample point.
-fn run_sample_envelope(
-    page_box: Option<Bounds>,
-    clip_rect: Option<[f64; 4]>,
-    visible_run: Bounds,
-    glyphs: Option<&[crate::text::Glyph]>,
-    glyph_rects: Option<&[Bounds]>,
-) -> Option<Bounds> {
-    if let (Some(gs), Some(rects)) = (glyphs, glyph_rects) {
-        let count = gs.len().min(rects.len());
-        if count > 0 {
-            let mut env: Option<Bounds> = None;
-            for k in 0..count {
-                if is_whitespace_glyph(gs[k].text.as_deref(), gs[k].nul) {
-                    continue;
-                }
-                let Some(cell) = visible_intersection(rects[k], page_box, clip_rect) else {
-                    continue;
-                };
-                let Some(sb) = cell_sample_box(cell) else {
-                    continue;
-                };
-                env = Some(match env {
-                    None => sb,
-                    Some(cur) => Bounds {
-                        left: cur.left.min(sb.left),
-                        bottom: cur.bottom.min(sb.bottom),
-                        right: cur.right.max(sb.right),
-                        top: cur.top.max(sb.top),
-                    },
-                });
-            }
-            return env;
-        }
-    }
-    cell_sample_box(visible_run)
-}
-
-#[allow(clippy::too_many_arguments)]
-fn check_text_leaf<'a>(
-    doc: &'a Document,
-    page: &'a PageContent,
-    scene_slot: &mut Option<BackdropScene<'a>>,
-    text_roi: &mut Option<Option<[f64; 4]>>,
-    shared_images: &Arc<SharedImageCache>,
-    first_backdrop_idx: Option<usize>,
-    bold_cache: &mut HashMap<usize, bool>,
-    run_entries: &mut Vec<u32>,
-    cell_entries: &mut Vec<u32>,
-    page_box: Option<Bounds>,
-    leaf_idx: usize,
-    leaf: &Leaf,
-    out: &mut PageContrastOutput,
-) {
-    // Skip non-content artifacts, hidden optional content, unpainted streams, and null clips.
-    if leaf.artifact
-        || leaf.raw.is_true("ocHidden")
-        || leaf.raw.is_true("streamUnpainted")
-        || leaf.raw.is_true("clipNull")
-    {
-        return;
-    }
-
-    // ISO 32000-1 Table 106 text rendering modes: 3 (invisible) and 7 (clip only) paint no ink.
-    let render_mode = leaf.raw.get_i64("renderMode").unwrap_or(0);
-    if matches!(render_mode, 3 | 7) {
-        return;
-    }
-
-    let stroke_only = matches!(render_mode, 1 | 5);
-    let fg_pattern_key = if stroke_only {
-        "strokePattern"
-    } else {
-        "fillPattern"
-    };
-    let style = TextPaintStyle::from_leaf(leaf, fg_pattern_key);
-    let fg_solid = if stroke_only {
-        leaf.raw.get_rgb("strokeColor")
-    } else {
-        leaf.raw.get_rgb("fillColor")
-    };
-    let is_color_lost = leaf.raw.is_true("lostColor");
-    if fg_solid.is_none() && !style.has_fg_pattern() && !is_color_lost {
-        return;
-    }
-
-    let own_alpha = if stroke_only {
-        leaf.raw.get_f64("ownStrokeAlpha").unwrap_or(1.0)
-    } else {
-        leaf.raw.get_f64("ownFillAlpha").unwrap_or(1.0)
-    }
-    .clamp(0.0, 1.0);
-    let eff_alpha = if stroke_only {
-        leaf.raw.get_f64("strokeAlpha").unwrap_or(own_alpha)
-    } else {
-        leaf.raw.get_f64("fillAlpha").unwrap_or(own_alpha)
-    }
-    .clamp(0.0, 1.0);
-
-    // Zero-opacity text (such as invisible OCR layers using `0 ca` instead of `3 Tr`) paints no ink.
-    if own_alpha <= 1e-6 || eff_alpha <= 1e-6 {
-        return;
-    }
-
-    let pt_size = effective_font_size_pt(leaf);
-    let bold = if matches!(render_mode, 2 | 6) {
-        is_bold_font(doc, leaf, render_mode)
-    } else {
-        let font_ptr = Arc::as_ptr(&leaf.font) as usize;
-        *bold_cache
-            .entry(font_ptr)
-            .or_insert_with(|| is_bold_font(doc, leaf, render_mode))
-    };
-    let large = is_large_scale(pt_size, bold);
-    let aa_min = if large {
-        AA_LARGE_RATIO
-    } else {
-        AA_NORMAL_RATIO
-    };
-    let aaa_min = if large {
-        AAA_LARGE_RATIO
-    } else {
-        AAA_NORMAL_RATIO
-    };
-    let clip_rect = leaf.raw.get_rect("clipBounds");
-    let has_clip_shapes = !leaf.clip_shapes.is_empty();
-    let plain_uniform_fg = !has_clip_shapes && style.is_plain_uniform_eligible();
-    // Precompute foreground luminance once per leaf when opaque normal-blend solid ink is painted.
-    let fixed_fg_lum = if style.is_plain_uniform_eligible()
-        && own_alpha >= 1.0 - 1e-12
-        && style.blend().is_normal()
-    {
-        fg_solid.map(wcag_luminance)
-    } else {
-        None
-    };
-
-    let place = |run_idx| Occurrence::at(Some(page.page_number), leaf.reported(run_idx));
-    for run_idx in 0..leaf.rects.len() {
-        let Some(run_rect) = leaf.rects[run_idx] else {
-            continue;
-        };
-        let Some(visible_run) = visible_intersection(run_rect, page_box, clip_rect) else {
-            continue;
-        };
-
-        // Determine whether this run contains any visible (non-whitespace) characters.
-        let glyphs = leaf.strings.get(run_idx);
-        let glyph_rects = leaf.glyph_rects.get(run_idx);
-        if let Some(gs) = glyphs {
-            if gs.is_empty()
-                || gs
-                    .iter()
-                    .all(|g| is_whitespace_glyph(g.text.as_deref(), g.nul))
-            {
-                continue;
-            }
-        }
-
-        if is_color_lost {
-            out.unchecked.push((LOST_COLOR, place(run_idx)));
-            continue;
-        }
-
-        // Fast path: uniform solid backdrop across the exact sampled interior of the text run.
-        let has_prior_backdrop = first_backdrop_idx.is_some_and(|first| first < leaf_idx);
-        if !has_clip_shapes {
-            if let Some(fg) = fg_solid {
-                if let Some(env) =
-                    run_sample_envelope(page_box, clip_rect, visible_run, glyphs, glyph_rects)
-                {
-                    if style.is_uniform_backdrop_eligible(env) {
-                        let uniform_bg = if !has_prior_backdrop {
-                            Some([1.0, 1.0, 1.0])
-                        } else {
-                            let scene = scene_slot.get_or_insert_with(|| {
-                                let roi =
-                                    *text_roi.get_or_insert_with(|| page_text_roi(page, page_box));
-                                BackdropScene::new_with_cache_and_roi(
-                                    doc,
-                                    page,
-                                    Arc::clone(shared_images),
-                                    roi,
-                                )
-                            });
-                            let uniform = scene.uniform_backdrop_for_box(leaf_idx, &style, env);
-                            if scene.gave_up() {
-                                out.unchecked.push((TOO_COMPLEX, place(run_idx)));
-                                out.gave_up = true;
-                                return;
-                            }
-                            if scene.missed_an_image() {
-                                out.unchecked.push((LOST_IMAGE, place(run_idx)));
-                                continue;
-                            }
-                            uniform
-                        };
-                        if let Some(bg) = uniform_bg {
-                            let ratio = match fixed_fg_lum {
-                                Some(fg_l) => contrast_from_lums(fg_l, wcag_luminance(bg)),
-                                None => {
-                                    let rendered_fg = style.composite_uniform(bg, fg, own_alpha);
-                                    wcag_contrast_ratio(rendered_fg, bg)
-                                }
-                            };
-                            out.record(
-                                page.page_number,
-                                leaf.reported(run_idx),
-                                ratio,
-                                aa_min,
-                                aaa_min,
-                                large,
-                                pt_size,
-                            );
-                            continue;
-                        }
-                    }
-                } else if plain_uniform_fg {
-                    continue;
-                }
-            }
-        }
-
-        let scene = scene_slot.get_or_insert_with(|| {
-            let roi = *text_roi.get_or_insert_with(|| page_text_roi(page, page_box));
-            BackdropScene::new_with_cache_and_roi(doc, page, Arc::clone(shared_images), roi)
-        });
-        // General per-glyph body sampling path (images, gradients, partial shapes, patterns,
-        // non-rectangular clips, soft masks, and transparency groups).
-        scene.collect_run_entries(leaf_idx, visible_run, run_entries);
-        let worst_ratio = sample_run_contrast(
-            scene,
-            run_entries,
-            cell_entries,
-            leaf_idx,
-            &style,
-            page_box,
-            clip_rect,
-            visible_run,
-            glyphs,
-            glyph_rects,
-            fg_solid,
-            own_alpha,
-            has_clip_shapes,
-            fixed_fg_lum,
-        );
-        if scene.gave_up() {
-            out.unchecked.push((TOO_COMPLEX, place(run_idx)));
-            out.gave_up = true;
-            return;
-        }
-        if scene.missed_an_image() {
-            out.unchecked.push((LOST_IMAGE, place(run_idx)));
-            continue;
-        }
-
-        let Some(ratio) = worst_ratio else {
-            continue;
-        };
-        out.record(
-            page.page_number,
-            leaf.reported(run_idx),
-            ratio,
-            aa_min,
-            aaa_min,
-            large,
-            pt_size,
-        );
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn sample_run_contrast(
-    scene: &BackdropScene<'_>,
-    run_entries: &[u32],
-    cell_entries: &mut Vec<u32>,
-    leaf_idx: usize,
-    style: &TextPaintStyle,
-    page_box: Option<Bounds>,
-    clip_rect: Option<[f64; 4]>,
-    visible_run: Bounds,
-    glyphs: Option<&[crate::text::Glyph]>,
-    glyph_rects: Option<&[Bounds]>,
-    fg_solid: Option<[f64; 3]>,
-    own_alpha: f64,
-    has_clip_shapes: bool,
-    fixed_fg_lum: Option<f64>,
-) -> Option<f64> {
-    let mut worst_glyph_ratio: Option<f64> = None;
-    let try_cell_uniform = !has_clip_shapes && fg_solid.is_some();
-
-    if let (Some(gs), Some(rects)) = (glyphs, glyph_rects) {
-        let count = gs.len().min(rects.len());
-        if count > 0 {
-            let filter_cells = run_entries.len() > 8;
-            for k in 0..count {
-                if is_whitespace_glyph(gs[k].text.as_deref(), gs[k].nul) {
-                    continue;
-                }
-                let Some(cell) = visible_intersection(rects[k], page_box, clip_rect) else {
-                    continue;
-                };
-                let sb = cell_sample_box(cell);
-                let active_entries: &[u32] = if filter_cells {
-                    if let Some(sb) = sb {
-                        scene.filter_entries_for_box(run_entries, sb, cell_entries);
-                        cell_entries.as_slice()
-                    } else {
-                        run_entries
-                    }
-                } else {
-                    run_entries
-                };
-                if try_cell_uniform {
-                    if let Some(sb) = sb {
-                        if let Some(bg) =
-                            scene.uniform_backdrop_in_entries(active_entries, style, sb)
-                        {
-                            let ratio = match fixed_fg_lum {
-                                Some(fg_l) => contrast_from_lums(fg_l, wcag_luminance(bg)),
-                                None => {
-                                    let rendered_fg =
-                                        style.composite_uniform(bg, fg_solid.unwrap(), own_alpha);
-                                    wcag_contrast_ratio(rendered_fg, bg)
-                                }
-                            };
-                            worst_glyph_ratio = Some(match worst_glyph_ratio {
-                                Some(prev) => prev.min(ratio),
-                                None => ratio,
-                            });
-                            continue;
-                        }
-                    }
-                }
-                if let Some(ratio) = sample_cell_median_ratio(
-                    scene,
-                    active_entries,
-                    leaf_idx,
-                    style,
-                    cell,
-                    fg_solid,
-                    own_alpha,
-                    has_clip_shapes,
-                    fixed_fg_lum,
-                ) {
-                    worst_glyph_ratio = Some(match worst_glyph_ratio {
-                        Some(prev) => prev.min(ratio),
-                        None => ratio,
-                    });
-                }
-            }
-            return worst_glyph_ratio;
-        }
-    }
-
-    // Fallback when per-glyph cells are unavailable: sample across the run bounding box.
-    sample_cell_median_ratio(
-        scene,
-        run_entries,
-        leaf_idx,
-        style,
-        visible_run,
-        fg_solid,
-        own_alpha,
-        has_clip_shapes,
-        fixed_fg_lum,
-    )
-}
-
-/// Samples a 3x3 deterministic grid over the core body of `cell` and returns the median
-/// contrast ratio (filtering out 1-pixel stray edge grazes while catching dark patches,
-/// gradients, and low-contrast backgrounds).
-#[allow(clippy::too_many_arguments)]
-fn sample_cell_median_ratio(
-    scene: &BackdropScene<'_>,
-    run_entries: &[u32],
-    leaf_idx: usize,
-    style: &TextPaintStyle,
-    cell: Bounds,
-    fg_solid: Option<[f64; 3]>,
-    own_alpha: f64,
-    has_clip_shapes: bool,
-    fixed_fg_lum: Option<f64>,
-) -> Option<f64> {
-    let x0 = cell.left.min(cell.right);
-    let x1 = cell.left.max(cell.right);
-    let y0 = cell.bottom.min(cell.top);
-    let y1 = cell.bottom.max(cell.top);
-    let w = x1 - x0;
-    let h = y1 - y0;
-    if w <= 1e-6 || h <= 1e-6 {
-        return None;
-    }
-
-    let mut ratios = [0.0f64; 9];
-    let mut n = 0usize;
-    let has_fg_pat = style.has_fg_pattern();
-    for &fv in &SAMPLE_V {
-        let y = y0 + h * fv;
-        for &fu in &SAMPLE_U {
-            let x = x0 + w * fu;
-            if has_clip_shapes && !scene.inside_leaf_clip_shapes(leaf_idx, x, y) {
-                continue;
-            }
-            let (fg, eff_own_alpha) = if has_fg_pat {
-                match scene.sample_text_pattern(style, x, y) {
-                    Some((rgb, pat_a)) => (rgb, (own_alpha * pat_a).clamp(0.0, 1.0)),
-                    None => continue,
-                }
-            } else {
-                match fg_solid {
-                    Some(rgb) => (rgb, own_alpha),
-                    None => continue,
-                }
-            };
-            let (bg, rendered_fg) = scene.sample_backdrop_and_text_in_entries(
-                run_entries,
-                style,
-                fg,
-                eff_own_alpha,
-                x,
-                y,
-            );
-            ratios[n] = match fixed_fg_lum {
-                Some(fg_l) => contrast_from_lums(fg_l, wcag_luminance(bg)),
-                None => wcag_contrast_ratio(rendered_fg, bg),
-            };
-            n += 1;
-        }
-    }
-    if n == 0 {
-        return None;
-    }
-    let slice = &mut ratios[..n];
-    slice.sort_by(|a, b| a.total_cmp(b));
-    Some(slice[n / 2])
 }
 
 /// Returns whether a decoded glyph represents invisible whitespace or NUL.
@@ -861,116 +812,90 @@ pub fn is_large_scale(pt_size: f64, bold: bool) -> bool {
     }
 }
 
-/// Detects bold font weight (>= 700) from PDF `FontDescriptor` entries (`/FontWeight`,
-/// `/Flags` bit 19 `ForceBold`), font names, and fill+stroke faux bold (`Tr` 2 or 6).
-fn is_bold_font(doc: &Document, leaf: &Leaf, render_mode: i64) -> bool {
+/// Whether a font is bold, which is a weight of 700 or more: by its descriptor or its name.
+pub(crate) fn is_bold_font(doc: &Document, leaf: &Leaf) -> bool {
+    /// Bit 19 of the flags (ISO 32000-1, Table 123).
+    const FORCE_BOLD: i64 = 1 << 18;
     if leaf.font["fontWeight"].as_f64().is_some_and(|w| w >= 700.0) {
         return true;
     }
-    if let Some(desc_id) = leaf.font["fontDescriptorObjectId"]
-        .as_str()
+    let id = leaf.font["fontDescriptorObjectId"].as_str();
+    let descriptor = id
         .and_then(parse_object_id)
+        .and_then(|id| get_dict(doc, doc.get_object(id).ok()?));
+    let flags = descriptor
+        .and_then(|descriptor| get_dict_entry(doc, descriptor, b"Flags"))
+        .and_then(|flags| flags.as_i64().ok());
+    if flags.is_some_and(|flags| flags & FORCE_BOLD != 0) {
+        return true;
+    }
+    let names = ["baseFontName", "descendantBaseFontName", "fontName"];
+    let mut names = names.iter().filter_map(|key| leaf.font[*key].as_str());
+    names.any(font_name_indicates_bold)
+}
+
+/// Whether a text is made bold by a stroke around its glyphs in the colour of the fill.
+pub(crate) fn is_drawn_bold(leaf: &Leaf, points: f64) -> bool {
+    let is_both = matches!(leaf.raw.get_i64("renderMode"), Some(2 | 6));
+    let width = leaf.raw.get_f64("lineWidth").unwrap_or(0.0);
+    is_both && width >= BOLD_STROKE * points && is_stroked_like_filled(leaf)
+}
+
+/// Whether the name of a font says that it is bold. A semi-bold font (600) is not.
+pub fn font_name_indicates_bold(name: &str) -> bool {
+    const BOLD: [&str; 3] = ["bold", "bolditalic", "boldoblique"];
+    const HEAVIER: [&str; 3] = ["extrabold", "ultrabold", "xbold"];
+    /// These say something about the weight only after the name of the family.
+    const AFTER_FAMILY: [&str; 5] = ["black", "heavy", "bd", "blk", "hv"];
+    let is_one_of = |word: &str, list: &[&str]| list.iter().any(|w| word.eq_ignore_ascii_case(w));
+    // `ABCDEF+` stands before the name of a font that is a subset.
+    let name = match name.split_once('+') {
+        Some((tag, name)) if tag.len() == 6 && tag.bytes().all(|b| b.is_ascii_uppercase()) => name,
+        _ => name,
+    };
+    // Not `SimSun-ExtB`, which has the characters of an extension B.
+    if parts_of(name)
+        .skip(1)
+        .any(|part| part.eq_ignore_ascii_case("b"))
     {
-        if let Some(desc) = doc.get_object(desc_id).ok().and_then(|o| get_dict(doc, o)) {
-            // ISO 32000-1 Table 123: bit 19 (1 << 18) is ForceBold.
-            let flags = get_dict_entry(doc, desc, b"Flags")
-                .and_then(|o| o.as_i64().ok())
-                .unwrap_or(0);
-            if flags & (1 << 18) != 0 {
-                return true;
-            }
-        }
+        return true;
     }
-    for key in ["baseFontName", "descendantBaseFontName", "fontName"] {
-        if let Some(name) = leaf.font[key].as_str() {
-            if font_name_indicates_bold(name) {
-                return true;
-            }
+    let mut previous = "";
+    for word in parts_of(name).flat_map(words_of) {
+        // Some programs number the parts of a font, such as `Bold2`.
+        let weight = word.trim_end_matches(|c: char| c.is_ascii_digit());
+        let is_half = is_one_of(previous, &["semi", "demi"]);
+        let is_after_family = !previous.is_empty() && is_one_of(word, &AFTER_FAMILY);
+        if is_one_of(weight, &HEAVIER) || !is_half && (is_one_of(weight, &BOLD) || is_after_family)
+        {
+            return true;
         }
-    }
-    // Faux bold: fill+stroke (`2 Tr` / `6 Tr`) with visible matching stroke colour.
-    if matches!(render_mode, 2 | 6) {
-        if let (Some(f), Some(s)) = (
-            leaf.raw.get_rgb("fillColor"),
-            leaf.raw.get_rgb("strokeColor"),
-        ) {
-            let same = (0..3).all(|i| (f[i] - s[i]).abs() < 0.05);
-            let lw = leaf.raw.get_f64("lineWidth").unwrap_or(0.0);
-            if same && lw > 0.1 {
-                return true;
-            }
-        }
+        previous = word;
     }
     false
 }
 
-/// Inspects a PDF PostScript/TrueType font name (stripping any 6-letter subset prefix)
-/// for bold/heavy/black weight tokens at delimiter or CamelCase word boundaries.
-pub fn font_name_indicates_bold(raw_name: &str) -> bool {
-    // Strip 6-uppercase-letter subset tag (`ABCDEF+FontName`).
-    let name = match raw_name.split_once('+') {
-        Some((prefix, rest))
-            if prefix.len() == 6 && prefix.bytes().all(|b| b.is_ascii_uppercase()) =>
-        {
-            rest
-        }
-        _ => raw_name,
-    };
-    let is_bold_token = |word: &str, idx: usize| -> bool {
-        if word.eq_ignore_ascii_case("bold")
-            || word.eq_ignore_ascii_case("black")
-            || word.eq_ignore_ascii_case("heavy")
-            || word.eq_ignore_ascii_case("ultrabold")
-            || word.eq_ignore_ascii_case("extrabold")
-            || word.eq_ignore_ascii_case("demibold")
-            || word.eq_ignore_ascii_case("semibold")
-            || word.eq_ignore_ascii_case("bolditalic")
-            || word.eq_ignore_ascii_case("boldoblique")
-        {
-            return true;
-        }
-        idx > 0
-            && (word.eq_ignore_ascii_case("b")
-                || word.eq_ignore_ascii_case("bd")
-                || word.eq_ignore_ascii_case("blk")
-                || word.eq_ignore_ascii_case("hv")
-                || word.eq_ignore_ascii_case("demi")
-                || word.eq_ignore_ascii_case("semi")
-                || word.eq_ignore_ascii_case("sb"))
-    };
-    // Split into words on delimiters and CamelCase boundaries without allocating.
-    let mut word_start: Option<usize> = None;
-    let mut word_idx = 0usize;
-    let mut prev_lower = false;
-    for (byte_idx, ch) in name.char_indices() {
-        if matches!(ch, '-' | '_' | ',' | ' ' | '.') {
-            if let Some(start) = word_start.take() {
-                if is_bold_token(&name[start..byte_idx], word_idx) {
-                    return true;
-                }
-                word_idx += 1;
-            }
-            prev_lower = false;
-        } else {
-            if prev_lower && ch.is_ascii_uppercase() {
-                if let Some(start) = word_start.replace(byte_idx) {
-                    if is_bold_token(&name[start..byte_idx], word_idx) {
-                        return true;
-                    }
-                    word_idx += 1;
-                }
-            } else if word_start.is_none() {
-                word_start = Some(byte_idx);
-            }
-            prev_lower = ch.is_ascii_lowercase();
-        }
-    }
-    if let Some(start) = word_start {
-        if is_bold_token(&name[start..], word_idx) {
-            return true;
-        }
-    }
-    false
+/// What stands between hyphens, commas and the like in the name of a font.
+fn parts_of(name: &str) -> impl Iterator<Item = &str> {
+    let parts = name.split(|c: char| !c.is_alphanumeric());
+    parts.filter(|part| !part.is_empty())
+}
+
+/// The words of a part of the name of a font, such as `Open` and `Sans`.
+fn words_of(part: &str) -> impl Iterator<Item = &str> {
+    let mut rest = part;
+    std::iter::from_fn(move || {
+        let mut last = ' ';
+        let end = rest.find(|c: char| {
+            let is_next = last.is_ascii_lowercase() && c.is_ascii_uppercase()
+                || last.is_ascii_digit() && c.is_ascii_alphabetic();
+            last = c;
+            is_next
+        });
+        let (word, after) = rest.split_at(end.unwrap_or(rest.len()));
+        rest = after;
+        (!word.is_empty()).then_some(word)
+    })
 }
 
 fn visible_intersection(
@@ -995,11 +920,6 @@ fn visible_intersection(
         y1 = y1.min(c[3]);
     }
     (x1 > x0 && y1 > y0).then(|| Bounds::new(x0, y0, x1, y1))
-}
-
-fn parse_object_id(s: &str) -> Option<ObjectId> {
-    let (num, gen) = s.split_once(':')?;
-    Some((num.parse().ok()?, gen.parse().ok()?))
 }
 
 #[cfg(test)]
@@ -1037,10 +957,40 @@ mod tests {
         assert!(!is_large_scale(13.9, true));
         assert!(is_large_scale(14.0, true));
 
-        assert!(font_name_indicates_bold("ABCDEF+Helvetica-Bold"));
-        assert!(font_name_indicates_bold("ArialMT-Black"));
-        assert!(font_name_indicates_bold("Times-BD"));
-        assert!(!font_name_indicates_bold("ABCDEF+Helvetica"));
-        assert!(!font_name_indicates_bold("CoboldRegular"));
+        for name in [
+            "ABCDEF+Helvetica-Bold",
+            "ArialMT-Black",
+            "Times-BD",
+            "Arial,BoldItalic",
+            "Arial-BoldItalicMT",
+            "OpenSans-ExtraBold",
+            "OpenSansExtrabold",
+            "Frutiger-65Bold",
+            "TIMES BOLD",
+            "Avenir_Heavy",
+            "MyriadBd",
+            "MSungHK-Xbold",
+            "Times-Bold~37",
+            "CondensedBold24",
+            "Frutiger-B",
+        ] {
+            assert!(font_name_indicates_bold(name), "{name}");
+        }
+        for name in [
+            "",
+            "ABCDEF+Helvetica",
+            "CoboldRegular",
+            "OpenSans-SemiBold",
+            "OpenSans-SemiBoldItalic",
+            "Myriad-Semibold",
+            "FranklinGothic-Demi",
+            "Futura Demi Bold",
+            "MyriadPro-SemiCn",
+            "Black-Chancery",
+            "SimSun-ExtB",
+            "TheSans-B6SemiBold",
+        ] {
+            assert!(!font_name_indicates_bold(name), "{name}");
+        }
     }
 }

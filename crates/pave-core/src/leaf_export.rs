@@ -7,10 +7,10 @@
 //! shadings) with their ISO 32000-1 user-space bounding boxes, inherited page geometry,
 //! colour, font metrics, and `/Artifact` marking flags.
 
-use crate::content_model::{self, Leaf, LeafKind};
+use crate::content_model::{self, LeafKind};
 use crate::hooks::DefaultHooks;
-use crate::pdf_utils::{get_dict, get_dict_entry, get_rect_resolved};
-use crate::rules::contrast::{effective_font_size_pt, font_name_indicates_bold};
+use crate::pdf_utils::{get_dict_entry, get_rect_resolved};
+use crate::rules::contrast::{effective_font_size_pt, is_bold_font, is_drawn_bold};
 use lopdf::{Document, Object, ObjectId};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -130,7 +130,7 @@ pub fn extract_document_page_leaves(
                         continue;
                     }
                     let pt_size = (effective_font_size_pt(leaf) * 100.0).round() / 100.0;
-                    let bold = is_bold_leaf(doc, leaf);
+                    let bold = is_bold_font(doc, leaf) || is_drawn_bold(leaf, pt_size);
                     let color = rgb_vec(&leaf.raw["fillColor"]);
                     let alpha =
                         (leaf.raw["fillAlpha"].as_f64().unwrap_or(1.0) * 100.0).round() / 100.0;
@@ -314,34 +314,6 @@ fn inherited_page_geom(doc: &Document, page_id: ObjectId) -> ([f64; 4], [f64; 4]
         0
     };
     (m, c, norm_rot)
-}
-
-fn is_bold_leaf(doc: &Document, leaf: &Leaf) -> bool {
-    if leaf.font["fontWeight"].as_f64().is_some_and(|w| w >= 700.0) {
-        return true;
-    }
-    if let Some(desc_str) = leaf.font["fontDescriptorObjectId"].as_str() {
-        if let Some((num, gen)) = desc_str.split_once(':') {
-            if let (Ok(n), Ok(g)) = (num.parse(), gen.parse()) {
-                if let Some(desc) = doc.get_object((n, g)).ok().and_then(|o| get_dict(doc, o)) {
-                    let flags = get_dict_entry(doc, desc, b"Flags")
-                        .and_then(|o| o.as_i64().ok())
-                        .unwrap_or(0);
-                    if flags & (1 << 18) != 0 {
-                        return true;
-                    }
-                }
-            }
-        }
-    }
-    for key in ["baseFontName", "descendantBaseFontName", "fontName"] {
-        if let Some(name) = leaf.font[key].as_str() {
-            if font_name_indicates_bold(name) {
-                return true;
-            }
-        }
-    }
-    false
 }
 
 fn rgb_vec(v: &Value) -> [f64; 3] {

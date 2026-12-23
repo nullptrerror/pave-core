@@ -239,9 +239,14 @@ fn contrast_fixtures_enforce_wcag_aa_and_aaa() {
 
 /// The contrast ratios of the texts of a fixture that are below the minimum, from the top.
 fn low_ratios(name: &str) -> Vec<f64> {
+    ratios_of("text-contrast/below-aa", name)
+}
+
+/// The contrast ratios in the finding `id` of a fixture, from the top.
+fn ratios_of(id: &str, name: &str) -> Vec<f64> {
     let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
     let mut issues = report.issues.iter();
-    let Some(issue) = issues.find(|issue| issue.id == "text-contrast/below-aa") else {
+    let Some(issue) = issues.find(|issue| issue.id == id) else {
         return Vec::new();
     };
     let mut found: Vec<_> = (issue.occurrences.iter())
@@ -370,13 +375,43 @@ fn colours_are_converted_as_their_spaces_say() {
         ("contrast-icc-damaged", &[2.85, 2.85, 2.10]),
         ("contrast-icc-image", &[2.10]),
     ] {
-        let found = low_ratios(name);
-        let is_close = |(a, b): (&f64, &f64)| (a - b).abs() < 0.02;
-        assert!(
-            found.len() == expected.len() && found.iter().zip(expected).all(is_close),
-            "{name}: {found:?} instead of {expected:?}"
-        );
+        assert_ratios(name, &low_ratios(name), expected);
     }
+}
+
+fn assert_ratios(name: &str, found: &[f64], expected: &[f64]) {
+    let is_close = |(a, b): (&f64, &f64)| (a - b).abs() < 0.02;
+    assert!(
+        found.len() == expected.len() && found.iter().zip(expected).all(is_close),
+        "{name}: {found:?} instead of {expected:?}"
+    );
+}
+
+/// What a text shows depends on its render mode, and how much contrast it needs on its weight.
+#[test]
+fn texts_are_measured_as_they_are_painted() {
+    for (name, expected) in [
+        ("contrast-text-clip", &[2.85, 1.29] as &[f64]),
+        ("contrast-text-outlined", &[1.61, 1.61, 1.61]),
+        ("contrast-text-clip-beside", &[]),
+        ("contrast-bold-stroke", &[3.55, 3.55]),
+        ("contrast-bold-font", &[3.55; 4]),
+        ("contrast-invisible-tr3-exempt", &[]),
+        ("contrast-artifact", &[]),
+    ] {
+        assert_ratios(name, &low_ratios(name), expected);
+        assert!(findings_of("text-contrast", name)
+            .iter()
+            .all(|(finding, _)| finding != "not-checked"));
+    }
+}
+
+/// Text in an artifact is not part of the content, but people see it.
+#[test]
+fn light_text_in_artifacts_is_pointed_out() {
+    let id = "text-contrast/artifact";
+    assert_ratios(id, &ratios_of(id, "contrast-artifact"), &[1.41, 1.41, 1.25]);
+    assert_eq!(failures("contrast-artifact", "wcag"), [""; 0]);
 }
 
 #[test]

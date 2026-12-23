@@ -51,6 +51,11 @@ const MAX_NESTING: usize = 4096;
 pub type Matrix = [f64; 6];
 const IDENTITY: Matrix = [1., 0., 0., 1., 0., 0.];
 
+/// How much larger a matrix makes things, on average.
+fn scale_of(m: Matrix) -> f64 {
+    (m[0] * m[3] - m[1] * m[2]).abs().sqrt()
+}
+
 pub(crate) fn error(e: impl std::fmt::Display) -> String {
     format!("SEMANTIC_PDF_INVALID: {e}")
 }
@@ -2238,9 +2243,26 @@ struct State {
     clip_null: bool,
     /// Bounds of the clipping region (intersection of clip path bounds), when clipped.
     clip: Option<[f64; 4]>,
+    /// The clip made of the shapes of a text (ISO 32000-1, 9.3.6): the one that is active, and
+    /// the one of the current text object, which is active after it. 0 is none.
+    text_clip: u32,
+    next_text_clip: u32,
     rare: Option<std::rc::Rc<RareState>>,
 }
 impl State {
+    fn begin_text(&mut self) {
+        self.text_matrix = IDENTITY;
+        self.text_line = IDENTITY;
+        self.text_known = true;
+        self.next_text_clip = 0;
+    }
+
+    fn end_text(&mut self) {
+        if self.next_text_clip != 0 {
+            self.text_clip = std::mem::take(&mut self.next_text_clip);
+        }
+    }
+
     #[inline]
     fn rare_mut(&mut self) -> &mut RareState {
         std::rc::Rc::make_mut(
@@ -2307,6 +2329,8 @@ impl Default for State {
             stroke_cache: std::cell::Cell::new(None),
             fill_alpha: 1.,
             stroke_alpha: 1.,
+            text_clip: 0,
+            next_text_clip: 0,
             clip_null: false,
             clip: None,
             rare: None,
@@ -2917,6 +2941,8 @@ struct Walker<'a> {
     glyphs: u64,
     /// Strings shown.
     strings: u64,
+    /// Clips made of the shapes of a text.
+    text_clips: u32,
     /// Points of the path that is being built.
     path_points: u64,
     /// The page's part of what is read at the same time.
@@ -2991,6 +3017,7 @@ impl<'a> Walker<'a> {
             decoded_bytes: 0,
             mark_bytes: 0,
             glyphs: 0,
+            text_clips: 0,
             strings: 0,
             path_points: 0,
             share: None,
@@ -3175,13 +3202,18 @@ impl<'a> Walker<'a> {
                     r.set_opt_f64_slice("strokeColor", stroke_c.rgb.as_ref().map(|c| c.as_slice()));
                 }
             }
-            let is_lost = match (&fill_c, &stroke_c) {
-                (Some(color), _) => color.rgb.is_none() && state.fill_space.paints_unknown(),
-                (None, Some(color)) => color.rgb.is_none() && state.stroke_space.paints_unknown(),
-                (None, None) => false,
-            };
-            if kind == "text" && is_lost {
-                r.set_bool("lostColor", true);
+            if kind == "text" {
+                let is_lost = |rgb: Option<Option<_>>, space: &StateSpace| {
+                    rgb.is_some_and(|rgb| rgb.is_none()) && space.paints_unknown()
+                };
+                if is_lost(fill_c.as_ref().map(|c| c.rgb), &state.fill_space) {
+                    r.set_bool("lostFill", true);
+                }
+                if is_lost(stroke_c.as_ref().map(|c| c.rgb), &state.stroke_space) {
+                    r.set_bool("lostStroke", true);
+                }
+            } else if state.text_clip != 0 {
+                r.set_i64("textClip", state.text_clip.into());
             }
             if let Some(rare) = state.rare.as_deref() {
                 let fill_pat = if need_fill && state.fill_space.is_pattern() {
@@ -3812,15 +3844,14 @@ impl<'a> Walker<'a> {
                     "BT" => {
                         if objects.0 & 1 != 0 && num0(fast_nums, general_ops) {
                             objects.0 = 2;
-                            state.text_matrix = IDENTITY;
-                            state.text_line = IDENTITY;
-                            state.text_known = true;
+                            state.begin_text();
                             return Ok(());
                         }
                     }
                     "ET" => {
                         if objects.0 & 2 != 0 && num0(fast_nums, general_ops) {
                             objects.0 = 1;
+                            state.end_text();
                             return Ok(());
                         }
                     }
@@ -4849,10 +4880,7 @@ impl<'a> Walker<'a> {
                                     }
                                     r.set_bool("stroked", stroke);
                                     if stroke {
-                                        let scale = (state.ctm[0] * state.ctm[3]
-                                            - state.ctm[1] * state.ctm[2])
-                                            .abs()
-                                            .sqrt();
+                                        let scale = scale_of(state.ctm);
                                         if stream.is_some() {
                                             r.set_f64("userLineWidth", state.line_width);
                                         }
@@ -5214,11 +5242,8 @@ impl<'a> Walker<'a> {
                             _ => {}
                         }
                     }
-                    "BT" => {
-                        state.text_matrix = IDENTITY;
-                        state.text_line = IDENTITY;
-                        state.text_known = true;
-                    }
+                    "BT" => state.begin_text(),
+                    "ET" => state.end_text(),
                     "Tf" => {
                         state.font = op
                             .operands
@@ -5545,6 +5570,10 @@ impl<'a> Walker<'a> {
                             Some((r, f, g, k, w)) => (Some(r), f, Some(g), k, w),
                             None => (None, None, None, None, None),
                         };
+                        if matches!(state.render_mode, 4..=7) && state.next_text_clip == 0 {
+                            self.text_clips = self.text_clips.saturating_add(1);
+                            state.next_text_clip = self.text_clips;
+                        }
                         self.text_operands.push_show(self.leaves.len(), show);
                         self.leaf(
                             "text",
@@ -5567,6 +5596,12 @@ impl<'a> Walker<'a> {
                                     );
                                 }
                                 r.set_i64("renderMode", state.render_mode);
+                                if matches!(state.render_mode, 1 | 2 | 5 | 6) {
+                                    r.set_f64("lineWidth", state.line_width * scale_of(state.ctm));
+                                }
+                                if matches!(state.render_mode, 4..=7) {
+                                    r.set_i64("textClip", state.next_text_clip.into());
+                                }
                                 if text_runs.is_some() {
                                     r.set_written("textRuns", |out| {
                                         encode_opt_rects(text_runs.as_deref(), out)
