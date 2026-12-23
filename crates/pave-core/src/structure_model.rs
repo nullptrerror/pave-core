@@ -6,7 +6,7 @@
 
 use crate::content_model::{union, union_all, LeafKind, PageContent};
 use crate::hooks::{DefaultHooks, ScanHooks};
-use crate::models::{Bounds, Occurrence};
+use crate::models::{quoted, Bounds, Occurrence};
 use crate::pdf_utils::*;
 use crate::role_map::{structure_type, RoleMap};
 use lopdf::{Dictionary, Document, Object, ObjectId};
@@ -793,6 +793,16 @@ impl<'a> StructureModel<'a> {
     /// Where a finding about element `index` is: its page and bounds, or else its name.
     pub fn place(&self, index: usize) -> Occurrence {
         self.named(index, self.location(index))
+    }
+
+    /// Says that something is directly in element `index`, which the document may call otherwise.
+    pub fn in_element(&self, index: usize) -> String {
+        let element = &self.elements[index];
+        if element.role == element.mapped {
+            format!("In element {}", element.mapped)
+        } else {
+            format!("In element {} ({})", element.mapped, quoted(&element.role))
+        }
     }
 
     /// Says which element a finding is about, if `occurrence` has no bounds that show it.

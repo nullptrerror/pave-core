@@ -919,13 +919,17 @@ fn check_list_items(model: &StructureModel, collector: &mut IssueCollector) {
         if bodies == 1 {
             collector.record_pass(&["quality"]);
         } else {
-            collector.add_element_issue(
+            collector.add_element_issue_with(
                 model,
                 index,
                 "list-body/not-one",
                 "List item does not have exactly one body (LBody)",
                 "failed",
                 &["quality"],
+                match bodies {
+                    0 => "The item has no LBody".to_string(),
+                    _ => format!("The item has {bodies} LBody elements"),
+                },
             );
         }
     }

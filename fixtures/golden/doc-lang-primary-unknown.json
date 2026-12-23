@@ -52,7 +52,9 @@
       "occurrenceCount": 1,
       "documentOccurrences": 1,
       "occurrences": [
-        {}
+        {
+          "context": "The catalog /Lang is \"abcde\""
+        }
       ]
     },
     {
@@ -68,7 +70,9 @@
       "occurrenceCount": 1,
       "documentOccurrences": 1,
       "occurrences": [
-        {}
+        {
+          "context": "The catalog /Lang is \"abcde\""
+        }
       ]
     }
   ]

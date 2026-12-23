@@ -63,7 +63,8 @@
             "bottom": 618.0,
             "right": 160.0,
             "top": 634.0
-          }
+          },
+          "context": "Link to \"https://example.com/\", in element P"
         }
       ]
     }

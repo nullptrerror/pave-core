@@ -62,7 +62,8 @@
             "bottom": 583.04,
             "right": 75.6,
             "top": 619.04
-          }
+          },
+          "context": "Font PaveBoxCID: 1 in the dictionary and 0 in the data"
         }
       ]
     },
@@ -90,7 +91,8 @@
             "bottom": 583.04,
             "right": 75.6,
             "top": 619.04
-          }
+          },
+          "context": "Font PaveBoxCID: \"Adobe\" in the font and \"CustomReg\" in the CMap"
         }
       ]
     },
@@ -118,7 +120,8 @@
             "bottom": 583.04,
             "right": 75.6,
             "top": 619.04
-          }
+          },
+          "context": "Font PaveBoxCID: \"Identity\" in the font and \"CustomOrd\" in the CMap"
         }
       ]
     },
@@ -146,7 +149,8 @@
             "bottom": 583.04,
             "right": 75.6,
             "top": 619.04
-          }
+          },
+          "context": "Font PaveBoxCID: 0 in the font and 2 in the CMap"
         }
       ]
     }

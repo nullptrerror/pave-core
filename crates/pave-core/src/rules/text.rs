@@ -7,7 +7,7 @@
 use crate::collector::IssueCollector;
 use crate::content_model::{union, union_all, Leaf, LeafKind, PageContent};
 use crate::fasthash::FastMap;
-use crate::models::{Bounds, Occurrence};
+use crate::models::{quoted, Bounds, Occurrence};
 use crate::structure_model::{ContentRef, Kid, StructureModel};
 use crate::text::Glyph;
 use std::collections::HashSet;
@@ -119,12 +119,23 @@ fn check_mapping(
     } else {
         return true;
     };
+    let font = leaf.font["baseFontName"].as_str();
+    let font = font.map_or("Font without a name".to_string(), |name| {
+        format!("Font {name}")
+    });
+    let wrong = glyphs.iter().find(|g| match &g.text {
+        Some(text) => finding == "invalid" && has_invalid_value(text),
+        None => finding == "unmapped",
+    });
     collector.add_issue(
         &format!("unicode-mapping/{finding}"),
         caption,
         "failed",
         standards,
-        at(),
+        at().about(match wrong {
+            Some(glyph) => format!("{font}: character code {}", glyph.code),
+            None => font,
+        }),
     );
     false
 }
@@ -646,8 +657,9 @@ fn contains_link(text: &str) -> bool {
     })
 }
 
-/// The page, the owner, and the bounds of a marked-content sequence whose text has a web address.
-type LinkCandidate<'a> = (u32, Option<&'a str>, Option<Bounds>);
+/// The page, the owner, and the bounds of a marked-content sequence whose text has a web address,
+/// and the address.
+type LinkCandidate<'a> = (u32, Option<&'a str>, Option<Bounds>, String);
 
 /// Finds the web addresses in the marked-content sequences of one page.
 fn collect_link_candidates_on_page<'a>(
@@ -725,6 +737,8 @@ fn collect_link_candidates_on_page<'a>(
         if !contains_link(text_str) {
             continue;
         }
+        let mut words = text_str.split_whitespace();
+        let address = quoted(words.find(|w| contains_link(w)).unwrap_or(text_str));
         indices.clear();
         indices.extend(leaves.iter().map(|&(l, _)| l));
         let extent = crate::structure_model::node_bounds(
@@ -749,7 +763,7 @@ fn collect_link_candidates_on_page<'a>(
         if !on_page {
             continue;
         }
-        out.push((pc.page_number, mark.owner.as_deref(), bounds));
+        out.push((pc.page_number, mark.owner.as_deref(), bounds, address));
     }
 }
 
@@ -760,7 +774,7 @@ pub fn check_link_text(
     pages: &[PageContent],
     collector: &mut IssueCollector,
 ) {
-    let mut judge = |(page_number, owner, bounds): LinkCandidate<'_>| {
+    let mut judge = |(page_number, owner, bounds, address): LinkCandidate<'_>| {
         if owner.is_some_and(|o| model.owner_attached(o) && model.owner_chain_role(o, "Link")) {
             collector.record_pass(&["quality"]);
         } else {
@@ -769,7 +783,7 @@ pub fn check_link_text(
                 "Web address in the text is not a link",
                 "failed",
                 &["quality"],
-                Occurrence::at(Some(page_number), bounds),
+                Occurrence::at(Some(page_number), bounds).about(address),
             );
         }
     };
@@ -1093,7 +1107,7 @@ pub fn check_marked_content_position(
                         .flat_map(|l| l.rects.iter().flatten().copied()),
                 )
             };
-            let occurrence = Occurrence::at(Some(*page), bounds);
+            let occurrence = Occurrence::at(Some(*page), bounds).about(model.in_element(index));
             if fail {
                 collector.add_issue(
                     "content-placement/not-allowed",

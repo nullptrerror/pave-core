@@ -89,7 +89,8 @@
             "bottom": 628.0,
             "right": 132.0,
             "top": 638.0
-          }
+          },
+          "context": "In element Table, but its parts cannot be in this order"
         },
         {
           "pageNumber": 1,
@@ -98,7 +99,8 @@
             "bottom": 614.0,
             "right": 132.0,
             "top": 624.0
-          }
+          },
+          "context": "In element Table, but its parts cannot be in this order"
         }
       ]
     },
@@ -126,7 +128,8 @@
             "bottom": 586.0,
             "right": 132.0,
             "top": 596.0
-          }
+          },
+          "context": "In element Table, but its parts cannot be in this order"
         }
       ]
     },
@@ -154,7 +157,8 @@
             "bottom": 572.0,
             "right": 132.0,
             "top": 582.0
-          }
+          },
+          "context": "In element Table, but its parts cannot be in this order"
         }
       ]
     }

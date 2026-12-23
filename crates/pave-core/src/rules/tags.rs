@@ -7,7 +7,7 @@
 
 use crate::collector::IssueCollector;
 use crate::content_model::PageContent;
-use crate::models::Occurrence;
+use crate::models::{quoted, Occurrence};
 use crate::pdf_utils::{
     get_array, get_dict_entry, get_name_string, get_rect, get_str, string_key, StringKey,
 };
@@ -37,13 +37,14 @@ pub fn check_tags(model: &StructureModel, collector: &mut IssueCollector) {
                 .filter(|a| !a.trim().is_empty())
             {
                 if looks_generated(alt.trim()) {
-                    collector.add_element_issue(
+                    collector.add_element_issue_with(
                         model,
                         index,
                         "alt-quality/looks-generated",
                         "Alternative text looks like a file name or path",
                         "warning",
                         &["quality"],
+                        format!("The text is {}", quoted(&alt)),
                     );
                 } else {
                     collector.record_pass(&["quality"]);
@@ -78,13 +79,14 @@ fn check_figure(model: &StructureModel, index: usize, collector: &mut IssueColle
         Some(text) if !text.is_empty() => {
             collector.record_pass(UA_WCAG);
             if looks_generated(text) {
-                collector.add_element_issue(
+                collector.add_element_issue_with(
                     model,
                     index,
                     "alt-quality/looks-generated",
                     "Alternative text looks like a file name or path",
                     "warning",
                     &["quality"],
+                    format!("The text is {}", quoted(text)),
                 );
             } else {
                 collector.record_pass(&["quality"]);
@@ -126,13 +128,14 @@ fn check_toci_links(model: &StructureModel, index: usize, collector: &mut IssueC
             &["quality"],
         ),
         1 => collector.record_pass(&["quality"]),
-        _ => collector.add_element_issue(
+        links => collector.add_element_issue_with(
             model,
             index,
             "toc-link/multiple",
             "Table of contents entry has more than one link",
             "warning",
             &["quality"],
+            format!("The entry has {links} links"),
         ),
     }
 }

@@ -7,7 +7,7 @@
 
 use crate::collector::IssueCollector;
 use crate::context::ValidationContext;
-use crate::models::{Bounds, Occurrence};
+use crate::models::{quoted, Bounds, Occurrence};
 use crate::pdf_utils::*;
 use crate::role_map::structure_type;
 use crate::structure_model::{Above, Node, StructureModel};
@@ -108,6 +108,12 @@ pub fn check_annotations(
                     "Annotation is outside any Annot structure element",
                 ),
             };
+            // Says which link or what type of annotation it is.
+            let kind = || match check {
+                "link-tagging" => link_address(ctx, annot).map(|to| format!("Link to {to}")),
+                "annotation-tagging" => Some(format!("{subtype} annotation")),
+                _ => None,
+            };
             let shown = shown_on_page(ctx, annot, page_id);
             if !check.is_empty() && shown {
                 if !is_attached() {
@@ -116,17 +122,27 @@ pub fn check_annotations(
                         message,
                         "failed",
                         UA_WCAG,
-                        occurrence(),
+                        Occurrence {
+                            context: kind(),
+                            ..occurrence()
+                        },
                     );
                 } else if role.as_deref() == Some(tag) {
                     collector.record_pass(UA_WCAG);
                 } else {
+                    let owner = match &role {
+                        Some(role) => format!("element {role}"),
+                        None => "an element without a type".to_string(),
+                    };
                     collector.add_issue(
                         &format!("{check}/wrong-element"),
                         message,
                         "failed",
                         UA_WCAG,
-                        occurrence(),
+                        occurrence().about(match kind() {
+                            Some(kind) => format!("{kind}, in {owner}"),
+                            None => format!("In {owner}"),
+                        }),
                     );
                 }
             }
@@ -173,10 +189,20 @@ pub fn check_annotations(
                 caption,
                 "failed",
                 standards,
-                occurrence(),
+                Occurrence {
+                    context: kind(),
+                    ..occurrence()
+                },
             );
         }
     }
+}
+
+/// The web address that a link leads to, in quotation marks.
+fn link_address(ctx: &ValidationContext, link: &Dictionary) -> Option<String> {
+    let action = get_dict_entry(ctx.doc, link, b"A").and_then(|a| get_dict(ctx.doc, a))?;
+    let address = get_dict_entry(ctx.doc, action, b"URI").and_then(get_str)?;
+    Some(quoted(&address))
 }
 
 /// What the entries that may describe an object say about it.

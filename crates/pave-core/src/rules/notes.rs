@@ -4,6 +4,7 @@
 //! Note checks: `note-id` (PDF/UA), `note-label`, and `note-reference` (Quality).
 
 use crate::collector::IssueCollector;
+use crate::models::quoted;
 use crate::pdf_utils::{get_dict, get_dict_entry, get_name_string, string_key, StringKey};
 use crate::rules::toci::{
     destination_point, link_destination_object, resolve_destination, Destination,
@@ -74,13 +75,15 @@ pub fn check_notes(
                 if let Some(id) = id {
                     collector.record_pass(&["pdfua"]);
                     if !seen_note_ids.insert(id) {
-                        collector.add_element_issue(
+                        let id = model.text_entry(index, b"ID").unwrap_or_default();
+                        collector.add_element_issue_with(
                             model,
                             index,
                             "note-id-unique/duplicate",
                             "Two or more notes share the same /ID",
                             "failed",
                             &["pdfua", "wcag"],
+                            format!("The /ID is {}", quoted(&id)),
                         );
                     }
                 } else {

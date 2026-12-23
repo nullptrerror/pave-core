@@ -63,7 +63,8 @@
             "bottom": 250.0,
             "right": 50.0,
             "top": 200.0
-          }
+          },
+          "context": "Highlight annotation"
         }
       ]
     },
@@ -92,7 +93,8 @@
             "bottom": 250.0,
             "right": 50.0,
             "top": 200.0
-          }
+          },
+          "context": "Highlight annotation"
         }
       ]
     }
