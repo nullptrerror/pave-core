@@ -1,0 +1,157 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "tags-toci-targets.pdf",
+    "pages": 2,
+    "sizeBytes": 11063
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 142,
+        "warned": 0,
+        "failed": 1
+      }
+    },
+    "wcag": {
+      "status": "passed",
+      "counts": {
+        "passed": 134,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 15,
+        "warned": 4,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "link-description/missing",
+      "caption": "Link has no description (/Contents)",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.18.5",
+        "Matterhorn 28-012",
+        "ISO 32000-1:2008, 14.9.3"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 518.0,
+            "right": 200.0,
+            "top": 534.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "toc-target/not-a-heading",
+      "caption": "Title that this table of contents entry leads to is not tagged as a heading or caption",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "WCAG 2.2, 2.4.4"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 577.6,
+            "right": 165.60000000000002,
+            "top": 589.6
+          }
+        }
+      ]
+    },
+    {
+      "id": "toc-target/wrong-heading",
+      "caption": "Table of contents entry does not lead to the matching heading",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "WCAG 2.2, 2.4.4"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 557.6,
+            "right": 136.8,
+            "top": 569.6
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 537.6,
+            "right": 165.60000000000002,
+            "top": 549.6
+          }
+        }
+      ]
+    },
+    {
+      "id": "toc-target/invalid",
+      "caption": "Link of this table of contents entry has no valid target",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "WCAG 2.2, 2.4.4"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 517.6,
+            "right": 79.2,
+            "top": 529.6
+          }
+        }
+      ]
+    }
+  ]
+}

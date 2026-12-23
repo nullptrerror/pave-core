@@ -1,0 +1,81 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "list-labels-in-body.pdf",
+    "pages": 1,
+    "sizeBytes": 8906
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "passed",
+      "counts": {
+        "passed": 84,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "passed",
+      "counts": {
+        "passed": 85,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 10,
+        "warned": 2,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "list-label/in-body",
+      "caption": "Labels of the list items are not tagged as Lbl",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 01-006",
+        "ISO 32000-1:2008, Table 336",
+        "WCAG 2.2, 1.3.1"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 597.6,
+            "right": 136.8,
+            "top": 629.6
+          },
+          "context": "The items start with 1. and 2."
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 537.6,
+            "right": 138.8,
+            "top": 569.6
+          },
+          "context": "The items start with a bullet"
+        }
+      ]
+    }
+  ]
+}

@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **363**
+Total fixtures: **367**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -187,10 +187,13 @@ Total fixtures: **363**
 | `pdfs/link-no-contents.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a tagged link annotation without Contents |
 | `pdfs/link-not-tagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a link annotation not in the structure tree |
 | `pdfs/link-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Link element holding its text and annotation (OBJR), with Contents |
+| `pdfs/list-labels-in-body.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a list whose items start with 1. and 2. and a list whose items start with a bullet, all in the LBody elements (ISO 32000-1, Table 336) |
+| `pdfs/list-labels-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | lists with bullets and the right ListNumbering or none, and lists without labels: plain text, years, one item |
 | `pdfs/list-numbering-disc.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a list with the labels 1. and 2. whose ListNumbering is Disc (ISO 14289-1, 7.6) |
 | `pdfs/list-numbering-missing-untagged-labels.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a list without Lbl elements and ListNumbering whose items start with (a), (b), and (c) (ISO 14289-1, 7.6) |
 | `pdfs/list-numbering-missing.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a list with the labels 1. and 2. that has no ListNumbering (ISO 14289-1, 7.6) |
 | `pdfs/list-numbering-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | lists whose ListNumbering comes from an attribute class or an outer list, and lists that need none: bullets, years, one item |
+| `pdfs/list-numbering-other-bullet.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two lists with the label •: one whose ListNumbering is Decimal, and one whose ListNumbering is Square (ISO 32000-1, Table 347) |
 | `pdfs/list-numbering-other-style.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a list with the labels i. and ii. whose ListNumbering is Decimal (ISO 32000-1, Table 347) |
 | `pdfs/list-tagging-bullets.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two paragraphs that start with a bullet instead of a list (Matterhorn 16-003) |
 | `pdfs/list-tagging-numbers.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | three paragraphs that start with 1., 2., and 3. instead of a list (Matterhorn 16-003) |
@@ -295,6 +298,7 @@ Total fixtures: **363**
 | `pdfs/tags-tbody-after-tr.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table with a row and then a TBody |
 | `pdfs/tags-tbody-first.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table whose rows are in a TBody with no THead before it |
 | `pdfs/tags-thead-twice.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table with two THead elements and a TFoot before its last row |
+| `pdfs/tags-toci-targets.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | six TOC entries: to the page and to just above the heading, both right, to a title that is a paragraph, above another heading, to a page without the title, and a page number whose link has no target |
 | `pdfs/tags-toci-wrong-destination.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a TOC entry whose link goes to the right page but 400 pt below the heading |
 | `pdfs/tags-used-as-root.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | elements of 25 types directly under the StructTreeRoot |
 | `pdfs/text-actualtext-gibberish.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Span whose ActualText is letters in no language |
