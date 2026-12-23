@@ -113,6 +113,15 @@ jobs:
           node scripts/prepare-npm-pkg.mjs --pkg-dir crates/pave-wasm/pkg-web
           (cd crates/pave-wasm/pkg-web && npm pack --dry-run)
 
+      - name: Size of the WebAssembly file
+        run: |
+          limit=4800000
+          file=crates/pave-wasm/pkg-web/pave_wasm_bg.wasm
+          size=$(stat --format %s "$file")
+          text="The WebAssembly file has $size bytes, $(gzip --best --stdout "$file" | wc --bytes) with gzip. The limit is $limit."
+          echo "$text" | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$size" -le "$limit"
+
       - name: Compile a TypeScript program against the package declarations
         run: npx --yes --package typescript@5.9.3 tsc --project crates/pave-wasm/types-test
 
