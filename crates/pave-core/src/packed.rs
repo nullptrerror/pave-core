@@ -13,7 +13,7 @@
 //! and kept with the page (or the record); `Raw` indexes like the `Value` it stands for, so
 //! readers do not change. `refresh` gives copies that decode for themselves: dropping them
 //! frees what rasterizing a page decoded (see `PageContent::fresh`).
-use crate::leafcode::{decode, Key, KeyLists, Record, RecordBatch};
+use crate::leafcode::{decode, Key, Record, RecordBatch};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -312,56 +312,6 @@ impl<const N: usize> PageKeySlots<N> {
     }
 }
 
-type PositionEntry<const N: usize> = (Arc<[Key]>, [Option<usize>; N]);
-
-/// Small MRU cache mapping a record's shared key list (`Arc<[Key]>`) to precomputed
-/// field positions for a fixed key set, eliminating per-leaf key scans across pages.
-pub struct FieldPositionsCache<const N: usize> {
-    entries: Vec<PositionEntry<N>>,
-}
-
-impl<const N: usize> Default for FieldPositionsCache<N> {
-    fn default() -> Self {
-        Self {
-            entries: Vec::new(),
-        }
-    }
-}
-
-impl<const N: usize> FieldPositionsCache<N> {
-    const CAP: usize = 8;
-
-    #[inline]
-    fn get_or_compute(&mut self, record: &Record, keys: &[&str; N]) -> [Option<usize>; N] {
-        let Some(shared) = record.shared_keys() else {
-            return record.positions(keys);
-        };
-        if let Some((first_arc, first_pos)) = self.entries.first() {
-            if Arc::ptr_eq(first_arc, shared) {
-                return *first_pos;
-            }
-        }
-        if let Some(i) = self
-            .entries
-            .iter()
-            .skip(1)
-            .position(|(a, _)| Arc::ptr_eq(a, shared))
-        {
-            let idx = i + 1;
-            let pos = self.entries[idx].1;
-            let entry = self.entries.remove(idx);
-            self.entries.insert(0, entry);
-            return pos;
-        }
-        let pos = record.positions(keys);
-        if self.entries.len() == Self::CAP {
-            self.entries.pop();
-        }
-        self.entries.insert(0, (shared.clone(), pos));
-        pos
-    }
-}
-
 impl Raw {
     /// Bytes of the packed fields of all leaves of the page, 0 if they are not packed.
     pub fn page_bytes(&self) -> usize {
@@ -633,49 +583,6 @@ impl Raw {
             ]);
         }
         None
-    }
-
-    /// Cached variant of `encoded_fields` using a per-builder `FieldPositionsCache` to reuse
-    /// key positions across records sharing the same `Arc<[Key]>`.
-    #[inline]
-    pub fn encoded_fields_cached<const N: usize>(
-        &self,
-        keys: &[&str; N],
-        cache: &mut FieldPositionsCache<N>,
-    ) -> Option<[Option<&[u8]>; N]> {
-        match &self.0 {
-            Repr::Record(fields) => Some(
-                cache
-                    .get_or_compute(&fields.record, keys)
-                    .map(|i| i.map(|i| fields.record.value_bytes(i))),
-            ),
-            _ => None,
-        }
-    }
-
-    /// Takes the keys out of the object (a packed one is decoded first); a record whose keys
-    /// are shared keeps them shared (`Record::retain_in`, with `lists`).
-    pub fn remove(&mut self, keys: &[&str], lists: &mut KeyLists) {
-        if let Repr::Packed(..) = self.0 {
-            self.0 = Repr::Owned(self.to_value());
-        }
-        match &mut self.0 {
-            Repr::Record(fields) => {
-                // (Most keys are none of these by their length.)
-                let lengths = keys.iter().fold(0u64, |m, k| m | 1 << k.len().min(63));
-                fields.record.retain_in(
-                    |key| lengths & 1 << key.len().min(63) == 0 || !keys.contains(&key),
-                    lists,
-                );
-                fields.read = OnceLock::new();
-            }
-            Repr::Owned(Value::Object(map)) => {
-                for key in keys {
-                    map.remove(*key);
-                }
-            }
-            _ => {}
-        }
     }
 }
 

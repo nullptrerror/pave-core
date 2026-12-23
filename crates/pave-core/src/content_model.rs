@@ -504,7 +504,7 @@ pub struct PageContent {
     pub unread: Vec<Unread>,
     /// Colour operators with mismatched operand counts (ISO 32000-1, 8.6.8).
     pub invalid_colours: Vec<String>,
-    /// Content-stream defects detected during lenient page analysis.
+    /// Defects of the content streams.
     pub content_defects: Vec<String>,
     /// `(stream_id, mcid)` -> leaf indices belonging to that marked-content sequence.
     pub sequences: HashMap<(Option<String>, i64), Vec<usize>>,
@@ -652,6 +652,11 @@ fn rect(value: &Value) -> Option<Bounds> {
     rect_of(value)
 }
 
+fn finite_box(b: [f64; 4]) -> Option<Bounds> {
+    let finite = b.iter().all(|v| v.is_finite());
+    finite.then(|| Bounds::new(b[0], b[1], b[2], b[3]))
+}
+
 trait Node<'a>: Copy {
     type Items: Iterator<Item = Self>;
     fn items(self) -> Option<Self::Items>;
@@ -660,7 +665,6 @@ trait Node<'a>: Copy {
     fn u64(self) -> Option<u64>;
     fn i64(self) -> Option<i64>;
     fn boolean(self) -> Option<bool>;
-    fn number(self) -> bool;
     fn str(self) -> Option<&'a str>;
     fn null(self) -> bool;
     fn at(self, i: usize) -> Option<Self> {
@@ -687,9 +691,6 @@ impl<'a> Node<'a> for &'a Value {
     }
     fn boolean(self) -> Option<bool> {
         self.as_bool()
-    }
-    fn number(self) -> bool {
-        self.is_number()
     }
     fn str(self) -> Option<&'a str> {
         self.as_str()
@@ -719,9 +720,6 @@ impl<'a> Node<'a> for crate::leafcode::View<'a> {
     fn boolean(self) -> Option<bool> {
         self.as_bool()
     }
-    fn number(self) -> bool {
-        self.is_number()
-    }
     fn str(self) -> Option<&'a str> {
         self.as_str()
     }
@@ -730,70 +728,27 @@ impl<'a> Node<'a> for crate::leafcode::View<'a> {
     }
 }
 
-static NULL_VALUE: Value = Value::Null;
-
-struct Found<'v, const N: usize> {
-    value: &'v Raw,
-    keys: &'static [&'static str; N],
-    encoded: Option<[Option<&'v [u8]>; N]>,
-}
-
-impl<'v, const N: usize> Found<'v, N> {
-    fn of_cached(
-        value: &'v Raw,
-        keys: &'static [&'static str; N],
-        cache: &mut crate::packed::FieldPositionsCache<N>,
-    ) -> Self {
-        Found {
-            value,
-            keys,
-            encoded: value.encoded_fields_cached(keys, cache),
-        }
-    }
-
-    fn encoded(&self, k: usize) -> Option<&'v [u8]> {
-        self.encoded.as_ref().and_then(|e| e[k])
-    }
-
-    fn read<R>(
-        &self,
-        k: usize,
-        view: impl FnOnce(crate::leafcode::View<'v>) -> R,
-        object: impl FnOnce(&'v Value) -> R,
-    ) -> R {
-        match &self.encoded {
-            Some(encoded) => match encoded[k] {
-                Some(bytes) => view(crate::leafcode::View::new(bytes)),
-                None => object(&NULL_VALUE),
-            },
-            None => object(&self.value[self.keys[k]]),
-        }
-    }
-}
-
 mod leaf_key {
     pub const KIND: usize = 0;
     pub const TEXT_RUNS: usize = 1;
-    pub const OPERANDS: usize = 2;
-    pub const BOUNDS: usize = 3;
-    pub const LINE_WIDTH: usize = 4;
-    pub const STROKED: usize = 5;
-    pub const CTM: usize = 6;
-    pub const MARKED_CONTENT: usize = 7;
-    pub const FONT_METADATA: usize = 8;
-    pub const ARTIFACT: usize = 9;
-    pub const STREAM_OBJECT_ID: usize = 10;
-    pub const RASTER_OPERATOR: usize = 11;
-    pub const OPERATOR: usize = 12;
-    pub const GLYPH_RECTS: usize = 13;
-    pub const PLACEMENT: usize = 14;
-    pub const TEXT_RUN_FLIPS: usize = 15;
-    pub const CLIP_SHAPE_IDS: usize = 16;
-    pub const KEYS: [&str; 17] = {
-        let mut k = [""; 17];
+    pub const BOUNDS: usize = 2;
+    pub const LINE_WIDTH: usize = 3;
+    pub const STROKED: usize = 4;
+    pub const CTM: usize = 5;
+    pub const MARKED_CONTENT: usize = 6;
+    pub const FONT_METADATA: usize = 7;
+    pub const ARTIFACT: usize = 8;
+    pub const STREAM_OBJECT_ID: usize = 9;
+    pub const RASTER_OPERATOR: usize = 10;
+    pub const OPERATOR: usize = 11;
+    pub const GLYPH_RECTS: usize = 12;
+    pub const PLACEMENT: usize = 13;
+    pub const TEXT_RUN_FLIPS: usize = 14;
+    pub const CLIP_SHAPE_IDS: usize = 15;
+    pub const KEYS: [&str; 16] = {
+        let mut k = [""; 16];
         k[KIND] = "kind";
         k[TEXT_RUNS] = "textRuns";
-        k[OPERANDS] = "operands";
         k[BOUNDS] = "bounds";
         k[LINE_WIDTH] = "lineWidth";
         k[STROKED] = "stroked";
@@ -813,13 +768,11 @@ mod leaf_key {
 }
 
 mod string_key {
-    pub const OPERANDS: usize = 0;
-    pub const TEXT_RUN_STRINGS: usize = 1;
-    pub const FONT_NAME: usize = 2;
-    pub const STREAM_OBJECT_ID: usize = 3;
-    pub const KEYS: [&str; 4] = {
-        let mut k = [""; 4];
-        k[OPERANDS] = "operands";
+    pub const TEXT_RUN_STRINGS: usize = 0;
+    pub const FONT_NAME: usize = 1;
+    pub const STREAM_OBJECT_ID: usize = 2;
+    pub const KEYS: [&str; 3] = {
+        let mut k = [""; 3];
         k[TEXT_RUN_STRINGS] = "textRunStrings";
         k[FONT_NAME] = "fontName";
         k[STREAM_OBJECT_ID] = "streamObjectId";
@@ -947,14 +900,6 @@ fn marks_of<'a, N: Node<'a>>(value: N) -> Vec<Mark> {
         .unwrap_or_default()
 }
 
-pub fn leaves_with_clips(values: Vec<Value>, table: Vec<Value>) -> Vec<Leaf> {
-    raw_leaves_with_clips(
-        values.into_iter().map(Raw::owned),
-        table,
-        &mut FontShare::default(),
-    )
-}
-
 type SharedFont = (std::sync::Arc<Value>, Option<std::sync::Arc<str>>);
 type SharedFonts = std::sync::Arc<std::sync::Mutex<HashMap<Vec<u8>, SharedFont>>>;
 
@@ -964,8 +909,6 @@ struct FontShare {
     none: Option<SharedFont>,
     marks: Option<(Vec<u8>, std::sync::Arc<[Mark]>)>,
     empty_marks: std::sync::Arc<[Mark]>,
-    key_lists: crate::leafcode::KeyLists,
-    leaf_pos: crate::packed::FieldPositionsCache<17>,
 }
 
 impl Default for FontShare {
@@ -976,8 +919,6 @@ impl Default for FontShare {
             none: None,
             marks: None,
             empty_marks: std::sync::Arc::from(Vec::<Mark>::new()),
-            key_lists: crate::leafcode::KeyLists::default(),
-            leaf_pos: crate::packed::FieldPositionsCache::default(),
         }
     }
 }
@@ -990,7 +931,7 @@ impl FontShare {
         }
     }
 
-    fn marks_encoded(&mut self, encoded: Option<&[u8]>) -> std::sync::Arc<[Mark]> {
+    fn marks(&mut self, encoded: Option<&[u8]>) -> std::sync::Arc<[Mark]> {
         let Some(bytes) = encoded else {
             return self.empty_marks.clone();
         };
@@ -1014,7 +955,7 @@ impl FontShare {
         marks
     }
 
-    fn get_encoded(&mut self, encoded: Option<&[u8]>) -> SharedFont {
+    fn get(&mut self, encoded: Option<&[u8]>) -> SharedFont {
         let shared = |font: Value| {
             let id = font["objectId"].as_str().map(std::sync::Arc::from);
             (std::sync::Arc::new(font), id)
@@ -1048,41 +989,20 @@ impl FontShare {
         font
     }
 
-    fn marks(&mut self, value: &Raw, encoded: Option<&[u8]>) -> std::sync::Arc<[Mark]> {
-        let Some(bytes) = encoded else {
-            return parse_marks(&value["markedContent"]).into();
-        };
-        self.marks_encoded(Some(bytes))
-    }
-
     #[inline]
     fn none_font(&mut self) -> SharedFont {
         self.none
             .get_or_insert_with(|| (std::sync::Arc::new(Value::Null), None))
             .clone()
     }
-
-    fn get(&mut self, value: &Raw, encoded: Option<&[u8]>) -> SharedFont {
-        let shared = |font: Value| {
-            let id = font["objectId"].as_str().map(std::sync::Arc::from);
-            (std::sync::Arc::new(font), id)
-        };
-        let Some(bytes) = encoded else {
-            if value["fontMetadata"].is_null() {
-                return self.none.get_or_insert_with(|| shared(Value::Null)).clone();
-            }
-            return shared(value["fontMetadata"].clone());
-        };
-        self.get_encoded(Some(bytes))
-    }
 }
 
 fn leaf_from_record_ref(
     rec: crate::leafcode::RecordRef<'_>,
-    positions: &[Option<usize>; 17],
+    positions: &[Option<usize>; 16],
     table: &[std::sync::Arc<Value>],
     fonts: &mut FontShare,
-    sidecar_string_count: Option<usize>,
+    string_count: usize,
 ) -> Option<Leaf> {
     use leaf_key::*;
     let field = |k: usize| -> Option<&[u8]> { positions[k].map(|i| rec.value_bytes(i)) };
@@ -1102,12 +1022,7 @@ fn leaf_from_record_ref(
             match field(TEXT_RUNS).and_then(|b| run_rects(crate::leafcode::View::new(b))) {
                 Some(rects) => rects,
                 None => {
-                    let count = sidecar_string_count
-                        .unwrap_or_else(|| {
-                            field(OPERANDS)
-                                .map_or(0, |b| string_count(crate::leafcode::View::new(b)))
-                        })
-                        .max(1);
+                    let count = string_count.max(1);
                     if count == 1 {
                         Rects::One(None)
                     } else {
@@ -1158,9 +1073,9 @@ fn leaf_from_record_ref(
     } else {
         Vec::new()
     };
-    let marks = fonts.marks_encoded(field(MARKED_CONTENT));
+    let marks = fonts.marks(field(MARKED_CONTENT));
     let (font, font_object) = if kind == LeafKind::Text {
-        fonts.get_encoded(field(FONT_METADATA))
+        fonts.get(field(FONT_METADATA))
     } else {
         fonts.none_font()
     };
@@ -1205,10 +1120,10 @@ fn decode_strings_from_ref(
     decoders: &mut Decoders,
     glyphs: &mut Vec<Glyph>,
     rec: crate::leafcode::RecordRef<'_>,
-    positions: &[Option<usize>; 4],
+    positions: &[Option<usize>; 3],
     leaf: &mut Leaf,
     page: ObjectId,
-    text_ops: Option<(&crate::walker::TextOperands, usize, usize)>,
+    (ops, strings): (&crate::walker::TextOperands, std::ops::Range<usize>),
 ) {
     if leaf.kind != LeafKind::Text {
         return;
@@ -1245,99 +1160,57 @@ fn decode_strings_from_ref(
         _ => None,
     };
 
-    // Zero-allocation fast path when raw text operands were captured into the sidecar.
-    if let Some((ops, start, end)) = text_ops {
-        let kept = field(TEXT_RUN_STRINGS).and_then(|b| indices_of(crate::leafcode::View::new(b)));
-        let total = end - start;
-        let run_count = leaf.rects.len();
-        leaf.strings = Runs::collect_in(0..run_count, glyphs, |i, out| {
-            let entry_idx = match &kept {
-                Some(k) => match k.get(i) {
-                    Some(&idx) if idx < total => start + idx,
-                    _ => return false,
-                },
-                None if i < total => start + i,
-                None => return false,
-            };
-            match decoder {
-                Some(decoder) => {
-                    decoder.decode_into(ops.entry_bytes(entry_idx), out);
-                    true
-                }
-                None => false,
-            }
-        });
-        leaf.to_unicode = decoder.is_some_and(|d| d.has_to_unicode_stream());
-        // Only build dense group mapping when multiple strings collapse into fewer groups.
-        let need_merge = match &kept {
-            None => {
-                total == run_count && total > 1 && (ops.entry_group(end - 1) as usize) + 1 < total
-            }
-            Some(k) => k.len() == run_count && k.len() > 1,
+    let (start, end) = (strings.start, strings.end);
+    let kept = field(TEXT_RUN_STRINGS).and_then(|b| indices_of(crate::leafcode::View::new(b)));
+    let total = end - start;
+    let run_count = leaf.rects.len();
+    leaf.strings = Runs::collect_in(0..run_count, glyphs, |i, out| {
+        let entry_idx = match &kept {
+            Some(k) => match k.get(i) {
+                Some(&idx) if idx < total => start + idx,
+                _ => return false,
+            },
+            None if i < total => start + i,
+            None => return false,
         };
-        if need_merge {
-            let groups: Vec<usize> = match &kept {
-                None => (start..end)
-                    .map(|idx| ops.entry_group(idx) as usize)
-                    .collect(),
-                Some(k) => {
-                    let mut dense: Vec<(u32, usize)> = Vec::with_capacity(k.len());
-                    for &idx in k {
-                        if idx >= total {
-                            break;
-                        }
-                        let g = ops.entry_group(start + idx);
-                        let next = match dense.last() {
-                            Some(&(last, n)) if last == g => n,
-                            Some(&(_, n)) => n + 1,
-                            None => 0,
-                        };
-                        dense.push((g, next));
-                    }
-                    dense.into_iter().map(|(_, n)| n).collect()
-                }
-            };
-            merge_leaf_groups(leaf, &groups);
-        }
-        return;
-    }
-
-    let mut strings = field(OPERANDS)
-        .map(|b| string_bytes(crate::leafcode::View::new(b)))
-        .unwrap_or_default();
-    let mut groups = field(OPERANDS)
-        .map(|b| string_groups(crate::leafcode::View::new(b)))
-        .unwrap_or_else(|| vec![0]);
-    if let Some(kept) =
-        field(TEXT_RUN_STRINGS).and_then(|b| indices_of(crate::leafcode::View::new(b)))
-    {
-        strings = kept
-            .iter()
-            .filter_map(|&k| strings.get(k).cloned())
-            .collect();
-        let mut dense = Vec::new();
-        for &k in &kept {
-            let Some(&g) = groups.get(k) else { break };
-            let next = match dense.last() {
-                Some(&(last, n)) if last == g => n,
-                Some(&(_, n)) => n + 1,
-                None => 0,
-            };
-            dense.push((g, next));
-        }
-        groups = dense.into_iter().map(|(_, n)| n).collect();
-    }
-    leaf.strings = Runs::collect_in(0..leaf.rects.len(), glyphs, |i, out| {
-        match (decoder, strings.get(i)) {
-            (Some(decoder), Some(bytes)) => {
-                decoder.decode_into(bytes, out);
+        match decoder {
+            Some(decoder) => {
+                decoder.decode_into(ops.entry_bytes(entry_idx), out);
                 true
             }
-            _ => false,
+            None => false,
         }
     });
     leaf.to_unicode = decoder.is_some_and(|d| d.has_to_unicode_stream());
-    merge_leaf_groups(leaf, &groups);
+    // Only build dense group mapping when multiple strings collapse into fewer groups.
+    let need_merge = match &kept {
+        None => total == run_count && total > 1 && (ops.entry_group(end - 1) as usize) + 1 < total,
+        Some(k) => k.len() == run_count && k.len() > 1,
+    };
+    if need_merge {
+        let groups: Vec<usize> = match &kept {
+            None => (start..end)
+                .map(|idx| ops.entry_group(idx) as usize)
+                .collect(),
+            Some(k) => {
+                let mut dense: Vec<(u32, usize)> = Vec::with_capacity(k.len());
+                for &idx in k {
+                    if idx >= total {
+                        break;
+                    }
+                    let g = ops.entry_group(start + idx);
+                    let next = match dense.last() {
+                        Some(&(last, n)) if last == g => n,
+                        Some(&(_, n)) => n + 1,
+                        None => 0,
+                    };
+                    dense.push((g, next));
+                }
+                dense.into_iter().map(|(_, n)| n).collect()
+            }
+        };
+        merge_leaf_groups(leaf, &groups);
+    }
 }
 
 fn merge_leaf_groups(leaf: &mut Leaf, groups: &[usize]) {
@@ -1376,170 +1249,6 @@ fn merge_leaf_groups(leaf: &mut Leaf, groups: &[usize]) {
     }
 }
 
-fn raw_leaves_with_clips(
-    raws: impl Iterator<Item = Raw>,
-    table: Vec<Value>,
-    fonts: &mut FontShare,
-) -> Vec<Leaf> {
-    let table: Vec<std::sync::Arc<Value>> = table.into_iter().map(std::sync::Arc::new).collect();
-    let mut last: Option<std::sync::Arc<[Mark]>> = None;
-    let mut out = Vec::with_capacity(raws.size_hint().0);
-    for raw in raws {
-        let Some(mut l) = leaf_owned(raw, &table, fonts) else {
-            continue;
-        };
-        match &last {
-            Some(marks) if std::sync::Arc::ptr_eq(marks, &l.marks) || **marks == *l.marks => {
-                l.marks = marks.clone()
-            }
-            _ => last = Some(l.marks.clone()),
-        }
-        out.push(l);
-    }
-    out
-}
-
-fn leaf_owned(
-    mut value: Raw,
-    table: &[std::sync::Arc<Value>],
-    fonts: &mut FontShare,
-) -> Option<Leaf> {
-    use leaf_key::*;
-    let found = Found::of_cached(&value, &KEYS, &mut fonts.leaf_pos);
-    let kind = match found.read(KIND, str_of, str_of)? {
-        "text" => LeafKind::Text,
-        "path" => LeafKind::Path,
-        "image" => LeafKind::Image,
-        "shading" => LeafKind::Shading,
-        "form" => LeafKind::Form,
-        _ => return None,
-    };
-    let rects = match kind {
-        LeafKind::Text => match found.read(TEXT_RUNS, run_rects, run_rects) {
-            Some(rects) => rects,
-            None => {
-                let count = found.read(OPERANDS, string_count, string_count).max(1);
-                if count == 1 {
-                    Rects::One(None)
-                } else {
-                    Rects::Many(vec![None; count])
-                }
-            }
-        },
-        _ => Rects::one(found.read(BOUNDS, rect_of, rect_of).map(|r| {
-            match found.read(LINE_WIDTH, f64_of, f64_of) {
-                Some(w) if found.read(STROKED, bool_of, bool_of) == Some(true) => {
-                    let (hx, hy) = match found.read(CTM, matrix_of, matrix_of) {
-                        Some(m) => {
-                            let det = (m[0] * m[3] - m[1] * m[2]).abs().sqrt();
-                            if det > 0.0 {
-                                let h = w / 2.0 / det;
-                                (h * m[0].hypot(m[2]), h * m[1].hypot(m[3]))
-                            } else {
-                                (w / 2.0, w / 2.0)
-                            }
-                        }
-                        None => (w / 2.0, w / 2.0),
-                    };
-                    Bounds::new(r.left - hx, r.bottom - hy, r.right + hx, r.top + hy)
-                }
-                _ => r,
-            }
-        })),
-    };
-    let clip_shapes = if table.is_empty() {
-        Vec::new()
-    } else if let Some(ids) = found.read(CLIP_SHAPE_IDS, indices_of, indices_of) {
-        let mut shapes = Vec::with_capacity(ids.len());
-        shapes.extend(ids.into_iter().filter_map(|i| table.get(i).cloned()));
-        shapes
-    } else {
-        Vec::new()
-    };
-    let marks = fonts.marks(&value, found.encoded(MARKED_CONTENT));
-    let (font, font_object) = fonts.get(&value, found.encoded(FONT_METADATA));
-    let (glyph_rects, flips) = if kind == LeafKind::Text {
-        (
-            found.read(GLYPH_RECTS, run_cells, run_cells),
-            found.read(TEXT_RUN_FLIPS, run_flips, run_flips),
-        )
-    } else {
-        (Runs::default(), Vec::new())
-    };
-    let mut leaf = Leaf {
-        kind,
-        rects,
-        marks,
-        artifact: found.read(ARTIFACT, bool_of, bool_of).unwrap_or(false),
-        in_form: !found.read(STREAM_OBJECT_ID, null_of, null_of),
-        operator: found
-            .read(RASTER_OPERATOR, str_of, str_of)
-            .or_else(|| found.read(OPERATOR, str_of, str_of))
-            .map(lopdf::content::operator_name),
-        font_object,
-        font,
-        raw: Raw::default(),
-        clip_shapes,
-        strings: Runs::default(),
-        glyph_rects,
-        placement: found.read(PLACEMENT, matrix_of, matrix_of),
-        flips,
-        to_unicode: false,
-    };
-    if kind == LeafKind::Text {
-        value.remove(
-            &["textRuns", "textRunFlips", "glyphOrigins", "glyphRects"],
-            &mut fonts.key_lists,
-        );
-    }
-    leaf.raw = value;
-    Some(leaf)
-}
-
-fn string_count<'a, N: Node<'a>>(operands: N) -> usize {
-    string_bytes(operands).len()
-}
-
-fn string_bytes<'a, N: Node<'a>>(operands: N) -> Vec<Vec<u8>> {
-    let bytes = |v: N| -> Option<Vec<u8>> {
-        v.field("bytes")?
-            .items()?
-            .map(|b| b.u64().map(|b| b as u8))
-            .collect()
-    };
-    let last = operands.items().and_then(|o| o.last());
-    match last.map(|l| (l, l.items())) {
-        Some((_, Some(items))) => items.filter_map(bytes).collect(),
-        Some((other, None)) => bytes(other).into_iter().collect(),
-        None => Vec::new(),
-    }
-}
-
-fn string_groups<'a, N: Node<'a>>(operands: N) -> Vec<usize> {
-    let Some(items) = operands
-        .items()
-        .and_then(|o| o.last())
-        .and_then(Node::items)
-    else {
-        return vec![0];
-    };
-    let mut groups = Vec::new();
-    let mut group = 0usize;
-    let mut pending_split = false;
-    for item in items {
-        if item.field("bytes").is_some() {
-            if pending_split && !groups.is_empty() {
-                group += 1;
-            }
-            pending_split = false;
-            groups.push(group);
-        } else if item.number() {
-            pending_split = true;
-        }
-    }
-    groups
-}
-
 fn page_resources(doc: &Document, page: ObjectId) -> Option<&lopdf::Dictionary> {
     let mut node = doc.get_dictionary(page).ok();
     for _ in 0..64 {
@@ -1556,54 +1265,6 @@ fn page_resources(doc: &Document, page: ObjectId) -> Option<&lopdf::Dictionary> 
             .and_then(|p| doc.get_dictionary(p).ok());
     }
     None
-}
-
-/// Leaves of a Form XObject painted with `ctm` (using default hooks).
-pub fn form_leaves(doc: &Document, form: ObjectId, ctm: [f64; 6]) -> Option<Vec<Leaf>> {
-    form_leaves_with_hooks(doc, form, ctm, &DEFAULT_HOOKS)
-}
-
-/// Leaves of a Form XObject painted with `ctm` and `hooks`.
-pub fn form_leaves_with_hooks(
-    doc: &Document,
-    form: ObjectId,
-    ctm: [f64; 6],
-    hooks: &dyn ScanHooks,
-) -> Option<Vec<Leaf>> {
-    crate::walker::form_leaves_with_hooks(doc, form, ctm, hooks)
-        .ok()
-        .map(|(values, clips)| leaves_with_clips(values, clips))
-}
-
-/// Leaves of a tiling pattern cell painted with `matrix` (using default hooks).
-pub fn pattern_leaves(doc: &Document, pattern: ObjectId, matrix: [f64; 6]) -> Option<Vec<Leaf>> {
-    pattern_leaves_with_hooks(doc, pattern, matrix, &DEFAULT_HOOKS)
-}
-
-/// Leaves of a tiling pattern cell painted with `matrix` and `hooks`.
-pub fn pattern_leaves_with_hooks(
-    doc: &Document,
-    pattern: ObjectId,
-    matrix: [f64; 6],
-    hooks: &dyn ScanHooks,
-) -> Option<Vec<Leaf>> {
-    crate::walker::pattern_leaves_with_hooks(doc, pattern, matrix, hooks)
-        .ok()
-        .map(|(values, clips)| leaves_with_clips(values, clips))
-}
-
-/// Leaves parsed from raw content bytes with `ctm`, `clip`, and `hooks`.
-pub fn content_leaves_with_hooks(
-    doc: &Document,
-    bytes: &[u8],
-    ctm: [f64; 6],
-    clip: [f64; 4],
-    label: &str,
-    hooks: &dyn ScanHooks,
-) -> Option<Vec<Leaf>> {
-    crate::walker::content_leaves_with_hooks(doc, bytes, ctm, clip, label, hooks)
-        .ok()
-        .map(|(values, clips)| leaves_with_clips(values, clips))
 }
 
 /// Stream objects whose `stream` keyword is followed by a lone CR (ISO 32000-1, 7.3.8.1).
@@ -2100,14 +1761,7 @@ fn load_pages(
                 break;
             }
             let share = room.page(index);
-            let walked = crate::walker::validator_inventory_batch_with_hooks(
-                doc,
-                pages,
-                index as u32,
-                &reading,
-                &share,
-                hooks,
-            );
+            let walked = crate::walker::walk_page(doc, pages, index, &reading, Some(&share), hooks);
             let mut page = builder.build(doc, pages, failing, index, walked);
             page.leaves.shrink_to_fit();
             let cost = page_budget::cost(&page);
@@ -2195,15 +1849,14 @@ fn load_pages(
                                     if !kept().keeps(page_idx) {
                                         return PageContent::past_limit(page_idx);
                                     }
-                                    let walked =
-                                        crate::walker::validator_inventory_batch_with_hooks(
-                                            doc,
-                                            pages,
-                                            page_idx as u32,
-                                            reading,
-                                            &share,
-                                            hooks,
-                                        );
+                                    let walked = crate::walker::walk_page(
+                                        doc,
+                                        pages,
+                                        page_idx,
+                                        reading,
+                                        Some(&share),
+                                        hooks,
+                                    );
                                     if !kept().keeps(page_idx) {
                                         return PageContent::past_limit(page_idx);
                                     }
@@ -2400,20 +2053,28 @@ impl PageBuilder {
     ) -> PageContent {
         let page_number = index as u32 + 1;
         match walked {
-            Ok((mut inventory, mut batch, text_ops)) => {
-                let clips = match inventory["clipShapes"].take() {
-                    Value::Array(c) => c,
-                    _ => Vec::new(),
-                };
+            Ok(crate::walker::PageWalk {
+                media_box,
+                crop_box,
+                rotation,
+                leaves: mut batch,
+                text_operands: text_ops,
+                clips,
+                sequences: marked,
+                state_violation,
+                syntax_defects,
+                invalid_colours,
+                mut unread,
+            }) => {
                 let clip_table: Vec<std::sync::Arc<Value>> =
                     clips.into_iter().map(std::sync::Arc::new).collect();
                 let kl_count = batch.key_lists().len();
-                let leaf_pos_table: Vec<[Option<usize>; 17]> = batch
+                let leaf_pos_table: Vec<[Option<usize>; 16]> = batch
                     .key_lists()
                     .iter()
                     .map(|kl| crate::leafcode::key_positions(kl, &leaf_key::KEYS))
                     .collect();
-                let mut str_pos_table: Vec<Option<[Option<usize>; 4]>> = vec![None; kl_count];
+                let mut str_pos_table: Vec<Option<[Option<usize>; 3]>> = vec![None; kl_count];
                 let mut last_marks: Option<std::sync::Arc<[Mark]>> = None;
                 let batch_len = batch.len();
                 let mut leaves: Vec<Leaf> = Vec::with_capacity(batch_len);
@@ -2455,8 +2116,7 @@ impl PageBuilder {
                                         let mut local_indices = Vec::with_capacity(end - start);
                                         let mut local_dropped = Vec::new();
                                         for i in start..end {
-                                            let sidecar_range =
-                                                ops_ref.next_for_leaf(i, &mut ops_cursor);
+                                            let strings = ops_ref.next_for_leaf(i, &mut ops_cursor);
                                             let rec = batch_ref.get(i);
                                             let lpos = &pos_ref[rec.key_list_id()];
                                             let Some(mut l) = leaf_from_record_ref(
@@ -2464,7 +2124,7 @@ impl PageBuilder {
                                                 lpos,
                                                 clip_ref,
                                                 &mut local_fonts,
-                                                sidecar_range.map(|(s, e)| e - s),
+                                                strings.len(),
                                             ) else {
                                                 local_dropped.push(i);
                                                 continue;
@@ -2511,7 +2171,7 @@ impl PageBuilder {
                                     }
                                 }
                                 if l.kind == LeafKind::Text {
-                                    let sidecar_range = text_ops.next_for_leaf(i, &mut ops_cursor);
+                                    let strings = text_ops.next_for_leaf(i, &mut ops_cursor);
                                     let rec = batch.get(i);
                                     let kl = rec.key_list_id();
                                     let spos = *str_pos_table[kl].get_or_insert_with(|| {
@@ -2528,7 +2188,7 @@ impl PageBuilder {
                                         &spos,
                                         l,
                                         pages[index],
-                                        sidecar_range.map(|(s, e)| (&text_ops, s, e)),
+                                        (&text_ops, strings),
                                     );
                                     l.compact();
                                     batch.mark_strip_text_runs(i);
@@ -2541,7 +2201,7 @@ impl PageBuilder {
                 } else {
                     let mut ops_cursor = 0usize;
                     for i in 0..batch_len {
-                        let sidecar_range = text_ops.next_for_leaf(i, &mut ops_cursor);
+                        let strings = text_ops.next_for_leaf(i, &mut ops_cursor);
                         let rec = batch.get(i);
                         let kl = rec.key_list_id();
                         let lpos = &leaf_pos_table[kl];
@@ -2550,7 +2210,7 @@ impl PageBuilder {
                             lpos,
                             &clip_table,
                             &mut self.fonts,
-                            sidecar_range.map(|(s, e)| e - s),
+                            strings.len(),
                         ) else {
                             batch.mark_dropped(i);
                             continue;
@@ -2574,7 +2234,7 @@ impl PageBuilder {
                                 &spos,
                                 &mut l,
                                 pages[index],
-                                sidecar_range.map(|(s, e)| (&text_ops, s, e)),
+                                (&text_ops, strings),
                             );
                             batch.mark_strip_text_runs(i);
                             l.compact();
@@ -2586,11 +2246,7 @@ impl PageBuilder {
                     }
                 }
                 let mut sequences: HashMap<(Option<String>, i64), Vec<usize>> = HashMap::new();
-                for seq in inventory["markedSequences"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                {
+                for seq in &marked {
                     if let Some(mcid) = seq["mcid"].as_i64() {
                         sequences
                             .entry((text(&seq["streamObjectId"]), mcid))
@@ -2642,27 +2298,22 @@ impl PageBuilder {
                         .filter_map(|(n, g)| Some((n.parse().ok()?, g.parse().ok()?)))
                 };
                 let mut walker_failing: Option<HashMap<ObjectId, String>> = None;
-                if let Some(map) = inventory["streamSyntaxDefects"].as_object() {
-                    if !map.is_empty() {
-                        let mut merged = failing.clone();
-                        for (key, val) in map {
-                            let Some(defect) = val.as_str() else {
-                                continue;
-                            };
-                            let id = if key.is_empty() {
-                                contents.first().copied()
-                            } else {
-                                key.split_once(':')
-                                    .and_then(|(n, g)| Some((n.parse().ok()?, g.parse().ok()?)))
-                            };
-                            if let Some(id) = id {
-                                merged
-                                    .entry(id)
-                                    .or_insert_with(|| format!("{SYNTAX_DEFECT}{defect}"));
-                            }
+                if !syntax_defects.is_empty() {
+                    let mut merged = failing.clone();
+                    for (key, defect) in &syntax_defects {
+                        let id = if key.is_empty() {
+                            contents.first().copied()
+                        } else {
+                            key.split_once(':')
+                                .and_then(|(n, g)| Some((n.parse().ok()?, g.parse().ok()?)))
+                        };
+                        if let Some(id) = id {
+                            merged
+                                .entry(id)
+                                .or_insert_with(|| format!("{SYNTAX_DEFECT}{defect}"));
                         }
-                        walker_failing = Some(merged);
                     }
+                    walker_failing = Some(merged);
                 }
                 let eff_failing = walker_failing.as_ref().unwrap_or(failing);
                 let streams: Vec<ObjectId> = if eff_failing.is_empty() {
@@ -2678,14 +2329,14 @@ impl PageBuilder {
                 let content_defects = content_defects(
                     &streams,
                     eff_failing,
-                    text(&inventory["operatorStateViolation"]).as_deref(),
+                    state_violation.as_deref(),
                     &cmap_references,
                 );
                 if !leaves.is_empty() {
                     // Fields already extracted onto typed `Leaf` members do not need to be
                     // hashed or retained inside `packed::Data`. On pages without
                     // text, the paths behind it are not read either.
-                    const EXTRACTED_KEYS: [&str; 15] = [
+                    const EXTRACTED_KEYS: [&str; 13] = [
                         "kind",
                         "bounds",
                         "markedContent",
@@ -2693,16 +2344,14 @@ impl PageBuilder {
                         "fontMetadata",
                         "clipShapeIds",
                         "placement",
-                        "operands",
                         "textRunStrings",
                         "textRuns",
                         "textRunFlips",
-                        "glyphOrigins",
                         "glyphRects",
                         "operator",
                         "rasterOperator",
                     ];
-                    const EXTRACTED_NO_TEXT_KEYS: [&str; 20] = [
+                    const EXTRACTED_NO_TEXT_KEYS: [&str; 18] = [
                         "kind",
                         "bounds",
                         "markedContent",
@@ -2710,11 +2359,9 @@ impl PageBuilder {
                         "fontMetadata",
                         "clipShapeIds",
                         "placement",
-                        "operands",
                         "textRunStrings",
                         "textRuns",
                         "textRunFlips",
-                        "glyphOrigins",
                         "glyphRects",
                         "operator",
                         "rasterOperator",
@@ -3001,12 +2648,6 @@ impl PageBuilder {
                         }
                     }
                 }
-                let marked = match inventory["markedSequences"].take() {
-                    Value::Array(m) => m,
-                    _ => Vec::new(),
-                };
-                let mut unread: Vec<Unread> =
-                    serde_json::from_value(inventory["unread"].take()).unwrap_or_default();
                 for part in &mut unread {
                     part.reported &= !content_defects.is_empty();
                 }
@@ -3024,19 +2665,12 @@ impl PageBuilder {
                 }
                 PageContent {
                     page_number,
-                    media_box: rect(&inventory["mediaBox"]),
-                    crop_box: rect(&inventory["cropBox"]),
-                    rotation: inventory["rotation"].as_i64().unwrap_or(0).rem_euclid(360),
+                    media_box: media_box.and_then(finite_box),
+                    crop_box: crop_box.and_then(finite_box),
+                    rotation: rotation.rem_euclid(360),
                     leaves,
                     unread,
-                    invalid_colours: inventory["invalidColourOperands"]
-                        .as_array()
-                        .map(|a| {
-                            a.iter()
-                                .filter_map(|m| m.as_str().map(str::to_string))
-                                .collect()
-                        })
-                        .unwrap_or_default(),
+                    invalid_colours,
                     content_defects,
                     sequences,
                     marked,
@@ -3102,14 +2736,7 @@ impl PageBuilder {
     }
 }
 
-type Walked = Result<
-    (
-        Value,
-        crate::leafcode::RecordBatch,
-        crate::walker::TextOperands,
-    ),
-    String,
->;
+type Walked = Result<crate::walker::PageWalk, String>;
 
 #[cfg(not(target_arch = "wasm32"))]
 fn page_weight(doc: &Document, page: ObjectId) -> usize {
@@ -3258,14 +2885,7 @@ mod tests {
         let room = Reading::new(u64::MAX);
         let share = room.page(0);
         let reading = Default::default();
-        let read = crate::walker::validator_inventory_batch_with_hooks(
-            doc,
-            pages,
-            0,
-            &reading,
-            &share,
-            &DEFAULT_HOOKS,
-        );
+        let read = crate::walker::walk_page(doc, pages, 0, &reading, Some(&share), &DEFAULT_HOOKS);
         read.unwrap();
         let page = &load_with_hooks(doc, &pages[..1], &HashMap::new(), &DEFAULT_HOOKS)[0];
         (page_budget::cost(page) + share.extra(), share.work())
@@ -3566,7 +3186,7 @@ mod tests {
     }
 
     #[test]
-    fn form_path_leaf_records_local_ctm() {
+    fn a_path_in_a_form_has_the_placement_of_the_form() {
         use lopdf::{dictionary, Object, Stream};
         let mut doc = Document::with_version("1.7");
         let pages_id = doc.new_object_id();
@@ -3617,10 +3237,6 @@ mod tests {
         assert_eq!(
             path_leaf.placement,
             Some([0.5, 0.0, 0.0, 0.5, 100.0, 200.0])
-        );
-        assert_eq!(
-            path_leaf.raw["localCtm"],
-            serde_json::json!([2.0, 0.0, 0.0, 2.0, 5.0, 7.0])
         );
     }
 }
