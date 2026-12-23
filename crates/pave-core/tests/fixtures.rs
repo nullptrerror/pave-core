@@ -1037,6 +1037,27 @@ fn header_cells_need_a_scope_only_without_headers_and_ids() {
     }
 }
 
+/// A heading element holds one heading: neither a whole paragraph nor only one of its lines.
+#[test]
+fn a_heading_element_holds_one_heading() {
+    for (name, id, context) in [
+        (
+            "heading-text-long",
+            "paragraph",
+            "The heading has more than 200 characters",
+        ),
+        (
+            "heading-text-split",
+            "split",
+            "The next heading goes on with in the next line",
+        ),
+    ] {
+        let found = findings_of("heading-text", name);
+        assert_eq!(found, [(id.to_string(), context.to_string())], "{name}");
+    }
+    assert_eq!(findings_of("heading-text", "heading-text-ok"), []);
+}
+
 /// ISO 14289-1, 7.21.7: a character maps to a real Unicode value, not to 0, U+FEFF, or U+FFFE
 /// (Matterhorn 31-028 and 31-029). `/ActualText` replaces the text for readers, but does not
 /// change the font.
@@ -2513,4 +2534,16 @@ fn a_contents_entry_is_compared_with_the_heading_that_its_link_shows() {
         ("toc-target/wrong-heading", vec![57, 55]),
     ];
     assert_eq!(found, expected);
+}
+
+/// ISO 32000-2, 7.9.2.2: a text string can be in UTF-8, and then starts with its byte order mark.
+/// The mark is no part of the text, so a string with nothing else is empty.
+#[test]
+fn text_strings_can_be_in_utf8() {
+    let found = |name: &str| {
+        let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+        report.issues.into_iter().map(|i| i.id).collect::<Vec<_>>()
+    };
+    assert_eq!(found("doc-text-utf8"), [""; 0]);
+    assert_eq!(found("doc-text-utf8-empty"), ["figure-alt/missing"]);
 }

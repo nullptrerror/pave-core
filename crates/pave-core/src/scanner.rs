@@ -412,6 +412,12 @@ impl Scanner {
                                 crate::rules::lists::check_list_tagging(model, content, &mut c_mid)
                             );
                             timed!(
+                                "check_heading_text",
+                                crate::rules::headings::check_heading_text(
+                                    model, content, &mut c_mid
+                                )
+                            );
+                            timed!(
                                 "check_toci_destinations",
                                 crate::rules::toci::check_toci_destinations(
                                     model,
@@ -573,6 +579,10 @@ impl Scanner {
                     crate::rules::lists::check_list_tagging(model, content, &mut collector)
                 );
                 timed!(
+                    "check_heading_text",
+                    crate::rules::headings::check_heading_text(model, content, &mut collector)
+                );
+                timed!(
                     "check_toci_destinations",
                     crate::rules::toci::check_toci_destinations(
                         model,
@@ -714,6 +724,10 @@ impl Scanner {
         timed!(
             "check_list_tagging",
             crate::rules::lists::check_list_tagging(model, content, &mut collector)
+        );
+        timed!(
+            "check_heading_text",
+            crate::rules::headings::check_heading_text(model, content, &mut collector)
         );
         timed!(
             "check_toci_destinations",

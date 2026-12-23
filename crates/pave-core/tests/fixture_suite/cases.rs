@@ -912,6 +912,12 @@ fixtures! { document;
         let x = super::builder::xmp(Some("ADA fixture"), Some(1)).replace("<pdfuaid:part>", "<xmp:ModifyDate xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\">2025-01-15T02:23:57+0100</xmp:ModifyDate><pdfuaid:part>");
         d.meta.xmp_raw = Some(Some(x)); d.finish()
     };
+    "doc-text-utf8" => "text strings in UTF-8 with its byte order mark (ISO 32000-2, 7.9.2.2): the language of the document, the date of its last change and the alternate text of a figure", || {
+        let mut d = basic(); d.meta.lang = Some("\u{feff}en-US".into());
+        d.info_extra.set("ModDate", text_string("\u{feff}D:20250115022357+01'00'"));
+        d.figure(None, 0, 72.0, 450.0, Some("\u{feff}A blue square – carré bleu")); d.finish()
+    };
+    "doc-text-utf8-empty" => "a Figure whose /Alt holds the byte order mark of UTF-8 and nothing else", || { let mut d = basic(); d.figure(None, 0, 72.0, 450.0, Some("\u{feff}")); d.finish() };
     "doc-moddate-empty" => "an empty Info /ModDate", || { let mut d = basic(); d.info_extra.set("ModDate", text_string("")); d.finish() };
     "doc-xmp-modifydate-invalid" => "XMP xmp:ModifyDate with a day of 266 and a minute of 31703", || {
         let mut d = basic();
@@ -968,6 +974,26 @@ fixtures! { structure;
     };
     "struct-standard-remapped" => "the RoleMap maps the standard type P to Span", || {
         let mut d = basic(); d.role_map.set("P", "Span"); d.finish()
+    };
+    "heading-text-long" => "a level-2 heading that holds a paragraph of 260 characters", || {
+        let mut d = basic();
+        let heading = d.elem(None, "H2");
+        for i in 0..5 { d.text(heading, 0, 72.0, 620.0 - 16.0 * i as f32, 12.0, "This sentence is one line of a whole paragraph text. "); }
+        d.finish()
+    };
+    "heading-text-split" => "a heading of two lines that is tagged as two level-2 headings", || {
+        let mut d = basic();
+        for (text, y) in [("A heading that goes on ", 620.0), ("in the next line", 604.0)] { let heading = d.elem(None, "H2"); d.text(heading, 0, 72.0, y, 14.0, text); }
+        d.para(None, 0, 580.0, "Text of the section."); d.finish()
+    };
+    "heading-text-ok" => "a level-2 heading of three lines and 150 characters, and headings that follow each other: with a gap, in another size, with a number, at another level, after a paragraph", || {
+        let mut d = basic();
+        let heading = d.elem(None, "H2");
+        for i in 0..3 { d.text(heading, 0, 72.0, 640.0 - 16.0 * i as f32, 14.0, "A line of a heading that needs several lines here "); }
+        for (tag, text, y, size) in [("H2", "After a gap", 570.0, 14.0), ("H2", "Smaller", 555.0, 9.0), ("H2", "2 With a number", 540.0, 9.0), ("H3", "Deeper", 527.0, 9.0), ("P", "Text", 515.0, 9.0), ("H3", "After text", 503.0, 9.0)] {
+            let e = d.elem(None, tag); d.text(e, 0, 72.0, y, size, text);
+        }
+        d.finish()
     };
     "struct-list-ok" => "a list: L, LI with Lbl and LBody", || {
         let mut d = basic(); let l = labelled_list(&mut d, None, 620.0, &["1.", "2."]); d.set(l, "A", list_numbering("Decimal")); d.finish()
