@@ -64,7 +64,7 @@
             "right": 138.8,
             "top": 629.6
           },
-          "context": "ListNumbering is Decimal, but the labels are •"
+          "context": "ListNumbering is Decimal, but the labels are bullets"
         },
         {
           "pageNumber": 1,
@@ -74,7 +74,7 @@
             "right": 138.8,
             "top": 569.6
           },
-          "context": "ListNumbering is Square, but the labels are •"
+          "context": "ListNumbering is Square, but the labels are of the kind Disc"
         }
       ]
     }

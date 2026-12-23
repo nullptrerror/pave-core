@@ -2462,3 +2462,27 @@ fn files_that_cannot_be_read_as_usual() {
     let last = objects.windows(6).rposition(|w| w == b"endobj").unwrap();
     assert_eq!(issues(&pdf[..last + 6]), whole);
 }
+
+/// An entry of a table of contents is right if its visible title is the first heading below the
+/// target of its link, or a heading on the page if the link goes to the page.
+#[test]
+fn a_contents_entry_is_compared_with_the_heading_that_its_link_shows() {
+    let name = "tags-toci-targets";
+    let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+    let found = report.issues.iter();
+    let found = found.filter(|i| i.id.starts_with("toc-target/"));
+    let places = |i: &pave_core::models::IssueGroup| {
+        let bounds = i.occurrences.iter().filter_map(|o| o.bounds.as_ref());
+        bounds
+            .map(|b| b.top.round() as i64 / 10)
+            .collect::<Vec<_>>()
+    };
+    let mut found: Vec<_> = found.map(|i| (i.id.as_str(), places(i))).collect();
+    found.sort();
+    let expected = [
+        ("toc-target/invalid", vec![53]),
+        ("toc-target/not-a-heading", vec![59]),
+        ("toc-target/wrong-heading", vec![57, 55]),
+    ];
+    assert_eq!(found, expected);
+}
