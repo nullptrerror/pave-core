@@ -253,6 +253,18 @@ pub fn check_annotations(
             if !shown || matches!(subtype.as_str(), "Widget" | "PrinterMark" | "TrapNet") {
                 continue;
             }
+            if subtype == "Link" && sends_position(ctx, annot) {
+                collector.add_issue(
+                    "link-map/on-server",
+                    "Link sends the place of the mouse pointer to a server (/IsMap); readers need another way to do the same",
+                    "warning",
+                    if ctx.part == 2 { &["quality"] } else { UA },
+                    Occurrence {
+                        context: kind(),
+                        ..occurrence()
+                    },
+                );
+            }
             let contents = get_dict_entry(ctx.doc, annot, b"Contents").and_then(get_str);
             let (rule, standards, description, captions) = if subtype == "Link" {
                 (
@@ -310,6 +322,17 @@ pub fn check_annotations(
 }
 
 /// The web address that a link leads to, in quotation marks.
+/// Whether a link adds the place of the mouse pointer to its address (ISO 32000-1, Table 206), so
+/// that a server decides where it leads.
+fn sends_position(ctx: &ValidationContext, link: &Dictionary) -> bool {
+    let action = get_dict_entry(ctx.doc, link, b"A").and_then(|a| get_dict(ctx.doc, a));
+    action.is_some_and(|action| {
+        let entry = |key| get_dict_entry(ctx.doc, action, key);
+        entry(b"S").and_then(|s| s.as_name().ok()) == Some(b"URI")
+            && entry(b"IsMap").and_then(|map| map.as_bool().ok()) == Some(true)
+    })
+}
+
 pub(crate) fn link_address(ctx: &ValidationContext, link: &Dictionary) -> Option<String> {
     let action = get_dict_entry(ctx.doc, link, b"A").and_then(|a| get_dict(ctx.doc, a))?;
     let address = get_dict_entry(ctx.doc, action, b"URI").and_then(get_str)?;

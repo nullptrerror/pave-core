@@ -4,7 +4,7 @@
 //! The fixtures: each a function building one PDF from `basic()`, a clean tagged PDF/UA document
 //! with a heading and a paragraph, changed in one way. Names say what is wrong; `about` says how.
 use super::builder::{name, pdf_str, rect, text_string, with_shorter_length, Doc, Fixture};
-use super::{appearances, icc, links, part_2, places, text_contrast};
+use super::{appearances, icc, links, notices, part_2, places, text_contrast};
 use lopdf::{dictionary, Object, Stream};
 
 /// The clean document: a level-1 heading and a paragraph on one page.
@@ -4894,6 +4894,11 @@ fixtures! { link_color;
 }
 
 fixtures! { place;
+    "notice-running-headers" => "eleven pages with a tagged running header and page number, and with titles, header cells of a table, links and a note that pages repeat for other reasons", notices::running_headers;
+    "notice-first-lines" => "pages that begin with the same first line, which is no running header: below another title on each page, and below a running header that is an artifact", notices::same_first_lines;
+    "notice-form-copies" => "four copies of a form, whose first line is no running header", notices::copies_of_a_form;
+    "notice-scope-contradictory" => "a table with two header rows, of which the second has /Scope /Row, and a row whose header cell has /Scope /Column; a form in a table with an empty data cell", notices::contradictory_scopes;
+    "notice-server-map" => "links with /IsMap true, with /IsMap false and without it", notices::server_maps;
     "place-table-two-pages" => "a table without header cells whose rows are at the bottom of a page and at the top of the next", places::table_on_two_pages;
     "place-line-art" => "50 boxes on a page that are neither tagged nor artifacts, one of them a line, and 1,100 on the next page", || places::untagged_boxes(50, 1_100);
     "place-figure-lines" => "a figure without alternative text and /BBox that consists of two lines", places::figure_of_lines;

@@ -1,0 +1,443 @@
+{
+  "schemaVersion": "2.1",
+  "detail": "compact",
+  "document": {
+    "fileName": "notice-running-headers.pdf",
+    "pages": 11,
+    "sizeBytes": 33885
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "warning",
+      "counts": {
+        "passed": 977,
+        "warned": 22,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "passed",
+      "version": "2.2",
+      "level": "AA",
+      "counts": {
+        "passed": 664,
+        "warned": 0,
+        "failed": 0
+      },
+      "coverage": {
+        "partlyChecked": [
+          "1.3.1",
+          "1.4.3",
+          "2.4.2",
+          "2.4.3",
+          "2.4.4",
+          "3.1.1",
+          "3.1.2",
+          "4.1.2"
+        ],
+        "nothingToCheck": [
+          "1.1.1",
+          "1.4.1",
+          "3.2.1"
+        ],
+        "notChecked": [
+          "1.2.1",
+          "1.2.2",
+          "1.2.3",
+          "1.2.4",
+          "1.2.5",
+          "1.3.2",
+          "1.3.3",
+          "1.3.4",
+          "1.3.5",
+          "1.4.2",
+          "1.4.4",
+          "1.4.5",
+          "1.4.10",
+          "1.4.11",
+          "1.4.12",
+          "1.4.13",
+          "2.1.1",
+          "2.1.2",
+          "2.1.4",
+          "2.2.1",
+          "2.2.2",
+          "2.3.1",
+          "2.4.1",
+          "2.4.5",
+          "2.4.6",
+          "2.4.7",
+          "2.4.11",
+          "2.5.1",
+          "2.5.2",
+          "2.5.3",
+          "2.5.4",
+          "2.5.7",
+          "2.5.8",
+          "3.2.2",
+          "3.2.3",
+          "3.2.4",
+          "3.2.6",
+          "3.3.1",
+          "3.3.2",
+          "3.3.3",
+          "3.3.4",
+          "3.3.7",
+          "3.3.8",
+          "4.1.3"
+        ]
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 69,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "running-header/tagged",
+      "caption": "Text in the margin is the same on several pages but is tagged as content; a running header or footer must be an artifact",
+      "status": "warning",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.8",
+        "Matterhorn 18-001"
+      ],
+      "occurrenceCount": 22,
+      "pages": {
+        "1": 2,
+        "10": 2,
+        "11": 2,
+        "2": 2,
+        "3": 2,
+        "4": 2,
+        "5": 2,
+        "6": 2,
+        "7": 2,
+        "8": 2,
+        "9": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 757.6,
+            "right": 187.2,
+            "top": 769.6
+          },
+          "context": "On 11 pages: \"Quarterly report\"",
+          "element": {
+            "path": "Document/P[2]",
+            "objectNumber": 11
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 453.6,
+            "bottom": 27.6,
+            "right": 540.0,
+            "top": 39.6
+          },
+          "context": "On 11 pages: \"Page 3 of 13\"",
+          "element": {
+            "path": "Document/P[3]",
+            "objectNumber": 12
+          }
+        },
+        {
+          "pageNumber": 2,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 757.6,
+            "right": 187.2,
+            "top": 769.6
+          },
+          "context": "On 11 pages: \"Quarterly report\"",
+          "element": {
+            "path": "Document/P[5]",
+            "objectNumber": 15
+          }
+        },
+        {
+          "pageNumber": 2,
+          "bounds": {
+            "left": 453.6,
+            "bottom": 27.6,
+            "right": 540.0,
+            "top": 39.6
+          },
+          "context": "On 11 pages: \"Page 4 of 13\"",
+          "element": {
+            "path": "Document/P[6]",
+            "objectNumber": 16
+          }
+        },
+        {
+          "pageNumber": 3,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 757.6,
+            "right": 187.2,
+            "top": 769.6
+          },
+          "context": "On 11 pages: \"Quarterly report\"",
+          "element": {
+            "path": "Document/P[10]",
+            "objectNumber": 30
+          }
+        },
+        {
+          "pageNumber": 3,
+          "bounds": {
+            "left": 453.6,
+            "bottom": 27.6,
+            "right": 540.0,
+            "top": 39.6
+          },
+          "context": "On 11 pages: \"Page 5 of 13\"",
+          "element": {
+            "path": "Document/P[11]",
+            "objectNumber": 31
+          }
+        },
+        {
+          "pageNumber": 4,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 757.6,
+            "right": 187.2,
+            "top": 769.6
+          },
+          "context": "On 11 pages: \"Quarterly report\"",
+          "element": {
+            "path": "Document/P[15]",
+            "objectNumber": 45
+          }
+        },
+        {
+          "pageNumber": 4,
+          "bounds": {
+            "left": 453.6,
+            "bottom": 27.6,
+            "right": 540.0,
+            "top": 39.6
+          },
+          "context": "On 11 pages: \"Page 6 of 13\"",
+          "element": {
+            "path": "Document/P[16]",
+            "objectNumber": 46
+          }
+        },
+        {
+          "pageNumber": 5,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 757.6,
+            "right": 187.2,
+            "top": 769.6
+          },
+          "context": "On 11 pages: \"Quarterly report\"",
+          "element": {
+            "path": "Document/P[20]",
+            "objectNumber": 60
+          }
+        },
+        {
+          "pageNumber": 5,
+          "bounds": {
+            "left": 453.6,
+            "bottom": 27.6,
+            "right": 540.0,
+            "top": 39.6
+          },
+          "context": "On 11 pages: \"Page 7 of 13\"",
+          "element": {
+            "path": "Document/P[21]",
+            "objectNumber": 61
+          }
+        },
+        {
+          "pageNumber": 6,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 757.6,
+            "right": 187.2,
+            "top": 769.6
+          },
+          "context": "On 11 pages: \"Quarterly report\"",
+          "element": {
+            "path": "Document/P[25]",
+            "objectNumber": 75
+          }
+        },
+        {
+          "pageNumber": 6,
+          "bounds": {
+            "left": 453.6,
+            "bottom": 27.6,
+            "right": 540.0,
+            "top": 39.6
+          },
+          "context": "On 11 pages: \"Page 8 of 13\"",
+          "element": {
+            "path": "Document/P[26]",
+            "objectNumber": 76
+          }
+        },
+        {
+          "pageNumber": 7,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 757.6,
+            "right": 187.2,
+            "top": 769.6
+          },
+          "context": "On 11 pages: \"Quarterly report\"",
+          "element": {
+            "path": "Document/P[30]",
+            "objectNumber": 90
+          }
+        },
+        {
+          "pageNumber": 7,
+          "bounds": {
+            "left": 453.6,
+            "bottom": 27.6,
+            "right": 540.0,
+            "top": 39.6
+          },
+          "context": "On 11 pages: \"Page 9 of 13\"",
+          "element": {
+            "path": "Document/P[31]",
+            "objectNumber": 91
+          }
+        },
+        {
+          "pageNumber": 8,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 757.6,
+            "right": 187.2,
+            "top": 769.6
+          },
+          "context": "On 11 pages: \"Quarterly report\"",
+          "element": {
+            "path": "Document/P[35]",
+            "objectNumber": 105
+          }
+        },
+        {
+          "pageNumber": 8,
+          "bounds": {
+            "left": 446.4,
+            "bottom": 27.6,
+            "right": 540.0,
+            "top": 39.6
+          },
+          "context": "On 11 pages: \"Page 10 of 13\"",
+          "element": {
+            "path": "Document/P[36]",
+            "objectNumber": 106
+          }
+        },
+        {
+          "pageNumber": 9,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 757.6,
+            "right": 187.2,
+            "top": 769.6
+          },
+          "context": "On 11 pages: \"Quarterly report\"",
+          "element": {
+            "path": "Document/P[40]",
+            "objectNumber": 120
+          }
+        },
+        {
+          "pageNumber": 9,
+          "bounds": {
+            "left": 446.4,
+            "bottom": 27.6,
+            "right": 540.0,
+            "top": 39.6
+          },
+          "context": "On 11 pages: \"Page 11 of 13\"",
+          "element": {
+            "path": "Document/P[41]",
+            "objectNumber": 121
+          }
+        },
+        {
+          "pageNumber": 10,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 757.6,
+            "right": 187.2,
+            "top": 769.6
+          },
+          "context": "On 11 pages: \"Quarterly report\"",
+          "element": {
+            "path": "Document/P[45]",
+            "objectNumber": 135
+          }
+        },
+        {
+          "pageNumber": 10,
+          "bounds": {
+            "left": 446.4,
+            "bottom": 27.6,
+            "right": 540.0,
+            "top": 39.6
+          },
+          "context": "On 11 pages: \"Page 12 of 13\"",
+          "element": {
+            "path": "Document/P[46]",
+            "objectNumber": 136
+          }
+        },
+        {
+          "pageNumber": 11,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 757.6,
+            "right": 187.2,
+            "top": 769.6
+          },
+          "context": "On 11 pages: \"Quarterly report\"",
+          "element": {
+            "path": "Document/P[50]",
+            "objectNumber": 150
+          }
+        },
+        {
+          "pageNumber": 11,
+          "bounds": {
+            "left": 446.4,
+            "bottom": 27.6,
+            "right": 540.0,
+            "top": 39.6
+          },
+          "context": "On 11 pages: \"Page 13 of 13\"",
+          "element": {
+            "path": "Document/P[51]",
+            "objectNumber": 151
+          }
+        }
+      ]
+    }
+  ]
+}

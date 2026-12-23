@@ -357,6 +357,15 @@ pub const RULES: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "header-cells/contradictory-scope",
+        &[
+            "ISO 14289-1:2014, 7.5",
+            "Matterhorn 15-005",
+            "WCAG 2.2, 1.3.1 (A)",
+            "ISO 14289-2:2024, 8.2.5.26",
+        ],
+    ),
+    (
         "heading-levels",
         &[
             "ISO 14289-1:2014, 7.4.2",
@@ -424,6 +433,10 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 28-012",
             "ISO 32000-1:2008, 14.9.3",
         ],
+    ),
+    (
+        "link-map",
+        &["ISO 14289-1:2014, 7.18.5", "Matterhorn 28-013"],
     ),
     ("link-name", &["WCAG 2.2, 4.1.2 (A)", "WCAG 2.2, 2.4.4 (A)"]),
     (
@@ -1048,6 +1061,10 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 02-004",
             "ISO 14289-2:2024, 8.2.4",
         ],
+    ),
+    (
+        "running-header",
+        &["ISO 14289-1:2014, 7.8", "Matterhorn 18-001"],
     ),
     (
         "scanned-page",

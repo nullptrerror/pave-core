@@ -240,22 +240,37 @@ fn most_common(widths: &[i128]) -> i128 {
 /// file. HTML has the same limit.
 const MOST_COLUMNS: usize = 1000;
 
-/// The header cells whose place shows what they apply to: those that start a row, and those with
-/// no data cell in their rows or in their columns. An empty cell holds no data, such as the one in
-/// the corner of a table. `span` reads a `RowSpan` or `ColSpan`. Nothing if the table has more than
-/// [`MOST_COLUMNS`].
-fn headers_by_place(
+/// What the places of the header cells of a table say about them.
+#[derive(Default)]
+struct HeaderPlaces {
+    /// Those whose place shows what they apply to: they start a row, or have no data cell in their
+    /// rows or in their columns. An empty cell holds no data, such as the one in the corner of a
+    /// table.
+    clear: HashSet<usize>,
+    /// Those with data in their columns and not even an empty data cell in their rows.
+    only_columns: HashSet<usize>,
+    /// Those with data in their rows and not even an empty data cell in their columns.
+    only_rows: HashSet<usize>,
+}
+
+/// Looks at the places of the header cells of a table. `span` reads a `RowSpan` or `ColSpan`.
+/// Nothing if the table has more than [`MOST_COLUMNS`].
+fn header_places(
     model: &StructureModel,
     readable: &Readable,
     rows: &[usize],
     span: impl Fn(usize, &'static [u8]) -> i64,
-) -> Option<HashSet<usize>> {
+) -> Option<HeaderPlaces> {
     let mut headers: Vec<(usize, Range<usize>, Range<usize>)> = Vec::new();
     // For each column, the first row that no earlier cell reaches.
     let mut free_from = [0; MOST_COLUMNS];
     let mut data_columns = [false; MOST_COLUMNS];
     let mut data_rows = Vec::with_capacity(rows.len());
     let mut data_until = 0;
+    // The same for all data cells, with the empty ones.
+    let mut cell_columns = [false; MOST_COLUMNS];
+    let mut cell_rows = Vec::with_capacity(rows.len());
+    let mut cells_until = 0;
     for (row, &element) in rows.iter().enumerate() {
         let mut column = 0;
         for cell in kids_of(model, element) {
@@ -277,12 +292,17 @@ fn headers_by_place(
             column = columns.end;
             if is_header {
                 headers.push((cell, covered, columns));
-            } else if !readable.is_empty(cell) {
+                continue;
+            }
+            cell_columns[columns.clone()].fill(true);
+            cells_until = cells_until.max(covered.end);
+            if !readable.is_empty(cell) {
                 data_columns[columns].fill(true);
                 data_until = data_until.max(covered.end);
             }
         }
         data_rows.push(row < data_until);
+        cell_rows.push(row < cells_until);
     }
     // How many of the first rows or columns hold data cells
     let count = |data: &[bool]| {
@@ -294,13 +314,22 @@ fn headers_by_place(
         counts
     };
     let (data_rows, data_columns) = (count(&data_rows), count(&data_columns));
-    let is_clear = |(_, rows, columns): &(usize, Range<usize>, Range<usize>)| {
-        columns.start == 0
-            || data_rows[rows.start] == data_rows[rows.end]
-            || data_columns[columns.start] == data_columns[columns.end]
-    };
-    let clear = headers.into_iter().filter(is_clear);
-    Some(clear.map(|(cell, ..)| cell).collect())
+    let (cell_rows, cell_columns) = (count(&cell_rows), count(&cell_columns));
+    let has = |counts: &[usize], range: &Range<usize>| counts[range.start] < counts[range.end];
+    let mut places = HeaderPlaces::default();
+    for (cell, rows, columns) in headers {
+        let (in_rows, in_columns) = (has(&data_rows, &rows), has(&data_columns, &columns));
+        if columns.start == 0 || !in_rows || !in_columns {
+            places.clear.insert(cell);
+        }
+        if in_columns && !has(&cell_rows, &rows) {
+            places.only_columns.insert(cell);
+        }
+        if in_rows && !has(&cell_columns, &columns) {
+            places.only_rows.insert(cell);
+        }
+    }
+    Some(places)
 }
 
 /// Table checks: `table-shape`, `header-cells`, and `table-cells`.
@@ -470,7 +499,8 @@ fn check_table(
             model.named(cell, place),
         );
     }
-    let mut by_place: Option<Option<HashSet<usize>>> = None;
+    let mut by_place: Option<Option<HeaderPlaces>> = None;
+    let look = || header_places(model, readable, &rows, span);
     const NO_SCOPE: (&str, &str) = (
         "header-cells/no-scope",
         "Header cell does not say which cells it applies to (/Scope)",
@@ -493,14 +523,40 @@ fn check_table(
             Some(_) => false,
         };
         if scoped {
-            collector.record_pass_of("header-cells", UA_WCAG);
+            let places = if named {
+                None
+            } else {
+                by_place.get_or_insert_with(look).as_ref()
+            };
+            let context = places.and_then(|places| match scope.as_ref()?.as_deref()? {
+                "Row" if places.only_columns.contains(&cell) => {
+                    Some("/Scope is Row, but the data cells are in its column")
+                }
+                "Column" if places.only_rows.contains(&cell) => {
+                    Some("/Scope is Column, but the data cells are in its row")
+                }
+                _ => None,
+            });
+            // In a table with uneven rows, it is not sure which cells are in a column.
+            let context = context.filter(|_| !irregular && even_below);
+            let Some(context) = context else {
+                collector.record_pass_of("header-cells", UA_WCAG);
+                continue;
+            };
+            collector.add_element_issue_with(
+                model,
+                cell,
+                "header-cells/contradictory-scope",
+                "Header cell says that it applies to a row or column without data cells (/Scope)",
+                "warning",
+                UA_WCAG,
+                context.to_string(),
+            );
             continue;
         }
         // Only PDF/UA-1 asks for a `/Scope` where the place of the cell is clear. PDF 2.0 says which
         // one such a cell has then (ISO 32000-2, 14.8.4.8.3).
-        let by_place =
-            by_place.get_or_insert_with(|| headers_by_place(model, readable, &rows, span));
-        let Some(clear) = by_place else {
+        let Some(places) = by_place.get_or_insert_with(look) else {
             is_too_wide = true;
             if part == 1 {
                 let (id, caption) = NO_SCOPE;
@@ -508,7 +564,7 @@ fn check_table(
             }
             continue;
         };
-        let is_clear = clear.contains(&cell);
+        let is_clear = places.clear.contains(&cell);
         if is_clear && scope.is_none() && part == 2 {
             collector.record_pass_of("header-cells", UA_WCAG);
             continue;

@@ -1747,6 +1747,55 @@ fn symbols_need_a_text() {
     );
 }
 
+/// What only a person can judge gives a warning, which fails nothing (Matterhorn 15-005, 18-001
+/// and 28-013).
+#[test]
+fn what_only_a_person_can_judge_is_a_warning() {
+    let notices = [
+        ("notice-running-headers", "running-header/tagged"),
+        (
+            "notice-scope-contradictory",
+            "header-cells/contradictory-scope",
+        ),
+        ("notice-server-map", "link-map/on-server"),
+    ];
+    let about = |(name, id): (&str, &str)| -> Vec<(i64, String)> {
+        let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+        assert_eq!(report.results.pdfua.status, "warning", "{name}");
+        assert_ne!(report.results.wcag.status, "failed", "{name}");
+        let found = listed(id, name).into_iter();
+        let found = found.map(|place| {
+            let context = place["context"].as_str().expect("a context");
+            (place["pageNumber"].as_i64().unwrap(), context.to_string())
+        });
+        found.collect()
+    };
+    let [headers, scopes, maps] = notices.map(about);
+    let expected: Vec<(i64, String)> = (1..=11)
+        .flat_map(|page| {
+            let number = format!("On 11 pages: \"Page {} of 13\"", page + 2);
+            [
+                (page, "On 11 pages: \"Quarterly report\"".to_string()),
+                (page, number),
+            ]
+        })
+        .collect();
+    assert_eq!(headers, expected);
+    let (row, column) = (
+        "/Scope is Row, but the data cells are in its column",
+        "/Scope is Column, but the data cells are in its row",
+    );
+    let scopes: Vec<&str> = scopes.iter().map(|(_, about)| about.as_str()).collect();
+    assert_eq!(scopes, [row, row, column]);
+    assert_eq!(
+        maps,
+        [(1, "Link to \"https://example.com/map\"".to_string())]
+    );
+    for name in ["notice-first-lines", "notice-form-copies"] {
+        assert!(findings_of("running-header", name).is_empty(), "{name}");
+    }
+}
+
 /// The text, the widths and the glyph lists of a font have to agree with its font program
 /// (ISO 14289-1, 7.21.4 to 7.21.8).
 #[test]

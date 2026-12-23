@@ -18,7 +18,7 @@ use std::hash::Hasher;
 const QUALITY: &[&str] = &["quality"];
 
 /// Strict positive-area rectangle intersection.
-fn intersects(a: &Bounds, b: &Bounds) -> bool {
+pub(super) fn intersects(a: &Bounds, b: &Bounds) -> bool {
     let (al, ar, ab, at) = (
         a.left.min(a.right),
         a.left.max(a.right),
@@ -35,10 +35,10 @@ fn intersects(a: &Bounds, b: &Bounds) -> bool {
 }
 
 /// Text in the same place on this many pages belongs to the design of the pages.
-const REPEATED_ON: u32 = 3;
+pub(super) const REPEATED_ON: u32 = 3;
 
 /// The box of a page without its margins, where running headers, footers and notes stand.
-fn body(page_box: &Bounds) -> Bounds {
+pub(super) fn body(page_box: &Bounds) -> Bounds {
     let (side, end) = (page_box.width() * 0.1, page_box.height() * 0.15);
     Bounds::new(
         page_box.left.min(page_box.right) + side,
@@ -83,13 +83,13 @@ fn own_marks(leaf: &Leaf) -> Vec<&Mark> {
 }
 
 /// The text of one string of a leaf, glyph by glyph.
-fn text(leaf: &Leaf, string: usize) -> impl Iterator<Item = &str> {
+pub(super) fn text(leaf: &Leaf, string: usize) -> impl Iterator<Item = &str> {
     let glyphs = leaf.strings.get(string).unwrap_or_default().iter();
     glyphs.filter_map(|g| g.text.as_deref())
 }
 
 /// A string and its place on the page, to the nearest unit.
-fn text_and_place(leaf: &Leaf, string: usize, rect: &Bounds) -> (u64, [i64; 4]) {
+pub(super) fn text_and_place(leaf: &Leaf, string: usize, rect: &Bounds) -> (u64, [i64; 4]) {
     let mut hasher = FastHasher::default();
     for c in text(leaf, string).flat_map(str::chars) {
         hasher.write_u32(c.into());
