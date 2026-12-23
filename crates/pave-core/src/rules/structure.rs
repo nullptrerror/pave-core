@@ -306,10 +306,7 @@ pub fn check_structure_tree(
             "Document has no headings",
             "warning",
             &["quality"],
-            Occurrence {
-                context: Some("Document has no headings".to_string()),
-                ..Occurrence::document()
-            },
+            Occurrence::document(),
         );
         return;
     }
@@ -436,10 +433,7 @@ pub fn check_structure_tree(
             "Document has no headings",
             "warning",
             &["quality"],
-            Occurrence {
-                context: Some("Document has no headings".to_string()),
-                ..Occurrence::document()
-            },
+            Occurrence::document(),
         );
     } else if get_dict_entry(ctx.doc, ctx.catalog, b"Outlines")
         .and_then(|o| get_dict(ctx.doc, o))
