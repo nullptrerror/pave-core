@@ -105,6 +105,10 @@ function options(args) {
 function main() {
   const { documents, head, base, runs } = options(process.argv.slice(2));
   const builds = base ? [resolve(base), resolve(head)] : [resolve(head)];
+  const programs = builds.map((build) =>
+    ['pave', 'pkg/pave_wasm_bg.wasm'].map((name) => readFileSync(join(build, name))),
+  );
+  const isSame = base && programs[0].every((program, i) => program.equals(programs[1][i]));
   const files = readdirSync(documents).filter((name) => name.endsWith('.pdf')).sort();
   if (files.length === 0) throw new Error('No documents found');
   const beyond = [];
@@ -142,6 +146,7 @@ function main() {
     '## Benchmark',
     '',
     `The median of ${runs} runs, with the least and the most in brackets.`,
+    ...(isSame ? ['', 'Both builds are the same, byte for byte.'] : []),
     '',
     `| ${columns.join(' | ')} |`,
     `|${' --- |'.repeat(columns.length)}`,

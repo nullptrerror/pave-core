@@ -5,7 +5,7 @@ The workflow `Benchmark` compares the time and memory of scans in a pull request
 ## How it measures
 
 - `crates/pave-core/examples/benchmark_documents.rs` writes the documents: an ordinary one of 12 pages, two of 756 and 5,364 pages, one with very long lists, pages that share a large form, and a page with 33 MiB of content. None of them comes from other sources.
-- Both versions are built and run on the same computer. They take turns, so a slow moment meets both.
+- Both versions are built and run on the same computer. They take turns, so a slow moment meets both. The results say so if both programs are the same, byte for byte.
 - Each document is scanned five times by the native program and five times in WebAssembly (Node.js), each time in a new process. The table has the median, and the least and the most in brackets.
 - The memory is the most that the native process had, and the size of the WebAssembly memory after the scan.
 

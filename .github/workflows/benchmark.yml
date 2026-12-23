@@ -33,8 +33,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
-      CARGO_TARGET_DIR: ${{ github.workspace }}/target
-      BASE: ${{ inputs.base || github.event.pull_request.base.sha }}
+      # A pull request is checked out as merged: the first parent is the base.
+      BASE: ${{ inputs.base || 'HEAD^1' }}
       RUNS: ${{ inputs.runs || '5' }}
     steps:
       - name: Checkout
@@ -59,14 +59,15 @@ jobs:
       - name: Install wasm-pack
         uses: taiki-e/install-action@wasm-pack
 
+      # Each version has its own folder `target`. In a shared one, Cargo takes the programs of the
+      # first version for those of the second.
       - name: Build both versions
         run: |
-          commit=$(git rev-parse --verify "origin/$BASE^{commit}" 2>/dev/null || git rev-parse --verify "$BASE^{commit}")
+          commit=$(git rev-parse --verify --quiet "refs/remotes/origin/$BASE^{commit}" || git rev-parse --verify "$BASE^{commit}")
           git worktree add --detach ../base "$commit"
           build() {
             mkdir -p "$2"
-            (cd "$1" && cargo build --release -p pave-cli && wasm-pack build crates/pave-wasm --target nodejs --out-dir "$2/pkg")
-            cp target/release/pave "$2/pave"
+            (cd "$1" && cargo build --release -p pave-cli && cp target/release/pave "$2/pave" && wasm-pack build crates/pave-wasm --target nodejs --out-dir "$2/pkg")
           }
           build ../base "$PWD/target/benchmark/base"
           build . "$PWD/target/benchmark/head"
