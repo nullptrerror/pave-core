@@ -469,7 +469,6 @@ fn composite_cmap(
             .and_then(|s| hooks.custom_cmap(s))
     };
     let adobe = |n: &[u8]| std::str::from_utf8(n).ok().and_then(crate::cjk::predefined);
-    let allow_cjk = !hooks.rule_policy().disable_cjk_collection_fallback;
     let cmap = match font
         .get_opt(b"Encoding")
         .map(|o| resolve(doc, o))
@@ -481,7 +480,7 @@ fn composite_cmap(
         Some(Object::Name(n)) if custom(n).is_some() => {
             return Ok(Some((Arc::default(), custom(n))));
         }
-        Some(Object::Name(n)) if allow_cjk && adobe(n).is_some() => {
+        Some(Object::Name(n)) if adobe(n).is_some() => {
             Arc::new(CMap::predefined(adobe(n).expect("checked")))
         }
         Some(Object::Stream(_)) => match cmaps.embedded(doc, font, b"Encoding") {
@@ -8563,17 +8562,7 @@ fn checked_page_content(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hooks::{RulePolicy, WalkerPolicy};
-
-    struct NoCjkHooks;
-    impl ScanHooks for NoCjkHooks {
-        fn rule_policy(&self) -> RulePolicy {
-            RulePolicy {
-                disable_cjk_collection_fallback: true,
-                ..RulePolicy::default()
-            }
-        }
-    }
+    use crate::hooks::WalkerPolicy;
 
     struct HorizontalIdentityVHooks;
     impl ScanHooks for HorizontalIdentityVHooks {
@@ -8691,11 +8680,6 @@ mod tests {
         let widths = font_widths(&doc, &resources, Some("F1")).unwrap().unwrap();
         assert_eq!(widths.codes(b"\xD6\xD0A"), vec![(0xD6D0, 2), (0x41, 1)]);
         assert_eq!(widths.width(0xD6D0, 2), 777.);
-        assert!(
-            font_widths_with_hooks(&doc, &resources, Some("F1"), &NoCjkHooks)
-                .unwrap()
-                .is_none()
-        );
     }
     /// Three pages with marked content owned through a ParentTree whose two kids hold keys 0
     /// and 1, and 1 again with 2 when `duplicate` (a tree that cannot be read whole).

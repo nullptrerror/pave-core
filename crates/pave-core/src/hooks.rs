@@ -81,88 +81,6 @@ impl Default for WalkerPolicy {
     }
 }
 
-/// Structure, metadata, and rule behaviour knobs (all default to ISO 14289-1 / ISO 32000-1).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct RulePolicy {
-    /// Use strict ParentTree lookups via `ScanHooks::parent_tree_lookup` rather than full enumeration.
-    pub strict_parent_tree: bool,
-    /// Stop reading a page's `/Annots` array on the first unparsable indirect object.
-    pub stop_annotations_on_unparsable: bool,
-    /// Truncate structure kid lists and settle check terminations when kid lists fail.
-    pub abort_on_kid_list_errors: bool,
-    /// Treat `Private` structure elements as opaque (do not visit descendants).
-    pub opaque_private_elements: bool,
-    /// Abort page/bounds walks on unindexed or unbounded object references.
-    pub strict_objr_placement: bool,
-    /// Abort checks when a structure parent has an unexpected `/Type` entry.
-    pub strict_structure_types: bool,
-    /// Abort checks on malformed `/C`, `/A`, or `/Placement` attributes.
-    pub strict_attributes: bool,
-    /// Abort marked-content checks when an owner ancestor has an invalid `/Type`.
-    pub strict_ancestor_type_in_content: bool,
-    /// Descend into stream dictionaries (e.g., Form XObjects) when checking file specs.
-    pub walk_stream_dicts_for_fs: bool,
-    /// Abort table header association checks on unknown `/Scope` values.
-    pub strict_th_scope_abort: bool,
-    /// Require `/BBox` on `Figure` elements to be a 4-number rectangle (Table 343).
-    pub require_four_number_bbox: bool,
-    /// Validate direct `/Encoding` names on non-symbolic TrueType fonts (ISO 14289-1, 7.21.6).
-    pub check_nonsymbolic_tt_encoding_name: bool,
-    /// Test text/artifact/link geometry in stream-local space instead of placed page space.
-    pub stream_local_geometry: bool,
-    /// Require explicit numeric top coordinates in TOCI destinations.
-    pub strict_toci_top: bool,
-    /// Report composite strings that split into zero codes without `/ToUnicode` as unmappable.
-    pub fail_empty_composite_without_tounicode: bool,
-    /// Treat structure elements with no resolved page as blank in whitespace checks.
-    pub blank_when_no_page: bool,
-    /// Report leniently recovered PDF syntax/structure defects as explicit findings.
-    pub report_extra_defects: bool,
-    /// Report a wrong parent under two ids, and a wrong modification date twice.
-    pub repeat_findings: bool,
-    /// Find what a structure element belongs to by its `/P` entry, even if the tree lists the
-    /// element somewhere else.
-    pub follow_parent_entries: bool,
-    /// Record structure-traversal fatal errors in collector extension data.
-    pub record_structure_traversal_failure: bool,
-    /// Terminate document-parsability and title checks when catalog `/Metadata` is undecodable.
-    pub abort_on_undecodable_metadata: bool,
-    /// Drop unparsable pages from rule analysis instead of analysing what was read.
-    pub drop_unparsable_pages: bool,
-    /// Skip predefined Adobe CJK CMap decoding when no `/ToUnicode` stream is present.
-    pub disable_cjk_collection_fallback: bool,
-}
-
-impl Default for RulePolicy {
-    fn default() -> Self {
-        Self {
-            strict_parent_tree: false,
-            stop_annotations_on_unparsable: false,
-            abort_on_kid_list_errors: false,
-            opaque_private_elements: false,
-            strict_objr_placement: false,
-            strict_structure_types: false,
-            strict_attributes: false,
-            strict_ancestor_type_in_content: false,
-            walk_stream_dicts_for_fs: true,
-            strict_th_scope_abort: false,
-            require_four_number_bbox: true,
-            check_nonsymbolic_tt_encoding_name: true,
-            stream_local_geometry: false,
-            strict_toci_top: false,
-            fail_empty_composite_without_tounicode: false,
-            blank_when_no_page: false,
-            report_extra_defects: true,
-            repeat_findings: false,
-            follow_parent_entries: false,
-            record_structure_traversal_failure: false,
-            abort_on_undecodable_metadata: false,
-            drop_unparsable_pages: false,
-            disable_cjk_collection_fallback: false,
-        }
-    }
-}
-
 /// Optional parser findings produced before content walking.
 #[derive(Default)]
 pub struct PreScanData {
@@ -192,10 +110,6 @@ pub struct CollectorExtensionData {
 pub trait ScanHooks: Send + Sync {
     fn walker_policy(&self) -> WalkerPolicy {
         WalkerPolicy::default()
-    }
-
-    fn rule_policy(&self) -> RulePolicy {
-        RulePolicy::default()
     }
 
     /// Clears any per-thread caches maintained by this hook implementation at scan start.
@@ -326,17 +240,6 @@ pub trait ScanHooks: Send + Sync {
         _parent_tree: &Object,
     ) -> Option<HashMap<i64, Object>> {
         None
-    }
-
-    /// Optional strict ParentTree lookup for `ValidationContext::parent_tree_get` when
-    /// `RulePolicy::strict_parent_tree` is enabled.
-    fn parent_tree_lookup<'a>(
-        &self,
-        _doc: &'a Document,
-        _root: &'a Dictionary,
-        _key: i64,
-    ) -> Result<Option<&'a Object>, String> {
-        Ok(None)
     }
 
     /// Optional 256-entry simple-font Unicode encoding table override.

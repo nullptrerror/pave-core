@@ -86,9 +86,6 @@ pub fn check_heading_text(
     pages: &[PageContent],
     collector: &mut IssueCollector,
 ) {
-    if !model.hooks.rule_policy().report_extra_defects {
-        return;
-    }
     let is_heading = |index: usize| {
         let tag = model.elements[index].mapped.as_str();
         matches!(tag, "H" | "H1" | "H2" | "H3" | "H4" | "H5" | "H6")

@@ -235,26 +235,17 @@ impl Scanner {
             collector.escaping.insert(message.into());
         }
 
-        let policy = hooks.rule_policy();
         let meta_bad = hooks
             .is_metadata_undecodable(doc)
             .unwrap_or_else(|| crate::rules::catalog::metadata_undecodable(doc));
         if meta_bad {
-            if policy.abort_on_undecodable_metadata {
-                collector.terminate_generic(
-                    "file-syntax",
-                    crate::structure_model::NULL_REFERENCE,
-                    &["pdfua", "wcag"],
-                );
-            } else {
-                collector.add_issue(
-                    "file-syntax/metadata-stream",
-                    "Metadata stream whose data is no FlateDecode (zlib) data, as its /Filter says (ISO 32000-1, 7.4.4)",
-                    "failed",
-                    &["pdfua", "wcag"],
-                    crate::models::Occurrence::document(),
-                );
-            }
+            collector.add_issue(
+                "file-syntax/metadata-stream",
+                "Metadata stream whose data is no FlateDecode (zlib) data, as its /Filter says (ISO 32000-1, 7.4.4)",
+                "failed",
+                &["pdfua", "wcag"],
+                crate::models::Occurrence::document(),
+            );
         }
 
         timed!(
@@ -265,28 +256,26 @@ impl Scanner {
             "check_annotations_parsable",
             crate::rules::document::check_annotations_parsable(ctx, &mut collector)
         );
-        if policy.report_extra_defects {
-            timed!(
-                "check_colour_operands",
-                crate::rules::document::check_colour_operands(content, &mut collector)
-            );
-            timed!(
-                "check_content_defects",
-                crate::rules::document::check_content_defects(content, &mut collector)
-            );
-            timed!(
-                "check_stream_defects",
-                crate::rules::document::check_stream_defects(doc, content, &mut collector)
-            );
-            timed!(
-                "check_stream_lengths",
-                crate::rules::document::check_stream_lengths(doc, &mut collector)
-            );
-            timed!(
-                "check_damaged_objects",
-                crate::rules::document::check_damaged_objects(doc, &mut collector)
-            );
-        }
+        timed!(
+            "check_colour_operands",
+            crate::rules::document::check_colour_operands(content, &mut collector)
+        );
+        timed!(
+            "check_content_defects",
+            crate::rules::document::check_content_defects(content, &mut collector)
+        );
+        timed!(
+            "check_stream_defects",
+            crate::rules::document::check_stream_defects(doc, content, &mut collector)
+        );
+        timed!(
+            "check_stream_lengths",
+            crate::rules::document::check_stream_lengths(doc, &mut collector)
+        );
+        timed!(
+            "check_damaged_objects",
+            crate::rules::document::check_damaged_objects(doc, &mut collector)
+        );
         timed!(
             "check_catalog_and_metadata",
             check_catalog_and_metadata(ctx, &mut collector)
@@ -331,8 +320,6 @@ impl Scanner {
                                 crate::rules::extra::check_file_specifications(
                                     doc,
                                     ctx.catalog,
-                                    &ctx.unparsable,
-                                    policy,
                                     &mut c
                                 )
                             );
@@ -382,14 +369,6 @@ impl Scanner {
                         timed!(
                             "check_form_fields",
                             check_form_fields(ctx, model, &mut c_struct)
-                        );
-                        timed!(
-                            "check_parent_lookups",
-                            crate::rules::document::check_parent_lookups(
-                                ctx,
-                                content,
-                                &mut c_struct
-                            )
                         );
 
                         if !c_struct.has_terminations() && !any_decode_throws {
@@ -491,7 +470,7 @@ impl Scanner {
                             );
                             timed!(
                                 "check_content_outside_page",
-                                check_content_outside_page(model, content, &mut c_tail)
+                                check_content_outside_page(content, &mut c_tail)
                             );
                             timed!(
                                 "check_document",
@@ -654,7 +633,7 @@ impl Scanner {
                 );
                 timed!(
                     "check_content_outside_page",
-                    check_content_outside_page(model, content, &mut collector)
+                    check_content_outside_page(content, &mut collector)
                 );
                 timed!(
                     "check_document",
@@ -675,13 +654,7 @@ impl Scanner {
 
         last_only!(
             "check_file_specifications",
-            crate::rules::extra::check_file_specifications(
-                doc,
-                ctx.catalog,
-                &ctx.unparsable,
-                policy,
-                &mut collector
-            )
+            crate::rules::extra::check_file_specifications(doc, ctx.catalog, &mut collector)
         );
         timed!(
             "enumerate_structure",
@@ -703,10 +676,6 @@ impl Scanner {
         timed!(
             "check_form_fields",
             check_form_fields(ctx, model, &mut collector)
-        );
-        timed!(
-            "check_parent_lookups",
-            crate::rules::document::check_parent_lookups(ctx, content, &mut collector)
         );
         last_only!(
             "check_untagged_content",
@@ -801,7 +770,7 @@ impl Scanner {
         );
         timed!(
             "check_content_outside_page",
-            check_content_outside_page(model, content, &mut collector)
+            check_content_outside_page(content, &mut collector)
         );
         timed!(
             "check_document",

@@ -556,7 +556,7 @@ pub struct PageContent {
     pub rotation: i64,
     /// What could not be analysed; empty when the whole page was.
     pub unread: Vec<Unread>,
-    /// Diagnostic when the page was dropped as unparsable under `RulePolicy::drop_unparsable_pages`.
+    /// Diagnostic when the page was dropped as unparsable.
     pub unparsable: Option<String>,
     /// True when `unparsable` escapes element visitor callbacks to terminate the active check.
     pub unparsable_escapes: bool,
@@ -2581,7 +2581,6 @@ impl PageBuilder {
         hooks: &dyn ScanHooks,
     ) -> PageContent {
         let page_number = index as u32 + 1;
-        let drop_unparsable = hooks.rule_policy().drop_unparsable_pages;
         match walked {
             Ok((mut inventory, mut batch, text_ops)) => {
                 let clips = match inventory["clipShapes"].take() {
@@ -2846,28 +2845,26 @@ impl PageBuilder {
                         .filter_map(|(n, g)| Some((n.parse().ok()?, g.parse().ok()?)))
                 };
                 let mut walker_failing: Option<HashMap<ObjectId, String>> = None;
-                if !drop_unparsable {
-                    if let Some(map) = inventory["streamSyntaxDefects"].as_object() {
-                        if !map.is_empty() {
-                            let mut merged = failing.clone();
-                            for (key, val) in map {
-                                let Some(defect) = val.as_str() else {
-                                    continue;
-                                };
-                                let id = if key.is_empty() {
-                                    contents.first().copied()
-                                } else {
-                                    key.split_once(':')
-                                        .and_then(|(n, g)| Some((n.parse().ok()?, g.parse().ok()?)))
-                                };
-                                if let Some(id) = id {
-                                    merged
-                                        .entry(id)
-                                        .or_insert_with(|| format!("{SYNTAX_DEFECT}{defect}"));
-                                }
+                if let Some(map) = inventory["streamSyntaxDefects"].as_object() {
+                    if !map.is_empty() {
+                        let mut merged = failing.clone();
+                        for (key, val) in map {
+                            let Some(defect) = val.as_str() else {
+                                continue;
+                            };
+                            let id = if key.is_empty() {
+                                contents.first().copied()
+                            } else {
+                                key.split_once(':')
+                                    .and_then(|(n, g)| Some((n.parse().ok()?, g.parse().ok()?)))
+                            };
+                            if let Some(id) = id {
+                                merged
+                                    .entry(id)
+                                    .or_insert_with(|| format!("{SYNTAX_DEFECT}{defect}"));
                             }
-                            walker_failing = Some(merged);
                         }
+                        walker_failing = Some(merged);
                     }
                 }
                 let eff_failing = walker_failing.as_ref().unwrap_or(failing);
@@ -2906,30 +2903,29 @@ impl PageBuilder {
                         None => (None, false),
                     },
                 };
-                let (unparsable, unparsable_escapes, content_defects) =
-                    if drop_unparsable || unparsable.is_none() {
-                        (unparsable, unparsable_escapes, Vec::new())
-                    } else {
-                        let streams: Vec<ObjectId> =
-                            contents.iter().copied().chain(painted()).collect();
-                        let cmap_references: Vec<&str> = leaves
-                            .iter()
-                            .filter_map(|l| l.font_object.as_deref())
-                            .filter(|f| self.cmap_has_reference(doc, f))
-                            .collect();
-                        (
-                            None,
-                            false,
-                            content_defects(
-                                doc,
-                                &contents,
-                                &streams,
-                                eff_failing,
-                                text(&inventory["operatorStateViolation"]).as_deref(),
-                                &cmap_references,
-                            ),
-                        )
-                    };
+                let (unparsable, unparsable_escapes, content_defects) = if unparsable.is_none() {
+                    (unparsable, unparsable_escapes, Vec::new())
+                } else {
+                    let streams: Vec<ObjectId> =
+                        contents.iter().copied().chain(painted()).collect();
+                    let cmap_references: Vec<&str> = leaves
+                        .iter()
+                        .filter_map(|l| l.font_object.as_deref())
+                        .filter(|f| self.cmap_has_reference(doc, f))
+                        .collect();
+                    (
+                        None,
+                        false,
+                        content_defects(
+                            doc,
+                            &contents,
+                            &streams,
+                            eff_failing,
+                            text(&inventory["operatorStateViolation"]).as_deref(),
+                            &cmap_references,
+                        ),
+                    )
+                };
                 if unparsable.is_some() {
                     leaves.clear();
                     sequences.clear();
@@ -3346,17 +3342,12 @@ impl PageBuilder {
                     .unwrap_or_default();
                 let rejected = contents.iter().find_map(|id| failing.get(id).cloned());
                 let (unparsable, unparsable_escapes, content_defects) = match rejected {
-                    Some(m) if drop_unparsable => (
-                        Some(m.trim_start_matches(PARSE_EXCEPTION).to_string()),
-                        m.starts_with(PARSE_EXCEPTION),
-                        Vec::new(),
-                    ),
                     Some(_) => (
                         None,
                         false,
                         content_defects(doc, &contents, &contents, failing, None, &[]),
                     ),
-                    None if !drop_unparsable && error.ends_with("invalid page Contents") => (
+                    None if error.ends_with("invalid page Contents") => (
                         None,
                         false,
                         vec![
@@ -3364,7 +3355,7 @@ impl PageBuilder {
                                 .to_string(),
                         ],
                     ),
-                    None if !drop_unparsable && error.ends_with("invalid page MediaBox") => (
+                    None if error.ends_with("invalid page MediaBox") => (
                         None,
                         false,
                         vec![
@@ -3372,7 +3363,7 @@ impl PageBuilder {
                                 .to_string(),
                         ],
                     ),
-                    None if !drop_unparsable && error.ends_with("invalid page CropBox") => (
+                    None if error.ends_with("invalid page CropBox") => (
                         None,
                         false,
                         vec![
@@ -3380,10 +3371,9 @@ impl PageBuilder {
                                 .to_string(),
                         ],
                     ),
-                    None if !drop_unparsable
-                        && (error.contains("memory limit")
-                            || error.contains("byte limit")
-                            || error.contains("MemoryLimitExceeded")) =>
+                    None if error.contains("memory limit")
+                        || error.contains("byte limit")
+                        || error.contains("MemoryLimitExceeded") =>
                     {
                         (
                             None,
@@ -3394,7 +3384,7 @@ impl PageBuilder {
                             ],
                         )
                     }
-                    None if !drop_unparsable && !contents.is_empty() => {
+                    None if !contents.is_empty() => {
                         let mut data = Vec::new();
                         let mut defect = None;
                         for (i, &c) in contents.iter().enumerate() {

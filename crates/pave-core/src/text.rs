@@ -227,7 +227,6 @@ impl Decoder {
             .unwrap_or_default();
         let composite = subtype == "Type0";
         let to_unicode = cmaps.to_unicode(doc, font);
-        let disable_cjk = hooks.rule_policy().disable_cjk_collection_fallback;
         let custom_cmap = match get_dict_entry(doc, font, b"Encoding") {
             Some(Object::Name(name)) if composite => std::str::from_utf8(name)
                 .ok()
@@ -235,7 +234,7 @@ impl Decoder {
             _ => None,
         };
         let predefined = match get_dict_entry(doc, font, b"Encoding") {
-            Some(Object::Name(name)) if composite && custom_cmap.is_none() && !disable_cjk => {
+            Some(Object::Name(name)) if composite && custom_cmap.is_none() => {
                 std::str::from_utf8(name)
                     .ok()
                     .and_then(crate::cjk::predefined)
@@ -263,7 +262,7 @@ impl Decoder {
             get_dict_entry(doc, font, b"ToUnicode"),
             Some(Object::Stream(_))
         );
-        let collection = if composite && to_unicode.is_none() && !disable_cjk {
+        let collection = if composite && to_unicode.is_none() {
             cjk_collection(doc, font, predefined)
         } else {
             None

@@ -582,10 +582,6 @@ pub const RULES: &[(&str, &[&str])] = &[
         &["ISO 14289-1:2014, 7.1", "Matterhorn 02-004"],
     ),
     (
-        "struct-integrity",
-        &["ISO 14289-1:2014, 7.1", "ISO 32000-1:2008, 14.7.2"],
-    ),
-    (
         "struct-parent",
         &["ISO 14289-1:2014, 7.1", "ISO 32000-1:2008, Table 323"],
     ),

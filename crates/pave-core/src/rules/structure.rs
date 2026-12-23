@@ -39,33 +39,11 @@ pub fn enumerate_structure(
         }
         Ok(false) => {}
     }
-    const PARENT_CHECKS: [(&str, &str, &str); 2] = [
-        (
-            "struct-parent",
-            "struct-parent/missing",
-            "struct-parent/mismatch",
-        ),
-        (
-            "struct-integrity",
-            "struct-integrity/orphan",
-            "struct-integrity/mismatch",
-        ),
-    ];
-    let repeats = model.hooks.rule_policy().repeat_findings;
-    let parent_checks = &PARENT_CHECKS[..if repeats { 2 } else { 1 }];
+    const PARENT: &str = "struct-parent";
     if let Some(root) = root {
-        for &(check, _, wrong_id) in parent_checks {
-            model.before_traversal(check);
-            wrong_parents(
-                model,
-                collector,
-                check,
-                wrong_id,
-                None,
-                model.roots.iter().copied(),
-                Some(root),
-            );
-        }
+        model.before_traversal(PARENT);
+        let roots = model.roots.iter().copied();
+        wrong_parents(model, collector, PARENT, None, roots, Some(root));
     }
     for index in 0..model.elements.len() {
         if !model.is_reached(index) {
@@ -75,39 +53,24 @@ pub fn enumerate_structure(
             model.declared_parent(index),
             DeclaredParent::Missing | DeclaredParent::Unresolved
         );
-        for &(check, no_parent_id, wrong_id) in parent_checks {
-            if collector.is_terminated(check) {
-                continue;
-            }
-            model.at(index, check);
+        if !collector.is_terminated(PARENT) {
+            model.at(index, PARENT);
             if !parented {
                 collector.add_element_issue(
                     model,
                     index,
-                    no_parent_id,
+                    "struct-parent/missing",
                     "Structure element does not name its parent (/P)",
                     "failed",
                     UA_WCAG,
                 );
-                if collector.is_terminated(check) || check == "struct-parent" {
-                    continue;
-                }
-            }
-            if let Err(message) = model.materialize(index) {
+            } else if let Err(message) = model.materialize(index) {
                 let occurrence = model.failure_location(index);
-                collector.terminate(check, message, UA_WCAG, occurrence, index);
-                continue;
-            }
-            if parented {
-                wrong_parents(
-                    model,
-                    collector,
-                    check,
-                    wrong_id,
-                    Some(index),
-                    model.kid_elements(index),
-                    model.elements[index].id,
-                );
+                collector.terminate(PARENT, message, UA_WCAG, occurrence, index);
+            } else {
+                let kids = model.kid_elements(index);
+                let expected = model.elements[index].id;
+                wrong_parents(model, collector, PARENT, Some(index), kids, expected);
             }
         }
         if !collector.is_terminated("parent-tree") {
@@ -117,7 +80,6 @@ pub fn enumerate_structure(
                 collector.terminate("parent-tree", message, UA_WCAG, occurrence, index);
             }
         }
-        locate_destination(model, index, collector);
     }
 }
 
@@ -125,7 +87,6 @@ fn wrong_parents(
     model: &StructureModel,
     collector: &mut IssueCollector,
     check: &str,
-    id: &str,
     parent: Option<usize>,
     kids: impl IntoIterator<Item = usize>,
     expected: Option<ObjectId>,
@@ -138,7 +99,7 @@ fn wrong_parents(
             continue;
         }
         if let Some(message) = model.unparsable_content(kid) {
-            collector.content_stream_invalid(id, message, UA_WCAG);
+            collector.content_stream_invalid(check, message, UA_WCAG);
             return;
         }
         match model.checked_location(kid) {
@@ -158,7 +119,7 @@ fn wrong_parents(
                     },
                 );
                 collector.add_issue(
-                    id,
+                    "struct-parent/mismatch",
                     "Structure element names a parent (/P) that does not list it as a kid",
                     "failed",
                     UA_WCAG,
@@ -259,39 +220,6 @@ fn text_tags_with_alt(
         }
     }
     Ok(true)
-}
-
-/// Validates destination location walk for headings and captions (`toc-target`).
-fn locate_destination(model: &StructureModel, index: usize, collector: &mut IssueCollector) {
-    const CHECK: &str = "toc-target";
-    if collector.is_terminated(CHECK)
-        || !matches!(
-            model.elements[index].mapped.as_str(),
-            "H" | "H1" | "H2" | "H3" | "H4" | "H5" | "H6" | "Caption"
-        )
-    {
-        return;
-    }
-    model.at(index, CHECK);
-    match model.checked_location(index) {
-        Err(message) => collector.terminate_at_element(model, CHECK, message, &["quality"], index),
-        Ok(_) if model.bounds_walk_throws(index) => collector.terminate_at_element(
-            model,
-            CHECK,
-            crate::structure_model::NULL_REFERENCE,
-            &["quality"],
-            index,
-        ),
-        Ok(location) => {
-            if let Some(message) = location
-                .page_number
-                .and_then(|page| model.unparsable_page(page))
-            {
-                let message = message.to_string();
-                collector.content_stream_invalid(CHECK, &message, &["quality"]);
-            }
-        }
-    }
 }
 
 /// Runs structure-tree heading and outline checks.

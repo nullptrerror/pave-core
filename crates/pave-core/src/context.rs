@@ -21,14 +21,13 @@ pub struct ValidationContext<'a> {
     /// annotation or XObject with that `/StructParent` key (ISO 32000-1, 14.7.4.4).
     pub object_parents: HashMap<i64, ObjectId>,
     pub stream_struct_parents: HashMap<(u32, Option<ObjectId>), i64>,
-    /// Full ParentTree entries read regardless of `/Limits` and key order (`number_tree_entries`),
-    /// used when `RulePolicy::strict_parent_tree` is false.
-    parent_entries: Option<HashMap<i64, &'a Object>>,
+    /// ParentTree entries read regardless of `/Limits` and key order (`number_tree_entries`).
+    parent_entries: HashMap<i64, &'a Object>,
     /// Reason the ParentTree is not a valid number tree (ISO 32000-1, 7.9.7), if defective.
     pub parent_tree_defect: Option<String>,
     /// Indirect objects rejected by an optional pre-scan parser, with diagnostic messages.
     pub unparsable: HashMap<ObjectId, String>,
-    /// Active scan hooks supplying rule policy and optional overrides.
+    /// Active scan hooks supplying optional overrides.
     pub hooks: &'a dyn ScanHooks,
 }
 
@@ -309,20 +308,13 @@ impl<'a> ValidationContext<'a> {
         let tree = struct_tree_root
             .and_then(|r| get_dict_entry(doc, r, b"ParentTree"))
             .and_then(|t| get_dict(doc, t));
-        let strict_parent_tree = hooks.rule_policy().strict_parent_tree;
-        let (parent_entries, parent_tree_defect) = match tree {
-            Some(tree) if !strict_parent_tree => {
-                let mut entries = HashMap::new();
-                number_tree_entries(doc, tree, &mut entries, &mut HashSet::new(), 0);
-                (
-                    Some(entries),
-                    number_tree_defect(doc, tree, true, &mut None, &mut HashSet::new(), 0)
-                        .err()
-                        .map(str::to_string),
-                )
-            }
-            _ => (None, None),
-        };
+        let mut parent_entries = HashMap::new();
+        let mut parent_tree_defect = None;
+        if let Some(tree) = tree {
+            number_tree_entries(doc, tree, &mut parent_entries, &mut HashSet::new(), 0);
+            let checked = number_tree_defect(doc, tree, true, &mut None, &mut HashSet::new(), 0);
+            parent_tree_defect = checked.err().map(str::to_string);
+        }
 
         Ok(Self {
             doc,
@@ -342,8 +334,7 @@ impl<'a> ValidationContext<'a> {
     }
 
     /// Returns the readable `/Annots` entries of `page` together with the first unparsable
-    /// object diagnostic, if any. Under `RulePolicy::stop_annotations_on_unparsable`, reading
-    /// stops at the first rejected indirect object; otherwise rejected entries are skipped.
+    /// object diagnostic, if any.
     pub fn page_annotations(&self, page: &'a Dictionary) -> (Vec<&'a Object>, Option<&str>) {
         let rejected = |o: &Object| {
             o.as_reference()
@@ -360,35 +351,19 @@ impl<'a> ValidationContext<'a> {
         let Some(annots) = get_array(self.doc, annots) else {
             return (Vec::new(), None);
         };
-        let stop = self.hooks.rule_policy().stop_annotations_on_unparsable;
         let mut error = None;
         let mut visible = Vec::with_capacity(annots.len());
         for item in annots {
             match rejected(item) {
                 None => visible.push(item),
-                Some(e) => {
-                    error = error.or(Some(e));
-                    if stop {
-                        break;
-                    }
-                }
+                Some(e) => error = error.or(Some(e)),
             }
         }
         (visible, error)
     }
 
     /// Looks up `key` in the document's ParentTree.
-    pub fn parent_tree_get(&self, key: i64) -> Result<Option<&'a Object>, String> {
-        if let Some(entries) = &self.parent_entries {
-            return Ok(entries.get(&key).copied());
-        }
-        let Some(root) = self
-            .struct_tree_root
-            .and_then(|r| get_dict_entry(self.doc, r, b"ParentTree"))
-            .and_then(|t| get_dict(self.doc, t))
-        else {
-            return Ok(None);
-        };
-        self.hooks.parent_tree_lookup(self.doc, root, key)
+    pub fn parent_tree_get(&self, key: i64) -> Option<&'a Object> {
+        self.parent_entries.get(&key).copied()
     }
 }

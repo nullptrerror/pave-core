@@ -98,17 +98,13 @@ fn check_mapping(
     leaf: &Leaf,
     glyphs: &[Glyph],
     actual_text: bool,
-    fail_empty_composite: bool,
     at: impl Fn() -> Occurrence,
     collector: &mut IssueCollector,
 ) -> bool {
-    let unmapped = if !glyphs.is_empty() {
-        !glyphs.iter().all(|g| g.text.is_some())
-    } else if leaf.font["subtype"].as_str() == Some("Type0") {
-        !leaf.to_unicode && fail_empty_composite
-    } else {
+    if glyphs.is_empty() && leaf.font["subtype"].as_str() != Some("Type0") {
         return false;
-    };
+    }
+    let unmapped = glyphs.iter().any(|g| g.text.is_none());
     let (finding, caption, standards) = if unmapped && !actual_text {
         (
             "unmapped",
@@ -145,7 +141,6 @@ fn check_text_leaf_slice(
     leaves: &[Leaf],
     owners: &crate::fasthash::FastMap<&str, OwnerScope>,
     has_doc_lang: bool,
-    fail_empty_composite: bool,
     collector: &mut IssueCollector,
 ) {
     let mut last_marks: Option<(usize, bool, bool, bool)> = None;
@@ -178,14 +173,7 @@ fn check_text_leaf_slice(
             let glyphs = leaf.strings.get(i);
             if let Some(glyphs) = glyphs.as_ref() {
                 let at = || Occurrence::at(Some(page_number), leaf.reported(i));
-                page_passes += usize::from(check_mapping(
-                    leaf,
-                    glyphs,
-                    actual_text,
-                    fail_empty_composite,
-                    at,
-                    collector,
-                ));
+                page_passes += usize::from(check_mapping(leaf, glyphs, actual_text, at, collector));
             }
             if !no_actual_scope || glyphs.is_none() {
                 continue;
@@ -212,10 +200,6 @@ pub fn check_text(
     document_lang: Option<&str>,
     collector: &mut IssueCollector,
 ) {
-    let fail_empty_composite = model
-        .hooks
-        .rule_policy()
-        .fail_empty_composite_without_tounicode;
     let need_lang = document_lang.is_none();
     let cut_mappable = collector.content_cutoff_for("unicode-mapping");
     let cut_lang = collector.content_cutoff_for("text-language");
@@ -300,7 +284,6 @@ pub fn check_text(
                                                 &page.leaves,
                                                 owners_ref,
                                                 has_doc_lang,
-                                                fail_empty_composite,
                                                 &mut c,
                                             );
                                         }
@@ -371,14 +354,8 @@ pub fn check_text(
                 let glyphs = leaf.strings.get(i);
                 if let Some(glyphs) = glyphs.as_ref().filter(|_| mappable) {
                     let at = || Occurrence::at(Some(page.page_number), leaf.reported(i));
-                    page_passes += usize::from(check_mapping(
-                        leaf,
-                        glyphs,
-                        actual_text,
-                        fail_empty_composite,
-                        at,
-                        collector,
-                    ));
+                    page_passes +=
+                        usize::from(check_mapping(leaf, glyphs, actual_text, at, collector));
                 }
                 if !language || glyphs.is_none() {
                     continue;
@@ -491,7 +468,6 @@ pub fn check_whitespace_tags(
     collector: &mut IssueCollector,
 ) {
     const CHECK: &str = "blank-element";
-    let blank_when_no_page = model.hooks.rule_policy().blank_when_no_page;
     let mut around: Option<Vec<Option<usize>>> = None;
     let mut blank_around: FastMap<usize, bool> = Default::default();
     let page_has_replacements: Vec<bool> = pages
@@ -516,9 +492,8 @@ pub fn check_whitespace_tags(
                 .and_then(|page| {
                     Ok((
                         page,
-                        page.map(|p| {
-                            let only = blank_when_no_page.then_some(p);
-                            blank_element(model, index, only, pages, &page_has_replacements, true)
+                        page.map(|_| {
+                            blank_element(model, index, pages, &page_has_replacements, true)
                         })
                         .transpose()?,
                     ))
@@ -537,14 +512,10 @@ pub fn check_whitespace_tags(
         };
         let blank = match (page, blank) {
             (None, _) => {
-                blank_when_no_page
-                    || blank_element(model, index, None, pages, &page_has_replacements, false)
-                        .unwrap_or(true)
+                blank_element(model, index, pages, &page_has_replacements, false).unwrap_or(true)
             }
-            (Some(page), None) => {
-                let only = blank_when_no_page.then_some(page);
-                blank_element(model, index, only, pages, &page_has_replacements, false)
-                    .unwrap_or(false)
+            (Some(_), None) => {
+                blank_element(model, index, pages, &page_has_replacements, false).unwrap_or(false)
             }
             (Some(_), Some(blank)) => blank,
         };
@@ -552,24 +523,14 @@ pub fn check_whitespace_tags(
             let around = around.get_or_insert_with(|| enclosing(model))[index];
             around.is_some_and(|around| {
                 *blank_around.entry(around).or_insert_with(|| {
-                    blank_element(model, around, None, pages, &page_has_replacements, false)
+                    blank_element(model, around, pages, &page_has_replacements, false)
                         .unwrap_or(false)
                 })
             })
         };
-        if !blank || (!blank_when_no_page && in_blank()) {
+        if !blank || in_blank() {
             collector.record_pass(&["quality"]);
             continue;
-        }
-        if page.is_some() && !collector.is_terminated(CHECK) && model.bounds_walk_throws(index) {
-            collector.terminate_at_element(
-                model,
-                CHECK,
-                crate::structure_model::NULL_REFERENCE,
-                &["quality"],
-                index,
-            );
-            return;
         }
         match page {
             Some(page) if model.location(index).page_number.is_none() => collector.add_issue(
@@ -602,7 +563,6 @@ pub fn first_page(
         return model.first_kid_page(index);
     }
     model.materialize(index)?;
-    let strict_objr = model.hooks.rule_policy().strict_objr_placement;
     let element = &model.elements[index];
     for kid in model.built_kids(index) {
         match *kid {
@@ -621,9 +581,6 @@ pub fn first_page(
                         ..
                     },
                 ) => return Ok(Some(*page)),
-                Some(ContentRef::Objr {
-                    unindexed: true, ..
-                }) if strict_objr => return Err(crate::structure_model::NULL_REFERENCE),
                 _ => {}
             },
         }
@@ -655,12 +612,10 @@ pub fn is_unchecked(pages: &[PageContent], page: u32) -> bool {
     page_by_number(pages, page).is_some_and(|p| !p.unread.is_empty())
 }
 
-/// Whether nothing in an element can be read. With `only`, what is on other pages does not
-/// count.
+/// Whether nothing in an element can be read.
 fn blank_element(
     model: &StructureModel,
     index: usize,
-    only: Option<u32>,
     pages: &[PageContent],
     page_has_replacements: &[bool],
     build: bool,
@@ -675,10 +630,10 @@ fn blank_element(
     for kid in model.built_kids(index) {
         let blank = match *kid {
             Kid::Element(child) => {
-                blank_element(model, child, only, pages, page_has_replacements, build)?
+                blank_element(model, child, pages, page_has_replacements, build)?
             }
             Kid::Content(k) => match element.content.get(k) {
-                Some(content) => blank_content(model, content, only, pages, page_has_replacements)?,
+                Some(content) => blank_content(model, content, pages, page_has_replacements)?,
                 None => true,
             },
         };
@@ -693,25 +648,20 @@ fn blank_element(
 fn blank_content(
     model: &StructureModel,
     content: &ContentRef,
-    only: Option<u32>,
     pages: &[PageContent],
     page_has_replacements: &[bool],
 ) -> Result<bool, Stop> {
     let ContentRef::Mcid {
-        page, stream, mcid, ..
+        page: Some(page),
+        stream,
+        mcid,
+        ..
     } = *content
     else {
         return Ok(false);
     };
-    let checked = only.or(page);
-    if let Some(message) = checked.and_then(|page| model.unparsable_page(page)) {
+    if let Some(message) = model.unparsable_page(page) {
         return Err(Stop::Invalid(message.to_string()));
-    }
-    let Some(page) = page else {
-        return Ok(model.hooks.rule_policy().blank_when_no_page);
-    };
-    if checked != Some(page) {
-        return Ok(true);
     }
     let stream = stream.map(|(n, g)| format!("{n}:{g}"));
     let Some((at, leaves)) = page_index_by_number(pages, page)
@@ -780,14 +730,12 @@ fn report_approximately(model: &StructureModel, index: usize, collector: &mut Is
         return;
     }
     let mut page = None;
-    let mut climbed = false;
     let mut seen = HashSet::new();
     let chain = std::iter::successors(Some(index), |&i| model.parent_element(i))
         .take_while(|&i| seen.insert(i));
     let mut last = index;
     for element in chain {
         last = element;
-        climbed = element != index;
         let found = if collector.is_terminated(CHECK) {
             first_page(model, element, false).ok().flatten()
         } else {
@@ -806,25 +754,13 @@ fn report_approximately(model: &StructureModel, index: usize, collector: &mut Is
                 return;
             }
         }
-        if !collector.is_terminated(CHECK) && model.bounds_walk_throws(element) {
-            collector.terminate_at_element(
-                model,
-                CHECK,
-                crate::structure_model::NULL_REFERENCE,
-                &["quality"],
-                index,
-            );
-            return;
-        }
         if found.is_some() {
             page = found;
             break;
         }
     }
     if page.is_none() {
-        let (further, found) = model.climb(last);
-        climbed |= further;
-        page = found;
+        page = model.climb(last);
     }
     if let Some(message) = page.and_then(|p| model.unparsable_page(p)) {
         let message = message.to_string();
@@ -832,23 +768,13 @@ fn report_approximately(model: &StructureModel, index: usize, collector: &mut Is
     }
     let occurrence = page.map_or_else(Occurrence::document, Occurrence::page);
     let occurrence = model.named(index, occurrence);
-    if climbed && model.hooks.rule_policy().blank_when_no_page {
-        collector.add_issue(
-            "blank-element/whitespace-approximate",
-            "Structure element holds nothing but whitespace (approximate location)",
-            "warning",
-            &["quality"],
-            occurrence,
-        );
-    } else {
-        collector.add_issue(
-            "blank-element/whitespace",
-            "Structure element holds nothing but whitespace",
-            "warning",
-            &["quality"],
-            occurrence,
-        );
-    }
+    collector.add_issue(
+        "blank-element/whitespace",
+        "Structure element holds nothing but whitespace",
+        "warning",
+        &["quality"],
+        occurrence,
+    );
 }
 
 /// How much of the text of a marked-content sequence to read.
@@ -1031,7 +957,6 @@ type LinkCandidate<'a> = (u32, Option<&'a str>, Option<Bounds>);
 #[cfg(not(target_arch = "wasm32"))]
 fn collect_link_candidates_on_page<'a>(
     pc: &'a PageContent,
-    stream_local: bool,
     indices: &mut Vec<usize>,
     text_buf: &mut String,
     emitted: &mut crate::fasthash::FastSet<Option<u64>>,
@@ -1113,15 +1038,11 @@ fn collect_link_candidates_on_page<'a>(
             mark.stream.as_deref(),
             mark.placement,
         );
-        let tested = if stream_local {
-            extent
-        } else {
-            extent.map(|b| {
-                mark.placement
-                    .map_or(b, |p| crate::content_model::place(p, b))
-            })
-        };
-        let on_page = tested.zip(crop).is_some_and(|(e, c)| {
+        let bounds = extent.map(|b| {
+            mark.placement
+                .map_or(b, |p| crate::content_model::place(p, b))
+        });
+        let on_page = bounds.zip(crop).is_some_and(|(e, c)| {
             let (l, r, b, t) = (
                 e.left.min(e.right),
                 e.left.max(e.right),
@@ -1133,10 +1054,6 @@ fn collect_link_candidates_on_page<'a>(
         if !on_page {
             continue;
         }
-        let bounds = extent.map(|b| {
-            mark.placement
-                .map_or(b, |p| crate::content_model::place(p, b))
-        });
         out.push((pc.page_number, mark.owner.as_deref(), bounds));
     }
 }
@@ -1148,7 +1065,6 @@ pub fn check_link_text(
     pages: &[PageContent],
     collector: &mut IssueCollector,
 ) {
-    let stream_local = model.hooks.rule_policy().stream_local_geometry;
     let cutoff = collector.content_cutoff_for("url-text");
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -1192,7 +1108,6 @@ pub fn check_link_text(
                                 for pc in &pages[s..e] {
                                     collect_link_candidates_on_page(
                                         pc,
-                                        stream_local,
                                         &mut indices,
                                         &mut text_buf,
                                         &mut emitted,
@@ -1355,15 +1270,11 @@ pub fn check_link_text(
                 mark.stream.as_deref(),
                 mark.placement,
             );
-            let tested = if stream_local {
-                extent
-            } else {
-                extent.map(|b| {
-                    mark.placement
-                        .map_or(b, |p| crate::content_model::place(p, b))
-                })
-            };
-            let on_page = tested.zip(crop).is_some_and(|(e, c)| {
+            let bounds = extent.map(|b| {
+                mark.placement
+                    .map_or(b, |p| crate::content_model::place(p, b))
+            });
+            let on_page = bounds.zip(crop).is_some_and(|(e, c)| {
                 let (l, r, b, t) = (
                     e.left.min(e.right),
                     e.left.max(e.right),
@@ -1383,10 +1294,6 @@ pub fn check_link_text(
                 collector.record_pass(&["quality"]);
                 continue;
             }
-            let bounds = extent.map(|b| {
-                mark.placement
-                    .map_or(b, |p| crate::content_model::place(p, b))
-            });
             collector.add_issue(
                 "url-text/no-link",
                 "Web address in the text is not a link",
@@ -1635,7 +1542,6 @@ pub fn check_marked_content_position(
     collector: &mut IssueCollector,
 ) {
     const CHECK: &str = "content-placement";
-    let strict_missing_mcid = !model.hooks.rule_policy().report_extra_defects;
     for index in 0..model.elements.len() {
         if !model.is_reached(index) {
             continue;
@@ -1678,15 +1584,6 @@ pub fn check_marked_content_position(
             let Some((pc, leaves)) =
                 page_by_number(pages, *page).and_then(|pc| Some((pc, pc.sequences.get(&key)?)))
             else {
-                if strict_missing_mcid {
-                    return collector.terminate_at_element(
-                        model,
-                        CHECK,
-                        "Marked-content sequence key is missing.",
-                        &["pdfua"],
-                        index,
-                    );
-                }
                 continue;
             };
             let turned = |p: [f64; 6]| {
@@ -1751,11 +1648,7 @@ fn is_blank_outside_text(leaf: &Leaf) -> bool {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn collect_outside_page_findings(
-    pc: &PageContent,
-    stream_local: bool,
-    out: &mut Vec<(u32, Bounds)>,
-) {
+fn collect_outside_page_findings(pc: &PageContent, out: &mut Vec<(u32, Bounds)>) {
     if pc.unparsable.is_some() {
         return;
     }
@@ -1812,12 +1705,11 @@ fn collect_outside_page_findings(
         let (bounds, blank, placement) = sequences[&seq];
         let Some(b) = bounds else { continue };
         let located = placement.map_or(b, |m| crate::content_model::place(m, b));
-        let tested = if stream_local { b } else { located };
         let (l, r, bo, t) = (
-            tested.left.min(tested.right),
-            tested.left.max(tested.right),
-            tested.bottom.min(tested.top),
-            tested.bottom.max(tested.top),
+            located.left.min(located.right),
+            located.left.max(located.right),
+            located.bottom.min(located.top),
+            located.bottom.max(located.top),
         );
         let overlaps =
             r > page_box.left && l < page_box.right && t > page_box.bottom && bo < page_box.top;
@@ -1830,13 +1722,8 @@ fn collect_outside_page_findings(
 
 /// `off-page-content` (Quality): warns on non-artifact marked-content
 /// sequences whose non-blank content lies entirely outside the page crop/media box.
-pub fn check_content_outside_page(
-    model: &StructureModel,
-    pages: &[PageContent],
-    collector: &mut IssueCollector,
-) {
+pub fn check_content_outside_page(pages: &[PageContent], collector: &mut IssueCollector) {
     const CHECK: &str = "off-page-content";
-    let stream_local = model.hooks.rule_policy().stream_local_geometry;
 
     #[cfg(not(target_arch = "wasm32"))]
     if collector.content_cutoff_for(CHECK).is_none() && pages.len() >= 2 {
@@ -1874,7 +1761,7 @@ pub fn check_content_outside_page(
                             scope.spawn(move || {
                                 let mut out = Vec::new();
                                 for pc in &pages[s..e] {
-                                    collect_outside_page_findings(pc, stream_local, &mut out);
+                                    collect_outside_page_findings(pc, &mut out);
                                 }
                                 out
                             })
@@ -1974,12 +1861,11 @@ pub fn check_content_outside_page(
             }
             let Some(b) = bounds else { continue };
             let located = placement.map_or(b, |m| crate::content_model::place(m, b));
-            let tested = if stream_local { b } else { located };
             let (l, r, bo, t) = (
-                tested.left.min(tested.right),
-                tested.left.max(tested.right),
-                tested.bottom.min(tested.top),
-                tested.bottom.max(tested.top),
+                located.left.min(located.right),
+                located.left.max(located.right),
+                located.bottom.min(located.top),
+                located.bottom.max(located.top),
             );
             let overlaps =
                 r > page_box.left && l < page_box.right && t > page_box.bottom && bo < page_box.top;

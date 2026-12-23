@@ -45,7 +45,7 @@ pub fn check_annotations(
             let owner = annot
                 .get_opt(b"StructParent")
                 .and_then(|o| o.as_i64().ok())
-                .and_then(|key| ctx.parent_tree_get(key).ok().flatten())
+                .and_then(|key| ctx.parent_tree_get(key))
                 .filter(|entry| matches!(entry, Object::Reference(_)))
                 .and_then(|entry| model.node(entry));
             let is_attached = || owner.is_some_and(|owner| belongs_to_a_tree(model, owner));
@@ -341,7 +341,7 @@ pub fn check_form_fields(
         }
         let owner_entry = widgets.iter().find_map(|w| {
             let key = w.get_opt(b"StructParent")?.as_i64().ok()?;
-            match ctx.parent_tree_get(key).ok().flatten()? {
+            match ctx.parent_tree_get(key)? {
                 Object::Reference(id) => Some(*id),
                 _ => None,
             }
@@ -361,7 +361,7 @@ pub fn check_form_fields(
                 .is_none_or(|&(_, page)| shown_on_page(ctx, widget, page));
             let alt = widget
                 .get_opt(b"StructParent")
-                .and_then(|key| ctx.parent_tree_get(key.as_i64().ok()?).ok().flatten())
+                .and_then(|key| ctx.parent_tree_get(key.as_i64().ok()?))
                 .and_then(|entry| get_dict(ctx.doc, entry))
                 .and_then(|element| text_entry(ctx, element, b"Alt"));
             !shown || Description::of([alt]) == Description::Present
@@ -394,14 +394,6 @@ pub fn check_form_fields(
             Occurrence { context, ..at }
         };
         match owner {
-            Some(index) if model.page_walk_throws(index) || model.bounds_walk_throws(index) => {
-                collector.count_lost("failed", UA_WCAG);
-                collector.terminate_generic(
-                    "field-name",
-                    crate::structure_model::NULL_REFERENCE,
-                    UA_WCAG,
-                );
-            }
             Some(index) => {
                 if collector.reaches("field-name", index) {
                     collector.add_issue(

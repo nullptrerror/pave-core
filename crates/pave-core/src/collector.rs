@@ -522,15 +522,6 @@ impl IssueCollector {
                 Occurrence::document(),
                 from,
             ),
-            Ok(_) if model.page_walk_throws(from) || model.bounds_walk_throws(from) => self
-                .terminate_as(
-                    check,
-                    message,
-                    true,
-                    standards,
-                    Occurrence::document(),
-                    from,
-                ),
             Ok(_) => {
                 let occurrence = model.field_location(from);
                 self.terminate_as(check, message, false, standards, occurrence, from);
@@ -642,16 +633,6 @@ impl IssueCollector {
             return true;
         }
         model.at(visited, check);
-        if model.page_walk_throws(index) {
-            self.terminate_at_element(
-                model,
-                check,
-                crate::structure_model::NULL_REFERENCE,
-                standards,
-                visited,
-            );
-            return true;
-        }
         match model.checked_location(index) {
             Ok(mut occurrence) if model.is_reached(visited) => {
                 occurrence.context = context.or(occurrence.context);

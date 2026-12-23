@@ -54,12 +54,7 @@ pub fn check_tags(model: &StructureModel, collector: &mut IssueCollector) {
 }
 
 fn check_figure(model: &StructureModel, index: usize, collector: &mut IssueCollector) {
-    let bbox = model.attribute(index, b"BBox");
-    let has_bbox = if model.hooks.rule_policy().require_four_number_bbox {
-        bbox.and_then(get_rect).is_some()
-    } else {
-        bbox.is_some_and(|b| matches!(b, lopdf::Object::Array(_)))
-    };
+    let bbox = model.attribute(index, b"BBox").and_then(get_rect);
     let actual_text = model
         .dict(index)
         .and_then(|d| get_dict_entry(model.doc, d, b"ActualText"))
@@ -70,7 +65,7 @@ fn check_figure(model: &StructureModel, index: usize, collector: &mut IssueColle
         model.at(index, BBOX);
         match model.single_page(index) {
             Err(message) => collector.terminate_at_element(model, BBOX, message, UA_WCAG, index),
-            Ok(true) if !has_bbox => collector.add_element_issue(
+            Ok(true) if bbox.is_none() => collector.add_element_issue(
                 model,
                 index,
                 "figure-bbox/missing",
@@ -449,7 +444,6 @@ fn check_table(model: &StructureModel, table: usize, collector: &mut IssueCollec
         }
         headers_by_id &= all_found || cells.iter().all(|&c| role(c) != "TD");
     }
-    let strict_scope = model.hooks.rule_policy().strict_th_scope_abort;
     let mut by_place: Option<HashSet<usize>> = None;
     for &cell in cells_in_rows.iter().filter(|&&c| role(c) == "TH") {
         if collector.is_terminated(ASSOCIATED) {
@@ -468,16 +462,6 @@ fn check_table(model: &StructureModel, table: usize, collector: &mut IssueCollec
             _ if named => true,
             None => false,
             Some(Some(name)) if matches!(name.as_str(), "Row" | "Column" | "Both") => true,
-            Some(_) if strict_scope => {
-                collector.terminate_uncaught(
-                    model,
-                    ASSOCIATED,
-                    "Unrecognised /Scope value",
-                    UA_WCAG,
-                    cell,
-                );
-                break;
-            }
             Some(_) => false,
         };
         if scoped {
@@ -485,10 +469,8 @@ fn check_table(model: &StructureModel, table: usize, collector: &mut IssueCollec
             continue;
         }
         // Only PDF/UA asks for a `/Scope` where the place of the cell is clear.
-        let is_clear = !strict_scope && {
-            let by_place = by_place.get_or_insert_with(|| headers_by_place(model, &rows, span));
-            by_place.contains(&cell)
-        };
+        let by_place = by_place.get_or_insert_with(|| headers_by_place(model, &rows, span));
+        let is_clear = by_place.contains(&cell);
         let (id, caption, standards) = if is_clear {
             collector.record_pass(&["wcag"]);
             (
@@ -718,19 +700,6 @@ pub fn check_parent_tree(
                         continue;
                     }
                     let entry = match ctx.parent_tree_get(key) {
-                        Ok(entry) => entry,
-                        Err(message) => {
-                            collector.terminate(
-                                CHECK,
-                                &message,
-                                UA_WCAG,
-                                model.location(index),
-                                index,
-                            );
-                            return;
-                        }
-                    };
-                    let entry = match entry {
                         Some(Object::Reference(id)) => doc.get_object(*id).ok(),
                         other => other,
                     };
@@ -814,19 +783,7 @@ pub fn check_parent_tree(
                     if !has_tree {
                         continue;
                     }
-                    let entry = match ctx.parent_tree_get(key) {
-                        Ok(entry) => entry,
-                        Err(message) => {
-                            collector.terminate(
-                                CHECK,
-                                &message,
-                                UA_WCAG,
-                                model.location(index),
-                                index,
-                            );
-                            return;
-                        }
-                    };
+                    let entry = ctx.parent_tree_get(key);
                     match item(entry, element.id) {
                         Item::This => collector.record_pass(UA_WCAG),
                         Item::Other => report(

@@ -54,7 +54,6 @@ fn body(page_box: &Bounds) -> Bounds {
 /// the string in the leaf, and its box.
 fn artifacts_in_body<'p>(
     page: &'p PageContent,
-    stream_local: bool,
     mut found: impl FnMut(&'p Leaf, &[&'p Mark], usize, Bounds),
 ) {
     let Some(body) = page.crop_box.or(page.media_box).map(|b| body(&b)) else {
@@ -66,14 +65,11 @@ fn artifacts_in_body<'p>(
         if nested_artifact(&own).is_some() || !own.iter().any(|m| m.tag == "Artifact") {
             continue;
         }
-        let to_stream = leaf.placement.and_then(crate::content_model::invert);
-        let to_stream = to_stream.filter(|_| stream_local);
         for (i, rect) in leaf.rects.iter().enumerate() {
             let Some(rect) = rect else { continue };
-            let rect = to_stream.map_or(*rect, |m| crate::content_model::map_box(m, *rect));
             let letters = text(leaf, i).any(|t| t.chars().any(char::is_alphabetic));
-            if letters && intersects(&rect, &body) {
-                found(leaf, &own, i, rect);
+            if letters && intersects(rect, &body) {
+                found(leaf, &own, i, *rect);
             }
         }
     }
@@ -181,10 +177,9 @@ pub fn check_artifacted_body_paragraphs(
             }
         }
     }
-    let stream_local = model.hooks.rule_policy().stream_local_geometry;
     let mut repeated: FastMap<_, (u32, u32)> = Default::default();
     for page in pages {
-        artifacts_in_body(page, stream_local, |leaf, _, i, rect| {
+        artifacts_in_body(page, |leaf, _, i, rect| {
             let (last, times) = repeated.entry(text_and_place(leaf, i, &rect)).or_default();
             if *last != page.page_number {
                 (*last, *times) = (page.page_number, *times + 1);
@@ -194,7 +189,6 @@ pub fn check_artifacted_body_paragraphs(
     if repeated.is_empty() {
         return;
     }
-    let every_mark = model.hooks.rule_policy().repeat_findings;
     for page in pages {
         let on_page = figures
             .get(&page.page_number)
@@ -212,41 +206,28 @@ pub fn check_artifacted_body_paragraphs(
                 for mark in leaf.marks.iter() {
                     let Some(seq) = mark.seq else { continue };
                     let entry = sequences.entry(seq).or_default();
-                    let to_stream = mark
-                        .placement
-                        .and_then(crate::content_model::invert)
-                        .filter(|_| stream_local);
                     for r in leaf.rects.iter().flatten() {
-                        *entry = union(
-                            *entry,
-                            to_stream.map_or(*r, |m| crate::content_model::map_box(m, *r)),
-                        );
+                        *entry = union(*entry, *r);
                     }
                 }
             }
         }
-        artifacts_in_body(page, stream_local, |leaf, own, i, rect| {
+        artifacts_in_body(page, |leaf, own, i, rect| {
             let container = own.last().and_then(|m| m.seq);
             let container = container.and_then(|s| sequences.get(&s).copied().flatten());
             let in_figure = container.is_some_and(|c| on_page.iter().any(|f| intersects(&c, f)));
             let (_, pages) = repeated[&text_and_place(leaf, i, &rect)];
-            let artifacts = own.iter().filter(|m| m.tag == "Artifact").count();
-            for _ in 0..if every_mark { artifacts } else { 1 } {
-                if in_figure || pages >= REPEATED_ON {
-                    collector.record_pass(QUALITY);
-                    continue;
-                }
-                collector.add_issue(
-                    "artifact-text/in-body",
-                    "Body text is marked as an artifact, so assistive technology skips it",
-                    "warning",
-                    QUALITY,
-                    Occurrence::at(
-                        (!leaf.in_form || !stream_local).then_some(page.page_number),
-                        leaf.reported(i),
-                    ),
-                );
+            if in_figure || pages >= REPEATED_ON {
+                collector.record_pass(QUALITY);
+                return;
             }
+            collector.add_issue(
+                "artifact-text/in-body",
+                "Body text is marked as an artifact, so assistive technology skips it",
+                "warning",
+                QUALITY,
+                Occurrence::at(Some(page.page_number), leaf.reported(i)),
+            );
         });
     }
 }

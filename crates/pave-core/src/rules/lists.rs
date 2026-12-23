@@ -315,7 +315,7 @@ fn labels(model: &StructureModel, index: usize, pages: &[PageContent]) -> Option
 fn own_numbering(model: &StructureModel, index: usize) -> Option<String> {
     let entry =
         |attributes, key| get_dict_entry(model.doc, attributes, key).and_then(get_name_string);
-    let sources = model.attribute_sources(index).ok()?;
+    let sources = model.attribute_sources(index);
     let mut of_lists = sources
         .into_iter()
         .rev()
@@ -394,9 +394,6 @@ pub fn check_list_numbering(
     pages: &[PageContent],
     collector: &mut IssueCollector,
 ) {
-    if !model.hooks.rule_policy().report_extra_defects {
-        return;
-    }
     for (index, element) in model.elements.iter().enumerate() {
         if element.mapped != "L" {
             continue;
@@ -618,9 +615,6 @@ pub fn check_list_tagging(
     pages: &[PageContent],
     collector: &mut IssueCollector,
 ) {
-    if !model.hooks.rule_policy().report_extra_defects {
-        return;
-    }
     let mut report = |run: Option<Run>| {
         let Some((run, finding)) = run.and_then(|r| r.finding().map(|f| (r, f))) else {
             return;
