@@ -6,6 +6,7 @@
 
 use crate::collector::IssueCollector;
 use crate::content_model::{each_parallel, Leaf, LeafKind, Mark, PageContent, IDENTITY};
+use crate::hooks::ColorHooks;
 use crate::models::{Bounds, Occurrence};
 use crate::pdf_utils::{get_dict, get_dict_entry};
 use crate::render::{parse_object_id, BackdropScene, SharedImageCache, TextPaintStyle};
@@ -228,7 +229,15 @@ fn stream_decode_weight(doc: &Document, id: ObjectId) -> usize {
 
 /// Evaluates WCAG 2.1/2.2 SC 1.4.3 (AA) and SC 1.4.6 (AAA) contrast for all visible painted
 /// text runs across `pages`.
-pub fn check_contrast(doc: &Document, pages: &[PageContent], collector: &mut IssueCollector) {
+///
+/// `colors` has the transforms that the colours in `pages` were made with, if they are not the ones
+/// of this crate.
+pub fn check_contrast(
+    doc: &Document,
+    pages: &[PageContent],
+    colors: Option<Arc<dyn ColorHooks>>,
+    collector: &mut IssueCollector,
+) {
     let active_pages: Vec<usize> = pages
         .iter()
         .enumerate()
@@ -280,7 +289,7 @@ pub fn check_contrast(doc: &Document, pages: &[PageContent], collector: &mut Iss
         order.sort_by(|&a, &b| page_cost[b].cmp(&page_cost[a]).then_with(|| a.cmp(&b)));
     }
 
-    let shared_images = Arc::new(SharedImageCache::new());
+    let shared_images = Arc::new(SharedImageCache::new(colors));
     let weights = vec![1usize; order.len()];
     let scheduled = each_parallel(order.len(), threads, &weights, threads.max(1), &|pos| {
         let page = &pages[active_pages[order[pos]]];

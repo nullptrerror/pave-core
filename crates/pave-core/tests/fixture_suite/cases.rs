@@ -680,7 +680,7 @@ fn numbers(values: &[f64]) -> Object {
 }
 
 /// A colour space with an embedded ICC profile.
-fn icc_space(d: &mut Doc, components: i64, profile: Vec<u8>) -> Object {
+pub fn icc_space(d: &mut Doc, components: i64, profile: Vec<u8>) -> Object {
     let stream = Stream::new(dictionary! { "N" => components }, profile);
     vec![name("ICCBased"), d.d.add_object(stream).into()].into()
 }
@@ -2414,6 +2414,8 @@ fixtures! { contrast;
     "contrast-background-lost" => "black text on boxes whose colour, shading or pattern cannot be read gives text-contrast/not-checked; it does not where white paint covers the box or nothing is painted", text_contrast::lost_backgrounds;
     "contrast-stencil" => "white text on image masks (ISO 32000-1, 8.9.6.2): on a black one it passes, on one that is painted with a light gradient it fails WCAG 1.4.3 AA at 1.61:1", text_contrast::stencils;
     "contrast-mesh" => "black text on the same gradient as an axial shading and as meshes of the types 4 to 7 (ISO 32000-1, 8.7.4.5), which gives 1.31:1 for all of them, and on the background of a shading pattern beside its mesh, 1.66:1", text_contrast::meshes;
+    "contrast-white-on-white" => "white text on white from DeviceCMYK and from an ICC profile, as the colour of the text, a box, an image, a shading or a pattern, fails WCAG 1.4.3 AA at 1:1; it passes on black that a soft mask in CMYK shows", text_contrast::white_on_white;
+    "contrast-cmyk-jpeg" => "white text on a light colour in DeviceCMYK and in a CMYK profile fails WCAG 1.4.3 AA with the same ratio on a box and on JPEG images, whether their samples are CMYK or YCCK and whether /Decode turns them around (ISO 32000-1, 7.4.8 and 8.9.5.2)", text_contrast::cmyk_jpegs;
     "contrast-mask-backdrop" => "black text on dark boxes behind soft masks with a CMYK group (ISO 32000-1, Table 144): the backdrop colour is black by default and hides the box, a white one shows it", text_contrast::mask_backdrops;
     "contrast-appearance" => "the text that form fields and a FreeText annotation show (ISO 32000-1, 12.5.5) is part of the page: light text fails WCAG 1.4.3 AA at 1.41:1, also in a turned form, and black text on the dark box of an earlier annotation too", appearances::readable_or_not;
     "contrast-appearance-not-shown" => "light text in appearances that are hidden, of another state, without a size or on a layer that is off, and the mark of a check box, are not measured", appearances::not_shown;

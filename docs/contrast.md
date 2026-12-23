@@ -40,6 +40,10 @@ The weight inside an embedded font program is not read.
 | `ICCBased` | With the embedded profile (ISO 32000-1, 8.6.5.5), for grey, RGB and CMYK. |
 | `Indexed`, `Separation`, `DeviceN` | With their table or function, and then like the space that it leads to. |
 
+JPEG pictures with four components are read as amounts of ink in their colour space, also those with the marker of Adobe programs. Only a `/Decode` array inverts them.
+
+A Rust program can use its own transforms for DeviceCMYK and for ICC profiles (`ScanHooks::colors`). They apply to everything in this document: texts, paths, images, shadings, patterns and soft masks.
+
 About embedded profiles:
 
 - The table for the relative colorimetric intent (`A2B1`) is used, then `A2B0`, and then the curves and the matrix of the profile. A page can name another intent, which is not looked at.

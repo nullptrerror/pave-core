@@ -17,6 +17,7 @@ pub mod shading;
 use crate::color::{parse_space, to_rgb, Space};
 use crate::content_model::{invert, FillIndex, Leaf, LeafKind, PageContent, IDENTITY};
 use crate::function::Function;
+use crate::hooks::ColorHooks;
 use crate::models::Bounds;
 use crate::packed::Raw;
 use crate::pdf_utils::{get_array, get_dict, get_dict_entry, get_number, resolve};
@@ -81,8 +82,11 @@ struct SharedImageCacheInner {
 }
 
 impl SharedImageCache {
-    pub fn new() -> Self {
-        Self::default()
+    pub fn new(colors: Option<Arc<dyn ColorHooks>>) -> Self {
+        Self {
+            reading: Arc::new(DocumentReading::new(colors)),
+            ..Self::default()
+        }
     }
 
     fn fingerprint(content: &[u8]) -> (usize, u64, u64) {
@@ -2359,7 +2363,7 @@ fn build_soft_mask(
             (Some(space), _) => parse_space(doc, space, &shared.reading.colors),
             (None, 1) => Space::Gray,
             (None, 3) => Space::Rgb,
-            (None, 4) => Space::Cmyk,
+            (None, 4) => shared.reading.colors.cmyk(),
             _ => return None,
         };
         (color.len() == space.components()).then(|| to_rgb(&space, color))?
@@ -3262,7 +3266,7 @@ mod tests {
             vec![0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
         ));
 
-        let cache = SharedImageCache::new();
+        let cache = SharedImageCache::default();
         let a = cache.get_or_decode(&doc, id1).expect("decodes id1");
         let b = cache.get_or_decode(&doc, id2).expect("dedups id2");
         let c = cache

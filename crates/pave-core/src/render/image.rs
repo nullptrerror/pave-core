@@ -679,6 +679,9 @@ fn decode_image_stream(
         .ok()
         .filter(|_| !is_stencil)
         .map(|cs| parse_space(doc, cs, &reading.colors));
+    if pdf_space.as_ref().is_some_and(|space| !space.is_readable()) {
+        return None;
+    }
 
     let components = pdf_space
         .as_ref()
@@ -722,6 +725,33 @@ fn decode_image_stream(
             alpha_mask: None,
         });
     }
+
+    // Some data says which colours it has. That counts if the image has no colour space or one for
+    // another number of components.
+    let space_of = |pdf_space: Option<Space>, decoded: &DecodedPayload| {
+        let (count, own) = match decoded {
+            DecodedPayload::Jpx {
+                channels,
+                is_cmyk,
+                is_gray,
+                ..
+            } => match (is_gray, is_cmyk) {
+                (true, _) => (*channels, Space::Gray),
+                (_, true) => (*channels, reading.colors.cmyk()),
+                _ => (*channels, Space::Rgb),
+            },
+            DecodedPayload::Jpeg { components, .. } => match components {
+                1 => (1, Space::Gray),
+                4 => (4, reading.colors.cmyk()),
+                n => (*n, Space::Rgb),
+            },
+            DecodedPayload::PackedBytes { .. } | DecodedPayload::BilevelU8 { .. } => {
+                return pdf_space.unwrap_or(Space::Gray);
+            }
+        };
+        let fits = |space: &Space| space.components() == count;
+        pdf_space.filter(fits).unwrap_or(own)
+    };
 
     // Colour-key mask (/Mask [min_0 max_0 ...]) operates on raw integer sample values.
     let mask_entry = get_dict_entry(doc, dict, b"Mask");
@@ -962,7 +992,7 @@ fn decode_image_stream(
                         height,
                         pixels_count,
                         interpolate,
-                        pdf_space,
+                        pdf_space.unwrap_or(Space::Gray),
                         decode_arr,
                         color_key_mask,
                         decode_alpha_mask(),
@@ -979,7 +1009,7 @@ fn decode_image_stream(
                     height,
                     pixels_count,
                     interpolate,
-                    pdf_space,
+                    space_of(pdf_space, &other),
                     decode_arr,
                     color_key_mask,
                     decode_alpha_mask(),
@@ -994,7 +1024,7 @@ fn decode_image_stream(
         height,
         pixels_count,
         interpolate,
-        pdf_space,
+        space_of(pdf_space, &decoded),
         decode_arr,
         color_key_mask,
         decode_alpha_mask(),
@@ -1008,7 +1038,7 @@ fn finish_rgba_image(
     height: usize,
     pixels_count: usize,
     interpolate: bool,
-    pdf_space: Option<Space>,
+    space: Space,
     decode_arr: Option<Vec<f64>>,
     color_key_mask: Option<Vec<i64>>,
     alpha_mask: Option<Box<AlphaMask>>,
@@ -1020,21 +1050,13 @@ fn finish_rgba_image(
             data,
             channels,
             has_alpha,
-            is_cmyk,
-            is_gray,
             w,
             h,
+            ..
         } => {
             let stride = channels + usize::from(has_alpha);
             let dw = w.max(1);
             let dh = h.max(1);
-            let space = pdf_space.unwrap_or(if is_gray {
-                Space::Gray
-            } else if is_cmyk {
-                Space::Cmyk
-            } else {
-                Space::Rgb
-            });
             if decode_arr.is_none()
                 && color_key_mask.is_none()
                 && matches!(space, Space::Rgb | Space::Gray)
@@ -1093,11 +1115,6 @@ fn finish_rgba_image(
         } => {
             let dw = w.max(1);
             let dh = h.max(1);
-            let space = pdf_space.unwrap_or(match components {
-                1 => Space::Gray,
-                4 => Space::Cmyk,
-                _ => Space::Rgb,
-            });
             if already_rgb && decode_arr.is_none() && color_key_mask.is_none() && components >= 3 {
                 rgba.resize(pixels_count * 4, 255);
                 if dw == width && dh == height && data.len() >= pixels_count * components {
@@ -1160,7 +1177,6 @@ fn finish_rgba_image(
         }
         DecodedPayload::BilevelU8 { data, w, h } => {
             rgba.resize(pixels_count * 4, 255);
-            let space = pdf_space.unwrap_or(Space::Gray);
             let dw = w.max(1);
             let dh = h.max(1);
             let lut = build_1comp_lut(&space, 1, decode_arr.as_deref(), color_key_mask.as_deref());
@@ -1191,7 +1207,6 @@ fn finish_rgba_image(
             data,
             effective_bpc,
         } => {
-            let space = pdf_space.unwrap_or(Space::Gray);
             let n_comp = space.components().max(1);
             let bits = effective_bpc;
             let row_bits = width.checked_mul(n_comp)?.checked_mul(bits)?;
@@ -1589,6 +1604,26 @@ fn run_filter_pipeline(
     })
 }
 
+/// The colour transform that the marker of Adobe in a JPEG names, if there is one.
+fn adobe_transform(bytes: &[u8]) -> Option<u8> {
+    let mut at = 2;
+    while let Some(&[0xff, code, high, low]) = bytes.get(at..)?.first_chunk() {
+        if code == 0xff {
+            at += 1;
+            continue;
+        }
+        let end = at + 2 + usize::from(u16::from_be_bytes([high, low]));
+        let body = bytes.get(at + 4..end)?;
+        match code {
+            0xee if body.starts_with(b"Adobe") => return body.get(11).copied(),
+            // The image starts.
+            0xda => return None,
+            _ => at = end,
+        }
+    }
+    None
+}
+
 fn decode_jpeg(
     doc: &Document,
     reading: &DocumentReading,
@@ -1607,10 +1642,12 @@ fn decode_jpeg(
         return None;
     }
     let comps = info.components as usize;
-    let color_transform = parms
-        .and_then(|p| get_dict_entry(doc, p, b"ColorTransform"))
-        .and_then(|o| o.as_i64().ok());
-    let has_decode = dict.has(b"Decode");
+    // Whether the samples are luminance and chrominance (ISO 32000-1, Table 13). A marker in the
+    // data counts more than the entry.
+    let transform = adobe_transform(bytes).map(i64::from).or_else(|| {
+        let entry = get_dict_entry(doc, parms?, b"ColorTransform")?;
+        entry.as_i64().ok()
+    });
 
     if comps == 1 {
         let opts = JpegOptions::default().jpeg_set_out_colorspace(JpegColorSpace::Luma);
@@ -1629,7 +1666,7 @@ fn decode_jpeg(
             .get(b"ColorSpace")
             .ok()
             .is_none_or(|cs| matches!(parse_space(doc, cs, &reading.colors), Space::Rgb));
-        let data = if color_transform == Some(0) {
+        let data = if transform == Some(0) {
             let out_cs = probe.get_input_colorspace().unwrap_or(JpegColorSpace::RGB);
             let opts = JpegOptions::default().jpeg_set_out_colorspace(out_cs);
             let mut dec = JpegDecoder::new_with_options(bytes, opts);
@@ -1643,38 +1680,26 @@ fn decode_jpeg(
             components: 3,
             w,
             h,
-            already_rgb: is_pdf_rgb && color_transform != Some(0),
+            already_rgb: is_pdf_rgb && transform != Some(0),
         });
     }
     if comps == 4 {
+        // The colour space of the image and `/Decode` say what the samples stand for, not the
+        // decoder, which takes them for the opposite of ink. YCCK has C, M and Y as the opposite of
+        // RGB (Adobe Technical Note 5116).
         let input_cs = probe.get_input_colorspace().unwrap_or(JpegColorSpace::CMYK);
-        // When PDF has no custom /Decode array, zune-jpeg's RGB output handles Adobe APP14
-        // CMYK and YCCK inversion cleanly; when /Decode is present, decode raw 4 channels
-        // (converting YCCK -> inverted CMYK first) so /Decode [1 0 1 0 1 0 1 0] applies once.
-        if !has_decode {
-            if let Ok(data) = probe.decode() {
-                return Some(DecodedPayload::Jpeg {
-                    data,
-                    components: 3,
-                    w,
-                    h,
-                    already_rgb: true,
-                });
-            }
-        }
         let opts = JpegOptions::default().jpeg_set_out_colorspace(input_cs);
         let mut dec = JpegDecoder::new_with_options(bytes, opts);
         let mut data = dec.decode().ok()?;
-        if input_cs == JpegColorSpace::YCCK {
+        if transform.unwrap_or(0) != 0 {
             for px in data.as_chunks_mut::<4>().0 {
                 let y = px[0] as f64;
                 let cb = px[1] as f64 - 128.0;
                 let cr = px[2] as f64 - 128.0;
-                px[0] = (y + 1.402 * cr).round().clamp(0.0, 255.0) as u8;
-                px[1] = (y - 0.344136 * cb - 0.714136 * cr)
-                    .round()
-                    .clamp(0.0, 255.0) as u8;
-                px[2] = (y + 1.772 * cb).round().clamp(0.0, 255.0) as u8;
+                let ink = |light: f64| (255.0 - light).round().clamp(0.0, 255.0) as u8;
+                px[0] = ink(y + 1.402 * cr);
+                px[1] = ink(y - 0.344136 * cb - 0.714136 * cr);
+                px[2] = ink(y + 1.772 * cb);
             }
         }
         return Some(DecodedPayload::Jpeg {

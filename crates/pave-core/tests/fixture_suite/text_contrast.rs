@@ -4,7 +4,9 @@
 //! Files about the contrast of texts that are not simply filled: outlined ones, clips made of a
 //! text, bold ones and artifacts.
 use super::builder::{name, Doc};
-use super::cases::basic;
+use super::cases::{basic, icc_space};
+use super::icc;
+use super::jpeg::{self, Marker};
 use lopdf::{dictionary, Dictionary, Object, ObjectId, Stream};
 
 /// The lines of a file are this far apart, and the first one is at this height.
@@ -256,6 +258,151 @@ pub fn stencils() -> Vec<u8> {
     let stencil = "300 0 0 24 64 Y cm BI /IM true /W 1 /H 1 /F /AHx ID 00> EI Q 1 g BT /F1 12 Tf";
     let entries = ["0 g", "/Pattern cs /Light scn"].map(|ink| format!("q {ink} {stencil}"));
     lines(&mut d, &entries.each_ref().map(|e| (e.as_str(), "")));
+    d.finish()
+}
+
+/// White text on white that comes from CMYK and from a profile, in every way that something can be
+/// painted. The last box is black behind a soft mask made of white in CMYK.
+pub fn white_on_white() -> Vec<u8> {
+    let mut d = basic();
+    let own = icc_space(&mut d, 1, icc::gray(icc::power(2.2)));
+    let shading = |space: Object, white: Vec<Object>| {
+        let function = dictionary! {
+            "FunctionType" => 2, "N" => 1, "Domain" => vec![0.into(), 1.into()],
+            "C0" => white.clone(), "C1" => white,
+        };
+        let mut shading = gradient(function, 300);
+        shading.set("ColorSpace", space);
+        shading
+    };
+    let shadings = dictionary! {
+        "Cmyk" => shading(name("DeviceCMYK"), vec![0.into(); 4]),
+        "Own" => shading(own.clone(), vec![1.into()]),
+    };
+    let image = |space: Object, sample: Vec<u8>| {
+        let entries = dictionary! {
+            "Type" => "XObject", "Subtype" => "Image", "Width" => 1, "Height" => 1,
+            "BitsPerComponent" => 8, "ColorSpace" => space,
+        };
+        Stream::new(entries, sample)
+    };
+    let images = dictionary! {
+        "Cmyk" => d.d.add_object(image(name("DeviceCMYK"), vec![0; 4])),
+        "Own" => d.d.add_object(image(own.clone(), vec![255])),
+    };
+    let spaces = dictionary! { "Own" => own };
+    let area = [0, 0, 9, 9].map(Object::from).to_vec();
+    let mut cells = Dictionary::new();
+    for (key, white) in [("Cmyk", "0 0 0 0 k"), ("Own", "/Own cs 1 scn")] {
+        let cell = dictionary! {
+            "PatternType" => 1, "PaintType" => 1, "TilingType" => 1, "BBox" => area.clone(),
+            "XStep" => 9, "YStep" => 9,
+            "Resources" => dictionary! { "ColorSpace" => spaces.clone() },
+        };
+        let paint = format!("{white} 0 0 9 9 re f");
+        cells.set(key, d.d.add_object(Stream::new(cell, paint.into_bytes())));
+    }
+    let group = dictionary! {
+        "Type" => "XObject", "Subtype" => "Form",
+        "BBox" => [0, 0, 612, 792].map(Object::from).to_vec(),
+        "Group" => dictionary! { "S" => "Transparency", "CS" => "DeviceCMYK" },
+    };
+    let paint = b"0 0 0 0 k 0 0 612 792 re f".to_vec();
+    let group = d.d.add_object(Stream::new(group, paint));
+    let mask = dictionary! { "Type" => "Mask", "S" => "Luminosity", "G" => group };
+    let state = dictionary! { "Type" => "ExtGState", "SMask" => mask };
+    for (kind, entries) in [
+        ("ColorSpace", spaces),
+        ("Shading", shadings),
+        ("XObject", images),
+        ("Pattern", cells),
+        ("ExtGState", dictionary! { "Mask" => state }),
+    ] {
+        d.resources[0].set(kind, entries);
+    }
+    let area = "64 Y 300 24 re";
+    let text = "1 g BT /F1 12 Tf";
+    let mut entries = vec![
+        "0 0 0 0 k BT /F1 12 Tf".to_string(),
+        "/Own cs 1 scn BT /F1 12 Tf".to_string(),
+        format!("0 0 0 0 k {area} f {text}"),
+        format!("/Own cs 1 scn {area} f {text}"),
+    ];
+    for key in ["Cmyk", "Own"] {
+        entries.extend([
+            format!("q 300 0 0 24 64 Y cm /{key} Do Q {text}"),
+            format!("q {area} W n /{key} sh Q {text}"),
+            format!("/Pattern cs /{key} scn {area} f {text}"),
+        ]);
+    }
+    entries.push(format!("q /Mask gs 0 g {area} f Q {text}"));
+    let entries: Vec<_> = entries.iter().map(|e| (e.as_str(), "")).collect();
+    lines(&mut d, &entries);
+    d.finish()
+}
+
+/// White text on one light colour in CMYK: as a box, and as JPEG images that store it in all ways.
+/// First in DeviceCMYK, and then in a space with a profile.
+pub fn cmyk_jpegs() -> Vec<u8> {
+    let mut d = basic();
+    let own = icc_space(&mut d, 4, icc::cmyk(icc::ink_table_16()));
+    let inks = [102, 0, 153, 0];
+    let opposite = inks.map(|ink| 255 - ink);
+    let (transform, inverted) = (Some(("ColorTransform", 1)), true);
+    let files = [
+        (jpeg::flat(&inks, Marker::None), None, false),
+        (jpeg::flat(&inks, Marker::Adobe(0)), None, false),
+        // The marker counts more than the entry.
+        (jpeg::flat(&inks, Marker::Adobe(0)), transform, false),
+        (jpeg::flat(&opposite, Marker::Adobe(0)), None, inverted),
+        (jpeg::flat(&jpeg::ycck(inks), Marker::Adobe(2)), None, false),
+        (
+            jpeg::flat(&jpeg::ycck(opposite), Marker::Adobe(2)),
+            None,
+            inverted,
+        ),
+        (
+            jpeg::flat(&jpeg::ycck(inks), Marker::None),
+            transform,
+            false,
+        ),
+    ];
+    let mut images = Dictionary::new();
+    let mut entries = Vec::new();
+    let spaces = [("Device", name("DeviceCMYK")), ("Own", own)];
+    for (key, space) in &spaces {
+        entries.push(format!("/{key} cs 0.4 0 0.6 0 scn 64 Y 300 24 re f"));
+        for (index, (data, parameter, is_inverted)) in files.iter().enumerate() {
+            let mut image = dictionary! {
+                "Type" => "XObject", "Subtype" => "Image", "Width" => 8, "Height" => 8,
+                "BitsPerComponent" => 8, "ColorSpace" => space.clone(), "Filter" => "DCTDecode",
+            };
+            if let Some((entry, value)) = *parameter {
+                image.set("DecodeParms", dictionary! { entry => value });
+            }
+            if *is_inverted {
+                image.set(
+                    "Decode",
+                    [1, 0]
+                        .repeat(4)
+                        .into_iter()
+                        .map(Object::from)
+                        .collect::<Vec<_>>(),
+                );
+            }
+            let image = d.d.add_object(Stream::new(image, data.clone()));
+            images.set(format!("{key}{index}"), image);
+            entries.push(format!("q 300 0 0 24 64 Y cm /{key}{index} Do Q"));
+        }
+    }
+    let spaces = Dictionary::from_iter(spaces);
+    d.resources[0].set("ColorSpace", spaces);
+    d.resources[0].set("XObject", images);
+    let entries: Vec<_> = (entries.iter())
+        .map(|before| format!("{before} 1 g BT /F1 12 Tf"))
+        .collect();
+    let entries: Vec<_> = entries.iter().map(|e| (e.as_str(), "")).collect();
+    lines(&mut d, &entries);
     d.finish()
 }
 
