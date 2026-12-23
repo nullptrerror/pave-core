@@ -1,0 +1,89 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "ua2-two-top-elements.pdf",
+    "pages": 1,
+    "sizeBytes": 7823
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfuaPart": 2,
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 40,
+        "warned": 1,
+        "failed": 1
+      }
+    },
+    "wcag": {
+      "status": "warning",
+      "counts": {
+        "passed": 36,
+        "warned": 1,
+        "failed": 0
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 5,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "document-element/missing",
+      "caption": "Structure tree does not have one Document element at its top",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-2:2024, 8.2.5.2"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {
+          "context": "At the top: Document, P"
+        }
+      ]
+    },
+    {
+      "id": "nesting-P/at-root",
+      "caption": "P element is not inside any other structure element",
+      "status": "warning",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "references": [
+        "ISO/TS 32005:2023",
+        "ISO 32000-1:2008, 14.8.4"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 617.6,
+            "right": 144.0,
+            "top": 629.6
+          }
+        }
+      ]
+    }
+  ]
+}

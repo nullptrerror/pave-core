@@ -9,12 +9,20 @@ use crate::collector::IssueCollector;
 use crate::context::ValidationContext;
 use crate::models::{quoted, Bounds, Occurrence};
 use crate::pdf_utils::*;
+use crate::role_map::Standard;
 use crate::structure_model::{Above, Node, StructureModel};
 use lopdf::{Dictionary, Object};
 use std::rc::Rc;
 
 const UA_WCAG: &[&str] = &["pdfua", "wcag"];
 const UA: &[&str] = &["pdfua"];
+const WCAG: &[&str] = &["wcag"];
+
+/// Whether `annotation` is of the type `subtype`.
+pub fn is_type(doc: &lopdf::Document, annotation: &Dictionary, subtype: &[u8]) -> bool {
+    let name = get_dict_entry(doc, annotation, b"Subtype");
+    name.is_some_and(|name| name.as_name().is_ok_and(|name| name == subtype))
+}
 
 pub fn check_annotations(
     ctx: &ValidationContext,
@@ -50,6 +58,9 @@ pub fn check_annotations(
             let is_attached = || owner.is_some_and(|owner| belongs_to_a_tree(model, owner));
             let owner = owner.map(|owner| owner.dict);
             let role = owner.and_then(|e| model.mapped_type(e));
+            let is_artifact = ctx.part == 2
+                && owner
+                    .is_some_and(|e| model.standard_type(e) == Some(Standard::Added("Artifact")));
             let rect =
                 get_dict_entry(ctx.doc, annot, b"Rect").and_then(|r| get_rect_resolved(ctx.doc, r));
             let occurrence = || {
@@ -110,20 +121,25 @@ pub fn check_annotations(
                 "annotation-tagging" => Some(format!("{subtype} annotation")),
                 _ => None,
             };
-            let shown = shown_on_page(ctx, annot, page_id);
+            let shown = shown_on_page(ctx, annot, page_id) && !is_artifact;
+            // In PDF 2.0, an annotation outside the structure tree is an artifact, so only WCAG
+            // asks for a tag. A link may also be in a `Reference`.
+            let untagged = if ctx.part == 2 { WCAG } else { UA_WCAG };
+            let is_right = role.as_deref() == Some(tag)
+                || (ctx.part == 2 && tag == "Link" && role.as_deref() == Some("Reference"));
             if !check.is_empty() && shown {
                 if !is_attached() {
                     collector.add_issue(
                         &format!("{check}/untagged"),
                         message,
                         "failed",
-                        UA_WCAG,
+                        untagged,
                         Occurrence {
                             context: kind(),
                             ..occurrence()
                         },
                     );
-                } else if role.as_deref() == Some(tag) {
+                } else if is_right {
                     collector.record_pass(UA_WCAG);
                 } else {
                     let owner = match &role {
@@ -162,10 +178,21 @@ pub fn check_annotations(
                 )
             } else {
                 let alt = owner.and_then(|e| text_entry(ctx, e, b"Alt"));
+                // PDF/UA-2 names the types that need a text. The icon of a stamp has a name.
+                let icon = get_dict_entry(ctx.doc, annot, b"Name").and_then(get_name_string);
+                let icon = icon.filter(|_| ctx.part == 2 && subtype == "Stamp");
+                let is_named = matches!(
+                    subtype.as_str(),
+                    "Stamp" | "Ink" | "Screen" | "3D" | "RichMedia"
+                );
                 (
                     "annotation-alt",
-                    UA_WCAG,
-                    Description::of([contents, alt]),
+                    if ctx.part == 1 || is_named {
+                        UA_WCAG
+                    } else {
+                        WCAG
+                    },
+                    Description::of([contents, alt, icon]),
                     [
                         "Annotation has no description",
                         "Annotation description (/Contents) is blank",

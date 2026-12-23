@@ -1,0 +1,201 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "ua2-annotations.pdf",
+    "pages": 1,
+    "sizeBytes": 9053
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfuaPart": 2,
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 64,
+        "warned": 0,
+        "failed": 6
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 58,
+        "warned": 0,
+        "failed": 1
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 10,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "tab-order/not-stated",
+      "caption": "Page has annotations, but does not state their tab order (/Tabs is not A, S or W)",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "references": [
+        "ISO 14289-2:2024, 8.9.3.3",
+        "WCAG 2.2, 2.4.3"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1
+        }
+      ]
+    },
+    {
+      "id": "hidden-annotation/tagged",
+      "caption": "Annotation that is never shown is tagged as content",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-2:2024, 8.9.2.2"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 400.0,
+            "bottom": 620.0,
+            "right": 420.0,
+            "top": 640.0
+          },
+          "context": "Highlight annotation"
+        }
+      ]
+    },
+    {
+      "id": "annotation-alt/different",
+      "caption": "Annotation and its structure element have different descriptions (/Contents and /Alt)",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-2:2024, 8.9.4.2",
+        "WCAG 2.2, 1.1.1"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 400.0,
+            "bottom": 580.0,
+            "right": 420.0,
+            "top": 600.0
+          },
+          "context": "\"Comment\" and \"Another description\""
+        }
+      ]
+    },
+    {
+      "id": "popup-tagging/tagged",
+      "caption": "Popup window of a comment is tagged as content",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-2:2024, 8.9.2.4.9"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 400.0,
+            "bottom": 540.0,
+            "right": 420.0,
+            "top": 560.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "annotation-type/forbidden",
+      "caption": "Page has an annotation of a type that PDF/UA-2 forbids",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-2:2024, 8.9.2.4.11"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 400.0,
+            "bottom": 500.0,
+            "right": 420.0,
+            "top": 520.0
+          },
+          "context": "Sound annotation"
+        }
+      ]
+    },
+    {
+      "id": "rich-text/different",
+      "caption": "Text with formatting differs from the plain text for it",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-2:2024, 8.9.2.3",
+        "ISO 14289-2:2024, 8.10.3.3"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 400.0,
+            "bottom": 460.0,
+            "right": 420.0,
+            "top": 480.0
+          },
+          "context": "Text annotation"
+        }
+      ]
+    }
+  ]
+}

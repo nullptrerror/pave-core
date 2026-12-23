@@ -1,0 +1,82 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "ua2-annotation-texts.pdf",
+    "pages": 1,
+    "sizeBytes": 8387
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfuaPart": 2,
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 52,
+        "warned": 0,
+        "failed": 1
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 43,
+        "warned": 0,
+        "failed": 2
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 7,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "annotation-alt/missing",
+      "caption": "Annotation has no description",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "references": [
+        "ISO 14289-2:2024, 8.9.4.2",
+        "WCAG 2.2, 1.1.1"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 400.0,
+            "bottom": 580.0,
+            "right": 420.0,
+            "top": 600.0
+          },
+          "context": "Stamp annotation"
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 400.0,
+            "bottom": 540.0,
+            "right": 420.0,
+            "top": 560.0
+          },
+          "context": "Highlight annotation"
+        }
+      ]
+    }
+  ]
+}

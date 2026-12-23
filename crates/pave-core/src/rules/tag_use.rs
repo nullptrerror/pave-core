@@ -93,6 +93,9 @@ pub fn check_tag_use(
         LogicalParent::Element(_, index) => *index,
         _ => None,
     };
+    // A title of PDF 2.0 stands for a paragraph, but can hold several (ISO/TS 32005, Table 5).
+    let is_title = parent_index.is_some_and(|p| model.elements[p].pdf2_type() == Some("Title"));
+    let parent_role = parent_role.map(|role| if is_title { "Div" } else { role });
     let root = matches!(parent, LogicalParent::Root);
     let orphan = matches!(parent, LogicalParent::Missing | LogicalParent::Root);
     let place = match &parent {

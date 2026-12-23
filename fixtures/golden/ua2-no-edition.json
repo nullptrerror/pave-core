@@ -1,0 +1,61 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "ua2-no-edition.pdf",
+    "pages": 1,
+    "sizeBytes": 7625
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfuaPart": 2,
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 34,
+        "warned": 0,
+        "failed": 1
+      }
+    },
+    "wcag": {
+      "status": "passed",
+      "counts": {
+        "passed": 29,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 4,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "pdfua-identifier/edition",
+      "caption": "Document does not name the edition of PDF/UA-2 that it follows (pdfuaid:rev 2024)",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-2:2024, 5"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {
+          "context": "pdfuaid:rev not found in XMP metadata"
+        }
+      ]
+    }
+  ]
+}

@@ -11,6 +11,7 @@ use crate::models::{quoted, Occurrence};
 use crate::pdf_utils::{
     get_array, get_dict_entry, get_name_string, get_rect, get_str, string_key, StringKey,
 };
+use crate::rules::annotations::is_type;
 use crate::structure_model::{ContentRef, Kid, StructureModel};
 use lopdf::Object;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -20,7 +21,7 @@ const UA_WCAG: &[&str] = &["pdfua", "wcag"];
 /// How much of a wrong identifier to quote.
 const LONGEST_ID: usize = 40;
 
-pub fn check_tags(model: &StructureModel, collector: &mut IssueCollector) {
+pub fn check_tags(model: &StructureModel, part: u32, collector: &mut IssueCollector) {
     let mut tag_use = crate::rules::tag_use::TagUse::default();
     for index in 0..model.elements.len() {
         let element = &model.elements[index];
@@ -28,7 +29,7 @@ pub fn check_tags(model: &StructureModel, collector: &mut IssueCollector) {
         match element.mapped.as_str() {
             "Figure" => check_figure(model, index, collector),
             "TOCI" => check_toci_links(model, index, collector),
-            "Table" => check_table(model, index, collector),
+            "Table" => check_table(model, index, part, collector),
             _ => {}
         }
         if element.mapped != "Figure" {
@@ -114,7 +115,13 @@ fn check_toci_links(model: &StructureModel, index: usize, collector: &mut IssueC
             if !crate::rules::document::STANDARD_TYPES.contains(&role) || role == "TOC" {
                 continue;
             }
-            links += usize::from(role == "Link") + count(model, child);
+            // PDF/UA-2 lets a `Reference` hold the link annotation itself.
+            let is_link = role == "Link"
+                || role == "Reference" && {
+                    let mut annotations = model.annotations(child);
+                    annotations.any(|a| is_type(model.doc, a, b"Link"))
+                };
+            links += usize::from(is_link) + count(model, child);
         }
         links
     }
@@ -264,7 +271,7 @@ fn headers_by_place(
 }
 
 /// Table checks: `table-shape`, `header-cells`, and `table-cells`.
-fn check_table(model: &StructureModel, table: usize, collector: &mut IssueCollector) {
+fn check_table(model: &StructureModel, table: usize, part: u32, collector: &mut IssueCollector) {
     let role = |i: usize| model.elements[i].mapped.as_str();
     let mut rows = Vec::new();
     for child in model.kid_elements(table) {
@@ -301,6 +308,11 @@ fn check_table(model: &StructureModel, table: usize, collector: &mut IssueCollec
     }
     let (widths, usual, even_below) = shape.widths(rows.len());
     let mut irregular = false;
+    // PDF/UA-2 asks for rows of the same width (8.2.5.26).
+    let (status, standards) = match part {
+        2 => ("failed", &["pdfua"] as &[&str]),
+        _ => ("warning", UA_WCAG),
+    };
     for (i, &row) in rows.iter().enumerate() {
         let width = widths[i];
         if width == usual {
@@ -314,8 +326,8 @@ fn check_table(model: &StructureModel, table: usize, collector: &mut IssueCollec
             row,
             "table-shape/irregular-row",
             "Table row spans a different number of columns than the rest of the table",
-            "warning",
-            UA_WCAG,
+            status,
+            standards,
             context,
         );
     }
@@ -328,8 +340,8 @@ fn check_table(model: &StructureModel, table: usize, collector: &mut IssueCollec
                 table,
                 "table-shape/irregular-row",
                 "Table row spans a different number of columns than the rest of the table",
-                "warning",
-                UA_WCAG,
+                status,
+                standards,
             );
         }
     }
@@ -433,7 +445,7 @@ fn check_table(model: &StructureModel, table: usize, collector: &mut IssueCollec
         let scope = model
             .owned_attribute(cell, "Table", b"Scope")
             .map(get_name_string);
-        let scoped = match scope {
+        let scoped = match &scope {
             _ if named => true,
             None => false,
             Some(Some(name)) if matches!(name.as_str(), "Row" | "Column" | "Both") => true,
@@ -443,9 +455,14 @@ fn check_table(model: &StructureModel, table: usize, collector: &mut IssueCollec
             collector.record_pass(UA_WCAG);
             continue;
         }
-        // Only PDF/UA asks for a `/Scope` where the place of the cell is clear.
+        // Only PDF/UA-1 asks for a `/Scope` where the place of the cell is clear. PDF 2.0 says which
+        // one such a cell has then (ISO 32000-2, 14.8.4.8.3).
         let by_place = by_place.get_or_insert_with(|| headers_by_place(model, &rows, span));
         let is_clear = by_place.contains(&cell);
+        if is_clear && scope.is_none() && part == 2 {
+            collector.record_pass(UA_WCAG);
+            continue;
+        }
         let (id, caption, standards) = if is_clear {
             collector.record_pass(&["wcag"]);
             (

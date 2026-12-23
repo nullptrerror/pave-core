@@ -1,0 +1,129 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "ua2-destinations.pdf",
+    "pages": 1,
+    "sizeBytes": 9707
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfuaPart": 2,
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 88,
+        "warned": 0,
+        "failed": 4
+      }
+    },
+    "wcag": {
+      "status": "passed",
+      "counts": {
+        "passed": 75,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 7,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "link-target/mixed",
+      "caption": "Links to different targets share one element",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-2:2024, 8.2.5.20"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 597.6,
+            "right": 136.8,
+            "top": 609.6
+          }
+        }
+      ]
+    },
+    {
+      "id": "structure-destination/of-link",
+      "caption": "Link leads to a place on a page, not to a structure element",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-2:2024, 8.8"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 618.0,
+            "right": 200.0,
+            "top": 632.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "structure-destination/at-opening",
+      "caption": "Document opens at a place on a page, not at a structure element",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-2:2024, 8.8"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {}
+      ]
+    },
+    {
+      "id": "structure-destination/of-bookmark",
+      "caption": "Bookmark leads to a place on a page, not to a structure element",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-2:2024, 8.8"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {
+          "context": "Bookmark \"ADA fixture\""
+        }
+      ]
+    }
+  ]
+}

@@ -4,7 +4,7 @@
   "document": {
     "fileName": "namespace-types-unmapped.pdf",
     "pages": 1,
-    "sizeBytes": 8297
+    "sizeBytes": 8319
   },
   "scan": {
     "status": "completed",
@@ -12,12 +12,13 @@
     "durationSeconds": 0.0
   },
   "results": {
+    "pdfuaPart": 2,
     "pdfua": {
       "status": "failed",
       "counts": {
-        "passed": 47,
+        "passed": 50,
         "warned": 0,
-        "failed": 4
+        "failed": 3
       }
     },
     "wcag": {
@@ -39,25 +40,6 @@
   },
   "issues": [
     {
-      "id": "pdfua-identifier/other-part",
-      "caption": "Document declares another part of PDF/UA, not PDF/UA-1",
-      "status": "failed",
-      "standards": [
-        "pdfua"
-      ],
-      "references": [
-        "ISO 14289-1:2014, 5",
-        "Matterhorn 06-002"
-      ],
-      "occurrenceCount": 1,
-      "documentOccurrences": 1,
-      "occurrences": [
-        {
-          "context": "pdfuaid:part is 2"
-        }
-      ]
-    },
-    {
       "id": "role-map-custom/unmapped",
       "caption": "Custom structure type \"TOC\" is not mapped to a standard type",
       "status": "failed",
@@ -66,8 +48,7 @@
         "wcag"
       ],
       "references": [
-        "ISO 14289-1:2014, 7.1",
-        "Matterhorn 02-001"
+        "ISO 14289-2:2024, 8.2.4"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,
@@ -86,8 +67,7 @@
         "wcag"
       ],
       "references": [
-        "ISO 14289-1:2014, 7.1",
-        "Matterhorn 02-001"
+        "ISO 14289-2:2024, 8.2.4"
       ],
       "occurrenceCount": 1,
       "pages": {
@@ -115,8 +95,7 @@
         "wcag"
       ],
       "references": [
-        "ISO 14289-1:2014, 7.1",
-        "Matterhorn 02-001"
+        "ISO 14289-2:2024, 8.2.4"
       ],
       "occurrenceCount": 1,
       "pages": {

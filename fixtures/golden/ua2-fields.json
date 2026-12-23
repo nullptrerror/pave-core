@@ -1,0 +1,148 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "ua2-fields.pdf",
+    "pages": 1,
+    "sizeBytes": 9502
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfuaPart": 2,
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 90,
+        "warned": 0,
+        "failed": 4
+      }
+    },
+    "wcag": {
+      "status": "passed",
+      "counts": {
+        "passed": 82,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 7,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "form-element/several-widgets",
+      "caption": "Form element holds more than one form field",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-2:2024, 8.10.1"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 507.6,
+            "right": 108.0,
+            "top": 519.6
+          },
+          "context": "The element has 2 fields"
+        }
+      ]
+    },
+    {
+      "id": "field-label/missing",
+      "caption": "Form field has neither a label (Lbl) nor a description (/Contents)",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-2:2024, 8.10.2.3"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 600.0,
+            "right": 272.0,
+            "top": 620.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "field-label/actions",
+      "caption": "Form field with actions has no description (/Contents)",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-2:2024, 8.10.2.3"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 120.0,
+            "bottom": 566.0,
+            "right": 272.0,
+            "top": 584.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "widget-size/zero",
+      "caption": "Form field without a size is tagged as content",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-2:2024, 8.9.2.4.13"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 120.0,
+            "bottom": 540.0,
+            "right": 120.0,
+            "top": 540.0
+          }
+        }
+      ]
+    }
+  ]
+}

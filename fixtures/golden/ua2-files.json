@@ -1,0 +1,103 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "ua2-files.pdf",
+    "pages": 1,
+    "sizeBytes": 8264
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfuaPart": 2,
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 43,
+        "warned": 0,
+        "failed": 3
+      }
+    },
+    "wcag": {
+      "status": "passed",
+      "counts": {
+        "passed": 36,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 5,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "xfa-form/present",
+      "caption": "Document has an XFA form, which PDF/UA-2 forbids",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-2:2024, 8.10.1"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {}
+      ]
+    },
+    {
+      "id": "file-relationship/missing",
+      "caption": "Attached file does not say what it is for the document (/AFRelationship)",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-2:2024, 8.9.2.4.10"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 400.0,
+            "bottom": 600.0,
+            "right": 420.0,
+            "top": 620.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "embedded-file-description/missing",
+      "caption": "Embedded file has no description (/Desc)",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-2:2024, 8.14.1"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {
+          "context": "File \"hello.txt\""
+        }
+      ]
+    }
+  ]
+}

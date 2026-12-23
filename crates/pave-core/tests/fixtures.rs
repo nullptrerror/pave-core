@@ -973,7 +973,7 @@ fn findings_of_one_kind_are_one_entry() {
 fn required_document_entries_are_checked() {
     for (name, expected) in [
         ("clean", vec![]),
-        ("doc-pdfua-part-2", vec!["pdfua-identifier/other-part"]),
+        ("doc-pdfua-part-3", vec!["pdfua-identifier/other-part"]),
         (
             "doc-pdfua-amd-prefix",
             vec!["pdfua-identifier/wrong-prefix"],
@@ -999,6 +999,111 @@ fn required_document_entries_are_checked() {
     }
     assert!(failures("doc-structure-tree-missing", "pdfua")
         .contains(&"structure-tree/missing".to_string()));
+}
+
+/// ISO 14289-2 is checked in the files that say they follow it, and only there.
+#[test]
+fn files_for_part_2_are_checked_against_part_2() {
+    for (name, expected) in [
+        ("ua2-ok", vec![]),
+        ("ua2-title", vec![]),
+        ("ua2-no-edition", vec!["pdfua-identifier/edition"]),
+        ("ua2-edition-unknown", vec!["pdfua-identifier/edition"]),
+        (
+            "ua2-pdf-1-7",
+            vec!["document-element/namespace", "pdf-version/not-2"],
+        ),
+        ("ua2-two-top-elements", vec!["document-element/missing"]),
+        (
+            "ua2-types",
+            vec![
+                "heading-type/unnumbered",
+                "math-tagging/outside",
+                "note-type/old",
+                "note-type/unknown",
+                "role-map-namespace/same",
+                "toc-reference/missing",
+            ],
+        ),
+        (
+            "ua2-table-and-list",
+            vec!["list-numbering/not-stated", "table-shape/irregular-row"],
+        ),
+        ("ua2-only-part-1", vec![]),
+        (
+            "ua2-destinations",
+            vec![
+                "link-target/mixed",
+                "structure-destination/at-opening",
+                "structure-destination/of-bookmark",
+                "structure-destination/of-link",
+            ],
+        ),
+        (
+            "ua2-annotations",
+            vec![
+                "annotation-alt/different",
+                "annotation-type/forbidden",
+                "hidden-annotation/tagged",
+                "popup-tagging/tagged",
+                "rich-text/different",
+                "tab-order/not-stated",
+            ],
+        ),
+        (
+            "ua2-files",
+            vec![
+                "embedded-file-description/missing",
+                "file-relationship/missing",
+                "xfa-form/present",
+            ],
+        ),
+        (
+            "ua2-fields",
+            vec![
+                "field-label/actions",
+                "field-label/missing",
+                "form-element/several-widgets",
+                "widget-size/zero",
+            ],
+        ),
+        ("ua2-private-use", vec!["private-use/in-text"]),
+    ] {
+        let mut found = failures(name, "pdfua");
+        found.sort();
+        assert_eq!(found, expected, "{name}");
+        let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+        assert_eq!(report.results.pdfua_part, 2, "{name}");
+        // The clauses are those of the part that the file is checked against.
+        let clauses = report.issues.iter().flat_map(|issue| &issue.references);
+        let of_part_1: Vec<&String> = clauses.filter(|c| c.contains("14289-1")).collect();
+        assert_eq!(of_part_1, [""; 0], "{name}");
+    }
+    // PDF/UA-1 asks for the opposite of a supplement.
+    let detail = "Font PaveBoxCID: 6 in the font and 4 in the CMap".to_string();
+    assert_eq!(
+        findings_of("cid-supplement", "ua2-supplements"),
+        [("too-high".to_string(), detail)]
+    );
+    // The icon of a stamp has a name, and a highlight needs no text of its own for PDF/UA-2.
+    let texts = Scanner::scan_bytes(&build("ua2-annotation-texts"), "", None).expect("scan");
+    let missing = texts
+        .issues
+        .iter()
+        .filter(|i| i.id == "annotation-alt/missing");
+    let missing: Vec<_> = missing
+        .map(|i| (i.occurrence_count, &i.standards))
+        .collect();
+    let (ua, wcag) = ("pdfua".to_string(), "wcag".to_string());
+    assert_eq!(missing, [(2, &vec![ua, wcag])]);
+    assert_eq!(texts.results.pdfua.counts.failed, 1);
+    // Good advice for headings is left of what PDF/UA-1 asks for.
+    let advice = Scanner::scan_bytes(&build("ua2-only-part-1"), "", None).expect("scan");
+    let skipped = |issue: &&pave_core::models::IssueGroup| issue.id == "heading-levels/skipped";
+    let mut skipped = advice.issues.iter().filter(skipped);
+    let found = skipped.next().map(|i| (i.status.as_str(), &i.standards));
+    assert_eq!(found, Some(("warning", &vec!["quality".to_string()])));
+    assert_eq!(advice.results.pdfua.status, "passed");
 }
 
 /// ISO 32000-1, Table 336: a list item holds only labels and bodies (Matterhorn 09-005).
@@ -2907,10 +3012,7 @@ fn types_have_namespaces() {
         let ids = report.issues.iter().map(|issue| issue.id.clone());
         ids.collect::<Vec<_>>()
     };
-    assert_eq!(
-        ids("namespace-types"),
-        ["pdfua-identifier/other-part", "note-reference/none"]
-    );
+    assert_eq!(ids("namespace-types"), ["note-reference/none"]);
     let report = Scanner::scan_bytes(&build("namespace-types-unmapped"), "", None).expect("scan");
     let unmapped = report
         .issues

@@ -93,8 +93,9 @@ pub fn write(out: &mut impl Write, report: &ScanReport) -> io::Result<()> {
     )?;
 
     let results = &report.results;
+    let pdfua = format!("PDF/UA-{}", results.pdfua_part);
     for (name, id, result) in [
-        ("PDF/UA-1", "pdfua", Some(&results.pdfua)),
+        (pdfua.as_str(), "pdfua", Some(&results.pdfua)),
         ("WCAG 2.2", "wcag", Some(&results.wcag)),
         ("Quality", "quality", results.quality.as_ref()),
     ] {

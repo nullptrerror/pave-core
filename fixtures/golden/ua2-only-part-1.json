@@ -1,0 +1,98 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "ua2-only-part-1.pdf",
+    "pages": 1,
+    "sizeBytes": 7940
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfuaPart": 2,
+    "pdfua": {
+      "status": "passed",
+      "counts": {
+        "passed": 44,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 39,
+        "warned": 0,
+        "failed": 1
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 5,
+        "warned": 1,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "heading-levels/skipped",
+      "caption": "Heading is more than one level below the heading before it",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "WCAG 2.2, 1.3.1"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 617.2,
+            "right": 130.8,
+            "top": 631.2
+          },
+          "context": "Heading jumped from H1 to H3"
+        }
+      ]
+    },
+    {
+      "id": "annotation-tagging/untagged",
+      "caption": "Annotation is outside any Annot structure element",
+      "status": "failed",
+      "standards": [
+        "wcag"
+      ],
+      "references": [
+        "ISO 14289-2:2024, 8.9.2.3",
+        "WCAG 2.2, 1.3.1"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 400.0,
+            "bottom": 600.0,
+            "right": 420.0,
+            "top": 620.0
+          },
+          "context": "Text annotation"
+        }
+      ]
+    }
+  ]
+}
