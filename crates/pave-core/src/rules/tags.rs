@@ -13,6 +13,7 @@ use crate::pdf_utils::{
 use crate::structure_model::{ContentRef, Kid, StructureModel};
 use lopdf::Object;
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::ops::Range;
 
 const UA_WCAG: &[&str] = &["pdfua", "wcag"];
 
@@ -219,6 +220,71 @@ fn most_common(widths: &[i128]) -> i128 {
     usual.next().copied().unwrap_or(0)
 }
 
+/// The header cells whose place shows what they apply to: those that start a row, and those with
+/// no data cell in their rows or in their columns. `span` reads a `RowSpan` or `ColSpan`.
+fn headers_by_place(
+    model: &StructureModel,
+    rows: &[usize],
+    span: impl Fn(usize, &[u8]) -> i64,
+) -> HashSet<usize> {
+    /// Spans are numbers from the file. HTML has the same limit.
+    const MOST_COLUMNS: usize = 1000;
+    let mut headers: Vec<(usize, Range<usize>, Range<usize>)> = Vec::new();
+    // For each column, the first row that no earlier cell reaches.
+    let mut free_from = [0; MOST_COLUMNS];
+    let mut data_columns = [false; MOST_COLUMNS];
+    let mut data_rows = Vec::with_capacity(rows.len());
+    let mut data_until = 0;
+    for (row, &element) in rows.iter().enumerate() {
+        let mut column = 0;
+        for cell in model.kid_elements(element) {
+            let is_data = match model.elements[cell].mapped.as_str() {
+                "TH" => false,
+                "TD" => true,
+                _ => continue,
+            };
+            let most = MOST_COLUMNS as i64;
+            let width = i64::from(model.elements[cell].listings);
+            let width = width.saturating_mul(span(cell, b"ColSpan")).clamp(1, most);
+            let height = span(cell, b"RowSpan").clamp(1, (rows.len() - row) as i64);
+            while free_from.get(column).is_some_and(|&from| from > row) {
+                column += 1;
+            }
+            let columns = column..column + width as usize;
+            let covered = row..row + height as usize;
+            let Some(free_from) = free_from.get_mut(columns.clone()) else {
+                return HashSet::new();
+            };
+            free_from.fill(covered.end);
+            column = columns.end;
+            if is_data {
+                data_columns[columns].fill(true);
+                data_until = data_until.max(covered.end);
+            } else {
+                headers.push((cell, covered, columns));
+            }
+        }
+        data_rows.push(row < data_until);
+    }
+    // How many of the first rows or columns hold data cells
+    let count = |data: &[bool]| {
+        let mut counts = vec![0];
+        counts.extend(data.iter().scan(0, |n, &is_data| {
+            *n += usize::from(is_data);
+            Some(*n)
+        }));
+        counts
+    };
+    let (data_rows, data_columns) = (count(&data_rows), count(&data_columns));
+    let is_clear = |(_, rows, columns): &(usize, Range<usize>, Range<usize>)| {
+        columns.start == 0
+            || data_rows[rows.start] == data_rows[rows.end]
+            || data_columns[columns.start] == data_columns[columns.end]
+    };
+    let clear = headers.into_iter().filter(is_clear);
+    clear.map(|(cell, ..)| cell).collect()
+}
+
 /// Table checks: `table-shape`, `header-cells`, and `table-cells`.
 fn check_table(model: &StructureModel, table: usize, collector: &mut IssueCollector) {
     let role = |i: usize| model.elements[i].mapped.as_str();
@@ -384,6 +450,7 @@ fn check_table(model: &StructureModel, table: usize, collector: &mut IssueCollec
         headers_by_id &= all_found || cells.iter().all(|&c| role(c) != "TD");
     }
     let strict_scope = model.hooks.rule_policy().strict_th_scope_abort;
+    let mut by_place: Option<HashSet<usize>> = None;
     for &cell in cells_in_rows.iter().filter(|&&c| role(c) == "TH") {
         if collector.is_terminated(ASSOCIATED) {
             break;
@@ -415,15 +482,29 @@ fn check_table(model: &StructureModel, table: usize, collector: &mut IssueCollec
         };
         if scoped {
             collector.record_pass(UA_WCAG);
-        } else if !collector.add_located(
-            model,
-            cell,
-            "header-cells/unassociated",
-            "Header cell does not apply to any data cell",
-            "failed",
-            UA_WCAG,
-            model.location(cell),
-        ) {
+            continue;
+        }
+        // Only PDF/UA asks for a `/Scope` where the place of the cell is clear.
+        let is_clear = !strict_scope && {
+            let by_place = by_place.get_or_insert_with(|| headers_by_place(model, &rows, span));
+            by_place.contains(&cell)
+        };
+        let (id, caption, standards) = if is_clear {
+            collector.record_pass(&["wcag"]);
+            (
+                "header-cells/no-scope",
+                "Header cell does not say which cells it applies to (/Scope)",
+                &["pdfua"] as &[&str],
+            )
+        } else {
+            (
+                "header-cells/unassociated",
+                "Header cell does not apply to any data cell",
+                UA_WCAG,
+            )
+        };
+        let place = model.location(cell);
+        if !collector.add_located(model, cell, id, caption, "failed", standards, place) {
             break;
         }
     }
