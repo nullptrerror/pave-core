@@ -50,6 +50,23 @@ About embedded profiles:
 - There is no black point compensation. Some viewers have it, which makes the darkest colours of CMYK a little darker.
 - If a profile is damaged, too large ([limits.md](limits.md)) or for another kind of colour, the space in `/Alternate` stands for it, or else the device space with as many components.
 
+## Form fields
+
+`field-outline` looks at the form fields that people can fill in, as [WCAG 2.2, 1.4.11](https://www.w3.org/TR/WCAG22/#non-text-contrast) describes it. A field that can only be recognised by its border or background needs a contrast of 3:1 there. `field-outline/low-contrast` reports fields with less, and gives the ratio.
+
+The colours are compared along three lines across each side of the field, from 10 points outside to its middle, or at most 30 points inside. One side with enough contrast is enough. It can come from the field or from the page, such as a box or a line around it. Anything else that the field paints with enough contrast will do too, such as a dot in its middle.
+
+These fields are not reported:
+
+- fields without a border or background of their own, because the viewer decides how they look
+- fields that show a text, are on a text of the page, or are above a line of `_`
+- fields that cannot be changed, push buttons, signature fields, and check boxes and radio buttons that are on
+- fields without an appearance (`/AP /N`)
+
+## Graphics
+
+The contrast of icons, charts and other graphics is not measured. WCAG 1.4.11 asks for 3:1 only for the parts that are needed to understand a graphic, and no program can tell which ones these are. A person has to check them.
+
 ## Links within a text
 
 `link-color` compares the colour of a link with the text next to it, as [WCAG 2.2, 1.4.1](https://www.w3.org/TR/WCAG22/#use-of-color) and [failure F73](https://www.w3.org/WAI/WCAG22/Techniques/failures/F73) describe it. A link that has only another colour needs a contrast of 3:1 to that text, or people who do not see the difference cannot find it. `link-color/similar` reports links with less.

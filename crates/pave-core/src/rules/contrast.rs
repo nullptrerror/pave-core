@@ -10,6 +10,7 @@ use crate::hooks::ColorHooks;
 use crate::models::{Bounds, Occurrence};
 use crate::pdf_utils::{get_dict, get_dict_entry};
 use crate::render::{parse_object_id, BackdropScene, SharedImageCache, TextPaintStyle};
+use crate::rules::field_outline::{self, Outline};
 use crate::rules::readable::is_shown;
 use crate::text::Glyph;
 use lopdf::{Document, ObjectId};
@@ -144,6 +145,8 @@ struct PageContrastOutput {
     unchecked: Vec<(&'static str, Occurrence)>,
     /// Whether the page needs too much work. What follows the last unchecked text is unknown.
     gave_up: bool,
+    /// The page and the place of each form field, and how it looks.
+    fields: Vec<(u32, Option<Bounds>, Outline)>,
 }
 
 impl PageContrastOutput {
@@ -241,7 +244,11 @@ pub fn check_contrast(
     let active_pages: Vec<usize> = pages
         .iter()
         .enumerate()
-        .filter(|(_, p)| p.lacks_appearances || p.painted().any(|l| l.kind == LeafKind::Text))
+        .filter(|(_, p)| {
+            let has_fields = p.lacks_fields || !p.fields.is_empty();
+            let has_text = || p.painted().any(|l| l.kind == LeafKind::Text);
+            p.lacks_appearances || has_fields || has_text()
+        })
         .map(|(i, _)| i)
         .collect();
 
@@ -329,6 +336,31 @@ pub fn check_contrast(
             };
             collector.add_issue(id, caption, status, standards, place);
         }
+        for (page, place, look) in res.fields {
+            let place = Occurrence::at(Some(page), place);
+            match look {
+                Outline::None => {}
+                Outline::Ratio(ratio) if ratio >= field_outline::LEAST_RATIO => {
+                    collector.record_pass_of("field-outline", WCAG);
+                }
+                Outline::Ratio(ratio) => collector.add_issue(
+                    "field-outline/low-contrast",
+                    "Form field can only be recognised by a border or background with too little contrast",
+                    "failed",
+                    WCAG,
+                    place.about(format!(
+                        "Contrast ratio {ratio:.2}:1 (minimum {:.1}:1)",
+                        field_outline::LEAST_RATIO
+                    )),
+                ),
+                Outline::Unknown => collector.add_unchecked(
+                    "field-outline/not-checked",
+                    "What is painted at a form field could not be read",
+                    WCAG,
+                    place,
+                ),
+            }
+        }
     }
 }
 
@@ -401,7 +433,7 @@ fn evaluate_page_contrast(
         doc,
         page,
         page_box: page.crop_box.or(page.media_box),
-        shared_images,
+        shared_images: Arc::clone(&shared_images),
         first_backdrop: page.painted().position(is_backdrop),
         scene: None,
         bold_fonts: HashMap::new(),
@@ -421,6 +453,13 @@ fn evaluate_page_contrast(
         let place = Occurrence::at(Some(page.page_number), None);
         check.out.unchecked.push((LOST_APPEARANCE, place));
     }
+    let looks = field_outline::outlines(doc, page, shared_images);
+    let fields = page.fields.iter().zip(looks);
+    let fields = fields.map(|(place, look)| (page.page_number, Some(*place), look));
+    let lost = page
+        .lacks_fields
+        .then_some((page.page_number, None, Outline::Unknown));
+    check.out.fields = fields.chain(lost).collect();
     check.out
 }
 

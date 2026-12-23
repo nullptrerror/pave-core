@@ -2809,6 +2809,8 @@ fixtures! { contrast;
     "contrast-appearance" => "the text that form fields and a FreeText annotation show (ISO 32000-1, 12.5.5) is part of the page: light text fails WCAG 1.4.3 AA at 1.41:1, also in a turned form, and black text on the dark box of an earlier annotation too", appearances::readable_or_not;
     "contrast-appearance-not-shown" => "light text in appearances that are hidden, of another state, without a size or on a layer that is off, and the mark of a check box, are not measured", appearances::not_shown;
     "contrast-appearance-damaged" => "a form field whose appearance cannot be decoded gives text-contrast/not-checked", appearances::damaged;
+    "field-outline-faint" => "form fields that can only be recognised by a light border, a light background or a light line (WCAG 2.2, 1.4.11)", appearances::faint_fields;
+    "field-outline-other" => "form fields with a dark border, line or background, with a box, a dark area or a line from the page, with a text, that cannot be changed, a button, a check box that is on, and a field without a look", appearances::recognisable_fields;
     "meta-pdfua-wrong-prefix" => "XMP metadata declaring pdfua:part with wrong XML prefix pdfuaia instead of pdfuaid (ISO 14289-1, Clause 5)", || {
         let mut d = basic();
         let x = super::builder::xmp(Some("ADA fixture"), Some(1))

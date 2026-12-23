@@ -784,15 +784,37 @@ impl<'a> BackdropScene<'a> {
         roi: Option<[f64; 4]>,
     ) -> Self {
         // Texts are no background, and nothing behind the last one is.
+        let is_text = |idx: &usize| page.painted_at(*idx).kind == LeafKind::Text;
+        let end = (0..page.painted_len()).rfind(is_text);
+        Self::up_to(doc, page, shared, roi, end.unwrap_or(0))
+    }
+
+    /// A scene of all that the page paints in `area`, without the texts.
+    pub fn of_all(
+        doc: &'a Document,
+        page: &'a PageContent,
+        shared: Arc<SharedImageCache>,
+        area: [f64; 4],
+    ) -> Self {
+        Self::up_to(doc, page, shared, Some(area), page.painted_len())
+    }
+
+    /// Builds the scene from the leaves before `end`.
+    fn up_to(
+        doc: &'a Document,
+        page: &'a PageContent,
+        shared: Arc<SharedImageCache>,
+        roi: Option<[f64; 4]>,
+        end: usize,
+    ) -> Self {
         let is_text = |leaf: &Leaf| leaf.kind == LeafKind::Text;
-        let end = (0..page.painted_len()).rfind(|&idx| is_text(page.painted_at(idx)));
         let mut through_text: HashMap<u32, Vec<usize>> = HashMap::new();
         for (idx, leaf) in page.painted().enumerate() {
             if leaf.text_clip != 0 && !is_text(leaf) {
                 through_text.entry(leaf.text_clip).or_default().push(idx);
             }
         }
-        let backdrop = (0..end.unwrap_or(0)).filter(|&idx| page.painted_at(idx).text_clip == 0);
+        let backdrop = (0..end).filter(|&idx| page.painted_at(idx).text_clip == 0);
         let index = SceneIndex::new(page, 0, shared, Work::default(), roi, backdrop);
         Self {
             doc,
@@ -801,6 +823,11 @@ impl<'a> BackdropScene<'a> {
             through_text,
             text_clip: RefCell::default(),
         }
+    }
+
+    /// Counts work that was done outside the scene.
+    pub fn add_work(&self, steps: usize) {
+        self.index.work.add(steps);
     }
 
     /// Whether the page needs more work than `MAX_WORK`. The colours found since are wrong.
@@ -879,6 +906,16 @@ impl<'a> BackdropScene<'a> {
         self.index.sample_backdrop_and_text_from_slice(
             self.doc, self.page, entries, style, fg_rgb, fg_alpha, x, y,
         )
+    }
+
+    /// The colour of the page at `(x, y)` after `entries` are painted.
+    pub fn color_at(&self, entries: &[u32], x: f64, y: f64) -> [f64; 3] {
+        let all = 0..entries.len();
+        let paper = [1.0; 3];
+        let index = &self.index;
+        let (color, _) =
+            index.composite_backdrop(self.doc, self.page, entries, all, paper, 1.0, x, y, None);
+        color
     }
 
     /// Evaluates a foreground tiling/shading pattern on a text leaf at `(x, y)`, returning
@@ -2447,6 +2484,8 @@ fn page_content(painted: Painted, bbox: Option<[f64; 4]>) -> PageContent {
         leaves: typed_leaves,
         appearances: Vec::new(),
         lacks_appearances: false,
+        fields: Vec::new(),
+        lacks_fields: false,
         media_box,
         crop_box: media_box,
         rotation: 0,

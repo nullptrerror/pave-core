@@ -284,6 +284,7 @@ pub const RULES: &[(&str, &[&str])] = &[
         ],
     ),
     ("field-name-quality", &["WCAG 2.2, 4.1.2 (A)"]),
+    ("field-outline", &["WCAG 2.2, 1.4.11 (AA)"]),
     (
         "figure-alt",
         &[

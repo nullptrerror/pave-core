@@ -9,6 +9,7 @@ use crate::hooks::{ColorHooks, DefaultHooks, ScanHooks};
 use crate::models::Bounds;
 pub use crate::packed::Raw;
 use crate::page_budget::{self, PageBudget, PageShare, Reading};
+use crate::rules::field_outline;
 use crate::text::{Decoders, Glyph};
 use lopdf::{Document, ObjectId};
 use serde_json::Value;
@@ -440,6 +441,10 @@ pub struct PageContent {
     pub appearances: Vec<Leaf>,
     /// Whether there is more, which cannot be read.
     pub lacks_appearances: bool,
+    /// The places of the form fields that can be filled in and have an appearance.
+    pub fields: Vec<Bounds>,
+    /// Whether the page has such fields, but the appearances cannot be read.
+    pub lacks_fields: bool,
     pub media_box: Option<Bounds>,
     pub crop_box: Option<Bounds>,
     /// Page `/Rotate` normalized modulo 360.
@@ -466,6 +471,8 @@ impl PageContent {
             leaves: Vec::new(),
             appearances: Vec::new(),
             lacks_appearances: false,
+            fields: Vec::new(),
+            lacks_fields: false,
             media_box: None,
             crop_box: None,
             rotation: 0,
@@ -2096,7 +2103,7 @@ impl PageBuilder {
                     }
                 }
                 // The text of other annotations is not looked at, and what they paint only matters
-                // behind the text of these.
+                // behind the text of these and around fields.
                 let own_leaves = leaf_rec_indices.partition_point(|&i| i < appearances.start);
                 let is_content = |leaf: &Leaf, record: usize| {
                     let ranges = &appearances.with_text;
@@ -2109,11 +2116,12 @@ impl PageBuilder {
                 let mut painted = leaves[own_leaves..]
                     .iter()
                     .zip(&leaf_rec_indices[own_leaves..]);
-                let has_text = painted.any(|(leaf, &record)| is_content(leaf, record));
+                let is_needed = !appearances.fields.is_empty()
+                    || painted.any(|(leaf, &record)| is_content(leaf, record));
                 let mut kept = own_leaves;
                 for at in own_leaves..leaves.len() {
                     let record = leaf_rec_indices[at];
-                    if has_text
+                    if is_needed
                         && (leaves[at].kind != LeafKind::Text || is_content(&leaves[at], record))
                     {
                         leaves.swap(kept, at);
@@ -2252,7 +2260,8 @@ impl PageBuilder {
                         "inlineImage",
                         "clipBounds",
                     ];
-                    let has_text = leaves.iter().any(|l| l.kind == LeafKind::Text);
+                    let has_text = !appearances.fields.is_empty()
+                        || leaves.iter().any(|l| l.kind == LeafKind::Text);
                     if !has_text {
                         for (leaf_idx, l) in leaves.iter().enumerate() {
                             if matches!(l.kind, LeafKind::Path | LeafKind::Image) && !l.in_form {
@@ -2264,11 +2273,20 @@ impl PageBuilder {
                         // `strokeSubpaths`, `strokeClosed`, `inlineImage`) for leaves painted
                         // after the last visible text leaf or whose padded bounds do not overlap
                         // any occupied cell of a 256x256 bitgrid covering the page's visible text.
+                        // What is around a form field counts too, also after the last text.
+                        let fields = appearances.fields.iter();
+                        let fields: Vec<Bounds> = fields.map(field_outline::around).collect();
+                        let texts = leaves.iter().filter(|l| l.kind == LeafKind::Text);
+                        let boxes = texts.flat_map(|l| {
+                            let strings = l.rects.iter().flatten();
+                            strings.chain(l.glyph_rects.items())
+                        });
+                        let boxes = boxes.chain(&fields).copied();
                         let mut last_visible_text: Option<usize> = None;
                         let mut prunable_before_text = 0usize;
                         let mut seen_prunable = 0usize;
                         let mut roi: Option<[f64; 4]> = None;
-                        let mut add_roi = |b: Bounds| {
+                        let add_roi = |b: Bounds| {
                             let x0 = b.left.min(b.right);
                             let y0 = b.bottom.min(b.top);
                             let x1 = b.left.max(b.right);
@@ -2296,13 +2314,12 @@ impl PageBuilder {
                             }
                             last_visible_text = Some(leaf_idx);
                             prunable_before_text = seen_prunable;
-                            for r in l.rects.iter().flatten() {
-                                add_roi(*r);
-                            }
-                            for g in l.glyph_rects.items() {
-                                add_roi(*g);
-                            }
                         }
+                        if !fields.is_empty() {
+                            last_visible_text = Some(leaves.len());
+                            prunable_before_text = seen_prunable;
+                        }
+                        boxes.clone().for_each(add_roi);
                         if seen_prunable > 0 {
                             let padded_roi = (prunable_before_text > 0)
                                 .then(|| {
@@ -2319,7 +2336,7 @@ impl PageBuilder {
                                     let inv_w = 64.0 / (r[2] - r[0]);
                                     let inv_h = 64.0 / (r[3] - r[1]);
                                     let mut grid = [0u64; 64];
-                                    let mut mark_box = |b: Bounds| {
+                                    let mark_box = |b: Bounds| {
                                         let bx0 = b.left.min(b.right) - 4.0;
                                         let by0 = b.bottom.min(b.top) - 4.0;
                                         let bx1 = b.left.max(b.right) + 4.0;
@@ -2345,23 +2362,13 @@ impl PageBuilder {
                                             *row |= mask;
                                         }
                                     };
-                                    for l in &leaves {
-                                        if l.kind != LeafKind::Text {
-                                            continue;
-                                        }
-                                        for rect in l.rects.iter().flatten() {
-                                            mark_box(*rect);
-                                        }
-                                        for g in l.glyph_rects.items() {
-                                            mark_box(*g);
-                                        }
-                                    }
+                                    boxes.clone().for_each(mark_box);
                                     (r, inv_w, inv_h, TextGrid::Small(grid))
                                 } else {
                                     let inv_w = 256.0 / (r[2] - r[0]);
                                     let inv_h = 256.0 / (r[3] - r[1]);
                                     let mut grid = Box::new([[0u64; 4]; 256]);
-                                    let mut mark_box = |b: Bounds| {
+                                    let mark_box = |b: Bounds| {
                                         let bx0 = b.left.min(b.right) - 4.0;
                                         let by0 = b.bottom.min(b.top) - 4.0;
                                         let bx1 = b.left.max(b.right) + 4.0;
@@ -2399,17 +2406,7 @@ impl PageBuilder {
                                             }
                                         }
                                     };
-                                    for l in &leaves {
-                                        if l.kind != LeafKind::Text {
-                                            continue;
-                                        }
-                                        for rect in l.rects.iter().flatten() {
-                                            mark_box(*rect);
-                                        }
-                                        for g in l.glyph_rects.items() {
-                                            mark_box(*g);
-                                        }
-                                    }
+                                    boxes.clone().for_each(mark_box);
                                     (r, inv_w, inv_h, TextGrid::Fine(grid))
                                 }
                             });
@@ -2545,6 +2542,8 @@ impl PageBuilder {
                     page_number,
                     appearances: of_annotations,
                     lacks_appearances: appearances.is_incomplete,
+                    fields: appearances.fields,
+                    lacks_fields: appearances.lacks_fields,
                     media_box: media_box.and_then(finite_box),
                     crop_box: crop_box.and_then(finite_box),
                     rotation: rotation.rem_euclid(360),

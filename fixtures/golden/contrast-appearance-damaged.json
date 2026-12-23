@@ -11,7 +11,8 @@
     "engineCompleted": false,
     "durationSeconds": 0.0,
     "errors": [
-      "Page 1: Text contrast could not be checked: the appearance of an annotation cannot be read"
+      "Page 1: Text contrast could not be checked: the appearance of an annotation cannot be read",
+      "Page 1: What is painted at a form field could not be read"
     ]
   },
   "results": {
@@ -31,7 +32,7 @@
         "passed": 22,
         "warned": 0,
         "failed": 0,
-        "notChecked": 1
+        "notChecked": 2
       },
       "coverage": {
         "partlyChecked": [
@@ -115,6 +116,26 @@
       ],
       "references": [
         "WCAG 2.2, 1.4.3 (AA)"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1
+        }
+      ]
+    },
+    {
+      "id": "field-outline/not-checked",
+      "caption": "What is painted at a form field could not be read",
+      "status": "not-checked",
+      "standards": [
+        "wcag"
+      ],
+      "references": [
+        "WCAG 2.2, 1.4.11 (AA)"
       ],
       "occurrenceCount": 1,
       "pages": {

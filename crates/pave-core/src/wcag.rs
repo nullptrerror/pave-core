@@ -34,7 +34,7 @@ const CRITERIA: [(&str, &str, bool); 55] = [
     ("1.4.4", "AA", false),
     ("1.4.5", "AA", false),
     ("1.4.10", "AA", false),
-    ("1.4.11", "AA", false),
+    ("1.4.11", "AA", true),
     ("1.4.12", "AA", false),
     ("1.4.13", "AA", false),
     ("2.1.1", "A", false),
@@ -74,6 +74,10 @@ const CRITERIA: [(&str, &str, bool); 55] = [
     ("4.1.3", "AA", false),
 ];
 
+/// Criteria about many things, of which the rules only look at one: links within a text and form
+/// fields. A document without them can still have others, such as charts.
+const FOR_ONE_THING: [&str; 2] = ["1.4.1", "1.4.11"];
+
 /// Which criteria a scan looked at, by number.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -83,7 +87,8 @@ pub struct Coverage {
     pub partly_checked: Vec<String>,
     /// There are rules for these, but the document has nothing that they are about.
     pub nothing_to_check: Vec<String>,
-    /// Nothing was checked for these: there is no rule, or the scan was not finished.
+    /// Nothing was checked for these: there is no rule, its rules are only about something that the
+    /// document does not have, or the scan was not finished.
     pub not_checked: Vec<String>,
 }
 
@@ -111,7 +116,7 @@ impl Criteria {
         for (at, (number, _, has_rule)) in CRITERIA.iter().enumerate() {
             let list = if self.0 & 1 << at != 0 {
                 &mut coverage.partly_checked
-            } else if *has_rule && finished {
+            } else if *has_rule && finished && !FOR_ONE_THING.contains(number) {
                 &mut coverage.nothing_to_check
             } else {
                 &mut coverage.not_checked
@@ -161,7 +166,9 @@ mod tests {
         let finished = looked_at.coverage(true);
         assert_eq!(finished.partly_checked, ["3.1.1"]);
         assert!(finished.nothing_to_check.contains(&"4.1.2".to_string()));
-        assert!(finished.not_checked.contains(&"1.2.2".to_string()));
+        for number in ["1.2.2", "1.4.1", "1.4.11"] {
+            assert!(finished.not_checked.contains(&number.to_string()));
+        }
         let unfinished = looked_at.coverage(false);
         assert_eq!(unfinished.partly_checked, ["3.1.1"]);
         assert!(unfinished.nothing_to_check.is_empty());

@@ -138,7 +138,7 @@ Set the first to 0 and remove the second before you compare or hash reports. The
 
 - `partlyChecked`: rules looked at something that the criterion is about. A person has to judge the rest, such as whether an alternative text says what a picture shows.
 - `nothingToCheck`: there are rules for the criterion, but they found nothing in the document that it is about, such as a form field.
-- `notChecked`: nothing was checked. There is no rule for the criterion, or the scan could not be finished.
+- `notChecked`: nothing was checked. There is no rule for the criterion, or the scan could not be finished. The rules for 1.4.1 and 1.4.11 only look at links within a text and at form fields, so these two are also here if the document has none.
 
 See [docs/release.md](docs/release.md) for the release and distribution workflow (npm trusted publishing with provenance, GitHub Releases CLI binaries, and crates.io prerequisites).
 
