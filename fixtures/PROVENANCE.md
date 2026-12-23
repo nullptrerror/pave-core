@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **362**
+Total fixtures: **363**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -294,6 +294,7 @@ Total fixtures: **362**
 | `pdfs/tags-tbody-after-tr.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table with a row and then a TBody |
 | `pdfs/tags-tbody-first.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table whose rows are in a TBody with no THead before it |
 | `pdfs/tags-thead-twice.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table with two THead elements and a TFoot before its last row |
+| `pdfs/tags-toci-targets.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | six TOC entries: to the page and to just above the heading, both right, to a title that is a paragraph, above another heading, to a page without the title, and a page number whose link has no target |
 | `pdfs/tags-toci-wrong-destination.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a TOC entry whose link goes to the right page but 400 pt below the heading |
 | `pdfs/tags-used-as-root.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | elements of 25 types directly under the StructTreeRoot |
 | `pdfs/text-actualtext-gibberish.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Span whose ActualText is letters in no language |
