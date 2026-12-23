@@ -21,11 +21,11 @@
       }
     },
     "wcag": {
-      "status": "failed",
+      "status": "passed",
       "counts": {
-        "passed": 31,
+        "passed": 18,
         "warned": 0,
-        "failed": 1
+        "failed": 0
       }
     },
     "quality": {
@@ -64,8 +64,7 @@
       "caption": "Structure element kid that is no marked-content identifier, structure element, marked-content reference or object reference (ISO 32000-1, 14.7.2)",
       "status": "failed",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "ISO 14289-1:2014, 6.1",

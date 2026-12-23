@@ -13,7 +13,7 @@ use crate::structure_model::{DeclaredParent, LogicalParent, StructureModel};
 use lopdf::ObjectId;
 use std::collections::HashMap;
 
-const UA_WCAG: &[&str] = &["pdfua", "wcag"];
+const UA: &[&str] = &["pdfua"];
 
 /// Runs pre-order structure enumeration checks (`text-alt`,
 /// `struct-parent`, `parent-tree`,
@@ -41,7 +41,7 @@ pub fn enumerate_structure(
                 "struct-parent/missing",
                 "Structure element does not name its parent (/P)",
                 "failed",
-                UA_WCAG,
+                UA,
             );
         } else {
             let kids = model.kid_elements(index);
@@ -76,7 +76,7 @@ fn wrong_parents(
             "struct-parent/mismatch",
             "Structure element names a parent (/P) that does not list it as a kid",
             "failed",
-            UA_WCAG,
+            UA,
             names,
         );
     }
@@ -178,16 +178,16 @@ pub fn check_structure_tree(
                         "heading-per-section/repeated",
                         "Section has more than one unnumbered heading (H)",
                         "failed",
-                        UA_WCAG,
+                        UA,
                     );
                 } else {
-                    collector.record_pass(UA_WCAG);
+                    collector.record_pass(UA);
                 }
             }
         }
 
         if let DeclaredParent::Object(_) = model.declared_parent(index) {
-            collector.record_pass(UA_WCAG);
+            collector.record_pass(UA);
         }
 
         if let Some(level) = element.heading_level {
@@ -223,9 +223,9 @@ pub fn check_structure_tree(
             "heading-style/mixed",
             "Document mixes unnumbered (H) and numbered (H1, H2, ...) headings",
             "failed",
-            UA_WCAG,
+            UA,
         ),
-        None => collector.record_pass(UA_WCAG),
+        None => collector.record_pass(UA),
     }
 
     if !model.elements.iter().any(|e| {

@@ -22,11 +22,11 @@
       }
     },
     "wcag": {
-      "status": "failed",
+      "status": "passed",
       "counts": {
-        "passed": 95,
+        "passed": 58,
         "warned": 0,
-        "failed": 1
+        "failed": 0
       }
     },
     "quality": {
@@ -39,32 +39,6 @@
     }
   },
   "issues": [
-    {
-      "id": "heading-style/mixed",
-      "caption": "Document mixes unnumbered (H) and numbered (H1, H2, ...) headings",
-      "status": "failed",
-      "standards": [
-        "wcag"
-      ],
-      "references": [
-        "WCAG 2.2, 1.3.1"
-      ],
-      "occurrenceCount": 1,
-      "pages": {
-        "1": 1
-      },
-      "occurrences": [
-        {
-          "pageNumber": 1,
-          "bounds": {
-            "left": 72.0,
-            "bottom": 637.2,
-            "right": 130.8,
-            "top": 651.2
-          }
-        }
-      ]
-    },
     {
       "id": "heading-type/unnumbered",
       "caption": "Heading has no level: PDF/UA-2 allows H1, H2 and so on, but not H",

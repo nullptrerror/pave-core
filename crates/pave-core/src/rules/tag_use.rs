@@ -11,6 +11,7 @@ use crate::rules::document::STANDARD_TYPES;
 use crate::structure_model::{Above, Kid, LogicalParent, Placement, StructureModel};
 use std::collections::{HashMap, HashSet};
 
+const UA: &[&str] = &["pdfua"];
 const UA_WCAG: &[&str] = &["pdfua", "wcag"];
 
 /// Types that hold blocks, not text. A `Div` or a `Caption` may be a block of text itself.
@@ -105,11 +106,13 @@ pub fn check_tag_use(
     };
     let report = |collector: &mut IssueCollector, status, id: &str, message: &str, place| {
         let id = format!("{check}/{id}");
+        // A list, a table, or a table of contents with wrong parts does not say how its content
+        // belongs together. An unusual place alone breaks no criterion of WCAG.
+        let standards = if status == "failed" { UA_WCAG } else { UA };
         match place {
-            Some(place) => {
-                collector.add_element_issue_with(model, index, &id, message, status, UA_WCAG, place)
-            }
-            None => collector.add_element_issue(model, index, &id, message, status, UA_WCAG),
+            Some(place) => collector
+                .add_element_issue_with(model, index, &id, message, status, standards, place),
+            None => collector.add_element_issue(model, index, &id, message, status, standards),
         }
     };
     let warn = |collector: &mut IssueCollector, id: &str, message: &str| {

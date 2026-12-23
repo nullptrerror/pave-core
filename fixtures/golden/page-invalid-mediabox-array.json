@@ -24,11 +24,11 @@
       }
     },
     "wcag": {
-      "status": "failed",
+      "status": "passed",
       "counts": {
-        "passed": 17,
+        "passed": 9,
         "warned": 0,
-        "failed": 1
+        "failed": 0
       }
     },
     "quality": {
@@ -46,8 +46,7 @@
       "caption": "Page /MediaBox entry must be an array of four numbers (ISO 32000-1, 7.9.5 & Table 30)",
       "status": "failed",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "ISO 14289-1:2014, 6.1",

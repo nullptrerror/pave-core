@@ -206,7 +206,7 @@ impl Scanner {
                 "file-syntax/metadata-stream",
                 "Metadata stream whose data is no FlateDecode (zlib) data, as its /Filter says (ISO 32000-1, 7.4.4)",
                 "failed",
-                &["pdfua", "wcag"],
+                &["pdfua"],
                 crate::models::Occurrence::document(),
             );
         }

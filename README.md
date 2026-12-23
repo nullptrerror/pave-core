@@ -53,15 +53,23 @@ Each entry in `issues` names one problem and lists where it occurs:
   "id": "heading-levels/skipped",
   "caption": "Heading is more than one level below the heading before it",
   "status": "failed",
-  "standards": ["pdfua", "wcag"],
-  "references": ["ISO 14289-1:2014, 7.4.2", "Matterhorn 14-003", "WCAG 2.2, 1.3.1"],
+  "standards": ["pdfua"],
+  "references": ["ISO 14289-1:2014, 7.4.2", "Matterhorn 14-003"],
   "occurrenceCount": 1,
-  "occurrences": [{ "pageNumber": 3, "context": "Heading jumped from H1 to H3" }]
+  "pages": { "1": 1 },
+  "occurrences": [
+    {
+      "pageNumber": 1,
+      "bounds": { "left": 72.0, "bottom": 617.2, "right": 156.0, "top": 631.2 },
+      "context": "Heading jumped from H1 to H3"
+    }
+  ]
 }
 ```
 
 - `id` is `<rule>/<finding>`. Match on it in scripts; captions may be reworded.
-- `references` lists the clauses the rule comes from. The full list of rules is in [`issues.rs`](crates/pave-core/src/issues.rs).
+- `standards` says which results the finding counts for: `pdfua`, `wcag`, or `quality`. A file can break PDF/UA and still pass WCAG, as with a skipped heading level.
+- `references` lists the clauses that the rule comes from. A finding that counts as a WCAG failure names the success criterion that it breaks. The full list of rules is in [`issues.rs`](crates/pave-core/src/issues.rs).
 
 See [docs/release.md](docs/release.md) for the release and distribution workflow (npm trusted publishing with provenance, GitHub Releases CLI binaries, and crates.io prerequisites).
 

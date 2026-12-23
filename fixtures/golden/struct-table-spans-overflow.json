@@ -23,7 +23,7 @@
     "wcag": {
       "status": "warning",
       "counts": {
-        "passed": 69,
+        "passed": 42,
         "warned": 1,
         "failed": 0
       }

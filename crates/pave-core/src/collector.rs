@@ -750,7 +750,7 @@ impl IssueCollector {
             self.leave_out_part_1();
         }
         for group in &mut self.groups {
-            let clauses = references_for(&group.id, self.part);
+            let clauses = references_for(&group.id, self.part, &group.standards);
             group.references = clauses.map(str::to_string).collect();
         }
         let summary = |profile: &str| {

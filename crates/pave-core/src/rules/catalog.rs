@@ -7,9 +7,11 @@ use crate::models::{quoted, Occurrence};
 use crate::pdf_utils::*;
 use roxmltree::Document as XmlDocument;
 
-pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut IssueCollector) {
-    let standards = &["pdfua", "wcag"];
+const UA: &[&str] = &["pdfua"];
+const WCAG: &[&str] = &["wcag"];
+const UA_WCAG: &[&str] = &["pdfua", "wcag"];
 
+pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut IssueCollector) {
     // 1. MarkInfo / Marked
     let mut marked_valid = false;
     if let Some(mark_info_obj) = get_dict_entry(ctx.doc, ctx.catalog, b"MarkInfo") {
@@ -23,13 +25,13 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
     }
 
     if marked_valid {
-        collector.record_pass(standards);
+        collector.record_pass(UA_WCAG);
     } else {
         collector.add_issue(
             "tagged-flag/off",
             "Document does not declare itself as tagged",
             "failed",
-            standards,
+            UA_WCAG,
             Occurrence {
                 page_number: None,
                 bounds: None,
@@ -50,7 +52,7 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
             "tag-suspects/present",
             "Document says its own tagging may be wrong (/Suspects true)",
             "failed",
-            standards,
+            UA,
             Occurrence::document(),
         );
     }
@@ -70,7 +72,7 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
             "xfa-form/present",
             "Document has an XFA form, which PDF/UA-2 forbids",
             "failed",
-            &["pdfua"],
+            UA,
             Occurrence::document(),
         );
     } else if has_dynamic_xfa(ctx.doc, ctx.catalog) {
@@ -78,25 +80,24 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
             "xfa-form/dynamic",
             "Document is a dynamic XFA form, which PDF/UA forbids",
             "failed",
-            &["pdfua"],
+            UA,
             Occurrence::document(),
         );
     }
 
     // 2. structure-tree (ISO 14289-1, 7.1; ISO 32000-1, 14.7.2).
     if ctx.struct_tree_root.is_some() {
-        collector.record_pass(standards);
+        collector.record_pass(UA_WCAG);
     } else {
         collector.add_issue(
             "structure-tree/missing",
             "Document has no structure tree (/StructTreeRoot)",
             "failed",
-            standards,
+            UA_WCAG,
             Occurrence::document(),
         );
     }
 
-    let metadata_obj = get_dict_entry(ctx.doc, ctx.catalog, b"Metadata");
     let xmp_text = xmp_metadata(ctx.doc, ctx.catalog);
     let empty = XmlDocument::parse("<x/>").expect("constant XML");
     let parsed = xmp_text
@@ -110,19 +111,19 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
     let lang = get_dict_entry(ctx.doc, ctx.catalog, b"Lang").and_then(get_str);
     match document_language(lang.as_deref()) {
         DocumentLanguage::Declared => {
-            collector.record_pass(&["pdfua"]);
-            collector.record_pass(&["wcag"]);
+            collector.record_pass(UA);
+            collector.record_pass(WCAG);
         }
         DocumentLanguage::Unknown(context) => {
             let undetermined = metadata_without_language(xml_doc);
             if undetermined.is_empty() {
-                collector.record_pass(&["pdfua"]);
+                collector.record_pass(UA);
             } else {
                 collector.add_issue(
                     "metadata-language/undetermined",
                     "Language of the title, description, or rights text in the metadata is not declared",
                     "failed",
-                    &["pdfua"],
+                    UA,
                     Occurrence {
                         context: Some(format!(
                             "{} names no language, and the catalog declares none",
@@ -136,7 +137,7 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
                 "page-language/missing",
                 "Document does not declare its language (/Lang)",
                 "failed",
-                &["wcag"],
+                WCAG,
                 Occurrence {
                     context: Some(context.to_string()),
                     ..Occurrence::document()
@@ -150,14 +151,14 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
                 &format!("document-language/{suffix}"),
                 caption,
                 status,
-                &["pdfua"],
+                UA,
                 place.clone(),
             );
             collector.add_issue(
                 &format!("page-language/{suffix}"),
                 caption,
                 status,
-                &["wcag"],
+                WCAG,
                 place,
             );
         }
@@ -176,13 +177,13 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
     }
 
     if display_doc_title {
-        collector.record_pass(standards);
+        collector.record_pass(UA_WCAG);
     } else {
         collector.add_issue(
             "title-display/off",
             "Window shows the file name instead of the document title",
             "failed",
-            standards,
+            UA_WCAG,
             Occurrence {
                 page_number: None,
                 bounds: None,
@@ -193,69 +194,27 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
     }
 
     // 5. Metadata stream & XMP checks
-    if metadata_obj.is_some() {
-        collector.record_pass(standards);
-
-        if let Some(xml_str) = xmp_text.as_deref() {
-            check_identifier(xml_doc, xml_str, ctx.part, collector);
-
-            // Check for Document Title in XMP (`dc:title`)
-            let has_title = xml_doc.descendants().any(|n| {
-                n.tag_name().name() == "title"
-                    && n.descendants()
-                        .any(|d| d.is_text() && !d.text().unwrap_or("").trim().is_empty())
-            });
-
-            if has_title {
-                collector.record_pass(standards);
-            } else {
-                collector.add_issue(
-                    "document-title/missing",
-                    "Document has no title (dc:title) in its XMP metadata",
-                    "failed",
-                    standards,
-                    Occurrence {
-                        page_number: None,
-                        bounds: None,
-                        context: Some("dc:title missing or empty in XMP metadata".to_string()),
-                        snippet: None,
-                    },
-                );
-            }
-        }
+    if let Some(text) = &xmp_text {
+        collector.record_pass(UA);
+        check_identifier(xml_doc, text, ctx.part, collector);
     } else {
+        const MISSING: &str = "Catalog /Metadata stream is missing";
         collector.add_issue(
             "xmp-metadata/missing",
             "Document has no XMP metadata",
             "failed",
-            standards,
+            UA,
             Occurrence::document(),
         );
         collector.add_issue(
             "pdfua-identifier/missing",
             "Document does not declare itself as PDF/UA-1 in its XMP metadata",
             "failed",
-            &["pdfua"],
-            Occurrence {
-                page_number: None,
-                bounds: None,
-                context: Some("Catalog /Metadata stream is missing".to_string()),
-                snippet: None,
-            },
-        );
-        collector.add_issue(
-            "document-title/missing",
-            "Document has no title (dc:title) in its XMP metadata",
-            "failed",
-            standards,
-            Occurrence {
-                page_number: None,
-                bounds: None,
-                context: Some("Catalog /Metadata stream is missing".to_string()),
-                snippet: None,
-            },
+            UA,
+            Occurrence::document().about(MISSING.to_string()),
         );
     }
+    check_title(ctx, xmp_text.is_some().then_some(xml_doc), collector);
 
     check_title_generated(ctx, collector);
 
@@ -270,8 +229,8 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
         else {
             continue;
         };
-        let has_annots = !ctx.page_annotations(page).is_empty();
-        if !has_annots {
+        let annotations = ctx.page_annotations(page);
+        if annotations.is_empty() {
             continue;
         }
         let tabs = get_dict_entry(ctx.doc, page, b"Tabs").and_then(get_name_string);
@@ -281,8 +240,21 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
             _ => false,
         };
         if is_ordered {
-            collector.record_pass(standards);
-        } else if ctx.part == 2 {
+            collector.record_pass(UA_WCAG);
+            continue;
+        }
+        // One link or field alone cannot be reached in the wrong order (WCAG 2.4.3).
+        let mut stops = annotations.iter().filter(|annotation| {
+            let annotation = get_dict(ctx.doc, annotation);
+            annotation.is_some_and(|annotation| takes_focus(ctx, annotation, page_id))
+        });
+        let standards = if stops.nth(1).is_some() {
+            UA_WCAG
+        } else {
+            collector.record_pass(WCAG);
+            UA
+        };
+        if ctx.part == 2 {
             collector.add_issue(
                 "tab-order/not-stated",
                 "Page has annotations, but does not state their tab order (/Tabs is not A, S or W)",
@@ -300,6 +272,65 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
             );
         }
     }
+}
+
+/// Whether a reader of the page can move to an annotation with the keyboard.
+fn takes_focus(
+    ctx: &ValidationContext,
+    annotation: &lopdf::Dictionary,
+    page: lopdf::ObjectId,
+) -> bool {
+    const NEVER: &[&[u8]] = &[b"Popup", b"PrinterMark", b"TrapNet", b"Watermark"];
+    let subtype = get_dict_entry(ctx.doc, annotation, b"Subtype").and_then(|s| s.as_name().ok());
+    !subtype.is_some_and(|subtype| NEVER.contains(&subtype))
+        && crate::rules::annotations::shown_on_page(ctx, annotation, page)
+}
+
+/// The namespace of the title in the metadata.
+const DUBLIN_CORE: &str = "http://purl.org/dc/elements/1.1/";
+
+/// document-title: PDF/UA asks for a title in the metadata (ISO 14289-1, 7.1). For WCAG, the title
+/// in the document information does as well (technique PDF18).
+fn check_title(ctx: &ValidationContext, xmp: Option<&XmlDocument>, collector: &mut IssueCollector) {
+    let is_text = |node: roxmltree::Node| node.text().is_some_and(|text| !text.trim().is_empty());
+    let has_title = |xmp: &XmlDocument| {
+        let mut titles = xmp.descendants().filter(|node| {
+            let tag = node.tag_name();
+            tag.name() == "title" && tag.namespace() == Some(DUBLIN_CORE)
+        });
+        titles.any(|title| {
+            title
+                .descendants()
+                .any(|node| node.is_text() && is_text(node))
+        })
+    };
+    if xmp.is_some_and(has_title) {
+        return collector.record_pass(UA_WCAG);
+    }
+    let info = ctx.doc.trailer.get_opt(b"Info");
+    let info = info.and_then(|info| get_dict(ctx.doc, info));
+    let title = info.and_then(|info| get_dict_entry(ctx.doc, info, b"Title"));
+    let in_info = title
+        .and_then(get_str)
+        .is_some_and(|title| !title.trim().is_empty());
+    let mut reason = match xmp {
+        Some(_) => "dc:title missing or empty in XMP metadata".to_string(),
+        None => "Catalog /Metadata stream is missing".to_string(),
+    };
+    let standards = if in_info {
+        reason += "; only the document information has a title (/Info)";
+        collector.record_pass(WCAG);
+        UA
+    } else {
+        UA_WCAG
+    };
+    collector.add_issue(
+        "document-title/missing",
+        "Document has no title (dc:title) in its XMP metadata",
+        "failed",
+        standards,
+        Occurrence::document().about(reason),
+    );
 }
 
 /// The text of the catalog's `/Metadata`, empty if it is no UTF-8.
@@ -376,7 +407,6 @@ fn check_identifier(
     part_checked: u32,
     collector: &mut IssueCollector,
 ) {
-    const UA: &[&str] = &["pdfua"];
     let properties = identification(xmp, text);
     let part = named_part(&properties);
     let mut report = |finding: &str, caption: &str, context: Option<String>| {
@@ -481,14 +511,13 @@ fn check_title_generated(ctx: &ValidationContext, collector: &mut IssueCollector
                 ..Default::default()
             },
         ) {
-            const DC: &str = "http://purl.org/dc/elements/1.1/";
             const RDF: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
             let is = |n: &roxmltree::Node, ns: &str, name: &str| {
                 n.tag_name().namespace() == Some(ns) && n.tag_name().name() == name
             };
             let items: Vec<_> = xml
                 .descendants()
-                .filter(|n| is(n, DC, "title"))
+                .filter(|n| is(n, DUBLIN_CORE, "title"))
                 .flat_map(|t| t.children().filter(|c| is(c, RDF, "Alt")))
                 .flat_map(|alt| alt.children().filter(|c| is(c, RDF, "li")))
                 .collect();

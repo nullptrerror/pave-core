@@ -13,6 +13,7 @@ use crate::structure_model::StructureModel;
 use lopdf::{Dictionary, LostPage};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
+const UA: &[&str] = &["pdfua"];
 const UA_WCAG: &[&str] = &["pdfua", "wcag"];
 
 /// PDF 1.7 standard structure types (ISO 32000-1, 14.8.4).
@@ -81,7 +82,7 @@ pub fn check_colour_operands(
                     "file-syntax/colour-operands",
                     message,
                     "failed",
-                    UA_WCAG,
+                    UA,
                     Occurrence::page(page.page_number),
                 );
             }
@@ -110,7 +111,7 @@ pub fn check_stream_defects(
                 "file-syntax/stream",
                 &message,
                 "failed",
-                UA_WCAG,
+                UA,
                 Occurrence::document(),
             );
         }
@@ -125,7 +126,7 @@ pub fn check_stream_lengths(doc: &lopdf::Document, collector: &mut IssueCollecto
                 "file-syntax/stream-length",
                 "Stream whose /Length is not the length of its data (ISO 32000-1, 7.3.8.2)",
                 "failed",
-                UA_WCAG,
+                UA,
                 Occurrence {
                     context: Some(format!("Object {number} {generation}")),
                     ..Occurrence::document()
@@ -142,7 +143,7 @@ pub fn check_damaged_objects(doc: &lopdf::Document, collector: &mut IssueCollect
             "file-syntax/damaged-object",
             "Object is damaged and was read only in part",
             "failed",
-            UA_WCAG,
+            UA,
             Occurrence {
                 context: Some(format!("Object {number} {generation}: {damage}")),
                 ..Occurrence::document()
@@ -156,7 +157,7 @@ pub fn check_content_defects(
     pages: &[crate::content_model::PageContent],
     collector: &mut IssueCollector,
 ) {
-    collector.record_passes(UA_WCAG, pages.len());
+    collector.record_passes(UA, pages.len());
     for page in pages {
         let mut seen = HashSet::new();
         for message in page.content_defects.iter().filter(|m| seen.insert(*m)) {
@@ -164,7 +165,7 @@ pub fn check_content_defects(
                 "file-syntax/content-stream",
                 message,
                 "failed",
-                UA_WCAG,
+                UA,
                 Occurrence::page(page.page_number),
             );
         }
@@ -215,7 +216,7 @@ pub fn check_structure_kids(
             )
         };
         let location = model.place(repeated.element);
-        collector.add_issue(id, message, "failed", UA_WCAG, location);
+        collector.add_issue(id, message, "failed", UA, location);
     }
     for &index in &model.too_deep {
         const CAPTION: &str = "Structure elements nested too deeply could not be checked";
@@ -234,7 +235,7 @@ pub fn check_structure_kids(
     for (index, element) in model.elements.iter().enumerate() {
         for (id, message) in model.structure_defects(index) {
             let location = model.place(index);
-            collector.add_issue(id, &message, "failed", UA_WCAG, location);
+            collector.add_issue(id, &message, "failed", UA, location);
         }
         let missing = element.content.iter().find_map(|c| {
             let crate::structure_model::ContentRef::Mcid {
@@ -265,7 +266,7 @@ pub fn check_structure_kids(
                 "file-syntax/marked-content-missing",
                 "Structure element whose marked content is missing (ISO 32000-1, 14.7.4.2)",
                 "failed",
-                UA_WCAG,
+                UA,
                 model.named(index, at),
             );
         }
@@ -282,7 +283,7 @@ pub fn check_structure_kids(
                 "file-syntax/structure-page-unlisted",
                 "Object reference whose page (Pg) is not a page of the document (ISO 32000-1, 14.7.4.3)",
                 "failed",
-                UA_WCAG,
+                UA,
                 model.place(index),
             );
         }
@@ -305,7 +306,7 @@ pub fn check_structure_kids(
             _ => continue,
         };
         let location = model.place(index);
-        collector.add_issue(id, message, "failed", UA_WCAG, location);
+        collector.add_issue(id, message, "failed", UA, location);
     }
 }
 
@@ -330,7 +331,7 @@ pub fn check_dates(doc: &lopdf::Document, collector: &mut IssueCollector) {
         .and_then(get_str)
     {
         if is_pdf_date(&date) {
-            collector.record_pass(UA_WCAG);
+            collector.record_pass(UA);
         } else {
             report(
                 collector,
@@ -609,7 +610,7 @@ fn check_page_tree(ctx: &ValidationContext, collector: &mut IssueCollector) {
     let mut report = |id, caption: &str, occurrences: Vec<Occurrence>| {
         collector.unchecked.push(caption.to_string());
         for occurrence in occurrences {
-            collector.add_issue(id, caption, "failed", UA_WCAG, occurrence);
+            collector.add_issue(id, caption, "failed", UA, occurrence);
         }
     };
     let lost = ctx.doc.lost_pages();
@@ -730,7 +731,7 @@ fn check_reference_xobjects(ctx: &ValidationContext, collector: &mut IssueCollec
             "reference-xobject/present",
             "Page content is imported from another file (reference XObject)",
             "failed",
-            UA_WCAG,
+            UA,
             Occurrence::page(number),
         );
     }
@@ -740,7 +741,7 @@ fn check_reference_xobjects(ctx: &ValidationContext, collector: &mut IssueCollec
                 "reference-xobject/present",
                 "Page content is imported from another file (reference XObject)",
                 "failed",
-                UA_WCAG,
+                UA,
                 Occurrence::document(),
             );
         }
@@ -773,7 +774,7 @@ fn check_outline_language(ctx: &ValidationContext, collector: &mut IssueCollecto
                     "file-syntax/unreadable",
                     "Part of the file could not be read: the bookmark outline loops back on itself (ISO 32000-1, 12.3.3)",
                     "failed",
-                    UA_WCAG,
+                    UA,
                     Occurrence::document(),
                 );
             }
@@ -840,7 +841,7 @@ fn check_role_map(ctx: &ValidationContext, collector: &mut IssueCollector) {
                 "role-map-standard/remapped",
                 &format!("Role map changes the meaning of standard type \"{from}\" to \"{to}\""),
                 "failed",
-                UA_WCAG,
+                UA,
                 Occurrence::document(),
             );
         }

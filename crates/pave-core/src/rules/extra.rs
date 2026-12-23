@@ -199,7 +199,7 @@ pub fn check_file_specifications(
                                     "file-syntax/type-entry",
                                     "Dictionary whose /Type is no name (ISO 32000-1, 7.3.7)",
                                     "failed",
-                                    UA_WCAG,
+                                    &["pdfua"],
                                     Occurrence {
                                         context: owner.map(|(n, g)| format!("Object {n} {g}")),
                                         ..Occurrence::document()

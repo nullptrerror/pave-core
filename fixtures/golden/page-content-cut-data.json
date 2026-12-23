@@ -26,9 +26,9 @@
     "wcag": {
       "status": "failed",
       "counts": {
-        "passed": 77,
+        "passed": 65,
         "warned": 0,
-        "failed": 18
+        "failed": 17
       }
     },
     "quality": {
@@ -46,8 +46,7 @@
       "caption": "Content stream syntax error: operands without an operator (ISO 32000-1, 7.8.2)",
       "status": "failed",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "ISO 14289-1:2014, 6.1",

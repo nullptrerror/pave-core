@@ -17,7 +17,6 @@ use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
 const UA: &[&str] = &["pdfua"];
-const UA_WCAG: &[&str] = &["pdfua", "wcag"];
 
 pub(super) fn invisible(leaf: &Leaf) -> bool {
     leaf.raw.get_i64("renderMode") == Some(3)
@@ -98,12 +97,12 @@ pub fn check_fonts(
                 .filter(|_| check_embedded)
                 .map(|f| font_embedded(doc, f))
             {
-                Some(true) => collector.record_pass(UA_WCAG),
+                Some(true) => collector.record_pass(UA),
                 Some(false) => collector.add_issue(
                     "font-embedding/not-embedded",
                     "Font program is not embedded in the file",
                     "failed",
-                    UA_WCAG,
+                    UA,
                     location.clone(),
                 ),
                 None => {}
@@ -123,11 +122,11 @@ pub fn check_fonts(
                             "symbolic-truetype/has-encoding",
                             "Symbolic TrueType font must not have an /Encoding entry",
                             "failed",
-                            UA_WCAG,
+                            UA,
                             location.clone(),
                         );
                     } else {
-                        collector.record_pass(UA_WCAG);
+                        collector.record_pass(UA);
                     }
                 }
                 let nonsymbolic = font_dict
@@ -154,12 +153,12 @@ pub fn check_fonts(
                         Some(_) => None,
                     };
                     match valid {
-                        Some(true) => collector.record_pass(UA_WCAG),
+                        Some(true) => collector.record_pass(UA),
                         Some(false) => collector.add_issue(
                             "truetype-encoding/unsupported",
                             "Non-symbolic TrueType font is not based on MacRomanEncoding or WinAnsiEncoding",
                             "failed",
-                            UA_WCAG,
+                            UA,
                             location.clone(),
                         ),
                         None => {}
@@ -184,7 +183,7 @@ pub fn check_fonts(
                                 "truetype-glyph-names/unlisted",
                                 "TrueType /Differences array uses glyph names outside the Adobe Glyph List",
                                 "failed",
-                                UA_WCAG,
+                                UA,
                                 with_detail(&location, names),
                             );
                         }
@@ -213,13 +212,13 @@ pub fn check_fonts(
                 if matches!(map, Some(lopdf::Object::Stream(_)))
                     || map.and_then(get_name_string).as_deref() == Some("Identity")
                 {
-                    collector.record_pass(UA_WCAG);
+                    collector.record_pass(UA);
                 } else {
                     collector.add_issue(
                         "cid-to-gid-map/invalid",
                         "Embedded TrueType CID font lacks a usable /CIDToGIDMap (a stream or Identity)",
                         "failed",
-                        UA_WCAG,
+                        UA,
                         location,
                     );
                 }
@@ -357,7 +356,7 @@ fn check_type0_cmap_consistency(
                     "cmap-embedding/not-embedded",
                     "Font uses a CMap that is neither embedded nor predefined (ISO 32000-1, Table 118)",
                     "failed",
-                    UA_WCAG,
+                    UA,
                     with_detail(location, format!("CMap {}", quoted(&cmap_name))),
                 );
             } else if let Some((reg, ord, sup)) = crate::cjk::predefined_cid_system_info(&cmap_name)
@@ -392,7 +391,7 @@ fn check_type0_cmap_consistency(
                 "cmap-parent/not-predefined",
                 "Embedded CMap builds on another CMap that is not predefined (ISO 32000-1, Table 118)",
                 "failed",
-                UA_WCAG,
+                UA,
                 match used_obj.as_name() {
                     Ok(name) => {
                         let name = quoted(&String::from_utf8_lossy(name));
@@ -415,7 +414,7 @@ fn check_type0_cmap_consistency(
                 "cmap-writing-mode/mismatch",
                 "Embedded CMap declares one writing mode in its dictionary and another in its data",
                 "failed",
-                UA_WCAG,
+                UA,
                 with_detail(
                     location,
                     format!("{dict_wmode} in the dictionary and {stream_wmode} in the data"),
@@ -483,7 +482,7 @@ fn check_cid_system_info_compatibility(
             "cid-registry/mismatch",
             "CID font and its CMap name different character collection registries",
             "failed",
-            UA_WCAG,
+            UA,
             names(cid_reg, cmap_reg),
         );
     }
@@ -493,7 +492,7 @@ fn check_cid_system_info_compatibility(
             "cid-ordering/mismatch",
             "CID font and its CMap name different character collection orderings",
             "failed",
-            UA_WCAG,
+            UA,
             names(cid_ord, cmap_ord),
         );
     }
@@ -515,7 +514,7 @@ fn check_cid_system_info_compatibility(
                 "cid-supplement/too-low",
                 "CID font supports an older character collection supplement than its CMap needs",
                 "failed",
-                UA_WCAG,
+                UA,
                 with_detail(location, format!("{fs} in the font and {cs} in the CMap")),
             );
         }

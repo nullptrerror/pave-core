@@ -23,9 +23,9 @@
     "wcag": {
       "status": "failed",
       "counts": {
-        "passed": 29,
+        "passed": 17,
         "warned": 0,
-        "failed": 2
+        "failed": 1
       }
     },
     "quality": {
@@ -43,8 +43,7 @@
       "caption": "Role map changes the meaning of standard type \"Document\" to \"Book\"",
       "status": "failed",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "ISO 14289-1:2014, 7.1",
@@ -66,7 +65,8 @@
       ],
       "references": [
         "ISO 14289-1:2014, 7.1",
-        "Matterhorn 02-001"
+        "Matterhorn 02-001",
+        "WCAG 2.2, 1.3.1"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,

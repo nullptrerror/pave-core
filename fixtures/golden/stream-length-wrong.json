@@ -23,9 +23,9 @@
     "wcag": {
       "status": "failed",
       "counts": {
-        "passed": 32,
+        "passed": 20,
         "warned": 0,
-        "failed": 2
+        "failed": 1
       }
     },
     "quality": {
@@ -43,8 +43,7 @@
       "caption": "Stream whose /Length is not the length of its data (ISO 32000-1, 7.3.8.2)",
       "status": "failed",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "ISO 14289-1:2014, 6.1",

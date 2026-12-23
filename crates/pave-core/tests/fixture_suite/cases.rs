@@ -559,6 +559,22 @@ fn text_field(d: &mut Doc, y: f32, tu: Option<&str>, tagged: bool) -> lopdf::Obj
     text_field_in(d, y, tu, form)
 }
 
+/// A push button with the widget as a kid of the field.
+fn push_button(d: &mut Doc, caption: Option<&str>) {
+    let form = d.elem(None, "Form");
+    let mut widget = dictionary! { "Subtype" => "Widget", "F" => 4,
+    "Rect" => rect([72.0, 600.0, 172.0, 624.0]), "DA" => text_string("/F1 12 Tf 0 g") };
+    if let Some(caption) = caption {
+        widget.set("MK", dictionary! { "CA" => text_string(caption) });
+    }
+    let widget = d.annot(0, widget, Some(form));
+    let field =
+        d.d.add_object(dictionary! { "T" => text_string("send"), "FT" => "Btn",
+        "Ff" => 65536, "Kids" => vec![widget.into()] });
+    d.d.get_dictionary_mut(widget).unwrap().set("Parent", field);
+    d.fields.push(field.into());
+}
+
 /// A text form field whose widget's OBJR is in `owner` (none: not in the structure tree).
 fn text_field_in(
     d: &mut Doc,
@@ -659,6 +675,12 @@ fixtures! { basics;
         d.text(l, 0, 72.0, 600.0, 12.0, "Example link");
         d.annot(0, dictionary! { "Subtype" => "Link", "Rect" => rect([72.0, 598.0, 250.0, 614.0]), "Contents" => text_string("Example link"),
             "Border" => vec![0.into(), 0.into(), 0.into()], "A" => dictionary! { "S" => "URI", "URI" => text_string("https://example.com/") } }, Some(l));
+        d.finish()
+    };
+    "doc-no-tabs-two-links" => "a page with two links and no /Tabs", || {
+        let mut d = basic(); d.meta.tabs_s = false;
+        link(&mut d, 600.0, "First link", Some("First link"));
+        link(&mut d, 560.0, "Second link", Some("Second link"));
         d.finish()
     };
     "doc-annotation-unparsable" => "a page whose first annotation has a malformed name (/#cu...) and then a link, no /Tabs", || {
@@ -1608,6 +1630,12 @@ fixtures! { annotations;
         for id in kids { d.d.get_dictionary_mut(id).unwrap().set("Parent", parent); }
         d.fields = vec![parent.into()];
         d.finish()
+    };
+    "annot-button-caption" => "a push button with a caption (/MK /CA) and no TU, whose field above it has the type", || {
+        let mut d = basic(); push_button(&mut d, Some("Submit")); d.finish()
+    };
+    "annot-button-no-name" => "a push button with neither a caption nor TU", || {
+        let mut d = basic(); push_button(&mut d, None); d.finish()
     };
     "annot-field-alt-only" => "a text field without TU whose Form element has an Alt", || {
         let mut d = basic(); let form = d.elem(None, "Form"); d.set(form, "Alt", text_string("Your name"));

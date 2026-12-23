@@ -21,10 +21,10 @@
       }
     },
     "wcag": {
-      "status": "warning",
+      "status": "passed",
       "counts": {
-        "passed": 36,
-        "warned": 1,
+        "passed": 21,
+        "warned": 0,
         "failed": 0
       }
     },
@@ -43,8 +43,7 @@
       "caption": "Span element is not inside any other structure element",
       "status": "warning",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "Matterhorn 09-002",

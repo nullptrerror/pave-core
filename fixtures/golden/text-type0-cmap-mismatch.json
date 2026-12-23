@@ -21,11 +21,11 @@
       }
     },
     "wcag": {
-      "status": "failed",
+      "status": "passed",
       "counts": {
-        "passed": 39,
+        "passed": 22,
         "warned": 0,
-        "failed": 4
+        "failed": 0
       }
     },
     "quality": {
@@ -43,8 +43,7 @@
       "caption": "Embedded CMap declares one writing mode in its dictionary and another in its data",
       "status": "failed",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "ISO 14289-1:2014, 7.21.3.3",
@@ -72,8 +71,7 @@
       "caption": "CID font and its CMap name different character collection registries",
       "status": "failed",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "ISO 14289-1:2014, 7.21.3.1",
@@ -101,8 +99,7 @@
       "caption": "CID font and its CMap name different character collection orderings",
       "status": "failed",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "ISO 14289-1:2014, 7.21.3.1",
@@ -130,8 +127,7 @@
       "caption": "CID font supports an older character collection supplement than its CMap needs",
       "status": "failed",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "ISO 14289-1:2014, 7.21.3.1",

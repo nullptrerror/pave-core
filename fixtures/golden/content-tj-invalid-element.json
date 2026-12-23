@@ -23,9 +23,9 @@
     "wcag": {
       "status": "failed",
       "counts": {
-        "passed": 11,
+        "passed": 7,
         "warned": 0,
-        "failed": 4
+        "failed": 3
       }
     },
     "quality": {
@@ -43,8 +43,7 @@
       "caption": "Operator 'TJ' array elements must be strings or numbers (ISO 32000-1, Table 109)",
       "status": "failed",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "ISO 14289-1:2014, 6.1",

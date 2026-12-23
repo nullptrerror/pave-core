@@ -21,11 +21,11 @@
       }
     },
     "wcag": {
-      "status": "failed",
+      "status": "passed",
       "counts": {
-        "passed": 28,
+        "passed": 17,
         "warned": 0,
-        "failed": 1
+        "failed": 0
       }
     },
     "quality": {
@@ -62,19 +62,17 @@
       "caption": "Document has no title (dc:title) in its XMP metadata",
       "status": "failed",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "ISO 14289-1:2014, 7.1",
-        "Matterhorn 06-003",
-        "WCAG 2.2, 2.4.2"
+        "Matterhorn 06-003"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,
       "occurrences": [
         {
-          "context": "dc:title missing or empty in XMP metadata"
+          "context": "dc:title missing or empty in XMP metadata; only the document information has a title (/Info)"
         }
       ]
     }
