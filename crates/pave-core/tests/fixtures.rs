@@ -2567,3 +2567,44 @@ fn wcag_needs_no_scope_where_the_place_of_a_header_cell_is_clear() {
     assert_eq!(failures("struct-table-th-no-scope", "wcag"), [""; 0]);
     assert_eq!(found("struct-table-th-places"), [no_scope(5), unclear(1)]);
 }
+
+/// A structure element finds its content by an identifier. It has to stand for one sequence of its
+/// stream, and a form with such content can only be painted once (ISO 14289-1, 7.20).
+#[test]
+fn an_identifier_stands_for_one_piece_of_content() {
+    let found = |name: &str| {
+        let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+        let places = report.issues.iter().flat_map(|issue| {
+            let places = issue.occurrences.iter().map(|o| {
+                let top = o.bounds.as_ref().map_or(0, |b| b.top as i64 / 10);
+                let context = o.context.clone().unwrap_or_default();
+                (issue.id.clone(), o.page_number, top, context)
+            });
+            places.collect::<Vec<_>>()
+        });
+        places.collect::<Vec<_>>()
+    };
+    assert_eq!(found("xobject-tagged-form"), []);
+    assert_eq!(found("xobject-untagged-form-reused"), []);
+    let again = |page, top| {
+        let context = "The form is first painted on page 1".to_string();
+        (
+            "reused-form/tagged-content".to_string(),
+            Some(page),
+            top,
+            context,
+        )
+    };
+    let reused = found("xobject-tagged-form-reused");
+    assert_eq!(reused, [again(1, 44), again(2, 54)]);
+    let repeated = |top, place: &str| {
+        let context = format!("Identifier {place}");
+        let id = "file-syntax/marked-content-repeated".to_string();
+        (id, Some(1), top, context)
+    };
+    let expected = [
+        repeated(58, "2 is used again in the content of the page"),
+        repeated(52, "0 is used again in the form 11 0"),
+    ];
+    assert_eq!(found("text-mcid-repeated"), expected);
+}

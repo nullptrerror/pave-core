@@ -353,6 +353,7 @@ pub fn check_structure_kids(
     collector: &mut IssueCollector,
 ) {
     if model.hooks.rule_policy().report_extra_defects {
+        crate::rules::marked_ids::check_marked_identifiers(model, pages, collector);
         let by_number: std::collections::HashMap<u32, &crate::content_model::PageContent> = pages
             .iter()
             .filter(|p| p.unread.is_empty())
