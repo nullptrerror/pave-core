@@ -88,7 +88,7 @@ Warnings
     list-label/in-body (quality): 2 places, page 1
     For example: The items start with 1. and 2.
 
-This checked parts of 5 of the 55 criteria of WCAG 2.2 AA.
+This checked parts of 6 of the 55 criteria of WCAG 2.2 AA.
 ";
     assert_eq!(summary("list-labels-in-body"), format!("{expected}{note}"));
     let expected = "page-tree-missing-page.pdf, 1 page
@@ -106,7 +106,7 @@ Errors
     page-tree/missing-page (PDF/UA)
     Page tree entry 9999 0 R leads to no dictionary
 
-This checked parts of 5 of the 55 criteria of WCAG 2.2 AA.
+This checked parts of 6 of the 55 criteria of WCAG 2.2 AA.
 ";
     assert_eq!(
         summary("page-tree-missing-page"),
