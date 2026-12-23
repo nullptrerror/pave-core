@@ -6,6 +6,7 @@
 //! and `/Placement` attribute.
 
 use crate::collector::IssueCollector;
+use crate::models::quoted;
 use crate::rules::document::STANDARD_TYPES;
 use crate::structure_model::{Above, Kid, LogicalParent, Placement, StructureModel};
 use std::collections::{HashMap, HashSet};
@@ -94,25 +95,25 @@ pub fn check_tag_use(
     };
     let root = matches!(parent, LogicalParent::Root);
     let orphan = matches!(parent, LogicalParent::Missing | LogicalParent::Root);
+    let place = match &parent {
+        LogicalParent::Element(_, Some(parent)) => Some(model.in_element(*parent)),
+        LogicalParent::Element(Some(role), None) => Some(format!("In element {}", quoted(role))),
+        _ => None,
+    };
+    let report = |collector: &mut IssueCollector, status, id: &str, message: &str, place| {
+        let id = format!("{check}/{id}");
+        match place {
+            Some(place) => {
+                collector.add_element_issue_with(model, index, &id, message, status, UA_WCAG, place)
+            }
+            None => collector.add_element_issue(model, index, &id, message, status, UA_WCAG),
+        }
+    };
     let warn = |collector: &mut IssueCollector, id: &str, message: &str| {
-        collector.add_element_issue(
-            model,
-            index,
-            &format!("{check}/{id}"),
-            message,
-            "warning",
-            UA_WCAG,
-        )
+        report(collector, "warning", id, message, place.clone())
     };
     let fail = |collector: &mut IssueCollector, id: &str, message: &str| {
-        collector.add_element_issue(
-            model,
-            index,
-            &format!("{check}/{id}"),
-            message,
-            "failed",
-            UA_WCAG,
-        )
+        report(collector, "failed", id, message, place.clone())
     };
     let is_block = |index: usize| model.placement(index) == Some(Placement::Block);
     let parent_block = || parent_index.is_some_and(is_block);
@@ -194,7 +195,19 @@ pub fn check_tag_use(
                 "RB" | "RT" | "RP" => p == "Ruby",
                 _ => p == "Warichu",
             });
-            if belongs && !parent_index.is_some_and(|p| tag_use.is_misplaced(model, p, index)) {
+            let misplaced =
+                belongs && parent_index.is_some_and(|p| tag_use.is_misplaced(model, p, index));
+            if misplaced {
+                let order = "but its parts cannot be in this order";
+                let place = place.map(|place| format!("{place}, {order}"));
+                report(
+                    collector,
+                    "failed",
+                    "not-allowed",
+                    &not_allowed(role),
+                    place,
+                )
+            } else if belongs {
                 collector.record_pass(UA_WCAG)
             } else {
                 fail(collector, "not-allowed", &not_allowed(role))

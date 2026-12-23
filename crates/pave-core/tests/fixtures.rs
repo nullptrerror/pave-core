@@ -2689,3 +2689,167 @@ fn headers_name_header_cells_of_the_table() {
     let found = findings_of("header-cells", "struct-table-headers-data-cell");
     assert_eq!(found, [unknown("first")]);
 }
+
+/// A finding says what a reader has to know to find and fix the problem: which font, which
+/// text, or which parent element.
+#[test]
+fn findings_say_what_they_are_about() {
+    for (name, id, expected) in [
+        (
+            "font-not-embedded",
+            "font-embedding/not-embedded",
+            "Font Helvetica",
+        ),
+        (
+            "text-type0-cmap-mismatch",
+            "cid-ordering/mismatch",
+            "Font PaveBoxCID: \"Identity\" in the font and \"CustomOrd\" in the CMap",
+        ),
+        (
+            "text-type0-cmap-mismatch",
+            "cid-registry/mismatch",
+            "Font PaveBoxCID: \"Adobe\" in the font and \"CustomReg\" in the CMap",
+        ),
+        (
+            "text-type0-cmap-mismatch",
+            "cid-supplement/too-low",
+            "Font PaveBoxCID: 0 in the font and 2 in the CMap",
+        ),
+        (
+            "text-type0-cmap-mismatch",
+            "cmap-writing-mode/mismatch",
+            "Font PaveBoxCID: 1 in the dictionary and 0 in the data",
+        ),
+        (
+            "text-type0-no-cidtogidmap",
+            "cid-to-gid-map/invalid",
+            "Font PaveBoxCID",
+        ),
+        (
+            "font-type0-unembedded-non-table118-cmap",
+            "cmap-embedding/not-embedded",
+            "Font PaveBoxCID: CMap \"CustomNonStandardCMap\"",
+        ),
+        (
+            "font-type0-usecmap-custom-stream",
+            "cmap-parent/not-predefined",
+            "Font PaveBoxCID",
+        ),
+        (
+            "text-nonsymbolic-tt-no-encoding",
+            "truetype-encoding/unsupported",
+            "Font PaveBox",
+        ),
+        (
+            "text-symbolic-tt-encoding",
+            "symbolic-truetype/has-encoding",
+            "Font PaveBox",
+        ),
+        (
+            "font-nonsymbolic-tt-non-agl",
+            "truetype-glyph-names/unlisted",
+            "Font PaveBox: \".notdef\", \"g5167\"",
+        ),
+        (
+            "font-cmap-symbol",
+            "unicode-mapping/unmapped",
+            "Font PaveBox: character code 65",
+        ),
+        (
+            "text-tounicode-nul",
+            "unicode-mapping/invalid",
+            "Font PaveBoxCID: character code 3",
+        ),
+        (
+            "doc-title-path",
+            "title-quality/looks-generated",
+            "The title is \"C:\\Users\\fixture\\report.docx\"",
+        ),
+        (
+            "doc-lang-primary-unknown",
+            "document-language/unknown",
+            "The catalog /Lang is \"abcde\"",
+        ),
+        (
+            "doc-lang-invalid",
+            "page-language/malformed",
+            "The catalog /Lang is \"en_US!\"",
+        ),
+        (
+            "struct-figure-alt-filename",
+            "alt-quality/looks-generated",
+            "The text is \"image001.png\"",
+        ),
+        (
+            "annot-url-text-no-link",
+            "url-text/no-link",
+            "\"https://example.com/\"",
+        ),
+        (
+            "struct-p-with-alt",
+            "text-alt/present",
+            "The alternative text is \"Alternate text\"",
+        ),
+        (
+            "struct-note-duplicate-id",
+            "note-id-unique/duplicate",
+            "The /ID is \"dup-note\"",
+        ),
+        (
+            "struct-toci-two-links",
+            "toc-link/multiple",
+            "The entry has 2 links",
+        ),
+        (
+            "struct-li-two-bodies",
+            "list-body/not-one",
+            "The item has 2 LBody elements",
+        ),
+        (
+            "tree-text-in-list",
+            "content-placement/not-allowed",
+            "In element L",
+        ),
+        (
+            "annot-link-in-p",
+            "link-tagging/wrong-element",
+            "Link to \"https://example.com/\", in element P",
+        ),
+        (
+            "tree-widget-in-p",
+            "widget-tagging/wrong-element",
+            "In element P",
+        ),
+        (
+            "tree-annot-in-p",
+            "annotation-tagging/wrong-element",
+            "Square annotation, in element P",
+        ),
+        (
+            "annot-square-not-tagged",
+            "annotation-tagging/untagged",
+            "Square annotation",
+        ),
+        (
+            "link-not-tagged",
+            "link-tagging/untagged",
+            "Link to \"https://example.com/\"",
+        ),
+        (
+            "annot-square-no-contents",
+            "annotation-alt/missing",
+            "Square annotation",
+        ),
+        ("tags-in-list", "nesting-P/not-allowed", "In element L"),
+        (
+            "tags-block-in-paragraph",
+            "nesting-Sect/block-context",
+            "In element P",
+        ),
+    ] {
+        let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+        let issue = report.issues.iter().find(|issue| issue.id == id);
+        let context = issue.and_then(|issue| issue.occurrences[0].context.as_deref());
+        assert_eq!(context, Some(expected), "{name}: {id}");
+    }
+}

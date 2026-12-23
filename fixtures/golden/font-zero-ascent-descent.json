@@ -91,7 +91,8 @@
             "bottom": 700.0,
             "right": 90.0,
             "top": 700.0
-          }
+          },
+          "context": "Font ZeroHeightBox"
         }
       ]
     }

@@ -148,6 +148,42 @@ impl Occurrence {
             snippet: None,
         }
     }
+
+    /// The same place, with what a reader has to know to find or fix the problem.
+    pub fn about(mut self, context: String) -> Self {
+        self.context = Some(context);
+        self
+    }
+}
+
+/// `text` in quotation marks for a report: on one line, and cut if it is long.
+pub fn quoted(text: &str) -> String {
+    const LONGEST: usize = 100;
+    let mut quoted = String::from("\"");
+    let mut length = 0;
+    for word in text.split(|c: char| c.is_whitespace() || c.is_control()) {
+        if word.is_empty() {
+            continue;
+        }
+        if length >= LONGEST {
+            quoted.push_str("...\"");
+            return quoted;
+        }
+        if length > 0 {
+            quoted.push(' ');
+            length += 1;
+        }
+        for c in word.chars() {
+            if length >= LONGEST {
+                quoted.push_str("...\"");
+                return quoted;
+            }
+            quoted.push(c);
+            length += 1;
+        }
+    }
+    quoted.push('"');
+    quoted
 }
 
 impl Bounds {
@@ -692,6 +728,23 @@ impl ScanReport {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn quoted_text_is_one_short_line() {
+        assert_eq!(
+            quoted(" Annual\r\n\treport\0 2026 "),
+            "\"Annual report 2026\""
+        );
+        assert_eq!(quoted(""), "\"\"");
+        let long = "\u{e9}".repeat(100);
+        assert_eq!(quoted(&long), format!("\"{long}\""));
+        assert_eq!(
+            quoted(&format!("{long} and more")),
+            format!("\"{long}...\"")
+        );
+        let words = quoted(&"word ".repeat(1000));
+        assert!(words.len() <= 110 && words.ends_with("...\""), "{words}");
+    }
 
     #[test]
     fn write_json_matches_serde_json_byte_for_byte() {

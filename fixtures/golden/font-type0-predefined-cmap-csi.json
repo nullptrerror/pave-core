@@ -62,7 +62,8 @@
             "bottom": 647.6,
             "right": 79.2,
             "top": 659.6
-          }
+          },
+          "context": "Font PaveBoxCID: 2 in the font and 4 in the CMap"
         }
       ]
     },
@@ -90,7 +91,8 @@
             "bottom": 617.6,
             "right": 79.2,
             "top": 629.6
-          }
+          },
+          "context": "Font PaveBoxCID: \"Japan1\" in the font and \"GB1\" in the CMap"
         }
       ]
     },

@@ -3,7 +3,7 @@
 
 use crate::collector::IssueCollector;
 use crate::context::ValidationContext;
-use crate::models::Occurrence;
+use crate::models::{quoted, Occurrence};
 use crate::pdf_utils::*;
 use roxmltree::Document as XmlDocument;
 
@@ -139,19 +139,21 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
             );
         }
         DocumentLanguage::Finding(suffix, caption, status) => {
+            let lang = quoted(lang.as_deref().unwrap_or_default());
+            let place = Occurrence::document().about(format!("The catalog /Lang is {lang}"));
             collector.add_issue(
                 &format!("document-language/{suffix}"),
                 caption,
                 status,
                 &["pdfua"],
-                Occurrence::document(),
+                place.clone(),
             );
             collector.add_issue(
                 &format!("page-language/{suffix}"),
                 caption,
                 status,
                 &["wcag"],
-                Occurrence::document(),
+                place,
             );
         }
     }
@@ -452,7 +454,7 @@ fn check_title_generated(ctx: &ValidationContext, collector: &mut IssueCollector
             "Document title looks like a file name or path",
             "warning",
             &["quality"],
-            Occurrence::document(),
+            Occurrence::document().about(format!("The title is {}", quoted(&title))),
         );
     } else {
         collector.record_pass(&["quality"]);

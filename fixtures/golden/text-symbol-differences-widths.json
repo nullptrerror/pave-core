@@ -109,7 +109,8 @@
             "bottom": 597.07,
             "right": 77.92,
             "top": 610.1
-          }
+          },
+          "context": "Font Symbol"
         },
         {
           "pageNumber": 1,
@@ -118,7 +119,8 @@
             "bottom": 518.57,
             "right": 81.74,
             "top": 528.2
-          }
+          },
+          "context": "Font ZapfDingbats"
         }
       ]
     }

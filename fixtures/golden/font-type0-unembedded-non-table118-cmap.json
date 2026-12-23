@@ -56,7 +56,8 @@
       },
       "occurrences": [
         {
-          "pageNumber": 1
+          "pageNumber": 1,
+          "context": "Font PaveBoxCID: CMap \"CustomNonStandardCMap\""
         }
       ]
     }

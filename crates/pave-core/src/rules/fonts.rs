@@ -10,7 +10,7 @@ use crate::collector::IssueCollector;
 use crate::content_model::{Leaf, LeafKind, PageContent};
 use crate::fasthash::FastSet;
 use crate::font_values::FontValues;
-use crate::models::Occurrence;
+use crate::models::{quoted, Occurrence};
 use crate::pdf_utils::*;
 use lopdf::{Document, ObjectId};
 use std::collections::{BTreeMap, HashSet};
@@ -20,6 +20,20 @@ const UA_WCAG: &[&str] = &["pdfua", "wcag"];
 
 pub(super) fn invisible(leaf: &Leaf) -> bool {
     leaf.raw.get_i64("renderMode") == Some(3)
+}
+
+/// What a report calls a font.
+pub(super) fn font_label(doc: &Document, font: &lopdf::Dictionary) -> String {
+    match get_dict_entry(doc, font, b"BaseFont").and_then(get_name_string) {
+        Some(name) => format!("Font {name}"),
+        None => "Font without a name".to_string(),
+    }
+}
+
+/// The place of a finding about a font, with more than the name of the font.
+fn with_detail(place: &Occurrence, detail: String) -> Occurrence {
+    let label = place.context.as_deref().unwrap_or("Font");
+    place.clone().about(format!("{label}: {detail}"))
 }
 
 pub fn check_fonts(doc: &Document, pages: &[PageContent], collector: &mut IssueCollector) {
@@ -68,7 +82,10 @@ pub fn check_fonts(doc: &Document, pages: &[PageContent], collector: &mut IssueC
             let check_embedded = !invisible(leaf) && seen_embedded.insert(font.clone());
             let check_symbolic = seen_symbolic.insert(font.clone());
             let check_type2 = seen_type2.insert(font);
-            let location = Occurrence::at(Some(page.page_number), leaf.reported(0));
+            let location = Occurrence {
+                context: font_dict.map(|font| font_label(doc, font)),
+                ..Occurrence::at(Some(page.page_number), leaf.reported(0))
+            };
             let subtype = leaf.font["subtype"].as_str().unwrap_or_default();
 
             match font_dict
@@ -145,19 +162,24 @@ pub fn check_fonts(doc: &Document, pages: &[PageContent], collector: &mut IssueC
                     // ISO 14289-1, 7.21.6: Every glyph name in a non-symbolic TrueType font's
                     // /Encoding /Differences array shall be listed in the Adobe Glyph List.
                     if let Some(encoding) = enc_dict_ref {
-                        let has_non_agl = difference_items(doc, encoding).any(|item| {
-                            item.as_name().is_ok_and(|name| {
-                                let name = std::str::from_utf8(name).unwrap_or("");
-                                !crate::text::is_adobe_glyph_list_name(name)
-                            })
-                        });
-                        if has_non_agl {
+                        const NAMED: usize = 5;
+                        let unlisted: Vec<String> = difference_items(doc, encoding)
+                            .filter_map(|item| item.as_name().ok())
+                            .map(String::from_utf8_lossy)
+                            .filter(|name| !crate::text::is_adobe_glyph_list_name(name))
+                            .map(|name| quoted(&name))
+                            .collect();
+                        if !unlisted.is_empty() {
+                            let mut names = unlisted[..unlisted.len().min(NAMED)].join(", ");
+                            if unlisted.len() > NAMED {
+                                names += &format!(" and {} more", unlisted.len() - NAMED);
+                            }
                             collector.add_issue(
                                 "truetype-glyph-names/unlisted",
                                 "TrueType /Differences array uses glyph names outside the Adobe Glyph List",
                                 "failed",
                                 UA_WCAG,
-                                location.clone(),
+                                with_detail(&location, names),
                             );
                         }
                     }
@@ -322,7 +344,7 @@ fn check_type0_cmap_consistency(
                     "Font uses a CMap that is neither embedded nor predefined (ISO 32000-1, Table 118)",
                     "failed",
                     UA_WCAG,
-                    location.clone(),
+                    with_detail(location, format!("CMap {}", quoted(&cmap_name))),
                 );
             } else if let Some((reg, ord, sup)) = crate::cjk::predefined_cid_system_info(&cmap_name)
             {
@@ -358,7 +380,13 @@ fn check_type0_cmap_consistency(
                 "Embedded CMap builds on another CMap that is not predefined (ISO 32000-1, Table 118)",
                 "failed",
                 UA_WCAG,
-                location.clone(),
+                match used_obj.as_name() {
+                    Ok(name) => {
+                        let name = quoted(&String::from_utf8_lossy(name));
+                        with_detail(location, format!("builds on {name}"))
+                    }
+                    Err(_) => location.clone(),
+                },
             );
         }
     }
@@ -375,7 +403,10 @@ fn check_type0_cmap_consistency(
                 "Embedded CMap declares one writing mode in its dictionary and another in its data",
                 "failed",
                 UA_WCAG,
-                location.clone(),
+                with_detail(
+                    location,
+                    format!("{dict_wmode} in the dictionary and {stream_wmode} in the data"),
+                ),
             );
         }
     }
@@ -422,13 +453,21 @@ fn check_cid_system_info_compatibility(
     };
 
     let cid_reg = get_dict_entry(doc, cid_csi, b"Registry").and_then(|o| o.as_str().ok());
+    let names = |font: Option<&[u8]>, cmap: Option<&[u8]>| {
+        let name = |name: Option<&[u8]>| quoted(&String::from_utf8_lossy(name.unwrap_or_default()));
+        let (font, cmap) = (name(font), name(cmap));
+        with_detail(
+            location,
+            format!("{font} in the font and {cmap} in the CMap"),
+        )
+    };
     if cmap_reg.is_some() && cid_reg.is_some() && cmap_reg != cid_reg {
         collector.add_issue(
             "cid-registry/mismatch",
             "CID font and its CMap name different character collection registries",
             "failed",
             UA_WCAG,
-            location.clone(),
+            names(cid_reg, cmap_reg),
         );
     }
     let cid_ord = get_dict_entry(doc, cid_csi, b"Ordering").and_then(|o| o.as_str().ok());
@@ -438,7 +477,7 @@ fn check_cid_system_info_compatibility(
             "CID font and its CMap name different character collection orderings",
             "failed",
             UA_WCAG,
-            location.clone(),
+            names(cid_ord, cmap_ord),
         );
     }
     let cid_sup = get_dict_entry(doc, cid_csi, b"Supplement").and_then(|o| o.as_i64().ok());
@@ -449,7 +488,7 @@ fn check_cid_system_info_compatibility(
                 "CID font supports an older character collection supplement than its CMap needs",
                 "failed",
                 UA_WCAG,
-                location.clone(),
+                with_detail(location, format!("{fs} in the font and {cs} in the CMap")),
             );
         }
     }
