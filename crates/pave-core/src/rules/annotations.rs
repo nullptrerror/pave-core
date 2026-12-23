@@ -10,6 +10,7 @@ use crate::context::ValidationContext;
 use crate::models::{quoted, Bounds, Occurrence};
 use crate::pdf_utils::*;
 use crate::role_map::Standard;
+use crate::rules::placeholder::is_no_name;
 use crate::structure_model::{Above, Node, StructureModel};
 use crate::walker::{paints_content, DocumentReading, PaintCost};
 use lopdf::{Dictionary, Object};
@@ -598,9 +599,51 @@ fn check_field_name(
         .and_then(|id| ctx.doc.get_object(id).ok())
         .and_then(|o| get_dict(ctx.doc, o));
     let tooltip = get_dict_entry(ctx.doc, field.dict, b"TU").and_then(get_str);
-    let named = Description::of([tooltip]) == Description::Present;
-    if named {
+    // A field that no element on a page contains is where its first widget is.
+    let widget_place = || {
+        widgets.iter().find_map(|widget| {
+            let (number, _) = widgets_on_pages.page(widget)?;
+            let rect = get_dict_entry(ctx.doc, widget, b"Rect")
+                .and_then(|rect| get_rect_resolved(ctx.doc, rect))
+                .map(|r| crate::models::Bounds::new(r[0], r[1], r[2], r[3]));
+            Some(Occurrence::at(Some(number), rect))
+        })
+    };
+    let place = || {
+        let at = match owner {
+            Some(index) => model.location(index),
+            None => owner_dict
+                .and_then(|d| detached_owner_location(ctx, d))
+                .unwrap_or_else(Occurrence::document),
+        };
+        let at = match at.page_number {
+            Some(_) => at,
+            None => Occurrence {
+                element_index: at.element_index,
+                ..widget_place().unwrap_or(at)
+            },
+        };
+        let name = full_name(ctx, field.dict, &field.above);
+        let context = (!name.is_empty()).then(|| format!("Field {name}"));
+        Occurrence { context, ..at }
+    };
+    let named = Description::of([tooltip.clone()]) == Description::Present;
+    if let Some(tooltip) = tooltip.filter(|_| named) {
         crate::rules::extra::tu_language(ctx, model, owner, collector);
+        if is_no_name(&tooltip) {
+            collector.add_issue(
+                "field-name-quality/placeholder",
+                "Name of the form field (/TU) looks like a placeholder",
+                "warning",
+                &["quality"],
+                Occurrence {
+                    context: Some(format!("The name is {}", quoted(&tooltip))),
+                    ..place()
+                },
+            );
+        } else {
+            collector.record_pass(&["quality"]);
+        }
     }
     let widget_described = |widget: &&Dictionary| {
         let shown = widgets_on_pages.is_shown(ctx, widget);
@@ -627,46 +670,7 @@ fn check_field_name(
         UA_WCAG
     };
     const CAPTION: &str = "Form field has no accessible name (/TU or /Alt)";
-    // A field that no element on a page contains is where its first widget is.
-    let widget_place = || {
-        widgets.iter().find_map(|widget| {
-            let (number, _) = widgets_on_pages.page(widget)?;
-            let rect = get_dict_entry(ctx.doc, widget, b"Rect")
-                .and_then(|rect| get_rect_resolved(ctx.doc, rect))
-                .map(|r| crate::models::Bounds::new(r[0], r[1], r[2], r[3]));
-            Some(Occurrence::at(Some(number), rect))
-        })
-    };
-    let place = |at: Occurrence| {
-        let at = match at.page_number {
-            Some(_) => at,
-            None => Occurrence {
-                element_index: at.element_index,
-                ..widget_place().unwrap_or(at)
-            },
-        };
-        let name = full_name(ctx, field.dict, &field.above);
-        let context = (!name.is_empty()).then(|| format!("Field {name}"));
-        Occurrence { context, ..at }
-    };
-    match owner {
-        Some(index) => {
-            let at = place(model.location(index));
-            collector.add_issue("field-name/missing", CAPTION, "failed", standards, at);
-        }
-        None => {
-            let at = owner_dict
-                .and_then(|d| detached_owner_location(ctx, d))
-                .unwrap_or_else(Occurrence::document);
-            collector.add_issue(
-                "field-name/missing",
-                CAPTION,
-                "failed",
-                standards,
-                place(at),
-            );
-        }
-    }
+    collector.add_issue("field-name/missing", CAPTION, "failed", standards, place());
 }
 
 /// Locates a form-field finding whose structure owner is detached from the tree, when all

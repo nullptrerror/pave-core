@@ -12,6 +12,7 @@ use crate::pdf_utils::{
     get_array, get_dict_entry, get_name_string, get_rect, get_str, string_key, StringKey,
 };
 use crate::rules::annotations::is_type;
+use crate::rules::placeholder::is_no_description;
 use crate::rules::readable::Readable;
 use crate::rules::tag_use::kids_of;
 use crate::structure_model::{ContentRef, Kid, StructureModel};
@@ -85,12 +86,25 @@ fn check_figure(model: &StructureModel, index: usize, collector: &mut IssueColle
     match alt.as_deref().map(str::trim) {
         Some(text) if !text.is_empty() => {
             collector.record_pass_of("figure-alt", UA_WCAG);
-            if looks_generated(text) {
+            let found = if looks_generated(text) {
+                Some((
+                    "alt-quality/looks-generated",
+                    "Alternative text looks like a file name or path",
+                ))
+            } else if is_no_description(text) {
+                Some((
+                    "alt-quality/placeholder",
+                    "Alternative text looks like a placeholder and does not describe the figure",
+                ))
+            } else {
+                None
+            };
+            if let Some((id, caption)) = found {
                 collector.add_element_issue_with(
                     model,
                     index,
-                    "alt-quality/looks-generated",
-                    "Alternative text looks like a file name or path",
+                    id,
+                    caption,
                     "warning",
                     &["quality"],
                     format!("The text is {}", quoted(text)),

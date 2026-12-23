@@ -4198,3 +4198,38 @@ fn links_need_more_than_a_similar_colour() {
         assert!(found.is_empty(), "{name}: {found:?}");
     }
 }
+
+/// A placeholder tells nothing about a figure or a field. Whether other texts fit needs a person.
+#[test]
+fn placeholders_are_no_descriptions() {
+    let contexts = |id: &str, name: &str| -> Vec<String> {
+        let found = listed(id, name).into_iter();
+        found
+            .map(|place| place["context"].as_str().unwrap().to_string())
+            .collect()
+    };
+    assert_eq!(
+        contexts("alt-quality/placeholder", "text-alt-placeholders"),
+        [
+            "The text is \"image\"",
+            "The text is \"Figure 2\"",
+            "The text is \"Insert alt text here\"",
+            "The text is \".\""
+        ]
+    );
+    assert_eq!(
+        contexts("field-name-quality/placeholder", "annot-field-placeholders"),
+        [
+            "The name is \"undefined\"",
+            "The name is \".\"",
+            "The name is \"topmostSubform[0].Page1[0].f1_01[0]\""
+        ]
+    );
+    for name in ["text-alt-placeholders", "annot-field-placeholders"] {
+        for standard in ["pdfua", "wcag"] {
+            assert_eq!(failures(name, standard), Vec::<String>::new(), "{name}");
+        }
+    }
+    let gibberish = contexts("alt-quality/placeholder", "text-alt-gibberish");
+    assert!(gibberish.is_empty());
+}

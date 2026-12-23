@@ -283,6 +283,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "ISO 14289-2:2024, 8.4.4",
         ],
     ),
+    ("field-name-quality", &["WCAG 2.2, 4.1.2 (A)"]),
     (
         "figure-alt",
         &[

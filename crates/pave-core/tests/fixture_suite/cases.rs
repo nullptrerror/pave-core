@@ -2130,6 +2130,14 @@ fixtures! { annotations;
     "annot-url-text-no-link" => "a URL written as text with no link annotation", || { let mut d = basic(); d.para(None, 0, 620.0, "See https://example.com/ for more."); d.finish() };
     "annot-field-ok" => "a text field with TU in a Form element", || { let mut d = basic(); text_field(&mut d, 600.0, Some("Your name"), true); d.finish() };
     "annot-field-no-tu" => "a text field without TU in a Form element", || { let mut d = basic(); text_field(&mut d, 600.0, None, true); d.finish() };
+    "annot-field-placeholders" => "three text fields whose TU is a placeholder or a path that a program made, and one whose TU is its name", || {
+        let mut d = basic();
+        let names = ["undefined", ".", "topmostSubform[0].Page1[0].f1_01[0]", "name"];
+        for (index, name) in names.into_iter().enumerate() {
+            text_field(&mut d, 600.0 - 40.0 * index as f32, Some(name), true);
+        }
+        d.finish()
+    };
     "annot-field-unlisted" => "two text fields without TU that the page shows, but that no /AcroForm lists; one is below a field named person", || {
         let mut d = basic();
         text_field(&mut d, 600.0, None, true);
@@ -2400,6 +2408,14 @@ fixtures! { text;
         let mut d = basic(); d.meta.lang = None; set_font_program(&mut d, super::font::truetype_with(900, -100, &[])); d.finish()
     };
     "text-alt-gibberish" => "a Figure whose alternate text is letters in no language", || { let mut d = basic(); d.figure(None, 0, 72.0, 450.0, Some("xqzv bnmt kplr")); d.finish() };
+    "text-alt-placeholders" => "four Figures whose alternate text is a placeholder, and one whose alternate text is a number", || {
+        let mut d = basic();
+        let texts = ["image", "Figure 2", "Insert alt text here", ".", "3"];
+        for (text, y) in texts.into_iter().zip([560.0, 460.0, 360.0, 260.0, 160.0]) {
+            d.figure(None, 0, 72.0, y, Some(text));
+        }
+        d.finish()
+    };
     "text-actualtext-gibberish" => "a Span whose ActualText is letters in no language", || {
         let mut d = basic(); let p = d.elem(None, "P"); let s = d.elem(Some(p), "Span"); d.set(s, "ActualText", text_string("xqzv bnmt kplr"));
         d.text(s, 0, 72.0, 620.0, 12.0, "Text"); d.finish()
