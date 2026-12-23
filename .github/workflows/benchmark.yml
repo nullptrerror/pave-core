@@ -1,0 +1,81 @@
+name: Benchmark
+
+# Compares the time and memory of scans with those of an earlier version, on the same computer.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'crates/*/src/**'
+      - 'crates/pave-core/tests/fixture_suite/benchmark.rs'
+      - 'vendor/**'
+      - 'Cargo.*'
+      - 'scripts/benchmark.mjs'
+      - '.github/workflows/benchmark.yml'
+  workflow_dispatch:
+    inputs:
+      base:
+        description: 'The version to compare with: a branch, a tag or a commit'
+        default: main
+      runs:
+        description: 'Scans of each document'
+        default: '5'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  benchmark:
+    name: Time and memory of scans against the base
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      # A pull request is checked out as merged: the first parent is the base.
+      BASE: ${{ inputs.base || 'HEAD^1' }}
+      RUNS: ${{ inputs.runs || '5' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.0
+          targets: wasm32-unknown-unknown
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Cache Cargo registry and build
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install wasm-pack
+        uses: taiki-e/install-action@wasm-pack
+
+      # Each version has its own folder `target`. In a shared one, Cargo takes the programs of the
+      # first version for those of the second.
+      - name: Build both versions
+        run: |
+          commit=$(git rev-parse --verify --quiet "refs/remotes/origin/$BASE^{commit}" || git rev-parse --verify "$BASE^{commit}")
+          git worktree add --detach ../base "$commit"
+          build() {
+            mkdir -p "$2"
+            (cd "$1" && cargo build --release -p pave-cli && cp target/release/pave "$2/pave" && wasm-pack build crates/pave-wasm --target nodejs --out-dir "$2/pkg")
+          }
+          build ../base "$PWD/target/benchmark/base"
+          build . "$PWD/target/benchmark/head"
+
+      - name: Write the documents
+        run: cargo run --release -p pave-core --example benchmark_documents -- target/benchmark/documents
+
+      - name: Compare
+        run: |
+          lscpu | grep "Model name"
+          node scripts/benchmark.mjs --documents target/benchmark/documents --base target/benchmark/base --head target/benchmark/head --runs "$RUNS"

@@ -59,20 +59,25 @@ pub fn document() -> Vec<u8> {
         d.set(figure, "Pg", page);
     }
 
-    let form = d.d.add_object(
-        Stream::new(
-            dictionary! { "Type" => "XObject", "Subtype" => "Form", "BBox" => rect([0.0, 0.0, 200.0, 20.0]) },
-            b"0.8 G 1 w 0.5 0.5 199 19 re S".to_vec(),
-        ),
-    );
+    let form = field_look(&mut d);
     for number in 0..MIXED {
         mixed_page(&mut d, number, form);
     }
     d.finish()
 }
 
-/// A page with a heading, texts in several colours, a picture, a link, a table and a form field.
-fn mixed_page(d: &mut Doc, number: usize, form: ObjectId) {
+/// The appearance of the form fields.
+pub(super) fn field_look(d: &mut Doc) -> ObjectId {
+    let form = dictionary! {
+        "Type" => "XObject", "Subtype" => "Form", "BBox" => rect([0.0, 0.0, 200.0, 20.0]),
+    };
+    let border = b"0.8 G 1 w 0.5 0.5 199 19 re S".to_vec();
+    d.d.add_object(Stream::new(form, border))
+}
+
+/// Adds a page with a heading, texts in several colours, a picture, a link, a table and a form
+/// field that looks like `form`.
+pub(super) fn mixed_page(d: &mut Doc, number: usize, form: ObjectId) -> usize {
     let page = d.add_page();
     let heading = d.elem(None, "H2");
     d.text(heading, page, 72.0, 740.0, 16.0, &format!("Part {number}"));
@@ -121,4 +126,5 @@ fn mixed_page(d: &mut Doc, number: usize, form: ObjectId) {
     };
     let field = d.annot(page, field, Some(owner));
     d.fields.push(field.into());
+    page
 }
