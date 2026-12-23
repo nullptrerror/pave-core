@@ -124,8 +124,12 @@
           "bounds": {
             "left": 72.0,
             "bottom": 238.2,
-            "right": 149.39999999999998,
+            "right": 149.4,
             "top": 247.2
+          },
+          "element": {
+            "path": "Document/Note[9]",
+            "objectNumber": 50
           }
         },
         {
@@ -133,8 +137,12 @@
           "bounds": {
             "left": 72.0,
             "bottom": 198.2,
-            "right": 149.39999999999998,
+            "right": 149.4,
             "top": 207.2
+          },
+          "element": {
+            "path": "Document/Note[10]",
+            "objectNumber": 55
           }
         },
         {
@@ -142,8 +150,12 @@
           "bounds": {
             "left": 72.0,
             "bottom": 158.2,
-            "right": 149.39999999999998,
+            "right": 149.4,
             "top": 167.2
+          },
+          "element": {
+            "path": "Document/Note[11]",
+            "objectNumber": 60
           }
         }
       ]

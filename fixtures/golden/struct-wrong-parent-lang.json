@@ -161,10 +161,14 @@
           "bounds": {
             "left": 72.0,
             "bottom": 617.6,
-            "right": 230.39999999999998,
+            "right": 230.4,
             "top": 629.6
           },
-          "context": "/P names object 9 0, but object 10 0 lists the element"
+          "context": "/P names object 9 0, but object 10 0 lists the element",
+          "element": {
+            "path": "Document/Div/P",
+            "objectNumber": 11
+          }
         }
       ]
     },
@@ -191,7 +195,7 @@
           "bounds": {
             "left": 72.0,
             "bottom": 657.6,
-            "right": 244.79999999999995,
+            "right": 244.8,
             "top": 669.6
           }
         }

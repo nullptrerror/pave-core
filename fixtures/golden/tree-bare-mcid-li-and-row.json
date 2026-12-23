@@ -118,7 +118,11 @@
       "documentOccurrences": 1,
       "occurrences": [
         {
-          "context": "Structure element Document/Table"
+          "context": "Structure element Document/Table",
+          "element": {
+            "path": "Document/Table",
+            "objectNumber": 12
+          }
         }
       ]
     },
@@ -137,7 +141,11 @@
       "documentOccurrences": 1,
       "occurrences": [
         {
-          "context": "The item has no LBody (Document/L/LI)"
+          "context": "The item has no LBody (Document/L/LI)",
+          "element": {
+            "path": "Document/L/LI",
+            "objectNumber": 11
+          }
         }
       ]
     },
@@ -156,10 +164,18 @@
       "documentOccurrences": 2,
       "occurrences": [
         {
-          "context": "Structure element Document/L/LI"
+          "context": "Structure element Document/L/LI",
+          "element": {
+            "path": "Document/L/LI",
+            "objectNumber": 11
+          }
         },
         {
-          "context": "Structure element Document/Table/TR"
+          "context": "Structure element Document/Table/TR",
+          "element": {
+            "path": "Document/Table/TR",
+            "objectNumber": 13
+          }
         }
       ]
     }

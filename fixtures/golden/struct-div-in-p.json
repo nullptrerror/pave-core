@@ -127,7 +127,11 @@
             "right": 136.8,
             "top": 629.6
           },
-          "context": "In element P"
+          "context": "In element P",
+          "element": {
+            "path": "Document/P[2]/Div",
+            "objectNumber": 11
+          }
         }
       ]
     },
@@ -156,7 +160,11 @@
             "right": 136.8,
             "top": 629.6
           },
-          "context": "In element Div"
+          "context": "In element Div",
+          "element": {
+            "path": "Document/P[2]/Div",
+            "objectNumber": 11
+          }
         }
       ]
     }

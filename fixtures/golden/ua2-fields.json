@@ -123,11 +123,15 @@
           "pageNumber": 1,
           "bounds": {
             "left": 72.0,
-            "bottom": 507.6,
-            "right": 108.0,
-            "top": 519.6
+            "bottom": 506.0,
+            "right": 300.0,
+            "top": 524.0
           },
-          "context": "The element has 2 fields"
+          "context": "The element has 2 fields",
+          "element": {
+            "path": "Document/Form[4]",
+            "objectNumber": 19
+          }
         }
       ]
     },

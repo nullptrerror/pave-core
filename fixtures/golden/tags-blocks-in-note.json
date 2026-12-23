@@ -126,6 +126,10 @@
             "bottom": 600.0,
             "right": 132.0,
             "top": 610.0
+          },
+          "element": {
+            "path": "Document/Sect/Note/Table",
+            "objectNumber": 16
           }
         }
       ]
@@ -153,6 +157,10 @@
             "bottom": 544.0,
             "right": 108.0,
             "top": 554.0
+          },
+          "element": {
+            "path": "Document/Sect/Note/Figure",
+            "objectNumber": 22
           }
         }
       ]
@@ -181,7 +189,11 @@
             "right": 114.0,
             "top": 540.0
           },
-          "context": "In element Note"
+          "context": "In element Note",
+          "element": {
+            "path": "Document/Sect/Note/H2",
+            "objectNumber": 23
+          }
         }
       ]
     },
@@ -208,6 +220,10 @@
             "bottom": 530.0,
             "right": 132.0,
             "top": 638.0
+          },
+          "element": {
+            "path": "Document/Sect/Note",
+            "objectNumber": 11
           }
         }
       ]
@@ -235,6 +251,10 @@
             "bottom": 530.0,
             "right": 132.0,
             "top": 638.0
+          },
+          "element": {
+            "path": "Document/Sect/Note",
+            "objectNumber": 11
           }
         }
       ]
@@ -264,7 +284,11 @@
             "right": 126.0,
             "top": 596.0
           },
-          "context": "In element Sect"
+          "context": "In element Sect",
+          "element": {
+            "path": "Document/Sect/Note/Sect",
+            "objectNumber": 19
+          }
         },
         {
           "pageNumber": 1,
@@ -274,7 +298,11 @@
             "right": 120.0,
             "top": 582.0
           },
-          "context": "In element Div"
+          "context": "In element Div",
+          "element": {
+            "path": "Document/Sect/Note/Div",
+            "objectNumber": 20
+          }
         },
         {
           "pageNumber": 1,
@@ -284,7 +312,11 @@
             "right": 126.0,
             "top": 568.0
           },
-          "context": "In element Part"
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Sect/Note/Part",
+            "objectNumber": 21
+          }
         }
       ]
     }

@@ -911,7 +911,7 @@ fn encode_records(records: &[Record]) -> Option<Data> {
 
 /// Packs kept records from a contiguous [`RecordBatch`] directly into [`Data`].
 fn encode_batch_data(batch: &RecordBatch, exclude: &[&str]) -> Option<Data> {
-    const STRIP: [&str; 4] = ["textRuns", "textRunFlips", "glyphOrigins", "glyphRects"];
+    const STRIP: [&str; 3] = ["textRuns", "glyphOrigins", "glyphRects"];
     const GEOM: [&str; 23] = [
         "subpaths",
         "strokeSubpaths",
@@ -969,7 +969,6 @@ fn encode_batch_data(batch: &RecordBatch, exclude: &[&str]) -> Option<Data> {
                         && !(strip && STRIP.contains(&k))
                         && !(drop_geom && GEOM.contains(&k))
                         && !(drop_ctm && k == "ctm")
-                        && !(drop_geom && drop_ctm && k == "userLineWidth")
                         && !list[i + 1..].iter().any(|later| later.as_str() == k)
                 })
                 .map(|i| i as u16)
@@ -1023,7 +1022,6 @@ fn encode_batch_data(batch: &RecordBatch, exclude: &[&str]) -> Option<Data> {
                             | "rasterPath"
                             | "strokeCurves"
                             | "fillShape"
-                            | "userBounds"
                     )
                 })
                 .collect()
@@ -1474,14 +1472,7 @@ mod tests {
         };
         let lists: &[&[&str]] = &[
             &["kind", "bounds", "ctm", "artifact"],
-            &[
-                "kind",
-                "textRuns",
-                "textRunFlips",
-                "glyphOrigins",
-                "glyphRects",
-                "operands",
-            ],
+            &["kind", "textRuns", "glyphOrigins", "glyphRects", "operands"],
             &["kind", "bounds", "artifact", "bounds"],
             &["kind", "operator", "ctm"],
         ];
@@ -1495,7 +1486,7 @@ mod tests {
             json!([1.0, 2.0, 3.0, 4.0]),
             json!([]),
         ];
-        let strip = ["textRuns", "textRunFlips", "glyphOrigins", "glyphRects"];
+        let strip = ["textRuns", "glyphOrigins", "glyphRects"];
         for _ in 0..200 {
             let mut batch = RecordBatch::default();
             let mut scratch = Record::with_capacity(8, 64);

@@ -172,7 +172,7 @@ fn check_text_on_page<'p>(
         for i in 0..leaf.rects.len() {
             let glyphs = leaf.strings.get(i);
             if let Some(glyphs) = glyphs.as_ref() {
-                let at = || Occurrence::at(Some(page_number), leaf.reported(i));
+                let at = || Occurrence::at(Some(page_number), leaf.bounds(i));
                 page_passes += usize::from(check_mapping(leaf, glyphs, actual_text, at, collector));
             }
             if !no_actual_scope || glyphs.is_none() {
@@ -186,7 +186,7 @@ fn check_text_on_page<'p>(
                     "Language of this text is not declared",
                     "failed",
                     standards,
-                    Occurrence::at(Some(page_number), leaf.reported(i)),
+                    Occurrence::at(Some(page_number), leaf.bounds(i)),
                 );
             }
         }
@@ -491,7 +491,6 @@ type LinkCandidate<'a> = (u32, Option<&'a str>, Option<Bounds>, String);
 /// Finds the web addresses in the marked-content sequences of one page.
 fn collect_link_candidates_on_page<'a>(
     pc: &'a PageContent,
-    indices: &mut Vec<usize>,
     text_buf: &mut String,
     emitted: &mut crate::fasthash::FastSet<Option<u64>>,
     out: &mut Vec<LinkCandidate<'a>>,
@@ -566,18 +565,7 @@ fn collect_link_candidates_on_page<'a>(
         }
         let mut words = text_str.split_whitespace();
         let address = quoted(words.find(|w| contains_link(w)).unwrap_or(text_str));
-        indices.clear();
-        indices.extend(leaves.iter().map(|&(l, _)| l));
-        let extent = crate::structure_model::node_bounds(
-            pc,
-            indices,
-            mark.stream.as_deref(),
-            mark.placement,
-        );
-        let bounds = extent.map(|b| {
-            mark.placement
-                .map_or(b, |p| crate::content_model::place(p, b))
-        });
+        let bounds = pc.bounds_of(leaves.iter().map(|&(l, _)| l));
         let on_page = bounds.zip(crop).is_some_and(|(e, c)| {
             let (l, r, b, t) = (
                 e.left.min(e.right),
@@ -644,14 +632,12 @@ pub fn check_link_text(
                         .into_iter()
                         .map(|(s, e)| {
                             scope.spawn(move || {
-                                let mut indices = Vec::new();
                                 let mut text_buf = String::new();
                                 let mut emitted = crate::fasthash::FastSet::default();
                                 let mut out = Vec::new();
                                 for pc in &pages[s..e] {
                                     collect_link_candidates_on_page(
                                         pc,
-                                        &mut indices,
                                         &mut text_buf,
                                         &mut emitted,
                                         &mut out,
@@ -672,12 +658,11 @@ pub fn check_link_text(
         }
     }
 
-    let mut indices: Vec<usize> = Vec::new();
     let mut text_buf = String::new();
     let mut emitted: crate::fasthash::FastSet<Option<u64>> = Default::default();
     let mut found = Vec::new();
     for pc in pages {
-        collect_link_candidates_on_page(pc, &mut indices, &mut text_buf, &mut emitted, &mut found);
+        collect_link_candidates_on_page(pc, &mut text_buf, &mut emitted, &mut found);
         found.drain(..).for_each(&mut judge);
     }
 }
@@ -962,37 +947,9 @@ pub fn check_marked_content_position(
             else {
                 continue;
             };
-            let turned = |p: [f64; 6]| {
-                (p[0].abs() > 1e-9 && p[1].abs() > 1e-9) || (p[2].abs() > 1e-9 && p[3].abs() > 1e-9)
-            };
-            let bounds = if leaves
-                .iter()
-                .any(|&l| pc.leaves[l].placement.is_some_and(turned))
-            {
-                let placement = leaves
-                    .iter()
-                    .find_map(|&l| {
-                        pc.leaves[l]
-                            .marks
-                            .iter()
-                            .rev()
-                            .find(|m| m.mcid == Some(*mcid) && m.stream == key.0)
-                    })
-                    .and_then(|m| m.placement);
-                crate::structure_model::node_bounds(pc, leaves, key.0.as_deref(), placement)
-                    .map(|b| placement.map_or(b, |p| crate::content_model::place(p, b)))
-            } else {
-                union_all(
-                    leaves
-                        .iter()
-                        .map(|&l| &pc.leaves[l])
-                        .filter(|l| {
-                            l.kind != LeafKind::Form && !(l.kind == LeafKind::Path && !l.in_form)
-                        })
-                        .flat_map(|l| l.rects.iter().flatten().copied()),
-                )
-            };
-            let occurrence = Occurrence::at(Some(*page), bounds).about(model.in_element(index));
+            let bounds = pc.bounds_of(leaves.iter().copied());
+            let place = Occurrence::at(Some(*page), bounds).in_element(index);
+            let occurrence = place.about(model.in_element(index));
             if fail {
                 collector.add_issue(
                     "content-placement/not-allowed",
@@ -1028,7 +985,7 @@ fn collect_outside_page_findings(pc: &PageContent, out: &mut Vec<(u32, Bounds)>)
     let Some(page_box) = pc.crop_box.or(pc.media_box) else {
         return;
     };
-    type ArtifactSeq = (Option<Bounds>, bool, Option<[f64; 6]>);
+    type ArtifactSeq = (Option<Bounds>, bool);
     let mut order: Vec<u64> = Vec::new();
     let mut sequences: crate::fasthash::FastMap<u64, ArtifactSeq> = Default::default();
     let mut last_artifact_ptr: Option<usize> = None;
@@ -1049,8 +1006,7 @@ fn collect_outside_page_findings(pc: &PageContent, out: &mut Vec<(u32, Bounds)>)
             last_artifact_ptr = Some(ptr);
             continue;
         }
-        let bounded =
-            leaf.kind != LeafKind::Form && !(leaf.kind == LeafKind::Path && !leaf.in_form);
+        let own = leaf.union().filter(|_| leaf.kind != LeafKind::Form);
         let blank = match leaf.kind {
             LeafKind::Form => true,
             LeafKind::Text => is_blank_outside_text(leaf),
@@ -1060,24 +1016,15 @@ fn collect_outside_page_findings(pc: &PageContent, out: &mut Vec<(u32, Bounds)>)
             let Some(seq) = mark.seq else { continue };
             let entry = sequences.entry(seq).or_insert_with(|| {
                 order.push(seq);
-                (None, true, mark.placement)
+                (None, true)
             });
-            let to_stream = mark.placement.and_then(crate::content_model::invert);
-            if bounded {
-                for rect in leaf.rects.iter().flatten() {
-                    entry.0 = union(
-                        entry.0,
-                        to_stream.map_or(*rect, |m| crate::content_model::map_box(m, *rect)),
-                    );
-                }
-            }
+            entry.0 = union_all(entry.0.into_iter().chain(own));
             entry.1 &= blank;
         }
     }
     for seq in order {
-        let (bounds, blank, placement) = sequences[&seq];
-        let Some(b) = bounds else { continue };
-        let located = placement.map_or(b, |m| crate::content_model::place(m, b));
+        let (bounds, blank) = sequences[&seq];
+        let Some(located) = bounds else { continue };
         let (l, r, bo, t) = (
             located.left.min(located.right),
             located.left.max(located.right),

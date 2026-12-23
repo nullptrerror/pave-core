@@ -171,7 +171,7 @@ pub fn check_artifacted_body_paragraphs(
                 "Body text is marked as an artifact, so assistive technology skips it",
                 "warning",
                 QUALITY,
-                Occurrence::at(Some(page.page_number), leaf.reported(i)),
+                Occurrence::at(Some(page.page_number), leaf.bounds(i)),
             );
         });
     }
@@ -213,15 +213,7 @@ impl<'a> SequenceBounds<'a> {
             by_seq
         });
         let leaves: &[usize] = by_seq.get(&seq).map_or(&[], Vec::as_slice);
-        let mark = leaves
-            .first()
-            .and_then(|&l| page.leaves[l].marks.iter().find(|m| m.seq == Some(seq)))?;
-        let stream = mark.stream.as_deref();
-        let b = crate::structure_model::node_bounds(page, leaves, stream, mark.placement)?;
-        Some(
-            mark.placement
-                .map_or(b, |p| crate::content_model::place(p, b)),
-        )
+        page.bounds_of(leaves.iter().copied())
     }
 }
 

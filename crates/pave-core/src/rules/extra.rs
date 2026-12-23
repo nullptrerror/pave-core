@@ -523,7 +523,7 @@ pub fn tu_language(
             "Language of the form field description (/TU) is not declared",
             "failed",
             UA_WCAG,
-            model.named(index, model.field_location(index)),
+            model.place(index),
         );
     }
 }

@@ -524,7 +524,9 @@ fn check_tagged_images(
             "Image in the text is not in a Figure and has no alternative text",
             "warning",
             &["quality"],
-            Occurrence::at(Some(page.page_number), leaf.reported(0)).about(model.in_element(index)),
+            Occurrence::at(Some(page.page_number), leaf.bounds(0))
+                .in_element(index)
+                .about(model.in_element(index)),
             object,
         );
     }

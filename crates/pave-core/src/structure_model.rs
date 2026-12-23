@@ -4,10 +4,10 @@
 //! Logical structure model: flat element tree with pre-order indices, RoleMap resolution,
 //! ParentTree attachment checks, and page/bounding-box location helpers.
 
-use crate::content_model::{union, union_all, LeafKind, PageContent};
+use crate::content_model::{union, LeafKind, PageContent};
 use crate::hooks::{DefaultHooks, ScanHooks};
 use crate::language::Tag;
-use crate::models::{quoted, Bounds, Occurrence};
+use crate::models::{quoted, Bounds, ElementPlace, Occurrence, PagePlace};
 use crate::pdf_utils::*;
 use crate::render::parse_object_id;
 use crate::role_map::{structure_type, RoleMap, Standard};
@@ -136,9 +136,8 @@ impl Places {
         }
     }
 
-    /// The bounds on all pages together.
-    fn total(&self) -> Option<Bounds> {
-        union_all(self.0.iter().filter_map(|p| p.1))
+    fn first(&self) -> Option<u32> {
+        self.0.first().map(|p| p.0)
     }
 }
 
@@ -150,7 +149,7 @@ pub struct StructureModel<'a> {
     pub role_map: RoleMap,
     pub hooks: &'a dyn ScanHooks,
     page_numbers: HashMap<ObjectId, u32>,
-    /// Per element: page -> bounds (text, images, and Form XObject paths).
+    /// Per element: page -> bounds of all that it has there, annotations included.
     locations: Vec<Places>,
     /// Each element's dictionary (including direct dictionaries without an `ObjectId`).
     dicts: Vec<&'a Dictionary>,
@@ -159,8 +158,6 @@ pub struct StructureModel<'a> {
     annotation_pages: HashMap<ObjectId, u32>,
     /// Annotations listed by orphan page dictionaries referenced via `/Pg`.
     orphan_annotations: RefCell<Option<HashSet<ObjectId>>>,
-    /// Per element: page -> bounds of its own content (descendants excluded).
-    own_locations: Vec<Places>,
     /// Per element: the first defect of its kid list.
     kid_defects: Vec<Option<&'static str>>,
     attached_memo: RefCell<crate::fasthash::FastMap<ObjectId, bool>>,
@@ -294,7 +291,6 @@ impl<'a> StructureModel<'a> {
             root,
             annotation_pages: HashMap::new(),
             orphan_annotations: RefCell::new(None),
-            own_locations: Vec::new(),
             kid_defects: Vec::new(),
             attached_memo: RefCell::new(crate::fasthash::FastMap::default()),
             listed_attributes: RefCell::new(crate::fasthash::FastMap::default()),
@@ -712,35 +708,20 @@ impl<'a> StructureModel<'a> {
                             own[index].add(*page, None);
                             continue;
                         };
-                        let placement = leaves
-                            .iter()
-                            .find_map(|&l| {
-                                pc.leaves[l]
-                                    .marks
-                                    .iter()
-                                    .rev()
-                                    .find(|m| m.mcid == Some(*mcid) && m.stream == key.0)
-                            })
-                            .and_then(|m| m.placement);
-                        let bounds = node_bounds(pc, leaves, key.0.as_deref(), placement);
-                        let placed = |b| match placement {
-                            Some(p) => crate::content_model::place(p, b),
-                            None => b,
-                        };
-                        own[index].add(*page, bounds.map(placed));
+                        let leaves = leaves.iter().copied();
+                        own[index].add(*page, pc.bounds_of(leaves));
                     }
                     ContentRef::Objr { page, object, .. } => {
-                        if let Some(page) =
-                            page.or_else(|| self.annotation_pages.get(object).copied())
-                        {
-                            own[index].add(page, None);
+                        // An annotation is where the page has it, whatever the reference says.
+                        let page = self.annotation_pages.get(object).copied().or(*page);
+                        if let Some(page) = page {
+                            own[index].add(page, self.annotation_bounds(*object));
                         }
                     }
                     _ => {}
                 }
             }
         }
-        self.own_locations = own.clone();
         // An element comes after its parent.
         for index in (0..self.elements.len()).rev() {
             for kid in &self.elements[index].kids {
@@ -815,10 +796,43 @@ impl<'a> StructureModel<'a> {
         &self.locations[index]
     }
 
+    /// The area of the annotation `object`, if a page has it.
+    fn annotation_bounds(&self, object: ObjectId) -> Option<Bounds> {
+        let is_shown = self.is_page_annotation(object);
+        let object = self.doc.get_object(object).ok().filter(|_| is_shown)?;
+        let rect = get_dict_entry(self.doc, get_dict(self.doc, object)?, b"Rect")?;
+        let [left, bottom, right, top] = get_rect_resolved(self.doc, rect)?;
+        Some(Bounds::new(left, bottom, right, top).in_order())
+    }
+
+    /// Where element `index` is on its first page. If it goes on, the report has the other pages
+    /// too (see [`Self::element_place`]).
     pub fn location(&self, index: usize) -> Occurrence {
-        match self.first_page(index) {
-            Some(page) => Occurrence::at(Some(page), self.locations[index].total()),
-            None => Occurrence::document(),
+        let places = &self.locations[index];
+        let page = self.first_page(index).or_else(|| places.first());
+        let bounds = page.and_then(|page| places.bounds_on(page));
+        Occurrence::at(page, bounds).in_element(index)
+    }
+
+    /// What a report says about element `index` in a finding on `page`: with at most `most` of its
+    /// other pages.
+    pub(crate) fn element_place(
+        &self,
+        index: usize,
+        page: Option<u32>,
+        most: usize,
+    ) -> ElementPlace {
+        let places = &self.locations[index].0;
+        let others = places.iter().filter(|place| Some(place.0) != page);
+        let other_pages = others.take(most).map(|&(page_number, bounds)| PagePlace {
+            page_number,
+            bounds: bounds.and_then(Bounds::for_report),
+        });
+        ElementPlace {
+            path: self.path(index),
+            object_number: self.elements[index].id.map(|(number, _)| number),
+            page_count: (places.len() > 1).then_some(places.len() as u32),
+            other_pages: other_pages.collect(),
         }
     }
 
@@ -931,51 +945,6 @@ impl<'a> StructureModel<'a> {
         });
         remember(&self.first_pages, self.elements.len(), index, page);
         page
-    }
-
-    /// Locates a finding on an element's first page, including `/Rect` bounds of referenced
-    /// page annotations.
-    pub fn field_location(&self, index: usize) -> Occurrence {
-        fn bounds(model: &StructureModel, index: usize, page: u32) -> Option<Bounds> {
-            let element = &model.elements[index];
-            let mut b = None;
-            let mut own = false;
-            for kid in &element.kids {
-                let part = match *kid {
-                    Kid::Element(child) => bounds(model, child, page),
-                    Kid::Content(k) => match element.content.get(k) {
-                        Some(ContentRef::Mcid { page: Some(p), .. }) if *p == page && !own => {
-                            own = true;
-                            model.own_locations[index].bounds_on(page)
-                        }
-                        Some(ContentRef::Objr {
-                            page: p, object, ..
-                        }) if p.or_else(|| model.annotation_pages.get(object).copied())
-                            == Some(page)
-                            && model.is_page_annotation(*object) =>
-                        {
-                            model
-                                .doc
-                                .get_object(*object)
-                                .ok()
-                                .and_then(|o| get_dict(model.doc, o))
-                                .and_then(|d| get_dict_entry(model.doc, d, b"Rect"))
-                                .and_then(|r| get_rect_resolved(model.doc, r))
-                                .map(|r| Bounds::new(r[0], r[1], r[2], r[3]))
-                        }
-                        _ => None,
-                    },
-                };
-                if let Some(part) = part {
-                    b = union(b, part);
-                }
-            }
-            b
-        }
-        match self.first_page(index) {
-            Some(page) => Occurrence::at(Some(page), bounds(self, index, page)),
-            None => Occurrence::document(),
-        }
     }
 
     pub fn descendants(&self, index: usize) -> Vec<usize> {
@@ -1356,73 +1325,6 @@ impl<'a> StructureModel<'a> {
     fn class_map(&self) -> Option<&'a Dictionary> {
         get_dict(self.doc, get_dict_entry(self.doc, self.root?, b"ClassMap")?)
     }
-}
-
-/// Computes bounds of `leaves` in the coordinate space of `stream` (`None` = page space).
-pub(crate) fn node_bounds(
-    pc: &PageContent,
-    leaves: &[usize],
-    stream: Option<&str>,
-    placement: Option<[f64; 6]>,
-) -> Option<Bounds> {
-    let stream_of = |l: usize| pc.leaves[l].raw["streamObjectId"].as_str();
-    let mut bounds = None;
-    let mut k = 0;
-    while k < leaves.len() {
-        let leaf = &pc.leaves[leaves[k]];
-        if stream_of(leaves[k]) != stream {
-            for i in 0..leaf.rects.len() {
-                let b = match placement {
-                    Some(p) => leaf.in_stream_box(i, p),
-                    None => leaf.placed(i),
-                };
-                if let Some(b) = b {
-                    bounds = union(bounds, b);
-                }
-            }
-            k += 1;
-            continue;
-        }
-        if leaf.kind == LeafKind::Form {
-            let end = (k + 1..leaves.len())
-                .find(|&j| stream_of(leaves[j]) == stream)
-                .unwrap_or(leaves.len());
-            let child = leaf.raw["objectId"].as_str();
-            let child_placement = leaves[k + 1..end]
-                .iter()
-                .map(|&j| &pc.leaves[j])
-                .find(|l| l.raw["streamObjectId"].as_str() == child)
-                .map(|l| l.placement.unwrap_or(crate::content_model::IDENTITY));
-            if let (Some(_), Some(cp)) = (child, child_placement) {
-                if let Some(inner) = node_bounds(pc, &leaves[k + 1..end], child, Some(cp)) {
-                    let relative = match placement {
-                        Some(p) => crate::content_model::invert(p)
-                            .map(|i| crate::content_model::then(cp, i)),
-                        None => Some(cp),
-                    };
-                    if let Some(relative) = relative {
-                        bounds = union(bounds, crate::content_model::map_box(relative, inner));
-                    }
-                }
-            }
-            k = end;
-            continue;
-        }
-        if !(leaf.kind == LeafKind::Path && stream.is_none()) {
-            for i in 0..leaf.rects.len() {
-                let b = if stream.is_none() {
-                    leaf.rects[i]
-                } else {
-                    leaf.own_box(i)
-                };
-                if let Some(b) = b {
-                    bounds = union(bounds, b);
-                }
-            }
-        }
-        k += 1;
-    }
-    bounds
 }
 
 pub fn kids<'a>(doc: &'a Document, dict: &'a Dictionary) -> Vec<&'a Object> {

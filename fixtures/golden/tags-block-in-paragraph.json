@@ -127,7 +127,11 @@
             "right": 114.0,
             "top": 568.0
           },
-          "context": "Heading jumped from H1 to H3"
+          "context": "Heading jumped from H1 to H3",
+          "element": {
+            "path": "Document/P[2]/H3",
+            "objectNumber": 16
+          }
         }
       ]
     },
@@ -155,7 +159,11 @@
             "right": 126.0,
             "top": 638.0
           },
-          "context": "In element P"
+          "context": "In element P",
+          "element": {
+            "path": "Document/P[2]/Part",
+            "objectNumber": 11
+          }
         }
       ]
     },
@@ -183,7 +191,11 @@
             "right": 120.0,
             "top": 624.0
           },
-          "context": "In element P"
+          "context": "In element P",
+          "element": {
+            "path": "Document/P[2]/Art",
+            "objectNumber": 12
+          }
         }
       ]
     },
@@ -211,7 +223,11 @@
             "right": 162.0,
             "top": 610.0
           },
-          "context": "In element P"
+          "context": "In element P",
+          "element": {
+            "path": "Document/P[2]/BlockQuote",
+            "objectNumber": 13
+          }
         }
       ]
     },
@@ -239,7 +255,11 @@
             "right": 126.0,
             "top": 596.0
           },
-          "context": "In element P"
+          "context": "In element P",
+          "element": {
+            "path": "Document/P[2]/Sect",
+            "objectNumber": 14
+          }
         }
       ]
     },
@@ -267,7 +287,11 @@
             "right": 114.0,
             "top": 582.0
           },
-          "context": "In element P"
+          "context": "In element P",
+          "element": {
+            "path": "Document/P[2]/H1",
+            "objectNumber": 15
+          }
         }
       ]
     },
@@ -295,7 +319,11 @@
             "right": 114.0,
             "top": 568.0
           },
-          "context": "In element P"
+          "context": "In element P",
+          "element": {
+            "path": "Document/P[2]/H3",
+            "objectNumber": 16
+          }
         }
       ]
     },
@@ -323,7 +351,11 @@
             "right": 114.0,
             "top": 554.0
           },
-          "context": "In element P"
+          "context": "In element P",
+          "element": {
+            "path": "Document/P[2]/H4",
+            "objectNumber": 17
+          }
         }
       ]
     },
@@ -351,7 +383,11 @@
             "right": 114.0,
             "top": 540.0
           },
-          "context": "In element P"
+          "context": "In element P",
+          "element": {
+            "path": "Document/P[2]/H5",
+            "objectNumber": 18
+          }
         }
       ]
     },
@@ -379,7 +415,11 @@
             "right": 108.0,
             "top": 526.0
           },
-          "context": "In element P"
+          "context": "In element P",
+          "element": {
+            "path": "Document/P[2]/P",
+            "objectNumber": 19
+          }
         }
       ]
     },
@@ -406,6 +446,10 @@
             "bottom": 488.0,
             "right": 132.0,
             "top": 498.0
+          },
+          "element": {
+            "path": "Document/P[2]/Table",
+            "objectNumber": 23
           }
         }
       ]
@@ -434,7 +478,11 @@
             "right": 126.0,
             "top": 484.0
           },
-          "context": "In element P"
+          "context": "In element P",
+          "element": {
+            "path": "Document/P[2]/TOC",
+            "objectNumber": 26
+          }
         }
       ]
     },
@@ -460,6 +508,10 @@
             "bottom": 474.0,
             "right": 126.0,
             "top": 484.0
+          },
+          "element": {
+            "path": "Document/P[2]/TOC/TOCI",
+            "objectNumber": 27
           }
         }
       ]
@@ -488,7 +540,11 @@
             "right": 132.0,
             "top": 470.0
           },
-          "context": "In element P"
+          "context": "In element P",
+          "element": {
+            "path": "Document/P[2]/Index",
+            "objectNumber": 28
+          }
         }
       ]
     },
@@ -517,7 +573,11 @@
             "right": 126.0,
             "top": 638.0
           },
-          "context": "In element Part"
+          "context": "In element Part",
+          "element": {
+            "path": "Document/P[2]/Part",
+            "objectNumber": 11
+          }
         },
         {
           "pageNumber": 1,
@@ -527,7 +587,11 @@
             "right": 120.0,
             "top": 624.0
           },
-          "context": "In element Art"
+          "context": "In element Art",
+          "element": {
+            "path": "Document/P[2]/Art",
+            "objectNumber": 12
+          }
         },
         {
           "pageNumber": 1,
@@ -537,7 +601,11 @@
             "right": 126.0,
             "top": 596.0
           },
-          "context": "In element Sect"
+          "context": "In element Sect",
+          "element": {
+            "path": "Document/P[2]/Sect",
+            "objectNumber": 14
+          }
         }
       ]
     }

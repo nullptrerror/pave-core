@@ -4023,3 +4023,107 @@ fn reports_with_huge_coordinates_can_be_read_back() {
     let json = serde_json::to_string(&report).unwrap();
     serde_json::from_str::<pave_core::ScanReport>(&json).expect("a report");
 }
+
+/// The places of a finding in the named fixture, as they are in the report.
+fn listed(id: &str, name: &str) -> Vec<serde_json::Value> {
+    let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+    let issues = report.issues.iter().filter(|issue| issue.id == id);
+    issues
+        .flat_map(|issue| &issue.occurrences)
+        .map(|found| serde_json::to_value(found).unwrap())
+        .collect()
+}
+
+/// A place in a report as page, left, bottom, right and top, in whole points.
+fn whole(place: &serde_json::Value) -> [i64; 5] {
+    let side = |name: &str| place["bounds"][name].as_f64().expect("bounds").round() as i64;
+    let page = place["pageNumber"].as_i64().expect("a page");
+    [
+        page,
+        side("left"),
+        side("bottom"),
+        side("right"),
+        side("top"),
+    ]
+}
+
+/// The box of a finding covers what is on its own page only. The report names the other pages that
+/// the element is on, and where it is there.
+#[test]
+fn elements_have_a_box_on_each_of_their_pages() {
+    let found = listed("table-cells/missing", "place-table-two-pages");
+    let [table] = found.as_slice() else {
+        panic!("{found:?}");
+    };
+    let element = &table["element"];
+    let [next] = element["otherPages"].as_array().unwrap().as_slice() else {
+        panic!("{element}");
+    };
+    assert_eq!(whole(table), [1, 470, 68, 539, 80]);
+    assert_eq!(whole(next), [2, 45, 688, 114, 700]);
+    assert_eq!(element["path"], "Document/Table");
+    assert_eq!(element["pageCount"], 2);
+}
+
+/// A finding about a structure element says which one it is, in fields of its own.
+#[test]
+fn findings_name_their_structure_element() {
+    let name = "place-figure-lines";
+    let found = listed("figure-alt/missing", name);
+    let [figure] = found.as_slice() else {
+        panic!("{found:?}");
+    };
+    // The lines are 4 points wide.
+    assert_eq!(whole(figure), [1, 98, 398, 302, 602]);
+    let element = &figure["element"];
+    assert_eq!(element["path"], "Document/Figure");
+    assert_eq!(element["pageCount"], serde_json::Value::Null);
+    let object = u32::try_from(element["objectNumber"].as_u64().unwrap()).unwrap();
+    let doc = lopdf::Document::load_mem(&build(name)).unwrap();
+    let object = doc.get_dictionary((object, 0)).unwrap();
+    assert_eq!(object.get(b"S").unwrap().as_name().unwrap(), b"Figure");
+}
+
+/// Paths on a page have a place each, up to a limit for each page. All of them are counted.
+#[test]
+fn untagged_paths_have_places() {
+    let (id, name) = ("content-tagging/untagged-path", "place-line-art");
+    let found: Vec<_> = listed(id, name).iter().map(whole).collect();
+    assert_eq!(found[..2], [[1, 99, 499, 301, 501], [1, 72, 400, 77, 405]]);
+    let on_page = |page| found.iter().filter(|place| place[0] == page).count();
+    assert_eq!((on_page(1), on_page(2)), (50, 1_000));
+    let report = Scanner::scan_bytes(&build(name), name, None).unwrap();
+    let issue = report.issues.iter().find(|issue| issue.id == id).unwrap();
+    assert_eq!(issue.occurrence_count, 1_150);
+}
+
+/// Two findings in one place are two entries if they are about different things.
+#[test]
+fn findings_in_one_place_are_told_apart() {
+    let found = listed("link-tagging/untagged", "place-links");
+    let contexts: Vec<_> = found.iter().map(|place| &place["context"]).collect();
+    assert_eq!(contexts.len(), 2, "{contexts:?}");
+    assert_ne!(contexts[0], contexts[1]);
+    assert_eq!(whole(&found[0]), whole(&found[1]));
+}
+
+/// Content in a form that is turned has the smallest upright box around it.
+#[test]
+fn turned_content_has_a_box_around_it() {
+    // Six glyphs of 12 points each, from 4 points below the line to 16 above it.
+    let text = listed("content-tagging/untagged-text", "place-turned-form");
+    assert_eq!(whole(&text[0]), [1, 289, 197, 354, 262]);
+    let path = listed("content-tagging/untagged-path", "place-turned-form");
+    assert_eq!(whole(&path[0]), [1, 251, 235, 335, 320]);
+    let image = listed("content-tagging/untagged-image", "place-turned-form");
+    assert_eq!(whole(&image[0]), [1, 215, 271, 300, 356]);
+}
+
+/// The sides of a box are in order and have at most three decimals.
+#[test]
+fn boxes_are_in_order() {
+    let found = listed("annotation-tagging/untagged", "annot-inverted-rect");
+    let bounds = &found[0]["bounds"];
+    let side = |name: &str| bounds[name].as_f64().unwrap();
+    assert!(side("left") < side("right") && side("bottom") < side("top"));
+}

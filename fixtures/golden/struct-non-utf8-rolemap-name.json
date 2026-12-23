@@ -138,7 +138,16 @@
       "occurrences": [
         {
           "pageNumber": 1,
-          "context": "Structure element Document/Box�"
+          "bounds": {
+            "left": 50.0,
+            "bottom": 700.0,
+            "right": 100.0,
+            "top": 750.0
+          },
+          "element": {
+            "path": "Document/Box�",
+            "objectNumber": 8
+          }
         }
       ]
     },
@@ -162,7 +171,16 @@
       "occurrences": [
         {
           "pageNumber": 1,
-          "context": "Structure element Document/Box�"
+          "bounds": {
+            "left": 50.0,
+            "bottom": 700.0,
+            "right": 100.0,
+            "top": 750.0
+          },
+          "element": {
+            "path": "Document/Box�",
+            "objectNumber": 8
+          }
         }
       ]
     }

@@ -30,7 +30,9 @@ Limits for the content of a page:
 
 ## What a report lists
 
-A finding lists at most 10,000 places without a position for each page, and all findings together list at most 1,000,000 places. `occurrenceCount` and `pages` still count all of them.
+A finding lists at most 10,000 places without a position for each page, and all findings together list at most 1,000,000 places. Of line art that is neither tagged nor an artifact, a report lists at most 1,000 places for each page. `occurrenceCount` and `pages` still count all of them.
+
+The place of a structure element that is on several pages has its box on at most 100 of the other pages (`element.otherPages`), and all places together have at most 100,000 of these boxes. `element.pageCount` still counts all pages.
 
 A place of a JPEG picture can have a preview (`snippet.imageData`). A picture has it only at the first of its places, and all previews together have at most 12 MiB of image data. Pictures for which there is no room have none.
 

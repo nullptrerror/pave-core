@@ -125,6 +125,10 @@
             "bottom": 565.6,
             "right": 79.2,
             "top": 577.6
+          },
+          "element": {
+            "path": "Document/Table/TR[3]/TD[1]/P[2]",
+            "objectNumber": 24
           }
         }
       ]

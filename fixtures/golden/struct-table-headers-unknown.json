@@ -129,7 +129,11 @@
             "right": 100.8,
             "top": 609.6
           },
-          "context": "/Headers names \"other\""
+          "context": "/Headers names \"other\"",
+          "element": {
+            "path": "Document/Table/TR[2]/TD",
+            "objectNumber": 14
+          }
         }
       ]
     },
@@ -156,6 +160,10 @@
             "bottom": 617.6,
             "right": 100.8,
             "top": 629.6
+          },
+          "element": {
+            "path": "Document/Table/TR[1]/TH",
+            "objectNumber": 12
           }
         }
       ]

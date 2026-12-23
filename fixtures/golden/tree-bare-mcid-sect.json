@@ -118,7 +118,11 @@
       "documentOccurrences": 1,
       "occurrences": [
         {
-          "context": "Structure element Document/Sect"
+          "context": "Structure element Document/Sect",
+          "element": {
+            "path": "Document/Sect",
+            "objectNumber": 10
+          }
         }
       ]
     }

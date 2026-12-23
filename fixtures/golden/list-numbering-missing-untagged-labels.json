@@ -128,7 +128,11 @@
             "right": 144.0,
             "top": 629.6
           },
-          "context": "The items start with (a) and (b)"
+          "context": "The items start with (a) and (b)",
+          "element": {
+            "path": "Document/L",
+            "objectNumber": 10
+          }
         }
       ]
     },
@@ -158,7 +162,11 @@
             "right": 144.0,
             "top": 629.6
           },
-          "context": "The labels start with (a) and (b)"
+          "context": "The labels start with (a) and (b)",
+          "element": {
+            "path": "Document/L",
+            "objectNumber": 10
+          }
         }
       ]
     }

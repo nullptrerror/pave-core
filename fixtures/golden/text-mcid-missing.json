@@ -121,7 +121,11 @@
       "occurrences": [
         {
           "pageNumber": 1,
-          "context": "Structure element Document/P[2]"
+          "context": "Structure element Document/P[2]",
+          "element": {
+            "path": "Document/P[2]",
+            "objectNumber": 10
+          }
         }
       ]
     },
@@ -142,7 +146,11 @@
       "occurrences": [
         {
           "pageNumber": 1,
-          "context": "Structure element Document/P[2]"
+          "context": "Structure element Document/P[2]",
+          "element": {
+            "path": "Document/P[2]",
+            "objectNumber": 10
+          }
         }
       ]
     },
@@ -164,7 +172,11 @@
       "occurrences": [
         {
           "pageNumber": 1,
-          "context": "Identifier 9 is not in the content of page 1 (Document/P[2])"
+          "context": "Identifier 9 is not in the content of page 1 (Document/P[2])",
+          "element": {
+            "path": "Document/P[2]",
+            "objectNumber": 10
+          }
         }
       ]
     }

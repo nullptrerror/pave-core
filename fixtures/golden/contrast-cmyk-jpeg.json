@@ -131,6 +131,10 @@
           "snippet": {
             "kind": "image",
             "imageData": "data:image/jpeg;base64,/9j/2wBDAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/wAAUCAAIAAgEAREAAhEAAxEABBEA/8QAHwAAAAAMAAAAAAAAAAAAAAAAAAECAwQFBgcICQoL/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAA4EAQACAAMABAAAPwCC9b/0ZC3/AL//2Q=="
+          },
+          "element": {
+            "path": "Document/P[3]",
+            "objectNumber": 26
           }
         },
         {
@@ -145,6 +149,10 @@
           "snippet": {
             "kind": "image",
             "imageData": "data:image/jpeg;base64,/9j/7gAOQWRvYmUAZAAAAAAA/9sAQwABAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB/8AAFAgACAAIBAERAAIRAAMRAAQRAP/EAB8AAAAADAAAAAAAAAAAAAAAAAABAgMEBQYHCAkKC//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAOBAEAAgADAAQAAD8AgvW/9GQt/wC//9k="
+          },
+          "element": {
+            "path": "Document/P[4]",
+            "objectNumber": 27
           }
         },
         {
@@ -159,6 +167,10 @@
           "snippet": {
             "kind": "image",
             "imageData": "data:image/jpeg;base64,/9j/7gAOQWRvYmUAZAAAAAAA/9sAQwABAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB/8AAFAgACAAIBAERAAIRAAMRAAQRAP/EAB8AAAAADAAAAAAAAAAAAAAAAAABAgMEBQYHCAkKC//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAOBAEAAgADAAQAAD8AgvW/9GQt/wC//9k="
+          },
+          "element": {
+            "path": "Document/P[5]",
+            "objectNumber": 28
           }
         },
         {
@@ -173,6 +185,10 @@
           "snippet": {
             "kind": "image",
             "imageData": "data:image/jpeg;base64,/9j/7gAOQWRvYmUAZAAAAAAA/9sAQwABAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB/8AAFAgACAAIBAERAAIRAAMRAAQRAP/EAB8AAAAADAAAAAAAAAAAAAAAAAABAgMEBQYHCAkKC//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAOBAEAAgADAAQAAD8AjIV/CC9X8P/Z"
+          },
+          "element": {
+            "path": "Document/P[6]",
+            "objectNumber": 29
           }
         },
         {
@@ -187,6 +203,10 @@
           "snippet": {
             "kind": "image",
             "imageData": "data:image/jpeg;base64,/9j/7gAOQWRvYmUAZAAAAAAC/9sAQwABAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB/8AAFAgACAAIBAERAAIRAAMRAAQRAP/EAB8AAAAADAAAAAAAAAAAAAAAAAABAgMEBQYHCAkKC//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAOBAEAAgADAAQAAD8AqeEidLHW/wDf/9k="
+          },
+          "element": {
+            "path": "Document/P[7]",
+            "objectNumber": 30
           }
         },
         {
@@ -201,6 +221,10 @@
           "snippet": {
             "kind": "image",
             "imageData": "data:image/jpeg;base64,/9j/7gAOQWRvYmUAZAAAAAAC/9sAQwABAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB/8AAFAgACAAIBAERAAIRAAMRAAQRAP/EAB8AAAAADAAAAAAAAAAAAAAAAAABAgMEBQYHCAkKC//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAOBAEAAgADAAQAAD8Apf09hM4V/D//2Q=="
+          },
+          "element": {
+            "path": "Document/P[8]",
+            "objectNumber": 31
           }
         },
         {
@@ -215,6 +239,10 @@
           "snippet": {
             "kind": "image",
             "imageData": "data:image/jpeg;base64,/9j/2wBDAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/wAAUCAAIAAgEAREAAhEAAxEABBEA/8QAHwAAAAAMAAAAAAAAAAAAAAAAAAECAwQFBgcICQoL/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAA4EAQACAAMABAAAPwCp4SJ0sdb/AN//2Q=="
+          },
+          "element": {
+            "path": "Document/P[9]",
+            "objectNumber": 32
           }
         },
         {
@@ -229,6 +257,10 @@
           "snippet": {
             "kind": "image",
             "imageData": "data:image/jpeg;base64,/9j/2wBDAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/wAAUCAAIAAgEAREAAhEAAxEABBEA/8QAHwAAAAAMAAAAAAAAAAAAAAAAAAECAwQFBgcICQoL/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAA4EAQACAAMABAAAPwCC9b/0ZC3/AL//2Q=="
+          },
+          "element": {
+            "path": "Document/P[11]",
+            "objectNumber": 34
           }
         },
         {
@@ -243,6 +275,10 @@
           "snippet": {
             "kind": "image",
             "imageData": "data:image/jpeg;base64,/9j/7gAOQWRvYmUAZAAAAAAA/9sAQwABAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB/8AAFAgACAAIBAERAAIRAAMRAAQRAP/EAB8AAAAADAAAAAAAAAAAAAAAAAABAgMEBQYHCAkKC//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAOBAEAAgADAAQAAD8AgvW/9GQt/wC//9k="
+          },
+          "element": {
+            "path": "Document/P[12]",
+            "objectNumber": 35
           }
         },
         {
@@ -257,6 +293,10 @@
           "snippet": {
             "kind": "image",
             "imageData": "data:image/jpeg;base64,/9j/7gAOQWRvYmUAZAAAAAAA/9sAQwABAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB/8AAFAgACAAIBAERAAIRAAMRAAQRAP/EAB8AAAAADAAAAAAAAAAAAAAAAAABAgMEBQYHCAkKC//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAOBAEAAgADAAQAAD8AgvW/9GQt/wC//9k="
+          },
+          "element": {
+            "path": "Document/P[13]",
+            "objectNumber": 36
           }
         },
         {
@@ -271,6 +311,10 @@
           "snippet": {
             "kind": "image",
             "imageData": "data:image/jpeg;base64,/9j/7gAOQWRvYmUAZAAAAAAA/9sAQwABAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB/8AAFAgACAAIBAERAAIRAAMRAAQRAP/EAB8AAAAADAAAAAAAAAAAAAAAAAABAgMEBQYHCAkKC//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAOBAEAAgADAAQAAD8AjIV/CC9X8P/Z"
+          },
+          "element": {
+            "path": "Document/P[14]",
+            "objectNumber": 37
           }
         },
         {
@@ -285,6 +329,10 @@
           "snippet": {
             "kind": "image",
             "imageData": "data:image/jpeg;base64,/9j/7gAOQWRvYmUAZAAAAAAC/9sAQwABAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB/8AAFAgACAAIBAERAAIRAAMRAAQRAP/EAB8AAAAADAAAAAAAAAAAAAAAAAABAgMEBQYHCAkKC//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAOBAEAAgADAAQAAD8AqeEidLHW/wDf/9k="
+          },
+          "element": {
+            "path": "Document/P[15]",
+            "objectNumber": 38
           }
         },
         {
@@ -299,6 +347,10 @@
           "snippet": {
             "kind": "image",
             "imageData": "data:image/jpeg;base64,/9j/7gAOQWRvYmUAZAAAAAAC/9sAQwABAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB/8AAFAgACAAIBAERAAIRAAMRAAQRAP/EAB8AAAAADAAAAAAAAAAAAAAAAAABAgMEBQYHCAkKC//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAOBAEAAgADAAQAAD8Apf09hM4V/D//2Q=="
+          },
+          "element": {
+            "path": "Document/P[16]",
+            "objectNumber": 39
           }
         },
         {
@@ -313,6 +365,10 @@
           "snippet": {
             "kind": "image",
             "imageData": "data:image/jpeg;base64,/9j/2wBDAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/wAAUCAAIAAgEAREAAhEAAxEABBEA/8QAHwAAAAAMAAAAAAAAAAAAAAAAAAECAwQFBgcICQoL/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAA4EAQACAAMABAAAPwCp4SJ0sdb/AN//2Q=="
+          },
+          "element": {
+            "path": "Document/P[17]",
+            "objectNumber": 40
           }
         }
       ]
@@ -486,9 +542,9 @@
           "pageNumber": 1,
           "bounds": {
             "left": 72.0,
-            "bottom": -2.4000000000000004,
+            "bottom": -2.4,
             "right": 100.8,
-            "top": 9.600000000000001
+            "top": 9.6
           },
           "context": "Contrast ratio 1.79:1 (minimum 4.5:1 for normal text, 12.0 pt)"
         }

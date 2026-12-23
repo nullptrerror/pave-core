@@ -4,7 +4,7 @@
 //! The fixtures: each a function building one PDF from `basic()`, a clean tagged PDF/UA document
 //! with a heading and a paragraph, changed in one way. Names say what is wrong; `about` says how.
 use super::builder::{name, pdf_str, rect, text_string, with_shorter_length, Doc, Fixture};
-use super::{appearances, icc, part_2, text_contrast};
+use super::{appearances, icc, part_2, places, text_contrast};
 use lopdf::{dictionary, Object, Stream};
 
 /// The clean document: a level-1 heading and a paragraph on one page.
@@ -460,6 +460,7 @@ pub fn all() -> Vec<Fixture> {
         text(),
         fonts(),
         contrast(),
+        place(),
     ]
     .into_iter()
     .flatten()
@@ -4802,4 +4803,12 @@ fn page_tree(doc: &mut lopdf::Document) -> &mut lopdf::Dictionary {
     let root = doc.catalog().unwrap().get(b"Pages").unwrap();
     let root = root.as_reference().unwrap();
     doc.get_dictionary_mut(root).unwrap()
+}
+
+fixtures! { place;
+    "place-table-two-pages" => "a table without header cells whose rows are at the bottom of a page and at the top of the next", places::table_on_two_pages;
+    "place-line-art" => "50 boxes on a page that are neither tagged nor artifacts, one of them a line, and 1,100 on the next page", || places::untagged_boxes(50, 1_100);
+    "place-figure-lines" => "a figure without alternative text and /BBox that consists of two lines", places::figure_of_lines;
+    "place-links" => "two links to different addresses that are not tagged, one on top of the other", places::links_in_one_place;
+    "place-turned-form" => "a text, a box and an image that are not tagged, in a form that is turned by 45 degrees", places::turned_form;
 }

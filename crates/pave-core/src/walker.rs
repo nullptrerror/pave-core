@@ -692,21 +692,9 @@ fn standard_widths(doc: &Document, font: &Dictionary, index: usize) -> Result<Ve
     };
     Ok(glyphs.iter().map(|g| width(g)).collect())
 }
-type RunSpan = (Matrix, Vec<[f64; 2]>);
-type RunGlyphs = (Vec<[f64; 4]>, Vec<[f64; 4]>, RunSpan);
-type GlyphCellsResult = Result<
-    (
-        Vec<Vec<[f64; 4]>>,
-        Vec<Vec<[f64; 4]>>,
-        f64,
-        Matrix,
-        Vec<RunSpan>,
-    ),
-    String,
->;
-
-/// Text-space glyph cells of one show operator (`[x0, bottom, x1, top]`), grouped per string
-type FastGlyphCellsResult = Result<
+/// The boxes of the runs of a show operator and of their glyphs in device space, the indices of the
+/// runs that have glyphs (`None`: all), and the text matrix after them.
+type GlyphCells = Result<
     (
         Vec<[f64; 4]>,
         Vec<Vec<[f64; 4]>>,
@@ -741,15 +729,16 @@ fn extend_bbox(box_opt: &mut Option<[f64; 4]>, p: [f64; 2]) {
     });
 }
 
-/// `glyph_cells` for horizontal text outside forms: the boxes of the runs and of their glyphs in
-/// device space, the indices of the runs that have glyphs (`None`: all), and the text matrix
-/// after them.
-fn glyph_cells_fast(
+/// The boxes of a show operator, which has a run for each string.
+fn glyph_cells(
     font: &FontWidths,
     show: &Object,
     state: &State,
     codes: &mut Vec<(u32, usize)>,
-) -> FastGlyphCellsResult {
+) -> GlyphCells {
+    if let Some(writing) = &font.writing {
+        return vertical_glyph_cells(font, writing, show, state);
+    }
     let (size, scale) = (state.font_size, state.horizontal_scale);
     let (bottom, top) = (
         state.rise + font.descent / 1000. * size,
@@ -940,203 +929,34 @@ fn glyph_cells_fast(
     Ok((run_rects, glyph_rects, kept_opt, tm))
 }
 
-/// (a `TJ` array yields one group per string element), plus device-space cells, total advance,
-/// resulting text matrix, and per-run start matrices and glyph spans.
-fn glyph_cells(
-    font: &FontWidths,
-    show: &Object,
-    state: &State,
-    codes: &mut Vec<(u32, usize)>,
-) -> GlyphCellsResult {
-    if let Some(writing) = &font.writing {
-        return vertical_glyph_cells(font, writing, show, state);
-    }
-    let (size, scale) = (state.font_size, state.horizontal_scale);
-    let (bottom, top) = (
-        state.rise + font.descent / 1000. * size,
-        state.rise + font.ascent / 1000. * size,
-    );
-    let mut x = 0.;
-    let mut runs = Vec::new();
-    let mut devices = Vec::new();
-    let mut spans = Vec::new();
-    let mut tm = state.text_matrix;
-    let mut glyphs = |bytes: &[u8], x: &mut f64, tm: &mut Matrix, fold: Option<f64>| -> RunGlyphs {
-        font.codes_into(bytes, codes);
-        let n = codes.len().max(1);
-        let mut cells = Vec::with_capacity(n);
-        let mut device = Vec::with_capacity(n);
-        let mut span = Vec::with_capacity(n);
-        let start = *tm;
-        let (mut widths, mut t, mut count, mut spaces) = (0., 0., 0., 0.);
-        let mut wide_spaces = 0.;
-        let bm2 = start[2] * bottom;
-        let bm3 = start[3] * bottom;
-        let tm2 = start[2] * top;
-        let tm3 = start[3] * top;
-        if codes.is_empty() && !bytes.is_empty() && font.two_byte {
-            let w = -state.char_space * scale;
-            cells.push([*x, bottom, *x + w, top]);
-            let corners = [
-                point(start, 0., bottom),
-                point(start, w, bottom),
-                point(start, w, top),
-                point(start, 0., top),
-            ]
-            .map(|p| point(state.ctm, p[0], p[1]));
-            device.push(bbox(&corners).unwrap());
-            span.push([0., w]);
-        }
-        for &(code, length) in codes.iter() {
-            let w_units = font.width(code, length);
-            let w_em = w_units / 1000.;
-            let w_scaled = w_em * size;
-            let advance = w_scaled * scale;
-            cells.push([*x, bottom, *x + advance, top]);
-            let t0 = t;
-            let t1 = t + advance;
-            let p0 = [
-                start[0] * t0 + bm2 + start[4],
-                start[1] * t0 + bm3 + start[5],
-            ];
-            let p1 = [
-                start[0] * t1 + bm2 + start[4],
-                start[1] * t1 + bm3 + start[5],
-            ];
-            let p2 = [
-                start[0] * t1 + tm2 + start[4],
-                start[1] * t1 + tm3 + start[5],
-            ];
-            let p3 = [
-                start[0] * t0 + tm2 + start[4],
-                start[1] * t0 + tm3 + start[5],
-            ];
-            let corners = [p0, p1, p2, p3].map(|p| point(state.ctm, p[0], p[1]));
-            device.push(bbox(&corners).unwrap());
-            span.push([t, t + advance + wide_spaces * state.word_space * scale]);
-            if length != 1 && code == 32 {
-                wide_spaces += 1.;
-            }
-            // Word spacing applies to the single-byte code 32 (ISO 32000-1, 9.3.3).
-            let word = if length == 1 && code == 32 {
-                state.word_space
-            } else {
-                0.
-            };
-            *x += advance + (state.char_space + word) * scale;
-            t += (w_scaled + state.char_space + word) * scale;
-            widths += w_em;
-            count += 1.;
-            if length == 1 && code == 32 {
-                spaces += 1.;
-            }
-        }
-        // Advance text matrix in one translation, scaling by `tz / 100.0` last to preserve precision.
-        let tx = ((widths - fold.unwrap_or(0.) / 1000.) * size
-            + count * state.char_space
-            + spaces * state.word_space)
-            * state.tz
-            / 100.;
-        *tm = [
-            start[0],
-            start[1],
-            start[2],
-            start[3],
-            tx * start[0] + start[4],
-            tx * start[1] + start[5],
-        ];
-        (cells, device, (start, span))
-    };
-    match show {
-        Object::String(bytes, _) => {
-            let (c, d, g) = glyphs(bytes, &mut x, &mut tm, None);
-            runs.push(c);
-            devices.push(d);
-            spans.push(g);
-        }
-        Object::Array(items) => {
-            let number = |o: &Object| o.as_float().ok().map(decimal);
-            let numbers = |from: usize| -> f64 {
-                let mut sum = 0.;
-                for o in &items[from..] {
-                    if matches!(o, Object::String(..)) {
-                        break;
-                    }
-                    sum += number(o).unwrap_or(0.);
-                }
-                sum
-            };
-            let after_string =
-                |k: usize| k > 0 && matches!(&items[k - 1], Object::String(b, _) if !b.is_empty());
-            for (k, item) in items.iter().enumerate() {
-                match item {
-                    Object::String(bytes, _) => {
-                        let fold = if bytes.is_empty()
-                            || !matches!(
-                                items.get(k + 1),
-                                Some(Object::Integer(_) | Object::Real(_))
-                            ) {
-                            None
-                        } else {
-                            Some(numbers(k + 1))
-                        };
-                        let (c, d, g) = glyphs(bytes, &mut x, &mut tm, fold);
-                        runs.push(c);
-                        devices.push(d);
-                        spans.push(g);
-                    }
-                    Object::Integer(_) | Object::Real(_) => {
-                        let n = decimal(item.as_float().map_err(error)?);
-                        x -= n / 1000. * size * scale;
-                        if !after_string(k)
-                            && !(k > 0
-                                && matches!(&items[k - 1], Object::Integer(_) | Object::Real(_)))
-                        {
-                            let tx = ((0. - numbers(k) / 1000.) * size
-                                + 0. * state.char_space
-                                + 0. * state.word_space)
-                                * state.tz
-                                / 100.;
-                            tm = [
-                                tm[0],
-                                tm[1],
-                                tm[2],
-                                tm[3],
-                                tx * tm[0] + tm[4],
-                                tx * tm[1] + tm[5],
-                            ];
-                        }
-                    }
-                    _ => {}
-                }
-            }
-        }
-        _ => return Err(error("invalid text show string")),
-    }
-    Ok((runs, devices, x, tm, spans))
-}
 /// `glyph_cells` for a font that writes vertically (ISO 32000-1, 9.7.4.3): each glyph's box
 /// lies around its vertical origin (x from -vx to w0 - vx, horizontal scaling applied; y from
 /// Descent - vy to Ascent - vy, plus the rise), and the origin moves by ty = w1y Tfs / 1000 +
-/// Tc (+ Tw for the single-byte code 32); a TJ number moves it by -n Tfs / 1000. The cells and
-/// spans are in a line frame running down the column (u, v) = (-y, x): each run's start
-/// matrix is followed by that turn, so a run's box and its glyph boxes map as for horizontal
-/// text; its cells span the run's widest glyph across the column.
+/// Tc (+ Tw for the single-byte code 32); a TJ number moves it by -n Tfs / 1000. The box of a run
+/// is as wide as its widest glyph.
 fn vertical_glyph_cells(
     font: &FontWidths,
     writing: &VerticalMetrics,
     show: &Object,
     state: &State,
-) -> GlyphCellsResult {
-    const LINE: Matrix = [0., -1., 1., 0., 0., 0.];
+) -> GlyphCells {
     let (s, scale) = (state.font_size / 1000., state.horizontal_scale);
-    let mut u = 0.;
     let mut tm = state.text_matrix;
-    let (mut runs, mut devices, mut spans) = (Vec::new(), Vec::new(), Vec::new());
-    let string = |bytes: &[u8], u: &mut f64, tm: &mut Matrix| {
+    let (mut run_rects, mut glyph_rects) = (Vec::new(), Vec::new());
+    let (mut kept, mut run_count) = (Vec::new(), 0);
+    let mut string = |bytes: &[u8], tm: &mut Matrix| {
         let start = *tm;
-        let (mut cells, mut device, mut span) = (Vec::new(), Vec::new(), Vec::new());
-        let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+        let to_device = multiply(state.ctm, start);
+        let cell = |x0: f64, x1: f64, y0: f64, y1: f64| {
+            bbox4(
+                point(to_device, x0, y0),
+                point(to_device, x1, y0),
+                point(to_device, x1, y1),
+                point(to_device, x0, y1),
+            )
+        };
+        let mut cells = Vec::new();
+        let mut around: Option<[f64; 4]> = None;
         let mut t = 0.;
         for (code, length) in font.codes(bytes) {
             let w0 = font.width(code, length);
@@ -1147,33 +967,21 @@ fn vertical_glyph_cells(
             ]);
             let (x0, x1) = (-vx * s * scale, (w0 - vx) * s * scale);
             let (y0, y1) = (
-                (font.descent - vy) * s + state.rise,
-                (font.ascent - vy) * s + state.rise,
+                (font.descent - vy) * s + state.rise - t,
+                (font.ascent - vy) * s + state.rise - t,
             );
-            cells.push([*u - y1, x0, *u - y0, x1]);
-            span.push([t - y1, t - y0]);
-            let corners = [
-                point(start, x0, y0 - t),
-                point(start, x1, y0 - t),
-                point(start, x1, y1 - t),
-                point(start, x0, y1 - t),
-            ]
-            .map(|p| point(state.ctm, p[0], p[1]));
-            device.push(bbox(&corners).unwrap());
-            lo = f64::min(lo, x0);
-            hi = f64::max(hi, x1);
+            cells.push(cell(x0, x1, y0, y1));
+            // From the first glyph to the last, in the direction of the text.
+            around = Some(match around {
+                Some([left, right, _, top]) => [left.min(x0), right.max(x1), y0, top],
+                None => [x0, x1, y0, y1],
+            });
             let word = if length == 1 && code == 32 {
                 state.word_space
             } else {
                 0.
             };
-            let ty = w1 * s + state.char_space + word;
-            t -= ty;
-            *u -= ty;
-        }
-        for c in &mut cells {
-            c[1] = lo;
-            c[3] = hi;
+            t -= w1 * s + state.char_space + word;
         }
         *tm = [
             start[0],
@@ -1183,38 +991,24 @@ fn vertical_glyph_cells(
             -t * start[2] + start[4],
             -t * start[3] + start[5],
         ];
-        (cells, device, (multiply(start, LINE), span))
-    };
-    let number = |n: f64, u: &mut f64, tm: &mut Matrix| {
-        let ty = -n / 1000. * state.font_size;
-        *u -= ty;
-        *tm = [
-            tm[0],
-            tm[1],
-            tm[2],
-            tm[3],
-            ty * tm[2] + tm[4],
-            ty * tm[3] + tm[5],
-        ];
+        if let Some([left, right, bottom, top]) = around {
+            run_rects.push(cell(left, right, bottom, top));
+            glyph_rects.push(cells);
+            kept.push(run_count);
+        }
+        run_count += 1;
     };
     match show {
-        Object::String(bytes, _) => {
-            let (c, d, g) = string(bytes, &mut u, &mut tm);
-            runs.push(c);
-            devices.push(d);
-            spans.push(g);
-        }
+        Object::String(bytes, _) => string(bytes, &mut tm),
         Object::Array(items) => {
             for item in items {
                 match item {
-                    Object::String(bytes, _) => {
-                        let (c, d, g) = string(bytes, &mut u, &mut tm);
-                        runs.push(c);
-                        devices.push(d);
-                        spans.push(g);
-                    }
+                    Object::String(bytes, _) => string(bytes, &mut tm),
                     Object::Integer(_) | Object::Real(_) => {
-                        number(decimal(item.as_float().map_err(error)?), &mut u, &mut tm)
+                        let n = decimal(item.as_float().map_err(error)?);
+                        let ty = -n / 1000. * state.font_size;
+                        tm[4] += ty * tm[2];
+                        tm[5] += ty * tm[3];
                     }
                     _ => {}
                 }
@@ -1222,7 +1016,8 @@ fn vertical_glyph_cells(
         }
         _ => return Err(error("invalid text show string")),
     }
-    Ok((runs, devices, u, tm, spans))
+    let all = kept.len() == run_count;
+    Ok((run_rects, glyph_rects, (!all).then_some(kept), tm))
 }
 /// Preserves parsed `f64` PDF real values without `f32` truncation.
 pub fn decimal(value: f64) -> f64 {
@@ -1822,14 +1617,6 @@ fn multiply(a: Matrix, b: Matrix) -> Matrix {
 fn point(m: Matrix, x: f64, y: f64) -> [f64; 2] {
     [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]
 }
-fn invert(m: Matrix) -> Option<Matrix> {
-    let det = m[0] * m[3] - m[1] * m[2];
-    if det.abs() < 1e-12 {
-        return None;
-    }
-    let (a, b, c, d) = (m[3] / det, -m[1] / det, -m[2] / det, m[0] / det);
-    Some([a, b, c, d, -(a * m[4] + c * m[5]), -(b * m[4] + d * m[5])])
-}
 /// Returns whether an axis-aligned clip rectangle spans at least 1.5 units on both axes
 /// on a 1/64-unit quantized grid.
 fn clip_rect_rounds_out(r: [f64; 4]) -> bool {
@@ -1908,41 +1695,6 @@ fn geometric_cubic_extrema(
     }
     (out, len)
 }
-/// Axis extrema of a cubic Bezier curve (`B'(t) = 0`, quadratic formula in user space).
-/// Returns `(points, len)` on the stack (at most 4 points).
-fn cubic_extrema(p0: [f64; 2], p1: [f64; 2], p2: [f64; 2], p3: [f64; 2]) -> ([[f64; 2]; 4], usize) {
-    let at = |t: f64| {
-        let u = 1.0 - t;
-        let (u2, t2) = (u * u, t * t);
-        let (u3, t3) = (u2 * u, t2 * t);
-        [0, 1].map(|k| u3 * p0[k] + 3.0 * t * u2 * p1[k] + 3.0 * t2 * u * p2[k] + t3 * p3[k])
-    };
-    let mut out = [[0.0; 2]; 4];
-    let mut len = 0usize;
-    for k in 0..2 {
-        let (a0, a1, a2, a3) = (p0[k], p1[k], p2[k], p3[k]);
-        let d = (0.0 - a0) * (a2 - a3) + a1 * a1 - a1 * (a2 + a3) + a2 * a2;
-        if d < 0.0 {
-            continue;
-        }
-        let a = a0 - 3.0 * a1 + 3.0 * a2 - a3;
-        if a == 0.0 {
-            continue;
-        }
-        let s = d.sqrt();
-        for t in [
-            (s + a0 - 2.0 * a1 + a2) / a,
-            (0.0 - s + a0 - 2.0 * a1 + a2) / a,
-        ] {
-            if (0.0..=1.0).contains(&t) {
-                out[len] = at(t);
-                len += 1;
-            }
-        }
-    }
-    (out, len)
-}
-
 /// Whether a closed polygon is an axis-aligned rectangle (its bounds are the region).
 fn is_axis_rectangle(points: &[[f64; 2]]) -> bool {
     let mut p = [[0.0f64; 2]; 4];
@@ -2632,21 +2384,6 @@ fn encode_opt_usizes(items: Option<&[usize]>, out: &mut Vec<u8>) {
     crate::leafcode::length(items.len(), out);
     for &n in items {
         crate::leafcode::unsigned(n as u64, out);
-    }
-}
-
-fn encode_opt_flips(flips: Option<&[[bool; 2]]>, out: &mut Vec<u8>) {
-    let Some(flips) = flips else {
-        out.push(0);
-        return;
-    };
-    out.push(8);
-    crate::leafcode::length(flips.len(), out);
-    for &[fx, fy] in flips {
-        out.push(8);
-        crate::leafcode::length(2, out);
-        out.push(if fx { 2 } else { 1 });
-        out.push(if fy { 2 } else { 1 });
     }
 }
 
@@ -3400,10 +3137,6 @@ impl<'a> Walker<'a> {
                     });
                 }
             }
-            // A Form XObject's content: the matrix from its space to the page (Matrix x CTM at Do).
-            if state.base_ctm != IDENTITY {
-                r.set_f64_slice("placement", &state.base_ctm);
-            }
         });
     }
     /// Records a colour operator whose operand count does not match its colour space.
@@ -3449,17 +3182,13 @@ impl<'a> Walker<'a> {
         let mut compatibility = 0usize;
         let mut state = initial;
         state.base_ctm = state.ctm;
-        let track_user_path = state.base_ctm != IDENTITY;
         let mut stack = Vec::new();
         let mut marks = inherited_marks.to_vec();
         let mut marks_cache = MarksCache::from_marks(&marks);
         let mut path_box: Option<[f64; 4]> = None;
-        // The path in user space (points, rectangles' corners, curves' extrema): its box.
-        let mut upath_box: Option<[f64; 4]> = None;
         // ISO 32000-1 Table 59: consecutive `m` overrides the previous `m` leaving no vestige.
-        // Defer extending `path_box`/`upath_box` until a segment, close, or paint commits it.
-        let mut pending_move: Option<([f64; 2], [f64; 2])> = None;
-        let mut ucur: [f64; 2] = [0., 0.];
+        // Defer extending `path_box` until a segment, close, or paint commits it.
+        let mut pending_move: Option<[f64; 2]> = None;
         // Device-space subpaths with flattened curves, for filled-area hit tests.
         let mut shape: Vec<Vec<[f64; 2]>> = Vec::new();
         // Per subpath of `shape`: whether it is closed (h, re, or s/b/b* for the last one).
@@ -3656,18 +3385,11 @@ impl<'a> Walker<'a> {
                     "l" => {
                         if objects.0 & 8 != 0 {
                             if let Some((x, y)) = num2(fast_nums, general_ops) {
-                                if let Some((mp, mu)) = pending_move.take() {
-                                    extend_bbox(&mut path_box, mp);
-                                    if track_user_path {
-                                        extend_bbox(&mut upath_box, mu);
-                                    }
+                                if let Some(start) = pending_move.take() {
+                                    extend_bbox(&mut path_box, start);
                                 }
                                 let p = point(state.ctm, x, y);
                                 extend_bbox(&mut path_box, p);
-                                if track_user_path {
-                                    extend_bbox(&mut upath_box, [x, y]);
-                                    ucur = [x, y];
-                                }
                                 if closed.last() == Some(&true) {
                                     let start =
                                         shape.last().and_then(|s| s.first()).copied().unwrap_or(p);
@@ -3689,9 +3411,6 @@ impl<'a> Walker<'a> {
                             if let Some((x, y)) = num2(fast_nums, general_ops) {
                                 objects.0 = 8;
                                 let p = point(state.ctm, x, y);
-                                if track_user_path {
-                                    ucur = [x, y];
-                                }
                                 if pending_move.is_some() {
                                     if let Some(last) = shape.last_mut() {
                                         last[0] = p;
@@ -3700,18 +3419,15 @@ impl<'a> Walker<'a> {
                                     shape.push(self.subpaths.points(p));
                                     closed.push(false);
                                 }
-                                pending_move = Some((p, [x, y]));
+                                pending_move = Some(p);
                                 return Ok(());
                             }
                         }
                     }
                     "h" => {
                         if num0(fast_nums, general_ops) {
-                            if let Some((mp, mu)) = pending_move.take() {
-                                extend_bbox(&mut path_box, mp);
-                                if track_user_path {
-                                    extend_bbox(&mut upath_box, mu);
-                                }
+                            if let Some(start) = pending_move.take() {
+                                extend_bbox(&mut path_box, start);
                             }
                             if let Some(c) = closed.last_mut() {
                                 *c = true;
@@ -3723,16 +3439,8 @@ impl<'a> Walker<'a> {
                         if objects.0 & 9 != 0 {
                             if let Some((x, y, w, h)) = num4(fast_nums, general_ops) {
                                 objects.0 = 8;
-                                if let Some((mp, mu)) = pending_move.take() {
-                                    extend_bbox(&mut path_box, mp);
-                                    if track_user_path {
-                                        extend_bbox(&mut upath_box, mu);
-                                    }
-                                }
-                                if track_user_path {
-                                    extend_bbox(&mut upath_box, [x, y]);
-                                    extend_bbox(&mut upath_box, [x + w, y + h]);
-                                    ucur = [x, y];
+                                if let Some(start) = pending_move.take() {
+                                    extend_bbox(&mut path_box, start);
                                 }
                                 let corners = [
                                     point(state.ctm, x, y),
@@ -3754,26 +3462,12 @@ impl<'a> Walker<'a> {
                     "c" => {
                         if objects.0 & 8 != 0 {
                             if let Some([x1, y1, x2, y2, x3, y3]) = num6(fast_nums, general_ops) {
-                                if let Some((mp, mu)) = pending_move.take() {
-                                    extend_bbox(&mut path_box, mp);
-                                    if track_user_path {
-                                        extend_bbox(&mut upath_box, mu);
-                                    }
+                                if let Some(start) = pending_move.take() {
+                                    extend_bbox(&mut path_box, start);
                                 }
                                 let p0 = point(state.ctm, x1, y1);
                                 let p1 = point(state.ctm, x2, y2);
                                 let end = point(state.ctm, x3, y3);
-                                if track_user_path {
-                                    let u0 = [x1, y1];
-                                    let u1 = [x2, y2];
-                                    let uend = [x3, y3];
-                                    extend_bbox(&mut upath_box, uend);
-                                    let (ext, elen) = cubic_extrema(ucur, u0, u1, uend);
-                                    for &ep in &ext[..elen] {
-                                        extend_bbox(&mut upath_box, ep);
-                                    }
-                                    ucur = uend;
-                                }
                                 if shape.last().and_then(|s| s.last()).is_none() {
                                     extend_bbox(&mut path_box, p0);
                                     extend_bbox(&mut path_box, p1);
@@ -4121,7 +3815,7 @@ impl<'a> Walker<'a> {
                                     .or_insert_with(hidden),
                                 None => hidden(),
                             };
-                        let mark = json!({"seq":self.sequence_count+1,"ocHidden":oc_hidden,"tag":String::from_utf8_lossy(tag),"mcid":mcid,"ownerId":owner,"streamObjectId":stream,"lang":property(b"Lang"),"actualText":property(b"ActualText"),"alt":property(b"Alt"),"expansionText":property(b"E"),"type":name_property(b"Type"),"subtype":name_property(b"Subtype"),"placement":(state.base_ctm!=IDENTITY).then_some(state.base_ctm)});
+                        let mark = json!({"seq":self.sequence_count+1,"ocHidden":oc_hidden,"tag":String::from_utf8_lossy(tag),"mcid":mcid,"ownerId":owner,"streamObjectId":stream,"lang":property(b"Lang"),"actualText":property(b"ActualText"),"alt":property(b"Alt"),"expansionText":property(b"E"),"type":name_property(b"Type"),"subtype":name_property(b"Subtype")});
                         // A sequence with replacement texts keeps its mark stack (enclosing marks, then its
                         // own): the texts of sequences that paint nothing are checked too.
                         let keeps_stack = !mark["alt"].is_null()
@@ -4178,9 +3872,6 @@ impl<'a> Walker<'a> {
                         };
                         let p = point(state.ctm, n[0], n[1]);
                         if op.operator == "m" {
-                            if track_user_path {
-                                ucur = [n[0], n[1]];
-                            }
                             if pending_move.is_some() {
                                 if let Some(last) = shape.last_mut() {
                                     last[0] = p;
@@ -4189,19 +3880,12 @@ impl<'a> Walker<'a> {
                                 shape.push(self.subpaths.points(p));
                                 closed.push(false);
                             }
-                            pending_move = Some((p, [n[0], n[1]]));
+                            pending_move = Some(p);
                         } else {
-                            if let Some((mp, mu)) = pending_move.take() {
-                                extend_bbox(&mut path_box, mp);
-                                if track_user_path {
-                                    extend_bbox(&mut upath_box, mu);
-                                }
+                            if let Some(start) = pending_move.take() {
+                                extend_bbox(&mut path_box, start);
                             }
                             extend_bbox(&mut path_box, p);
-                            if track_user_path {
-                                extend_bbox(&mut upath_box, [n[0], n[1]]);
-                                ucur = [n[0], n[1]];
-                            }
                             // After h, a segment starts a new subpath at the closed one's start (8.5.2.1).
                             if closed.last() == Some(&true) {
                                 let start =
@@ -4218,22 +3902,16 @@ impl<'a> Walker<'a> {
                         }
                     }
                     "h" => {
-                        if let Some((mp, mu)) = pending_move.take() {
-                            extend_bbox(&mut path_box, mp);
-                            if track_user_path {
-                                extend_bbox(&mut upath_box, mu);
-                            }
+                        if let Some(start) = pending_move.take() {
+                            extend_bbox(&mut path_box, start);
                         }
                         if let Some(c) = closed.last_mut() {
                             *c = true;
                         }
                     }
                     "c" | "v" | "y" => {
-                        if let Some((mp, mu)) = pending_move.take() {
-                            extend_bbox(&mut path_box, mp);
-                            if track_user_path {
-                                extend_bbox(&mut upath_box, mu);
-                            }
+                        if let Some(start) = pending_move.take() {
+                            extend_bbox(&mut path_box, start);
                         }
                         // (A curve's six numbers at most, and its three points, in arrays: lists only
                         // for more operands.)
@@ -4251,45 +3929,22 @@ impl<'a> Walker<'a> {
                         if !n.len().is_multiple_of(2) {
                             return Err(error("invalid curve").into());
                         }
-                        let (mut device, mut own) = ([[0.; 2]; 3], [[0.; 2]; 3]);
-                        let (all_points, all_own);
-                        let (points, u): (&[[f64; 2]], &[[f64; 2]]) = if listed {
+                        let mut device = [[0.; 2]; 3];
+                        let all_points;
+                        let points: &[[f64; 2]] = if listed {
                             all_points = n
                                 .as_chunks::<2>()
                                 .0
                                 .iter()
                                 .map(|n| point(state.ctm, n[0], n[1]))
                                 .collect::<Vec<_>>();
-                            all_own = n
-                                .as_chunks::<2>()
-                                .0
-                                .iter()
-                                .map(|n| [n[0], n[1]])
-                                .collect::<Vec<_>>();
-                            (&all_points, &all_own)
+                            &all_points
                         } else {
                             for (k, n) in n.as_chunks::<2>().0.iter().enumerate() {
                                 device[k] = point(state.ctm, n[0], n[1]);
-                                own[k] = [n[0], n[1]];
                             }
-                            (&device[..n.len() / 2], &own[..n.len() / 2])
+                            &device[..n.len() / 2]
                         };
-                        if track_user_path {
-                            if let Some(&end) = u.last() {
-                                let (c1, c2) = match (op.operator, u.len()) {
-                                    ("c", 3) => (u[0], u[1]),
-                                    ("v", 2) => (ucur, u[0]),
-                                    ("y", 2) => (u[0], end),
-                                    _ => (ucur, end),
-                                };
-                                extend_bbox(&mut upath_box, end);
-                                let (ext, elen) = cubic_extrema(ucur, c1, c2, end);
-                                for &ep in &ext[..elen] {
-                                    extend_bbox(&mut upath_box, ep);
-                                }
-                                ucur = end;
-                            }
-                        }
                         // Without a current point the control points stand in for the curve.
                         if shape.last().and_then(|s| s.last()).is_none() {
                             for &pt in points {
@@ -4324,16 +3979,8 @@ impl<'a> Walker<'a> {
                         let Some(n) = operand_numbers::<4>(self.doc, op.operands)? else {
                             return Err(error("invalid re").into());
                         };
-                        if let Some((mp, mu)) = pending_move.take() {
-                            extend_bbox(&mut path_box, mp);
-                            if track_user_path {
-                                extend_bbox(&mut upath_box, mu);
-                            }
-                        }
-                        if track_user_path {
-                            extend_bbox(&mut upath_box, [n[0], n[1]]);
-                            extend_bbox(&mut upath_box, [n[0] + n[2], n[1] + n[3]]);
-                            ucur = [n[0], n[1]];
+                        if let Some(start) = pending_move.take() {
+                            extend_bbox(&mut path_box, start);
                         }
                         let corners = [
                             (n[0], n[1]),
@@ -4917,11 +4564,8 @@ impl<'a> Walker<'a> {
                     }
                     "S" | "s" | "f" | "F" | "f*" | "B" | "B*" | "b" | "b*" | "n" => {
                         if op.operator != "n" || clip_pending {
-                            if let Some((mp, mu)) = pending_move.take() {
-                                extend_bbox(&mut path_box, mp);
-                                if track_user_path {
-                                    extend_bbox(&mut upath_box, mu);
-                                }
+                            if let Some(start) = pending_move.take() {
+                                extend_bbox(&mut path_box, start);
                             }
                         }
                         if op.operator != "n" {
@@ -4943,15 +4587,9 @@ impl<'a> Walker<'a> {
                                 u8::from(fills) | (u8::from(stroke) << 1),
                                 |r| {
                                     r.set_str("operator", op.operator);
-                                    if let Some(bounds) = &upath_box {
-                                        r.set_f64_slice("userBounds", bounds);
-                                    }
                                     r.set_bool("stroked", stroke);
                                     if stroke {
                                         let scale = scale_of(state.ctm);
-                                        if stream.is_some() {
-                                            r.set_f64("userLineWidth", state.line_width);
-                                        }
                                         r.set_f64("lineWidth", state.line_width * scale);
                                         if let Some(rare) = state.rare.as_deref() {
                                             if rare.line_cap != 0 {
@@ -5094,7 +4732,6 @@ impl<'a> Walker<'a> {
                             }
                         }
                         path_box = None;
-                        upath_box = None;
                         pending_move = None;
                         self.subpaths.keep(&mut shape);
                         closed.clear();
@@ -5461,183 +5098,19 @@ impl<'a> Walker<'a> {
                         let (font_widths_opt, metadata) = font_entry;
                         // Declared-width glyph cells (advance x Ascent/Descent), including spaces.
                         // Each string of a TJ array produces its own run; textBounds is their union.
+                        // `text_run_strings` is which of the operator's strings each run is (strings
+                        // without glyphs make none).
                         let mut end_matrix: Option<Matrix> = None;
-                        let (text_runs, advance) = match (&font_widths_opt, state.text_known) {
-                            (Some(font), true)
-                                if state.base_ctm == IDENTITY && font.writing.is_none() =>
-                            {
-                                let (run_rects, glyph_rects, kept_opt, after) =
-                                    glyph_cells_fast(font, show, &state, &mut self.codes_scratch)?;
-                                end_matrix = Some(after);
-                                (
-                                    Some((run_rects, None, glyph_rects, kept_opt, None)),
-                                    Some(0.0),
-                                )
-                            }
-                            (Some(font), true) => {
-                                let (runs, mut devices, advance, after, spans) =
-                                    glyph_cells(font, show, &state, &mut self.codes_scratch)?;
-                                end_matrix = Some(after);
-                                // Map each run's text-space span through its stream-local CTM and Form placement.
-                                let placement = state.base_ctm;
-                                let identity_placement = placement == IDENTITY;
-                                let local = if identity_placement {
-                                    state.ctm
-                                } else {
-                                    invert(placement)
-                                        .map_or(state.ctm, |inverse| multiply(inverse, state.ctm))
-                                };
-                                let oblique = !identity_placement
-                                    && ((placement[0].abs() > 1e-9 && placement[1].abs() > 1e-9)
-                                        || (placement[2].abs() > 1e-9
-                                            && placement[3].abs() > 1e-9));
-                                let extent = |k: usize, n: usize| -> Option<(f64, f64)> {
-                                    let c = &runs[k][..n];
-                                    Some((c.first()?[0], c.last()?[2]))
-                                };
-                                let device = |k: usize, n: usize| -> Option<[f64; 4]> {
-                                    extent(k, n)?;
-                                    let (b, t) = (runs[k][0][1], runs[k][0][3]);
-                                    if oblique {
-                                        let (start, span) = &spans[k];
-                                        let (t0, t1) = (span[0][0], span[n - 1][1]);
-                                        let m = multiply(local, *start);
-                                        let own = bbox(
-                                            &[[t0, b], [t1, b], [t1, t], [t0, t]]
-                                                .map(|p| point(m, p[0], p[1])),
-                                        )?;
-                                        return bbox(&[
-                                            point(placement, own[0], own[1]),
-                                            point(placement, own[2], own[3]),
-                                        ]);
-                                    }
-                                    let (start, span) = &spans[k];
-                                    let (t0, t1) = (span[0][0], span[n - 1][1]);
-                                    let m = multiply(state.ctm, *start);
-                                    bbox(
-                                        &[[t0, b], [t1, b], [t1, t], [t0, t]]
-                                            .map(|p| point(m, p[0], p[1])),
-                                    )
-                                };
-                                let orig_run_count = runs.len();
-                                let mut kept = Vec::with_capacity(orig_run_count);
-                                let mut run_rects = Vec::with_capacity(orig_run_count);
-                                for (k, run) in runs.iter().enumerate() {
-                                    if let Some(rect) = device(k, run.len()) {
-                                        kept.push(k);
-                                        run_rects.push(rect);
-                                    }
+                        let (text_runs, glyph_rects, text_run_strings) =
+                            match (&font_widths_opt, state.text_known) {
+                                (Some(font), true) => {
+                                    let (run_rects, glyph_rects, kept, after) =
+                                        glyph_cells(font, show, &state, &mut self.codes_scratch)?;
+                                    end_matrix = Some(after);
+                                    (Some(run_rects), Some(glyph_rects), kept)
                                 }
-                                // Under an oblique Form placement, preserve each run's box in form-local space.
-                                let owns: Option<Vec<[f64; 4]>> = oblique.then(|| {
-                                    kept.iter()
-                                        .filter_map(|&k| {
-                                            let n = runs[k].len();
-                                            let (b, t) = (runs[k][0][1], runs[k][0][3]);
-                                            let (start, span) = &spans[k];
-                                            let (t0, t1) = (span[0][0], span[n - 1][1]);
-                                            let m = multiply(local, *start);
-                                            bbox(
-                                                &[[t0, b], [t1, b], [t1, t], [t0, t]]
-                                                    .map(|p| point(m, p[0], p[1])),
-                                            )
-                                        })
-                                        .collect()
-                                });
-                                // Per-glyph cells in device space, mapping form-local bounds under oblique placements.
-                                let glyph_rects: Vec<Vec<[f64; 4]>> = kept
-                                    .iter()
-                                    .map(|&k| {
-                                        if oblique {
-                                            let (start, span) = &spans[k];
-                                            let m = multiply(local, *start);
-                                            runs[k]
-                                                .iter()
-                                                .zip(span)
-                                                .zip(&devices[k])
-                                                .map(|((cell, s), device)| {
-                                                    let (t0, t1, b, t) = (
-                                                        s[0],
-                                                        s[0] + cell[2] - cell[0],
-                                                        cell[1],
-                                                        cell[3],
-                                                    );
-                                                    bbox(
-                                                        &[[t0, b], [t1, b], [t1, t], [t0, t]]
-                                                            .map(|p| point(m, p[0], p[1])),
-                                                    )
-                                                    .and_then(|own| {
-                                                        bbox(&[
-                                                            point(placement, own[0], own[1]),
-                                                            point(placement, own[2], own[3]),
-                                                        ])
-                                                    })
-                                                    .unwrap_or(*device)
-                                                })
-                                                .collect()
-                                        } else {
-                                            std::mem::take(&mut devices[k])
-                                        }
-                                    })
-                                    .collect();
-                                // Track per-run axis flips introduced by Form placement rotation or mirroring.
-                                // Under identity placement (page-level text), flips are always `[false, false]`.
-                                let flips: Option<Vec<[bool; 2]>> = if identity_placement {
-                                    None
-                                } else if identity_placement || font.writing.is_some() {
-                                    Some(vec![[false, false]; kept.len()])
-                                } else {
-                                    Some(
-                                        kept.iter()
-                                            .map(|&k| &runs[k])
-                                            .map(|cells| {
-                                                let (x0, x1) =
-                                                    (cells[0][0], cells[cells.len() - 1][2]);
-                                                let (x0, x1) = (x0.min(x1), x0.max(x1));
-                                                let user = rectangle(
-                                                    state.text_matrix,
-                                                    [x0, cells[0][1], x1, cells[0][3]],
-                                                );
-                                                let (p, q) = (
-                                                    point(local, user[0], user[1]),
-                                                    point(local, user[2], user[3]),
-                                                );
-                                                let (lo, hi) = (
-                                                    [p[0].min(q[0]), p[1].min(q[1])],
-                                                    [p[0].max(q[0]), p[1].max(q[1])],
-                                                );
-                                                let (first, second) = (
-                                                    point(placement, lo[0], lo[1]),
-                                                    point(placement, hi[0], hi[1]),
-                                                );
-                                                [first[0] > second[0], first[1] > second[1]]
-                                            })
-                                            .collect(),
-                                    )
-                                };
-                                let kept_opt = if kept.len() == orig_run_count {
-                                    None
-                                } else {
-                                    Some(kept)
-                                };
-                                (
-                                    Some((run_rects, flips, glyph_rects, kept_opt, owns)),
-                                    Some(advance),
-                                )
-                            }
-                            _ => (None, None),
-                        };
-                        // Which of the operator's strings each run is (strings without glyphs make none).
-                        let (
-                            text_runs,
-                            text_run_flips,
-                            glyph_rects,
-                            text_run_strings,
-                            text_runs_own,
-                        ) = match text_runs {
-                            Some((r, f, g, k, w)) => (Some(r), f, Some(g), k, w),
-                            None => (None, None, None, None, None),
-                        };
+                                _ => (None, None, None),
+                            };
                         if matches!(state.render_mode, 4..=7) && state.next_text_clip == 0 {
                             self.text_clips = self.text_clips.saturating_add(1);
                             state.next_text_clip = self.text_clips;
@@ -5675,19 +5148,9 @@ impl<'a> Walker<'a> {
                                         encode_opt_rects(text_runs.as_deref(), out)
                                     });
                                 }
-                                if text_runs_own.is_some() {
-                                    r.set_written("textRunsOwn", |out| {
-                                        encode_opt_rects(text_runs_own.as_deref(), out)
-                                    });
-                                }
                                 if text_run_strings.is_some() {
                                     r.set_written("textRunStrings", |out| {
                                         encode_opt_usizes(text_run_strings.as_deref(), out)
-                                    });
-                                }
-                                if text_run_flips.is_some() {
-                                    r.set_written("textRunFlips", |out| {
-                                        encode_opt_flips(text_run_flips.as_deref(), out)
                                     });
                                 }
                                 if glyph_rects.is_some() {
@@ -5697,9 +5160,9 @@ impl<'a> Walker<'a> {
                                 }
                             },
                         );
-                        match (advance, end_matrix) {
-                            (Some(_), Some(after)) => state.text_matrix = after,
-                            _ => state.text_known = false,
+                        match end_matrix {
+                            Some(after) => state.text_matrix = after,
+                            None => state.text_known = false,
                         }
                     }
                     "sh" => {
@@ -7280,13 +6743,6 @@ mod tests {
         b.clear();
         encode_opt_usizes(usizes.as_deref(), &mut a);
         crate::leafcode::encode_serialize(&usizes, &mut b);
-        assert_eq!(a, b);
-
-        let flips = Some(vec![[true, false], [false, true]]);
-        a.clear();
-        b.clear();
-        encode_opt_flips(flips.as_deref(), &mut a);
-        crate::leafcode::encode_serialize(&flips, &mut b);
         assert_eq!(a, b);
 
         // An inline image: its abbreviations written out and its colour space looked up.

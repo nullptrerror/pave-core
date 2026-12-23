@@ -123,12 +123,16 @@
         {
           "pageNumber": 1,
           "bounds": {
-            "left": 72.0,
+            "left": 64.0,
             "bottom": 595.2,
-            "right": 129.6,
-            "top": 619.2
+            "right": 364.0,
+            "top": 624.0
           },
-          "context": "\"Text\" looks like an H1 heading"
+          "context": "\"Text\" looks like an H1 heading",
+          "element": {
+            "path": "Document/P[2]",
+            "objectNumber": 11
+          }
         },
         {
           "pageNumber": 1,
@@ -138,17 +142,25 @@
             "right": 129.6,
             "top": 579.2
           },
-          "context": "\"Text\" looks like an H1 heading"
+          "context": "\"Text\" looks like an H1 heading",
+          "element": {
+            "path": "Document/P[3]",
+            "objectNumber": 12
+          }
         },
         {
           "pageNumber": 1,
           "bounds": {
-            "left": 72.0,
+            "left": 64.0,
             "bottom": 515.2,
-            "right": 129.6,
-            "top": 539.2
+            "right": 364.0,
+            "top": 544.0
           },
-          "context": "\"Text\" looks like an H1 heading"
+          "context": "\"Text\" looks like an H1 heading",
+          "element": {
+            "path": "Document/P[4]",
+            "objectNumber": 13
+          }
         },
         {
           "pageNumber": 1,
@@ -158,7 +170,11 @@
             "right": 129.6,
             "top": 499.2
           },
-          "context": "\"Text\" looks like an H1 heading"
+          "context": "\"Text\" looks like an H1 heading",
+          "element": {
+            "path": "Document/P[5]",
+            "objectNumber": 14
+          }
         }
       ]
     },

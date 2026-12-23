@@ -125,20 +125,28 @@
           "bounds": {
             "left": 72.0,
             "bottom": 576.8,
-            "right": 177.59999999999997,
+            "right": 177.6,
             "top": 592.8
           },
-          "context": "\"Second part\" looks like an H2 heading"
+          "context": "\"Second part\" looks like an H2 heading",
+          "element": {
+            "path": "Document/P[3]",
+            "objectNumber": 12
+          }
         },
         {
           "pageNumber": 1,
           "bounds": {
             "left": 72.0,
             "bottom": 475.2,
-            "right": 259.20000000000005,
+            "right": 259.2,
             "top": 499.2
           },
-          "context": "\"Another title\" looks like an H1 heading"
+          "context": "\"Another title\" looks like an H1 heading",
+          "element": {
+            "path": "Document/P[6]",
+            "objectNumber": 16
+          }
         }
       ]
     }

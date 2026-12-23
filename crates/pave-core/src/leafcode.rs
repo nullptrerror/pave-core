@@ -1395,7 +1395,7 @@ impl RecordBatch {
     /// Materializes every kept record as a standalone `Record` (for public APIs and rare
     /// unpacked fallbacks).
     pub fn into_records(self) -> Vec<Record> {
-        const STRIP: [&str; 4] = ["textRuns", "textRunFlips", "glyphOrigins", "glyphRects"];
+        const STRIP: [&str; 3] = ["textRuns", "glyphOrigins", "glyphRects"];
         let mut lists = KeyLists::default();
         let mut out = Vec::with_capacity(self.entries.len());
         for (i, entry) in self.entries.iter().enumerate() {

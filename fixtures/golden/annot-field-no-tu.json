@@ -129,7 +129,11 @@
             "right": 272.0,
             "top": 620.0
           },
-          "context": "Field name"
+          "context": "Field name",
+          "element": {
+            "path": "Document/Form",
+            "objectNumber": 10
+          }
         }
       ]
     }

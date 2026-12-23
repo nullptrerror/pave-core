@@ -126,6 +126,10 @@
             "bottom": 102.6,
             "right": 122.4,
             "top": 129.6
+          },
+          "element": {
+            "path": "Document/note",
+            "objectNumber": 20
           }
         }
       ]

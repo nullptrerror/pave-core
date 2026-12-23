@@ -127,6 +127,10 @@
             "bottom": 450.0,
             "right": 172.0,
             "top": 550.0
+          },
+          "element": {
+            "path": "Document/Figure[1]",
+            "objectNumber": 10
           }
         },
         {
@@ -136,6 +140,10 @@
             "bottom": 450.0,
             "right": 300.0,
             "top": 550.0
+          },
+          "element": {
+            "path": "Document/Figure[2]",
+            "objectNumber": 12
           }
         }
       ]
@@ -163,6 +171,10 @@
             "bottom": 450.0,
             "right": 300.0,
             "top": 550.0
+          },
+          "element": {
+            "path": "Document/Figure[2]",
+            "objectNumber": 12
           }
         }
       ]
@@ -191,6 +203,10 @@
             "bottom": 617.6,
             "right": 122.4,
             "top": 629.6
+          },
+          "element": {
+            "path": "Document/P[2]/Formula",
+            "objectNumber": 15
           }
         }
       ]
@@ -217,6 +233,10 @@
             "bottom": 617.6,
             "right": 122.4,
             "top": 629.6
+          },
+          "element": {
+            "path": "Document/P[2]",
+            "objectNumber": 14
           }
         }
       ]

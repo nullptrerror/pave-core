@@ -1,4 +1,7 @@
-/** A box on a page in points, from the lower left corner of its coordinate system. */
+/**
+ * A box on a page in points, from the lower left corner of its coordinate system. `left` is at most
+ * `right`, `bottom` is at most `top`, and all have at most three decimals.
+ */
 export interface Bounds {
   left: number;
   bottom: number;
@@ -18,13 +21,39 @@ export interface ElementSnippet {
   text?: string;
 }
 
+/** Where something is on a page. */
+export interface PagePlace {
+  pageNumber: number;
+  bounds?: Bounds;
+}
+
+/** Which structure element a finding is about, and where the rest of it is. */
+export interface ElementPlace {
+  /**
+   * The types from the root of the structure tree to the element, each with its number among the
+   * kids of the same type if there are several: `Document/Table[2]/TR[5]`. Of a longer path, only
+   * the last eight types, after `...`.
+   */
+  path: string;
+  /** The number of its object. Only an element that is no object of its own has none. */
+  objectNumber?: number;
+  /** How many pages it is on, if there are several. */
+  pageCount?: number;
+  /** The pages apart from that of the finding, at most 100. */
+  otherPages?: PagePlace[];
+}
+
 /** A place of a finding. One without a page is about the whole document. */
 export interface Occurrence {
+  /** The page, or the first one of an element that is on several. */
   pageNumber?: number;
+  /** The box on this page only. */
   bounds?: Bounds;
   /** What a reader has to know to find or fix the problem. */
   context?: string;
   snippet?: ElementSnippet;
+  /** The structure element that the finding is about, if it is about one. */
+  element?: ElementPlace;
 }
 
 export interface Issue {

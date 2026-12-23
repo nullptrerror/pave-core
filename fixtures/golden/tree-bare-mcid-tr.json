@@ -118,7 +118,11 @@
       "documentOccurrences": 1,
       "occurrences": [
         {
-          "context": "Structure element Document/Table"
+          "context": "Structure element Document/Table",
+          "element": {
+            "path": "Document/Table",
+            "objectNumber": 10
+          }
         }
       ]
     },
@@ -137,7 +141,11 @@
       "documentOccurrences": 1,
       "occurrences": [
         {
-          "context": "Structure element Document/Table/TR"
+          "context": "Structure element Document/Table/TR",
+          "element": {
+            "path": "Document/Table/TR",
+            "objectNumber": 11
+          }
         }
       ]
     }

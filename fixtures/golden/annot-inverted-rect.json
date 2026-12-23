@@ -124,10 +124,10 @@
         {
           "pageNumber": 1,
           "bounds": {
-            "left": 150.0,
-            "bottom": 250.0,
-            "right": 50.0,
-            "top": 200.0
+            "left": 50.0,
+            "bottom": 200.0,
+            "right": 150.0,
+            "top": 250.0
           },
           "context": "Highlight annotation"
         }
@@ -154,10 +154,10 @@
         {
           "pageNumber": 1,
           "bounds": {
-            "left": 150.0,
-            "bottom": 250.0,
-            "right": 50.0,
-            "top": 200.0
+            "left": 50.0,
+            "bottom": 200.0,
+            "right": 150.0,
+            "top": 250.0
           },
           "context": "Highlight annotation"
         }

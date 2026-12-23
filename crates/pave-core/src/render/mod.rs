@@ -2435,11 +2435,9 @@ fn page_content(painted: Painted, bbox: Option<[f64; 4]>) -> PageContent {
                 clip_shapes,
                 strings: Default::default(),
                 glyph_rects: Default::default(),
-                flips: Vec::new(),
                 to_unicode: false,
                 points: 0,
                 text_clip,
-                placement: None,
             }
         })
         .collect();

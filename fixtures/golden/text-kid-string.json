@@ -120,7 +120,11 @@
       "occurrences": [
         {
           "pageNumber": 1,
-          "context": "Structure element Document/P[2]"
+          "context": "Structure element Document/P[2]",
+          "element": {
+            "path": "Document/P[2]",
+            "objectNumber": 10
+          }
         }
       ]
     },
@@ -139,7 +143,11 @@
       "documentOccurrences": 1,
       "occurrences": [
         {
-          "context": "Structure element Document/P[2]"
+          "context": "Structure element Document/P[2]",
+          "element": {
+            "path": "Document/P[2]",
+            "objectNumber": 10
+          }
         }
       ]
     }

@@ -118,7 +118,11 @@
       "documentOccurrences": 1,
       "occurrences": [
         {
-          "context": "Structure element Document/P[2]/Span"
+          "context": "Structure element Document/P[2]/Span",
+          "element": {
+            "path": "Document/P[2]/Span",
+            "objectNumber": 11
+          }
         }
       ]
     }

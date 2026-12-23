@@ -89,7 +89,7 @@ pub fn check_fonts(
             let check_type2 = seen_type2.insert(font);
             let location = Occurrence {
                 context: font_dict.map(|font| font_label(doc, font)),
-                ..Occurrence::at(Some(page.page_number), leaf.reported(0))
+                ..Occurrence::at(Some(page.page_number), leaf.bounds(0))
             };
             let subtype = leaf.font["subtype"].as_str().unwrap_or_default();
 

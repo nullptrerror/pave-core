@@ -129,7 +129,11 @@
             "right": 138.8,
             "top": 629.6
           },
-          "context": "ListNumbering is Decimal, but the labels start with i. and ii."
+          "context": "ListNumbering is Decimal, but the labels start with i. and ii.",
+          "element": {
+            "path": "Document/L",
+            "objectNumber": 10
+          }
         }
       ]
     }

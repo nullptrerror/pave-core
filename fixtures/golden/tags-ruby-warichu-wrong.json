@@ -129,7 +129,11 @@
             "right": 114.0,
             "top": 638.0
           },
-          "context": "In element Ruby, but its parts cannot be in this order"
+          "context": "In element Ruby, but its parts cannot be in this order",
+          "element": {
+            "path": "Document/P[2]/Ruby[1]/RT",
+            "objectNumber": 12
+          }
         },
         {
           "pageNumber": 1,
@@ -139,7 +143,11 @@
             "right": 114.0,
             "top": 582.0
           },
-          "context": "In element Ruby, but its parts cannot be in this order"
+          "context": "In element Ruby, but its parts cannot be in this order",
+          "element": {
+            "path": "Document/P[2]/Ruby[2]/RT",
+            "objectNumber": 17
+          }
         }
       ]
     },
@@ -169,7 +177,11 @@
             "right": 114.0,
             "top": 624.0
           },
-          "context": "In element Ruby, but its parts cannot be in this order"
+          "context": "In element Ruby, but its parts cannot be in this order",
+          "element": {
+            "path": "Document/P[2]/Ruby[1]/RB",
+            "objectNumber": 13
+          }
         },
         {
           "pageNumber": 1,
@@ -179,7 +191,11 @@
             "right": 114.0,
             "top": 610.0
           },
-          "context": "In element Ruby, but its parts cannot be in this order"
+          "context": "In element Ruby, but its parts cannot be in this order",
+          "element": {
+            "path": "Document/P[2]/Ruby[2]/RB",
+            "objectNumber": 15
+          }
         }
       ]
     },
@@ -209,7 +225,11 @@
             "right": 114.0,
             "top": 596.0
           },
-          "context": "In element Ruby, but its parts cannot be in this order"
+          "context": "In element Ruby, but its parts cannot be in this order",
+          "element": {
+            "path": "Document/P[2]/Ruby[2]/RP",
+            "objectNumber": 16
+          }
         }
       ]
     },
@@ -239,7 +259,11 @@
             "right": 114.0,
             "top": 568.0
           },
-          "context": "In element Warichu, but its parts cannot be in this order"
+          "context": "In element Warichu, but its parts cannot be in this order",
+          "element": {
+            "path": "Document/P[2]/Warichu/WT",
+            "objectNumber": 19
+          }
         }
       ]
     }

@@ -127,7 +127,11 @@
             "right": 172.8,
             "top": 631.2
           },
-          "context": "Heading jumped from H1 to H8"
+          "context": "Heading jumped from H1 to H8",
+          "element": {
+            "path": "Document/Heading 8",
+            "objectNumber": 10
+          }
         }
       ]
     },
@@ -158,6 +162,10 @@
             "bottom": 617.2,
             "right": 172.8,
             "top": 631.2
+          },
+          "element": {
+            "path": "Document/Heading 8",
+            "objectNumber": 10
           }
         }
       ]

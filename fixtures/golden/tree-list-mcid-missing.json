@@ -126,6 +126,10 @@
             "bottom": 628.0,
             "right": 126.0,
             "top": 638.0
+          },
+          "element": {
+            "path": "Document/L",
+            "objectNumber": 10
           }
         }
       ]
@@ -154,7 +158,11 @@
             "right": 126.0,
             "top": 638.0
           },
-          "context": "Identifier 9 is not in the content of page 1"
+          "context": "Identifier 9 is not in the content of page 1",
+          "element": {
+            "path": "Document/L",
+            "objectNumber": 10
+          }
         }
       ]
     }

@@ -129,7 +129,11 @@
             "right": 118.8,
             "top": 609.6
           },
-          "context": "In element LI"
+          "context": "In element LI",
+          "element": {
+            "path": "Document/L/LI/P",
+            "objectNumber": 13
+          }
         }
       ]
     },
@@ -159,7 +163,11 @@
             "right": 118.8,
             "top": 589.6
           },
-          "context": "In element LI"
+          "context": "In element LI",
+          "element": {
+            "path": "Document/L/LI/Span",
+            "objectNumber": 14
+          }
         }
       ]
     },
@@ -189,7 +197,11 @@
             "right": 118.8,
             "top": 569.6
           },
-          "context": "In element LI"
+          "context": "In element LI",
+          "element": {
+            "path": "Document/L/LI/Caption",
+            "objectNumber": 15
+          }
         }
       ]
     },
@@ -216,10 +228,14 @@
           "bounds": {
             "left": 108.0,
             "bottom": 537.6,
-            "right": 187.20000000000002,
+            "right": 187.2,
             "top": 549.6
           },
-          "context": "In element LI"
+          "context": "In element LI",
+          "element": {
+            "path": "Document/L/LI/L",
+            "objectNumber": 16
+          }
         }
       ]
     },
@@ -244,10 +260,14 @@
           "bounds": {
             "left": 72.0,
             "bottom": 537.6,
-            "right": 187.20000000000002,
+            "right": 187.2,
             "top": 629.6
           },
-          "context": "The item has no LBody"
+          "context": "The item has no LBody",
+          "element": {
+            "path": "Document/L/LI",
+            "objectNumber": 11
+          }
         }
       ]
     }

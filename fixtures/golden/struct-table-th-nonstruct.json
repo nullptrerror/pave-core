@@ -126,6 +126,10 @@
             "bottom": 617.6,
             "right": 100.8,
             "top": 629.6
+          },
+          "element": {
+            "path": "Document/Table/NonStruct/TR/TH[1]",
+            "objectNumber": 13
           }
         },
         {
@@ -135,6 +139,10 @@
             "bottom": 617.6,
             "right": 220.8,
             "top": 629.6
+          },
+          "element": {
+            "path": "Document/Table/NonStruct/TR/TH[2]",
+            "objectNumber": 14
           }
         },
         {
@@ -144,6 +152,10 @@
             "bottom": 617.6,
             "right": 340.8,
             "top": 629.6
+          },
+          "element": {
+            "path": "Document/Table/NonStruct/TR/TH[3]",
+            "objectNumber": 15
           }
         }
       ]

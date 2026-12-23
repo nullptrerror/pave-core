@@ -125,7 +125,7 @@
           "bounds": {
             "left": 72.0,
             "bottom": 388.0,
-            "right": 122.39999389648438,
+            "right": 122.4,
             "top": 402.0
           },
           "context": "Link to \"https://example.com/\""
@@ -159,6 +159,10 @@
           "context": "In element P",
           "snippet": {
             "kind": "image"
+          },
+          "element": {
+            "path": "Document/P[2]",
+            "objectNumber": 10
           }
         },
         {
@@ -172,6 +176,10 @@
           "context": "In element Link",
           "snippet": {
             "kind": "image"
+          },
+          "element": {
+            "path": "Document/P[3]/Link",
+            "objectNumber": 13
           }
         }
       ]

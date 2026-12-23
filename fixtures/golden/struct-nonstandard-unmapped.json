@@ -126,8 +126,12 @@
           "bounds": {
             "left": 72.0,
             "bottom": 617.6,
-            "right": 180.00000000000003,
+            "right": 180.0,
             "top": 629.6
+          },
+          "element": {
+            "path": "Document/Custom",
+            "objectNumber": 10
           }
         }
       ]

@@ -120,7 +120,11 @@
       "documentOccurrences": 1,
       "occurrences": [
         {
-          "context": "The type is in the namespace \"http://iso.org/pdf2/ssn\" (Document/TOC)"
+          "context": "The type is in the namespace \"http://iso.org/pdf2/ssn\" (Document/TOC)",
+          "element": {
+            "path": "Document/TOC",
+            "objectNumber": 15
+          }
         }
       ]
     },
@@ -149,7 +153,11 @@
             "right": 144.0,
             "top": 609.6
           },
-          "context": "The type is in the namespace \"https://example.com/ns\""
+          "context": "The type is in the namespace \"https://example.com/ns\"",
+          "element": {
+            "path": "Document/text",
+            "objectNumber": 16
+          }
         }
       ]
     },
@@ -178,7 +186,11 @@
             "right": 144.0,
             "top": 589.6
           },
-          "context": "The type is in the namespace \"http://www.w3.org/1999/xhtml\""
+          "context": "The type is in the namespace \"http://www.w3.org/1999/xhtml\"",
+          "element": {
+            "path": "Document/caption",
+            "objectNumber": 17
+          }
         }
       ]
     }

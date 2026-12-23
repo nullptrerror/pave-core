@@ -128,7 +128,11 @@
             "right": 136.8,
             "top": 629.6
           },
-          "context": "The items start with 1. and 2."
+          "context": "The items start with 1. and 2.",
+          "element": {
+            "path": "Document/L[1]",
+            "objectNumber": 10
+          }
         },
         {
           "pageNumber": 1,
@@ -138,7 +142,11 @@
             "right": 138.8,
             "top": 569.6
           },
-          "context": "The items start with a bullet"
+          "context": "The items start with a bullet",
+          "element": {
+            "path": "Document/L[2]",
+            "objectNumber": 15
+          }
         }
       ]
     }

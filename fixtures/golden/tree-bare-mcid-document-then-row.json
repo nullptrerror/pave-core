@@ -118,7 +118,11 @@
       "documentOccurrences": 1,
       "occurrences": [
         {
-          "context": "Structure element Document/Table"
+          "context": "Structure element Document/Table",
+          "element": {
+            "path": "Document/Table",
+            "objectNumber": 10
+          }
         }
       ]
     },
@@ -144,12 +148,20 @@
           "bounds": {
             "left": 72.0,
             "bottom": 657.6,
-            "right": 439.19999999999965,
+            "right": 439.2,
             "top": 719.2
+          },
+          "element": {
+            "path": "Document",
+            "objectNumber": 6
           }
         },
         {
-          "context": "Structure element Document/Table/TR"
+          "context": "Structure element Document/Table/TR",
+          "element": {
+            "path": "Document/Table/TR",
+            "objectNumber": 11
+          }
         }
       ]
     }

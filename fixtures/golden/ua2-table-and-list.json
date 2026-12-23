@@ -127,7 +127,11 @@
             "right": 220.8,
             "top": 599.6
           },
-          "context": "Spans 2 columns instead of 3"
+          "context": "Spans 2 columns instead of 3",
+          "element": {
+            "path": "Document/Table/TR[3]",
+            "objectNumber": 22
+          }
         }
       ]
     },
@@ -155,7 +159,11 @@
             "right": 128.8,
             "top": 549.6
           },
-          "context": "The list has no ListNumbering attribute"
+          "context": "The list has no ListNumbering attribute",
+          "element": {
+            "path": "Document/L",
+            "objectNumber": 29
+          }
         }
       ]
     }

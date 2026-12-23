@@ -126,6 +126,40 @@ pub struct Occurrence {
     pub context: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub snippet: Option<Box<ElementSnippet>>,
+    /// The structure element that the finding is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub element: Option<Box<ElementPlace>>,
+    /// Its index until the report is written.
+    #[serde(skip)]
+    pub(crate) element_index: Option<u32>,
+}
+
+/// Which structure element a finding is about, and where the rest of it is.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ElementPlace {
+    /// The types from the root of the structure tree to the element, each with its number among the
+    /// kids of the same type if there are several: `Document/Table[2]/TR[5]`. Of a longer path, only
+    /// the last eight types, after `...`.
+    pub path: String,
+    /// The number of its object. Only an element that is no object of its own has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub object_number: Option<u32>,
+    /// How many pages it is on, if there are several.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub page_count: Option<u32>,
+    /// The pages apart from that of the finding. Not all of them if there are many.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub other_pages: Vec<PagePlace>,
+}
+
+/// Where something is on a page.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PagePlace {
+    pub page_number: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bounds: Option<Bounds>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -153,20 +187,10 @@ pub struct Bounds {
 
 impl Occurrence {
     pub fn document() -> Self {
-        Self {
-            page_number: None,
-            bounds: None,
-            context: None,
-            snippet: None,
-        }
+        Self::at(None, None)
     }
     pub fn page(page_number: u32) -> Self {
-        Self {
-            page_number: Some(page_number),
-            bounds: None,
-            context: None,
-            snippet: None,
-        }
+        Self::at(Some(page_number), None)
     }
     pub fn at(page_number: Option<u32>, bounds: Option<Bounds>) -> Self {
         Self {
@@ -174,7 +198,15 @@ impl Occurrence {
             bounds,
             context: None,
             snippet: None,
+            element: None,
+            element_index: None,
         }
+    }
+
+    /// The same place, in the structure element `index`.
+    pub(crate) fn in_element(mut self, index: usize) -> Self {
+        self.element_index = u32::try_from(index).ok();
+        self
     }
 
     /// The same place, with what a reader has to know to find or fix the problem.
@@ -228,6 +260,29 @@ impl Bounds {
     pub fn is_finite(&self) -> bool {
         let sides = [self.left, self.bottom, self.right, self.top];
         sides.iter().all(|side| side.is_finite())
+    }
+
+    /// The same box with its sides in order.
+    pub fn in_order(self) -> Self {
+        Self::new(
+            self.left.min(self.right),
+            self.bottom.min(self.top),
+            self.right.max(self.left),
+            self.top.max(self.bottom),
+        )
+    }
+
+    /// The box as a report has it, if it can: with its sides in order and three decimals.
+    pub(crate) fn for_report(self) -> Option<Self> {
+        let round = |side: f64| {
+            let rounded = (side * 1000.0).round() / 1000.0;
+            // A huge number stays as it is, and there is no negative zero.
+            (if rounded.is_finite() { rounded } else { side }) + 0.0
+        };
+        self.is_finite().then(|| {
+            let b = self.in_order();
+            Self::new(round(b.left), round(b.bottom), round(b.right), round(b.top))
+        })
     }
 
     pub fn width(&self) -> f64 {
@@ -408,6 +463,22 @@ fn write_json_str_to<W: std::io::Write>(out: &mut W, s: &str) -> std::io::Result
 }
 
 #[cfg(not(target_arch = "wasm32"))]
+fn write_element(
+    buf: &mut Vec<u8>,
+    occ: &Occurrence,
+    need_comma: bool,
+) -> Result<(), serde_json::Error> {
+    let Some(element) = &occ.element else {
+        return Ok(());
+    };
+    if need_comma {
+        buf.push(b',');
+    }
+    buf.extend_from_slice(b"\"element\":");
+    serde_json::to_writer(buf, element)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 fn write_occurrence_streaming<W: std::io::Write>(
     out: &mut W,
     buf: &mut Vec<u8>,
@@ -483,7 +554,9 @@ fn write_occurrence_streaming<W: std::io::Write>(
             write_field_str(out, buf, text)?;
         }
         buf.push(b'}');
+        need_comma = true;
     }
+    write_element(buf, occ, need_comma)?;
     buf.push(b'}');
     Ok(())
 }
@@ -545,7 +618,9 @@ fn write_occurrence_minified(
             write_json_str(buf, text);
         }
         buf.push(b'}');
+        need_comma = true;
     }
+    write_element(buf, occ, need_comma)?;
     buf.push(b'}');
     Ok(())
 }
@@ -806,6 +881,7 @@ mod tests {
                         text: Some(format!("line\n{i}")),
                     })
                 }),
+                ..Occurrence::document()
             })
             .collect();
         // Cover special float and optional-field cases through the fast occurrence writer.
@@ -815,24 +891,58 @@ mod tests {
                 bounds: Some(Bounds::new(-0.0, 0.0, f64::NAN, f64::INFINITY)),
                 context: None,
                 snippet: None,
+                ..Occurrence::document()
             },
             Occurrence {
                 page_number: Some(2),
                 bounds: Some(Bounds::new(f64::NEG_INFINITY, 1e-12, 1e20, -123456.789)),
                 context: None,
                 snippet: None,
+                element: Some(Box::new(ElementPlace {
+                    path: "Document/\"P\"[2]".to_string(),
+                    object_number: Some(12),
+                    page_count: Some(3),
+                    other_pages: vec![
+                        PagePlace {
+                            page_number: 2,
+                            bounds: Some(Bounds::new(1.0, 2.5, 3.0, 4.0)),
+                        },
+                        PagePlace {
+                            page_number: 3,
+                            bounds: None,
+                        },
+                    ],
+                })),
+                ..Occurrence::document()
             },
             Occurrence {
                 page_number: Some(2),
                 bounds: None,
                 context: None,
                 snippet: None,
+                ..Occurrence::document()
             },
             Occurrence {
                 page_number: None,
                 bounds: Some(Bounds::new(1.0, 2.0, 3.0, 4.0)),
                 context: None,
                 snippet: None,
+                element: Some(Box::new(ElementPlace {
+                    path: "Document/\"P\"[2]".to_string(),
+                    object_number: Some(12),
+                    page_count: Some(3),
+                    other_pages: vec![
+                        PagePlace {
+                            page_number: 2,
+                            bounds: Some(Bounds::new(1.0, 2.5, 3.0, 4.0)),
+                        },
+                        PagePlace {
+                            page_number: 3,
+                            bounds: None,
+                        },
+                    ],
+                })),
+                ..Occurrence::document()
             },
             Occurrence {
                 page_number: Some(1),
@@ -844,6 +954,7 @@ mod tests {
                         .collect(),
                 ),
                 snippet: None,
+                ..Occurrence::document()
             },
             Occurrence {
                 page_number: None,
@@ -852,6 +963,7 @@ mod tests {
                     "doc-only \"quoted\" \\path\\ \x08\x0c\n\r\t\x00\x1f/slash".to_string(),
                 ),
                 snippet: None,
+                ..Occurrence::document()
             },
             Occurrence {
                 page_number: Some(1),
@@ -863,6 +975,7 @@ mod tests {
                     image_data: Some("data:image/jpeg;base64,AAAA/9j/4AAQSkZJRgABAQ==".repeat(200)),
                     text: Some("tab\tctrl\x07slash\\quote\"".to_string()),
                 })),
+                ..Occurrence::document()
             },
             Occurrence::document(),
         ]);
@@ -873,6 +986,7 @@ mod tests {
                 bounds: Some(Bounds::new(1.0, 2.0, 3.0 + i as f64, 4.0)),
                 context: Some(format!("Contrast ratio {i}.00:1 (minimum 4.5:1)")),
                 snippet: None,
+                ..Occurrence::document()
             })
             .collect();
 
@@ -978,7 +1092,8 @@ mod tests {
                                 )),
                                 text: None,
                             })),
-                        },
+            ..Occurrence::document()
+},
                         Occurrence {
                             page_number: Some(2),
                             bounds: None,
@@ -995,7 +1110,8 @@ mod tests {
                                         .repeat(3),
                                 ),
                             })),
-                        },
+            ..Occurrence::document()
+},
                         Occurrence::document(),
                     ],
                 },

@@ -125,11 +125,19 @@
             "bottom": 597.6,
             "right": 79.2,
             "top": 629.6
+          },
+          "element": {
+            "path": "Document/BlockQuote[1]",
+            "objectNumber": 10
           }
         },
         {
           "pageNumber": 1,
-          "context": "Structure element Document/BlockQuote[2]/P[2]"
+          "context": "Structure element Document/BlockQuote[2]/P[2]",
+          "element": {
+            "path": "Document/BlockQuote[2]/P[2]",
+            "objectNumber": 15
+          }
         }
       ]
     }

@@ -126,6 +126,10 @@
             "bottom": 617.6,
             "right": 100.8,
             "top": 629.6
+          },
+          "element": {
+            "path": "Document/Table/TR[1]/TH[1]",
+            "objectNumber": 12
           }
         },
         {
@@ -135,6 +139,10 @@
             "bottom": 617.6,
             "right": 220.8,
             "top": 629.6
+          },
+          "element": {
+            "path": "Document/Table/TR[1]/TH[2]",
+            "objectNumber": 13
           }
         },
         {
@@ -144,6 +152,10 @@
             "bottom": 617.6,
             "right": 340.8,
             "top": 629.6
+          },
+          "element": {
+            "path": "Document/Table/TR[1]/TH[3]",
+            "objectNumber": 14
           }
         },
         {
@@ -153,6 +165,10 @@
             "bottom": 597.6,
             "right": 100.8,
             "top": 609.6
+          },
+          "element": {
+            "path": "Document/Table/TR[2]/TH",
+            "objectNumber": 16
           }
         },
         {
@@ -162,6 +178,10 @@
             "bottom": 577.6,
             "right": 100.8,
             "top": 589.6
+          },
+          "element": {
+            "path": "Document/Table/TR[3]/TH",
+            "objectNumber": 20
           }
         }
       ]

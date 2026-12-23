@@ -130,6 +130,10 @@
             "bottom": 597.6,
             "right": 108.0,
             "top": 609.6
+          },
+          "element": {
+            "path": "Document/CustomInner",
+            "objectNumber": 11
           }
         }
       ]
@@ -159,6 +163,10 @@
             "bottom": 617.6,
             "right": 108.0,
             "top": 629.6
+          },
+          "element": {
+            "path": "Document/CustomOuter",
+            "objectNumber": 10
           }
         }
       ]

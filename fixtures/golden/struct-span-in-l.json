@@ -129,7 +129,11 @@
             "right": 144.0,
             "top": 629.6
           },
-          "context": "In element L"
+          "context": "In element L",
+          "element": {
+            "path": "Document/L/Span",
+            "objectNumber": 11
+          }
         }
       ]
     }

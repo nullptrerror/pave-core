@@ -126,6 +126,10 @@
             "bottom": 572.0,
             "right": 108.0,
             "top": 582.0
+          },
+          "element": {
+            "path": "H",
+            "objectNumber": 14
           }
         }
       ]
@@ -153,6 +157,10 @@
             "bottom": 628.0,
             "right": 126.0,
             "top": 638.0
+          },
+          "element": {
+            "path": "Part",
+            "objectNumber": 10
           }
         }
       ]
@@ -180,6 +188,10 @@
             "bottom": 614.0,
             "right": 120.0,
             "top": 624.0
+          },
+          "element": {
+            "path": "Art",
+            "objectNumber": 11
           }
         }
       ]
@@ -207,6 +219,10 @@
             "bottom": 600.0,
             "right": 162.0,
             "top": 610.0
+          },
+          "element": {
+            "path": "BlockQuote",
+            "objectNumber": 12
           }
         }
       ]
@@ -234,6 +250,10 @@
             "bottom": 586.0,
             "right": 120.0,
             "top": 596.0
+          },
+          "element": {
+            "path": "Div",
+            "objectNumber": 13
           }
         }
       ]
@@ -261,6 +281,10 @@
             "bottom": 572.0,
             "right": 108.0,
             "top": 582.0
+          },
+          "element": {
+            "path": "H",
+            "objectNumber": 14
           }
         }
       ]
@@ -288,6 +312,10 @@
             "bottom": 558.0,
             "right": 114.0,
             "top": 568.0
+          },
+          "element": {
+            "path": "H1",
+            "objectNumber": 15
           }
         }
       ]
@@ -315,6 +343,10 @@
             "bottom": 544.0,
             "right": 114.0,
             "top": 554.0
+          },
+          "element": {
+            "path": "H2",
+            "objectNumber": 16
           }
         }
       ]
@@ -342,6 +374,10 @@
             "bottom": 530.0,
             "right": 114.0,
             "top": 540.0
+          },
+          "element": {
+            "path": "H3",
+            "objectNumber": 17
           }
         }
       ]
@@ -369,6 +405,10 @@
             "bottom": 516.0,
             "right": 114.0,
             "top": 526.0
+          },
+          "element": {
+            "path": "H4",
+            "objectNumber": 18
           }
         }
       ]
@@ -396,6 +436,10 @@
             "bottom": 502.0,
             "right": 114.0,
             "top": 512.0
+          },
+          "element": {
+            "path": "H5",
+            "objectNumber": 19
           }
         }
       ]
@@ -423,6 +467,10 @@
             "bottom": 488.0,
             "right": 114.0,
             "top": 498.0
+          },
+          "element": {
+            "path": "H6",
+            "objectNumber": 20
           }
         }
       ]
@@ -450,6 +498,10 @@
             "bottom": 474.0,
             "right": 144.0,
             "top": 484.0
+          },
+          "element": {
+            "path": "Caption",
+            "objectNumber": 21
           }
         }
       ]
@@ -477,6 +529,10 @@
             "bottom": 460.0,
             "right": 120.0,
             "top": 470.0
+          },
+          "element": {
+            "path": "Lbl",
+            "objectNumber": 22
           }
         }
       ]
@@ -504,6 +560,10 @@
             "bottom": 446.0,
             "right": 108.0,
             "top": 456.0
+          },
+          "element": {
+            "path": "Figure",
+            "objectNumber": 23
           }
         }
       ]
@@ -531,6 +591,10 @@
             "bottom": 446.0,
             "right": 108.0,
             "top": 456.0
+          },
+          "element": {
+            "path": "Figure",
+            "objectNumber": 23
           }
         }
       ]
@@ -558,6 +622,10 @@
             "bottom": 432.0,
             "right": 114.0,
             "top": 442.0
+          },
+          "element": {
+            "path": "Formula",
+            "objectNumber": 24
           }
         }
       ]
@@ -585,6 +653,10 @@
             "bottom": 418.0,
             "right": 126.0,
             "top": 428.0
+          },
+          "element": {
+            "path": "Link",
+            "objectNumber": 25
           }
         }
       ]
@@ -612,6 +684,10 @@
             "bottom": 404.0,
             "right": 132.0,
             "top": 414.0
+          },
+          "element": {
+            "path": "Annot",
+            "objectNumber": 26
           }
         }
       ]
@@ -639,6 +715,10 @@
             "bottom": 390.0,
             "right": 156.0,
             "top": 400.0
+          },
+          "element": {
+            "path": "Reference",
+            "objectNumber": 27
           }
         }
       ]
@@ -666,6 +746,10 @@
             "bottom": 376.0,
             "right": 132.0,
             "top": 386.0
+          },
+          "element": {
+            "path": "Quote",
+            "objectNumber": 28
           }
         }
       ]
@@ -693,6 +777,10 @@
             "bottom": 362.0,
             "right": 126.0,
             "top": 372.0
+          },
+          "element": {
+            "path": "Code",
+            "objectNumber": 29
           }
         }
       ]
@@ -720,6 +808,10 @@
             "bottom": 348.0,
             "right": 126.0,
             "top": 358.0
+          },
+          "element": {
+            "path": "Form",
+            "objectNumber": 30
           }
         }
       ]
@@ -747,6 +839,10 @@
             "bottom": 334.0,
             "right": 150.0,
             "top": 344.0
+          },
+          "element": {
+            "path": "BibEntry",
+            "objectNumber": 31
           }
         }
       ]
@@ -774,6 +870,10 @@
             "bottom": 320.0,
             "right": 132.0,
             "top": 330.0
+          },
+          "element": {
+            "path": "Table",
+            "objectNumber": 32
           }
         }
       ]
@@ -801,6 +901,10 @@
             "bottom": 320.0,
             "right": 132.0,
             "top": 330.0
+          },
+          "element": {
+            "path": "Table",
+            "objectNumber": 32
           }
         }
       ]
@@ -828,6 +932,10 @@
             "bottom": 306.0,
             "right": 126.0,
             "top": 316.0
+          },
+          "element": {
+            "path": "L",
+            "objectNumber": 35
           }
         }
       ]
@@ -855,6 +963,10 @@
             "bottom": 292.0,
             "right": 126.0,
             "top": 302.0
+          },
+          "element": {
+            "path": "TOC",
+            "objectNumber": 38
           }
         }
       ]
@@ -881,6 +993,10 @@
             "bottom": 292.0,
             "right": 126.0,
             "top": 302.0
+          },
+          "element": {
+            "path": "TOC/TOCI",
+            "objectNumber": 39
           }
         }
       ]
@@ -910,7 +1026,11 @@
             "right": 126.0,
             "top": 638.0
           },
-          "context": "In element Part"
+          "context": "In element Part",
+          "element": {
+            "path": "Part",
+            "objectNumber": 10
+          }
         },
         {
           "pageNumber": 1,
@@ -920,7 +1040,11 @@
             "right": 120.0,
             "top": 624.0
           },
-          "context": "In element Art"
+          "context": "In element Art",
+          "element": {
+            "path": "Art",
+            "objectNumber": 11
+          }
         },
         {
           "pageNumber": 1,
@@ -930,7 +1054,11 @@
             "right": 120.0,
             "top": 596.0
           },
-          "context": "In element Div"
+          "context": "In element Div",
+          "element": {
+            "path": "Div",
+            "objectNumber": 13
+          }
         }
       ]
     }

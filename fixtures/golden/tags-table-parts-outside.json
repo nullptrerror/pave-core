@@ -129,7 +129,11 @@
             "right": 120.0,
             "top": 638.0
           },
-          "context": "In element Document"
+          "context": "In element Document",
+          "element": {
+            "path": "Document/TR",
+            "objectNumber": 10
+          }
         }
       ]
     },
@@ -159,7 +163,11 @@
             "right": 132.0,
             "top": 624.0
           },
-          "context": "In element Document"
+          "context": "In element Document",
+          "element": {
+            "path": "Document/THead",
+            "objectNumber": 12
+          }
         }
       ]
     },
@@ -189,7 +197,11 @@
             "right": 132.0,
             "top": 610.0
           },
-          "context": "In element Document"
+          "context": "In element Document",
+          "element": {
+            "path": "Document/TBody",
+            "objectNumber": 15
+          }
         }
       ]
     },
@@ -219,7 +231,11 @@
             "right": 132.0,
             "top": 596.0
           },
-          "context": "In element Document"
+          "context": "In element Document",
+          "element": {
+            "path": "Document/TFoot",
+            "objectNumber": 18
+          }
         }
       ]
     },
@@ -249,7 +265,11 @@
             "right": 126.0,
             "top": 582.0
           },
-          "context": "In element Document"
+          "context": "In element Document",
+          "element": {
+            "path": "Document/TOCI",
+            "objectNumber": 21
+          }
         }
       ]
     },
@@ -275,6 +295,10 @@
             "bottom": 572.0,
             "right": 126.0,
             "top": 582.0
+          },
+          "element": {
+            "path": "Document/TOCI",
+            "objectNumber": 21
           }
         }
       ]
@@ -305,7 +329,11 @@
             "right": 144.0,
             "top": 568.0
           },
-          "context": "In element Document"
+          "context": "In element Document",
+          "element": {
+            "path": "Document/TH",
+            "objectNumber": 22
+          }
         }
       ]
     }

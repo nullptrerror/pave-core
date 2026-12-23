@@ -43,8 +43,6 @@ pub struct Mark {
     /// Property list `/Type` and `/Subtype` (artifact kinds).
     pub kind: Option<String>,
     pub subtype: Option<String>,
-    /// Sequence inside a Form XObject: matrix from form space to page space.
-    pub placement: Option<[f64; 6]>,
 }
 
 impl Mark {
@@ -239,8 +237,6 @@ pub struct Leaf {
     pub strings: Runs<Glyph>,
     /// Text leaves: glyph cells in device space per string.
     pub glyph_rects: Runs<Bounds>,
-    /// Text leaves: per-string axis flip flags for rotated text corner reporting.
-    pub flips: Vec<[bool; 2]>,
     /// Text leaves: whether the font has a `/ToUnicode` stream.
     pub to_unicode: bool,
     /// Tagged paths that are filled: how many points their outlines have, if more than a box.
@@ -248,8 +244,6 @@ pub struct Leaf {
     /// The clip made of the shapes of a text (render modes 4 to 7) that the leaf is painted
     /// through. For a text, the one that it is part of. 0 is none.
     pub text_clip: u32,
-    /// Form XObject placement matrix (`/Matrix` * CTM at `Do`).
-    pub placement: Option<[f64; 6]>,
 }
 
 impl Leaf {
@@ -259,100 +253,21 @@ impl Leaf {
             self.clip_shapes.shrink_to_fit();
         }
         if self.kind == LeafKind::Text {
-            if self.flips.capacity() > self.flips.len() {
-                self.flips.shrink_to_fit();
-            }
             self.strings.shrink_to_fit();
             self.glyph_rects.shrink_to_fit();
         }
-    }
-
-    /// Reported bounding box for content item `i`, preserving rotated/flipped corner order.
-    pub fn reported(&self, i: usize) -> Option<Bounds> {
-        let r = self.rects.get(i).copied().flatten()?;
-        if self.kind == LeafKind::Image && self.placement.is_some() {
-            if let Some(b) = self.raw.get_mat("ctm").and_then(|ctm| {
-                user_box_oriented_raw(Bounds::new(0.0, 0.0, 1.0, 1.0), ctm, self.placement)
-            }) {
-                return Some(b);
-            }
-        }
-        if self.kind != LeafKind::Text {
-            if let Some(local) = self.placement.and_then(|p| Some(map_box(invert(p)?, r))) {
-                return Some(place(self.placement.unwrap(), local));
-            }
-        }
-        let [fx, fy] = self.flips.get(i).copied().unwrap_or_default();
-        let (left, right) = if fx {
-            (r.right, r.left)
-        } else {
-            (r.left, r.right)
-        };
-        let (bottom, top) = if fy {
-            (r.top, r.bottom)
-        } else {
-            (r.bottom, r.top)
-        };
-        Some(Bounds::new(left, bottom, right, top))
-    }
-
-    /// Normalised box in the leaf's own stream mapped onto the page via `placement`.
-    pub fn placed(&self, i: usize) -> Option<Bounds> {
-        let r = self.rects.get(i).copied().flatten()?;
-        match self.placement {
-            Some(p) => Some(map_box(p, self.own_box(i)?)),
-            None => Some(r),
-        }
-    }
-
-    /// Normalised box of content item `i` in its own (Form XObject) stream coordinate space.
-    pub fn own_box(&self, i: usize) -> Option<Bounds> {
-        let lp = self.placement.unwrap_or(IDENTITY);
-        let inner = || Some(then(matrix(&self.raw["ctm"])?, invert(lp)?));
-        let user = match self.kind {
-            LeafKind::Image => Some(Bounds::new(0.0, 0.0, 1.0, 1.0)),
-            LeafKind::Path => {
-                rect(&self.raw["userBounds"]).map(|u| match self.raw["userLineWidth"].as_f64() {
-                    Some(w) if self.raw["stroked"] == true => Bounds::new(
-                        u.left - w / 2.0,
-                        u.bottom - w / 2.0,
-                        u.right + w / 2.0,
-                        u.top + w / 2.0,
-                    ),
-                    _ => u,
-                })
-            }
-            _ => None,
-        };
-        if self.kind == LeafKind::Text {
-            if let Some(own) = rect(&self.raw["textRunsOwn"][i]) {
-                return Some(own);
-            }
-        }
-        match (user, inner()) {
-            (Some(u), Some(m)) => Some(map_box(m, u)),
-            _ => Some(map_box(invert(lp)?, self.rects.get(i).copied().flatten()?)),
-        }
-    }
-
-    /// Box of content item `i` in the coordinate space of a Form XObject placed by `stream`.
-    pub fn in_stream_box(&self, i: usize, stream: [f64; 6]) -> Option<Bounds> {
-        let lp = self.placement.unwrap_or(IDENTITY);
-        let own = self.own_box(i)?;
-        if lp == stream {
-            return Some(own);
-        }
-        Some(map_box(then(lp, invert(stream)?), own))
     }
 
     pub fn mcid_mark(&self) -> Option<&Mark> {
         self.marks.iter().rev().find(|m| m.mcid.is_some())
     }
 
-    pub fn tagged(&self) -> bool {
-        self.mcid_mark().is_some()
+    /// The box on the page around content item `i`.
+    pub fn bounds(&self, i: usize) -> Option<Bounds> {
+        self.rects.get(i).copied().flatten()
     }
 
+    /// The box on the page around all of it.
     pub fn union(&self) -> Option<Bounds> {
         union_all(self.rects.iter().flatten().copied())
     }
@@ -497,7 +412,18 @@ impl FillIndex {
     }
 }
 
-impl PageContent {}
+impl PageContent {
+    /// The box around what `leaves` paint on the page.
+    pub fn bounds_of(&self, leaves: impl IntoIterator<Item = usize>) -> Option<Bounds> {
+        let leaves = leaves.into_iter().map(|leaf| &self.leaves[leaf]);
+        // What a form paints has leaves of its own.
+        union_all(
+            leaves
+                .filter(|leaf| leaf.kind != LeafKind::Form)
+                .filter_map(Leaf::union),
+        )
+    }
+}
 
 const _: fn() = || {
     fn shared<T: Send + Sync>() {}
@@ -577,10 +503,6 @@ impl PageContent {
     }
 }
 
-fn apply(m: [f64; 6], x: f64, y: f64) -> (f64, f64) {
-    (m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5])
-}
-
 pub fn invert(m: [f64; 6]) -> Option<[f64; 6]> {
     let det = m[0] * m[3] - m[1] * m[2];
     if det.abs() < 1e-12 {
@@ -590,84 +512,7 @@ pub fn invert(m: [f64; 6]) -> Option<[f64; 6]> {
     Some([a, b, c, d, -(a * m[4] + c * m[5]), -(b * m[4] + d * m[5])])
 }
 
-pub fn map_box(m: [f64; 6], r: Bounds) -> Bounds {
-    let (lo, hi) = (r.left.min(r.right), r.right.max(r.left));
-    let (bottom, top) = (r.bottom.min(r.top), r.top.max(r.bottom));
-    let corners = [
-        apply(m, lo, bottom),
-        apply(m, hi, bottom),
-        apply(m, hi, top),
-        apply(m, lo, top),
-    ];
-    let xs = corners.iter().map(|c| c.0);
-    let ys = corners.iter().map(|c| c.1);
-    Bounds::new(
-        xs.clone().fold(f64::MAX, f64::min),
-        ys.clone().fold(f64::MAX, f64::min),
-        xs.fold(f64::MIN, f64::max),
-        ys.fold(f64::MIN, f64::max),
-    )
-}
-
 pub const IDENTITY: [f64; 6] = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
-
-pub fn then(a: [f64; 6], b: [f64; 6]) -> [f64; 6] {
-    [
-        a[0] * b[0] + a[1] * b[2],
-        a[0] * b[1] + a[1] * b[3],
-        a[2] * b[0] + a[3] * b[2],
-        a[2] * b[1] + a[3] * b[3],
-        a[4] * b[0] + a[5] * b[2] + b[4],
-        a[4] * b[1] + a[5] * b[3] + b[5],
-    ]
-}
-
-pub fn place(m: [f64; 6], local: Bounds) -> Bounds {
-    let (p, q) = (
-        apply(m, local.left, local.bottom),
-        apply(m, local.right, local.top),
-    );
-    Bounds::new(p.0, p.1, q.0, q.1)
-}
-
-/// Maps a user-space box through its stream-local CTM and then places its corners via `placement`.
-pub fn user_box_oriented(user: &Value, ctm: &Value, placement: Option<[f64; 6]>) -> Option<Bounds> {
-    user_box_oriented_raw(rect(user)?, matrix(ctm)?, placement)
-}
-
-/// Zero-allocation variant of [`user_box_oriented`] taking decoded `Bounds` and `ctm` directly.
-pub fn user_box_oriented_raw(
-    u: Bounds,
-    m: [f64; 6],
-    placement: Option<[f64; 6]>,
-) -> Option<Bounds> {
-    let p = placement.unwrap_or(IDENTITY);
-    let i = invert(p)?;
-    let inner = [
-        m[0] * i[0] + m[1] * i[2],
-        m[0] * i[1] + m[1] * i[3],
-        m[2] * i[0] + m[3] * i[2],
-        m[2] * i[1] + m[3] * i[3],
-        m[4] * i[0] + m[5] * i[2] + i[4],
-        m[4] * i[1] + m[5] * i[3] + i[5],
-    ];
-    Some(place(p, map_box(inner, u)))
-}
-
-/// Zero-allocation variant of [`oriented`] taking a decoded 6-element `ctm`.
-pub fn oriented_raw(r: Bounds, m: [f64; 6]) -> Bounds {
-    let (w, h) = match invert(m).map(|inv| map_box(inv, r)) {
-        Some(u) => (u.right - u.left, u.top - u.bottom),
-        None => (1., 1.),
-    };
-    let (flip_x, flip_y) = (m[0] * w + m[2] * h < 0., m[1] * w + m[3] * h < 0.);
-    Bounds::new(
-        if flip_x { r.right } else { r.left },
-        if flip_y { r.top } else { r.bottom },
-        if flip_x { r.left } else { r.right },
-        if flip_y { r.bottom } else { r.top },
-    )
-}
 
 pub fn union(a: Option<Bounds>, b: Bounds) -> Option<Bounds> {
     Some(match a {
@@ -685,10 +530,6 @@ pub fn union_all(rects: impl IntoIterator<Item = Bounds>) -> Option<Bounds> {
     rects.into_iter().fold(None, union)
 }
 
-fn rect(value: &Value) -> Option<Bounds> {
-    rect_of(value)
-}
-
 fn finite_box(b: [f64; 4]) -> Option<Bounds> {
     let finite = b.iter().all(|v| v.is_finite());
     finite.then(|| Bounds::new(b[0], b[1], b[2], b[3]))
@@ -704,9 +545,6 @@ trait Node<'a>: Copy {
     fn boolean(self) -> Option<bool>;
     fn str(self) -> Option<&'a str>;
     fn null(self) -> bool;
-    fn at(self, i: usize) -> Option<Self> {
-        self.items()?.nth(i)
-    }
 }
 
 impl<'a> Node<'a> for &'a Value {
@@ -779,12 +617,10 @@ mod leaf_key {
     pub const RASTER_OPERATOR: usize = 10;
     pub const OPERATOR: usize = 11;
     pub const GLYPH_RECTS: usize = 12;
-    pub const PLACEMENT: usize = 13;
-    pub const TEXT_RUN_FLIPS: usize = 14;
-    pub const CLIP_SHAPE_IDS: usize = 15;
-    pub const POINTS: usize = 16;
-    pub const TEXT_CLIP: usize = 17;
-    pub const COUNT: usize = 18;
+    pub const CLIP_SHAPE_IDS: usize = 13;
+    pub const POINTS: usize = 14;
+    pub const TEXT_CLIP: usize = 15;
+    pub const COUNT: usize = 16;
     pub const KEYS: [&str; COUNT] = {
         let mut k = [""; COUNT];
         k[KIND] = "kind";
@@ -800,8 +636,6 @@ mod leaf_key {
         k[RASTER_OPERATOR] = "rasterOperator";
         k[OPERATOR] = "operator";
         k[GLYPH_RECTS] = "glyphRects";
-        k[PLACEMENT] = "placement";
-        k[TEXT_RUN_FLIPS] = "textRunFlips";
         k[CLIP_SHAPE_IDS] = "clipShapeIds";
         k[POINTS] = "points";
         k[TEXT_CLIP] = "textClip";
@@ -893,13 +727,6 @@ fn run_cells<'a, N: Node<'a>>(runs: N) -> Runs<Bounds> {
     })
 }
 
-fn run_flips<'a, N: Node<'a>>(runs: N) -> Vec<[bool; 2]> {
-    let flag = |f: N, i: usize| f.at(i).and_then(Node::boolean).unwrap_or(false);
-    runs.items()
-        .map(|runs| runs.map(|f| [flag(f, 0), flag(f, 1)]).collect())
-        .unwrap_or_default()
-}
-
 fn text(value: &Value) -> Option<String> {
     value.as_str().map(str::to_string)
 }
@@ -907,10 +734,6 @@ fn text(value: &Value) -> Option<String> {
 /// Decodes a walker marked-content stack (outermost first).
 pub fn parse_marks(value: &Value) -> Vec<Mark> {
     marks_of(value)
-}
-
-fn matrix(value: &Value) -> Option<[f64; 6]> {
-    matrix_of(value)
 }
 
 fn marks_of<'a, N: Node<'a>>(value: N) -> Vec<Mark> {
@@ -935,7 +758,6 @@ fn marks_of<'a, N: Node<'a>>(value: N) -> Vec<Mark> {
                     expansion_text: text(m, "expansionText"),
                     kind: text(m, "type"),
                     subtype: text(m, "subtype"),
-                    placement: m.field("placement").and_then(matrix_of),
                 })
                 .collect()
         })
@@ -1121,18 +943,9 @@ fn leaf_from_record_ref(
     } else {
         fonts.none_font()
     };
-    let (glyph_rects, flips) = if kind == LeafKind::Text {
-        (
-            field(GLYPH_RECTS)
-                .map(|b| run_cells(crate::leafcode::View::new(b)))
-                .unwrap_or_default(),
-            field(TEXT_RUN_FLIPS)
-                .map(|b| run_flips(crate::leafcode::View::new(b)))
-                .unwrap_or_default(),
-        )
-    } else {
-        (Runs::default(), Vec::new())
-    };
+    let glyph_rects = field(GLYPH_RECTS)
+        .filter(|_| kind == LeafKind::Text)
+        .map(|b| run_cells(crate::leafcode::View::new(b)));
     let count = |slot| {
         let count = field(slot).and_then(|b| crate::leafcode::View::new(b).as_i64());
         count
@@ -1155,9 +968,7 @@ fn leaf_from_record_ref(
         raw: Raw::default(),
         clip_shapes,
         strings: Runs::default(),
-        glyph_rects,
-        placement: field(PLACEMENT).and_then(|b| matrix_of(crate::leafcode::View::new(b))),
-        flips,
+        glyph_rects: glyph_rects.unwrap_or_default(),
         to_unicode: false,
         points: count(POINTS),
         text_clip: count(TEXT_CLIP),
@@ -1269,11 +1080,7 @@ fn merge_leaf_groups(leaf: &mut Leaf, groups: &[usize]) {
         let mut rects = vec![None; count];
         let mut strings: Vec<Option<Vec<Glyph>>> = vec![Some(Vec::new()); count];
         let mut glyph_rects: Vec<Vec<Bounds>> = vec![Vec::new(); count];
-        let mut flips: Vec<Option<[bool; 2]>> = vec![None; count];
         for (i, &g) in groups.iter().enumerate() {
-            if flips[g].is_none() {
-                flips[g] = leaf.flips.get(i).copied();
-            }
             if let Some(r) = leaf.rects[i] {
                 rects[g] = union(rects[g], r);
             }
@@ -1292,9 +1099,6 @@ fn merge_leaf_groups(leaf: &mut Leaf, groups: &[usize]) {
         leaf.strings = strings.into_iter().collect();
         if leaf.glyph_rects.len() == groups.len() {
             leaf.glyph_rects = glyph_rects.into_iter().map(Some).collect();
-        }
-        if leaf.flips.len() == groups.len() {
-            leaf.flips = flips.into_iter().map(Option::unwrap_or_default).collect();
         }
     }
 }
@@ -2413,34 +2217,30 @@ impl PageBuilder {
                     // Fields already extracted onto typed `Leaf` members do not need to be
                     // hashed or retained inside `packed::Data`. On pages without
                     // text, the paths behind it are not read either.
-                    const EXTRACTED_KEYS: [&str; 15] = [
+                    const EXTRACTED_KEYS: [&str; 13] = [
                         "kind",
                         "bounds",
                         "markedContent",
                         "artifact",
                         "fontMetadata",
                         "clipShapeIds",
-                        "placement",
                         "textRunStrings",
                         "textRuns",
-                        "textRunFlips",
                         "glyphRects",
                         "operator",
                         "rasterOperator",
                         "points",
                         "textClip",
                     ];
-                    const EXTRACTED_NO_TEXT_KEYS: [&str; 20] = [
+                    const EXTRACTED_NO_TEXT_KEYS: [&str; 18] = [
                         "kind",
                         "bounds",
                         "markedContent",
                         "artifact",
                         "fontMetadata",
                         "clipShapeIds",
-                        "placement",
                         "textRunStrings",
                         "textRuns",
-                        "textRunFlips",
                         "glyphRects",
                         "operator",
                         "rasterOperator",
@@ -2455,10 +2255,7 @@ impl PageBuilder {
                     let has_text = leaves.iter().any(|l| l.kind == LeafKind::Text);
                     if !has_text {
                         for (leaf_idx, l) in leaves.iter().enumerate() {
-                            if matches!(l.kind, LeafKind::Path | LeafKind::Image)
-                                && !l.in_form
-                                && l.placement.is_none()
-                            {
+                            if matches!(l.kind, LeafKind::Path | LeafKind::Image) && !l.in_form {
                                 batch.mark_drop_ctm(leaf_rec_indices[leaf_idx]);
                             }
                         }
@@ -2709,7 +2506,7 @@ impl PageBuilder {
                                 };
                                 if drop_it {
                                     batch.mark_drop_geometry(leaf_rec_indices[leaf_idx]);
-                                    if !l.in_form && l.placement.is_none() {
+                                    if !l.in_form {
                                         batch.mark_drop_ctm(leaf_rec_indices[leaf_idx]);
                                     }
                                 }
@@ -3233,25 +3030,6 @@ mod tests {
     }
 
     #[test]
-    fn form_path_box_is_bounded_in_form_space_then_placed() {
-        let user = serde_json::json!([0.0, 0.0, 10.0, 20.0]);
-        let b = user_box_oriented(
-            &user,
-            &serde_json::json!([1.0, 0.0, 0.0, -1.0, 5.0, 50.0]),
-            Some([1.0, 0.0, 0.0, 1.0, 5.0, 50.0]),
-        )
-        .unwrap();
-        assert_eq!((b.left, b.bottom, b.right, b.top), (5.0, 30.0, 15.0, 50.0));
-        let b = user_box_oriented(
-            &user,
-            &serde_json::json!([1.0, 0.0, 0.0, -1.0, 5.0, 50.0]),
-            Some([1.0, 0.0, 0.0, -1.0, 5.0, 50.0]),
-        )
-        .unwrap();
-        assert_eq!((b.left, b.bottom, b.right, b.top), (5.0, 50.0, 15.0, 30.0));
-    }
-
-    #[test]
     fn inline_image_with_nul_ei_nul_in_flate_data_is_valid() {
         // ISO 32000-1 §8.9.7 / §7.2.2: NUL bytes inside binary inline image data
         // must not be rewritten to ASCII space (which turns `\0EI\0` into ` EI `).
@@ -3271,7 +3049,7 @@ mod tests {
     }
 
     #[test]
-    fn a_path_in_a_form_has_the_placement_of_the_form() {
+    fn a_path_in_a_form_has_its_place_on_the_page() {
         use lopdf::{dictionary, Object, Stream};
         let mut doc = Document::with_version("1.7");
         let pages_id = doc.new_object_id();
@@ -3319,9 +3097,9 @@ mod tests {
             .find(|l| l.kind == LeafKind::Path)
             .expect("path leaf inside Form XObject");
         assert!(path_leaf.in_form);
-        assert_eq!(
-            path_leaf.placement,
-            Some([0.5, 0.0, 0.0, 0.5, 100.0, 200.0])
-        );
+        let place = path_leaf.bounds(0).unwrap();
+        // From (5, 7) to (25, 27) in the form, with a line that is 2 wide there.
+        let sides = [place.left, place.bottom, place.right, place.top];
+        assert_eq!(sides, [102.0, 203.0, 113.0, 214.0]);
     }
 }

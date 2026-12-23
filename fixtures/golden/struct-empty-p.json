@@ -125,6 +125,10 @@
             "bottom": 617.6,
             "right": 93.6,
             "top": 629.6
+          },
+          "element": {
+            "path": "Document/P[2]",
+            "objectNumber": 10
           }
         }
       ]

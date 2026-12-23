@@ -125,10 +125,14 @@
           "bounds": {
             "left": 72.0,
             "bottom": 553.6,
-            "right": 453.5999999999996,
+            "right": 453.6,
             "top": 629.6
           },
-          "context": "The heading has more than 200 characters"
+          "context": "The heading has more than 200 characters",
+          "element": {
+            "path": "Document/H2",
+            "objectNumber": 10
+          }
         }
       ]
     }

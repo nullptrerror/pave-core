@@ -10,6 +10,7 @@ pub mod hostile;
 pub mod icc;
 pub mod jpeg;
 pub mod part_2;
+pub mod places;
 pub mod text_contrast;
 
 pub use cases::all;

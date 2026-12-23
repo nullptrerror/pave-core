@@ -640,7 +640,10 @@ fn check_field_name(
     let place = |at: Occurrence| {
         let at = match at.page_number {
             Some(_) => at,
-            None => widget_place().unwrap_or(at),
+            None => Occurrence {
+                element_index: at.element_index,
+                ..widget_place().unwrap_or(at)
+            },
         };
         let name = full_name(ctx, field.dict, &field.above);
         let context = (!name.is_empty()).then(|| format!("Field {name}"));
@@ -648,7 +651,7 @@ fn check_field_name(
     };
     match owner {
         Some(index) => {
-            let at = place(model.field_location(index));
+            let at = place(model.location(index));
             collector.add_issue("field-name/missing", CAPTION, "failed", standards, at);
         }
         None => {

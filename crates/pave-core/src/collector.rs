@@ -5,26 +5,28 @@ use crate::fasthash::FastMap;
 use crate::hooks::CollectorExtensionData;
 use crate::issues::{is_in_part_2, references_for, rule_of, ADVICE};
 use crate::models::*;
-use crate::rules::untagged::jpeg_url;
+use crate::rules::untagged::{jpeg_url, MOST_PATHS, UNTAGGED_PATH};
 use crate::structure_model::StructureModel;
 use crate::wcag::{self, Criteria};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 const PROFILES: [&str; 3] = ["pdfua", "wcag", "quality"];
 
-/// What tells the listed occurrences of a page apart: their bounds (`+0.0` folds `-0.0`), or
-/// their context where there are none.
+/// What tells the listed findings of a page apart: where they are and what they are about.
 #[derive(PartialEq, Eq, Hash)]
-enum Place<'a> {
-    Bounds([u64; 4]),
-    Context(Option<&'a str>),
+struct Place<'a> {
+    bounds: Option<[u64; 4]>,
+    context: Option<&'a str>,
+    element: Option<u32>,
 }
 
 #[inline]
 fn place(occurrence: &Occurrence) -> Place<'_> {
-    match occurrence.bounds {
-        Some(b) => Place::Bounds([b.left, b.bottom, b.right, b.top].map(|v| (v + 0.0).to_bits())),
-        None => Place::Context(occurrence.context.as_deref()),
+    let bounds = occurrence.bounds;
+    Place {
+        bounds: bounds.map(|b| [b.left, b.bottom, b.right, b.top].map(f64::to_bits)),
+        context: occurrence.context.as_deref(),
+        element: occurrence.element_index,
     }
 }
 
@@ -55,9 +57,31 @@ struct PageListed {
 /// is counted only.
 const MAX_WITHOUT_BOUNDS: usize = 10_000;
 
+/// How many occurrences with bounds the finding `id` lists for one page. The rest is counted only.
+/// A map or a chart can have a hundred thousand lines, and nobody looks at the boxes of each.
+fn most_boxes(id: &str) -> usize {
+    match id {
+        UNTAGGED_PATH => MOST_PATHS,
+        _ => usize::MAX,
+    }
+}
+
+/// How many other pages of its element an occurrence lists, and all occurrences together.
+const MAX_OTHER_PAGES: usize = 100;
+const MAX_ALL_OTHER_PAGES: usize = 100_000;
+
 impl PageListed {
     #[inline]
-    fn insert_if_new(&mut self, occurrences: &[Occurrence], occurrence: &Occurrence) -> bool {
+    fn insert_if_new(
+        &mut self,
+        occurrences: &[Occurrence],
+        occurrence: &Occurrence,
+        most_boxes: usize,
+    ) -> bool {
+        let is_box = occurrence.bounds.is_some();
+        if is_box && self.table.len() - self.without_bounds >= most_boxes {
+            return false;
+        }
         let key = place(occurrence);
         let hash = place_hash(&key);
         let h64 = table_hash(hash);
@@ -71,7 +95,7 @@ impl PageListed {
         {
             return false;
         }
-        if occurrence.bounds.is_none() {
+        if !is_box {
             if self.without_bounds >= MAX_WITHOUT_BOUNDS {
                 return false;
             }
@@ -92,12 +116,20 @@ impl PageListed {
 /// page slot so consecutive same-page findings avoid outer map lookups.
 #[derive(Default)]
 struct GroupListed {
+    most_boxes: usize,
     hot_page: Option<Option<u32>>,
     hot: PageListed,
     pages: FastMap<Option<u32>, PageListed>,
 }
 
 impl GroupListed {
+    fn of(id: &str) -> Self {
+        Self {
+            most_boxes: most_boxes(id),
+            ..Self::default()
+        }
+    }
+
     #[inline]
     fn page_mut(&mut self, page: Option<u32>) -> &mut PageListed {
         if self.hot_page == Some(page) {
@@ -113,8 +145,9 @@ impl GroupListed {
 
     #[inline]
     fn insert_if_new(&mut self, occurrences: &[Occurrence], occurrence: &Occurrence) -> bool {
+        let most_boxes = self.most_boxes;
         self.page_mut(occurrence.page_number)
-            .insert_if_new(occurrences, occurrence)
+            .insert_if_new(occurrences, occurrence, most_boxes)
     }
 
     fn flush_hot(&mut self) {
@@ -547,51 +580,41 @@ impl IssueCollector {
         standards: &[&str],
         occurrence: Occurrence,
     ) {
-        self.add_issue_listed(id, caption, status, standards, occurrence);
+        self.add_place(id, caption, status, standards, occurrence);
     }
 
-    /// Records `count` identical findings sharing one `occurrence` location in a single lookup.
-    pub fn add_issue_n(
+    /// Records a finding. Whether the report lists its place, which it does not for one that it has
+    /// already.
+    pub fn add_place(
         &mut self,
         id: &str,
         caption: &str,
         status: &str,
         standards: &[&str],
-        mut occurrence: Occurrence,
+        occurrence: Occurrence,
+    ) -> bool {
+        self.add_issue_listed(id, caption, status, standards, occurrence)
+            .is_some()
+    }
+
+    /// Records `count` more findings on `page` whose places the report does not list.
+    pub fn count_more(
+        &mut self,
+        id: &str,
+        caption: &str,
+        status: &str,
+        standards: &[&str],
+        page: u32,
         count: usize,
     ) {
         if count == 0 {
             return;
         }
-        self.count(caption, status, standards, occurrence.page_number, count);
-        let index = match self.last {
-            Some(i)
-                if self.groups[i].id == id
-                    && self.groups[i].caption == caption
-                    && self.groups[i].status == status
-                    && self.groups[i].standards.len() >= standards.len() =>
-            {
-                i
-            }
-            _ => self.group(id, caption, status, standards),
-        };
+        self.count(caption, status, standards, Some(page), count);
+        let index = self.group(id, caption, status, standards);
         self.last = Some(index);
-        if let Some(page) = occurrence.page_number {
-            self.add_page_count(index, page, count);
-        }
-        let group = &mut self.groups[index];
-        group.occurrence_count += count;
-        if occurrence.page_number.is_none() {
-            group.document_occurrences += count;
-        }
-        occurrence.bounds = occurrence.bounds.filter(Bounds::is_finite);
-        let new =
-            !self.cut[index] && self.listed[index].insert_if_new(&group.occurrences, &occurrence);
-        if new {
-            group.occurrences.push(occurrence);
-            self.total_listed += 1;
-            self.cut_long_lists();
-        }
+        self.add_page_count(index, page, count);
+        self.groups[index].occurrence_count += count;
     }
 
     /// Records a finding whose snippet will later carry base64 image data from XObject `image`.
@@ -644,6 +667,23 @@ impl IssueCollector {
         }
     }
 
+    /// Says for each listed finding about a structure element which one it is.
+    pub fn name_elements(&mut self, model: &StructureModel) {
+        // The report has no use for the elements of occurrences that it does not list.
+        self.cut_lists(self.most);
+        let mut room = MAX_ALL_OTHER_PAGES;
+        let occurrences = self.groups.iter_mut().flat_map(|g| &mut g.occurrences);
+        for occurrence in occurrences {
+            let Some(index) = occurrence.element_index else {
+                continue;
+            };
+            let most = room.min(MAX_OTHER_PAGES);
+            let element = model.element_place(index as usize, occurrence.page_number, most);
+            room -= element.other_pages.len();
+            occurrence.element = Some(Box::new(element));
+        }
+    }
+
     fn add_issue_listed(
         &mut self,
         id: &str,
@@ -684,7 +724,7 @@ impl IssueCollector {
         if occurrence.page_number.is_none() {
             group.document_occurrences += 1;
         }
-        occurrence.bounds = occurrence.bounds.filter(Bounds::is_finite);
+        occurrence.bounds = occurrence.bounds.and_then(Bounds::for_report);
         let new =
             !self.cut[index] && self.listed[index].insert_if_new(&group.occurrences, &occurrence);
         if !new {
@@ -715,8 +755,7 @@ impl IssueCollector {
         });
         add_standards(&mut self.groups[index], standards);
         if self.listed.len() < self.groups.len() {
-            self.listed
-                .resize_with(self.groups.len(), GroupListed::default);
+            self.listed.push(GroupListed::of(id));
             self.page_counts
                 .resize_with(self.groups.len(), FastMap::default);
             self.last_page.resize(self.groups.len(), (u32::MAX, 0));
@@ -864,7 +903,7 @@ mod tests {
         let ids = ["a/one", "a/two", "b/one"];
         type ExpectedGroup = (
             Vec<String>,
-            HashSet<(Option<u32>, Option<[u64; 4]>, Option<String>)>,
+            HashSet<(Option<u32>, Option<[u64; 4]>, String)>,
         );
         let mut collector = IssueCollector::new();
         let mut expected: Vec<ExpectedGroup> = ids.iter().map(|_| Default::default()).collect();
@@ -879,18 +918,15 @@ mod tests {
                 right,
                 top,
             });
-            // Without bounds or with useless ones, the context tells findings apart.
-            let kept = bounds.filter(Bounds::is_finite);
-            let context = kept.map_or(n % 50, |_| n).to_string();
+            let kept = bounds.and_then(Bounds::for_report);
+            let context = (n % 7).to_string();
             let occurrence = Occurrence {
                 context: Some(context.clone()),
                 ..Occurrence::at(page, bounds)
             };
             let (listed, seen) = &mut expected[group];
-            let bits =
-                kept.map(|b| [b.left, b.bottom, b.right, b.top].map(|v| (v + 0.0).to_bits()));
-            let told_apart_by = kept.is_none().then(|| context.clone());
-            if seen.insert((page, bits, told_apart_by)) {
+            let bits = kept.map(|b| [b.left, b.bottom, b.right, b.top].map(f64::to_bits));
+            if seen.insert((page, bits, context.clone())) {
                 listed.push(context);
             }
             collector.add_issue(ids[group], "caption", "failed", &["pdfua"], occurrence);

@@ -127,6 +127,10 @@
             "bottom": 597.6,
             "right": 220.8,
             "top": 629.6
+          },
+          "element": {
+            "path": "Document/Table",
+            "objectNumber": 10
           }
         }
       ]

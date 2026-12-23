@@ -129,7 +129,11 @@
             "right": 220.8,
             "top": 609.6
           },
-          "context": "/Headers names \"first\""
+          "context": "/Headers names \"first\"",
+          "element": {
+            "path": "Document/Table/TR[2]/TD[2]",
+            "objectNumber": 16
+          }
         }
       ]
     }

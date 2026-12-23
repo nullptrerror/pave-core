@@ -165,6 +165,10 @@
             "bottom": 340.0,
             "right": 272.0,
             "top": 360.0
+          },
+          "element": {
+            "path": "Document/Form",
+            "objectNumber": 19
           }
         }
       ]
@@ -192,7 +196,7 @@
           "bounds": {
             "left": 72.0,
             "bottom": 378.0,
-            "right": 158.39999389648438,
+            "right": 158.4,
             "top": 392.0
           }
         }
@@ -221,7 +225,7 @@
           "bounds": {
             "left": 72.0,
             "bottom": 695.2,
-            "right": 230.40000000000003,
+            "right": 230.4,
             "top": 719.2
           }
         },
@@ -230,7 +234,7 @@
           "bounds": {
             "left": 72.0,
             "bottom": 657.6,
-            "right": 439.19999999999965,
+            "right": 439.2,
             "top": 669.6
           }
         },
@@ -248,7 +252,7 @@
           "bounds": {
             "left": 72.0,
             "bottom": 377.6,
-            "right": 158.40000000000003,
+            "right": 158.4,
             "top": 389.6
           }
         }
@@ -279,6 +283,10 @@
             "bottom": 450.0,
             "right": 172.0,
             "top": 550.0
+          },
+          "element": {
+            "path": "Document/Figure",
+            "objectNumber": 10
           }
         }
       ]
@@ -308,6 +316,10 @@
             "bottom": 417.6,
             "right": 115.2,
             "top": 429.6
+          },
+          "element": {
+            "path": "Document/P[2]/Span",
+            "objectNumber": 13
           }
         }
       ]
@@ -337,6 +349,10 @@
             "bottom": 397.6,
             "right": 93.6,
             "top": 409.6
+          },
+          "element": {
+            "path": "Document/P[3]/Span",
+            "objectNumber": 15
           }
         }
       ]
