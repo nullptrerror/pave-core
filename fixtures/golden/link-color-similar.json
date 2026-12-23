@@ -4,7 +4,7 @@
   "document": {
     "fileName": "link-color-similar.pdf",
     "pages": 1,
-    "sizeBytes": 13229
+    "sizeBytes": 13231
   },
   "scan": {
     "status": "completed",
@@ -15,7 +15,7 @@
     "pdfua": {
       "status": "passed",
       "counts": {
-        "passed": 226,
+        "passed": 234,
         "warned": 0,
         "failed": 0
       }
@@ -25,7 +25,7 @@
       "version": "2.2",
       "level": "AA",
       "counts": {
-        "passed": 149,
+        "passed": 157,
         "warned": 0,
         "failed": 8
       },
@@ -96,7 +96,7 @@
     "quality": {
       "status": "passed",
       "counts": {
-        "passed": 12,
+        "passed": 20,
         "warned": 0,
         "failed": 0
       }

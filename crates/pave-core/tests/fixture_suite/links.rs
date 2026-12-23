@@ -132,8 +132,9 @@ pub fn similar() -> Vec<u8> {
 
     // A link that goes on in the next line.
     let p = d.elem(None, "P");
+    let first = d.mcid(p, 0);
     let link = d.elem(Some(p), "Link");
-    let (first, next) = (d.mcid(p, 0), d.mcid(link, 0));
+    let next = d.mcid(link, 0);
     let last = d.mcid(p, 0);
     d.draw(
         0,
@@ -154,8 +155,9 @@ pub fn similar() -> Vec<u8> {
 
     // A line that goes up the page.
     let p = d.elem(None, "P");
+    let first = d.mcid(p, 0);
     let link = d.elem(Some(p), "Link");
-    let (first, next) = (d.mcid(p, 0), d.mcid(link, 0));
+    let next = d.mcid(link, 0);
     d.draw(
         0,
         &format!(

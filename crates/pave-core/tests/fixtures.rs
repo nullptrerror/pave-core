@@ -1860,6 +1860,64 @@ fn a_reversed_reading_order_is_a_warning() {
     assert!(findings_of("reading-order", "reading-order-other").is_empty());
 }
 
+/// The page and the context of each place with a finding.
+fn contexts(id: &str, name: &str) -> Vec<(i64, String)> {
+    let about = |place: &serde_json::Value| {
+        let context = place["context"].as_str().expect("a context");
+        (place["pageNumber"].as_i64().unwrap(), context.to_string())
+    };
+    listed(id, name).iter().map(about).collect()
+}
+
+/// The parts of a paragraph are in the order in which a person reads them (ISO 14289-1, 7.2).
+#[test]
+fn a_wrong_order_in_a_paragraph_is_a_warning() {
+    let (rule, name) = ("reading-order", "reading-order-in-paragraph");
+    let (second, third) = ("Use a full can each time.", "Do not water it at noon.");
+    let after = |text: &str, before: &str| format!("\"{text}\" is read after \"{before}\"");
+    assert_eq!(
+        contexts("reading-order/in-paragraph", name),
+        [
+            (1, after(second, third)),
+            (2, after(second, third)),
+            (3, after("Water the young trees", "each week.")),
+            (3, after("young trees", "twice a week.")),
+        ]
+    );
+    assert_eq!(findings_of(rule, name).len(), 1);
+    let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+    assert_eq!(report.results.wcag.status, "warning");
+    assert_eq!(report.results.pdfua.status, "warning");
+    assert_eq!(findings_of(rule, "reading-order-in-paragraph-other"), []);
+}
+
+/// A paragraph element holds a whole paragraph (Matterhorn 01-006).
+#[test]
+fn a_sentence_that_goes_on_in_the_next_paragraph_is_a_warning() {
+    let goes_on = |text: &str| format!("The next paragraph goes on with \"{text}\"");
+    let lines = [
+        "permission, which the town gives for free. The form asks for the",
+        "kind of the tree.",
+    ];
+    let expected: Vec<(i64, String)> = [
+        (1, "the trees have held the bank since then."),
+        (2, "counts the limes at the market."),
+        (3, lines[0]),
+        (3, lines[1]),
+        (3, lines[0]),
+        (3, lines[1]),
+        (4, "smells of honey. Oaks need more"),
+        (4, "and in the year before."),
+    ]
+    .map(|(page, text)| (page, goes_on(text)))
+    .into();
+    let name = "paragraph-text-split";
+    assert_eq!(contexts("paragraph-text/split", name), expected);
+    let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+    assert_eq!(report.results.pdfua.status, "passed");
+    assert_eq!(findings_of("paragraph-text", "paragraph-text-other"), []);
+}
+
 /// The text, the widths and the glyph lists of a font have to agree with its font program
 /// (ISO 14289-1, 7.21.4 to 7.21.8).
 #[test]

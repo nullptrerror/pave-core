@@ -169,6 +169,15 @@ impl Label {
     }
 }
 
+/// Whether a text starts with a number or letter that counts the items of a list, such as "b.".
+pub(super) fn starts_with_label(text: &str) -> bool {
+    let is_number = |label: Label| {
+        let mut styles = Style::ALL.iter();
+        styles.any(|style| style.value(label.number()).is_some())
+    };
+    Label::untagged(text).is_some_and(is_number)
+}
+
 /// `text` without white space and invisible characters around it.
 pub(super) fn trimmed(text: &str) -> &str {
     text.trim_matches(|c: char| {
@@ -718,6 +727,16 @@ mod tests {
             (&["a.m.", "b.c."], None),
         ] {
             assert_eq!(style(items, Label::untagged), expected, "{items:?}");
+        }
+    }
+
+    #[test]
+    fn a_label_is_told_from_the_end_of_a_sentence() {
+        for text in ["1. One", "(2) Two", "c. Three", "iv) Four"] {
+            assert!(starts_with_label(text), "{text}");
+        }
+        for text in ["it. Then", "a tree", "i.e. trees", "etc. and", "c."] {
+            assert!(!starts_with_label(text), "{text}");
         }
     }
 

@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **488**
+Total fixtures: **492**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -287,6 +287,8 @@ Total fixtures: **488**
 | `pdfs/page-tree-no-pages.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page tree without entries: no content can be checked, so the document must not pass (ISO 32000-1, 7.7.3.2) |
 | `pdfs/page-tree-untyped-nodes.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page and page tree node without /Type are checked like others, as viewers show them (ISO 32000-1, Tables 29 and 30) |
 | `pdfs/pages-tree-cycle.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Cyclic /Pages node referencing itself in /Kids terminates without duplicating pages (ISO 32000-1, 7.7.3.2) |
+| `pdfs/paragraph-text-other.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | paragraphs that do not go on: sentences that end, labels, short lines, a word between boxes, web addresses, an index, columns, and texts far below, in another size and in another part |
+| `pdfs/paragraph-text-split.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | sentences that go on in the next paragraph: on the next page, below a picture, on each line with single and with double spacing, and in the next column |
 | `pdfs/parent-tree-orphan-pg.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Structure elements referencing an orphaned /Page object with /Parent and /StructParents validate ParentTree consistency and missing MCID entries (ISO 32000-1, 14.7.4.4) |
 | `pdfs/parse-empty-indirect-object.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Empty indirect object (n g obj endobj) is parsed leniently as null rather than dropped (ISO 32000-1, 7.3.10) |
 | `pdfs/parse-encrypt-indirect-o.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Empty-password encrypted PDF whose /Encrypt /O entry is an indirect string reference decrypts and scans cleanly (ISO 32000-1, 7.3.10 and 7.6.1) |
@@ -307,6 +309,8 @@ Total fixtures: **488**
 | `pdfs/place-links.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two links to different addresses that are not tagged, one on top of the other |
 | `pdfs/place-table-two-pages.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table without header cells whose rows are at the bottom of a page and at the top of the next |
 | `pdfs/place-turned-form.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a text, a box and an image that are not tagged, in a form that is turned by 45 degrees |
+| `pdfs/reading-order-in-paragraph-other.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | paragraphs in a good order: with a large initial letter, a raised number, a second column, single characters that go up the page, and Hebrew letters from the right to the left |
+| `pdfs/reading-order-in-paragraph.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | paragraphs whose parts are in the wrong order: a line after the one below it, also on a page with /Rotate 90, and words of a line that come from its end to its start, also in a line that is slanted |
 | `pdfs/reading-order-other.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | pages with columns, a box in the margin, a footer that comes first, a table, four boxes, and lines that run up the page, all in a good order |
 | `pdfs/reading-order-upwards.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | three pages whose tags lead from the bottom to the top: a heading with paragraphs, a list, and lines on a page with /Rotate 90 |
 | `pdfs/split-contents-literal-string.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page /Contents array splitting a literal string across streams concatenates without injecting spurious LF bytes inside string payloads (ISO 32000-1, 7.7.3.3) |

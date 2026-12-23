@@ -97,7 +97,7 @@
     "quality": {
       "status": "passed",
       "counts": {
-        "passed": 13,
+        "passed": 17,
         "warned": 0,
         "failed": 0
       }

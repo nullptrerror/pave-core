@@ -13,6 +13,7 @@ pub mod jpeg;
 pub mod large;
 pub mod links;
 pub mod notices;
+pub mod paragraphs;
 pub mod part_2;
 pub mod pictures;
 pub mod places;

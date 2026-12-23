@@ -7,7 +7,7 @@ How often is `pave-core` right? This page compares it with two public sets of te
 | Set | Wrong files noticed | Right files that do not fail |
 | --- | --- | --- |
 | veraPDF corpus, PDF/UA-1 and PDF/UA-2 | 239 of 240 (99.6 %) | 181 of 195 (92.8 %) |
-| Techniques for accessible PDF | 25 of 39 (64.1 %) | 42 of 42 (100 %) |
+| Techniques for accessible PDF | 28 of 39 (71.8 %) | 42 of 42 (100 %) |
 
 The first set tests rules that a program can check. The second one also has mistakes that take an understanding of the page, such as a paragraph that is tagged as a heading.
 
@@ -38,11 +38,12 @@ The files are not part of this repository.
 
 **The wrong file of veraPDF that is not noticed** is the counterpart of the second case: `7.21.3.1-t01-fail-c.pdf`.
 
-**The 14 wrong files of the techniques that are not noticed:**
+**The 11 wrong files of the techniques that are not noticed:**
 
-- Order within a paragraph, columns, and sidebars (`G4_F02` to `G4_F05`). `reading-order` only notices pages that are read from the bottom to the top.
+- Columns that are read across, and a sidebar at the wrong place (`G4_F03` and `G4_F04`). `reading-order` only notices pages that are read from the bottom to the top, and paragraphs whose own parts are in the wrong order.
+- A paragraph around a picture that is tagged as two (`G5_F03`). `paragraph-text` looks for a sentence that goes on in the next paragraph, and here each part ends with a full stop.
 - A paragraph that is an artifact (`G3_F02`). `artifact-text` compares with the other text of the page, and here there is hardly any.
-- Nine mistakes that no rule looks for: a character with the Unicode value of another one, a word or a background that is a figure, paragraphs that are joined or divided, a paragraph or a title that is a heading, and a list item that continues outside its list.
+- Seven mistakes that no rule looks for: a character with the Unicode value of another one, a word or a background that is a figure, two paragraphs that are tagged as one, a paragraph or a title that is a heading, and a list item that continues outside its list.
 
 ## Limits
 
