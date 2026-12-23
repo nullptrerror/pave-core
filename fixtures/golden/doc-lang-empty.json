@@ -15,9 +15,9 @@
     "pdfua": {
       "status": "failed",
       "counts": {
-        "passed": 31,
+        "passed": 29,
         "warned": 0,
-        "failed": 2
+        "failed": 4
       }
     },
     "wcag": {
@@ -25,9 +25,9 @@
       "version": "2.2",
       "level": "AA",
       "counts": {
-        "passed": 15,
+        "passed": 13,
         "warned": 0,
-        "failed": 2
+        "failed": 4
       },
       "coverage": {
         "partlyChecked": [
@@ -137,6 +137,44 @@
       "occurrences": [
         {
           "context": "The catalog /Lang is empty"
+        }
+      ]
+    },
+    {
+      "id": "text-language/undetermined",
+      "caption": "Language of this text is not declared",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.2",
+        "Matterhorn 11-001",
+        "WCAG 2.2, 3.1.2 (AA)"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 695.2,
+            "right": 230.40000000000003,
+            "top": 719.2
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 657.6,
+            "right": 439.19999999999965,
+            "top": 669.6
+          }
         }
       ]
     },

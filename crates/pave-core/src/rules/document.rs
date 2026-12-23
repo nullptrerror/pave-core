@@ -749,13 +749,10 @@ fn check_reference_xobjects(ctx: &ValidationContext, collector: &mut IssueCollec
     }
 }
 
-/// Checks that outline items inherit a non-whitespace document `/Lang` and that the outline
+/// Checks that the document declares a language for its bookmarks, and that the outline
 /// hierarchy is acyclic (ISO 32000-1, 12.3.3).
 fn check_outline_language(ctx: &ValidationContext, collector: &mut IssueCollector) {
-    let lang = get_dict_entry(ctx.doc, ctx.catalog, b"Lang").and_then(get_str);
-    let has_lang = lang
-        .as_deref()
-        .is_some_and(|l| !l.chars().all(char::is_whitespace));
+    let has_lang = crate::language::is_declared(ctx.doc, ctx.catalog);
     let Some(outlines) =
         get_dict_entry(ctx.doc, ctx.catalog, b"Outlines").and_then(|o| get_dict(ctx.doc, o))
     else {

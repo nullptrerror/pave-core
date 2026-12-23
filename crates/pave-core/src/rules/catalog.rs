@@ -3,6 +3,7 @@
 
 use crate::collector::IssueCollector;
 use crate::context::ValidationContext;
+use crate::language::{self, Tag};
 use crate::models::{quoted, Occurrence};
 use crate::pdf_utils::*;
 use roxmltree::Document as XmlDocument;
@@ -108,60 +109,52 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
     // 3. Document language. WCAG 2.x, 3.1.1 asks for a default language for the document. ISO
     // 14289-1, 7.2 asks that the language of each piece of text can be determined. Without a
     // catalog `/Lang`, only the metadata is judged here; other rules judge the rest of the text.
-    let lang = get_dict_entry(ctx.doc, ctx.catalog, b"Lang").and_then(get_str);
-    match document_language(lang.as_deref()) {
-        DocumentLanguage::Declared => {
+    let lang = language::entry(ctx.doc, ctx.catalog);
+    let tag = lang.as_deref().map_or(Tag::Empty, Tag::read);
+    if !tag.is_declaration() {
+        let undetermined = metadata_without_language(xml_doc);
+        if undetermined.is_empty() {
             collector.record_pass(UA);
-            collector.record_pass_of("page-language", WCAG);
-        }
-        DocumentLanguage::Unknown(context) => {
-            let undetermined = metadata_without_language(xml_doc);
-            if undetermined.is_empty() {
-                collector.record_pass(UA);
-            } else {
-                collector.add_issue(
-                    "metadata-language/undetermined",
-                    "Language of the title, description, or rights text in the metadata is not declared",
-                    "failed",
-                    UA,
-                    Occurrence {
-                        context: Some(format!(
-                            "{} names no language, and the catalog declares none",
-                            undetermined.join(", ")
-                        )),
-                        ..Occurrence::document()
-                    },
-                );
-            }
+        } else {
+            let names = undetermined.join(", ");
             collector.add_issue(
-                "page-language/missing",
-                "Document does not declare its language (/Lang)",
+                "metadata-language/undetermined",
+                "Language of the title, description, or rights text in the metadata is not declared",
                 "failed",
-                WCAG,
-                Occurrence {
-                    context: Some(context.to_string()),
-                    ..Occurrence::document()
-                },
-            );
-        }
-        DocumentLanguage::Finding(suffix, caption, status) => {
-            let lang = quoted(lang.as_deref().unwrap_or_default());
-            let place = Occurrence::document().about(format!("The catalog /Lang is {lang}"));
-            collector.add_issue(
-                &format!("document-language/{suffix}"),
-                caption,
-                status,
                 UA,
-                place.clone(),
-            );
-            collector.add_issue(
-                &format!("page-language/{suffix}"),
-                caption,
-                status,
-                WCAG,
-                place,
+                Occurrence::document().about(format!(
+                    "{names} names no language, and the catalog declares none"
+                )),
             );
         }
+    }
+    let about = |context: String| Occurrence::document().about(context);
+    if tag == Tag::Empty {
+        let context = match lang {
+            Some(_) => "The catalog /Lang is empty",
+            None => "The catalog has no /Lang",
+        };
+        collector.add_issue(
+            "page-language/missing",
+            "Document does not declare its language (/Lang)",
+            "failed",
+            WCAG,
+            about(context.to_string()),
+        );
+    } else if let Some((finding, problem, status)) = tag.problem_in_catalog() {
+        let lang = language::describe(lang.as_deref().unwrap_or_default());
+        for (rule, standards) in [("document-language", UA), ("page-language", WCAG)] {
+            collector.add_issue(
+                &format!("{rule}/{finding}"),
+                &format!("Document language {problem}"),
+                status,
+                standards,
+                about(format!("The catalog {lang}")),
+            );
+        }
+    } else {
+        collector.record_pass(UA);
+        collector.record_pass_of("page-language", WCAG);
     }
 
     // 4. ViewerPreferences / DisplayDocTitle
@@ -734,92 +727,6 @@ fn xmp_date_value(text: &str) -> Option<i64> {
     instant(year, month, day, h, mi, s, offset)
 }
 
-/// All 190 registered two-letter primary language subtags in the IANA BCP 47 Language
-/// Subtag Registry (184 active ISO 639-1 subtags plus 6 deprecated registered subtags:
-/// `bh`, `in`, `iw`, `ji`, `jw`, `mo`), sorted in ASCII lowercase order.
-const IANA_TWO_LETTER_LANGUAGES: &[[u8; 2]] = &[
-    *b"aa", *b"ab", *b"ae", *b"af", *b"ak", *b"am", *b"an", *b"ar", *b"as", *b"av", *b"ay", *b"az",
-    *b"ba", *b"be", *b"bg", *b"bh", *b"bi", *b"bm", *b"bn", *b"bo", *b"br", *b"bs", *b"ca", *b"ce",
-    *b"ch", *b"co", *b"cr", *b"cs", *b"cu", *b"cv", *b"cy", *b"da", *b"de", *b"dv", *b"dz", *b"ee",
-    *b"el", *b"en", *b"eo", *b"es", *b"et", *b"eu", *b"fa", *b"ff", *b"fi", *b"fj", *b"fo", *b"fr",
-    *b"fy", *b"ga", *b"gd", *b"gl", *b"gn", *b"gu", *b"gv", *b"ha", *b"he", *b"hi", *b"ho", *b"hr",
-    *b"ht", *b"hu", *b"hy", *b"hz", *b"ia", *b"id", *b"ie", *b"ig", *b"ii", *b"ik", *b"in", *b"io",
-    *b"is", *b"it", *b"iu", *b"iw", *b"ja", *b"ji", *b"jv", *b"jw", *b"ka", *b"kg", *b"ki", *b"kj",
-    *b"kk", *b"kl", *b"km", *b"kn", *b"ko", *b"kr", *b"ks", *b"ku", *b"kv", *b"kw", *b"ky", *b"la",
-    *b"lb", *b"lg", *b"li", *b"ln", *b"lo", *b"lt", *b"lu", *b"lv", *b"mg", *b"mh", *b"mi", *b"mk",
-    *b"ml", *b"mn", *b"mo", *b"mr", *b"ms", *b"mt", *b"my", *b"na", *b"nb", *b"nd", *b"ne", *b"ng",
-    *b"nl", *b"nn", *b"no", *b"nr", *b"nv", *b"ny", *b"oc", *b"oj", *b"om", *b"or", *b"os", *b"pa",
-    *b"pi", *b"pl", *b"ps", *b"pt", *b"qu", *b"rm", *b"rn", *b"ro", *b"ru", *b"rw", *b"sa", *b"sc",
-    *b"sd", *b"se", *b"sg", *b"sh", *b"si", *b"sk", *b"sl", *b"sm", *b"sn", *b"so", *b"sq", *b"sr",
-    *b"ss", *b"st", *b"su", *b"sv", *b"sw", *b"ta", *b"te", *b"tg", *b"th", *b"ti", *b"tk", *b"tl",
-    *b"tn", *b"to", *b"tr", *b"ts", *b"tt", *b"tw", *b"ty", *b"ug", *b"uk", *b"ur", *b"uz", *b"ve",
-    *b"vi", *b"vo", *b"wa", *b"wo", *b"xh", *b"yi", *b"yo", *b"za", *b"zh", *b"zu",
-];
-
-fn is_registered_two_letter_language(primary: &str) -> bool {
-    let b = primary.as_bytes();
-    if b.len() != 2 {
-        return false;
-    }
-    let key = [b[0].to_ascii_lowercase(), b[1].to_ascii_lowercase()];
-    IANA_TWO_LETTER_LANGUAGES.binary_search(&key).is_ok()
-}
-
-/// What the catalog `/Lang` says about the document's language.
-enum DocumentLanguage {
-    Declared,
-    /// No language is declared; the text says why.
-    Unknown(&'static str),
-    /// A finding's suffix, caption, and status.
-    Finding(&'static str, &'static str, &'static str),
-}
-
-/// Reads the catalog `/Lang` as a BCP 47 / RFC 5646 tag and checks that its primary language
-/// subtag is registered (ISO 14289-1, 7.2; ISO 32000-1, 14.9.2).
-fn document_language(lang: Option<&str>) -> DocumentLanguage {
-    use DocumentLanguage::{Declared, Finding, Unknown};
-    const SYNTAX: DocumentLanguage = Finding(
-        "malformed",
-        "Document language is not a valid language tag",
-        "failed",
-    );
-    const UNKNOWN: DocumentLanguage = Finding(
-        "unknown",
-        "Document language is not a registered language code",
-        "failed",
-    );
-    let Some(tag) = lang else {
-        return Unknown("The catalog has no /Lang");
-    };
-    if tag.is_empty() {
-        return Unknown("The catalog /Lang is empty");
-    }
-    let mut parts = tag.split('-');
-    let primary = parts.next().unwrap_or("");
-    let syntax_ok = (1..=8).contains(&primary.len())
-        && primary.chars().all(|c| c.is_ascii_alphabetic())
-        && parts
-            .all(|p| (1..=8).contains(&p.len()) && p.chars().all(|c| c.is_ascii_alphanumeric()));
-    if !syntax_ok {
-        return SYNTAX;
-    }
-    match primary.len() {
-        1 if primary.eq_ignore_ascii_case("i") => Finding(
-            "irregular",
-            "Document language uses an old \"i-\" registration that few tools support",
-            "warning",
-        ),
-        1 if primary.eq_ignore_ascii_case("x") => Finding(
-            "private",
-            "Document language is a private \"x-\" code that other software cannot interpret",
-            "failed",
-        ),
-        2 if is_registered_two_letter_language(primary) => Declared,
-        3 => Declared,
-        _ => UNKNOWN,
-    }
-}
-
 /// Names the natural-language properties of the XMP packet that hold text but no language. An
 /// `x-default` entry only marks the text to show by default; it does not say what language it is
 /// in (ISO 16684-1, language alternatives).
@@ -834,7 +741,7 @@ fn metadata_without_language(xmp: &XmlDocument) -> Vec<&'static str> {
     let names_language = |n: &roxmltree::Node| {
         n.ancestors()
             .find_map(|a| a.attribute((XML, "lang")))
-            .is_some_and(|tag| tag != "x-default" && is_valid_language_tag(tag))
+            .is_some_and(|tag| Tag::read(tag).is_declaration())
     };
     [
         ("title", "dc:title"),
@@ -859,19 +766,6 @@ fn metadata_without_language(xmp: &XmlDocument) -> Vec<&'static str> {
     })
     .map(|(_, property)| property)
     .collect()
-}
-
-pub fn is_valid_language_tag(tag: &str) -> bool {
-    let mut parts = tag.split('-');
-    let Some(primary) = parts.next() else {
-        return false;
-    };
-    let primary_ok = (2..=8).contains(&primary.len())
-        && primary.chars().all(|c| c.is_ascii_alphabetic())
-        || primary.eq_ignore_ascii_case("x")
-        || primary.eq_ignore_ascii_case("i");
-    primary_ok
-        && parts.all(|p| (1..=8).contains(&p.len()) && p.chars().all(|c| c.is_ascii_alphanumeric()))
 }
 
 /// Returns `true` when the PDF contains a dynamic XFA form (ISO 14289-1, 7.15;
