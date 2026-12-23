@@ -15,7 +15,7 @@
     "pdfua": {
       "status": "passed",
       "counts": {
-        "passed": 204,
+        "passed": 210,
         "warned": 0,
         "failed": 0
       }
@@ -25,7 +25,7 @@
       "version": "2.2",
       "level": "AA",
       "counts": {
-        "passed": 129,
+        "passed": 135,
         "warned": 0,
         "failed": 0
       },
@@ -96,7 +96,7 @@
     "quality": {
       "status": "passed",
       "counts": {
-        "passed": 13,
+        "passed": 20,
         "warned": 0,
         "failed": 0
       }

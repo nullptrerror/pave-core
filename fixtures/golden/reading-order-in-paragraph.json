@@ -1,0 +1,234 @@
+{
+  "schemaVersion": "2.1",
+  "detail": "compact",
+  "document": {
+    "fileName": "reading-order-in-paragraph.pdf",
+    "pages": 3,
+    "sizeBytes": 8922
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "warning",
+      "counts": {
+        "passed": 74,
+        "warned": 4,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "warning",
+      "version": "2.2",
+      "level": "AA",
+      "counts": {
+        "passed": 56,
+        "warned": 4,
+        "failed": 0
+      },
+      "coverage": {
+        "partlyChecked": [
+          "1.3.1",
+          "1.3.2",
+          "1.4.3",
+          "2.4.2",
+          "3.1.1",
+          "3.1.2"
+        ],
+        "nothingToCheck": [
+          "1.1.1",
+          "2.4.3",
+          "2.4.4",
+          "3.2.1",
+          "4.1.2"
+        ],
+        "notChecked": [
+          "1.2.1",
+          "1.2.2",
+          "1.2.3",
+          "1.2.4",
+          "1.2.5",
+          "1.3.3",
+          "1.3.4",
+          "1.3.5",
+          "1.4.1",
+          "1.4.2",
+          "1.4.4",
+          "1.4.5",
+          "1.4.10",
+          "1.4.11",
+          "1.4.12",
+          "1.4.13",
+          "2.1.1",
+          "2.1.2",
+          "2.1.4",
+          "2.2.1",
+          "2.2.2",
+          "2.3.1",
+          "2.4.1",
+          "2.4.5",
+          "2.4.6",
+          "2.4.7",
+          "2.4.11",
+          "2.5.1",
+          "2.5.2",
+          "2.5.3",
+          "2.5.4",
+          "2.5.7",
+          "2.5.8",
+          "3.2.2",
+          "3.2.3",
+          "3.2.4",
+          "3.2.6",
+          "3.3.1",
+          "3.3.2",
+          "3.3.3",
+          "3.3.4",
+          "3.3.7",
+          "3.3.8",
+          "4.1.3"
+        ]
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 7,
+        "warned": 2,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "headings/none",
+      "caption": "Document has no headings",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 14-001",
+        "WCAG 2.2, 2.4.6 (AA)"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {}
+      ]
+    },
+    {
+      "id": "reading-order/in-paragraph",
+      "caption": "Text of a paragraph is read after text that it is above or in front of; a person has to check the reading order",
+      "status": "warning",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.2",
+        "Matterhorn 09-001",
+        "WCAG 2.2, 1.3.2 (A)"
+      ],
+      "occurrenceCount": 4,
+      "pages": {
+        "1": 1,
+        "2": 1,
+        "3": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 684.0,
+            "right": 222.0,
+            "top": 694.0
+          },
+          "context": "\"Use a full can each time.\" is read after \"Do not water it at noon.\"",
+          "element": {
+            "path": "Document/P[1]",
+            "objectNumber": 8
+          }
+        },
+        {
+          "pageNumber": 2,
+          "bounds": {
+            "left": 78.0,
+            "bottom": 72.0,
+            "right": 88.0,
+            "top": 222.0
+          },
+          "context": "\"Use a full can each time.\" is read after \"Do not water it at noon.\"",
+          "element": {
+            "path": "Document/P[2]",
+            "objectNumber": 10
+          }
+        },
+        {
+          "pageNumber": 3,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 698.0,
+            "right": 198.0,
+            "top": 708.0
+          },
+          "context": "\"Water the young trees\" is read after \"each week.\"",
+          "element": {
+            "path": "Document/P[3]",
+            "objectNumber": 12
+          }
+        },
+        {
+          "pageNumber": 3,
+          "bounds": {
+            "left": 129.699,
+            "bottom": 608.446,
+            "right": 196.432,
+            "top": 629.752
+          },
+          "context": "\"young trees\" is read after \"twice a week.\"",
+          "element": {
+            "path": "Document/P[4]",
+            "objectNumber": 13
+          }
+        }
+      ]
+    },
+    {
+      "id": "paragraph-text/split",
+      "caption": "Sentence goes on in the next paragraph element",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 01-006",
+        "WCAG 2.2, 1.3.1 (A)"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "3": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 3,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 698.0,
+            "right": 288.0,
+            "top": 708.0
+          },
+          "context": "The next paragraph goes on with \"twice a week.\"",
+          "element": {
+            "path": "Document/P[3]",
+            "objectNumber": 12
+          }
+        }
+      ]
+    }
+  ]
+}

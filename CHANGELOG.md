@@ -2,6 +2,13 @@
 
 Changes that matter to people who use `pave`, the Rust crate or the npm package. `docs/release.md` says how a release is made.
 
+## Unreleased
+
+### What is new
+
+- A warning for texts of a paragraph that are read in the wrong order (`reading-order/in-paragraph`).
+- A quality warning for sentences that go on in the next paragraph element, such as at the end of a page (`paragraph-text/split`).
+
 ## 0.2.0
 
 `pave` checks more, explains better what it finds, and copes with damaged and hostile files.

@@ -1,0 +1,271 @@
+{
+  "schemaVersion": "2.1",
+  "detail": "compact",
+  "document": {
+    "fileName": "paragraph-text-split.pdf",
+    "pages": 4,
+    "sizeBytes": 12921
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "passed",
+      "counts": {
+        "passed": 240,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "passed",
+      "version": "2.2",
+      "level": "AA",
+      "counts": {
+        "passed": 202,
+        "warned": 0,
+        "failed": 0
+      },
+      "coverage": {
+        "partlyChecked": [
+          "1.1.1",
+          "1.3.1",
+          "1.3.2",
+          "1.4.3",
+          "2.4.2",
+          "3.1.1",
+          "3.1.2"
+        ],
+        "nothingToCheck": [
+          "2.4.3",
+          "2.4.4",
+          "3.2.1",
+          "4.1.2"
+        ],
+        "notChecked": [
+          "1.2.1",
+          "1.2.2",
+          "1.2.3",
+          "1.2.4",
+          "1.2.5",
+          "1.3.3",
+          "1.3.4",
+          "1.3.5",
+          "1.4.1",
+          "1.4.2",
+          "1.4.4",
+          "1.4.5",
+          "1.4.10",
+          "1.4.11",
+          "1.4.12",
+          "1.4.13",
+          "2.1.1",
+          "2.1.2",
+          "2.1.4",
+          "2.2.1",
+          "2.2.2",
+          "2.3.1",
+          "2.4.1",
+          "2.4.5",
+          "2.4.6",
+          "2.4.7",
+          "2.4.11",
+          "2.5.1",
+          "2.5.2",
+          "2.5.3",
+          "2.5.4",
+          "2.5.7",
+          "2.5.8",
+          "3.2.2",
+          "3.2.3",
+          "3.2.4",
+          "3.2.6",
+          "3.3.1",
+          "3.3.2",
+          "3.3.3",
+          "3.3.4",
+          "3.3.7",
+          "3.3.8",
+          "4.1.3"
+        ]
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 24,
+        "warned": 10,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "headings/none",
+      "caption": "Document has no headings",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 14-001",
+        "WCAG 2.2, 2.4.6 (AA)"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {}
+      ]
+    },
+    {
+      "id": "paragraph-text/split",
+      "caption": "Sentence goes on in the next paragraph element",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 01-006",
+        "WCAG 2.2, 1.3.1 (A)"
+      ],
+      "occurrenceCount": 9,
+      "pages": {
+        "1": 1,
+        "2": 1,
+        "3": 4,
+        "4": 3
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 84.0,
+            "right": 480.0,
+            "top": 108.0
+          },
+          "context": "The next paragraph goes on with \"the trees have held the bank since then.\"",
+          "element": {
+            "path": "Document/P[1]",
+            "objectNumber": 8
+          }
+        },
+        {
+          "pageNumber": 2,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 624.0,
+            "right": 474.0,
+            "top": 648.0
+          },
+          "context": "The next paragraph goes on with \"counts the limes at the market.\"",
+          "element": {
+            "path": "Document/P[3]",
+            "objectNumber": 11
+          }
+        },
+        {
+          "pageNumber": 3,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 698.0,
+            "right": 462.0,
+            "top": 708.0
+          },
+          "context": "The next paragraph goes on with \"permission, which the town gives for free. The form asks for the\"",
+          "element": {
+            "path": "Document/P[5]",
+            "objectNumber": 16
+          }
+        },
+        {
+          "pageNumber": 3,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 684.0,
+            "right": 456.0,
+            "top": 694.0
+          },
+          "context": "The next paragraph goes on with \"kind of the tree.\"",
+          "element": {
+            "path": "Document/P[6]",
+            "objectNumber": 17
+          }
+        },
+        {
+          "pageNumber": 3,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 598.0,
+            "right": 462.0,
+            "top": 608.0
+          },
+          "context": "The next paragraph goes on with \"permission, which the town gives for free. The form asks for the\"",
+          "element": {
+            "path": "Document/P[8]",
+            "objectNumber": 19
+          }
+        },
+        {
+          "pageNumber": 3,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 574.0,
+            "right": 456.0,
+            "top": 584.0
+          },
+          "context": "The next paragraph goes on with \"kind of the tree.\"",
+          "element": {
+            "path": "Document/P[9]",
+            "objectNumber": 20
+          }
+        },
+        {
+          "pageNumber": 4,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 570.0,
+            "right": 252.0,
+            "top": 608.0
+          },
+          "context": "The next paragraph goes on with \"smells of honey. Oaks need more\"",
+          "element": {
+            "path": "Document/P[11]",
+            "objectNumber": 23
+          }
+        },
+        {
+          "pageNumber": 4,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 398.0,
+            "right": 474.0,
+            "top": 408.0
+          },
+          "context": "The next paragraph goes on with \"and in the year before.\"",
+          "element": {
+            "path": "Document/P[13]",
+            "objectNumber": 25
+          }
+        },
+        {
+          "pageNumber": 4,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 338.0,
+            "right": 432.0,
+            "top": 348.0
+          },
+          "context": "The next paragraph goes on with \"volunteers to water the new trees in the summer after they are planted\"",
+          "element": {
+            "path": "Document/P[15]",
+            "objectNumber": 27
+          }
+        }
+      ]
+    }
+  ]
+}

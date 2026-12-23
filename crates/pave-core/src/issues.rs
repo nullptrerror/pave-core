@@ -972,6 +972,10 @@ pub const RULES: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "paragraph-text",
+        &["Matterhorn 01-006", "WCAG 2.2, 1.3.1 (A)"],
+    ),
+    (
         "parent-tree",
         &[
             "ISO 14289-1:2014, 7.1",

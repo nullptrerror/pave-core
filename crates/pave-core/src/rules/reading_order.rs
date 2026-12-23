@@ -106,9 +106,23 @@ fn steps(blocks: &[Block]) -> Vec<(usize, usize, Step)> {
 
 /// The blocks of each page in the order of the tags. Without what can stand anywhere on a page.
 fn blocks(model: &StructureModel, pages: &[PageContent]) -> Vec<Vec<Block>> {
+    let mut blocks: Vec<Vec<Block>> = pages.iter().map(|_| Vec::new()).collect();
+    each_sequence(model, pages, |number, leaves, block| {
+        add_lines(&pages[number], leaves, block, &mut blocks[number]);
+    });
+    blocks
+}
+
+/// Goes through the marked-content sequences in the order of the tags. `see` gets the index of the
+/// page, the leaves, and the paragraph, heading or the like that they are part of. Without what can
+/// stand anywhere on a page.
+pub(super) fn each_sequence(
+    model: &StructureModel,
+    pages: &[PageContent],
+    mut see: impl FnMut(usize, &[usize], usize),
+) {
     let numbers = pages.iter().map(|page| page.page_number).zip(0..);
     let numbers: FastMap<u32, usize> = numbers.collect();
-    let mut blocks: Vec<Vec<Block>> = pages.iter().map(|_| Vec::new()).collect();
     // Elements can share a sequence, which has its first place only.
     let mut seen: FastSet<*const usize> = Default::default();
     // An element, its next kid, and the block that it is part of.
@@ -151,11 +165,10 @@ fn blocks(model: &StructureModel, pages: &[PageContent]) -> Vec<Vec<Block>> {
             let stream = stream.map(|(n, g)| format!("{n}:{g}"));
             let sequence = page.sequences.get(&(stream, *mcid));
             if let Some(leaves) = sequence.filter(|leaves| seen.insert(leaves.as_ptr())) {
-                add_lines(page, leaves, block, &mut blocks[number]);
+                see(number, leaves, block);
             }
         }
     }
-    blocks
 }
 
 /// Adds the texts of a marked-content sequence to the blocks of its page.
@@ -229,7 +242,7 @@ fn is_in_a_line(role: &str) -> bool {
 
 /// Whether the place of such an element says nothing about its order: cells are read by row or by
 /// column, and the others may be far from the text that they belong to.
-fn can_stand_anywhere(role: &str) -> bool {
+pub(super) fn can_stand_anywhere(role: &str) -> bool {
     matches!(
         role,
         "Table"

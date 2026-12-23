@@ -12,7 +12,7 @@ A pushed tag `v*.*.*` releases a version with `.github/workflows/release.yml`. P
    | `pave-core` that the command line needs | `crates/pave-cli/Cargo.toml` |
    | Version of `pave-lopdf` or `pave-zune-jpeg`, if its sources changed since the last release | `vendor/<name>/Cargo.toml` and `crates/pave-core/Cargo.toml` |
    | Lock file | `Cargo.lock` |
-   | What is new, for users | A section in `CHANGELOG.md`, which becomes the release notes |
+   | What is new, for users | The section `Unreleased` in `CHANGELOG.md`, which gets the version as its title and becomes the release notes |
 
 2. Run the workflow `Release` by hand on that branch. The dry run is the default: it builds and checks everything and publishes nothing. It also asks crates.io for a short-lived token, so it shows if crates.io accepts the workflow at all.
 3. Merge the pull request, and push a tag with the version on the merged commit: `git tag v0.2.0 && git push origin v0.2.0`.
