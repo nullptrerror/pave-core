@@ -3357,6 +3357,28 @@ fn a_contents_entry_is_compared_with_the_heading_that_its_link_shows() {
     assert_eq!(found, expected);
 }
 
+/// A gradient that `sh` paints is content like any other (ISO 14289-1, 7.1).
+#[test]
+fn untagged_gradients_are_reported() {
+    let name = "content-shading-untagged";
+    let found = places("content-tagging/untagged-shading", name);
+    assert_eq!(found, [(1, 72, 560), (1, 72, 500)]);
+}
+
+/// The link of a contents entry can stand after its label, and a link can lead to a footnote with
+/// any kind of destination (ISO 32000-1, Table 151, and ISO 32000-2, 12.3.2.3).
+#[test]
+fn links_are_followed_to_their_place() {
+    let found = |name: &str, id: &str| -> Vec<i64> {
+        places(id, name).iter().map(|place| place.2).collect()
+    };
+    let wrong = found("tags-toci-label-first", "toc-target/wrong-heading");
+    assert_eq!(wrong, [598]);
+    let unreferenced = found("tags-note-targets", "note-reference/none");
+    // The notes 8 and 9, whose links only lead to the page, and 10, which has none.
+    assert_eq!(unreferenced, [238, 198, 158]);
+}
+
 /// ISO 32000-2, 7.9.2.2: a text string can be in UTF-8, and then starts with its byte order mark.
 /// The mark is no part of the text, so a string with nothing else is empty.
 #[test]

@@ -15,7 +15,7 @@
     "pdfua": {
       "status": "failed",
       "counts": {
-        "passed": 39,
+        "passed": 41,
         "warned": 0,
         "failed": 9
       }
@@ -25,7 +25,7 @@
       "version": "2.2",
       "level": "AA",
       "counts": {
-        "passed": 18,
+        "passed": 20,
         "warned": 0,
         "failed": 8
       },
@@ -158,7 +158,12 @@
       "occurrences": [
         {
           "pageNumber": 1,
-          "context": "Structure element Document/Figure"
+          "bounds": {
+            "left": 72.0,
+            "bottom": 600.0,
+            "right": 172.0,
+            "top": 650.0
+          }
         }
       ]
     },
@@ -182,7 +187,12 @@
       "occurrences": [
         {
           "pageNumber": 1,
-          "context": "Structure element Document/Figure"
+          "bounds": {
+            "left": 72.0,
+            "bottom": 600.0,
+            "right": 172.0,
+            "top": 650.0
+          }
         }
       ]
     },

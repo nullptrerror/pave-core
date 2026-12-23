@@ -10,7 +10,7 @@ use crate::models::{quoted, Bounds, Occurrence};
 use crate::pdf_utils::*;
 use crate::role_map::{structure_type, Standard};
 use crate::rules::annotations::{is_type, shown_on_page};
-use crate::rules::toci::NamedDestinations;
+use crate::rules::destinations::Destinations;
 use crate::structure_model::{Node, StructureModel};
 use lopdf::{Dictionary, Object};
 use std::collections::{HashMap, HashSet};
@@ -38,7 +38,7 @@ pub fn check_part_2(
         check_annotations_inside(model, index, collector);
         check_private_use(model, index, collector);
     }
-    let destinations = Destinations::new(ctx);
+    let destinations = Openings::new(ctx);
     check_annotations(ctx, model, &destinations, collector);
     check_bookmarks(ctx, &destinations, collector);
     check_embedded_files(ctx, collector);
@@ -313,16 +313,16 @@ const PRIVATE_USE: &str =
     "Text for assistive technology has characters without a standard meaning (private use area)";
 
 /// What is a destination to a structure element.
-struct Destinations<'a> {
+struct Openings<'a> {
     doc: &'a lopdf::Document,
-    names: NamedDestinations<'a>,
+    names: Destinations<'a>,
 }
 
-impl<'a> Destinations<'a> {
+impl<'a> Openings<'a> {
     fn new(ctx: &ValidationContext<'a>) -> Self {
         Self {
             doc: ctx.doc,
-            names: NamedDestinations::new(ctx.doc, ctx.catalog),
+            names: Destinations::new(ctx.doc, ctx.catalog),
         }
     }
 
@@ -358,7 +358,7 @@ impl<'a> Destinations<'a> {
 /// structure-destination (8.8) for bookmarks and for the place where the document opens.
 fn check_bookmarks<'a>(
     ctx: &ValidationContext<'a>,
-    destinations: &Destinations<'a>,
+    destinations: &Openings<'a>,
     collector: &mut IssueCollector,
 ) {
     let doc = ctx.doc;
@@ -476,7 +476,7 @@ const FLAG_TOGGLE_NO_VIEW: i64 = 1 << 8;
 fn check_annotations<'a>(
     ctx: &ValidationContext<'a>,
     model: &StructureModel<'a>,
-    destinations: &Destinations<'a>,
+    destinations: &Openings<'a>,
     collector: &mut IssueCollector,
 ) {
     let doc = ctx.doc;

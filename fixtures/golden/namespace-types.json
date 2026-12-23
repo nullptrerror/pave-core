@@ -106,7 +106,7 @@
   "issues": [
     {
       "id": "note-reference/none",
-      "caption": "Nothing on the page links to this note",
+      "caption": "No link leads to this note",
       "status": "warning",
       "standards": [
         "quality"

@@ -224,7 +224,7 @@ impl Scanner {
             run!(c, check_list_tagging(model, content));
             run!(c, check_heading_text(model, content));
             run!(c, check_toci_destinations(model, ctx.catalog, content));
-            run!(c, check_notes(model, ctx.catalog));
+            run!(c, check_notes(ctx, model));
             run!(c, check_element_extras(model));
             run!(c, check_contents_language(ctx, model));
             run!(c, check_artifacted_body_paragraphs(model, content));

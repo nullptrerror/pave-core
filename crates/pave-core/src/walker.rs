@@ -5719,7 +5719,7 @@ impl<'a> Walker<'a> {
                         } else {
                             None
                         };
-                        // A shading with a /BBox is bounded by it (shading space, under the CTM).
+                        // A shading fills the clip, as far as its /BBox goes (shading space, under the CTM).
                         let bbox = object
                             .and_then(|o| resolve(self.doc, o).ok())
                             .and_then(|o| match o {
@@ -5735,7 +5735,7 @@ impl<'a> Walker<'a> {
                             stream.as_deref(),
                             &marks_cache,
                             &state,
-                            bbox,
+                            intersect(state.clip, bbox),
                             0,
                             |r| {
                                 r.set("shadingId", &shading);
