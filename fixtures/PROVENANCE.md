@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **463**
+Total fixtures: **465**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -38,6 +38,8 @@ Total fixtures: **463**
 | `pdfs/annot-media-clip-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Screen annotation whose media clip has a content type and alternate text |
 | `pdfs/annot-media-clip-type-empty.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Screen annotation whose media clip has an empty content type, which 7.18.6.2 does not forbid |
 | `pdfs/annot-missing-rect-preserves-page-text.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | page with untagged text and an Ink annotation lacking /Rect must still walk and validate page text (ISO 32000-1, 12.5.2) |
+| `pdfs/annot-no-subtype.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an annotation without /Subtype, which is required (ISO 32000-1, Table 164), and one with a type of its own |
+| `pdfs/annot-printermark-content.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | PrinterMark annotations outside the structure tree: one paints a cross that is an artifact, one a cross that is not, one has both in its two states, and one has no appearance |
 | `pdfs/annot-printermark-tagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a PrinterMark annotation inside an Annot element |
 | `pdfs/annot-square-blank.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Square annotation with an empty Contents, in an Annot element with an empty Alt |
 | `pdfs/annot-square-no-contents.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Square annotation in an Annot element, without Contents |

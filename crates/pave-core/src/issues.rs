@@ -109,6 +109,14 @@ pub const RULES: &[(&str, &[&str])] = &[
     ),
     ("annotation-type", &["ISO 14289-2:2024, 8.9.2.4.11"]),
     (
+        "annotation-type/missing",
+        &[
+            "ISO 14289-1:2014, 6.1",
+            "ISO 32000-1:2008, 12.5.2",
+            "ISO 14289-2:2024, 6.1",
+        ],
+    ),
+    (
         "artifact-nesting",
         &[
             "ISO 14289-1:2014, 7.1",
@@ -981,6 +989,14 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 28-017",
             "ISO 14289-2:2024, 8.9.2.4.14",
         ],
+    ),
+    (
+        "printer-mark/content",
+        &["ISO 14289-1:2014, 7.18.8", "Matterhorn 28-018"],
+    ),
+    (
+        "printer-mark/not-checked",
+        &["ISO 14289-1:2014, 7.18.8", "Matterhorn 28-018"],
     ),
     (
         "private-use",
