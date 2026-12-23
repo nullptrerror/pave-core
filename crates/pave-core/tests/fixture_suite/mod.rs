@@ -9,9 +9,11 @@ pub mod font;
 pub mod hostile;
 pub mod icc;
 pub mod jpeg;
+pub mod large;
 pub mod links;
 pub mod notices;
 pub mod part_2;
+pub mod pictures;
 pub mod places;
 pub mod text_contrast;
 

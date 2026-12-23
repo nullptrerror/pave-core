@@ -101,8 +101,8 @@ jobs:
       - name: Install wasm-pack
         uses: taiki-e/install-action@wasm-pack
 
-      - name: Build pave-cli
-        run: cargo build --release -p pave-cli
+      - name: Build pave-cli and the examples for the comparison
+        run: cargo build --release -p pave-cli -p pave-core --bins --example large_document --example page_leaves
 
       - name: Build pave-wasm (nodejs)
         run: wasm-pack build crates/pave-wasm --target nodejs --scope nxf --out-dir pkg
@@ -116,40 +116,7 @@ jobs:
       - name: Compile a TypeScript program against the package declarations
         run: npx --yes --package typescript@5.9.3 tsc --project crates/pave-wasm/types-test
 
-      - name: Verify native vs WebAssembly byte-identical golden reports across all fixtures
+      - name: Compare the native programs with all WebAssembly exports, for the fixtures and a larger document
         run: |
-          node -e '
-            const fs = require("fs");
-            const path = require("path");
-            const { execFileSync } = require("child_process");
-            const wasm = require("./crates/pave-wasm/pkg/pave_wasm.js");
-            const pdfsDir = path.resolve("fixtures/pdfs");
-            const goldenDir = path.resolve("fixtures/golden");
-            const files = fs.readdirSync(pdfsDir).filter((f) => f.endsWith(".pdf")).sort();
-            if (files.length === 0) throw new Error("No fixture PDFs found");
-            // The two fields that can differ (README.md, "Comparing reports").
-            const norm = (s) => {
-              const o = JSON.parse(s);
-              if (o.scan) o.scan.durationSeconds = 0;
-              if (o.document) delete o.document.path;
-              return JSON.stringify(o);
-            };
-            const bin = process.platform === "win32" ? "./target/release/pave.exe" : "./target/release/pave";
-            for (const file of files) {
-              const pdfPath = path.join(pdfsDir, file);
-              const goldenPath = path.join(goldenDir, file.replace(/\.pdf$/, ".json"));
-              const pdf = fs.readFileSync(pdfPath);
-              const golden = norm(fs.readFileSync(goldenPath, "utf8"));
-              const nat = norm(execFileSync(bin, [pdfPath, "--minify"], { encoding: "utf8" }));
-              const wsm = norm(wasm.scan_pdf_json(new Uint8Array(pdf), file));
-              if (nat !== golden) {
-                console.error("Native != Golden for", file);
-                process.exit(1);
-              }
-              if (wsm !== golden) {
-                console.error("WASM != Golden for", file);
-                process.exit(1);
-              }
-            }
-            console.log(`Verified ${files.length} fixture PDFs byte-identical across native, WebAssembly, and golden reports.`);
-          '
+          ./target/release/examples/large_document target/large.pdf
+          node scripts/compare-native-wasm.mjs target/large.pdf
