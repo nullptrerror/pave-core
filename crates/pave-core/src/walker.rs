@@ -8,7 +8,7 @@ use crate::cmap::{CMap, CMaps};
 use crate::color::{is_cmyk_based, space_from_resource, to_rgb_with_hooks, Space};
 use crate::font_values::{simple_widths, CidWidths, FontValues, VerticalWidths};
 use crate::function::Functions;
-use crate::hooks::{CustomCMap, DefaultHooks, OperandKind, ScanHooks};
+use crate::hooks::{DefaultHooks, ScanHooks};
 use crate::leafcode::{Record, RecordBatch, RecordWriter};
 use crate::page_budget::{self, PageShare};
 use crate::pdf_utils::ReadOnce;
@@ -67,10 +67,6 @@ pub(crate) fn error(e: impl std::fmt::Display) -> String {
 pub const XOBJECT_MISSING: &str = "XObject not in the resources:";
 /// Walk error for `Do` naming an XObject entry that is not a stream.
 pub const XOBJECT_NOT_STREAM: &str = "XObject no stream:";
-/// Walk error for `gs` naming an ExtGState with an unreadable function entry (when enabled by policy).
-pub const EXTGSTATE_FUNCTION: &str = "ExtGState function no dictionary or stream:";
-/// Walk error for `gs` naming an ExtGState that is a stream rather than a dictionary (when enabled by policy).
-pub const EXTGSTATE_STREAM: &str = "ExtGState a stream:";
 /// NUL is a white-space character (ISO 32000-1, Table 1), which lopdf's content parser
 /// rejects; it is replaced by a space outside strings and inline image data, whose
 /// bytes are kept (a NUL there is data, e.g. the high byte of a 2-byte code).
@@ -337,14 +333,12 @@ fn font_object_metadata(
 struct FontWidths {
     two_byte: bool,
     cmap: Arc<CMap>,
-    custom_cmap: Option<&'static dyn CustomCMap>,
     first_char: i64,
     widths: Vec<f64>,
     cid_widths: CidWidths,
     missing: f64,
     ascent: f64,
     descent: f64,
-    vertical: bool,
     writing: Option<VerticalMetrics>,
 }
 /// Vertical writing metrics for WMode 1 composite fonts (ISO 32000-1, 9.7.4.3):
@@ -357,9 +351,6 @@ struct VerticalMetrics {
 impl FontWidths {
     /// Advance of a character code (composite fonts: of the CID the Encoding CMap maps it to).
     fn width(&self, code: u32, length: usize) -> f64 {
-        if self.vertical {
-            return 0.;
-        }
         if self.two_byte {
             return self.cid_widths.get(self.cid(code, length));
         }
@@ -370,10 +361,7 @@ impl FontWidths {
             .unwrap_or(self.missing)
     }
     fn cid(&self, code: u32, length: usize) -> u32 {
-        match self.custom_cmap {
-            Some(cmap) => cmap.cid(code, length).unwrap_or(0),
-            None => self.cmap.cid(code, length),
-        }
+        self.cmap.cid(code, length)
     }
     /// `(code, byte length)` of each character code of a string.
     fn codes(&self, bytes: &[u8]) -> Vec<(u32, usize)> {
@@ -383,11 +371,6 @@ impl FontWidths {
     }
     /// `codes` into `codes` (cleared first), reusing allocation across strings.
     fn codes_into(&self, bytes: &[u8], codes: &mut Vec<(u32, usize)>) {
-        if let Some(cmap) = self.custom_cmap {
-            codes.clear();
-            codes.extend(cmap.split_codes(bytes));
-            return;
-        }
         codes.clear();
         if !self.two_byte {
             return codes.extend(bytes.iter().map(|&b| (b as u32, 1)));
@@ -426,19 +409,10 @@ fn font_widths(
     resources: &Dictionary,
     resource_name: Option<&str>,
 ) -> Result<Option<FontWidths>, String> {
-    font_widths_with_hooks(doc, resources, resource_name, &DEFAULT_HOOKS)
-}
-#[cfg(test)]
-fn font_widths_with_hooks(
-    doc: &Document,
-    resources: &Dictionary,
-    resource_name: Option<&str>,
-    hooks: &dyn ScanHooks,
-) -> Result<Option<FontWidths>, String> {
     let Some(font_object) = font_resource(doc, resources, resource_name)? else {
         return Ok(None);
     };
-    font_object_widths(doc, font_object, &FontValues::default(), hooks)
+    font_object_widths(doc, font_object, &FontValues::default())
 }
 /// The font object a font resource names (`None`: no such resource).
 fn font_resource<'d>(
@@ -456,40 +430,28 @@ fn font_resource<'d>(
         .and_then(|fonts| fonts.get(resource_name.as_bytes()).ok()))
 }
 /// A composite font's Encoding CMap; `None` if it has none that is known.
-type CompositeCMap = (Arc<CMap>, Option<&'static dyn CustomCMap>);
 fn composite_cmap(
     doc: &Document,
     font: &Dictionary,
     cmaps: &CMaps,
-    hooks: &dyn ScanHooks,
-) -> Result<Option<CompositeCMap>, String> {
-    let custom = |n: &[u8]| {
-        std::str::from_utf8(n)
-            .ok()
-            .and_then(|s| hooks.custom_cmap(s))
-    };
+) -> Result<Option<Arc<CMap>>, String> {
     let adobe = |n: &[u8]| std::str::from_utf8(n).ok().and_then(crate::cjk::predefined);
-    let cmap = match font
-        .get_opt(b"Encoding")
-        .map(|o| resolve(doc, o))
-        .transpose()?
-    {
-        Some(Object::Name(n)) if n.as_slice() == b"Identity-H" || n.as_slice() == b"Identity-V" => {
-            Arc::new(CMap::identity())
-        }
-        Some(Object::Name(n)) if custom(n).is_some() => {
-            return Ok(Some((Arc::default(), custom(n))));
-        }
-        Some(Object::Name(n)) if adobe(n).is_some() => {
-            Arc::new(CMap::predefined(adobe(n).expect("checked")))
-        }
-        Some(Object::Stream(_)) => match cmaps.embedded(doc, font, b"Encoding") {
-            Some(cmap) => cmap,
-            None => return Ok(None),
+    Ok(
+        match font
+            .get_opt(b"Encoding")
+            .map(|o| resolve(doc, o))
+            .transpose()?
+        {
+            Some(Object::Name(n))
+                if n.as_slice() == b"Identity-H" || n.as_slice() == b"Identity-V" =>
+            {
+                Some(Arc::new(CMap::identity()))
+            }
+            Some(Object::Name(n)) => adobe(n).map(|cmap| Arc::new(CMap::predefined(cmap))),
+            Some(Object::Stream(_)) => cmaps.embedded(doc, font, b"Encoding"),
+            _ => None,
         },
-        _ => return Ok(None),
-    };
-    Ok(Some((cmap, None)))
+    )
 }
 /// Finds the CID for a character code of a composite font, 0 if the Encoding CMap has none.
 /// `None` if the font has no Encoding CMap that is known and can be read.
@@ -497,16 +459,10 @@ pub(crate) fn cid_finder(
     doc: &Document,
     font: &Dictionary,
     cmaps: &CMaps,
-    hooks: &dyn ScanHooks,
 ) -> Option<impl Fn(u32) -> u32> {
-    let (cmap, custom) = composite_cmap(doc, font, cmaps, hooks).ok()??;
-    if custom.is_none() && !cmap.readable {
-        return None;
-    }
+    let cmap = composite_cmap(doc, font, cmaps).ok()?;
+    let cmap = cmap.filter(|cmap| cmap.readable)?;
     Some(move |code: u32| {
-        if let Some(custom) = custom {
-            return (1..=4).find_map(|n| custom.cid(code, n)).unwrap_or(0);
-        }
         let ranges = cmap.codespace.iter();
         ranges
             .filter(|&&(_, low, high)| (low..=high).contains(&code))
@@ -520,7 +476,6 @@ fn font_object_widths(
     doc: &Document,
     font_object: &Object,
     values: &FontValues,
-    hooks: &dyn ScanHooks,
 ) -> Result<Option<FontWidths>, String> {
     let font = dict(doc, font_object)?;
     let subtype = resolved_name(doc, font, b"Subtype");
@@ -560,26 +515,23 @@ fn font_object_widths(
         return Ok(Some(FontWidths {
             two_byte: false,
             cmap: Arc::default(),
-            custom_cmap: None,
             first_char,
             widths,
             cid_widths: CidWidths::default(),
             missing,
             ascent,
             descent,
-            vertical: false,
             writing: None,
         }));
     }
     let two_byte = subtype.as_deref() == Some("Type0");
     let mut cmap = Arc::default();
-    let mut custom_cmap = None;
     let mut metrics_id = None;
     let metrics_font = if two_byte {
-        let Some(found) = composite_cmap(doc, font, &values.cmaps, hooks)? else {
+        let Some(found) = composite_cmap(doc, font, &values.cmaps)? else {
             return Ok(None);
         };
-        (cmap, custom_cmap) = found;
+        cmap = found;
         let Some(descendant) = font
             .get_opt(b"DescendantFonts")
             .map(|o| resolve(doc, o).and_then(|o| o.as_array().map_err(error)))
@@ -657,20 +609,15 @@ fn font_object_widths(
     let mut result = FontWidths {
         two_byte,
         cmap,
-        custom_cmap,
         first_char: 0,
         widths: Vec::new(),
         cid_widths: CidWidths::default(),
         missing: 0.,
         ascent,
         descent,
-        vertical: false,
         writing: None,
     };
-    if !hooks.walker_policy().vertical_writing {
-        result.vertical =
-            two_byte && resolved_name(doc, font, b"Encoding").as_deref() == Some("Identity-V");
-    } else if two_byte && writes_vertically(doc, font, &result.cmap)? {
+    if two_byte && writes_vertically(doc, font, &result.cmap)? {
         let dw2 = metrics_font.get_opt(b"DW2").map(|o| numbers::<2>(doc, o));
         result.writing = Some(VerticalMetrics {
             dw2: dw2
@@ -683,31 +630,16 @@ fn font_object_widths(
         result.cid_widths = values.cid_widths(doc, metrics_id, metrics_font)?;
     } else {
         if let Some(index) = standard {
-            result.widths = standard_widths(doc, font, index, hooks)?;
+            result.widths = standard_widths(doc, font, index)?;
             return Ok(Some(result));
         }
         let Ok(widths) = font.get(b"Widths") else {
             return Ok(None);
         };
-        let legacy_std14 = hooks.walker_policy().legacy_standard14_widths
-            && (descriptor.is_none()
-                || (matches!(subtype.as_deref(), Some("Type1" | "MMType1"))
-                    && resolved_name(doc, font, b"BaseFont")
-                        .is_some_and(|name| STANDARD_FONTS.contains(&name.as_str()))));
-        let first_char = if legacy_std14 {
-            0
-        } else {
-            font.get_opt(b"FirstChar")
-                .map(|o| number(doc, o))
-                .transpose()?
-                .unwrap_or(0.) as i64
-        };
+        let first_char = font.get_opt(b"FirstChar").map(|o| number(doc, o));
+        let first_char = first_char.transpose()?.unwrap_or(0.) as i64;
         (result.first_char, result.widths) = simple_widths(doc, widths, first_char, usize::MAX)?;
-        result.missing = if legacy_std14 {
-            0.
-        } else {
-            metric(b"MissingWidth")?.unwrap_or(0.)
-        };
+        result.missing = metric(b"MissingWidth")?.unwrap_or(0.);
     }
     Ok(Some(result))
 }
@@ -750,16 +682,8 @@ fn standard_font(base_font: &str) -> Option<usize> {
     })
 }
 /// Per-code AFM widths of a standard 14 font without `/Widths`, by glyph name (ISO 32000-1,
-/// 9.6.2.2 and Annex D), with optional override via `ScanHooks::custom_standard_widths`.
-fn standard_widths(
-    doc: &Document,
-    font: &Dictionary,
-    index: usize,
-    hooks: &dyn ScanHooks,
-) -> Result<Vec<f64>, String> {
-    if let Some(widths) = hooks.custom_standard_widths(doc, font, index) {
-        return widths;
-    }
+/// 9.6.2.2 and Annex D).
+fn standard_widths(doc: &Document, font: &Dictionary, index: usize) -> Result<Vec<f64>, String> {
     let name = STANDARD_FONTS[index];
     let pick = |n: &[u8]| match n {
         b"StandardEncoding" => Some(&STANDARD_ENCODING),
@@ -903,7 +827,7 @@ fn glyph_cells_fast(
         let mut first_t0 = 0.0;
         let mut last_t1 = 0.0;
 
-        if codes.is_empty() && !bytes.is_empty() && (font.two_byte || font.custom_cmap.is_some()) {
+        if codes.is_empty() && !bytes.is_empty() && font.two_byte {
             let w = -state.char_space * scale;
             let p0 = point(start, 0., bottom);
             let p1 = point(start, w, bottom);
@@ -953,10 +877,7 @@ fn glyph_cells_fast(
                 has_glyph = true;
             }
             last_t1 = t + advance + wide_spaces * state.word_space * scale;
-            if font.custom_cmap.is_some() {
-                wide_spaces += (font.cid(code, length) == 32) as u8 as f64
-                    - (length == 1 && code == 32) as u8 as f64;
-            } else if length != 1 && code == 32 {
+            if length != 1 && code == 32 {
                 wide_spaces += 1.;
             }
             let word = if length == 1 && code == 32 {
@@ -1098,7 +1019,7 @@ fn glyph_cells(
         let bm3 = start[3] * bottom;
         let tm2 = start[2] * top;
         let tm3 = start[3] * top;
-        if codes.is_empty() && !bytes.is_empty() && (font.two_byte || font.custom_cmap.is_some()) {
+        if codes.is_empty() && !bytes.is_empty() && font.two_byte {
             let w = -state.char_space * scale;
             cells.push([*x, bottom, *x + w, top]);
             let corners = [
@@ -1138,10 +1059,7 @@ fn glyph_cells(
             let corners = [p0, p1, p2, p3].map(|p| point(state.ctm, p[0], p[1]));
             device.push(bbox(&corners).unwrap());
             span.push([t, t + advance + wide_spaces * state.word_space * scale]);
-            if font.custom_cmap.is_some() {
-                wide_spaces += (font.cid(code, length) == 32) as u8 as f64
-                    - (length == 1 && code == 32) as u8 as f64;
-            } else if length != 1 && code == 32 {
+            if length != 1 && code == 32 {
                 wide_spaces += 1.;
             }
             // Word spacing applies to the single-byte code 32 (ISO 32000-1, 9.3.3).
@@ -1378,24 +1296,20 @@ impl Operand {
             Operand::Any => true,
         }
     }
-    fn type_name(self, hooks: &dyn ScanHooks) -> &'static str {
-        let kind = match self {
-            Operand::Number => Some((OperandKind::Number, "number")),
-            Operand::Integer => Some((OperandKind::Integer, "integer")),
-            Operand::Name => Some((OperandKind::Name, "name")),
-            Operand::Str => Some((OperandKind::String, "string")),
-            Operand::Array => Some((OperandKind::Array, "array")),
-            Operand::Any => None,
-        };
-        match kind {
-            Some((k, default)) => hooks.operand_type_name(k).unwrap_or(default),
-            None => "",
+    fn type_name(self) -> &'static str {
+        match self {
+            Operand::Number => "number",
+            Operand::Integer => "integer",
+            Operand::Name => "name",
+            Operand::Str => "string",
+            Operand::Array => "array",
+            Operand::Any => "",
         }
     }
 }
 
 /// Validates operator operand count and types per ISO 32000-1 Annex A.
-fn operand_violation(operator: &str, operands: &[Object], hooks: &dyn ScanHooks) -> Option<String> {
+fn operand_violation(operator: &str, operands: &[Object]) -> Option<String> {
     use Operand::*;
     let kinds: &[Operand] = match operator {
         "b" | "B" | "b*" | "B*" | "BT" | "BX" | "EMC" | "ET" | "EX" | "f" | "F" | "f*" | "h"
@@ -1429,7 +1343,7 @@ fn operand_violation(operator: &str, operands: &[Object], hooks: &dyn ScanHooks)
             format!(
                 "Operator '{operator}' has operand {} of the wrong type; expected {}",
                 i + 1,
-                kinds[i].type_name(hooks)
+                kinds[i].type_name()
             )
         })
 }
@@ -2591,7 +2505,6 @@ impl std::ops::Deref for ColorValues {
 #[derive(Clone, Copy)]
 struct CachedFill {
     rgb: Option<[f64; 3]>,
-    alt: Option<[f64; 3]>,
     sampled_tint: bool,
     from_cmyk: bool,
     gray: bool,
@@ -2601,7 +2514,6 @@ struct CachedFill {
 #[derive(Clone, Copy)]
 struct CachedStroke {
     rgb: Option<[f64; 3]>,
-    alt: Option<[f64; 3]>,
     gray: bool,
     short: bool,
 }
@@ -2683,7 +2595,6 @@ impl Drop for ClipSize {
 #[derive(Clone)]
 struct RareState {
     line_cap: i64,
-    raster_line_cap: i64,
     line_join: i64,
     miter_limit: f64,
     dashed: bool,
@@ -2720,7 +2631,6 @@ impl Default for RareState {
     fn default() -> Self {
         Self {
             line_cap: 0,
-            raster_line_cap: 0,
             line_join: 0,
             miter_limit: 10.,
             dashed: false,
@@ -2781,7 +2691,6 @@ struct State {
     local_ctm: Matrix,
     clipped: bool,
     line_width: f64,
-    raster_line_width: f64,
     fill_space: StateSpace,
     fill: ColorValues,
     fill_cache: std::cell::Cell<Option<CachedFill>>,
@@ -2796,23 +2705,11 @@ struct State {
     clip_id: u64,
     /// True when a new clip was intersected into an already-empty clip region.
     clip_null: bool,
-    /// Opaque colour-space tags passed to `ScanHooks::encode_alpha_byte` for fill/stroke alpha.
-    fill_alpha_tag: u8,
-    stroke_alpha_tag: u8,
     /// Bounds of the clipping region (intersection of clip path bounds), when clipped.
     clip: Option<[f64; 4]>,
     rare: Option<std::rc::Rc<RareState>>,
 }
 impl State {
-    fn new(hooks: &dyn ScanHooks) -> Self {
-        let gray_tag = hooks.color_alpha_tag_device(b"DeviceGray");
-        Self {
-            fill_alpha_tag: gray_tag,
-            stroke_alpha_tag: gray_tag,
-            ..Self::default()
-        }
-    }
-
     #[inline]
     fn rare_mut(&mut self) -> &mut RareState {
         std::rc::Rc::make_mut(
@@ -2822,14 +2719,13 @@ impl State {
     }
 
     #[inline]
-    fn resolved_fill(&self, doc: &Document, hooks: &dyn ScanHooks, work: &mut u64) -> CachedFill {
+    fn resolved_fill(&self, hooks: &dyn ScanHooks, work: &mut u64) -> CachedFill {
         if let Some(cached) = self.fill_cache.get() {
             return cached;
         }
         let sp = self.fill_space.as_space();
         let cached = CachedFill {
             rgb: rgb_within_limit(sp, &self.fill, hooks, work),
-            alt: hooks.convert_alt_color(doc, sp, &self.fill),
             sampled_tint: crate::color::is_sampled_tint(sp),
             from_cmyk: is_cmyk_based(sp),
             gray: matches!(sp, Space::Gray),
@@ -2841,19 +2737,13 @@ impl State {
     }
 
     #[inline]
-    fn resolved_stroke(
-        &self,
-        doc: &Document,
-        hooks: &dyn ScanHooks,
-        work: &mut u64,
-    ) -> CachedStroke {
+    fn resolved_stroke(&self, hooks: &dyn ScanHooks, work: &mut u64) -> CachedStroke {
         if let Some(cached) = self.stroke_cache.get() {
             return cached;
         }
         let sp = self.stroke_space.as_space();
         let cached = CachedStroke {
             rgb: rgb_within_limit(sp, &self.stroke, hooks, work),
-            alt: hooks.convert_alt_color(doc, sp, &self.stroke),
             gray: matches!(sp, Space::Gray),
             short: !matches!(sp, Space::Pattern(_) | Space::Unknown(_))
                 && self.stroke.len() < sp.components(),
@@ -2883,7 +2773,6 @@ impl Default for State {
             local_ctm: IDENTITY,
             clipped: false,
             line_width: 1.,
-            raster_line_width: 1.,
             fill_space: StateSpace::Gray,
             fill: ColorValues::Inline([0., 0., 0., 0.], 1),
             fill_cache: std::cell::Cell::new(None),
@@ -2894,8 +2783,6 @@ impl Default for State {
             stroke_alpha: 1.,
             clip_id: 0,
             clip_null: false,
-            fill_alpha_tag: 0,
-            stroke_alpha_tag: 0,
             clip: None,
             rare: None,
         }
@@ -3618,8 +3505,8 @@ enum CachedPatternRef {
 }
 
 type FontCacheEntry = (Option<std::sync::Arc<FontWidths>>, std::rc::Rc<FontFields>);
-type DocumentFontsCache = HashMap<(ObjectId, u8), Option<std::sync::Arc<FontWidths>>>;
-type ColorSpaceCacheEntry = (StateSpace, ColorValues, u8);
+type DocumentFontsCache = HashMap<ObjectId, Option<std::sync::Arc<FontWidths>>>;
+type ColorSpaceCacheEntry = (StateSpace, ColorValues);
 type PatternCacheEntry = Option<(CachedPatternRef, Matrix, Option<std::rc::Rc<[u8]>>)>;
 
 #[derive(Clone)]
@@ -3662,8 +3549,6 @@ struct ParsedExtGState {
 #[derive(Clone)]
 enum ExtGStateCacheEntry {
     Missing,
-    StreamErr,
-    FunctionErr(&'static str),
     Dict(std::rc::Rc<ParsedExtGState>),
 }
 
@@ -3756,7 +3641,7 @@ struct Walker<'a> {
     invalid_colour_count: usize,
 }
 impl Walker<'_> {
-    /// Cached `font_widths` per document for indirect font objects, partitioned by policy cache namespace.
+    /// The widths of a font, read once for each font object of the document.
     fn font_widths(
         &self,
         resources: &Dictionary,
@@ -3773,7 +3658,7 @@ impl Walker<'_> {
         font_object: &Object,
     ) -> Result<Option<std::sync::Arc<FontWidths>>, String> {
         let read = |values| {
-            let widths = font_object_widths(self.doc, font_object, values, self.hooks);
+            let widths = font_object_widths(self.doc, font_object, values);
             Ok::<_, String>(widths?.map(Arc::new))
         };
         let Some(reading) = self.reading else {
@@ -3782,7 +3667,7 @@ impl Walker<'_> {
         let Object::Reference(id) = font_object else {
             return read(&reading.font_values);
         };
-        let key = (*id, self.hooks.walker_policy().cache_namespace);
+        let key = *id;
         if let Some(known) = reading
             .fonts
             .lock()
@@ -3891,37 +3776,24 @@ impl Walker<'_> {
         extra: impl FnOnce(&mut RecordWriter<'_>),
     ) {
         let artifact = marks.artifact;
-        let in_off_oc = marks.oc_hidden || self.xobject_oc_hidden > 0;
-        let oc_hidden =
-            (kind != "shading" || self.hooks.walker_policy().hide_shadings_in_off_oc) && in_off_oc;
+        let oc_hidden = marks.oc_hidden || self.xobject_oc_hidden > 0;
         if state.clipped {
             self.any_clipped = true;
         }
-        let doc = self.doc;
         let hooks = self.hooks;
         let inventory_fields = self.inventory_fields;
-        let full_fields = inventory_fields || hooks.retain_path_details();
+        let full_fields = inventory_fields;
         let need_fill = full_fields || (paint_flags & 1) != 0;
         let need_stroke = full_fields || (paint_flags & 2) != 0;
         let stream_unpainted = self.stream_unpainted;
         let leaf_index = self.leaves.len() as u64;
         let fill_c = if need_fill {
-            Some(state.resolved_fill(doc, hooks, &mut self.color_work))
+            Some(state.resolved_fill(hooks, &mut self.color_work))
         } else {
             None
         };
         let stroke_c = if need_stroke {
-            Some(state.resolved_stroke(doc, hooks, &mut self.color_work))
-        } else {
-            None
-        };
-        let fill_alpha_byte = if need_fill {
-            hooks.encode_alpha_byte(state.fill_alpha_tag, state.fill_alpha)
-        } else {
-            None
-        };
-        let stroke_alpha_byte = if need_stroke {
-            hooks.encode_alpha_byte(state.stroke_alpha_tag, state.stroke_alpha)
+            Some(state.resolved_stroke(hooks, &mut self.color_work))
         } else {
             None
         };
@@ -3960,14 +3832,6 @@ impl Walker<'_> {
             if let Some(fill_c) = &fill_c {
                 if inventory_fields || fill_c.rgb.is_some() {
                     r.set_opt_f64_slice("fillColor", fill_c.rgb.as_ref().map(|c| c.as_slice()));
-                }
-                if let Some(alt) = &fill_c.alt {
-                    r.set_f64_slice("fillColorAlt", alt);
-                }
-            }
-            if let Some(stroke_c) = &stroke_c {
-                if let Some(alt) = &stroke_c.alt {
-                    r.set_f64_slice("strokeColorAlt", alt);
                 }
             }
             if full_fields {
@@ -4091,12 +3955,6 @@ impl Walker<'_> {
             if full_fields || (need_stroke && state.stroke_alpha != 1.0) {
                 r.set_f64("ownStrokeAlpha", state.stroke_alpha);
             }
-            if let Some(byte) = fill_alpha_byte {
-                r.set_u64("fillAlphaByte", byte as u64);
-            }
-            if let Some(byte) = stroke_alpha_byte {
-                r.set_u64("strokeAlphaByte", byte as u64);
-            }
             if inventory_fields || state.clip.is_some() {
                 r.set_opt_f64_slice("clipBounds", state.clip.as_ref().map(|c| c.as_slice()));
             }
@@ -4203,7 +4061,7 @@ impl Walker<'_> {
         let mut compatibility = 0usize;
         let mut state = initial;
         let inventory_fields = self.inventory_fields;
-        let retain_path_details = inventory_fields || self.hooks.retain_path_details();
+        let retain_path_details = inventory_fields;
         state.base_ctm = state.ctm;
         state.local_ctm = IDENTITY;
         let track_user_path = retain_path_details || state.base_ctm != IDENTITY;
@@ -4235,7 +4093,6 @@ impl Walker<'_> {
         let mut objects = ObjectState::PAGE;
         // Identifiers of marked content that this painting of the stream has used.
         let mut identifiers: HashSet<i64> = HashSet::new();
-        let (mut stream_stopped, mut stream_stop_pending) = (false, false);
         let tolerant = self.lenient;
         let stream_mode = tolerant || self.state_violation.is_none();
         let predecoded = if !stream_mode {
@@ -4370,24 +4227,7 @@ impl Walker<'_> {
                                 self.state_violation.get_or_insert_with(||format!("Operator '{operator}' is not permitted at this point (ISO 32000-2, Figure 9)"));
                             }
                         }
-                        if self.hooks.walker_policy().check_inline_ei_state {
-                            let d = img.data;
-                            let n = d.len();
-                            let white =
-                                |b: u8| matches!(b, b' ' | b'\n' | b'\r' | b'\t' | b'\x0c' | 0);
-                            if n >= 2
-                                && (n.saturating_sub(3)..=n - 2).any(|i| {
-                                    d[i] == b'E'
-                                        && d[i + 1] == b'I'
-                                        && (i + 2 == n || white(d[i + 2]))
-                                })
-                            {
-                                self.state_violation.get_or_insert_with(||"Operator 'EI' is not permitted at this point (ISO 32000-2, Figure 9)".to_string());
-                            }
-                        }
                         let mut stencil = false;
-                        let mut suppress_smask = false;
-                        let mut inline_data_len = 0usize;
                         if self.lenient {
                             let im_val = img.entries[..img.len as usize]
                                 .iter()
@@ -4404,22 +4244,9 @@ impl Walker<'_> {
                                     lopdf::content::InlineAtom::Bool(true)
                                 ))
                             );
-                            if !self.hooks.walker_policy().apply_soft_mask_to_masked_images
-                                && state.rare.as_deref().is_some_and(|r| r.soft_mask)
-                                && stencil
-                            {
-                                suppress_smask = true;
-                            }
-                            let early = self.hooks.custom_inline_image_end(img.data);
-                            inline_data_len = early.map_or(img.data.len(), |t| t.0);
-                            if early.is_some_and(|t| t.1) && !stream_stopped {
-                                stream_stopped = true;
-                                stream_stop_pending = true;
-                            }
                         }
                         let doc_ref = self.doc;
                         let skip_inline_payload = !inventory_fields
-                            && !self.hooks.retain_path_details()
                             && (state.clip_null
                                 || self.stream_unpainted > 0
                                 || marks_cache.oc_hidden
@@ -4441,25 +4268,13 @@ impl Walker<'_> {
                                 if stencil {
                                     r.set_bool("stencil", true);
                                 }
-                                if suppress_smask {
-                                    r.set_bool("ownSoftMask", false);
-                                    r.set_bool(
-                                        "softMask",
-                                        state
-                                            .rare
-                                            .as_deref()
-                                            .and_then(|r| r.group_masks.as_deref())
-                                            .is_some_and(|v| !v.is_empty()),
-                                    );
-                                    r.set_null("softMaskGroup");
-                                }
                                 if emit_payload {
                                     r.set_written("inlineImage", |out| {
                                         encode_inline_image_fast_cached(
                                             img,
                                             resources,
                                             doc_ref,
-                                            &img.data[..inline_data_len],
+                                            img.data,
                                             !inventory_fields,
                                             Some(&mut inline_dict_cache),
                                             out,
@@ -4468,10 +4283,6 @@ impl Walker<'_> {
                                 }
                             },
                         );
-                        if stream_stop_pending {
-                            stream_stop_pending = false;
-                            self.stream_unpainted += 1;
-                        }
                         return Ok(());
                     }
                     lopdf::content::FastOp::General(op) => (op.operator, None, Some(op.operands)),
@@ -4749,7 +4560,6 @@ impl Walker<'_> {
                         if objects.0 & 11 != 0 {
                             if let Some(w) = num1(fast_nums, general_ops) {
                                 state.line_width = w;
-                                state.raster_line_width = w;
                                 return Ok(());
                             }
                         }
@@ -4757,18 +4567,15 @@ impl Walker<'_> {
                     "g" | "G" => {
                         if objects.0 & 3 != 0 {
                             if let Some(v) = num1(fast_nums, general_ops) {
-                                let tag = self.hooks.color_alpha_tag_device(b"DeviceGray");
                                 let col = ColorValues::Inline([v, 0.0, 0.0, 0.0], 1);
                                 if operator == "g" {
                                     state.fill_space = StateSpace::Gray;
                                     state.fill = col;
                                     state.fill_cache.set(None);
-                                    state.fill_alpha_tag = tag;
                                 } else {
                                     state.stroke_space = StateSpace::Gray;
                                     state.stroke = col;
                                     state.stroke_cache.set(None);
-                                    state.stroke_alpha_tag = tag;
                                 }
                                 return Ok(());
                             }
@@ -4777,18 +4584,15 @@ impl Walker<'_> {
                     "rg" | "RG" => {
                         if objects.0 & 3 != 0 {
                             if let Some((r, g, bl)) = num3(fast_nums, general_ops) {
-                                let tag = self.hooks.color_alpha_tag_device(b"DeviceRGB");
                                 let col = ColorValues::Inline([r, g, bl, 0.0], 3);
                                 if operator == "rg" {
                                     state.fill_space = StateSpace::Rgb;
                                     state.fill = col;
                                     state.fill_cache.set(None);
-                                    state.fill_alpha_tag = tag;
                                 } else {
                                     state.stroke_space = StateSpace::Rgb;
                                     state.stroke = col;
                                     state.stroke_cache.set(None);
-                                    state.stroke_alpha_tag = tag;
                                 }
                                 return Ok(());
                             }
@@ -4797,18 +4601,15 @@ impl Walker<'_> {
                     "k" | "K" => {
                         if objects.0 & 3 != 0 {
                             if let Some((c0, c1, c2, c3)) = num4(fast_nums, general_ops) {
-                                let tag = self.hooks.color_alpha_tag_device(b"DeviceCMYK");
                                 let col = ColorValues::Inline([c0, c1, c2, c3], 4);
                                 if operator == "k" {
                                     state.fill_space = StateSpace::Cmyk;
                                     state.fill = col;
                                     state.fill_cache.set(None);
-                                    state.fill_alpha_tag = tag;
                                 } else {
                                     state.stroke_space = StateSpace::Cmyk;
                                     state.stroke = col;
                                     state.stroke_cache.set(None);
-                                    state.stroke_alpha_tag = tag;
                                 }
                                 return Ok(());
                             }
@@ -4969,25 +4770,7 @@ impl Walker<'_> {
                         self.state_violation.get_or_insert_with(||format!("Operator '{operator}' is not permitted at this point (ISO 32000-2, Figure 9)"));
                     }
                     if self.state_violation.is_none() {
-                        self.state_violation =
-                            operand_violation(op.operator, op.operands, self.hooks);
-                    }
-                    if op.operator == "BI" && self.hooks.walker_policy().check_inline_ei_state {
-                        if let Some(Object::Stream(image)) = op.operands.first() {
-                            let d = &image.content;
-                            let n = d.len();
-                            let white =
-                                |b: u8| matches!(b, b' ' | b'\n' | b'\r' | b'\t' | b'\x0c' | 0);
-                            if n >= 2
-                                && (n.saturating_sub(3)..=n - 2).any(|i| {
-                                    d[i] == b'E'
-                                        && d[i + 1] == b'I'
-                                        && (i + 2 == n || white(d[i + 2]))
-                                })
-                            {
-                                self.state_violation.get_or_insert_with(||"Operator 'EI' is not permitted at this point (ISO 32000-2, Figure 9)".to_string());
-                            }
-                        }
+                        self.state_violation = operand_violation(op.operator, op.operands);
                     }
                 }
                 let numeric = || {
@@ -5386,7 +5169,6 @@ impl Walker<'_> {
                         if let Some(first) = op.operands.first() {
                             let w = number(self.doc, first)?;
                             state.line_width = w;
-                            state.raster_line_width = w;
                         }
                     }
                     "J" => {
@@ -5395,7 +5177,6 @@ impl Walker<'_> {
                             if c != 0 || state.rare.is_some() {
                                 let rare = state.rare_mut();
                                 rare.line_cap = c;
-                                rare.raster_line_cap = c;
                             }
                         }
                     }
@@ -5482,13 +5263,12 @@ impl Walker<'_> {
                     }
                     // Colours (ISO 32000-1, 8.6.8) and ExtGState constant alpha.
                     "g" | "rg" | "k" | "G" | "RG" | "K" => {
-                        let (space, dev_name) = match op.operator {
-                            "g" | "G" => (StateSpace::Gray, b"DeviceGray".as_slice()),
-                            "rg" | "RG" => (StateSpace::Rgb, b"DeviceRGB".as_slice()),
-                            _ => (StateSpace::Cmyk, b"DeviceCMYK".as_slice()),
+                        let space = match op.operator {
+                            "g" | "G" => StateSpace::Gray,
+                            "rg" | "RG" => StateSpace::Rgb,
+                            _ => StateSpace::Cmyk,
                         };
                         let need = space.as_space().components();
-                        let tag = self.hooks.color_alpha_tag_device(dev_name);
                         let mut buf = [0.0; 4];
                         if op.operands.len() == need {
                             for (i, o) in op.operands.iter().enumerate() {
@@ -5499,12 +5279,10 @@ impl Walker<'_> {
                                 state.fill_space = space;
                                 state.fill = col;
                                 state.fill_cache.set(None);
-                                state.fill_alpha_tag = tag;
                             } else {
                                 state.stroke_space = space;
                                 state.stroke = col;
                                 state.stroke_cache.set(None);
-                                state.stroke_alpha_tag = tag;
                             }
                         } else {
                             let n = numeric()?;
@@ -5514,7 +5292,7 @@ impl Walker<'_> {
                     "cs" | "CS" => {
                         if let Some(name) = op.operands.first().and_then(|o| o.as_name().ok()) {
                             let res_ptr = resources as *const Dictionary as usize;
-                            let (space, initial, tag) = match &self.last_cs {
+                            let (space, initial) = match &self.last_cs {
                                 Some((ptr, last_name, entry))
                                     if *ptr == res_ptr && last_name.as_slice() == name =>
                                 {
@@ -5535,10 +5313,7 @@ impl Walker<'_> {
                                         );
                                         let initial = ColorValues::initial_for(&space_raw);
                                         let space = StateSpace::from_space(space_raw);
-                                        let tag = self
-                                            .hooks
-                                            .color_alpha_tag_resource(self.doc, resources, name);
-                                        let e = (space, initial, tag);
+                                        let e = (space, initial);
                                         self.color_spaces
                                             .insert((res_ptr, name.to_vec()), e.clone());
                                         e
@@ -5558,7 +5333,6 @@ impl Walker<'_> {
                                 {
                                     state.rare_mut().fill_pattern = None;
                                 }
-                                state.fill_alpha_tag = tag;
                             } else {
                                 state.stroke_space = space;
                                 state.stroke = initial;
@@ -5570,7 +5344,6 @@ impl Walker<'_> {
                                 {
                                     state.rare_mut().stroke_pattern = None;
                                 }
-                                state.stroke_alpha_tag = tag;
                             }
                         }
                     }
@@ -5742,13 +5515,6 @@ impl Walker<'_> {
                     "gs" => {
                         if let Some(name) = op.operands.first().and_then(|o| o.as_name().ok()) {
                             let res_ptr = resources as *const Dictionary as usize;
-                            let strict_gs = self.reading.is_some()
-                                && self
-                                    .hooks
-                                    .walker_policy()
-                                    .strict_xobject_and_extgstate_errors;
-                            let apply_line_state =
-                                self.hooks.walker_policy().apply_extgstate_line_state;
                             let cached = match &self.last_gs {
                                 Some((ptr, last_name, entry))
                                     if *ptr == res_ptr && last_name.as_slice() == name =>
@@ -5765,201 +5531,151 @@ impl Walker<'_> {
                                             .get_opt(b"ExtGState")
                                             .and_then(|o| dict(self.doc, o).ok())
                                             .and_then(|d| d.get(name).ok());
-                                        let built = if strict_gs
-                                            && matches!(
-                                                raw_entry.map(|o| resolve(self.doc, o)),
-                                                Some(Ok(Object::Stream(_)))
-                                            ) {
-                                            ExtGStateCacheEntry::StreamErr
-                                        } else if let Some(gs) =
+                                        let built = if let Some(gs) =
                                             raw_entry.and_then(|o| dict(self.doc, o).ok())
                                         {
-                                            if let Some(key) = strict_gs
-                                                .then(|| {
-                                                    self.hooks
-                                                        .check_extgstate_function(self.doc, gs)
-                                                })
-                                                .flatten()
-                                            {
-                                                ExtGStateCacheEntry::FunctionErr(key)
-                                            } else {
-                                                let font = gs
-                                                    .get_opt(b"Font")
-                                                    .and_then(|o| resolve(self.doc, o).ok())
-                                                    .and_then(|o| o.as_array().ok())
-                                                    .and_then(|font_arr| {
-                                                        Some((
-                                                            font_arr
-                                                                .first()?
-                                                                .as_reference()
-                                                                .ok()?,
-                                                            number(self.doc, font_arr.get(1)?)
-                                                                .ok()?,
-                                                        ))
-                                                    });
-                                                let fill_alpha = gs
-                                                    .get_opt(b"ca")
-                                                    .and_then(|o| o.as_float().ok())
-                                                    .map(decimal);
-                                                let stroke_alpha = gs
-                                                    .get_opt(b"CA")
-                                                    .and_then(|o| o.as_float().ok())
-                                                    .map(decimal);
-                                                let line_width = gs
-                                                    .get_opt(b"LW")
-                                                    .and_then(|o| o.as_float().ok())
-                                                    .map(decimal);
-                                                let line_cap =
-                                                    gs.get_opt(b"LC").and_then(|o| o.as_i64().ok());
-                                                let (line_join, miter_limit, dash) =
-                                                    if apply_line_state {
-                                                        let lj = gs
-                                                            .get_opt(b"LJ")
-                                                            .and_then(|o| o.as_i64().ok());
-                                                        let ml = gs
-                                                            .get_opt(b"ML")
-                                                            .and_then(|o| number(self.doc, o).ok());
-                                                        let d = gs
-                                                            .get_opt(b"D")
-                                                            .and_then(|o| resolve(self.doc, o).ok())
-                                                            .and_then(|o| o.as_array().ok())
-                                                            .map(|dash| {
-                                                                let array: Vec<f64> = dash
-                                                                    .first()
+                                            let font = gs
+                                                .get_opt(b"Font")
+                                                .and_then(|o| resolve(self.doc, o).ok())
+                                                .and_then(|o| o.as_array().ok())
+                                                .and_then(|font_arr| {
+                                                    Some((
+                                                        font_arr.first()?.as_reference().ok()?,
+                                                        number(self.doc, font_arr.get(1)?).ok()?,
+                                                    ))
+                                                });
+                                            let fill_alpha = gs
+                                                .get_opt(b"ca")
+                                                .and_then(|o| o.as_float().ok())
+                                                .map(decimal);
+                                            let stroke_alpha = gs
+                                                .get_opt(b"CA")
+                                                .and_then(|o| o.as_float().ok())
+                                                .map(decimal);
+                                            let line_width = gs
+                                                .get_opt(b"LW")
+                                                .and_then(|o| o.as_float().ok())
+                                                .map(decimal);
+                                            let line_cap =
+                                                gs.get_opt(b"LC").and_then(|o| o.as_i64().ok());
+                                            let line_join =
+                                                gs.get_opt(b"LJ").and_then(|o| o.as_i64().ok());
+                                            let miter_limit = gs
+                                                .get_opt(b"ML")
+                                                .and_then(|o| number(self.doc, o).ok());
+                                            let dash = gs
+                                                .get_opt(b"D")
+                                                .and_then(|o| resolve(self.doc, o).ok())
+                                                .and_then(|o| o.as_array().ok())
+                                                .map(|dash| {
+                                                    let array: Vec<f64> = dash
+                                                        .first()
+                                                        .and_then(|o| resolve(self.doc, o).ok())
+                                                        .and_then(|o| o.as_array().ok())
+                                                        .map(|a| {
+                                                            a.iter()
+                                                                .take(MAX_DASHES)
+                                                                .filter_map(|v| {
+                                                                    number(self.doc, v).ok()
+                                                                })
+                                                                .collect()
+                                                        })
+                                                        .unwrap_or_default();
+                                                    let dashed = !array.is_empty();
+                                                    let rc =
+                                                        dashed.then(|| std::rc::Rc::from(array));
+                                                    let phase = dash
+                                                        .get(1)
+                                                        .and_then(|o| number(self.doc, o).ok())
+                                                        .unwrap_or(0.);
+                                                    CachedDash {
+                                                        dashed,
+                                                        array: rc,
+                                                        phase,
+                                                    }
+                                                });
+                                            let smask = match gs.get(b"SMask") {
+                                                Ok(mask) => {
+                                                    if mask.as_name().ok() == Some(b"None") {
+                                                        CachedSMask::None
+                                                    } else {
+                                                        let meta = dict(self.doc, mask)
+                                                            .ok()
+                                                            .and_then(|m| {
+                                                                let group =
+                                                                    object_id(m.get_opt(b"G")?)?;
+                                                                let backdrop: Option<Vec<f64>> = m
+                                                                    .get_opt(b"BC")
                                                                     .and_then(|o| {
                                                                         resolve(self.doc, o).ok()
                                                                     })
                                                                     .and_then(|o| o.as_array().ok())
                                                                     .map(|a| {
                                                                         a.iter()
-                                                                            .take(MAX_DASHES)
                                                                             .filter_map(|v| {
                                                                                 number(self.doc, v)
                                                                                     .ok()
                                                                             })
                                                                             .collect()
-                                                                    })
-                                                                    .unwrap_or_default();
-                                                                let dashed = !array.is_empty();
-                                                                let rc = dashed.then(|| {
-                                                                    std::rc::Rc::from(array)
-                                                                });
-                                                                let phase = dash
-                                                                    .get(1)
-                                                                    .and_then(|o| {
-                                                                        number(self.doc, o).ok()
-                                                                    })
-                                                                    .unwrap_or(0.);
-                                                                CachedDash {
-                                                                    dashed,
-                                                                    array: rc,
-                                                                    phase,
-                                                                }
+                                                                    });
+                                                                Some(Box::new(CachedSMaskMeta {
+                                                                    group,
+                                                                    subtype: resolved_name(
+                                                                        self.doc, m, b"S",
+                                                                    ),
+                                                                    backdrop,
+                                                                    transfer: m
+                                                                        .get_opt(b"TR")
+                                                                        .is_some_and(|t| {
+                                                                            t.as_name().ok()
+                                                                                != Some(b"Identity")
+                                                                        }),
+                                                                    transfer_function: m
+                                                                        .get_opt(b"TR")
+                                                                        .and_then(object_id),
+                                                                }))
                                                             });
-                                                        (lj, ml, d)
-                                                    } else {
-                                                        (None, None, None)
-                                                    };
-                                                let smask = match gs.get(b"SMask") {
-                                                    Ok(mask) => {
-                                                        if mask.as_name().ok() == Some(b"None") {
-                                                            CachedSMask::None
-                                                        } else {
-                                                            let meta = dict(self.doc, mask)
-                                                                .ok()
-                                                                .and_then(|m| {
-                                                                    let group = object_id(
-                                                                        m.get_opt(b"G")?,
-                                                                    )?;
-                                                                    let backdrop: Option<Vec<f64>> =
-                                                                        m.get_opt(b"BC")
-                                                                            .and_then(|o| {
-                                                                                resolve(self.doc, o)
-                                                                                    .ok()
-                                                                            })
-                                                                            .and_then(|o| {
-                                                                                o.as_array().ok()
-                                                                            })
-                                                                            .map(|a| {
-                                                                                a.iter()
-                                                                                    .filter_map(
-                                                                                        |v| {
-                                                                                            number(
-                                                                                                self.doc,
-                                                                                                v,
-                                                                                            )
-                                                                                            .ok()
-                                                                                        },
-                                                                                    )
-                                                                                    .collect()
-                                                                            });
-                                                                    Some(Box::new(
-                                                                        CachedSMaskMeta {
-                                                                            group,
-                                                                            subtype: resolved_name(
-                                                                                self.doc, m, b"S",
-                                                                            ),
-                                                                            backdrop,
-                                                                            transfer: m
-                                                                                .get_opt(b"TR")
-                                                                                .is_some_and(|t| {
-                                                                                    t.as_name().ok()
-                                                                                        != Some(
-                                                                                            b"Identity",
-                                                                                        )
-                                                                                }),
-                                                                            transfer_function: m
-                                                                                .get_opt(b"TR")
-                                                                                .and_then(
-                                                                                    object_id,
-                                                                                ),
-                                                                        },
-                                                                    ))
-                                                                });
-                                                            CachedSMask::Active(meta)
-                                                        }
+                                                        CachedSMask::Active(meta)
                                                     }
-                                                    Err(_) => CachedSMask::Unset,
+                                                }
+                                                Err(_) => CachedSMask::Unset,
+                                            };
+                                            let blend = gs.get(b"BM").ok().map(|bm| {
+                                                let first = match bm {
+                                                    Object::Array(a) => {
+                                                        a.first().and_then(|o| o.as_name().ok())
+                                                    }
+                                                    o => o.as_name().ok(),
                                                 };
-                                                let blend = gs.get(b"BM").ok().map(|bm| {
-                                                    let first = match bm {
-                                                        Object::Array(a) => {
-                                                            a.first().and_then(|o| o.as_name().ok())
-                                                        }
-                                                        o => o.as_name().ok(),
-                                                    };
-                                                    let is_blend = !matches!(
-                                                        first,
-                                                        Some(b"Normal")
-                                                            | Some(b"Compatible")
-                                                            | None
-                                                    );
-                                                    let mode = if is_blend {
-                                                        first.map(|n| {
-                                                            std::rc::Rc::from(
-                                                                String::from_utf8_lossy(n).as_ref(),
-                                                            )
-                                                        })
-                                                    } else {
-                                                        None
-                                                    };
-                                                    (is_blend, mode)
-                                                });
-                                                ExtGStateCacheEntry::Dict(std::rc::Rc::new(
-                                                    ParsedExtGState {
-                                                        font,
-                                                        fill_alpha,
-                                                        stroke_alpha,
-                                                        line_width,
-                                                        line_cap,
-                                                        line_join,
-                                                        miter_limit,
-                                                        dash,
-                                                        smask,
-                                                        blend,
-                                                    },
-                                                ))
-                                            }
+                                                let is_blend = !matches!(
+                                                    first,
+                                                    Some(b"Normal") | Some(b"Compatible") | None
+                                                );
+                                                let mode = if is_blend {
+                                                    first.map(|n| {
+                                                        std::rc::Rc::from(
+                                                            String::from_utf8_lossy(n).as_ref(),
+                                                        )
+                                                    })
+                                                } else {
+                                                    None
+                                                };
+                                                (is_blend, mode)
+                                            });
+                                            ExtGStateCacheEntry::Dict(std::rc::Rc::new(
+                                                ParsedExtGState {
+                                                    font,
+                                                    fill_alpha,
+                                                    stroke_alpha,
+                                                    line_width,
+                                                    line_cap,
+                                                    line_join,
+                                                    miter_limit,
+                                                    dash,
+                                                    smask,
+                                                    blend,
+                                                },
+                                            ))
                                         } else {
                                             ExtGStateCacheEntry::Missing
                                         };
@@ -5973,20 +5689,6 @@ impl Walker<'_> {
                             };
                             match cached {
                                 ExtGStateCacheEntry::Missing => {}
-                                ExtGStateCacheEntry::StreamErr => {
-                                    return Err(error(format!(
-                                        "{EXTGSTATE_STREAM} /{}",
-                                        String::from_utf8_lossy(name)
-                                    ))
-                                    .into());
-                                }
-                                ExtGStateCacheEntry::FunctionErr(key) => {
-                                    return Err(error(format!(
-                                        "{EXTGSTATE_FUNCTION} /{} /{key}",
-                                        String::from_utf8_lossy(name)
-                                    ))
-                                    .into());
-                                }
                                 ExtGStateCacheEntry::Dict(gs) => {
                                     if let Some((font_ref, size)) = gs.font {
                                         state.font_object = Some(font_ref);
@@ -6002,18 +5704,10 @@ impl Walker<'_> {
                                     if let Some(w) = gs.line_width {
                                         state.line_width = w;
                                     }
-                                    if apply_line_state {
-                                        state.raster_line_width = state.line_width;
-                                    }
                                     let needs_rare = gs.line_cap.is_some()
-                                        || (apply_line_state
-                                            && (state
-                                                .rare
-                                                .as_deref()
-                                                .is_some_and(|r| r.raster_line_cap != r.line_cap)
-                                                || gs.line_join.is_some()
-                                                || gs.miter_limit.is_some()
-                                                || gs.dash.is_some()))
+                                        || gs.line_join.is_some()
+                                        || gs.miter_limit.is_some()
+                                        || gs.dash.is_some()
                                         || matches!(gs.smask, CachedSMask::Active(_))
                                         || (matches!(gs.smask, CachedSMask::None)
                                             && state.rare.as_deref().is_some_and(|r| r.soft_mask))
@@ -6026,19 +5720,16 @@ impl Walker<'_> {
                                         if let Some(c) = gs.line_cap {
                                             rare.line_cap = c;
                                         }
-                                        if apply_line_state {
-                                            rare.raster_line_cap = rare.line_cap;
-                                            if let Some(j) = gs.line_join {
-                                                rare.line_join = j;
-                                            }
-                                            if let Some(m) = gs.miter_limit {
-                                                rare.miter_limit = m;
-                                            }
-                                            if let Some(ref d) = gs.dash {
-                                                rare.dashed = d.dashed;
-                                                rare.dash = d.array.clone();
-                                                rare.dash_phase = d.phase;
-                                            }
+                                        if let Some(j) = gs.line_join {
+                                            rare.line_join = j;
+                                        }
+                                        if let Some(m) = gs.miter_limit {
+                                            rare.miter_limit = m;
+                                        }
+                                        if let Some(ref d) = gs.dash {
+                                            rare.dashed = d.dashed;
+                                            rare.dash = d.array.clone();
+                                            rare.dash_phase = d.phase;
                                         }
                                         match &gs.smask {
                                             CachedSMask::Unset => {}
@@ -6132,42 +5823,22 @@ impl Walker<'_> {
                                             r.set_f64("userLineWidth", state.line_width);
                                         }
                                         r.set_f64("lineWidth", state.line_width * scale);
-                                        if state.raster_line_width != state.line_width {
-                                            r.set_f64(
-                                                "rasterLineWidth",
-                                                state.raster_line_width * scale,
-                                            );
-                                        } else if inventory_fields {
-                                            r.set_null("rasterLineWidth");
-                                        }
-                                        let (
-                                            line_cap,
-                                            raster_line_cap,
-                                            line_join,
-                                            miter_limit,
-                                            dashed,
-                                        ) = match state.rare.as_deref() {
-                                            Some(rare) => (
-                                                rare.line_cap,
-                                                rare.raster_line_cap,
-                                                rare.line_join,
-                                                rare.miter_limit,
-                                                rare.dashed,
-                                            ),
-                                            None => (0, 0, 0, 10., false),
-                                        };
-                                        if raster_line_cap != line_cap {
-                                            r.set_i64("rasterLineCap", raster_line_cap);
-                                        } else if inventory_fields {
-                                            r.set_null("rasterLineCap");
-                                        }
+                                        let (line_cap, line_join, miter_limit, dashed) =
+                                            match state.rare.as_deref() {
+                                                Some(rare) => (
+                                                    rare.line_cap,
+                                                    rare.line_join,
+                                                    rare.miter_limit,
+                                                    rare.dashed,
+                                                ),
+                                                None => (0, 0, 10., false),
+                                            };
                                         if retain_path_details || line_cap != 0 {
                                             r.set_i64("lineCap", line_cap);
                                         }
                                         if retain_path_details {
                                             r.set_i64("rasterLineJoin", line_join);
                                         }
-                                        r.set_f64("rasterUserLineWidth", state.raster_line_width);
                                         if retain_path_details {
                                             r.set_f64("rasterMiterLimit", miter_limit);
                                         }
@@ -6188,11 +5859,8 @@ impl Walker<'_> {
                                     } else if inventory_fields {
                                         r.set_null("userLineWidth");
                                         r.set_null("lineWidth");
-                                        r.set_null("rasterLineWidth");
-                                        r.set_null("rasterLineCap");
                                         r.set_null("lineCap");
                                         r.set_null("rasterLineJoin");
-                                        r.set_null("rasterUserLineWidth");
                                         r.set_null("rasterMiterLimit");
                                         r.set_null("rasterDash");
                                         r.set_null("rasterDashArray");
@@ -6430,15 +6098,6 @@ impl Walker<'_> {
                                 let stencil =
                                     x.dict.get_opt(b"ImageMask").and_then(|v| v.as_bool().ok())
                                         == Some(true);
-                                let suppress_smask =
-                                    !self.hooks.walker_policy().apply_soft_mask_to_masked_images
-                                        && state.rare.as_deref().is_some_and(|r| r.soft_mask)
-                                        && (stencil
-                                            || x.dict.has(b"SMask")
-                                            || x.dict
-                                                .get_opt(b"Mask")
-                                                .and_then(|m| resolve(self.doc, m).ok())
-                                                .is_some_and(|m| m.as_stream().is_ok()));
                                 if xobj_oc_hidden {
                                     self.xobject_oc_hidden += 1;
                                 }
@@ -6457,18 +6116,6 @@ impl Walker<'_> {
                                         }
                                         if stencil {
                                             r.set_bool("stencil", true);
-                                        }
-                                        if suppress_smask {
-                                            r.set_bool("ownSoftMask", false);
-                                            r.set_bool(
-                                                "softMask",
-                                                state
-                                                    .rare
-                                                    .as_deref()
-                                                    .and_then(|r| r.group_masks.as_deref())
-                                                    .is_some_and(|v| !v.is_empty()),
-                                            );
-                                            r.set_null("softMaskGroup");
                                         }
                                     },
                                 );
@@ -7205,8 +6852,6 @@ impl Walker<'_> {
                             .and_then(|o| o.as_stream().ok())
                             .filter(|_| self.lenient);
                         let mut stencil = false;
-                        let mut suppress_smask = false;
-                        let mut inline_data_len = 0usize;
                         if let Some(s) = inline_stream {
                             stencil = s
                                 .dict
@@ -7214,22 +6859,9 @@ impl Walker<'_> {
                                 .or_else(|| s.dict.get_opt(b"ImageMask"))
                                 .and_then(|v| v.as_bool().ok())
                                 == Some(true);
-                            if !self.hooks.walker_policy().apply_soft_mask_to_masked_images
-                                && state.rare.as_deref().is_some_and(|r| r.soft_mask)
-                                && stencil
-                            {
-                                suppress_smask = true;
-                            }
-                            let early = self.hooks.custom_inline_image_end(&s.content);
-                            inline_data_len = early.map_or(s.content.len(), |t| t.0);
-                            if early.is_some_and(|t| t.1) && !stream_stopped {
-                                stream_stopped = true;
-                                stream_stop_pending = true;
-                            }
                         }
                         let doc_ref = self.doc;
                         let skip_inline_payload = !inventory_fields
-                            && !self.hooks.retain_path_details()
                             && (state.clip_null
                                 || self.stream_unpainted > 0
                                 || marks_cache.oc_hidden
@@ -7250,18 +6882,6 @@ impl Walker<'_> {
                                 if stencil {
                                     r.set_bool("stencil", true);
                                 }
-                                if suppress_smask {
-                                    r.set_bool("ownSoftMask", false);
-                                    r.set_bool(
-                                        "softMask",
-                                        state
-                                            .rare
-                                            .as_deref()
-                                            .and_then(|r| r.group_masks.as_deref())
-                                            .is_some_and(|v| !v.is_empty()),
-                                    );
-                                    r.set_null("softMaskGroup");
-                                }
                                 if !skip_inline_payload {
                                     if let Some(s) = inline_stream {
                                         r.set_written("inlineImage", |out| {
@@ -7269,7 +6889,7 @@ impl Walker<'_> {
                                                 &s.dict,
                                                 resources,
                                                 doc_ref,
-                                                &s.content[..inline_data_len],
+                                                &s.content,
                                                 !inventory_fields,
                                                 out,
                                             );
@@ -7278,10 +6898,6 @@ impl Walker<'_> {
                                 }
                             },
                         );
-                        if stream_stop_pending {
-                            stream_stop_pending = false;
-                            self.stream_unpainted += 1;
-                        }
                     }
                     _ => (),
                 }
@@ -7293,7 +6909,7 @@ impl Walker<'_> {
                     // Operands that do not fit the operator are reported as such.
                     let zeros = vec![Object::Real(0.); fast_nums.map_or(0, <[f64]>::len)];
                     let operands = general_ops.unwrap_or(&zeros);
-                    if operand_violation(operator, operands, self.hooks).is_none() {
+                    if operand_violation(operator, operands).is_none() {
                         self.leave_out(reason, false);
                     }
                     Ok(())
@@ -7363,9 +6979,6 @@ impl Walker<'_> {
                     return Err(reason);
                 }
             }
-        }
-        if stream_stopped {
-            self.stream_unpainted -= 1;
         }
         if !self.lenient && (!stack.is_empty() || marks.len() != inherited_marks.len()) {
             return Err(error("unbalanced graphics or marked content"));
@@ -7482,18 +7095,6 @@ pub(crate) fn pattern_painted(
     )
 }
 
-/// Content leaves parsed from raw stream bytes without resources, painted with `ctm` and clipped
-/// to `clip` (using default hooks).
-pub fn content_leaves(
-    doc: &Document,
-    bytes: &[u8],
-    ctm: Matrix,
-    clip: [f64; 4],
-    name: &str,
-) -> Result<(Vec<Value>, Vec<Value>), String> {
-    content_leaves_with_hooks(doc, bytes, ctm, clip, name, &DEFAULT_HOOKS)
-}
-
 /// Content leaves parsed from raw stream bytes with `ctm`, `clip`, and `hooks`.
 pub fn content_leaves_with_hooks(
     doc: &Document,
@@ -7506,7 +7107,7 @@ pub fn content_leaves_with_hooks(
     let resources = Dictionary::new();
     let mut state = State {
         ctm,
-        ..State::new(hooks)
+        ..State::default()
     };
     state.clipped = true;
     state.clip = intersect(None, Some(rectangle(ctm, clip)));
@@ -7614,7 +7215,7 @@ fn stream_painted(
         .unwrap_or_default();
     let mut state = State {
         ctm,
-        ..State::new(hooks)
+        ..State::default()
     };
     if let (true, Ok(matrix)) = (apply_matrix, stream.dict.get(b"Matrix")) {
         state.ctm = multiply(ctm, numbers::<6>(doc, matrix)?);
@@ -7727,26 +7328,6 @@ pub fn inventory(doc: &Document, pages: &[ObjectId], page_index: u32) -> Result<
     .map(|(inventory, _, _)| inventory)
 }
 
-pub fn inventory_with_hooks(
-    doc: &Document,
-    pages: &[ObjectId],
-    page_index: u32,
-    hooks: &dyn ScanHooks,
-) -> Result<Value, String> {
-    inventory_with(
-        doc,
-        pages,
-        page_index,
-        true,
-        false,
-        false,
-        &DocumentReading::default(),
-        None,
-        hooks,
-    )
-    .map(|(inventory, _, _)| inventory)
-}
-
 /// `inventory` for document-wide validation: an unreadable ParentTree leaves MCIDs unowned
 /// (recording `parentTreeError`) instead of rejecting the page.
 pub fn validator_inventory(
@@ -7766,22 +7347,6 @@ pub fn validator_inventory(
         &DEFAULT_HOOKS,
     )
     .map(|(inventory, _, _)| inventory)
-}
-
-/// `validator_inventory` returning content leaves as packed `leafcode::Record` values alongside
-/// the page metadata inventory.
-pub fn validator_inventory_records(
-    doc: &Document,
-    pages: &[ObjectId],
-    page_index: u32,
-) -> Result<(Value, Vec<Record>), String> {
-    validator_inventory_records_with_hooks(
-        doc,
-        pages,
-        page_index,
-        &DocumentReading::default(),
-        &DEFAULT_HOOKS,
-    )
 }
 
 /// `validator_inventory_records` sharing document-wide cached readings across pages.
@@ -7824,12 +7389,12 @@ pub(crate) fn validator_inventory_batch_with_hooks(
 }
 
 /// Document-wide cached readings shared across threads walking pages of the same document:
-/// optional-content config, lenient ParentTree, indirect font width tables partitioned by
-/// `WalkerPolicy::cache_namespace`, the values that fonts share, and the functions.
+/// optional-content config, lenient ParentTree, indirect font width tables, the values that fonts
+/// share, and the functions.
 #[derive(Default)]
 pub struct DocumentReading {
     oc: std::sync::OnceLock<OcConfig>,
-    parent_tree: std::sync::OnceLock<(u8, ParentTree)>,
+    parent_tree: std::sync::OnceLock<ParentTree>,
     fonts: std::sync::Mutex<DocumentFontsCache>,
     pub(crate) font_values: FontValues,
     pub(crate) functions: Functions,
@@ -7844,19 +7409,13 @@ impl DocumentReading {
     }
 }
 
-/// Reads a ParentTree for validation: tries strict traversal first, then falls back to either
-/// `ScanHooks::walker_parent_tree` (when `strict_parent_tree` policy is set) or `lenient_tree`.
-fn lenient_parent_tree(doc: &Document, parent_tree: &Object, hooks: &dyn ScanHooks) -> ParentTree {
+/// Reads a ParentTree for validation: strictly, or else what can be read of it.
+fn lenient_parent_tree(doc: &Document, parent_tree: &Object) -> ParentTree {
     let mut parents = HashMap::new();
     let Err(e) = tree(doc, parent_tree, &mut parents, &mut HashMap::new(), 0) else {
         return (parents, None);
     };
     parents.clear();
-    if hooks.walker_policy().strict_parent_tree {
-        if let Some(custom) = hooks.walker_parent_tree(doc, parent_tree) {
-            return (custom, Some(e));
-        }
-    }
     lenient_tree(doc, parent_tree, &mut parents, &mut HashSet::new(), 0);
     (parents, Some(e))
 }
@@ -7972,15 +7531,8 @@ fn inventory_with(
                         tree(doc, parent_tree, &mut parents, &mut HashMap::new(), 0)?;
                         read_here = Some((parents, None));
                     } else {
-                        let ns = hooks.walker_policy().cache_namespace;
-                        let (mode, read) = reading
-                            .parent_tree
-                            .get_or_init(|| (ns, lenient_parent_tree(doc, parent_tree, hooks)));
-                        if *mode == ns {
-                            read_before = Some(read);
-                        } else {
-                            read_here = Some(lenient_parent_tree(doc, parent_tree, hooks));
-                        }
+                        let read = || lenient_parent_tree(doc, parent_tree);
+                        read_before = Some(reading.parent_tree.get_or_init(read));
                     }
                 }
             }
@@ -8066,7 +7618,7 @@ fn inventory_with(
         resources_owner,
         key,
         None,
-        State::new(hooks),
+        State::default(),
         &[],
         0,
     ) {
@@ -8562,38 +8114,6 @@ fn checked_page_content(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hooks::WalkerPolicy;
-
-    struct HorizontalIdentityVHooks;
-    impl ScanHooks for HorizontalIdentityVHooks {
-        fn walker_policy(&self) -> WalkerPolicy {
-            WalkerPolicy {
-                vertical_writing: false,
-                cache_namespace: 1,
-                ..WalkerPolicy::default()
-            }
-        }
-    }
-
-    struct CustomParentTreeHooks;
-    impl ScanHooks for CustomParentTreeHooks {
-        fn walker_policy(&self) -> WalkerPolicy {
-            WalkerPolicy {
-                strict_parent_tree: true,
-                cache_namespace: 1,
-                ..WalkerPolicy::default()
-            }
-        }
-        fn walker_parent_tree(
-            &self,
-            doc: &Document,
-            parent_tree: &Object,
-        ) -> Option<HashMap<i64, Object>> {
-            let mut map = HashMap::new();
-            lenient_tree(doc, parent_tree, &mut map, &mut HashSet::new(), 0);
-            Some(map)
-        }
-    }
 
     /// `operand_numbers` is `number` over the operands collected, then their count checked.
     #[test]
@@ -8710,111 +8230,30 @@ mod tests {
         (doc, pages)
     }
     #[test]
-    fn fonts_read_once_for_the_document_are_read_in_each_policy_namespace() {
-        let mut doc = Document::with_version("1.7");
-        let descriptor=doc.add_object(dictionary!{"Type"=>"FontDescriptor","FontName"=>"Mincho","Ascent"=>880,"Descent"=>-120,"Flags"=>4,"FontBBox"=>vec![0.into(),(-120).into(),1000.into(),880.into()],"ItalicAngle"=>0,"StemV"=>80,"CapHeight"=>700});
-        let cid=doc.add_object(dictionary!{"Type"=>"Font","Subtype"=>"CIDFontType2","BaseFont"=>"Mincho","CIDSystemInfo"=>dictionary!{"Registry"=>"Adobe","Ordering"=>"Identity","Supplement"=>0},"FontDescriptor"=>descriptor,"DW"=>1000});
-        let font=doc.add_object(dictionary!{"Type"=>"Font","Subtype"=>"Type0","BaseFont"=>"Mincho","Encoding"=>"Identity-V","DescendantFonts"=>vec![Object::Reference(cid)]});
-        let tree_id = doc.new_object_id();
-        let pages:Vec<ObjectId>=(0..2).map(|_|{
-            let content=doc.add_object(lopdf::Stream::new(dictionary!{},b"BT /F1 12 Tf 10 50 Td <00010002> Tj ET".to_vec()));
-            doc.add_object(dictionary!{"Type"=>"Page","Parent"=>tree_id,"MediaBox"=>vec![0.into(),0.into(),100.into(),100.into()],"Contents"=>content,"Resources"=>dictionary!{"Font"=>dictionary!{"F1"=>font}}})
-        }).collect();
-        doc.objects.insert(tree_id,Object::Dictionary(dictionary!{"Type"=>"Pages","Kids"=>pages.iter().map(|&p|Object::Reference(p)).collect::<Vec<_>>(),"Count"=>2}));
-        let catalog = doc.add_object(dictionary! {"Type"=>"Catalog","Pages"=>tree_id});
-        doc.trailer.set("Root", catalog);
-        let alt = HorizontalIdentityVHooks;
-        let runs = |i: u32, reading: Option<&DocumentReading>, hooks: &dyn ScanHooks| {
-            let fresh = DocumentReading::default();
-            let records = validator_inventory_records_with_hooks(
-                &doc,
-                &pages,
-                i,
-                reading.unwrap_or(&fresh),
-                hooks,
-            )
-            .unwrap()
-            .1;
-            records
-                .iter()
-                .map(Record::to_value)
-                .find(|l| l["kind"] == "text")
-                .map(|l| l["textRuns"].clone())
-                .unwrap()
-        };
-        let std_runs = [runs(0, None, &DEFAULT_HOOKS), runs(1, None, &DEFAULT_HOOKS)];
-        let alt_runs = [runs(0, None, &alt), runs(1, None, &alt)];
-        assert_ne!(std_runs, alt_runs);
-        for first_alt in [false, true] {
-            let reading = DocumentReading::default();
-            for use_alt in [first_alt, !first_alt] {
-                let h: &dyn ScanHooks = if use_alt { &alt } else { &DEFAULT_HOOKS };
-                let expected = if use_alt { &alt_runs } else { &std_runs };
-                for i in 0..2 {
-                    assert_eq!(
-                        runs(i, Some(&reading), h),
-                        expected[i as usize],
-                        "first_alt {first_alt}, use_alt {use_alt}, page {i}"
-                    );
-                }
-            }
-        }
-    }
-    #[test]
     fn pages_walked_with_a_shared_reading_are_walked_alike() {
-        let alt = CustomParentTreeHooks;
-        let walk = |doc: &Document,
-                    pages: &[ObjectId],
-                    i: u32,
-                    reading: Option<&DocumentReading>,
-                    hooks: &dyn ScanHooks| {
-            let fresh = DocumentReading::default();
-            let (inventory, records) = validator_inventory_records_with_hooks(
-                doc,
-                pages,
-                i,
-                reading.unwrap_or(&fresh),
-                hooks,
-            )
-            .unwrap();
-            (
-                inventory,
-                records.iter().map(Record::to_value).collect::<Vec<_>>(),
-            )
+        let walk = |doc: &Document, pages: &[ObjectId], i: u32, reading: &DocumentReading| {
+            let (inventory, records) =
+                validator_inventory_records_with(doc, pages, i, reading).unwrap();
+            let records: Vec<_> = records.iter().map(Record::to_value).collect();
+            (inventory, records)
         };
         for duplicate in [false, true] {
             let (doc, pages) = owned_pages(duplicate);
-            let mut alone = Vec::new();
-            for use_alt in [false, true] {
-                let h: &dyn ScanHooks = if use_alt { &alt } else { &DEFAULT_HOOKS };
-                let reading = DocumentReading::default();
-                let pages_alone: Vec<_> = (0..3).map(|i| walk(&doc, &pages, i, None, h)).collect();
-                for i in 0..3 {
+            let shared = DocumentReading::default();
+            for i in 0..3 {
+                let alone = walk(&doc, &pages, i, &DocumentReading::default());
+                assert_eq!(
+                    walk(&doc, &pages, i, &shared),
+                    alone,
+                    "{duplicate}, page {i}"
+                );
+                assert!(!alone.1[0]["markedContent"][0]["ownerId"].is_null());
+                if duplicate {
                     assert_eq!(
-                        walk(&doc, &pages, i, Some(&reading), h),
-                        pages_alone[i as usize],
-                        "duplicate {duplicate}, use_alt {use_alt}, page {i}"
+                        alone.0["parentTreeError"],
+                        json!("SEMANTIC_PDF_INVALID: duplicate ParentTree key")
                     );
                 }
-                alone.push(pages_alone);
-            }
-            let reading = DocumentReading::default();
-            walk(&doc, &pages, 0, Some(&reading), &alt);
-            for i in 0..3 {
-                assert_eq!(
-                    walk(&doc, &pages, i, Some(&reading), &DEFAULT_HOOKS),
-                    alone[0][i as usize],
-                    "duplicate {duplicate}, page {i} after alternate reading"
-                );
-            }
-            let owner = |w: &(Value, Vec<Value>)| w.1[0]["markedContent"][0]["ownerId"].clone();
-            let first = |idx: usize| alone[idx].iter().map(owner).collect::<Vec<_>>();
-            assert!(first(0).iter().all(|o| !o.is_null()), "{:?}", first(0));
-            if duplicate {
-                assert_eq!(
-                    alone[0][0].0["parentTreeError"],
-                    json!("SEMANTIC_PDF_INVALID: duplicate ParentTree key")
-                );
             }
         }
     }
@@ -9206,10 +8645,8 @@ mod tests {
         assert_eq!(leaves[2]["textBounds"], json!([0., -2., 10., 8.]));
     }
     #[test]
-    fn identity_v_text_follows_vertical_writing_metrics_and_policy() {
-        // Default ISO 32000-1 9.7.4.3 vertical writing: DW2 [880 -1000] places each 600-wide
-        // glyph centred on the origin; when WalkerPolicy::vertical_writing is false, Identity-V
-        // yields zero horizontal advance.
+    fn identity_v_text_follows_vertical_writing_metrics() {
+        // ISO 32000-1, 9.7.4.3: DW2 [880 -1000] places each 600-wide glyph centred on the origin.
         let mut doc = fixture();
         let page = doc.get_pages()[&1];
         let descriptor=doc.add_object(dictionary!{"Type"=>"FontDescriptor","FontName"=>"Custom","Ascent"=>800,"Descent"=>-200});
@@ -9222,16 +8659,12 @@ mod tests {
         let node = doc.get_object_mut(page).unwrap().as_dict_mut().unwrap();
         node.set("Contents", content);
         node.set("Resources", dictionary! {"Font"=>dictionary!{"F0"=>type0}});
-        let runs = |doc: &Document, hooks: &dyn ScanHooks| {
-            let result = inventory_with_hooks(doc, &[page], 0, hooks).unwrap();
+        let runs = |doc: &Document| {
+            let result = inventory(doc, &[page], 0).unwrap();
             result["contentLeaves"][0]["textRuns"].clone()
         };
         assert_eq!(
-            runs(&doc, &HorizontalIdentityVHooks),
-            json!([[100., 198., 100., 208.], [105., 198., 105., 208.]])
-        );
-        assert_eq!(
-            runs(&doc, &DEFAULT_HOOKS),
+            runs(&doc),
             json!([[97., 189.2, 103., 199.2], [97., 184.2, 103., 194.2]])
         );
         // /W2 (range form): CID 5 advances 900 down, origin vector (300, 700).
@@ -9242,7 +8675,7 @@ mod tests {
             .unwrap()
             .set("W2", w2);
         assert_eq!(
-            runs(&doc, &DEFAULT_HOOKS),
+            runs(&doc),
             json!([[97., 191., 103., 201.], [97., 187., 103., 197.]])
         );
         // A damaged /W2 entry ends the list: CID 5 keeps the /DW2 metrics.
@@ -9252,7 +8685,7 @@ mod tests {
             .unwrap()
             .set("W2", vec![5.into(), "x".into()]);
         assert_eq!(
-            runs(&doc, &DEFAULT_HOOKS),
+            runs(&doc),
             json!([[97., 189.2, 103., 199.2], [97., 184.2, 103., 194.2]])
         );
     }

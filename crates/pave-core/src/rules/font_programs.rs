@@ -14,7 +14,6 @@ use crate::content_model::{LeafKind, PageContent};
 use crate::fasthash::{FastMap, FastSet};
 use crate::font_program::{cff::Cff, truetype::TrueType, FontProgram};
 use crate::font_values::FontValues;
-use crate::hooks::ScanHooks;
 use crate::models::Occurrence;
 use crate::pdf_utils::*;
 use crate::standard_fonts::{MAC_ROMAN_ENCODING, STANDARD_ENCODING, WIN_ANSI_ENCODING};
@@ -68,10 +67,9 @@ pub fn check_font_programs(
     doc: &Document,
     pages: &[PageContent],
     values: &FontValues,
-    hooks: &dyn ScanHooks,
     collector: &mut IssueCollector,
 ) {
-    let scan = &Scan { doc, values, hooks };
+    let scan = &Scan { doc, values };
     let fonts = used_fonts(doc, pages);
     let sources: Vec<Option<Source>> = fonts.iter().map(|f| Source::of(doc, f.font)).collect();
     // Fonts that share a program follow each other, so that it is read once.
@@ -335,7 +333,6 @@ enum Shown {
 struct Scan<'a> {
     doc: &'a Document,
     values: &'a FontValues,
-    hooks: &'a dyn ScanHooks,
 }
 
 fn check_font(scan: &Scan, font: &UsedFont, source: &Source, program: &Program) -> Outcome {
@@ -481,14 +478,14 @@ fn check_composite(
     program: &Program,
     outcome: &mut Outcome,
 ) {
-    let Scan { doc, values, hooks } = *scan;
+    let Scan { doc, values } = *scan;
     // A CMap that builds on an embedded one is not followed.
     let own_parent = get_dict_entry(doc, font.font, b"Encoding")
         .and_then(|e| e.as_stream().ok())
         .and_then(|s| get_dict_entry(doc, &s.dict, b"UseCMap"))
         .is_some_and(|parent| parent.as_stream().is_ok());
     let Some(cid_of) = (!own_parent)
-        .then(|| crate::walker::cid_finder(doc, font.font, &values.cmaps, hooks))
+        .then(|| crate::walker::cid_finder(doc, font.font, &values.cmaps))
         .flatten()
     else {
         return;

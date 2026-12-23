@@ -10,7 +10,6 @@ use crate::collector::IssueCollector;
 use crate::content_model::{Leaf, LeafKind, PageContent};
 use crate::fasthash::FastSet;
 use crate::font_values::FontValues;
-use crate::hooks::ScanHooks;
 use crate::models::Occurrence;
 use crate::pdf_utils::*;
 use lopdf::{Document, ObjectId};
@@ -23,12 +22,7 @@ pub(super) fn invisible(leaf: &Leaf) -> bool {
     leaf.raw.get_i64("renderMode") == Some(3)
 }
 
-pub fn check_fonts(
-    doc: &Document,
-    pages: &[PageContent],
-    hooks: &dyn ScanHooks,
-    collector: &mut IssueCollector,
-) {
+pub fn check_fonts(doc: &Document, pages: &[PageContent], collector: &mut IssueCollector) {
     let values = FontValues::default();
     let mut seen_embedded: FastSet<Arc<str>> = FastSet::default();
     let mut seen_symbolic: FastSet<Arc<str>> = FastSet::default();
@@ -77,21 +71,19 @@ pub fn check_fonts(
             let location = Occurrence::at(Some(page.page_number), leaf.reported(0));
             let subtype = leaf.font["subtype"].as_str().unwrap_or_default();
 
-            let embedded = |f: &lopdf::Dictionary| {
-                hooks
-                    .check_font_embedded(doc, f)
-                    .unwrap_or_else(|| Ok(font_embedded(doc, f)))
-            };
-            match font_dict.filter(|_| check_embedded).map(embedded) {
-                Some(Ok(true)) => collector.record_pass(UA_WCAG),
-                Some(Ok(false)) => collector.add_issue(
+            match font_dict
+                .filter(|_| check_embedded)
+                .map(|f| font_embedded(doc, f))
+            {
+                Some(true) => collector.record_pass(UA_WCAG),
+                Some(false) => collector.add_issue(
                     "font-embedding/not-embedded",
                     "Font program is not embedded in the file",
                     "failed",
                     UA_WCAG,
                     location.clone(),
                 ),
-                _ => {}
+                None => {}
             }
 
             // symbolic-truetype & truetype-encoding (ISO 14289-1, 7.21.6).
@@ -199,7 +191,7 @@ pub fn check_fonts(
             }
         }
     }
-    super::font_programs::check_font_programs(doc, pages, &values, hooks, collector);
+    super::font_programs::check_font_programs(doc, pages, &values, collector);
 }
 
 /// Checks whether a font program is embedded per ISO 14289-1, 7.21.4.1 and ISO 32000-1, 9.9.

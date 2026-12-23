@@ -14,12 +14,6 @@ use std::collections::HashSet;
 
 const UA_WCAG: &[&str] = &["pdfua", "wcag"];
 
-/// Returns whether a `/Lang` value names a real language (treating empty and `"x-none"` as absent).
-pub fn is_language(lang: &str) -> bool {
-    let lang = lang.trim();
-    !lang.is_empty() && !lang.eq_ignore_ascii_case("x-none")
-}
-
 #[derive(Clone, Copy)]
 struct OwnerScope {
     attached: bool,
@@ -309,52 +303,6 @@ pub fn check_text(
     for page in pages {
         check_text_on_page(page, &mut scope, document_lang.is_some(), collector);
     }
-}
-
-/// Concatenated text of an element's own marked-content sequences, whether non-text leaves
-/// appear, and total glyph count.
-pub fn own_text(
-    model: &StructureModel,
-    index: usize,
-    pages: &[PageContent],
-) -> (String, bool, usize) {
-    let mut text = String::new();
-    let mut other = false;
-    let mut glyphs = 0;
-    for content in &model.elements[index].content {
-        let ContentRef::Mcid {
-            page: Some(page),
-            stream,
-            mcid,
-            ..
-        } = content
-        else {
-            continue;
-        };
-        let Some(pc) = (*page as usize)
-            .checked_sub(1)
-            .and_then(|i| pages.get(i))
-            .filter(|p| p.page_number == *page)
-            .or_else(|| pages.iter().find(|p| p.page_number == *page))
-        else {
-            continue;
-        };
-        let key = (stream.map(|(n, g)| format!("{n}:{g}")), *mcid);
-        for &i in pc.sequences.get(&key).into_iter().flatten() {
-            let leaf = &pc.leaves[i];
-            match leaf.kind {
-                LeafKind::Text => {
-                    for g in leaf.strings.items() {
-                        glyphs += 1;
-                        text.push_str(g.text.as_deref().unwrap_or("\u{FFFD}"));
-                    }
-                }
-                LeafKind::Form => {}
-                _ => other = true,
-            }
-        }
-    }
-    (text, other, glyphs)
 }
 
 const WHITESPACE_ROLES: &[&str] = &[

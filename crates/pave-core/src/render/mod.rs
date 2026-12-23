@@ -835,20 +835,6 @@ impl<'a> BackdropScene<'a> {
         (a > 1e-6).then_some((rgb, a))
     }
 
-    /// Returns whether `(x, y)` passes all clipping regions of `leaf_idx`.
-    pub fn point_inside_leaf_clip(&self, leaf_idx: usize, x: f64, y: f64) -> bool {
-        let leaf = &self.page.leaves[leaf_idx];
-        if leaf.raw.is_true("clipNull") {
-            return false;
-        }
-        if let Some(cb) = leaf.raw.get_rect("clipBounds") {
-            if !point_in_rect(cb, x, y) {
-                return false;
-            }
-        }
-        self.index.inside_clip_shapes(leaf, x, y)
-    }
-
     /// Returns whether `(x, y)` passes the non-rectangular clipping shapes of `leaf_idx`
     /// (use when `clipNull` and `clipBounds` were already enforced by the caller).
     #[inline]
@@ -872,13 +858,12 @@ impl SceneIndex {
         const CLIP_NULL: usize = 2;
         const CLIP_BOUNDS: usize = 3;
         const STROKED: usize = 4;
-        const RASTER_LW: usize = 5;
-        const LINE_WIDTH: usize = 6;
-        const GROUPS: usize = 7;
-        const SUBPATHS: usize = 8;
-        const STROKE_SUBPATHS: usize = 9;
-        const OBJECT_ID: usize = 10;
-        const INLINE_IMAGE: usize = 11;
+        const LINE_WIDTH: usize = 5;
+        const GROUPS: usize = 6;
+        const SUBPATHS: usize = 7;
+        const STROKE_SUBPATHS: usize = 8;
+        const OBJECT_ID: usize = 9;
+        const INLINE_IMAGE: usize = 10;
 
         let mut slots = crate::packed::PageKeySlots::new([
             "ocHidden",
@@ -886,7 +871,6 @@ impl SceneIndex {
             "clipNull",
             "clipBounds",
             "stroked",
-            "rasterLineWidth",
             "lineWidth",
             "groups",
             "subpaths",
@@ -954,11 +938,7 @@ impl SceneIndex {
                         continue;
                     };
                     if slots.is_true(&leaf.raw, STROKED) {
-                        let lw = slots
-                            .get_f64(&leaf.raw, RASTER_LW)
-                            .or_else(|| slots.get_f64(&leaf.raw, LINE_WIDTH))
-                            .unwrap_or(1.0)
-                            .abs();
+                        let lw = slots.get_f64(&leaf.raw, LINE_WIDTH).unwrap_or(1.0).abs();
                         let pad = (lw * 0.5).max(0.5) + 1.0;
                         b[0] -= pad;
                         b[1] -= pad;
@@ -2421,9 +2401,6 @@ fn page_content(painted: Painted, bbox: Option<[f64; 4]>) -> PageContent {
                 flips: Vec::new(),
                 to_unicode: false,
                 placement: None,
-                fill_rect: Default::default(),
-                fill_index: Default::default(),
-                render_cache: Default::default(),
             }
         })
         .collect();
@@ -2531,18 +2508,9 @@ fn parse_leaf(leaf: &Leaf, leaf_idx: usize) -> ParsedLeaf {
                 None
             };
 
-            let line_width = leaf
-                .raw
-                .get_f64("rasterLineWidth")
-                .or_else(|| leaf.raw.get_f64("lineWidth"))
-                .unwrap_or(1.0)
-                .abs();
+            let line_width = leaf.raw.get_f64("lineWidth").unwrap_or(1.0).abs();
             let half_width = (line_width * 0.5).max(0.25);
-            let line_cap = leaf
-                .raw
-                .get_i64("rasterLineCap")
-                .or_else(|| leaf.raw.get_i64("lineCap"))
-                .unwrap_or(0);
+            let line_cap = leaf.raw.get_i64("lineCap").unwrap_or(0);
 
             let dash = if strokes && leaf.raw.is_true("rasterDash") {
                 let ctm = leaf.raw.get_mat("ctm").unwrap_or(IDENTITY);
