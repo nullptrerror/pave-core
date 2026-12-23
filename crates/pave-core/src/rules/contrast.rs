@@ -92,6 +92,8 @@ const LOST_IMAGE: &str =
     "Text contrast could not be checked: an image behind the text cannot be read";
 const LOST_COLOR: &str =
     "Text contrast could not be checked: the colour of the text cannot be read";
+const LOST_APPEARANCE: &str =
+    "Text contrast could not be checked: the appearance of an annotation cannot be read";
 
 /// What a text with little contrast is reported as.
 #[derive(Clone, Copy)]
@@ -228,7 +230,7 @@ pub fn check_contrast(doc: &Document, pages: &[PageContent], collector: &mut Iss
     let active_pages: Vec<usize> = pages
         .iter()
         .enumerate()
-        .filter(|(_, p)| p.leaves.iter().any(|l| l.kind == LeafKind::Text))
+        .filter(|(_, p)| p.lacks_appearances || p.painted().any(|l| l.kind == LeafKind::Text))
         .map(|(i, _)| i)
         .collect();
 
@@ -339,7 +341,7 @@ fn page_text_roi(page: &PageContent, page_box: Option<Bounds>) -> Option<[f64; 4
             ],
         });
     };
-    for leaf in page.leaves.iter().filter(|leaf| is_checked(leaf)) {
+    for leaf in page.painted().filter(|leaf| is_checked(leaf)) {
         for r in leaf.rects.iter().flatten() {
             add(*r);
         }
@@ -389,7 +391,7 @@ fn evaluate_page_contrast(
         page,
         page_box: page.crop_box.or(page.media_box),
         shared_images,
-        first_backdrop: page.leaves.iter().position(is_backdrop),
+        first_backdrop: page.painted().position(is_backdrop),
         scene: None,
         bold_fonts: HashMap::new(),
         run_entries: Vec::new(),
@@ -398,11 +400,15 @@ fn evaluate_page_contrast(
     };
     // The content comes first, so artifacts cannot use up the work for it.
     for of_artifacts in [false, true] {
-        for (index, leaf) in page.leaves.iter().enumerate() {
+        for (index, leaf) in page.painted().enumerate() {
             if leaf.artifact == of_artifacts && is_checked(leaf) && !check.out.gave_up {
                 check.check_text(index, leaf);
             }
         }
+    }
+    if page.lacks_appearances {
+        let place = Occurrence::at(Some(page.page_number), None);
+        check.out.unchecked.push((LOST_APPEARANCE, place));
     }
     check.out
 }

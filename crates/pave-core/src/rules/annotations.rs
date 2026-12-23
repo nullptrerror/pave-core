@@ -306,18 +306,6 @@ fn field_kids<'a>(ctx: &ValidationContext<'a>, dict: &'a Dictionary) -> Vec<&'a 
         .collect()
 }
 
-/// A widget or a field, and the fields above it.
-fn with_parents<'c, 'a>(
-    ctx: &'c ValidationContext<'a>,
-    dict: &'a Dictionary,
-) -> impl Iterator<Item = &'a Dictionary> + 'c {
-    const LEVELS: usize = 64;
-    let above = |dict: &&'a Dictionary| {
-        get_dict_entry(ctx.doc, dict, b"Parent").and_then(|parent| get_dict(ctx.doc, parent))
-    };
-    std::iter::successors(Some(dict), above).take(LEVELS)
-}
-
 /// The name of a field below the one named `above` (ISO 32000-1, 12.7.3.2), or as much of it as a
 /// report needs.
 fn full_name(ctx: &ValidationContext, field: &Dictionary, above: &str) -> String {
@@ -337,9 +325,7 @@ fn full_name(ctx: &ValidationContext, field: &Dictionary, above: &str) -> String
 /// technique PDF12).
 fn button_caption<'a>(ctx: &ValidationContext<'a>, widget: &'a Dictionary) -> Option<String> {
     const PUSH_BUTTON: i64 = 1 << 16;
-    // A widget has the type and the flags of the field above it (ISO 32000-1, 12.7.3.1).
-    let inherited =
-        |key: &[u8]| with_parents(ctx, widget).find_map(|dict| get_dict_entry(ctx.doc, dict, key));
+    let inherited = |key: &[u8]| inherited_field_entry(ctx.doc, widget, key);
     let kind = inherited(b"FT").and_then(|kind| kind.as_name().ok());
     let flags = inherited(b"Ff").and_then(|flags| flags.as_i64().ok());
     if kind != Some(b"Btn") || flags.unwrap_or(0) & PUSH_BUTTON == 0 {
@@ -484,7 +470,7 @@ fn unlisted_fields<'a>(
         if seen.contains(&std::ptr::from_ref(widget)) || !widgets.is_shown(ctx, widget) {
             continue;
         }
-        let levels: Vec<&Dictionary> = with_parents(ctx, widget).collect();
+        let levels: Vec<&Dictionary> = field_levels(ctx.doc, widget).collect();
         let named = levels.iter().position(|dict| dict.has(b"T")).unwrap_or(0);
         let dict = levels[named];
         let place = *place_of.entry(dict).or_insert(fields.len());

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 #![allow(dead_code)]
+pub mod appearances;
 pub mod builder;
 pub mod cases;
 pub mod font;

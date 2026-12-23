@@ -499,7 +499,13 @@ const _: fn() = || {
 #[derive(Clone)]
 pub struct PageContent {
     pub page_number: u32,
+    /// What the content of the page paints.
     pub leaves: Vec<Leaf>,
+    /// What its annotations paint after that. Text is only here if it is that of a form field or
+    /// free text. Only for the contrast of texts.
+    pub appearances: Vec<Leaf>,
+    /// Whether there is more, which cannot be read.
+    pub lacks_appearances: bool,
     pub media_box: Option<Bounds>,
     pub crop_box: Option<Bounds>,
     /// Page `/Rotate` normalized modulo 360.
@@ -524,6 +530,8 @@ impl PageContent {
         Self {
             page_number,
             leaves: Vec::new(),
+            appearances: Vec::new(),
+            lacks_appearances: false,
             media_box: None,
             crop_box: None,
             rotation: 0,
@@ -534,6 +542,24 @@ impl PageContent {
             marked: Vec::new(),
             sequence_texts: HashMap::new(),
         }
+    }
+
+    /// All that the page shows, in the order of painting.
+    pub fn painted(&self) -> impl Iterator<Item = &Leaf> {
+        self.leaves.iter().chain(&self.appearances)
+    }
+
+    /// The leaf at a position in `painted`.
+    #[inline]
+    pub fn painted_at(&self, index: usize) -> &Leaf {
+        match index.checked_sub(self.leaves.len()) {
+            None => &self.leaves[index],
+            Some(index) => &self.appearances[index],
+        }
+    }
+
+    pub fn painted_len(&self) -> usize {
+        self.leaves.len() + self.appearances.len()
     }
 
     /// A page past the limit for the content of the whole document.
@@ -2077,6 +2103,7 @@ impl PageBuilder {
                 syntax_defects,
                 invalid_colours,
                 unread,
+                appearances,
             }) => {
                 let clip_table: Vec<std::sync::Arc<Value>> =
                     clips.into_iter().map(std::sync::Arc::new).collect();
@@ -2257,6 +2284,36 @@ impl PageBuilder {
                         leaf_rec_indices.push(i);
                     }
                 }
+                // The text of other annotations is not looked at, and what they paint only matters
+                // behind the text of these.
+                let own_leaves = leaf_rec_indices.partition_point(|&i| i < appearances.start);
+                let is_content = |leaf: &Leaf, record: usize| {
+                    let ranges = &appearances.with_text;
+                    let next = ranges.partition_point(|range| range.end <= record);
+                    let is_in = ranges
+                        .get(next)
+                        .is_some_and(|range| range.contains(&record));
+                    leaf.kind == LeafKind::Text && is_in
+                };
+                let mut painted = leaves[own_leaves..]
+                    .iter()
+                    .zip(&leaf_rec_indices[own_leaves..]);
+                let has_text = painted.any(|(leaf, &record)| is_content(leaf, record));
+                let mut kept = own_leaves;
+                for at in own_leaves..leaves.len() {
+                    let record = leaf_rec_indices[at];
+                    if has_text
+                        && (leaves[at].kind != LeafKind::Text || is_content(&leaves[at], record))
+                    {
+                        leaves.swap(kept, at);
+                        leaf_rec_indices.swap(kept, at);
+                        kept += 1;
+                    } else {
+                        batch.mark_dropped(record);
+                    }
+                }
+                leaves.truncate(kept);
+                leaf_rec_indices.truncate(kept);
                 let mut sequences: HashMap<(Option<String>, i64), Vec<usize>> = HashMap::new();
                 for seq in &marked {
                     if let Some(mcid) = seq["mcid"].as_i64() {
@@ -2265,7 +2322,7 @@ impl PageBuilder {
                             .or_default();
                     }
                 }
-                for (i, l) in leaves.iter().enumerate() {
+                for (i, l) in leaves[..own_leaves].iter().enumerate() {
                     for m in l.marks.iter() {
                         if let Some(mcid) = m.mcid {
                             sequences
@@ -2301,6 +2358,7 @@ impl PageBuilder {
                 let painted = || {
                     batch
                         .iter()
+                        .take(appearances.start)
                         .filter(|r| r.kept())
                         .filter_map(|r| {
                             let pos = obj_id_pos[r.key_list_id()]?;
@@ -2333,7 +2391,7 @@ impl PageBuilder {
                 } else {
                     contents.iter().copied().chain(painted()).collect()
                 };
-                let cmap_references: Vec<&str> = leaves
+                let cmap_references: Vec<&str> = leaves[..own_leaves]
                     .iter()
                     .filter_map(|l| l.font_object.as_deref())
                     .filter(|f| self.cmap_has_reference(doc, f))
@@ -2678,8 +2736,11 @@ impl PageBuilder {
                         .entry((text(&seq["streamObjectId"]), mcid))
                         .or_insert_with(|| own.to_string());
                 }
+                let of_annotations = leaves.split_off(own_leaves);
                 PageContent {
                     page_number,
+                    appearances: of_annotations,
+                    lacks_appearances: appearances.is_incomplete,
                     media_box: media_box.and_then(finite_box),
                     crop_box: crop_box.and_then(finite_box),
                     rotation: rotation.rem_euclid(360),

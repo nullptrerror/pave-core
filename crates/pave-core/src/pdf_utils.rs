@@ -287,6 +287,26 @@ pub fn get_rect(obj: &Object) -> Option<[f64; 4]> {
     }
 }
 
+/// A widget or a field, and the fields above it.
+pub fn field_levels<'a>(
+    doc: &'a Document,
+    field: &'a Dictionary,
+) -> impl Iterator<Item = &'a Dictionary> {
+    const LEVELS: usize = 64;
+    let above = move |field: &&'a Dictionary| get_dict(doc, get_dict_entry(doc, field, b"Parent")?);
+    std::iter::successors(Some(field), above).take(LEVELS)
+}
+
+/// The value of `key` for a widget or a field, which may be on a field above it (ISO 32000-1,
+/// 12.7.3.1).
+pub fn inherited_field_entry<'a>(
+    doc: &'a Document,
+    field: &'a Dictionary,
+    key: &[u8],
+) -> Option<&'a Object> {
+    field_levels(doc, field).find_map(|field| get_dict_entry(doc, field, key))
+}
+
 /// Resolves a PDF rectangle whose array or numeric coordinates may be indirect objects.
 pub fn get_rect_resolved(doc: &Document, obj: &Object) -> Option<[f64; 4]> {
     let items = get_array(doc, obj)?;

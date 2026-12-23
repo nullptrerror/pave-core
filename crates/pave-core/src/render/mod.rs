@@ -685,7 +685,7 @@ impl SubScene {
         let page = page_content(painted, bbox);
         // What is painted through the shapes of a text covers little.
         let is_backdrop = |leaf: &Leaf| leaf.text_clip == 0 || leaf.kind == LeafKind::Text;
-        let leaves = (0..page.leaves.len()).filter(|&idx| is_backdrop(&page.leaves[idx]));
+        let leaves = (0..page.painted_len()).filter(|&idx| is_backdrop(page.painted_at(idx)));
         let (shared, work) = (Arc::clone(shared), work.clone());
         let index = SceneIndex::new(&page, depth, shared, work, None, leaves);
         SubScene { page, index, bytes }
@@ -719,14 +719,14 @@ impl<'a> BackdropScene<'a> {
     ) -> Self {
         // Texts are no background, and nothing behind the last one is.
         let is_text = |leaf: &Leaf| leaf.kind == LeafKind::Text;
-        let end = page.leaves.iter().rposition(is_text).unwrap_or(0);
+        let end = (0..page.painted_len()).rfind(|&idx| is_text(page.painted_at(idx)));
         let mut through_text: HashMap<u32, Vec<usize>> = HashMap::new();
-        for (idx, leaf) in page.leaves.iter().enumerate() {
+        for (idx, leaf) in page.painted().enumerate() {
             if leaf.text_clip != 0 && !is_text(leaf) {
                 through_text.entry(leaf.text_clip).or_default().push(idx);
             }
         }
-        let backdrop = (0..end).filter(|&idx| page.leaves[idx].text_clip == 0);
+        let backdrop = (0..end.unwrap_or(0)).filter(|&idx| page.painted_at(idx).text_clip == 0);
         let index = SceneIndex::new(page, 0, shared, Work::default(), roi, backdrop);
         Self {
             doc,
@@ -856,7 +856,7 @@ impl SceneIndex {
         roi: Option<[f64; 4]>,
         leaves: impl Iterator<Item = usize>,
     ) -> Self {
-        work.add(page.leaves.len());
+        work.add(page.painted_len());
         const OC_HIDDEN: usize = 0;
         const STREAM_UNPAINTED: usize = 1;
         const CLIP_NULL: usize = 2;
@@ -890,7 +890,7 @@ impl SceneIndex {
         let mut y_max = f64::NEG_INFINITY;
 
         for idx in leaves {
-            let leaf = &page.leaves[idx];
+            let leaf = page.painted_at(idx);
             if !matches!(
                 leaf.kind,
                 LeafKind::Path | LeafKind::Image | LeafKind::Shading
@@ -1569,7 +1569,7 @@ impl SceneIndex {
         self.work.add(PAINT_WORK);
         let leaf_idx = self.entry(entry_idx).leaf_idx;
         let parsed = self.parsed_entry(page, entry_idx);
-        let leaf = &page.leaves[leaf_idx];
+        let leaf = page.painted_at(leaf_idx);
         if let Some(cb) = parsed.clip_bounds {
             if !point_in_rect(cb, x, y) {
                 return PlainEval::Miss;
@@ -1731,7 +1731,7 @@ impl SceneIndex {
                 }
             }
         }
-        let leaf = &page.leaves[leaf_idx];
+        let leaf = page.painted_at(leaf_idx);
         if !self.inside_clip_shapes(leaf, x, y) {
             return;
         }
@@ -1863,7 +1863,7 @@ impl SceneIndex {
     fn parsed_entry(&self, page: &PageContent, entry_idx: u32) -> &ParsedLeaf {
         self.parsed_entries[entry_idx as usize].get_or_init(|| {
             let leaf_idx = self.entry(entry_idx).leaf_idx;
-            let parsed = parse_leaf(&page.leaves[leaf_idx], leaf_idx);
+            let parsed = parse_leaf(page.painted_at(leaf_idx), leaf_idx);
             self.work.add(parsed.payload.size());
             parsed
         })
@@ -2385,6 +2385,8 @@ fn page_content(painted: Painted, bbox: Option<[f64; 4]>) -> PageContent {
     PageContent {
         page_number: 0,
         leaves: typed_leaves,
+        appearances: Vec::new(),
+        lacks_appearances: false,
         media_box,
         crop_box: media_box,
         rotation: 0,

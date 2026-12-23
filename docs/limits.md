@@ -13,7 +13,7 @@ If a limit or damage in the file stops a check, the report has a finding with th
 | `structure-tree/not-checked` | all | Structure elements are nested more than 256 levels deep. |
 | `header-cells/not-checked` | WCAG, PDF/UA-2 | A table has more than 1,000 columns and header cells that do not say what they apply to. |
 | `font-program/not-checked` | PDF/UA | A font program has more than 64 MiB, or all of them together more than 512 MiB. Also if a font program cannot be read. |
-| `text-contrast/not-checked` | WCAG | What is painted behind the text of a page takes too much work, or an image there has more than 16,777,216 pixels or 128 MiB. Also if that image or the colour of the text cannot be read. Text in artifacts is left out without this finding. |
+| `text-contrast/not-checked` | WCAG | What is painted behind the text of a page takes too much work, or an image there has more than 16,777,216 pixels or 128 MiB. Also if that image, the colour of the text or the appearance of an annotation cannot be read. Text in artifacts is left out without this finding. |
 
 Limits for the content of a page:
 

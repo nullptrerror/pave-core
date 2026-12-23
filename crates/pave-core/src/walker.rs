@@ -3118,6 +3118,72 @@ impl<'a> Walker<'a> {
             self.unread.push(reason);
         }
     }
+    /// Reads what the annotations of the page paint, if text can be among it. What is wrong with an
+    /// appearance is no fault of the content of the page.
+    fn walk_appearances(&mut self, page: &Dictionary) -> Appearances {
+        let doc = self.doc;
+        let mut found = Appearances {
+            start: self.leaves.len(),
+            ..Appearances::default()
+        };
+        let annotations = page.get_opt(b"Annots");
+        let annotations = annotations.and_then(|list| resolve(doc, list).ok()?.as_array().ok());
+        let mut shown: Vec<_> = (annotations.into_iter().flatten())
+            .filter_map(|annotation| Appearance::of(doc, self.oc, dict(doc, annotation).ok()?))
+            .collect();
+        // Nothing is behind what is painted later.
+        let last = shown.iter().rposition(|appearance| appearance.has_text);
+        shown.truncate(last.map_or(0, |last| last + 1));
+        if shown.is_empty() {
+            return found;
+        }
+        let sequences = std::mem::take(&mut self.sequences);
+        let state_violation = self.state_violation.take();
+        let syntax_defects = std::mem::take(&mut self.stream_syntax_defects);
+        let invalid_colours = std::mem::take(&mut self.invalid_colours);
+        let unread = std::mem::take(&mut self.unread);
+
+        // Each appearance is painted like a form, by a content of its own.
+        let mut forms = Dictionary::new();
+        for (index, appearance) in shown.iter().enumerate() {
+            forms.set(index.to_string(), appearance.form.clone());
+        }
+        let mut resources = Dictionary::new();
+        resources.set("XObject", forms);
+        for (index, appearance) in shown.iter().enumerate() {
+            let state = State {
+                ctm: appearance.placement,
+                ..State::default()
+            };
+            let start = self.leaves.len();
+            let content = format!("/{index} Do");
+            let walked = self.walk(
+                content.as_bytes(),
+                &resources,
+                None,
+                None,
+                None,
+                state,
+                &[],
+                0,
+            );
+            if appearance.has_text {
+                found.with_text.push(start..self.leaves.len());
+            }
+            if walked.is_err() {
+                found.is_incomplete = true;
+                break;
+            }
+        }
+
+        self.sequences = sequences;
+        self.state_violation = state_violation;
+        self.stream_syntax_defects = syntax_defects;
+        self.invalid_colours = invalid_colours;
+        let unread = std::mem::replace(&mut self.unread, unread);
+        found.is_incomplete |= !unread.is_empty() || self.color_work > MAX_COLOR_WORK;
+        found
+    }
     /// Maximum outline vertices retained on a leaf (subpaths, stroke outlines, clip shapes).
     fn outline_cap(&self) -> usize {
         1 << 20
@@ -5901,6 +5967,70 @@ fn stream_painted(
     })
 }
 
+/// The normal appearance of an annotation that a page shows (ISO 32000-1, 12.5.5).
+struct Appearance {
+    form: Object,
+    /// From the space of the form to the page, after the matrix of the form.
+    placement: Matrix,
+    has_text: bool,
+}
+
+impl Appearance {
+    fn of(doc: &Document, oc: &OcConfig, annotation: &Dictionary) -> Option<Self> {
+        const HIDDEN: i64 = 1 << 1;
+        const NO_VIEW: i64 = 1 << 5;
+        let entry = |key: &[u8]| resolve(doc, annotation.get_opt(key)?).ok();
+        let flags = entry(b"F").and_then(|flags| flags.as_i64().ok());
+        let is_off = |property| oc.hidden(doc, property);
+        if flags.unwrap_or(0) & (HIDDEN | NO_VIEW) != 0
+            || annotation.get_opt(b"OC").is_some_and(is_off)
+        {
+            return None;
+        }
+        let mut form = entry(b"AP")?.as_dict().ok()?.get_opt(b"N")?;
+        // Each state of the annotation can have an appearance.
+        if let Object::Dictionary(states) = resolve(doc, form).ok()? {
+            form = states.get_opt(entry(b"AS")?.as_name().ok()?)?;
+        }
+        let stream = resolve(doc, form).ok()?.as_stream().ok()?;
+        let matrix = stream.dict.get_opt(b"Matrix");
+        let matrix = matrix.map_or(Ok(IDENTITY), |matrix| numbers::<6>(doc, matrix));
+        let area = numbers::<4>(doc, stream.dict.get_opt(b"BBox")?).ok()?;
+        let area = rectangle(matrix.ok()?, area);
+        let place = numbers::<4>(doc, annotation.get_opt(b"Rect")?).ok()?;
+        let place = rectangle(IDENTITY, place);
+        let scale = |axis| (place[axis + 2] - place[axis]) / (area[axis + 2] - area[axis]);
+        let (x, y) = (scale(0), scale(1));
+        // An area or a place without a size shows nothing.
+        let is_shown = |scale: f64| scale.is_finite() && scale > 0.0;
+        if !is_shown(x) || !is_shown(y) {
+            return None;
+        }
+        let shift = |axis, scale: f64| place[axis] - area[axis] * scale;
+        let has_text = match entry(b"Subtype")?.as_name().ok()? {
+            b"FreeText" => true,
+            b"Widget" => !is_check_mark(doc, annotation),
+            // A program shows it in its own way.
+            b"Popup" => return None,
+            _ => false,
+        };
+        Some(Self {
+            form: form.clone(),
+            placement: [x, 0., 0., y, shift(0, x), shift(1, y)],
+            has_text,
+        })
+    }
+}
+
+/// Whether a widget is a check box or a radio button, which shows a symbol and no text.
+fn is_check_mark(doc: &Document, widget: &Dictionary) -> bool {
+    const PUSH_BUTTON: i64 = 1 << 16;
+    let entry = |key: &[u8]| crate::pdf_utils::inherited_field_entry(doc, widget, key);
+    let flags = entry(b"Ff").and_then(|flags| flags.as_i64().ok());
+    let kind = entry(b"FT").and_then(|kind| kind.as_name().ok());
+    kind == Some(b"Btn") && flags.unwrap_or(0) & PUSH_BUTTON == 0
+}
+
 /// What a page paints, and what is wrong with its content.
 pub(crate) struct PageWalk {
     pub media_box: Option<[f64; 4]>,
@@ -5919,6 +6049,18 @@ pub(crate) struct PageWalk {
     pub syntax_defects: BTreeMap<String, String>,
     pub invalid_colours: Vec<String>,
     pub unread: Vec<String>,
+    pub appearances: Appearances,
+}
+
+/// Which of the leaves of a page its annotations paint, after its content.
+#[derive(Default)]
+pub(crate) struct Appearances {
+    /// The first of them. All others follow.
+    pub start: usize,
+    /// Those of form fields and free text, in order. Their text is content.
+    pub with_text: Vec<std::ops::Range<usize>>,
+    /// Whether something could not be read.
+    pub is_incomplete: bool,
 }
 
 /// Document-wide cached readings shared across threads walking pages of the same document:
@@ -6032,6 +6174,7 @@ pub(crate) fn walk_page(
     if walker.color_work > MAX_COLOR_WORK {
         walker.leave_out(error("colour function limit"));
     }
+    let appearances = walker.walk_appearances(page_dict);
     if let Some(share) = share {
         share.add_work(page_budget::work(0, walker.operations));
         share.add_extra(walker.clip_bytes.get());
@@ -6055,6 +6198,7 @@ pub(crate) fn walk_page(
         syntax_defects: walker.stream_syntax_defects,
         invalid_colours: walker.invalid_colours,
         unread: walker.unread,
+        appearances,
     })
 }
 
