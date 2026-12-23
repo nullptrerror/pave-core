@@ -14,6 +14,7 @@ A file whose metadata says that it is PDF/UA-2 is checked against PDF/UA-2, and
 any other file against PDF/UA-1.
 
 Usage: pave [OPTIONS] <input.pdf>
+       pave --check <STANDARD> <input.pdf> <input.pdf>...
        pave --batch [--minify]
 
 Options:
@@ -22,17 +23,20 @@ Options:
       --minify            Write JSON without line breaks
       --check <STANDARD>  Exit with code 2 if the file fails this standard or
                           could not be fully checked for it: pdfua, wcag or
-                          quality. Can be given more than once
+                          quality. Can be given more than once. With several
+                          files, write a line for each instead of a report:
+                          its result (passed, failed, not-checked or error),
+                          its path, and what is wrong, with tabs between them
       --batch             Scan the \"<input.pdf><tab><output.json>\" lines from
                           standard input
   -h, --help              Show this help
   -V, --version           Show the version
 
 Exit codes:
-  0  The file was scanned
-  1  The file could not be scanned, or the command line is wrong
-  2  The file fails a standard given with --check, or could not be fully
-     checked for it
+  0  All files were scanned, and passed the standards given with --check
+  1  A file could not be scanned, or the command line is wrong
+  2  A file fails a standard given with --check, or could not be fully checked
+     for it
 ";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,16 +56,29 @@ impl Standard {
         }
     }
 
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::PdfUa => "pdfua",
+            Self::Wcag => "wcag",
+            Self::Quality => "quality",
+        }
+    }
+
     /// Whether `report` has no failure for this standard. If something was not checked for it, it
     /// has not passed.
     pub fn is_met(self, report: &ScanReport) -> bool {
+        matches!(self.status(report), "passed" | "warning")
+    }
+
+    /// The result of `report` for this standard.
+    pub fn status(self, report: &ScanReport) -> &str {
         let results = &report.results;
         let result = match self {
             Self::PdfUa => Some(&results.pdfua),
             Self::Wcag => Some(&results.wcag),
             Self::Quality => results.quality.as_ref(),
         };
-        result.is_some_and(|r| matches!(r.status.as_str(), "passed" | "warning"))
+        result.map_or("not-checked", |result| &result.status)
     }
 }
 
@@ -83,14 +100,21 @@ pub struct Scan {
 pub enum Command {
     Help,
     Version,
-    Batch { minify: bool },
+    Batch {
+        minify: bool,
+    },
     Scan(Scan),
+    /// Checks several files against standards.
+    Check {
+        inputs: Vec<PathBuf>,
+        checks: Vec<Standard>,
+    },
 }
 
 /// Reads the arguments that follow the name of the program.
 pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String> {
     let mut args = args.into_iter();
-    let (mut input, mut output) = (None, None);
+    let (mut inputs, mut output) = (Vec::new(), None);
     let (mut minify, mut text, mut batch, mut only_files) = (false, false, false, false);
     let mut checks = Vec::new();
     while let Some(arg) = args.next() {
@@ -115,15 +139,11 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
                 checks.push(standard);
             }
             Some(other) => return Err(format!("Unknown argument: {other}")),
-            None if input.is_none() => input = Some(PathBuf::from(arg)),
-            None => {
-                let arg = arg.to_string_lossy();
-                return Err(format!("Only one file can be scanned at a time: {arg}"));
-            }
+            None => inputs.push(PathBuf::from(arg)),
         }
     }
     if batch {
-        if input.is_some() || output.is_some() || text || !checks.is_empty() {
+        if !inputs.is_empty() || output.is_some() || text || !checks.is_empty() {
             return Err("--batch can only be combined with --minify".to_string());
         }
         return Ok(Command::Batch { minify });
@@ -131,8 +151,17 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
     if text && minify {
         return Err("--text and --minify cannot be combined".to_string());
     }
+    if inputs.len() > 1 {
+        if checks.is_empty() {
+            return Err("Several files can only be given with --check".to_string());
+        }
+        if text || minify || output.is_some() {
+            return Err("--text, --minify and --output need a single file".to_string());
+        }
+        return Ok(Command::Check { inputs, checks });
+    }
     Ok(Command::Scan(Scan {
-        input: input.ok_or("No file to scan was given")?,
+        input: inputs.pop().ok_or("No file to scan was given")?,
         output,
         format: if text {
             Format::Text
@@ -189,6 +218,11 @@ mod tests {
             read("--check pdfua a.pdf --text --check wcag"),
             Ok(Command::Scan(checked))
         );
+        let several = Command::Check {
+            inputs: vec!["a.pdf".into(), "b.pdf".into()],
+            checks: vec![Standard::PdfUa],
+        };
+        assert_eq!(read("a.pdf --check pdfua b.pdf"), Ok(several));
     }
 
     #[test]
@@ -199,7 +233,11 @@ mod tests {
             ("a.pdf -o", "-o needs a file name"),
             (
                 "a.pdf b.pdf",
-                "Only one file can be scanned at a time: b.pdf",
+                "Several files can only be given with --check",
+            ),
+            (
+                "a.pdf b.pdf --check wcag -o c.json",
+                "--text, --minify and --output need a single file",
             ),
             (
                 "a.pdf --check pdfa",
