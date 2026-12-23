@@ -907,6 +907,11 @@ fixtures! { document;
     "doc-moddate-no-prefix" => "Info /ModDate without the D: prefix", || {
         let mut d = basic(); d.info_extra.set("ModDate", text_string("20170104165134-05'00'")); d.finish()
     };
+    "doc-dates-wrong" => "an Info /ModDate without the D: prefix and an XMP xmp:ModifyDate without the colon in its time zone", || {
+        let mut d = basic(); d.info_extra.set("ModDate", text_string("20250115022357+01'00'"));
+        let x = super::builder::xmp(Some("ADA fixture"), Some(1)).replace("<pdfuaid:part>", "<xmp:ModifyDate xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\">2025-01-15T02:23:57+0100</xmp:ModifyDate><pdfuaid:part>");
+        d.meta.xmp_raw = Some(Some(x)); d.finish()
+    };
     "doc-moddate-empty" => "an empty Info /ModDate", || { let mut d = basic(); d.info_extra.set("ModDate", text_string("")); d.finish() };
     "doc-xmp-modifydate-invalid" => "XMP xmp:ModifyDate with a day of 266 and a minute of 31703", || {
         let mut d = basic();
