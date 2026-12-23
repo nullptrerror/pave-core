@@ -3360,6 +3360,69 @@ fn a_contents_entry_is_compared_with_the_heading_that_its_link_shows() {
     assert_eq!(found, expected);
 }
 
+/// An annotation needs a type (ISO 32000-1, Table 164), and what a printer's mark paints has to be
+/// marked as an artifact (ISO 14289-1, 7.18.8). Neither is a barrier for readers.
+#[test]
+fn annotation_types_and_printer_marks_are_checked() {
+    let untyped = "annotation-type/missing";
+    assert_eq!(places(untyped, "annot-no-subtype"), [(1, 72, 600)]);
+    assert_eq!(failures("annot-no-subtype", "pdfua"), [untyped]);
+    let painted = "printer-mark/content";
+    let name = "annot-printermark-content";
+    assert_eq!(places(painted, name), [(1, 100, 0), (1, 200, 0)]);
+    assert_eq!(failures(name, "pdfua"), [painted]);
+    for name in ["annot-no-subtype", name] {
+        assert_eq!(failures(name, "wcag").len(), 0);
+    }
+}
+
+/// The types of a PDF 2.0 file come from its namespaces, for WCAG too, if it does not say that it
+/// is PDF/UA-1 (ISO 32000-2, 14.7.4 and 14.8.6).
+#[test]
+fn namespaces_say_what_types_are_in_files_without_a_pdfua_identifier() {
+    use fixture_suite::builder::{xmp, Doc};
+    use fixture_suite::part_2::PDF_2;
+    // A heading, a part and what is in it, with types of a namespace of their own.
+    const OWN: [(&str, &str); 4] = [
+        ("section", "H1"),
+        ("text-unit", "Part"),
+        ("text", "P"),
+        ("pic", "Figure"),
+    ];
+    let found = |is_own: bool, tags: [&str; 2], inside: &[&str]| -> Vec<String> {
+        let mut d = Doc::new();
+        d.d.version = "2.0".to_string();
+        d.meta.xmp_raw = Some(Some(xmp(Some("ADA fixture"), None)));
+        let mut space = d.namespace(PDF_2, &[]);
+        if is_own {
+            let types = OWN.map(|(own, standard)| (own, standard, space));
+            space = d.namespace("https://example.com/ns", &types);
+        }
+        let heading = d.elem(None, tags[0]);
+        d.text(heading, 0, 72.0, 700.0, 18.0, "ADA fixture");
+        let part = d.elem(None, tags[1]);
+        let mut elements = vec![heading, part];
+        for (line, tag) in inside.iter().enumerate() {
+            let element = d.elem(Some(part), tag);
+            d.text(element, 0, 72.0, 660.0 - 20.0 * line as f32, 12.0, "Text");
+            elements.push(element);
+        }
+        for element in elements {
+            d.set(element, "NS", space);
+        }
+        let report = Scanner::scan_bytes(&d.finish(), "f.pdf", None).expect("scan");
+        let issues = report.issues.into_iter();
+        let issues = issues.filter(|issue| issue.standards.iter().any(|s| s != "pdfua"));
+        issues.map(|issue| issue.id).collect()
+    };
+    let none: [&str; 0] = [];
+    assert_eq!(found(true, ["section", "text-unit"], &["text"]), none);
+    assert_eq!(found(false, ["H1", "P"], &["Strong", "Em"]), none);
+    assert_eq!(found(false, ["H1", "Aside"], &["H2", "P"]), none);
+    let picture = found(true, ["section", "text-unit"], &["pic"]);
+    assert_eq!(picture, ["figure-alt/missing"]);
+}
+
 /// What starts without being asked for: actions for the focus (WCAG 2.2, 3.2.1) and for a new value
 /// (3.2.2), and time limits (2.2.1). Only a field that opens something else is a failure.
 #[test]

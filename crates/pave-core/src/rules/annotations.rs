@@ -11,6 +11,7 @@ use crate::models::{quoted, Bounds, Occurrence};
 use crate::pdf_utils::*;
 use crate::role_map::Standard;
 use crate::structure_model::{Above, Node, StructureModel};
+use crate::walker::{paints_content, DocumentReading, PaintCost};
 use lopdf::{Dictionary, Object};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -25,11 +26,65 @@ pub fn is_type(doc: &lopdf::Document, annotation: &Dictionary, subtype: &[u8]) -
     name.is_some_and(|name| name.as_name().is_ok_and(|name| name == subtype))
 }
 
+/// What the appearances of printer's marks paint (ISO 14289-1, 7.18.8).
+#[derive(Default)]
+struct PrinterMarks {
+    /// Whether an appearance paints anything but artifacts, if it can be read. Marks often share
+    /// one.
+    judged: HashMap<lopdf::ObjectId, Option<bool>>,
+    reading: DocumentReading,
+    /// The work so far, in bytes and operations.
+    work: usize,
+}
+
+impl PrinterMarks {
+    /// Whether the normal appearance of `mark`, in any of its states, paints anything but
+    /// artifacts. `None` if that cannot be read.
+    fn paints_content(&mut self, doc: &lopdf::Document, mark: &Dictionary) -> Option<bool> {
+        const STATES: usize = 16;
+        const WORK: usize = 32 << 20;
+        let looks = get_dict_entry(doc, mark, b"AP").and_then(|looks| get_dict(doc, looks));
+        let Some(look) = looks.and_then(|looks| looks.get_opt(b"N")) else {
+            return Some(false);
+        };
+        let forms: Vec<&Object> = match resolve(doc, look) {
+            Some(Object::Dictionary(states)) => {
+                states.iter().map(|(_, form)| form).take(STATES).collect()
+            }
+            _ => vec![look],
+        };
+        let mut is_content = Some(false);
+        for form in forms
+            .into_iter()
+            .filter_map(|form| form.as_reference().ok())
+        {
+            let judged = match self.judged.get(&form) {
+                Some(judged) => *judged,
+                None if self.work > WORK => None,
+                None => {
+                    let mut cost = PaintCost::default();
+                    let judged = paints_content(doc, form, &self.reading, &mut cost).ok();
+                    self.work += cost.bytes + cost.operations;
+                    self.judged.insert(form, judged);
+                    judged
+                }
+            };
+            match judged {
+                Some(true) => return Some(true),
+                Some(false) => {}
+                None => is_content = None,
+            }
+        }
+        is_content
+    }
+}
+
 pub fn check_annotations(
     ctx: &ValidationContext,
     model: &StructureModel,
     collector: &mut IssueCollector,
 ) {
+    let mut marks = PrinterMarks::default();
     for (&page_number, &page_id) in &ctx.pages {
         let Some(page) = ctx
             .doc
@@ -71,6 +126,17 @@ pub fn check_annotations(
                 )
             };
 
+            if subtype.is_empty() {
+                collector.add_issue(
+                    "annotation-type/missing",
+                    "Annotation does not say what type it is (/Subtype)",
+                    "failed",
+                    UA,
+                    occurrence(),
+                );
+            } else {
+                collector.record_pass(UA);
+            }
             // trap-network and printer-mark judge every annotation.
             if subtype == "TrapNet" {
                 collector.add_issue(
@@ -94,6 +160,23 @@ pub fn check_annotations(
                     );
                 } else {
                     collector.record_pass(&["pdfua"]);
+                    match marks.paints_content(ctx.doc, annot) {
+                        _ if ctx.part == 2 => {}
+                        Some(false) => collector.record_pass(UA),
+                        Some(true) => collector.add_issue(
+                            "printer-mark/content",
+                            "Printer's mark paints something that is not marked as an artifact",
+                            "failed",
+                            UA,
+                            occurrence(),
+                        ),
+                        None => collector.add_unchecked(
+                            "printer-mark/not-checked",
+                            "What a printer's mark paints could not be read",
+                            UA,
+                            occurrence(),
+                        ),
+                    }
                 }
             }
 
@@ -119,6 +202,9 @@ pub fn check_annotations(
             // Says which link or what type of annotation it is.
             let kind = || match check {
                 "link-tagging" => link_address(ctx, annot).map(|to| format!("Link to {to}")),
+                "annotation-tagging" if subtype.is_empty() => {
+                    Some("Annotation without a type".to_string())
+                }
                 "annotation-tagging" => Some(format!("{subtype} annotation")),
                 _ => None,
             };

@@ -2187,6 +2187,42 @@ fixtures! { annotations;
         let mut d = basic(); let p = d.elem(None, "P"); let a = d.elem(Some(p), "Annot");
         d.annot(0, dictionary! { "Subtype" => "PrinterMark", "Rect" => rect([0.0, 0.0, 10.0, 10.0]), "Contents" => text_string("Mark") }, Some(a)); d.finish()
     };
+    "annot-printermark-content" => "PrinterMark annotations outside the structure tree: one paints a cross that is an artifact, one a cross that is not, one has both in its two states, and one has no appearance", || {
+        let mut d = basic();
+        let cross = "0 5 m 10 5 l 5 0 m 5 10 l S";
+        let [artifact, content] = [format!("/Artifact BMC {cross} EMC"), cross.to_string()].map(|ops| {
+            let form = dictionary! { "Type" => "XObject", "Subtype" => "Form", "BBox" => rect([0.0, 0.0, 10.0, 10.0]) };
+            d.d.add_object(Stream::new(form, ops.into_bytes()))
+        });
+        let looks: [Option<Object>; 4] = [
+            Some(artifact.into()),
+            Some(content.into()),
+            Some(dictionary! { "Cross" => artifact, "Circle" => content }.into()),
+            None,
+        ];
+        for (index, look) in looks.into_iter().enumerate() {
+            let left = 100.0 * index as f32;
+            let mut mark = dictionary! { "Subtype" => "PrinterMark", "F" => 68, "Rect" => rect([left, 0.0, left + 10.0, 10.0]) };
+            if let Some(look) = look {
+                mark.set("AP", dictionary! { "N" => look });
+                mark.set("AS", "Cross");
+            }
+            d.annot(0, mark, None);
+        }
+        d.finish()
+    };
+    "annot-no-subtype" => "an annotation without /Subtype, which is required (ISO 32000-1, Table 164), and one with a type of its own", || {
+        let mut d = basic();
+        for (left, subtype) in [(72.0, None), (172.0, Some("Custom"))] {
+            let owner = d.elem(None, "Annot");
+            let mut annotation = dictionary! { "Rect" => rect([left, 600.0, left + 50.0, 620.0]), "Contents" => text_string("A note") };
+            if let Some(subtype) = subtype {
+                annotation.set("Subtype", subtype);
+            }
+            d.annot(0, annotation, Some(owner));
+        }
+        d.finish()
+    };
     "annot-type-wrong" => "an annotation whose /Type is /Annotation", || {
         let mut d = basic(); let id = link(&mut d, 620.0, "Example link", Some("Example link"));
         let _ = id; let a = d.annots[0][0].as_reference().unwrap(); d.d.get_dictionary_mut(a).unwrap().set("Type", "Annotation"); d.finish()

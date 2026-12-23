@@ -5892,6 +5892,24 @@ pub(crate) fn form_painted(
     stream_painted(doc, form, ctm, reading, cost)
 }
 
+/// Whether `form` paints anything that is not marked as an artifact.
+pub(crate) fn paints_content(
+    doc: &Document,
+    form: ObjectId,
+    reading: &DocumentReading,
+    cost: &mut PaintCost,
+) -> Result<bool, String> {
+    let painted = form_painted(doc, form, IDENTITY, reading, cost)?;
+    let is_content = painted.leaves.iter().any(|leaf| {
+        let is = |key: &str, value: Value| {
+            let at = leaf.keys().iter().position(|k| k.as_str() == key);
+            at.is_some_and(|at| leaf.value(at) == value)
+        };
+        !is("artifact", Value::Bool(true)) && !is("kind", "form".into())
+    });
+    Ok(is_content)
+}
+
 /// What the cell of a tiling pattern paints. `matrix` is that of the cell, so the pattern's own
 /// does not apply.
 pub(crate) fn pattern_painted(

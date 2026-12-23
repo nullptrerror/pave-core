@@ -7,7 +7,7 @@ use super::builder::{name, rect, text_string, xmp, Doc};
 use super::cases::{basic, math_formula};
 use lopdf::{dictionary, Dictionary, Object, ObjectId, Stream};
 
-const PDF_2: &str = "http://iso.org/pdf2/ssn";
+pub const PDF_2: &str = "http://iso.org/pdf2/ssn";
 
 /// The clean document as a PDF/UA-2 file, and the PDF 2.0 namespace in it.
 pub fn basic_2() -> (Doc, ObjectId) {
