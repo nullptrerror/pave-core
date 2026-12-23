@@ -7,7 +7,7 @@ authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
 readme = "../../README.md"
-description = "Pure Rust PDF/UA-1 (ISO 14289-1) and WCAG 2.x accessibility validation engine"
+description = "Checks the accessibility of PDFs: PDF/UA-1, PDF/UA-2 and WCAG 2.2"
 keywords = ["pdf", "accessibility", "pdf-ua", "wcag", "wasm"]
 categories = ["accessibility", "parsing", "wasm"]
 

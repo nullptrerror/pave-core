@@ -7,7 +7,7 @@ authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
 readme = "../../README.md"
-description = "Command-line PDF/UA-1 and WCAG 2.x accessibility checker built on pave-core"
+description = "Command line program that checks the accessibility of PDFs: PDF/UA-1, PDF/UA-2 and WCAG 2.2"
 keywords = ["pdf", "accessibility", "pdf-ua", "wcag", "cli"]
 categories = ["accessibility", "command-line-utilities"]
 

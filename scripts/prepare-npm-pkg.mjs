@@ -8,7 +8,7 @@
  *   - Sets package name to `@nxf/pave-core`
  *   - Sets exact case-sensitive `repository.url` (required for npm trusted publishing provenance)
  *   - Adds ESM `exports`, `license`, `homepage`, `author`, `keywords`, and `sideEffects: false`
- *   - Copies root `LICENSE` and generates a clean package `README.md`
+ *   - Copies the root `LICENSE` and `crates/pave-wasm/README.md`
  */
 
 import fs from 'node:fs';
@@ -33,35 +33,6 @@ function parseArgs(argv) {
   return opts;
 }
 
-const PKG_README = `# @nxf/pave-core
-
-WebAssembly build of the PAVE PDF/UA-1 (ISO 14289-1) and WCAG 2.x accessibility engine.
-
-## Usage
-
-\`\`\`js
-import init, { scan_pdf, scan_pdf_json } from '@nxf/pave-core';
-
-await init();
-const bytes = new Uint8Array(await file.arrayBuffer());
-const report = scan_pdf(bytes, file.name);
-if (!report.scan.engineCompleted) console.warn(report.scan.errors);
-console.log(report.results, report.issues.length);
-\`\`\`
-
-The package has TypeScript declarations of the report (\`ScanReport\`). \`scan_pdf_json\` returns the same report as text.
-
-## What a page paints
-
-\`extract_page_leaves(bytes, pageIndex)\` lists the texts, paths, images and shadings of a page with their boxes and colours. Without an index it lists all pages, or a selection of at most \`maxPages\`.
-
-A page has at most 4,096 entries. \`leavesLeftOut\` says how many more there are; what is painted last is left out. If parts of a page cannot be read, \`errors\` says why. A file that needs a password is an error, as in a scan.
-
-## Licence
-
-Copyright 2026 Matias Miranda Noriega (NullPtrError). Licensed under MPL-2.0.
-`;
-
 function main() {
   const { pkgDir, repoUrl } = parseArgs(process.argv.slice(2));
   const pkgJsonPath = path.join(pkgDir, 'package.json');
@@ -74,7 +45,7 @@ function main() {
   const finalUrl = normalizedUrl.endsWith('.git') ? normalizedUrl : `${normalizedUrl}.git`;
 
   pkg.name = '@nxf/pave-core';
-  pkg.description = 'WebAssembly PDF/UA-1 (ISO 14289-1) and WCAG 2.x accessibility engine';
+  pkg.description = 'Checks the accessibility of PDFs: PDF/UA-1, PDF/UA-2 and WCAG 2.2, in WebAssembly';
   pkg.license = 'MPL-2.0';
   pkg.author = 'Matias Miranda Noriega (NullPtrError)';
   pkg.homepage = 'https://pave.nxf.ai';
@@ -107,7 +78,7 @@ function main() {
   if (fs.existsSync(gi)) fs.unlinkSync(gi);
 
   fs.copyFileSync(path.join(repoRoot, 'LICENSE'), path.join(pkgDir, 'LICENSE'));
-  fs.writeFileSync(path.join(pkgDir, 'README.md'), PKG_README, 'utf8');
+  fs.copyFileSync(path.join(repoRoot, 'crates', 'pave-wasm', 'README.md'), path.join(pkgDir, 'README.md'));
 
   fs.writeFileSync(pkgJsonPath, `${JSON.stringify(pkg, null, 2)}\n`, 'utf8');
   console.log(`Prepared @nxf/pave-core v${pkg.version} in ${pkgDir} (repo=${finalUrl})`);
