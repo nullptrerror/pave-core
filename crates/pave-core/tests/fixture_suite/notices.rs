@@ -27,7 +27,7 @@ const CITIES: [&str; 11] = [
 pub fn running_headers() -> Vec<u8> {
     let mut d = basic();
     let table = d.elem(None, "Table");
-    for page in 0..11 {
+    for (page, city) in CITIES.into_iter().enumerate() {
         if page > 0 {
             d.add_page();
         }
@@ -37,7 +37,7 @@ pub fn running_headers() -> Vec<u8> {
         let text = format!("Page {} of 13", page + 3);
         d.text(number, page, before(540.0, &text), 30.0, 12.0, &text);
         let report = d.elem(None, "P");
-        let text = format!("The shop in {} sold more than last year", CITIES[page]);
+        let text = format!("The shop in {city} sold more than last year");
         d.text(report, page, 72.0, 500.0, 12.0, &text);
         if page == 0 {
             continue;
@@ -61,7 +61,7 @@ pub fn running_headers() -> Vec<u8> {
         d.text(note, page, 72.0, 400.0, 12.0, "All prices are net");
         // Another text on each page.
         let source = d.elem(None, "P");
-        let text = format!("Source: office in {}", CITIES[page]);
+        let text = format!("Source: office in {city}");
         d.text(source, page, 72.0, 90.0, 12.0, &text);
         let link = d.elem(None, "Link");
         d.text(link, page, 72.0, 60.0, 12.0, "Contents");
