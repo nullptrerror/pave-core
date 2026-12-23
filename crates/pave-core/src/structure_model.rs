@@ -8,6 +8,7 @@ use crate::content_model::{union, union_all, LeafKind, PageContent};
 use crate::hooks::{DefaultHooks, ScanHooks};
 use crate::models::{quoted, Bounds, Occurrence};
 use crate::pdf_utils::*;
+use crate::render::parse_object_id;
 use crate::role_map::{structure_type, RoleMap, Standard};
 use lopdf::{Dictionary, Document, Object, ObjectId};
 use std::cell::RefCell;
@@ -88,6 +89,10 @@ pub enum Kid {
     Element(usize),
     Content(usize),
 }
+
+/// By the `/StructParents` of a form and the number of a sequence in it: the first such form that
+/// the page draws.
+type FormSequences = HashMap<(Option<i64>, i64), String>;
 
 /// The pages that an element lies on and its bounds on each, by page. Nearly every element lies on
 /// one page, so this is a sorted list and no tree.
@@ -678,6 +683,7 @@ impl<'a> StructureModel<'a> {
         let page_ids: HashMap<u32, ObjectId> =
             self.page_numbers.iter().map(|(&id, &n)| (n, id)).collect();
         let mut own = vec![Places::default(); self.elements.len()];
+        let mut forms = HashMap::new();
         for (index, element) in self.elements.iter().enumerate() {
             crate::wasm_memory::grow_ahead();
             for content in &element.content {
@@ -693,6 +699,7 @@ impl<'a> StructureModel<'a> {
                         };
                         let key = (
                             self.struct_parents_stream(
+                                &mut forms,
                                 pc,
                                 page_ids.get(page).copied(),
                                 *stream,
@@ -745,62 +752,62 @@ impl<'a> StructureModel<'a> {
         self.locations = own;
     }
 
-    /// Resolves the drawn stream matching an MCR's `/Stm` `/StructParents` key on `pc`.
+    /// The stream on the page `pc` that has the sequence `mcid` of an element, which names the form
+    /// `stream` for it. That is the one with the same `/StructParents`, or `None` for the content of
+    /// the page. `forms` keeps what was found about each page.
     fn struct_parents_stream(
         &self,
+        forms: &mut HashMap<u32, FormSequences>,
         pc: &PageContent,
         page: Option<ObjectId>,
         stream: Option<ObjectId>,
         mcid: i64,
     ) -> Option<String> {
-        let direct = stream.map(|(n, g)| format!("{n}:{g}"));
-        let Some(stm) = stream else { return direct };
+        let stream = stream?;
         let struct_parents = |dict: &Dictionary| {
             get_dict_entry(self.doc, dict, b"StructParents").and_then(|v| v.as_i64().ok())
         };
-        let form = self
-            .doc
-            .get_object(stm)
-            .ok()
-            .and_then(|o| o.as_stream().ok())
-            .map(|s| &s.dict)
-            .filter(|d| {
-                get_dict_entry(self.doc, d, b"Subtype").and_then(|t| t.as_name().ok())
-                    == Some(b"Form")
-            });
-        let target = form.and_then(struct_parents);
+        let form = |id| Some(&self.doc.get_object(id).ok()?.as_stream().ok()?.dict);
+        let is_form = |dict: &&Dictionary| {
+            get_dict_entry(self.doc, dict, b"Subtype").and_then(|t| t.as_name().ok())
+                == Some(b"Form")
+        };
+        let target = form(stream).filter(is_form).and_then(struct_parents);
         let page_number = page
             .and_then(|p| self.doc.get_dictionary(p).ok())
             .and_then(struct_parents);
         if page_number == target {
             return None;
         }
-        for leaf in pc.leaves.iter().filter(|l| l.kind == LeafKind::Form) {
-            let Some(id) = leaf.raw["objectId"].as_str() else {
-                continue;
-            };
-            let Some((n, g)) = id
-                .split_once(':')
-                .and_then(|(n, g)| Some((n.parse::<u32>().ok()?, g.parse::<u16>().ok()?)))
-            else {
-                continue;
-            };
-            let Some(dict) = self
-                .doc
-                .get_object((n, g))
-                .ok()
-                .and_then(|o| o.as_stream().ok())
-                .map(|s| &s.dict)
-            else {
-                continue;
-            };
-            if struct_parents(dict) == target
-                && pc.sequences.contains_key(&(Some(id.to_string()), mcid))
-            {
-                return Some(id.to_string());
+        // The first form with the same number that has the sequence.
+        let forms = forms.entry(pc.page_number).or_insert_with(|| {
+            let mut sequences: HashMap<&str, Vec<i64>> = HashMap::new();
+            for (form, mcid) in pc.sequences.keys() {
+                if let Some(form) = form {
+                    sequences.entry(form).or_default().push(*mcid);
+                }
             }
-        }
-        direct
+            let mut found = FormSequences::new();
+            for leaf in pc.leaves.iter().filter(|l| l.kind == LeafKind::Form) {
+                let Some(id) = leaf.raw["objectId"].as_str() else {
+                    continue;
+                };
+                // Each form only once.
+                let Some(sequences) = sequences.remove(id) else {
+                    continue;
+                };
+                let Some(dict) = parse_object_id(id).and_then(form) else {
+                    continue;
+                };
+                for mcid in sequences {
+                    let first = found.entry((struct_parents(dict), mcid));
+                    first.or_insert_with(|| id.to_string());
+                }
+            }
+            found
+        });
+        let found = forms.get(&(target, mcid)).cloned();
+        found.or_else(|| Some(format!("{}:{}", stream.0, stream.1)))
     }
 
     pub fn pages(&self, index: usize) -> &Places {

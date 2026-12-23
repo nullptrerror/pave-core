@@ -9,7 +9,8 @@ use crate::content_model::{union, union_all, Leaf, LeafKind, PageContent};
 use crate::models::{quoted, Bounds, Occurrence};
 use crate::structure_model::{ContentRef, Kid, StructureModel};
 use crate::text::Glyph;
-use std::collections::HashSet;
+use std::collections::hash_map::Entry;
+use std::collections::{HashMap, HashSet};
 
 const UA_WCAG: &[&str] = &["pdfua", "wcag"];
 
@@ -746,8 +747,9 @@ pub fn check_languages(
         }
     }
     for page in pages {
-        let mut findings: Vec<(u64, &str, &str, Option<Bounds>)> = Vec::new();
-        let mut seen: HashSet<(u64, &str)> = HashSet::new();
+        let mut findings: Vec<(&str, &str, Option<Bounds>)> = Vec::new();
+        // Where the finding about a sequence is, if there is one.
+        let mut seen: HashMap<(u64, &str), Option<usize>> = HashMap::new();
         let mut last_empty_ptr: Option<usize> = None;
         for leaf in &page.leaves {
             if leaf.marks.is_empty() {
@@ -769,7 +771,8 @@ pub fn check_languages(
                         continue;
                     }
                     any_text_prop = true;
-                    if seen.insert((seq, id)) {
+                    if let Entry::Vacant(new) = seen.entry((seq, id)) {
+                        let finding = new.insert(None);
                         if id != EXPANSION.0
                             && mark_scope(model, &leaf.marks[..depth], b"ActualText")
                         {
@@ -779,12 +782,14 @@ pub fn check_languages(
                             collector.record_pass_of(id, UA_WCAG);
                             continue;
                         }
-                        findings.push((seq, id, message, None));
+                        *finding = Some(findings.len());
+                        findings.push((id, message, None));
                     }
                     if matches!(leaf.kind, LeafKind::Text | LeafKind::Image) {
-                        if let Some(f) = findings.iter_mut().find(|f| f.0 == seq && f.1 == id) {
+                        if let Some(finding) = seen[&(seq, id)] {
+                            let bounds = &mut findings[finding].2;
                             for r in leaf.rects.iter().flatten() {
-                                f.3 = union(f.3, *r);
+                                *bounds = union(*bounds, *r);
                             }
                         }
                     }
@@ -809,7 +814,7 @@ pub fn check_languages(
                 (EXPANSION, mark.expansion_text.is_some()),
             ] {
                 if !present
-                    || !seen.insert((seq, id))
+                    || seen.insert((seq, id), None).is_some()
                     || (id != EXPANSION.0 && mark_scope(model, outer, b"ActualText"))
                 {
                     continue;
@@ -818,10 +823,10 @@ pub fn check_languages(
                     collector.record_pass_of(id, UA_WCAG);
                     continue;
                 }
-                findings.push((seq, id, message, None));
+                findings.push((id, message, None));
             }
         }
-        for (_, id, message, bounds) in findings {
+        for (id, message, bounds) in findings {
             collector.add_issue(
                 id,
                 message,

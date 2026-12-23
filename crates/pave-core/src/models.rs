@@ -134,6 +134,8 @@ pub struct ElementSnippet {
     pub kind: String, // "path" | "image" | "text"
     #[serde(skip_serializing_if = "Option::is_none")]
     pub svg: Option<String>,
+    /// The image as a `data:` URL, if it is a JPEG. Only at the first of its places, and only as long
+    /// as the images of a report have at most 12 MiB together.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub image_data: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -220,6 +222,12 @@ impl Bounds {
             right,
             top,
         }
+    }
+
+    /// Whether all coordinates are numbers that a report can hold.
+    pub fn is_finite(&self) -> bool {
+        let sides = [self.left, self.bottom, self.right, self.top];
+        sides.iter().all(|side| side.is_finite())
     }
 
     pub fn width(&self) -> f64 {

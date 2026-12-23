@@ -119,38 +119,14 @@ impl Scanner {
         let mut collector = Self::run_checks(&ctx, &model, &content, hooks);
         phase("run_checks");
 
+        drop(model);
         #[cfg(not(target_arch = "wasm32"))]
-        {
-            let overlap_drop = collector.has_pending_images()
-                && (content.len() >= 2
-                    || content.iter().map(|p| p.leaves.len()).sum::<usize>() >= 2_048)
-                && std::thread::available_parallelism().map_or(1, usize::from) >= 2;
-            if overlap_drop {
-                std::thread::scope(|scope| {
-                    let drop_handle = scope.spawn(move || {
-                        drop(model);
-                        drop_content_parallel(content);
-                    });
-                    collector
-                        .write_image_data(|image| crate::rules::untagged::image_data(&doc, image));
-                    phase("write_image_data");
-                    let _ = drop_handle.join();
-                });
-                phase("drop_content");
-            } else {
-                drop(model);
-                drop_content_parallel(content);
-                phase("drop_content");
-                collector.write_image_data(|image| crate::rules::untagged::image_data(&doc, image));
-                phase("write_image_data");
-            }
-        }
+        drop_content_parallel(content);
         #[cfg(target_arch = "wasm32")]
-        {
-            drop(model);
-            drop(content);
-            phase("drop_content");
-            collector.write_image_data(|image| crate::rules::untagged::image_data(&doc, image));
+        drop(content);
+        phase("drop_content");
+        if hooks.wants_image_previews() {
+            collector.write_image_data(|image| crate::rules::untagged::jpeg(&doc, image));
             phase("write_image_data");
         }
 

@@ -10,6 +10,7 @@ mod args;
 mod summary;
 
 use args::{Command, Format, Scan};
+use pave_core::hooks::{DefaultHooks, ScanHooks};
 use pave_core::{ScanReport, Scanner};
 use std::env;
 use std::fs;
@@ -36,14 +37,23 @@ fn main() {
     }
 }
 
-fn scan_file(input: &Path) -> Result<ScanReport, String> {
+/// A summary shows no pictures.
+struct ForSummary;
+
+impl ScanHooks for ForSummary {
+    fn wants_image_previews(&self) -> bool {
+        false
+    }
+}
+
+fn scan_file(input: &Path, hooks: &dyn ScanHooks) -> Result<ScanReport, String> {
     let path = input.display().to_string();
     let bytes = fs::read(input).map_err(|e| format!("Failed to read {path}: {e}"))?;
     let file_name = input
         .file_name()
         .and_then(|n| n.to_str())
         .unwrap_or("document.pdf");
-    let report = Scanner::scan_bytes(&bytes, file_name, Some(path.clone()));
+    let report = Scanner::scan_bytes_with_hooks(&bytes, file_name, Some(path.clone()), hooks);
     // The process ends soon, and then the system takes back large buffers at once.
     std::mem::forget(bytes);
     report.map_err(|e| format!("Scan error: {e}"))
@@ -51,7 +61,10 @@ fn scan_file(input: &Path) -> Result<ScanReport, String> {
 
 /// Scans one file, writes its report, and returns the exit code.
 fn scan(options: &Scan) -> Result<i32, String> {
-    let report = scan_file(&options.input)?;
+    let report = match options.format {
+        Format::Text => scan_file(&options.input, &ForSummary)?,
+        Format::Json { .. } => scan_file(&options.input, &DefaultHooks)?,
+    };
     let failed = |e: String| format!("Failed to write the report: {e}");
     let output: Box<dyn Write> = match &options.output {
         Some(path) => Box::new(fs::File::create(path).map_err(|e| failed(e.to_string()))?),

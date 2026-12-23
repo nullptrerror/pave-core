@@ -5,9 +5,10 @@ use crate::fasthash::FastMap;
 use crate::hooks::CollectorExtensionData;
 use crate::issues::{is_in_part_2, references_for, rule_of, ADVICE};
 use crate::models::*;
+use crate::rules::untagged::jpeg_url;
 use crate::structure_model::StructureModel;
 use crate::wcag::{self, Criteria};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 const PROFILES: [&str; 3] = ["pdfua", "wcag", "quality"];
 
@@ -175,6 +176,9 @@ pub const NOT_CHECKED: &str = "not-checked";
 /// Occurrences that a report lists, for all issues together. A megabyte of PDF can hold hundreds of
 /// thousands, and JavaScript cannot hold a report of more than 512 MB as one string.
 const MAX_LISTED: usize = 1_000_000;
+
+/// The size of all images that a report has as previews.
+const MAX_PREVIEW_BYTES: usize = 12 << 20;
 
 /// Cuts the longest lists to one length, so that at most `most` occurrences are left. The counts
 /// stay as they are. Returns the length if there was too much.
@@ -364,13 +368,7 @@ impl IssueCollector {
                     }
                 } else {
                     for (o_place, occ) in ogroup.occurrences.into_iter().enumerate() {
-                        let nan = occ.bounds.is_some_and(|b| {
-                            [b.left, b.bottom, b.right, b.top]
-                                .iter()
-                                .any(|v| v.is_nan())
-                        });
-                        let is_new = nan || dst_listed.insert_if_new(&dst_group.occurrences, &occ);
-                        if is_new {
+                        if dst_listed.insert_if_new(&dst_group.occurrences, &occ) {
                             let new_place = dst_group.occurrences.len();
                             dst_group.occurrences.push(occ);
                             if let Some(img_id) = other_images.remove(&(og_idx, o_place)) {
@@ -559,7 +557,7 @@ impl IssueCollector {
         caption: &str,
         status: &str,
         standards: &[&str],
-        occurrence: Occurrence,
+        mut occurrence: Occurrence,
         count: usize,
     ) {
         if count == 0 {
@@ -586,13 +584,9 @@ impl IssueCollector {
         if occurrence.page_number.is_none() {
             group.document_occurrences += count;
         }
-        let nan = occurrence.bounds.is_some_and(|b| {
-            [b.left, b.bottom, b.right, b.top]
-                .iter()
-                .any(|v| v.is_nan())
-        });
-        let new = !self.cut[index]
-            && (nan || self.listed[index].insert_if_new(&group.occurrences, &occurrence));
+        occurrence.bounds = occurrence.bounds.filter(Bounds::is_finite);
+        let new =
+            !self.cut[index] && self.listed[index].insert_if_new(&group.occurrences, &occurrence);
         if new {
             group.occurrences.push(occurrence);
             self.total_listed += 1;
@@ -626,64 +620,26 @@ impl IssueCollector {
         }
     }
 
-    /// Whether any untagged image occurrences await `write_image_data`.
-    #[inline]
-    pub fn has_pending_images(&self) -> bool {
-        !self.images.is_empty()
-    }
-
-    /// Populates deferred image preview data into snippets listed via `add_image_issue`,
-    /// deduplicating repeated image XObject IDs and encoding unique images in parallel.
-    pub fn write_image_data(&mut self, data: impl Fn(lopdf::ObjectId) -> Option<String> + Sync) {
+    /// Gives the findings of `add_image_issue` their previews. `jpeg` has the data of an image, if it
+    /// is a JPEG. Each image is only at the first of its places, so a picture on every page does not
+    /// make a large report.
+    pub fn write_image_data<'d>(&mut self, jpeg: impl Fn(lopdf::ObjectId) -> Option<&'d [u8]>) {
         // The report has no use for the images of occurrences that it does not list.
         self.cut_lists(self.most);
-        let pending = std::mem::take(&mut self.images);
-        if pending.is_empty() {
-            return;
-        }
-        let mut id_to_idx: FastMap<lopdf::ObjectId, usize> = FastMap::default();
-        let mut unique: Vec<lopdf::ObjectId> = Vec::new();
-        let mut refs: Vec<((usize, usize), usize)> = Vec::with_capacity(pending.len());
-        for (pos, image) in pending {
-            let idx = *id_to_idx.entry(image).or_insert_with(|| {
-                let i = unique.len();
-                unique.push(image);
-                i
-            });
-            refs.push((pos, idx));
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        let threads = if unique.len() >= 4 {
-            std::thread::available_parallelism()
-                .map_or(1, usize::from)
-                .min(16)
-                .min(unique.len())
-        } else {
-            1
-        };
-        #[cfg(target_arch = "wasm32")]
-        let threads = 1usize;
-        let weights = vec![1usize; unique.len()];
-        let mut encoded = crate::content_model::each_parallel(
-            unique.len(),
-            threads,
-            &weights,
-            threads.max(1),
-            &|i| data(unique[i]),
-        );
-        // Count uses per unique image so single-use strings are moved rather than cloned.
-        let mut uses = vec![0usize; unique.len()];
-        for &(_, idx) in &refs {
-            uses[idx] += 1;
-        }
-        for ((group, place), idx) in refs {
-            uses[idx] -= 1;
+        let mut images = std::mem::take(&mut self.images);
+        images.sort_unstable();
+        let mut seen = HashSet::new();
+        let mut room = MAX_PREVIEW_BYTES;
+        for ((group, place), image) in images {
+            if !seen.insert(image) {
+                continue;
+            }
+            let Some(jpeg) = jpeg(image).filter(|jpeg| jpeg.len() <= room) else {
+                continue;
+            };
+            room -= jpeg.len();
             if let Some(snippet) = self.groups[group].occurrences[place].snippet.as_mut() {
-                snippet.image_data = if uses[idx] == 0 {
-                    encoded[idx].take()
-                } else {
-                    encoded[idx].clone()
-                };
+                snippet.image_data = Some(jpeg_url(jpeg));
             }
         }
     }
@@ -706,7 +662,7 @@ impl IssueCollector {
         caption: &str,
         status: &str,
         standards: &[&str],
-        occurrence: Occurrence,
+        mut occurrence: Occurrence,
     ) -> Option<(usize, usize)> {
         let index = match self.last {
             Some(i)
@@ -728,13 +684,9 @@ impl IssueCollector {
         if occurrence.page_number.is_none() {
             group.document_occurrences += 1;
         }
-        let nan = occurrence.bounds.is_some_and(|b| {
-            [b.left, b.bottom, b.right, b.top]
-                .iter()
-                .any(|v| v.is_nan())
-        });
-        let new = !self.cut[index]
-            && (nan || self.listed[index].insert_if_new(&group.occurrences, &occurrence));
+        occurrence.bounds = occurrence.bounds.filter(Bounds::is_finite);
+        let new =
+            !self.cut[index] && self.listed[index].insert_if_new(&group.occurrences, &occurrence);
         if !new {
             return None;
         }
@@ -898,7 +850,17 @@ mod tests {
             seed ^= seed << 17;
             seed
         };
-        let values = [0.0, -0.0, 1.5, f64::NAN, 2.0, -3.25, 1e-300, 7.0];
+        let values = [
+            0.0,
+            -0.0,
+            1.5,
+            f64::NAN,
+            2.0,
+            -3.25,
+            1e-300,
+            7.0,
+            f64::INFINITY,
+        ];
         let ids = ["a/one", "a/two", "b/one"];
         type ExpectedGroup = (
             Vec<String>,
@@ -917,22 +879,18 @@ mod tests {
                 right,
                 top,
             });
-            // Without bounds, the context tells findings apart.
-            let context = bounds.map_or(n % 50, |_| n).to_string();
+            // Without bounds or with useless ones, the context tells findings apart.
+            let kept = bounds.filter(Bounds::is_finite);
+            let context = kept.map_or(n % 50, |_| n).to_string();
             let occurrence = Occurrence {
                 context: Some(context.clone()),
                 ..Occurrence::at(page, bounds)
             };
-            let nan = bounds.is_some_and(|b| {
-                [b.left, b.bottom, b.right, b.top]
-                    .iter()
-                    .any(|v| v.is_nan())
-            });
             let (listed, seen) = &mut expected[group];
             let bits =
-                bounds.map(|b| [b.left, b.bottom, b.right, b.top].map(|v| (v + 0.0).to_bits()));
-            let told_apart_by = bounds.is_none().then(|| context.clone());
-            if nan || seen.insert((page, bits, told_apart_by)) {
+                kept.map(|b| [b.left, b.bottom, b.right, b.top].map(|v| (v + 0.0).to_bits()));
+            let told_apart_by = kept.is_none().then(|| context.clone());
+            if seen.insert((page, bits, told_apart_by)) {
                 listed.push(context);
             }
             collector.add_issue(ids[group], "caption", "failed", &["pdfua"], occurrence);
@@ -1052,7 +1010,8 @@ mod tests {
                     if group % 2 == 0 {
                         of_page.add_issue(&id, "", "failed", &["pdfua"], place);
                     } else {
-                        let image = Some((at as u32, 0));
+                        // The next group must not have the preview if the first one is cut.
+                        let image = Some((at as u32, group as u16));
                         of_page.add_image_issue(&id, "", "failed", &["pdfua"], place, image);
                     }
                 }
@@ -1065,7 +1024,8 @@ mod tests {
                     all.merge_from(part);
                     assert!(longest(&all) <= most / 2 * 3);
                 }
-                all.write_image_data(|id| Some(id.0.to_string()));
+                let images: Vec<_> = (0..=u8::MAX).collect();
+                all.write_image_data(|id| images.get(id.0 as usize..=id.0 as usize));
                 limit_listed(&mut all.groups, MOST);
                 let info = DocumentInfo {
                     path: None,
@@ -1083,6 +1043,21 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn previews_have_a_size_limit() {
+        let mut collector = IssueCollector::new();
+        let sizes = [5 << 20, 6 << 20, 2 << 20, 1 << 20];
+        for (index, _) in sizes.iter().enumerate() {
+            let (page, image) = (Occurrence::page(index as u32), (index as u32, 0));
+            collector.add_image_issue("a/b", "", "failed", &["pdfua"], page, Some(image));
+        }
+        let data = vec![0; 6 << 20];
+        collector.write_image_data(|image| Some(&data[..sizes[image.0 as usize]]));
+        let snippets = (collector.groups[0].occurrences.iter()).map(|o| o.snippet.as_ref());
+        let has_preview: Vec<_> = snippets.map(|s| s.unwrap().image_data.is_some()).collect();
+        assert_eq!(has_preview, [true, true, false, true]);
     }
 
     #[test]
@@ -1129,7 +1104,7 @@ mod tests {
         a.merge_from(b);
         a.merge_from(c);
 
-        let fake_img = |id: lopdf::ObjectId| Some(format!("img-{}:{}", id.0, id.1));
+        let fake_img = |id: lopdf::ObjectId| Some([b"five" as &[u8], b"six"][id.0 as usize % 2]);
         seq.write_image_data(fake_img);
         a.write_image_data(fake_img);
 
@@ -1205,7 +1180,7 @@ mod tests {
             );
         }
 
-        let fake_img = |id: lopdf::ObjectId| Some(format!("img-{}:{}", id.0, id.1));
+        let fake_img = |id: lopdf::ObjectId| Some([b"five" as &[u8], b"six"][id.0 as usize % 2]);
         seq.write_image_data(fake_img);
         p1.write_image_data(fake_img);
 
