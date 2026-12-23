@@ -562,6 +562,14 @@ pub const RULES: &[(&str, &[&str])] = &[
         &["ISO 14289-1:2014, 7.20", "Matterhorn 30-001"],
     ),
     (
+        "reused-form",
+        &[
+            "ISO 14289-1:2014, 7.20",
+            "Matterhorn 30-002",
+            "ISO 32000-1:2008, 14.7.4.2",
+        ],
+    ),
+    (
         "role-map-custom",
         &["ISO 14289-1:2014, 7.1", "Matterhorn 02-001"],
     ),

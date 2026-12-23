@@ -163,6 +163,38 @@ fn glyph_mapped_to(value: &str, actual_text: Option<&str>) -> Vec<u8> {
     d.finish()
 }
 
+/// A form in the resources of each page, as `/Fm`, that shows lines of text. Each line is given by
+/// its marked-content identifier. If the form is `tagged`, one paragraph holds all of them.
+fn form_of_lines(d: &mut Doc, lines: &[(i64, &str)], tagged: bool) {
+    let mut content = String::new();
+    for (i, (mcid, text)) in lines.iter().enumerate() {
+        let y = 40 - 20 * i;
+        content += &format!("/P <</MCID {mcid}>> BDC BT /F1 12 Tf 0 {y} Td ({text}) Tj ET EMC\n");
+    }
+    let mut form = dictionary! { "Type" => "XObject", "Subtype" => "Form",
+    "BBox" => rect([0.0, 0.0, 300.0, 60.0]),
+    "Resources" => dictionary! { "Font" => dictionary! { "F1" => d.font } } };
+    let id = d.d.new_object_id();
+    if tagged {
+        let p = d.elem(None, "P");
+        let (key, page) = (d.next_parent_key(), d.pages[0]);
+        form.set("StructParents", key);
+        let most = lines.iter().map(|&(mcid, _)| mcid).max().unwrap_or(0);
+        let owners = d.d.add_object(vec![Object::from(p); most as usize + 1]);
+        d.parents.push((key, owners));
+        for mcid in 0..=most {
+            d.kids.entry(p).or_default().push(Object::Dictionary(
+                dictionary! { "Type" => "MCR", "Pg" => page, "Stm" => id, "MCID" => mcid },
+            ));
+        }
+    }
+    let form = lopdf::Stream::new(form, content.into_bytes());
+    d.d.objects.insert(id, form.into());
+    for resources in &mut d.resources {
+        resources.set("XObject", dictionary! { "Fm" => id });
+    }
+}
+
 /// Two paragraphs that each declare their language, in a document that does not.
 fn language_on_elements() -> Doc {
     let mut d = Doc::new();
@@ -1678,6 +1710,30 @@ fixtures! { text;
     };
     "text-content-syntax-error" => "a content stream with an unterminated string", || {
         let mut d = basic(); d.draw(0, "/Artifact BMC BT /F1 12 Tf 72 600 Td (unterminated Tj ET EMC"); d.finish()
+    };
+    "xobject-tagged-form" => "a form with tagged content that is painted once", || {
+        let mut d = basic(); form_of_lines(&mut d, &[(0, "First line"), (1, "Second line")], true);
+        d.draw(0, "q 1 0 0 1 72 500 cm /Fm Do Q"); d.finish()
+    };
+    "xobject-untagged-form-reused" => "a form that is painted twice as an artifact and still has marked-content identifiers, but no /StructParents", || {
+        let mut d = basic(); form_of_lines(&mut d, &[(0, "First line"), (1, "Second line")], false);
+        for y in [500, 400] { d.draw(0, &format!("/Artifact BMC q 1 0 0 1 72 {y} cm /Fm Do Q EMC")); }
+        d.finish()
+    };
+    "xobject-tagged-form-reused" => "a form with tagged content that is painted twice on the first page and once on the second (ISO 14289-1, 7.20)", || {
+        let mut d = basic(); let second = d.add_page();
+        d.para(None, second, 700.0, "Text of the second page.");
+        form_of_lines(&mut d, &[(0, "First line"), (1, "Second line")], true);
+        for (page, y) in [(0, 500), (0, 400), (second, 500)] { d.draw(page, &format!("q 1 0 0 1 72 {y} cm /Fm Do Q")); }
+        d.finish()
+    };
+    "text-mcid-repeated" => "two paragraphs of a page with the same marked-content identifier, and a form with two lines that also share one (ISO 32000-1, 14.7.4.2)", || {
+        let mut d = basic(); let p = d.elem(None, "P"); let mcid = d.mcid(p, 0);
+        for (y, text) in [(600, "One paragraph"), (580, "Another paragraph")] {
+            d.draw(0, &format!("/P <</MCID {mcid}>> BDC BT /F1 12 Tf 72 {y} Td ({text}) Tj ET EMC"));
+        }
+        form_of_lines(&mut d, &[(0, "First line"), (0, "Second line")], true);
+        d.draw(0, "q 1 0 0 1 72 500 cm /Fm Do Q"); d.finish()
     };
     "text-mcid-missing" => "a structure element referring to an MCID the page does not have", || {
         let mut d = basic(); let p = d.elem(None, "P"); let pg = d.pages[0];
