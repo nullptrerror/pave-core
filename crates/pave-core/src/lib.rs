@@ -31,6 +31,7 @@ pub mod render;
 pub mod role_map;
 pub mod rules;
 pub mod scanner;
+pub mod script;
 pub mod standard_fonts;
 pub mod structure_model;
 pub mod text;

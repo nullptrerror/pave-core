@@ -164,6 +164,44 @@ fn glyph_mapped_to(value: &str, actual_text: Option<&str>) -> Vec<u8> {
     d.finish()
 }
 
+/// A paragraph for each text, with its `/Lang` or without, in an English document.
+fn texts_in_scripts(texts: &[(Option<&str>, &str)]) -> Doc {
+    let mut d = basic();
+    let mut letters: Vec<char> = Vec::new();
+    for c in texts.iter().flat_map(|(_, text)| text.chars()) {
+        if !letters.contains(&c) {
+            letters.push(c);
+        }
+    }
+    let code = |c: char| 1 + letters.iter().position(|&letter| letter == c).unwrap();
+    let mut mapped = String::new();
+    for &c in &letters {
+        mapped += &format!("<{:04X}> <{:04X}>\n", code(c), u32::from(c));
+    }
+    let count = letters.len();
+    let cmap = format!(
+        "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Pave-UCS def /CMapType 2 def\n\
+         1 begincodespacerange <0000> <FFFF> endcodespacerange {count} beginbfchar\n{mapped}endbfchar endcmap\n\
+         CMapName currentdict /CMap defineresource pop end end"
+    );
+    let stream = Stream::new(lopdf::Dictionary::new(), cmap.into_bytes());
+    let to_unicode = d.d.add_object(stream);
+    let font = d.type0_font(Some(name("Identity")));
+    let entries = d.d.get_dictionary_mut(font).unwrap();
+    entries.set("ToUnicode", to_unicode);
+    d.add_font(0, "C1", font);
+    for (i, (lang, text)) in texts.iter().enumerate() {
+        let p = d.elem(None, "P");
+        if let Some(lang) = lang {
+            d.set(p, "Lang", text_string(lang));
+        }
+        let codes: String = text.chars().map(|c| format!("{:04X}", code(c))).collect();
+        let y = 620.0 - 24.0 * i as f32;
+        d.text_in(p, 0, "C1", 72.0, y, 12.0, &format!("<{codes}>"));
+    }
+    d
+}
+
 /// A form in the resources of each page, as `/Fm`, that shows lines of text. Each line is given by
 /// its marked-content identifier. If the form is `tagged`, one paragraph holds all of them.
 fn form_of_lines(d: &mut Doc, lines: &[(i64, &str)], tagged: bool) {
@@ -1117,6 +1155,25 @@ fixtures! { document;
             d.draw(0, &format!("/Artifact BMC /Span <</Lang {lang}>> BDC BT /F1 10 Tf 300 {y} Td (Sequence) Tj ET EMC EMC"));
         }
         d.finish()
+    };
+    "doc-lang-other-script" => "an English document with Russian and Japanese texts: without a language of their own, with one, and too short for a text; mathematical letters", || {
+        texts_in_scripts(&[
+            (None, "мама читает книгу"),
+            (Some("ru"), "мама читает книгу"),
+            (Some("ru-Latn"), "мама читает книгу"),
+            (Some("ru-Latn"), "mama chitaet knigu"),
+            (Some("sr"), "мама читает книгу"),
+            (Some("sr"), "mama chitaet knigu"),
+            (None, "Антон Чехов, 1860"),
+            (Some("ru"), "This line is a whole sentence, and it is in English."),
+            (Some("ru"), "https://example.org/a/long/address/with/words"),
+            (None, "а б в г д е ж з и к л м н о п р с т"),
+            (None, "α + β = γ, 2μ"),
+            (None, "吾輩は猫である。名前はまだ無い。"),
+            (Some("ja"), "吾輩は猫である。名前はまだ無い。"),
+            (None, "東京大学 (Tokyo)"),
+        ])
+        .finish()
     };
     "doc-span-lang-empty" => "a Span with an empty /Lang in an English document", || {
         let mut d = basic(); let p = d.elem(None, "P"); let s = d.elem(Some(p), "Span"); d.set(s, "Lang", text_string(""));

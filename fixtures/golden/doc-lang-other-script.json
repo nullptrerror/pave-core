@@ -1,0 +1,193 @@
+{
+  "schemaVersion": "2.1",
+  "detail": "compact",
+  "document": {
+    "fileName": "doc-lang-other-script.pdf",
+    "pages": 1,
+    "sizeBytes": 18134
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "passed",
+      "counts": {
+        "passed": 144,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "passed",
+      "version": "2.2",
+      "level": "AA",
+      "counts": {
+        "passed": 95,
+        "warned": 0,
+        "failed": 0
+      },
+      "coverage": {
+        "partlyChecked": [
+          "1.3.1",
+          "1.4.3",
+          "2.4.2",
+          "3.1.1",
+          "3.1.2"
+        ],
+        "nothingToCheck": [
+          "1.1.1",
+          "2.4.3",
+          "2.4.4",
+          "4.1.2"
+        ],
+        "notChecked": [
+          "1.2.1",
+          "1.2.2",
+          "1.2.3",
+          "1.2.4",
+          "1.2.5",
+          "1.3.2",
+          "1.3.3",
+          "1.3.4",
+          "1.3.5",
+          "1.4.1",
+          "1.4.2",
+          "1.4.4",
+          "1.4.5",
+          "1.4.10",
+          "1.4.11",
+          "1.4.12",
+          "1.4.13",
+          "2.1.1",
+          "2.1.2",
+          "2.1.4",
+          "2.2.1",
+          "2.2.2",
+          "2.3.1",
+          "2.4.1",
+          "2.4.5",
+          "2.4.6",
+          "2.4.7",
+          "2.4.11",
+          "2.5.1",
+          "2.5.2",
+          "2.5.3",
+          "2.5.4",
+          "2.5.7",
+          "2.5.8",
+          "3.2.1",
+          "3.2.2",
+          "3.2.3",
+          "3.2.4",
+          "3.2.6",
+          "3.3.1",
+          "3.3.2",
+          "3.3.3",
+          "3.3.4",
+          "3.3.7",
+          "3.3.8",
+          "4.1.3"
+        ]
+      }
+    },
+    "quality": {
+      "status": "failed",
+      "counts": {
+        "passed": 18,
+        "warned": 4,
+        "failed": 1
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "url-text/no-link",
+      "caption": "Web address in the text is not a link",
+      "status": "failed",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "WCAG 2.2, 2.4.4 (A)"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 425.6,
+            "right": 395.9999999999997,
+            "top": 437.6
+          },
+          "context": "\"https://example.org/a/long/address/with/words\""
+        }
+      ]
+    },
+    {
+      "id": "language-script/other",
+      "caption": "Text is not in the script of its declared language",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 11-007",
+        "WCAG 2.2, 3.1.1 (A)",
+        "WCAG 2.2, 3.1.2 (AA)"
+      ],
+      "occurrenceCount": 4,
+      "pages": {
+        "1": 4
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 617.6,
+            "right": 194.40000000000003,
+            "top": 629.6
+          },
+          "context": "/Lang is \"en-US\", but this is in Cyrillic script: \"мама читает книгу\""
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 569.6,
+            "right": 194.40000000000003,
+            "top": 581.6
+          },
+          "context": "/Lang is \"ru-Latn\", but this is in Cyrillic script: \"мама читает книгу\""
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 449.6,
+            "right": 446.39999999999964,
+            "top": 461.6
+          },
+          "context": "/Lang is \"ru\", but this is in Latin script: \"This line is a whole sentence, and it is in English.\""
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 353.6,
+            "right": 187.20000000000005,
+            "top": 365.6
+          },
+          "context": "/Lang is \"en-US\", but this is in Han and Kana script: \"吾輩は猫である。名前はまだ無い。\""
+        }
+      ]
+    }
+  ]
+}

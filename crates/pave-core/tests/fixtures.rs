@@ -3484,6 +3484,31 @@ fn a_language_has_to_be_named() {
     }
 }
 
+/// A script does not say what language a text is in, but it can say that the declared one is wrong.
+#[test]
+fn text_has_the_letters_of_its_language() {
+    let name = "doc-lang-other-script";
+    let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+    let mut issues = report.issues.iter();
+    let issue = issues.find(|i| i.id == "language-script/other");
+    let issue = issue.expect("notice");
+    assert_eq!(
+        (issue.status.as_str(), issue.standards.len()),
+        ("warning", 1)
+    );
+    let places = issue.occurrences.iter();
+    let found: Vec<_> = places.filter_map(|o| o.context.as_deref()).collect();
+    assert_eq!(
+        found,
+        [
+            "/Lang is \"en-US\", but this is in Cyrillic script: \"мама читает книгу\"",
+            "/Lang is \"ru-Latn\", but this is in Cyrillic script: \"мама читает книгу\"",
+            "/Lang is \"ru\", but this is in Latin script: \"This line is a whole sentence, and it is in English.\"",
+            "/Lang is \"en-US\", but this is in Han and Kana script: \"吾輩は猫である。名前はまだ無い。\"",
+        ]
+    );
+}
+
 /// What the catalog's `/Lang` says about the document's language.
 #[test]
 fn the_document_language_is_a_registered_code() {

@@ -381,6 +381,14 @@ pub const RULES: &[(&str, &[&str])] = &[
     ("headings", &["Matterhorn 14-001", "WCAG 2.2, 2.4.6 (AA)"]),
     ("hidden-annotation", &["ISO 14289-2:2024, 8.9.2.2"]),
     (
+        "language-script",
+        &[
+            "Matterhorn 11-007",
+            "WCAG 2.2, 3.1.1 (A)",
+            "WCAG 2.2, 3.1.2 (AA)",
+        ],
+    ),
+    (
         "layer-auto-state",
         &[
             "ISO 14289-1:2014, 7.10",

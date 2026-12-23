@@ -1,7 +1,7 @@
+// Copyright 2026 Matias Miranda Noriega (NullPtrError)
 // SPDX-License-Identifier: MPL-2.0
-// Copyright the PAVE contributors.
 
-//! The two-letter and three-letter language codes of the IANA Language Subtag Registry of
+//! The language codes and usual scripts of the IANA Language Subtag Registry of
 //! 2024-05-16 (public domain). Made by `tools/language-codes.mjs`; do not edit.
 
 /// One bit for each possible code: `aa` to `zz`, then `aaa` to `zzz`.
@@ -79,4 +79,33 @@ pub const REGISTERED: [u64; 286] = [
     0x0000000030c10000, 0x0330084280230830, 0xae4cb0000002423c, 0x67ffffff154c8463,
     0xffffc07508401011, 0x10138104000010ff, 0x3081676e140121c0, 0x0000001000000100,
     0x080400a242200000, 0x0000000000000000,
+];
+
+/// The languages with one usual script (`Suppress-Script`), sorted by their code.
+#[rustfmt::skip]
+pub const USUAL_SCRIPTS: [(&str, &str); 134] = [
+    ("ab", "Cyrl"), ("af", "Latn"), ("am", "Ethi"), ("ar", "Arab"), ("as", "Beng"), ("ay", "Latn"),
+    ("be", "Cyrl"), ("bg", "Cyrl"), ("bn", "Beng"), ("bs", "Latn"), ("ca", "Latn"), ("ch", "Latn"),
+    ("cs", "Latn"), ("cy", "Latn"), ("da", "Latn"), ("de", "Latn"), ("dsb", "Latn"), ("dv", "Thaa"),
+    ("dz", "Tibt"), ("el", "Grek"), ("en", "Latn"), ("eo", "Latn"), ("es", "Latn"), ("et", "Latn"),
+    ("eu", "Latn"), ("fa", "Arab"), ("fi", "Latn"), ("fj", "Latn"), ("fo", "Latn"), ("fr", "Latn"),
+    ("frr", "Latn"), ("frs", "Latn"), ("fy", "Latn"), ("ga", "Latn"), ("gl", "Latn"),
+    ("gn", "Latn"), ("gsw", "Latn"), ("gu", "Gujr"), ("gv", "Latn"), ("he", "Hebr"), ("hi", "Deva"),
+    ("hr", "Latn"), ("hsb", "Latn"), ("ht", "Latn"), ("hu", "Latn"), ("hy", "Armn"), ("id", "Latn"),
+    ("in", "Latn"), ("is", "Latn"), ("it", "Latn"), ("iw", "Hebr"), ("ja", "Jpan"), ("ka", "Geor"),
+    ("kk", "Cyrl"), ("kl", "Latn"), ("km", "Khmr"), ("kn", "Knda"), ("ko", "Kore"), ("kok", "Deva"),
+    ("la", "Latn"), ("lb", "Latn"), ("ln", "Latn"), ("lo", "Laoo"), ("lt", "Latn"), ("lv", "Latn"),
+    ("mai", "Deva"), ("men", "Latn"), ("mg", "Latn"), ("mh", "Latn"), ("mk", "Cyrl"),
+    ("ml", "Mlym"), ("mo", "Latn"), ("mr", "Deva"), ("ms", "Latn"), ("mt", "Latn"), ("my", "Mymr"),
+    ("na", "Latn"), ("nb", "Latn"), ("nd", "Latn"), ("nds", "Latn"), ("ne", "Deva"),
+    ("niu", "Latn"), ("nl", "Latn"), ("nn", "Latn"), ("no", "Latn"), ("nqo", "Nkoo"),
+    ("nr", "Latn"), ("nso", "Latn"), ("ny", "Latn"), ("om", "Latn"), ("or", "Orya"), ("pa", "Guru"),
+    ("pl", "Latn"), ("ps", "Arab"), ("pt", "Latn"), ("qu", "Latn"), ("rm", "Latn"), ("rn", "Latn"),
+    ("ro", "Latn"), ("ru", "Cyrl"), ("rw", "Latn"), ("sg", "Latn"), ("si", "Sinh"), ("sk", "Latn"),
+    ("sl", "Latn"), ("sm", "Latn"), ("so", "Latn"), ("sq", "Latn"), ("ss", "Latn"), ("st", "Latn"),
+    ("sv", "Latn"), ("sw", "Latn"), ("ta", "Taml"), ("te", "Telu"), ("tem", "Latn"), ("th", "Thai"),
+    ("ti", "Ethi"), ("tkl", "Latn"), ("tl", "Latn"), ("tmh", "Latn"), ("tn", "Latn"),
+    ("to", "Latn"), ("tpi", "Latn"), ("tr", "Latn"), ("ts", "Latn"), ("tvl", "Latn"),
+    ("uk", "Cyrl"), ("ur", "Arab"), ("ve", "Latn"), ("vi", "Latn"), ("xh", "Latn"), ("yi", "Hebr"),
+    ("zbl", "Blis"), ("zu", "Latn"),
 ];
