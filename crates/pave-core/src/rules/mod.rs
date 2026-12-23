@@ -19,6 +19,7 @@ pub mod media;
 pub mod notes;
 pub mod other_script;
 pub mod part_2;
+pub mod placeholder;
 pub mod readable;
 pub mod scanned;
 pub mod structure;
