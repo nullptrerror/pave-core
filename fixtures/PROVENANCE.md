@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **457**
+Total fixtures: **460**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -72,6 +72,7 @@ Total fixtures: **457**
 | `pdfs/content-scan-figure.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a page that shows nothing but an image, which is a Figure with the /Alt "scan" |
 | `pdfs/content-scan-hidden-text.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two pages that show nothing but an image: one with invisible text on it, one with text under two strips of the image |
 | `pdfs/content-scan-no-text.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a page that shows nothing but an image, which is an artifact |
+| `pdfs/content-shading-untagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | gradients painted with sh: untagged on the page and in a form, as an artifact, in a Figure, and with a name that has no shading |
 | `pdfs/content-text-not-tagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a line of text outside any marked content |
 | `pdfs/content-tj-invalid-element.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | TJ array containing a non-string/non-number element reports InvalidContentStream while continuing to walk valid text runs (ISO 32000-1, Table 109) |
 | `pdfs/content-unmatched-q-emc.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | stray unmatched Q and EMC operators in a page content stream do not discard painted objects during validation (ISO 32000-1, 8.4.2 and 14.6.1) |
@@ -358,6 +359,7 @@ Total fixtures: **457**
 | `pdfs/tags-in-list.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | elements of 21 types directly in a list |
 | `pdfs/tags-in-table.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a list and a paragraph directly in a table, between its rows |
 | `pdfs/tags-inline-in-grouping.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | inline elements of 9 types directly in the Document element and a Sect, without /Placement |
+| `pdfs/tags-note-targets.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | notes that links lead to with each kind of destination, one whose link only leads to its page, and one without a link |
 | `pdfs/tags-part-as-only-root.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Part as the only top element, with a Part, a Sect, an Art and a Div in it |
 | `pdfs/tags-ruby-warichu-wrong.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Ruby elements with RT before RB and with RB, RP and RT, and a Warichu element with only WT |
 | `pdfs/tags-ruby-warichu.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Ruby elements with RB and RT and with RB, RP, RT and RP, and a Warichu element with WP, WT and WP (ISO 32000-1, Table 338) |
@@ -368,6 +370,7 @@ Total fixtures: **457**
 | `pdfs/tags-tbody-first.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table whose rows are in a TBody with no THead before it |
 | `pdfs/tags-text-in-caption-and-div.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Span, Quote and Link directly in the caption of a figure and in a Div |
 | `pdfs/tags-thead-twice.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table with two THead elements and a TFoot before its last row |
+| `pdfs/tags-toci-label-first.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two TOC entries with a label before the Reference that has the link: to the right heading, and to another one |
 | `pdfs/tags-toci-targets.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | six TOC entries: to the page and to just above the heading, both right, to a title that is a paragraph, above another heading, to a page without the title, and a page number whose link has no target |
 | `pdfs/tags-toci-wrong-destination.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a TOC entry whose link goes to the right page but 400 pt below the heading |
 | `pdfs/tags-used-as-root.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | elements of 25 types directly under the StructTreeRoot |

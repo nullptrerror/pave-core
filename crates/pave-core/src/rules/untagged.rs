@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: MPL-2.0
 
 //! `content-tagging` (Matterhorn 01-005): every painted text string,
-//! path, and image must belong to an attached tagged sequence (MCID) or an artifact.
+//! path, image, and shading must belong to an attached tagged sequence (MCID) or an artifact.
 
 use crate::collector::IssueCollector;
 use crate::content_model::{Leaf, LeafKind, PageContent};
 use crate::fasthash::FastMap;
-use crate::models::Occurrence;
+use crate::models::{Bounds, Occurrence};
 use crate::packed::PageKeySlots;
 use crate::structure_model::StructureModel;
 use lopdf::Document;
@@ -85,7 +85,26 @@ fn check_untagged_slice(
                     image,
                 );
             }
-            LeafKind::Shading => {}
+            LeafKind::Shading => {
+                // Nothing is painted without a shading, or through an empty clip.
+                let exists = !leaf.raw.is_null("shadingId") || !leaf.raw.is_null("shadingResource");
+                let place = leaf.reported(0);
+                let is_flat = |b: Bounds| b.left == b.right || b.bottom == b.top;
+                if !exists || leaf.raw.is_true("clipNull") || place.is_some_and(is_flat) {
+                    continue;
+                }
+                if tagged {
+                    page_passes += 1;
+                    continue;
+                }
+                collector.add_issue(
+                    "content-tagging/untagged-shading",
+                    "Colour gradient is neither tagged nor marked as an artifact",
+                    "failed",
+                    STANDARDS,
+                    Occurrence::at(Some(page_number), place),
+                );
+            }
             LeafKind::Path => {
                 if tagged {
                     page_passes += 1;
@@ -112,12 +131,7 @@ fn check_untagged_slice(
                     .and_then(|m| {
                         let b = slots.get_rect(&leaf.raw, USER_BOUNDS)?;
                         crate::content_model::user_box_oriented_raw(
-                            crate::models::Bounds::new(
-                                b[0] - pad,
-                                b[1] - pad,
-                                b[2] + pad,
-                                b[3] + pad,
-                            ),
+                            Bounds::new(b[0] - pad, b[1] - pad, b[2] + pad, b[3] + pad),
                             m,
                             leaf.placement,
                         )

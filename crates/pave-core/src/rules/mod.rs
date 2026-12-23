@@ -5,6 +5,7 @@ pub mod annotations;
 pub mod artifacted;
 pub mod catalog;
 pub mod contrast;
+pub(crate) mod destinations;
 pub mod document;
 pub mod extra;
 pub mod font_programs;

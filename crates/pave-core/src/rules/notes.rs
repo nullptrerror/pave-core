@@ -4,22 +4,16 @@
 //! Note checks: `note-id` (PDF/UA), `note-label`, and `note-reference` (Quality).
 
 use crate::collector::IssueCollector;
-use crate::models::quoted;
-use crate::pdf_utils::{
-    get_array, get_dict, get_dict_entry, get_name_string, string_key, StringKey,
-};
-use crate::rules::toci::{destination_point, link_destination_object, NamedDestinations};
-use crate::structure_model::{ContentRef, StructureModel};
+use crate::context::ValidationContext;
+use crate::models::{quoted, Bounds};
+use crate::pdf_utils::{get_array, get_dict, get_dict_entry, string_key, StringKey};
+use crate::rules::destinations::{Destinations, Target};
+use crate::structure_model::StructureModel;
 use std::collections::{BTreeMap, HashSet};
 
-/// Strict positive-area rectangle overlap test.
-fn overlaps(a: (f64, f64, f64, f64), b: (f64, f64, f64, f64)) -> bool {
-    a.2 > b.0 && a.0 < b.2 && a.3 > b.1 && a.1 < b.3
-}
-
 pub fn check_notes(
+    ctx: &ValidationContext,
     model: &StructureModel,
-    catalog: &lopdf::Dictionary,
     collector: &mut IssueCollector,
 ) {
     if !model
@@ -30,129 +24,94 @@ pub fn check_notes(
         return;
     }
     let doc = model.doc;
-    let destinations = NamedDestinations::new(doc, catalog);
-    type Rect = (f64, f64, f64, f64);
-    let mut targets: BTreeMap<u32, Vec<Rect>> = BTreeMap::new();
-    let mut notes: BTreeMap<u32, Vec<(Rect, usize)>> = BTreeMap::new();
+    let destinations = Destinations::new(doc, ctx.catalog);
+    let mut targets: BTreeMap<u32, Vec<Target>> = BTreeMap::new();
+    let pages = ctx.pages.values();
+    for page in pages.filter_map(|&page| get_dict(doc, doc.get_object(page).ok()?)) {
+        for annotation in ctx.page_annotations(page) {
+            let link = get_dict(doc, annotation).and_then(|a| destinations.of_link(model, a));
+            if let Some(target) = link.flatten() {
+                targets.entry(target.page).or_default().push(target);
+            }
+        }
+    }
+    let mut notes: BTreeMap<u32, Vec<(Bounds, usize)>> = BTreeMap::new();
     let mut seen_note_ids: HashSet<StringKey> = HashSet::new();
     for index in 0..model.elements.len() {
-        match model.elements[index].mapped.as_str() {
-            "Link" => {
-                let Some(annot) = model.elements[index]
-                    .content
-                    .iter()
-                    .find_map(|c| match c {
-                        ContentRef::Objr { object, .. } => Some(*object),
-                        _ => None,
-                    })
-                    .and_then(|id| doc.get_object(id).ok())
-                    .and_then(|o| get_dict(doc, o))
-                else {
-                    continue;
-                };
-                if get_dict_entry(doc, annot, b"Subtype")
-                    .and_then(get_name_string)
-                    .as_deref()
-                    != Some("Link")
-                {
-                    continue;
-                }
-                let Some(destination) = link_destination_object(doc, annot) else {
-                    continue;
-                };
-                let Some(explicit) = destinations.explicit(destination) else {
-                    continue;
-                };
-                if let Ok(Some((page, top, left))) = destination_point(model, explicit) {
-                    targets.entry(page).or_default().push((
-                        left - 4.0,
-                        top - 4.0,
-                        left + 4.0,
-                        top + 4.0,
-                    ));
-                }
-            }
-            "Note" => {
-                // PDF 2.0 has an own type for notes. `/Ref` connects them, so they need no `/ID`.
-                let is_new = model.elements[index].pdf2_type().is_some();
-                let id = model
-                    .dict(index)
-                    .and_then(|d| get_dict_entry(doc, d, b"ID"))
-                    .and_then(string_key)
-                    .filter(|&(length, _)| length > 0);
-                if let Some(id) = id {
-                    collector.record_pass(&["pdfua"]);
-                    if !seen_note_ids.insert(id) {
-                        let id = model.text_entry(index, b"ID").unwrap_or_default();
-                        collector.add_element_issue_with(
-                            model,
-                            index,
-                            "note-id-unique/duplicate",
-                            "Two or more notes share the same /ID",
-                            "failed",
-                            &["pdfua"],
-                            format!("The /ID is {}", quoted(&id)),
-                        );
-                    }
-                } else if !is_new {
-                    collector.add_element_issue(
-                        model,
-                        index,
-                        "note-id/missing",
-                        "Note has no /ID",
-                        "failed",
-                        &["pdfua"],
-                    );
-                }
-                if has_lbl(model, index) {
-                    collector.record_pass(&["quality"]);
-                } else {
-                    collector.add_element_issue(
-                        model,
-                        index,
-                        "note-label/missing",
-                        "Note has no label (Lbl)",
-                        "warning",
-                        &["quality"],
-                    );
-                }
-                let refers = |note: &lopdf::Dictionary| {
-                    get_dict_entry(doc, note, b"Ref")
-                        .and_then(|to| get_array(doc, to))
-                        .is_some_and(|to| !to.is_empty())
-                };
-                if is_new && model.dict(index).is_some_and(refers) {
-                    collector.record_pass(&["quality"]);
-                    continue;
-                }
-                let Some(page) = model.first_page(index) else {
-                    continue;
-                };
-                let Some(bounds) = model.pages(index).bounds_on(page) else {
-                    continue;
-                };
-                let rect = (
-                    bounds.left.min(bounds.right),
-                    bounds.bottom.min(bounds.top),
-                    bounds.left.max(bounds.right),
-                    bounds.bottom.max(bounds.top),
-                );
-                notes.entry(page).or_default().push((rect, index));
-            }
-            _ => {}
+        if model.elements[index].mapped != "Note" {
+            continue;
         }
+        // PDF 2.0 has an own type for notes. `/Ref` connects them, so they need no `/ID`.
+        let is_new = model.elements[index].pdf2_type().is_some();
+        let id = model
+            .dict(index)
+            .and_then(|d| get_dict_entry(doc, d, b"ID"))
+            .and_then(string_key)
+            .filter(|&(length, _)| length > 0);
+        if let Some(id) = id {
+            collector.record_pass(&["pdfua"]);
+            if !seen_note_ids.insert(id) {
+                let id = model.text_entry(index, b"ID").unwrap_or_default();
+                collector.add_element_issue_with(
+                    model,
+                    index,
+                    "note-id-unique/duplicate",
+                    "Two or more notes share the same /ID",
+                    "failed",
+                    &["pdfua"],
+                    format!("The /ID is {}", quoted(&id)),
+                );
+            }
+        } else if !is_new {
+            collector.add_element_issue(
+                model,
+                index,
+                "note-id/missing",
+                "Note has no /ID",
+                "failed",
+                &["pdfua"],
+            );
+        }
+        if has_lbl(model, index) {
+            collector.record_pass(&["quality"]);
+        } else {
+            collector.add_element_issue(
+                model,
+                index,
+                "note-label/missing",
+                "Note has no label (Lbl)",
+                "warning",
+                &["quality"],
+            );
+        }
+        let refers = |note: &lopdf::Dictionary| {
+            get_dict_entry(doc, note, b"Ref")
+                .and_then(|to| get_array(doc, to))
+                .is_some_and(|to| !to.is_empty())
+        };
+        if is_new && model.dict(index).is_some_and(refers) {
+            collector.record_pass(&["quality"]);
+            continue;
+        }
+        let Some(page) = model.first_page(index) else {
+            continue;
+        };
+        let Some(bounds) = model.pages(index).bounds_on(page) else {
+            continue;
+        };
+        notes.entry(page).or_default().push((bounds, index));
     }
     for (page, page_notes) in &notes {
         let page_targets = targets.get(page).map(Vec::as_slice).unwrap_or(&[]);
-        for &(rect, index) in page_notes {
-            if page_targets.iter().any(|&t| overlaps(rect, t)) {
+        for &(bounds, index) in page_notes {
+            if page_targets.iter().any(|target| target.is_at(bounds)) {
                 collector.record_pass(&["quality"]);
             } else {
                 collector.add_element_issue(
                     model,
                     index,
                     "note-reference/none",
-                    "Nothing on the page links to this note",
+                    "No link leads to this note",
                     "warning",
                     &["quality"],
                 );

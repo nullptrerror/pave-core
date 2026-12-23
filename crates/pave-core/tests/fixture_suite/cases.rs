@@ -1828,6 +1828,80 @@ fixtures! { tags;
         }
         d.finish()
     };
+    "content-shading-untagged" => "gradients painted with sh: untagged on the page and in a form, as an artifact, in a Figure, and with a name that has no shading", || {
+        let mut d = basic();
+        let shading = dictionary! { "ShadingType" => 2, "ColorSpace" => "DeviceRGB", "Coords" => vec![72.into(), 0.into(), 172.into(), 0.into()],
+            "Extend" => vec![true.into(), true.into()],
+            "Function" => dictionary! { "FunctionType" => 2, "Domain" => vec![0.into(), 1.into()], "C0" => vec![1.into(), 0.into(), 0.into()], "C1" => vec![0.into(), 0.into(), 1.into()], "N" => 1 } };
+        let shading = d.d.add_object(shading);
+        let shadings = dictionary! { "Sh0" => shading };
+        let form = d.d.add_object(Stream::new(
+            dictionary! { "Type" => "XObject", "Subtype" => "Form", "BBox" => rect([0.0, 0.0, 200.0, 200.0]), "Resources" => dictionary! { "Shading" => shadings.clone() } },
+            b"q 10 20 100 30 re W n /Sh0 sh Q".to_vec(),
+        ));
+        d.resources[0].set("Shading", shadings);
+        d.resources[0].set("XObject", dictionary! { "Fm" => form });
+        d.draw(0, "q 72 560 100 30 re W n /Sh0 sh Q q 1 0 0 1 62 480 cm /Fm Do Q /Artifact BMC q 72 440 100 30 re W n /Sh0 sh Q EMC q 72 380 100 30 re W n /Lost sh Q");
+        let figure = d.elem(None, "Figure");
+        d.set(figure, "Alt", text_string("From red to blue"));
+        d.set(figure, "A", dictionary! { "O" => "Layout", "Placement" => "Block", "BBox" => rect([72.0, 320.0, 172.0, 350.0]) });
+        let mcid = d.mcid(figure, 0);
+        d.draw(0, &format!("/Figure <</MCID {mcid}>> BDC q 72 320 100 30 re W n /Sh0 sh Q EMC"));
+        d.finish()
+    };
+    "tags-toci-label-first" => "two TOC entries with a label before the Reference that has the link: to the right heading, and to another one", || {
+        let mut d = basic();
+        let second = d.elem(None, "H2"); d.text(second, 0, 72.0, 300.0, 14.0, "Results");
+        let toc = d.elem(None, "TOC");
+        for (y, title, top) in [(620.0, "ADA fixture", 724), (600.0, "Results", 724)] {
+            let entry = d.elem(Some(toc), "TOCI");
+            let label = d.elem(Some(entry), "Lbl"); d.text(label, 0, 72.0, y, 12.0, "1.");
+            let reference = d.elem(Some(entry), "Reference"); let link = d.elem(Some(reference), "Link");
+            d.text(link, 0, 100.0, y, 12.0, title);
+            let page = d.pages[0];
+            d.annot(0, dictionary! {
+                "Subtype" => "Link", "Rect" => rect([100.0, y - 2.0, 200.0, y + 14.0]), "Contents" => text_string("Go to a section"),
+                "Border" => vec![0.into(), 0.into(), 0.into()], "Dest" => vec![page.into(), "XYZ".into(), 72.into(), top.into(), 0.into()],
+            }, Some(link));
+        }
+        d.finish()
+    };
+    "tags-note-targets" => "notes that links lead to with each kind of destination, one whose link only leads to its page, and one without a link", || {
+        let mut d = basic();
+        let page = d.pages[0];
+        let to = |kind: &str, numbers: &[Object]| -> Vec<Object> {
+            [page.into(), name(kind)].into_iter().chain(numbers.iter().cloned()).collect()
+        };
+        let mut names = lopdf::Dictionary::new();
+        for i in 0..11 {
+            let y = 560.0 - 40.0 * i as f32;
+            let note = d.elem(None, "Note"); d.set(note, "ID", text_string(&format!("note{i}")));
+            let label = d.elem(Some(note), "Lbl"); d.text(label, 0, 72.0, y, 9.0, &i.to_string());
+            d.text(note, 0, 90.0, y, 9.0, "A footnote.");
+            let top = Object::from(y + 8.0);
+            let destination: Object = match i {
+                0 => to("XYZ", &[72.into(), top, Object::Null]).into(),
+                1 => to("XYZ", &[Object::Null, top, Object::Null]).into(),
+                2 => to("FitH", &[top]).into(),
+                3 => to("FitBH", &[top]).into(),
+                4 => to("FitR", &[60.into(), (y - 6.0).into(), 300.into(), (y + 20.0).into()]).into(),
+                5 => { names.set("Array", to("XYZ", &[72.into(), top, 0.into()])); name("Array") }
+                6 => { names.set("Entry", dictionary! { "D" => to("FitH", &[top]) }); name("Entry") }
+                7 => vec![note.into(), "Fit".into()].into(),
+                8 => to("Fit", &[]).into(),
+                9 => to("XYZ", &[Object::Null, Object::Null, Object::Null]).into(),
+                _ => continue,
+            };
+            let p = d.elem(None, "P"); let link = d.elem(Some(p), "Link");
+            d.text(link, 0, 400.0, y, 9.0, &i.to_string());
+            d.annot(0, dictionary! {
+                "Subtype" => "Link", "Rect" => rect([400.0, y - 2.0, 410.0, y + 10.0]), "Contents" => text_string("Footnote"),
+                "Border" => vec![0.into(), 0.into(), 0.into()], "Dest" => destination,
+            }, Some(link));
+        }
+        d.catalog_extra.set("Dests", names);
+        d.finish()
+    };
     "tags-toci-wrong-destination" => "a TOC entry whose link goes to the right page but 400 pt below the heading", || {
         let mut d = basic(); let toc = d.elem(None, "TOC"); let toci = d.elem(Some(toc), "TOCI"); let l = d.elem(Some(toci), "Link");
         d.text(l, 0, 72.0, 620.0, 12.0, "ADA fixture"); let page = d.pages[0];
