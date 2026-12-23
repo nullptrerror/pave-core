@@ -32,7 +32,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 - Files with mistakes in their structure are read as far as possible, and the report says what is missing.
 - Time and memory have limits, which [docs/limits.md](https://github.com/nullptrerror/pave-core/blob/v0.2.0/docs/limits.md) lists.
-SPEED
+- Large files are scanned faster. In our [benchmark](https://github.com/nullptrerror/pave-core/blob/v0.2.0/docs/benchmark.md), a file with 5,364 pages takes 4 seconds instead of 8 in WebAssembly, and 1.4 seconds instead of 2.7 on the command line. Small files need about 20 MB more memory than before.
 
 **For developers**
 
