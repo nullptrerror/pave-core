@@ -1357,8 +1357,11 @@ pub(crate) fn numbers<const N: usize>(doc: &Document, value: &Object) -> Result<
     }
     Ok(out)
 }
-fn inherited(doc: &Document, page: ObjectId) -> Result<Dictionary, String> {
+/// The values a page may inherit, each from the nearest node that has it: the resources, which
+/// many pages can share, and a copy of the others.
+fn inherited(doc: &Document, page: ObjectId) -> Result<(Option<&Object>, Dictionary), String> {
     let mut output = Dictionary::new();
+    let mut resources = None;
     let mut current = page;
     let mut seen = HashSet::new();
     loop {
@@ -1366,7 +1369,8 @@ fn inherited(doc: &Document, page: ObjectId) -> Result<Dictionary, String> {
             return Err(error("cyclic or deep page tree"));
         }
         let node = doc.get_dictionary(current).map_err(error)?;
-        for key in [b"Resources".as_slice(), b"MediaBox", b"CropBox", b"Rotate"] {
+        resources = resources.or(node.get_opt(b"Resources"));
+        for key in [b"MediaBox".as_slice(), b"CropBox", b"Rotate"] {
             if !output.has(key) {
                 if let Ok(value) = node.get(key) {
                     output.set(key, value.clone());
@@ -1379,7 +1383,7 @@ fn inherited(doc: &Document, page: ObjectId) -> Result<Dictionary, String> {
             None => break,
         }
     }
-    Ok(output)
+    Ok((resources, output))
 }
 
 fn inherited_resources_owner(doc: &Document, page: ObjectId) -> Option<ResourceOwner> {
@@ -5805,9 +5809,7 @@ fn stream_painted(
         .dict
         .get_opt(b"Resources")
         .map(|o| dict(doc, o))
-        .transpose()?
-        .cloned()
-        .unwrap_or_default();
+        .transpose()?;
     let bounds = stream
         .dict
         .get_opt(b"BBox")
@@ -5836,7 +5838,7 @@ fn stream_painted(
     };
     let walked = walker.walk(
         &bytes,
-        &resources,
+        resources.unwrap_or(&Dictionary::new()),
         resources_owner,
         None,
         Some(format!("{}:{}", form.0, form.1)),
@@ -5920,7 +5922,7 @@ pub(crate) fn walk_page(
         .get(page_index)
         .ok_or("MASK_PAGE_INVALID: page index out of range")?;
     let page_dict = doc.get_dictionary(page).map_err(error)?;
-    let attrs = inherited(doc, page)?;
+    let (resources, attrs) = inherited(doc, page)?;
     let box_attr =
         |dict: &Dictionary, key: &[u8], label: &str| -> Result<Option<[f64; 4]>, String> {
             dict.get_opt(key)
@@ -5948,14 +5950,14 @@ pub(crate) fn walk_page(
                 }),
         },
     };
-    let resources = attrs
-        .get_opt(b"Resources")
+    let resources = resources
         .filter(|o| !matches!(resolve(doc, o), Ok(Object::Null)))
         .map(|o| dict(doc, o))
         .transpose();
+    let nothing = Dictionary::new();
     let (resources, resources_error) = match resources {
-        Err(reason) => (Dictionary::new(), Some(reason)),
-        Ok(resources) => (resources.cloned().unwrap_or_default(), None),
+        Err(reason) => (&nothing, Some(reason)),
+        Ok(resources) => (resources.unwrap_or(&nothing), None),
     };
     let (bytes, complete) = checked_page_content(doc, page, share)?;
     let mut walker = Walker::new(doc, reading.parent_tree(doc), reading, hooks);
@@ -5970,7 +5972,7 @@ pub(crate) fn walk_page(
     }
     let walked = walker.walk(
         &bytes,
-        &resources,
+        resources,
         inherited_resources_owner(doc, page),
         page_dict
             .get_opt(b"StructParents")

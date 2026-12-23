@@ -1249,7 +1249,7 @@ fn merge_leaf_groups(leaf: &mut Leaf, groups: &[usize]) {
     }
 }
 
-fn page_resources(doc: &Document, page: ObjectId) -> Option<&lopdf::Dictionary> {
+pub(crate) fn page_resources(doc: &Document, page: ObjectId) -> Option<&lopdf::Dictionary> {
     let mut node = doc.get_dictionary(page).ok();
     for _ in 0..64 {
         let dict = node?;
@@ -1777,7 +1777,7 @@ fn load_pages(
     #[cfg(not(target_arch = "wasm32"))]
     {
         use std::sync::{Condvar, Mutex};
-        let weights: Vec<usize> = pages.iter().map(|&page| page_weight(doc, page)).collect();
+        let weights = page_weights(doc, pages);
         let small_limit = budget / 32;
         struct WalkGuard<'a> {
             queue: &'a (Mutex<PageQueue>, Condvar),
@@ -2738,8 +2738,41 @@ impl PageBuilder {
 
 type Walked = Result<crate::walker::PageWalk, String>;
 
+/// About how many bytes of content each page has, with the forms in its resources. Pages may share
+/// one dictionary of forms, which is added up once.
 #[cfg(not(target_arch = "wasm32"))]
-fn page_weight(doc: &Document, page: ObjectId) -> usize {
+fn page_weights(doc: &Document, pages: &[ObjectId]) -> Vec<usize> {
+    let mut forms = HashMap::new();
+    let mut weight = |&page: &ObjectId| {
+        let listed = page_resources(doc, page)
+            .and_then(|r| r.get_opt(b"XObject"))
+            .and_then(|x| crate::pdf_utils::get_dict(doc, x));
+        let forms = listed.map_or(0, |xobjects| {
+            *forms
+                .entry(std::ptr::from_ref(xobjects))
+                .or_insert_with(|| forms_weight(doc, xobjects))
+        });
+        contents_weight(doc, page).saturating_add(forms)
+    };
+    pages.iter().map(&mut weight).collect()
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn forms_weight(doc: &Document, xobjects: &lopdf::Dictionary) -> usize {
+    let is_form = |s: &&lopdf::Stream| {
+        s.dict.get_opt(b"Subtype").and_then(|t| t.as_name().ok()) == Some(b"Form")
+    };
+    xobjects
+        .iter()
+        .filter_map(|(_, o)| o.as_reference().ok())
+        .filter_map(|id| doc.get_object(id).ok()?.as_stream().ok())
+        .filter(is_form)
+        .map(|s| s.content.len())
+        .sum()
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn contents_weight(doc: &Document, page: ObjectId) -> usize {
     use lopdf::Object;
     let stream_bytes = |id: ObjectId| {
         doc.get_object(id)
@@ -2754,7 +2787,7 @@ fn page_weight(doc: &Document, page: ObjectId) -> usize {
             .map(stream_bytes)
             .sum::<usize>()
     };
-    let contents = match doc
+    match doc
         .get_dictionary(page)
         .ok()
         .and_then(|d| d.get_opt(b"Contents"))
@@ -2765,22 +2798,7 @@ fn page_weight(doc: &Document, page: ObjectId) -> usize {
         },
         Some(Object::Array(items)) => listed(items),
         _ => 0,
-    };
-    let forms = page_resources(doc, page)
-        .and_then(|r| r.get_opt(b"XObject"))
-        .and_then(|x| crate::pdf_utils::get_dict(doc, x))
-        .map_or(0, |xobjects| {
-            xobjects
-                .iter()
-                .filter_map(|(_, o)| o.as_reference().ok())
-                .filter_map(|id| doc.get_object(id).ok()?.as_stream().ok())
-                .filter(|s| {
-                    s.dict.get_opt(b"Subtype").and_then(|t| t.as_name().ok()) == Some(b"Form")
-                })
-                .map(|s| s.content.len())
-                .sum()
-        });
-    contents + forms
+    }
 }
 
 /// Memory budget for pages walked ahead concurrently (`PAVE_WALK_BUDGET_MB`, default 16 MB).

@@ -18,11 +18,6 @@ pub struct ValidationContext<'a> {
     pub part: u32,
     pub struct_tree_root_id: Option<ObjectId>,
     pub struct_tree_root: Option<&'a Dictionary>,
-    pub parent_tree: HashMap<i64, Vec<Option<ObjectId>>>,
-    /// ParentTree entries that are a single structure element: the parent of an
-    /// annotation or XObject with that `/StructParent` key (ISO 32000-1, 14.7.4.4).
-    pub object_parents: HashMap<i64, ObjectId>,
-    pub stream_struct_parents: HashMap<(u32, Option<ObjectId>), i64>,
     /// ParentTree entries read regardless of `/Limits` and key order (`number_tree_entries`).
     parent_entries: HashMap<i64, &'a Object>,
     /// Reason the ParentTree is not a valid number tree (ISO 32000-1, 7.9.7), if defective.
@@ -126,101 +121,6 @@ fn number_tree_defect(
     Ok(span)
 }
 
-fn parse_number_tree(
-    doc: &Document,
-    dict: &Dictionary,
-    out: &mut HashMap<i64, Vec<Option<ObjectId>>>,
-    objects: &mut HashMap<i64, ObjectId>,
-    visited: &mut HashSet<usize>,
-    depth: usize,
-) {
-    if depth > 32 || !visited.insert(dict as *const Dictionary as usize) {
-        return;
-    }
-    if let Some(nums) = get_dict_entry(doc, dict, b"Nums") {
-        if let Some(arr) = get_array(doc, nums) {
-            for chunk in arr.chunks(2) {
-                if chunk.len() == 2 {
-                    if let Ok(k) = chunk[0].as_i64() {
-                        if let Ok((_, val_obj)) = doc.dereference(&chunk[1]) {
-                            match val_obj {
-                                Object::Array(arr) => {
-                                    let refs: Vec<Option<ObjectId>> = arr
-                                        .iter()
-                                        .map(|item| match item {
-                                            Object::Reference(id) => Some(*id),
-                                            _ => None,
-                                        })
-                                        .collect();
-                                    out.insert(k, refs);
-                                }
-                                Object::Reference(id) => {
-                                    out.insert(k, vec![Some(*id)]);
-                                }
-                                Object::Dictionary(_) => {
-                                    if let Object::Reference(id) = &chunk[1] {
-                                        objects.insert(k, *id);
-                                    }
-                                }
-                                _ => {}
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-    if let Some(kids) = get_dict_entry(doc, dict, b"Kids") {
-        if let Some(kids_arr) = get_array(doc, kids) {
-            for kid_ref in kids_arr {
-                if let Some(kid_dict) = get_dict(doc, kid_ref) {
-                    parse_number_tree(doc, kid_dict, out, objects, visited, depth + 1);
-                }
-            }
-        }
-    }
-}
-
-fn collect_xobject_struct_parents(
-    doc: &Document,
-    p_num: u32,
-    res_dict: &Dictionary,
-    out: &mut HashMap<(u32, Option<ObjectId>), i64>,
-    seen_res: &mut HashSet<usize>,
-    seen_xobjs: &mut HashSet<ObjectId>,
-    depth: usize,
-) {
-    if depth > 8 || !seen_res.insert(res_dict as *const Dictionary as usize) {
-        return;
-    }
-    if let Some(xobjs) = res_dict.get_opt(b"XObject").and_then(|x| get_dict(doc, x)) {
-        for (_xname, xval) in xobjs.iter() {
-            if let Ok((xid, Object::Stream(xs))) = doc.dereference(xval) {
-                if let Some(id) = xid {
-                    if !seen_xobjs.insert(id) {
-                        continue;
-                    }
-                }
-                if let Ok(sp) = xs.dict.get(b"StructParents").and_then(|v| v.as_i64()) {
-                    out.insert((p_num, xid), sp);
-                }
-                if let Some(sub_res) = xs.dict.get_opt(b"Resources").and_then(|r| get_dict(doc, r))
-                {
-                    collect_xobject_struct_parents(
-                        doc,
-                        p_num,
-                        sub_res,
-                        out,
-                        seen_res,
-                        seen_xobjs,
-                        depth + 1,
-                    );
-                }
-            }
-        }
-    }
-}
-
 impl<'a> ValidationContext<'a> {
     pub fn new(doc: &'a Document) -> Result<Self, String> {
         Self::new_with_hooks(doc, &DEFAULT_HOOKS)
@@ -273,45 +173,6 @@ impl<'a> ValidationContext<'a> {
             role_map = role_map.with_namespaces();
         }
 
-        let mut parent_tree = HashMap::new();
-        let mut object_parents = HashMap::new();
-        if let Some(st_dict) = struct_tree_root {
-            if let Ok(pt_obj) = st_dict.get(b"ParentTree") {
-                if let Some(pt_dict) = get_dict(doc, pt_obj) {
-                    parse_number_tree(
-                        doc,
-                        pt_dict,
-                        &mut parent_tree,
-                        &mut object_parents,
-                        &mut HashSet::new(),
-                        0,
-                    );
-                }
-            }
-        }
-
-        let mut stream_struct_parents = HashMap::new();
-        for (&p_num, &p_id) in &pages {
-            if let Ok(p_dict) = doc.get_object(p_id).and_then(|o| o.as_dict()) {
-                if let Ok(sp) = p_dict.get(b"StructParents").and_then(|v| v.as_i64()) {
-                    stream_struct_parents.insert((p_num, None), sp);
-                }
-                if let Some(res) = p_dict.get_opt(b"Resources").and_then(|r| get_dict(doc, r)) {
-                    let mut seen_res = HashSet::new();
-                    let mut seen_xobjs = HashSet::new();
-                    collect_xobject_struct_parents(
-                        doc,
-                        p_num,
-                        res,
-                        &mut stream_struct_parents,
-                        &mut seen_res,
-                        &mut seen_xobjs,
-                        0,
-                    );
-                }
-            }
-        }
-
         let tree = struct_tree_root
             .and_then(|r| get_dict_entry(doc, r, b"ParentTree"))
             .and_then(|t| get_dict(doc, t));
@@ -331,9 +192,6 @@ impl<'a> ValidationContext<'a> {
             part: declared.filter(|&part| part == 2).unwrap_or(1),
             struct_tree_root_id,
             struct_tree_root,
-            parent_tree,
-            object_parents,
-            stream_struct_parents,
             parent_entries,
             parent_tree_defect,
             hooks,

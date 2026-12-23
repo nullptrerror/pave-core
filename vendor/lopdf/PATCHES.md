@@ -84,8 +84,9 @@
    - Give up only at a string without its end, or an inline image without its `EI`, and say so.
    - End a hexadecimal string without its `>` at the next delimiter, also in objects. Before, each one was searched to the end of the object, so many of them took quadratic time.
    - The strict functions are unchanged.
-12. **Limits for loading a document (`src/limits.rs`, `src/reader.rs`, `src/object_stream.rs`, `src/parser_aux.rs`, `src/parser/mod.rs`, `src/parser/damaged.rs`, `src/error.rs`):**
+12. **Limits for loading a document (`src/limits.rs`, `src/object.rs`, `src/reader.rs`, `src/object_stream.rs`, `src/parser_aux.rs`, `src/parser/mod.rs`, `src/parser/damaged.rs`, `src/error.rs`):**
    - Count what loading a document takes: values (items of arrays, entries of dictionaries, objects, and cross-reference entries), bytes that are read as objects, and bytes that object streams and cross-reference streams decode to. A count far above what the size of the file allows ends loading with `Error::LoadLimit`. Before, 200 KB could ask for 6 GB, because a number of two bytes takes 56 bytes in memory, and because many cross-reference entries can lead to the same large object.
    - The counts do not depend on how many threads load the objects. Object streams that decode to more than 4 MB are decoded one at a time.
    - Keep at most one million values in the operands of one content stream operation. `Operations::for_each_fast` leaves out the rest and reports `ObjectDamage::TooManyValues`; the strict functions refuse the stream.
+   - Refuse a stream with more than 16 filters (`src/object.rs`). Each filter goes through all the data, so a file of 31 KB with 3,200 filters took seconds. Files use one or two.
    - Resolve the items of an indirect `/Filter` or `/DecodeParms` array only if they do not lead to another array, which has no meaning there (`ISO 32000-1`, Table 5). Before, an array that contains itself overflowed the stack.

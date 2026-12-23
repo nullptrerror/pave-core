@@ -2777,6 +2777,19 @@ fixtures! { contrast;
         )
         .into_bytes()
     };
+    "content-many-filters" => "a page whose content has 17 filters: each one reads all of the data, so no more than 16 are run (ISO 32000-1, 7.4)", || {
+        let mut d = basic();
+        d.patches.push(Box::new(|doc| {
+            let contents = page_dict(doc).get(b"Contents").unwrap().as_reference().unwrap();
+            let stream = doc.get_object_mut(contents).unwrap().as_stream_mut().unwrap();
+            let hex: String = stream.content.iter().map(|b| format!("{b:02X}")).collect();
+            let mut filters = vec![name("Crypt"); 16];
+            filters.push(name("ASCIIHexDecode"));
+            stream.dict.set("Filter", filters);
+            stream.set_content(hex.into_bytes());
+        }));
+        d.finish()
+    };
     "xref-startxref-space" => "PDF trailer separating startxref and its byte offset with a horizontal space instead of a newline loads cleanly in lenient mode (ISO 32000-1, 7.5.5)", || {
         let mut bytes = basic().finish();
         let needle = b"startxref\n";
