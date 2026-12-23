@@ -2411,6 +2411,10 @@ fixtures! { contrast;
     "contrast-bold-stroke" => "14 pt text at 3.55:1 that is bold because of a stroke in the colour of its fill passes WCAG 1.4.3 AA; with a hairline or a stroke in another colour it is not bold", text_contrast::bold_by_stroke;
     "contrast-bold-font" => "14 pt text at 3.55:1 in fonts with the weight 600 or a condensed width fails WCAG 1.4.3 AA; in bold fonts it passes", text_contrast::bold_by_font;
     "contrast-artifact" => "a light footer and another light artifact are pointed out, a watermark and a background are not", text_contrast::artifacts;
+    "contrast-background-lost" => "black text on boxes whose colour, shading or pattern cannot be read gives text-contrast/not-checked; it does not where white paint covers the box or nothing is painted", text_contrast::lost_backgrounds;
+    "contrast-stencil" => "white text on image masks (ISO 32000-1, 8.9.6.2): on a black one it passes, on one that is painted with a light gradient it fails WCAG 1.4.3 AA at 1.61:1", text_contrast::stencils;
+    "contrast-mesh" => "black text on the same gradient as an axial shading and as meshes of the types 4 to 7 (ISO 32000-1, 8.7.4.5), which gives 1.31:1 for all of them, and on the background of a shading pattern beside its mesh, 1.66:1", text_contrast::meshes;
+    "contrast-mask-backdrop" => "black text on dark boxes behind soft masks with a CMYK group (ISO 32000-1, Table 144): the backdrop colour is black by default and hides the box, a white one shows it", text_contrast::mask_backdrops;
     "contrast-appearance" => "the text that form fields and a FreeText annotation show (ISO 32000-1, 12.5.5) is part of the page: light text fails WCAG 1.4.3 AA at 1.41:1, also in a turned form, and black text on the dark box of an earlier annotation too", appearances::readable_or_not;
     "contrast-appearance-not-shown" => "light text in appearances that are hidden, of another state, without a size or on a layer that is off, and the mark of a check box, are not measured", appearances::not_shown;
     "contrast-appearance-damaged" => "a form field whose appearance cannot be decoded gives text-contrast/not-checked", appearances::damaged;
@@ -4363,6 +4367,15 @@ fixtures! { contrast;
         let lines: String = (100..600).step_by(10).map(text).collect();
         let mut data = deflate(lines.as_bytes());
         data.truncate(data.len() / 2);
+        draw_form(&mut d, dictionary! { "Filter" => "FlateDecode" }, data);
+        d.finish()
+    };
+    "page-content-flushed-data" => "Form XObject whose compressed data ends with a flush marker instead of a final block: nothing is missing, so its untagged text is found like any other (RFC 1951, 3.2.4)", || {
+        let mut d = basic();
+        let mut encoder = flate2::Compress::new(flate2::Compression::default(), true);
+        let mut data = Vec::with_capacity(256);
+        let text = b"BT /F1 12 Tf 72 500 Td (Untagged text) Tj ET";
+        (encoder.compress_vec(text, &mut data, flate2::FlushCompress::Sync)).expect("memory");
         draw_form(&mut d, dictionary! { "Filter" => "FlateDecode" }, data);
         d.finish()
     };

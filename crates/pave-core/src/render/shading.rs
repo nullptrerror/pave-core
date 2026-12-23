@@ -2,13 +2,14 @@
 // SPDX-License-Identifier: MPL-2.0
 
 //! Clean-room ISO 32000-1 section 8.7.4 shading evaluation (Type 1 Function-based,
-//! Type 2 Axial, and Type 3 Radial shadings).
+//! Type 2 Axial, Type 3 Radial, and Type 4 to 7 mesh shadings).
 
+use super::mesh::Mesh;
 use crate::color::{parse_space, to_rgb, ColorReading, Space};
 use crate::content_model::invert;
 use crate::function::Function;
 use crate::pdf_utils::{get_array, get_bool, get_dict, get_dict_entry, get_number, resolve};
-use lopdf::{Dictionary, Document, ObjectId};
+use lopdf::{Dictionary, Document, Object};
 use std::sync::Arc;
 
 /// Parsed shading dictionary ready for point sampling in shading coordinate space.
@@ -16,12 +17,21 @@ use std::sync::Arc;
 pub struct Shading {
     space: Space,
     bbox: Option<[f64; 4]>,
-    function: Arc<Function>,
+    /// The colour around the shading in a pattern.
+    background: Option<[f64; 3]>,
+    /// Gives the colour. Only a mesh can do without.
+    function: Option<Arc<Function>>,
     kind: ShadingKind,
 }
 
+/// The colour of a shading cannot be calculated.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Lost;
+
 #[derive(Debug)]
 enum ShadingKind {
+    /// An axial shading that starts where it ends. It paints nothing.
+    Empty,
     /// Type 1: Function-based shading (ISO 32000-1, 8.7.4.5.2).
     Function {
         inv_matrix: [f64; 6],
@@ -50,6 +60,8 @@ enum ShadingKind {
         t1: f64,
         extend: [bool; 2],
     },
+    /// Types 4 to 7: triangles and patches (ISO 32000-1, 8.7.4.5.5 to 8.7.4.5.8).
+    Mesh(Mesh),
 }
 
 fn nums(doc: &Document, dict: &Dictionary, key: &[u8]) -> Option<Vec<f64>> {
@@ -78,15 +90,9 @@ fn extend_flags(doc: &Document, dict: &Dictionary) -> [bool; 2] {
 }
 
 impl Shading {
-    /// Parses a shading dictionary referenced by `id`. Returns `None` for unsupported
-    /// shading types (e.g., mesh types 4-7) or incomplete dictionaries.
-    pub fn parse(doc: &Document, id: ObjectId, reading: &ColorReading) -> Option<Self> {
-        let obj = doc.get_object(id).ok()?;
-        let dict = get_dict(doc, obj)?;
-        Self::parse_dict(doc, dict, reading)
-    }
-
-    pub fn parse_dict(doc: &Document, dict: &Dictionary, reading: &ColorReading) -> Option<Self> {
+    /// Reads a shading, or a reference to one. `None` if it is damaged.
+    pub fn parse(doc: &Document, shading: &Object, reading: &ColorReading) -> Option<Self> {
+        let dict = get_dict(doc, shading)?;
         let shading_type = get_dict_entry(doc, dict, b"ShadingType")?.as_i64().ok()?;
         let cs_obj = dict.get(b"ColorSpace").ok()?;
         let space = parse_space(doc, cs_obj, reading);
@@ -98,7 +104,12 @@ impl Shading {
                 v[1].max(v[3]),
             ]
         });
-        let function = reading.functions.read(doc, dict.get(b"Function").ok()?)?;
+        let background = nums(doc, dict, b"Background").filter(|c| c.len() == space.components());
+        let function = match dict.get(b"Function") {
+            Ok(function) => Some(reading.functions.read(doc, function)?),
+            Err(_) if shading_type >= 4 => None,
+            Err(_) => return None,
+        };
 
         let kind = match shading_type {
             1 => {
@@ -118,23 +129,23 @@ impl Shading {
                 let (x0, y0, x1, y1) = (coords[0], coords[1], coords[2], coords[3]);
                 let (dx, dy) = (x1 - x0, y1 - y0);
                 let len_sq = dx * dx + dy * dy;
-                if len_sq <= 1e-18 {
-                    return None;
-                }
                 let domain = nums(doc, dict, b"Domain")
                     .filter(|v| v.len() >= 2)
                     .map(|v| [v[0], v[1]])
                     .unwrap_or([0.0, 1.0]);
-                let extend = extend_flags(doc, dict);
-                ShadingKind::Axial {
-                    x0,
-                    y0,
-                    dx,
-                    dy,
-                    len_sq,
-                    t0: domain[0],
-                    t1: domain[1],
-                    extend,
+                if len_sq <= 1e-18 {
+                    ShadingKind::Empty
+                } else {
+                    ShadingKind::Axial {
+                        x0,
+                        y0,
+                        dx,
+                        dy,
+                        len_sq,
+                        t0: domain[0],
+                        t1: domain[1],
+                        extend: extend_flags(doc, dict),
+                    }
                 }
             }
             3 => {
@@ -159,10 +170,15 @@ impl Shading {
                     extend,
                 }
             }
-            _ => return None,
+            _ => {
+                let stream = resolve(doc, shading)?.as_stream().ok()?;
+                let components = function.as_ref().map_or(space.components(), |_| 1);
+                ShadingKind::Mesh(Mesh::read(doc, stream, shading_type, components)?)
+            }
         };
 
         Some(Self {
+            background: background.and_then(|color| to_rgb(&space, &color)),
             space,
             bbox,
             function,
@@ -170,27 +186,63 @@ impl Shading {
         })
     }
 
-    /// The most work that `sample` takes, as `Function::cost` counts it.
-    pub fn cost(&self) -> usize {
-        (self.function.cost() + self.space.cost()) as usize
+    /// The size of its mesh in memory.
+    pub fn bytes(&self) -> usize {
+        match &self.kind {
+            ShadingKind::Mesh(mesh) => mesh.bytes(),
+            _ => 0,
+        }
     }
 
-    /// Evaluates the shading at point `(sx, sy)` in shading coordinate space.
-    /// Returns `None` if `(sx, sy)` falls outside `/BBox` or the painted shading domain.
-    pub fn sample(&self, sx: f64, sy: f64) -> Option<[f64; 3]> {
+    /// The colour at point `(sx, sy)` in shading coordinate space. `None` if nothing is painted
+    /// there, outside `/BBox` or the domain of the shading. `spend` counts the work, as
+    /// `Function::cost` does, and says whether there is any left.
+    pub fn sample(
+        &self,
+        sx: f64,
+        sy: f64,
+        spend: &impl Fn(usize) -> bool,
+    ) -> Result<Option<[f64; 3]>, Lost> {
+        let Some(input) = self.input_at(sx, sy, spend) else {
+            return Ok(None);
+        };
+        let cost = self.function.as_ref().map_or(0, |f| f.cost()) + self.space.cost();
+        spend(cost as usize);
+        let color = match &self.function {
+            Some(function) => function.evaluate(&input).ok_or(Lost)?,
+            None => input,
+        };
+        to_rgb(&self.space, &color).map(Some).ok_or(Lost)
+    }
+
+    /// The same for a pattern, which has a background around its shading.
+    pub fn sample_pattern(
+        &self,
+        sx: f64,
+        sy: f64,
+        spend: &impl Fn(usize) -> bool,
+    ) -> Result<Option<[f64; 3]>, Lost> {
+        Ok(self.sample(sx, sy, spend)?.or(self.background))
+    }
+
+    /// What the function of the shading is asked for at a point: a place in its domain, or one
+    /// parameter. For a mesh without a function, the colour.
+    fn input_at(&self, sx: f64, sy: f64, spend: &impl Fn(usize) -> bool) -> Option<Vec<f64>> {
         if let Some([x0, y0, x1, y1]) = self.bbox {
             if sx < x0 || sx > x1 || sy < y0 || sy > y1 {
                 return None;
             }
         }
-        let values = match &self.kind {
+        match &self.kind {
+            ShadingKind::Empty => None,
+            ShadingKind::Mesh(mesh) => mesh.color_at([sx, sy], spend),
             ShadingKind::Function { inv_matrix, domain } => {
                 let u = inv_matrix[0] * sx + inv_matrix[2] * sy + inv_matrix[4];
                 let v = inv_matrix[1] * sx + inv_matrix[3] * sy + inv_matrix[5];
                 if u < domain[0] || u > domain[1] || v < domain[2] || v > domain[3] {
                     return None;
                 }
-                self.function.evaluate(&[u, v])?
+                Some(vec![u, v])
             }
             ShadingKind::Axial {
                 x0,
@@ -218,8 +270,7 @@ impl Shading {
                 } else {
                     s
                 };
-                let t = *t0 + (*t1 - *t0) * s;
-                self.function.evaluate(&[t])?
+                Some(vec![*t0 + (*t1 - *t0) * s])
             }
             ShadingKind::Radial {
                 x0,
@@ -275,11 +326,9 @@ impl Shading {
                     }
                 };
                 let s = chosen.clamp(0.0, 1.0);
-                let t = *t0 + (*t1 - *t0) * s;
-                self.function.evaluate(&[t])?
+                Some(vec![*t0 + (*t1 - *t0) * s])
             }
-        };
-        to_rgb(&self.space, &values)
+        }
     }
 }
 
@@ -305,12 +354,13 @@ mod tests {
             "Function" => fn_dict,
             "Extend" => vec![true.into(), false.into()],
         });
-        let sh =
-            Shading::parse(&doc, sh_id, &ColorReading::default()).expect("valid axial shading");
-        let mid = sh.sample(50.0, 20.0).expect("midpoint");
-        assert!((mid[0] - 0.5).abs() < 1e-9);
-        let left = sh.sample(-10.0, 0.0).expect("extended start");
-        assert!(left[0].abs() < 1e-9);
-        assert!(sh.sample(110.0, 0.0).is_none());
+        let sh = Shading::parse(&doc, &sh_id.into(), &ColorReading::default()).expect("a shading");
+        let red_at = |x: f64| {
+            let color = sh.sample(x, 20.0, &|_| true);
+            color.expect("a readable function").map(|c| c[0])
+        };
+        assert!((red_at(50.0).expect("midpoint") - 0.5).abs() < 1e-9);
+        assert!(red_at(-10.0).expect("extended start").abs() < 1e-9);
+        assert_eq!(red_at(110.0), None);
     }
 }

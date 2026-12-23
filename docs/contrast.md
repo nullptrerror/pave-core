@@ -14,6 +14,12 @@
 
 Each letter is measured at nine points in its middle, and the median counts. The letter with the least contrast decides for its string.
 
+## Backgrounds
+
+Everything that the page paints before a text counts: boxes, lines, pictures, gradients, patterns and other texts, with their transparency, blend modes and soft masks. Where nothing is painted, the paper is white.
+
+If the colour of something visible there cannot be found, the text gives `text-contrast/not-checked` instead of a ratio. This happens with damaged or very large pictures, functions, shadings and patterns.
+
 ## Large text
 
 WCAG asks for 3:1 instead of 4.5:1 if a text has at least 18 points, or at least 14 points and is bold. Bold means a weight of 700 or more:

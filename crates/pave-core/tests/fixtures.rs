@@ -398,12 +398,26 @@ fn texts_are_measured_as_they_are_painted() {
         ("contrast-bold-font", &[3.55; 4]),
         ("contrast-invisible-tr3-exempt", &[]),
         ("contrast-artifact", &[]),
+        ("contrast-stencil", &[1.61]),
+        ("contrast-mesh", &[1.31, 1.31, 1.31, 1.31, 1.31, 1.31, 1.66]),
+        ("contrast-mask-backdrop", &[1.66]),
     ] {
         assert_ratios(name, &low_ratios(name), expected);
         assert!(findings_of("text-contrast", name)
             .iter()
             .all(|(finding, _)| finding != "not-checked"));
     }
+}
+
+/// A background is not ignored if its colour is unknown.
+#[test]
+fn unknown_backgrounds_are_pointed_out() {
+    let name = "contrast-background-lost";
+    let mut found = places("text-contrast/not-checked", name);
+    found.sort_by_key(|place| -place.2);
+    let lines: Vec<_> = found.iter().map(|place| (598 - place.2) / 40).collect();
+    assert_eq!(lines, [0, 1, 2, 3, 4, 5, 6]);
+    assert_eq!(findings_of("text-contrast", name).len(), 1);
 }
 
 /// The text of form fields and free text is on the page like any other.

@@ -1290,6 +1290,17 @@ impl Stream {
                     false
                 });
                 let over_limit = limit.is_some_and(|max| output.len() > max);
+                // PAVE: some programs flush the data and leave out the final block. Nothing is missing
+                // if the data can be read to the end of an empty final block after it.
+                let flushed = input.trim_ascii_end();
+                if !complete && !over_limit && flushed.ends_with(&[0, 0, 0xff, 0xff]) {
+                    let whole = [flushed, &[1, 0, 0, 0xff, 0xff]].concat();
+                    let mut raw = Vec::new();
+                    complete = inflate_into(&mut dec, false, &whole[2..], &mut raw, limit).unwrap_or(false);
+                    if complete {
+                        output = raw;
+                    }
+                }
                 if !complete && !over_limit && input.len() > 2 {
                     // Zlib decompression failed (e.g. corrupt adler32 checksum in
                     // encrypted PDFs). Retry with raw deflate, skipping the 2-byte
@@ -1896,6 +1907,33 @@ mod test {
             assert!(data.len() > 1000 && data[..1000] == original[..1000], "{name}: {}", data.len());
         }
         assert_eq!(decode(b"\r\n"), (Vec::new(), true));
+    }
+
+    #[test]
+    fn data_can_end_with_a_flush_marker() {
+        use flate2::{Compress, Compression, FlushCompress};
+        let original = b"0 0 1 rg BT /F1 12 Tf 72 500 Td (Text) Tj ET ".repeat(50);
+        let mut encoder = Compress::new(Compression::default(), true);
+        let mut flushed = Vec::with_capacity(4096);
+        encoder
+            .compress_vec(&original, &mut flushed, FlushCompress::Sync)
+            .unwrap();
+        let marker = [0, 0, 0xff, 0xff];
+        assert!(flushed.ends_with(&marker));
+        let decode = |content: &[u8]| {
+            let dict = crate::dictionary! { "Filter" => "FlateDecode" };
+            let stream = Stream::new(dict, content.to_vec());
+            stream.plain_content_and_completeness(1 << 20).unwrap()
+        };
+        assert_eq!(decode(&flushed), (original.clone(), true));
+        assert_eq!(decode(&[&flushed[..], b"\r\n"].concat()), (original.clone(), true));
+        // The marker is an empty block. Its bytes at another place say nothing.
+        let cut = &flushed[..flushed.len() - 4];
+        assert!(!decode(cut).1);
+        assert!(!decode(&[&cut[..cut.len() / 2], &marker].concat()).1);
+        // A stored block of 100 bytes of which only some are there.
+        let stored = [&[0x78, 0x01, 1, 100, 0, !100, 0xff][..], b"some", &marker].concat();
+        assert_eq!(decode(&stored), ([b"some", &marker[..]].concat(), false));
     }
 
     #[test]

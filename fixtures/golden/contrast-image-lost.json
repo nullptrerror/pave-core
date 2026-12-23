@@ -11,7 +11,7 @@
     "engineCompleted": false,
     "durationSeconds": 0.0,
     "errors": [
-      "Page 1: Text contrast could not be checked: an image behind the text cannot be read"
+      "Page 1: Text contrast could not be checked: the background of the text cannot be read"
     ]
   },
   "results": {
@@ -108,7 +108,7 @@
   "issues": [
     {
       "id": "text-contrast/not-checked",
-      "caption": "Text contrast could not be checked: an image behind the text cannot be read",
+      "caption": "Text contrast could not be checked: the background of the text cannot be read",
       "status": "not-checked",
       "standards": [
         "wcag"

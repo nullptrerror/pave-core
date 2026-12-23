@@ -88,8 +88,10 @@ pub fn wcag_contrast_ratio(a: [f64; 3], b: [f64; 3]) -> f64 {
 
 /// Why the contrast of a text is unknown.
 const TOO_COMPLEX: &str = "Text contrast could not be fully checked: the background is too complex";
-const LOST_IMAGE: &str =
-    "Text contrast could not be checked: an image behind the text cannot be read";
+const LOST_BACKGROUND: &str =
+    "Text contrast could not be checked: the background of the text cannot be read";
+const LOST_PAINT: &str =
+    "Text contrast could not be checked: the pattern of the text or its background cannot be read";
 const LOST_COLOR: &str =
     "Text contrast could not be checked: the colour of the text cannot be read";
 const LOST_APPEARANCE: &str =
@@ -478,6 +480,8 @@ impl Paint {
             Ink::Lost
         } else if style.has_fg_pattern() {
             Ink::Pattern
+        } else if !leaf.raw.is_null(pattern) {
+            Ink::Lost
         } else {
             Ink::Solid(leaf.raw.get_rgb(color)?)
         };
@@ -705,8 +709,11 @@ impl<'a> PageCheck<'a> {
             self.out.gave_up = true;
             return Contrast::Unknown(TOO_COMPLEX);
         }
-        if scene.missed_an_image() {
-            return Contrast::Unknown(LOST_IMAGE);
+        if scene.missed_paint() {
+            return Contrast::Unknown(match paint.ink {
+                Ink::Solid(_) => LOST_BACKGROUND,
+                _ => LOST_PAINT,
+            });
         }
         ratio.map_or(Contrast::None, Contrast::Ratio)
     }

@@ -5,7 +5,7 @@
 
 use crate::pdf_utils::{decompress_stream_or_raw, get_array, get_number, resolve, ReadOnce};
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 /// Levels of functions that use other functions.
 const MAX_DEPTH: usize = 8;
@@ -16,8 +16,11 @@ pub(crate) const MAX_OUTPUTS: usize = 32;
 const MAX_PARTS: usize = 4096;
 /// Inputs of a sampled function. The work doubles with each.
 const MAX_SAMPLED_INPUTS: usize = 8;
-/// Bytes read of the samples of one function.
+/// Bytes of the samples of one function, and of all functions of a document.
 const MAX_SAMPLE_BYTES: usize = 64 << 20;
+const MAX_ALL_SAMPLE_BYTES: usize = 256 << 20;
+/// Bytes read of a calculator function.
+const MAX_PROGRAM_BYTES: usize = 1 << 20;
 /// The most values on the stack of a calculator function. ISO 32000-1, 7.10.5.1 asks readers for
 /// 100.
 const MAX_STACK: usize = 1000;
@@ -28,7 +31,11 @@ const MAX_BLOCKS: usize = 32;
 
 /// The functions of a document. Those that several objects use are read once.
 #[derive(Default)]
-pub struct Functions(ReadOnce<(ObjectId, usize), Option<Arc<Function>>>);
+pub struct Functions {
+    read: ReadOnce<(ObjectId, usize), Option<Arc<Function>>>,
+    /// The first object whose samples are too many together with those of the ones before it.
+    end_of_samples: OnceLock<Option<ObjectId>>,
+}
 
 #[derive(Debug)]
 pub struct Function {
@@ -81,12 +88,31 @@ impl Functions {
         if depth > MAX_DEPTH {
             return None;
         }
-        // The depth is part of the key, so a function that uses itself ends here as well.
-        let key = object.as_reference().ok().map(|id| (id, depth));
-        self.0.get(key, || {
-            let object = resolve(doc, object)?;
-            self.function(doc, object, depth).map(Arc::new)
+        let (id, object) = doc.dereference(object).ok()?;
+        // The depth is part of the key, so a function that uses itself ends here as well. Samples
+        // use no other function, and there should be one copy of them.
+        let is_sampled = Layout::of(doc, object).is_some();
+        let key = id.map(|id| (id, if is_sampled { 0 } else { depth }));
+        self.read.get(key, || {
+            let has_room = !is_sampled || id.is_none_or(|id| self.has_room(doc, id));
+            let function = has_room.then(|| self.function(doc, object, depth));
+            function.flatten().map(Arc::new)
         })
+    }
+
+    /// Whether the samples of the function `id` are among the first `MAX_ALL_SAMPLE_BYTES` of the
+    /// document. This does not depend on which function is read first.
+    fn has_room(&self, doc: &Document, id: ObjectId) -> bool {
+        let end = self.end_of_samples.get_or_init(|| {
+            let mut total = 0usize;
+            let mut objects = doc.objects.iter();
+            let end = objects.find(|(_, object)| {
+                total += Layout::of(doc, object).map_or(0, |layout| layout.bytes);
+                total > MAX_ALL_SAMPLE_BYTES
+            });
+            end.map(|(id, _)| *id)
+        });
+        end.is_none_or(|end| id < end)
     }
 
     fn function(&self, doc: &Document, object: &Object, depth: usize) -> Option<Function> {
@@ -109,7 +135,7 @@ impl Functions {
         let entry = |key| dict.get_opt(key).and_then(|o| resolve(doc, o));
         let (kind, cost) = match entry(b"FunctionType")?.as_i64().ok()? {
             0 => {
-                let sampled = Sampled::read(doc, dict, stream?)?;
+                let sampled = Sampled::read(doc, stream?, Layout::of(doc, object)?)?;
                 let corners = 1 << sampled.size.len();
                 let cost = corners * (sampled.range.len() * sampled.bits.div_ceil(8)) as u64;
                 (Kind::Sampled(sampled), cost)
@@ -149,7 +175,7 @@ impl Functions {
                 (kind, most.unwrap_or(0))
             }
             4 => {
-                let program = decompress_stream_or_raw(stream?, MAX_SAMPLE_BYTES);
+                let program = decompress_stream_or_raw(stream?, MAX_PROGRAM_BYTES);
                 let program = read_program(&program)?;
                 let outputs = numbers(doc, dict, b"Range")?.len() / 2;
                 let cost = steps_cost(&program);
@@ -244,14 +270,27 @@ impl Function {
     }
 }
 
-impl Sampled {
-    fn read(doc: &Document, dict: &Dictionary, stream: &Stream) -> Option<Self> {
+/// What the entries of a sampled function say about its samples.
+struct Layout {
+    /// Samples in each dimension.
+    size: Vec<usize>,
+    range: Vec<[f64; 2]>,
+    bits: usize,
+    /// The length of the samples, up to `MAX_SAMPLE_BYTES`.
+    bytes: usize,
+}
+
+impl Layout {
+    fn of(doc: &Document, function: &Object) -> Option<Self> {
+        let dict = &function.as_stream().ok()?.dict;
+        let integer = |key| resolve(doc, dict.get_opt(key)?)?.as_i64().ok();
+        if integer(b"FunctionType") != Some(0) {
+            return None;
+        }
         let size = numbers(doc, dict, b"Size")?;
         let size: Vec<usize> = size.iter().map(|&s| s.max(1.) as usize).collect();
         let range = pairs(numbers(doc, dict, b"Range")?);
-        let bits = resolve(doc, dict.get_opt(b"BitsPerSample")?)?
-            .as_i64()
-            .ok()?;
+        let bits = integer(b"BitsPerSample")?;
         let bits = [1, 2, 4, 8, 12, 16, 24, 32]
             .into_iter()
             .find(|&b| b == bits)? as usize;
@@ -260,15 +299,38 @@ impl Sampled {
         {
             return None;
         }
+        let of_a_point = range.len() * bits;
+        let bits_of_all = (size.iter()).try_fold(of_a_point, |bits, &size| bits.checked_mul(size));
+        let bytes = bits_of_all?.div_ceil(8);
+        (bytes <= MAX_SAMPLE_BYTES).then_some(Self {
+            size,
+            range,
+            bits,
+            bytes,
+        })
+    }
+}
+
+impl Sampled {
+    fn read(doc: &Document, stream: &Stream, layout: Layout) -> Option<Self> {
+        let Layout {
+            size,
+            range,
+            bits,
+            bytes,
+        } = layout;
         let of_each = |key, count| {
-            let pairs = pairs(numbers(doc, dict, key)?);
+            let pairs = pairs(numbers(doc, &stream.dict, key)?);
             Some(pairs).filter(|p| p.len() >= count)
         };
         let whole = || size.iter().map(|&s| [0., (s - 1) as f64]).collect();
+        let mut samples = decompress_stream_or_raw(stream, MAX_SAMPLE_BYTES);
+        samples.truncate(bytes);
+        samples.shrink_to_fit();
         Some(Self {
             encode: of_each(b"Encode", size.len()).unwrap_or_else(whole),
             decode: of_each(b"Decode", range.len()).unwrap_or_else(|| range.clone()),
-            samples: decompress_stream_or_raw(stream, MAX_SAMPLE_BYTES),
+            samples,
             size,
             bits,
             range,
@@ -627,6 +689,44 @@ mod tests {
 
     fn evaluate(doc: &Document, function: &Object, input: &[f64]) -> Option<Vec<f64>> {
         Functions::default().read(doc, function)?.evaluate(input)
+    }
+
+    /// Many small streams can have samples of 64 MiB each. The first ones are read, whichever a page
+    /// needs first, and each is kept once.
+    #[test]
+    fn all_samples_together_are_bounded() {
+        let mut doc = Document::with_version("1.7");
+        let sampled = |doc: &mut Document, size: i64| {
+            let dict = dictionary! {
+                "FunctionType" => 0, "BitsPerSample" => 8, "Size" => vec![size.into()],
+                "Domain" => vec![0.into(), 1.into()], "Range" => vec![0.into(), 1.into()],
+                "Encode" => vec![0.into(), 0.into()],
+            };
+            Object::Reference(doc.add_object(Stream::new(dict, vec![0xFF; 8])))
+        };
+        let too_large = sampled(&mut doc, (64 << 20) + 1);
+        let large: Vec<_> = (0..5).map(|_| sampled(&mut doc, 64 << 20)).collect();
+        let small = sampled(&mut doc, 4);
+        for order in [[0, 1, 2, 3, 4], [4, 3, 2, 1, 0]] {
+            let functions = Functions::default();
+            let is_read = order.map(|at| functions.read(&doc, &large[at]).is_some());
+            assert_eq!(is_read, order.map(|at| at < 4));
+            assert!(functions.read(&doc, &too_large).is_none());
+            assert!(functions.read(&doc, &small).is_none());
+        }
+
+        // More data than there are samples, at two depths.
+        let mut doc = Document::with_version("1.7");
+        let small = sampled(&mut doc, 4);
+        let functions = Functions::default();
+        let alone = functions.read(&doc, &small).unwrap();
+        let list = functions.read(&doc, &vec![small].into()).unwrap();
+        let (Kind::Sampled(one), Kind::List(list)) = (&alone.kind, &list.kind) else {
+            panic!("other kinds");
+        };
+        assert_eq!(one.samples.len(), 4);
+        assert!(Arc::ptr_eq(&alone, &list[0]));
+        assert_eq!(alone.evaluate(&[0.5]), Some(vec![1.]));
     }
 
     /// A damaged function gives no color or a color from the values it has. It never panics and

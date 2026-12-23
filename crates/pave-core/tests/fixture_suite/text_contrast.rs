@@ -5,7 +5,7 @@
 //! text, bold ones and artifacts.
 use super::builder::{name, Doc};
 use super::cases::basic;
-use lopdf::{dictionary, ObjectId};
+use lopdf::{dictionary, Dictionary, Object, ObjectId, Stream};
 
 /// The lines of a file are this far apart, and the first one is at this height.
 const LINE: usize = 40;
@@ -23,13 +23,18 @@ fn lines(d: &mut Doc, entries: &[(&str, &str)]) {
     }
 }
 
+/// A function from one grey to another.
+fn shades(first: f64, last: f64) -> Dictionary {
+    dictionary! {
+        "FunctionType" => 2, "N" => 1, "Domain" => vec![0.into(), 1.into()],
+        "C0" => vec![first.into()], "C1" => vec![last.into()],
+    }
+}
+
 /// Lines in `7 Tr`, which only clips. What is painted afterwards shows in the shapes of the text.
 pub fn clip_text() -> Vec<u8> {
     let mut d = basic();
-    let shades = dictionary! {
-        "FunctionType" => 2, "N" => 1, "Domain" => vec![0.into(), 1.into()],
-        "C0" => vec![0.9.into()], "C1" => vec![0.8.into()],
-    };
+    let shades = shades(0.9, 0.8);
     let gradient = d.d.add_object(dictionary! {
         "ShadingType" => 2, "ColorSpace" => "DeviceGray", "Function" => shades,
         "Coords" => vec![72.into(), 0.into(), 140.into(), 0.into()],
@@ -173,5 +178,240 @@ pub fn artifacts() -> Vec<u8> {
             ),
         );
     }
+    d.finish()
+}
+
+/// A function whose type does not exist.
+fn unknown_function() -> Dictionary {
+    dictionary! { "FunctionType" => 9, "Domain" => vec![0.into(), 1.into()] }
+}
+
+/// A gradient from the left edge of the lines to `end`. It paints nothing if that is there, too.
+fn gradient(function: Dictionary, end: i64) -> Dictionary {
+    dictionary! {
+        "ShadingType" => 2, "ColorSpace" => "DeviceGray", "Function" => function,
+        "Coords" => vec![64.into(), 0.into(), end.into(), 0.into()],
+        "Extend" => vec![true.into(), true.into()],
+    }
+}
+
+/// Black text on boxes whose colour cannot be found, and on some where that does not matter.
+pub fn lost_backgrounds() -> Vec<u8> {
+    let mut d = basic();
+    let space = |colorant: &str| {
+        let [family, colorant, device] = ["Separation", colorant, "DeviceGray"].map(name);
+        Object::Array(vec![family, colorant, device, unknown_function().into()])
+    };
+    // The first half of its box is the lower left half of this area.
+    let area = [64, 0, 364, 792];
+    let corner = |x, y| (Some(0), vec![x, y], vec![0]);
+    let mut mesh = mesh(
+        area,
+        4,
+        [8, 8],
+        &[corner(0, 0), corner(30, 0), corner(0, 30)],
+    );
+    mesh.dict.set("Function", unknown_function());
+    let mesh = d.d.add_object(mesh);
+    let shadings = dictionary! {
+        "Mesh" => mesh, "Lost" => gradient(unknown_function(), 300),
+        "Empty" => gradient(shades(0.1, 0.1), 64),
+    };
+    let pattern = dictionary! { "PatternType" => 2, "Shading" => mesh };
+    let spaces = dictionary! { "Lost" => space("Spot"), "Nothing" => space("None") };
+    for (kind, entries) in [
+        ("ColorSpace", spaces),
+        ("Shading", shadings),
+        ("Pattern", dictionary! { "Mesh" => pattern }),
+    ] {
+        d.resources[0].set(kind, entries);
+    }
+    let area = "64 Y 300 24 re";
+    let stencil = "300 0 0 24 64 Y cm BI /IM true /W 1 /H 1 /F /AHx ID 00> EI";
+    let entries = [
+        // The colour, the shading or the pattern is unknown.
+        format!("/Lost cs 1 scn {area} f"),
+        format!("{area} W n /Mesh sh"),
+        format!("{area} W n /Lost sh"),
+        format!("/Pattern cs /Mesh scn {area} f"),
+        format!("/Pattern cs /Missing scn {area} f"),
+        format!("/Lost cs 1 scn {stencil}"),
+        "/Lost CS 1 SCN 30 w 64 Y m 364 Y l S".to_string(),
+        // White paint covers it, or nothing is painted.
+        format!("/Lost cs 1 scn {area} f 1 g {area} f"),
+        format!("/Nothing cs 1 scn {area} f"),
+        format!("{area} W n /Empty sh"),
+    ];
+    let entries = entries.map(|before| format!("q {before} Q 0 g BT /F1 12 Tf"));
+    lines(&mut d, &entries.each_ref().map(|e| (e.as_str(), "")));
+    d.finish()
+}
+
+/// Light text on a dark stencil, and on one that is painted with a light gradient.
+pub fn stencils() -> Vec<u8> {
+    let mut d = basic();
+    let light = gradient(shades(0.8, 0.8), 300);
+    let pattern = dictionary! { "PatternType" => 2, "Shading" => light };
+    d.resources[0].set("Pattern", dictionary! { "Light" => pattern });
+    let stencil = "300 0 0 24 64 Y cm BI /IM true /W 1 /H 1 /F /AHx ID 00> EI Q 1 g BT /F1 12 Tf";
+    let entries = ["0 g", "/Pattern cs /Light scn"].map(|ink| format!("q {ink} {stencil}"));
+    lines(&mut d, &entries.each_ref().map(|e| (e.as_str(), "")));
+    d.finish()
+}
+
+/// Black text on dark boxes that are painted through a soft mask, outside of its group. The colour
+/// there is `/BC`, by default black, which hides the box.
+pub fn mask_backdrops() -> Vec<u8> {
+    let mut d = basic();
+    let group = dictionary! {
+        "Type" => "XObject", "Subtype" => "Form", "BBox" => [0, 0, 9, 9].map(Object::from).to_vec(),
+        "Group" => dictionary! { "S" => "Transparency", "CS" => "DeviceCMYK" },
+    };
+    let group = d.d.add_object(Stream::new(group, Vec::new()));
+    let mut states = Dictionary::new();
+    let colors = [
+        ("Default", None),
+        ("Black", Some([0, 0, 0, 1])),
+        ("White", Some([0, 0, 0, 0])),
+    ];
+    for (key, color) in colors {
+        let mut mask = dictionary! { "Type" => "Mask", "S" => "Luminosity", "G" => group };
+        if let Some(color) = color {
+            mask.set("BC", color.map(Object::from).to_vec());
+        }
+        states.set(key, dictionary! { "Type" => "ExtGState", "SMask" => mask });
+    }
+    d.resources[0].set("ExtGState", states);
+    let entries =
+        colors.map(|(key, _)| format!("q /{key} gs 0.2 g 64 Y 300 24 re f Q 0 g BT /F1 12 Tf"));
+    lines(&mut d, &entries.each_ref().map(|e| (e.as_str(), "")));
+    d.finish()
+}
+
+/// A flag, coordinates and colours for a mesh.
+type Part = (Option<u64>, Vec<u64>, Vec<u64>);
+
+/// A shading of the type `kind` with a mesh in grey. Its coordinates are fifteenths of `area`, and
+/// its colours are fifteenths of the way from 0.1 to 0.9. `bits` are those of a coordinate and of a
+/// colour. Each part has a whole number of bytes.
+fn mesh(area: [i64; 4], kind: i64, bits: [usize; 2], parts: &[Part]) -> Stream {
+    let mut data = Vec::new();
+    for (flag, points, colors) in parts {
+        let mut digits = flag.map_or(String::new(), |flag| format!("{flag:08b}"));
+        for (numbers, bits) in [(points, bits[0]), (colors, bits[1])] {
+            for number in numbers {
+                let value = ((1 << bits) - 1) / 15 * number;
+                digits += &format!("{value:0bits$b}");
+            }
+        }
+        for byte in digits.as_bytes().chunks(8) {
+            let bit = |at: usize| byte.get(at).map_or(0, |digit| digit - b'0');
+            data.push((0..8).fold(0, |byte, at| byte << 1 | bit(at)));
+        }
+    }
+    let [left, lower, right, upper] = area.map(Object::from);
+    let entries = dictionary! {
+        "ShadingType" => kind, "ColorSpace" => "DeviceGray", "BitsPerFlag" => 8,
+        "BitsPerCoordinate" => bits[0] as i64, "BitsPerComponent" => bits[1] as i64,
+        "Decode" => vec![left, right, lower, upper, 0.1.into(), 0.9.into()],
+    };
+    Stream::new(entries, data)
+}
+
+/// Black text on boxes with the same gradient, first as an axial shading and then as meshes of all
+/// types, and on the background of a pattern beside its mesh.
+pub fn meshes() -> Vec<u8> {
+    let mut d = basic();
+    let corner = |flag, x, y| (Some(flag), vec![x, y], vec![x]);
+    let in_lattice = |x, y| (None, vec![x, y], vec![x]);
+    // The control points around a patch, from its lower left corner along the left side.
+    let left_patch = [
+        0, 0, 0, 5, 0, 10, 0, 15, 3, 15, 6, 15, 9, 15, 9, 10, 9, 5, 9, 0, 6, 0, 3, 0,
+    ];
+    // It continues at the right side of the other, from the top down.
+    let right_patch = [11, 0, 13, 0, 15, 0, 15, 5, 15, 10, 15, 15, 13, 15, 11, 15];
+    let lower_patch = [
+        0, 0, 0, 3, 0, 6, 0, 9, 5, 9, 10, 9, 15, 9, 15, 6, 15, 3, 15, 0, 10, 0, 5, 0,
+        // The inner points.
+        5, 3, 5, 6, 10, 6, 10, 3,
+    ];
+    // It continues at the upper side of the other, from the left to the right.
+    let upper_patch = [
+        15, 11, 15, 13, 15, 15, 10, 15, 5, 15, 0, 15, 0, 13, 0, 11, 5, 11, 10, 11, 10, 13, 5, 13,
+    ];
+    let triangle = [corner(0, 0, 0), corner(0, 15, 0), corner(0, 0, 15)];
+    let around = [corner(0, 0, 0), corner(0, 15, 0), corner(0, 15, 15)];
+    let meshes: [(i64, [usize; 2], Vec<Part>); 6] = [
+        (4, [16, 8], [&triangle[..], &[corner(1, 15, 15)]].concat()),
+        (
+            4,
+            [32, 16],
+            vec![
+                corner(0, 15, 0),
+                corner(0, 0, 0),
+                corner(0, 0, 15),
+                corner(2, 15, 15),
+            ],
+        ),
+        (
+            5,
+            [12, 4],
+            [0, 15]
+                .iter()
+                .flat_map(|&y| [0, 9, 15].map(|x| in_lattice(x, y)))
+                .collect(),
+        ),
+        (
+            6,
+            [16, 8],
+            vec![
+                (Some(0), left_patch.to_vec(), vec![0, 0, 9, 9]),
+                (Some(2), right_patch.to_vec(), vec![15, 15]),
+            ],
+        ),
+        (
+            7,
+            [24, 8],
+            vec![
+                (Some(0), lower_patch.to_vec(), vec![0, 0, 15, 15]),
+                (Some(1), upper_patch.to_vec(), vec![15, 0]),
+            ],
+        ),
+        (4, [8, 8], around.to_vec()),
+    ];
+    let mut shadings = dictionary! { "Mesh0" => gradient(shades(0.1, 0.9), 364) };
+    let mut entries = vec!["64 Y 300 24 re W n /Mesh0 sh".to_string()];
+    for (index, (kind, bits, parts)) in meshes.into_iter().enumerate() {
+        let line = index as i64 + 1;
+        let lower = TOP as i64 - line * LINE as i64;
+        let left = if line == 6 { 300 } else { 64 };
+        let mut shading = mesh([left, lower, 364, lower + 24], kind, bits, &parts);
+        if line == 2 {
+            // The numbers are parameters of a function.
+            let entries = [0, 1].map(Object::from);
+            let ends = shading.dict.get_mut(b"Decode").unwrap().as_array_mut();
+            ends.unwrap()[4..].clone_from_slice(&entries);
+            shading.dict.set("Function", shades(0.1, 0.9));
+        }
+        if kind == 5 {
+            shading.dict.set("VerticesPerRow", 3);
+        }
+        shading.dict.set("Background", vec![Object::from(0.2)]);
+        let shading = d.d.add_object(shading);
+        shadings.set(format!("Mesh{line}"), shading);
+        entries.push(if line == 6 {
+            let pattern = dictionary! { "PatternType" => 2, "Shading" => shading };
+            d.resources[0].set("Pattern", dictionary! { "Around" => pattern });
+            "/Pattern cs /Around scn 64 Y 300 24 re f".to_string()
+        } else {
+            format!("/Mesh{line} sh")
+        });
+    }
+    d.resources[0].set("Shading", shadings);
+    let entries: Vec<_> = (entries.iter())
+        .map(|before| format!("q {before} Q 0 g BT /F1 12 Tf"))
+        .collect();
+    let entries: Vec<_> = entries.iter().map(|e| (e.as_str(), "")).collect();
+    lines(&mut d, &entries);
     d.finish()
 }
