@@ -113,6 +113,9 @@ jobs:
           node scripts/prepare-npm-pkg.mjs --pkg-dir crates/pave-wasm/pkg-web
           (cd crates/pave-wasm/pkg-web && npm pack --dry-run)
 
+      - name: Run the examples of the package README in Chrome and Node.js
+        run: node scripts/check-package-readme.mjs crates/pave-wasm/pkg-web
+
       - name: Compile a TypeScript program against the package declarations
         run: npx --yes --package typescript@5.9.3 tsc --project crates/pave-wasm/types-test
 
