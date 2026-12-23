@@ -9,6 +9,7 @@
 | Filled, stroked or both (`Tr` 0, 1, 2, 4, 5, 6) | Each of the two against what is behind the text. The better ratio counts, because an outline alone can make a text readable. |
 | Only a clip (`Tr` 7) | What is painted through the letters is their colour. |
 | Not visible: `Tr` 3, an opacity of 0, a hidden layer, or a clip through which nothing is painted | Not measured. |
+| In a form field or a `FreeText` annotation | The normal appearance (`/AP /N`) is measured like the content of the page, on top of what is painted before it. This includes read-only fields, because people still read them. A field without an appearance, the marks of check boxes and radio buttons, and the text of other annotations are not measured. |
 | In an artifact | Too little contrast gives the warning `text-contrast/artifact`, which does not count for WCAG. A footer needs contrast and pure decoration does not, and the file does not say which of them it is. All strings of an artifact are one place in the report. Backgrounds and watermarks that are marked as such are not measured. |
 
 Each letter is measured at nine points in its middle, and the median counts. The letter with the least contrast decides for its string.

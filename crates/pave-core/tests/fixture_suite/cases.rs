@@ -4,7 +4,7 @@
 //! The fixtures: each a function building one PDF from `basic()`, a clean tagged PDF/UA document
 //! with a heading and a paragraph, changed in one way. Names say what is wrong; `about` says how.
 use super::builder::{name, pdf_str, rect, text_string, with_shorter_length, Doc, Fixture};
-use super::{icc, part_2, text_contrast};
+use super::{appearances, icc, part_2, text_contrast};
 use lopdf::{dictionary, Object, Stream};
 
 /// The clean document: a level-1 heading and a paragraph on one page.
@@ -2411,6 +2411,9 @@ fixtures! { contrast;
     "contrast-bold-stroke" => "14 pt text at 3.55:1 that is bold because of a stroke in the colour of its fill passes WCAG 1.4.3 AA; with a hairline or a stroke in another colour it is not bold", text_contrast::bold_by_stroke;
     "contrast-bold-font" => "14 pt text at 3.55:1 in fonts with the weight 600 or a condensed width fails WCAG 1.4.3 AA; in bold fonts it passes", text_contrast::bold_by_font;
     "contrast-artifact" => "a light footer and another light artifact are pointed out, a watermark and a background are not", text_contrast::artifacts;
+    "contrast-appearance" => "the text that form fields and a FreeText annotation show (ISO 32000-1, 12.5.5) is part of the page: light text fails WCAG 1.4.3 AA at 1.41:1, also in a turned form, and black text on the dark box of an earlier annotation too", appearances::readable_or_not;
+    "contrast-appearance-not-shown" => "light text in appearances that are hidden, of another state, without a size or on a layer that is off, and the mark of a check box, are not measured", appearances::not_shown;
+    "contrast-appearance-damaged" => "a form field whose appearance cannot be decoded gives text-contrast/not-checked", appearances::damaged;
     "meta-pdfua-wrong-prefix" => "XMP metadata declaring pdfua:part with wrong XML prefix pdfuaia instead of pdfuaid (ISO 14289-1, Clause 5)", || {
         let mut d = basic();
         let x = super::builder::xmp(Some("ADA fixture"), Some(1))

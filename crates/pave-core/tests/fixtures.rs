@@ -406,6 +406,32 @@ fn texts_are_measured_as_they_are_painted() {
     }
 }
 
+/// The text of form fields and free text is on the page like any other.
+#[test]
+fn texts_of_annotations_are_measured() {
+    let id = "text-contrast/below-aa";
+    let on_dark = 1.66;
+    let expected = [1.41, 1.41, 1.41, on_dark];
+    assert_ratios(id, &low_ratios("contrast-appearance"), &expected);
+    // Each is inside of the place of its annotation.
+    let lines: Vec<_> = (places(id, "contrast-appearance").into_iter())
+        .map(|(page, left, bottom)| {
+            assert!(page == 1 && (72..80).contains(&left), "{left}");
+            (630 - bottom) / 30
+        })
+        .collect();
+    assert_eq!(lines, [0, 4, 5, 6]);
+
+    assert_eq!(
+        findings_of("text-contrast", "contrast-appearance-not-shown"),
+        []
+    );
+    let damaged = "contrast-appearance-damaged";
+    let found = findings_of("text-contrast", damaged);
+    assert!(matches!(&found[..], [(finding, _)] if finding == "not-checked"));
+    assert_eq!(findings_of("page-content", damaged), []);
+}
+
 /// Text in an artifact is not part of the content, but people see it.
 #[test]
 fn light_text_in_artifacts_is_pointed_out() {
