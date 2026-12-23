@@ -3974,6 +3974,9 @@ fixtures! { contrast;
         let note = typed(None, "note", own);
         let label = typed(Some(note), "Lbl", pdf2);
         let body = typed(Some(note), "P", pdf2);
+        let mark = typed(Some(beside), "Lbl", pdf2);
+        let connected = typed(Some(beside), "FENote", pdf2);
+        let its_label = typed(Some(connected), "Lbl", pdf2);
         let texts = [
             (title, 620.0, "Title of the document"),
             (section, 600.0, "Section"),
@@ -3981,10 +3984,13 @@ fixtures! { contrast;
             (emphasis, 565.0, "Text with stress."),
             (label, 120.0, "1"),
             (body, 105.0, "A note."),
+            (mark, 550.0, "2"),
+            (its_label, 90.0, "2"),
         ];
         for (e, y, text) in texts {
             d.text(e, 0, 72.0, y, 12.0, text);
         }
+        d.set(connected, "Ref", vec![Object::Reference(mark)]);
         math_formula(&mut d);
         d.finish()
     };

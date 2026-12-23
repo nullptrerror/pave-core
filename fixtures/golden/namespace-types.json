@@ -4,7 +4,7 @@
   "document": {
     "fileName": "namespace-types.pdf",
     "pages": 1,
-    "sizeBytes": 9887
+    "sizeBytes": 10327
   },
   "scan": {
     "status": "completed",
@@ -15,7 +15,7 @@
     "pdfua": {
       "status": "failed",
       "counts": {
-        "passed": 113,
+        "passed": 130,
         "warned": 0,
         "failed": 1
       }
@@ -23,7 +23,7 @@
     "wcag": {
       "status": "passed",
       "counts": {
-        "passed": 118,
+        "passed": 137,
         "warned": 0,
         "failed": 0
       }
@@ -31,7 +31,7 @@
     "quality": {
       "status": "warning",
       "counts": {
-        "passed": 11,
+        "passed": 16,
         "warned": 1,
         "failed": 0
       }

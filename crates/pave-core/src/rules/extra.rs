@@ -422,7 +422,8 @@ pub fn check_element_extras(model: &StructureModel, collector: &mut IssueCollect
                     );
                 }
             }
-            "Note" => {
+            // The notes of PDF 2.0 may be where the text refers to them.
+            "Note" if model.elements[index].pdf2_type().is_none() => {
                 if matches!(model.logical_parent(index), LogicalParent::Element(Some(ref role), _) if role == "P")
                 {
                     collector.add_element_issue(
