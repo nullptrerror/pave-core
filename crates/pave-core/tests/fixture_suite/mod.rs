@@ -15,6 +15,7 @@ pub mod notices;
 pub mod part_2;
 pub mod pictures;
 pub mod places;
+pub mod reading_order;
 pub mod text_contrast;
 
 pub use cases::all;

@@ -27,6 +27,7 @@ use crate::rules::{
     other_script::check_other_scripts,
     part_2::check_part_2,
     readable::{check_readable, Readable},
+    reading_order::check_reading_order,
     running_headers::check_running_headers,
     scanned::check_scanned_pages,
     structure::{check_structure_tree, enumerate_structure},
@@ -236,6 +237,7 @@ impl Scanner {
             run!(c, check_contents_language(ctx, model));
             run!(c, check_artifacted_body_paragraphs(model, content));
             run!(c, check_running_headers(model, content, ctx.part));
+            run!(c, check_reading_order(model, content, ctx.part));
             run!(c, check_artifacts_in_tagged_content(model, content));
             run!(c, check_parent_tree(ctx, model, content));
             run!(c, check_text(model, content, document_has_lang, ctx.part));

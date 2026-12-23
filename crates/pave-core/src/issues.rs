@@ -1020,6 +1020,14 @@ pub const RULES: &[(&str, &[&str])] = &[
     ),
     ("private-use/in-content", &["ISO 14289-2:2024, 8.4.3"]),
     (
+        "reading-order",
+        &[
+            "ISO 14289-1:2014, 7.2",
+            "Matterhorn 09-001",
+            "WCAG 2.2, 1.3.2 (A)",
+        ],
+    ),
+    (
         "reference-xobject",
         &["ISO 14289-1:2014, 7.20", "Matterhorn 30-001"],
     ),
