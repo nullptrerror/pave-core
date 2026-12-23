@@ -1164,6 +1164,15 @@ fn findings_of(rule: &str, name: &str) -> Vec<(String, String)> {
     found.collect()
 }
 
+/// Attributes can come from classes, which the attributes of the element itself override, and can
+/// be spread over several attribute objects of one owner (ISO 32000-1, 14.7.5).
+#[test]
+fn attributes_are_read_from_classes_and_all_attribute_objects() {
+    for rule in ["header-cells", "table-shape", "figure-bbox"] {
+        assert_eq!(findings_of(rule, "struct-attribute-classes"), [], "{rule}");
+    }
+}
+
 /// Which types are out of place directly in which others (ISO 32000-1, 14.8.4). Where that
 /// standard only gives a general guideline, what ISO/TS 32005 allows for the same types is fine.
 #[test]
@@ -2113,6 +2122,17 @@ fn shared_values_do_not_drive_time() {
                 let attributes = dictionary! { "O" => "Table", "Headers" => ids };
                 many(d, row, "TH", "A", &attributes.clone().into());
                 many(d, row, "TD", "A", &attributes.into());
+            }),
+        ),
+        (
+            "C",
+            Box::new(|d| {
+                let span = dictionary! { "O" => "Table", "ColSpan" => 1 };
+                let span = Object::from(d.d.add_object(span));
+                d.class_map.set("wide", vec![span; ELEMENTS]);
+                let table = d.elem(None, "Table");
+                let row = d.elem(Some(table), "TR");
+                many(d, row, "TD", "C", &"wide".into());
             }),
         ),
         (

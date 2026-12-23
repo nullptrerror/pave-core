@@ -203,7 +203,7 @@ fn most_common(widths: &[i128]) -> i128 {
 fn headers_by_place(
     model: &StructureModel,
     rows: &[usize],
-    span: impl Fn(usize, &[u8]) -> i64,
+    span: impl Fn(usize, &'static [u8]) -> i64,
 ) -> HashSet<usize> {
     /// Spans are numbers from the file. HTML has the same limit.
     const MOST_COLUMNS: usize = 1000;
@@ -281,7 +281,7 @@ fn check_table(model: &StructureModel, table: usize, collector: &mut IssueCollec
         }
     }
 
-    let span = |cell: usize, key: &[u8]| {
+    let span = |cell: usize, key: &'static [u8]| {
         model
             .owned_attribute(cell, "Table", key)
             .and_then(|v| v.as_i64().ok())

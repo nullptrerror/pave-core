@@ -168,7 +168,12 @@ pub struct StructureModel<'a> {
     /// the only one.
     ordinals: std::cell::OnceCell<Vec<u32>>,
     first_pages: RefCell<Vec<Option<Option<u32>>>>,
+    /// Where the values are in long lists of attribute objects, by the address of the list.
+    listed_attributes: RefCell<crate::fasthash::FastMap<ListedAttribute, Option<usize>>>,
 }
+
+/// The address of a list of attribute objects, and the owner and the key that are looked for.
+type ListedAttribute = (usize, Option<&'static str>, &'static [u8]);
 
 fn remember<T>(memo: &RefCell<Vec<Option<T>>>, n: usize, index: usize, value: T) {
     let mut memo = memo.borrow_mut();
@@ -286,6 +291,7 @@ impl<'a> StructureModel<'a> {
             own_locations: Vec::new(),
             kid_defects: Vec::new(),
             attached_memo: RefCell::new(crate::fasthash::FastMap::default()),
+            listed_attributes: RefCell::new(crate::fasthash::FastMap::default()),
             chain_memo: RefCell::new(crate::fasthash::FastMap::default()),
             repeated: Vec::new(),
             too_deep: Vec::new(),
@@ -1095,27 +1101,18 @@ impl<'a> StructureModel<'a> {
 
     /// Collects attribute dictionaries from `/C` (ClassMap) and `/A` in precedence order.
     pub fn attribute_sources(&self, index: usize) -> Vec<&'a Dictionary> {
-        let flatten = |object: &'a Object, out: &mut Vec<&'a Dictionary>| match self
-            .doc
-            .dereference(object)
-            .map(|(_, o)| o)
-        {
-            Ok(Object::Dictionary(d)) => out.push(d),
-            Ok(Object::Array(items)) => {
+        // An attribute object is a dictionary or a stream (ISO 32000-1, 14.7.5.1).
+        let flatten = |object: &'a Object, out: &mut Vec<&'a Dictionary>| {
+            if let Some(items) = get_array(self.doc, object) {
                 let items = items.iter().take(MAX_ATTRIBUTE_OBJECTS);
-                out.extend(items.filter_map(|i| match self.doc.dereference(i) {
-                    Ok((_, Object::Dictionary(d))) => Some(d),
-                    _ => None,
-                }))
+                out.extend(items.filter_map(|item| get_dict(self.doc, item)));
+            } else {
+                out.extend(get_dict(self.doc, object));
             }
-            _ => {}
         };
         let mut sources = Vec::new();
         if let Some(class) = self.dicts[index].get_opt(b"C") {
-            let class_map = self
-                .root
-                .and_then(|r| get_dict_entry(self.doc, r, b"ClassMap"))
-                .and_then(|m| get_dict(self.doc, m));
+            let class_map = self.class_map();
             let names: Vec<&[u8]> = match self.doc.dereference(class).map(|(_, o)| o) {
                 Ok(Object::Name(name)) => vec![name.as_slice()],
                 Ok(Object::Array(items)) => items
@@ -1138,11 +1135,7 @@ impl<'a> StructureModel<'a> {
             }
         }
         if let Some(a) = self.dicts[index].get_opt(b"A") {
-            match self.doc.dereference(a).map(|(_, o)| o) {
-                Ok(Object::Stream(stream)) => sources.push(&stream.dict),
-                Ok(Object::Dictionary(_) | Object::Array(_)) => flatten(a, &mut sources),
-                _ => {}
-            }
+            flatten(a, &mut sources);
         }
         sources
     }
@@ -1255,40 +1248,81 @@ impl<'a> StructureModel<'a> {
         defects
     }
 
-    pub fn attribute(&self, index: usize, key: &[u8]) -> Option<&'a Object> {
-        let a = self
-            .dict(index)
-            .and_then(|d| get_dict_entry(self.doc, d, b"A"))?;
-        let dicts: Vec<&Dictionary> = match a {
-            Object::Array(items) => {
-                let items = items.iter().take(MAX_ATTRIBUTE_OBJECTS);
-                items.filter_map(|i| get_dict(self.doc, i)).collect()
-            }
-            other => get_dict(self.doc, other).into_iter().collect(),
-        };
-        dicts
-            .into_iter()
-            .find_map(|d| get_dict_entry(self.doc, d, key))
+    /// The value of the attribute `key` of element `index`, whoever owns it.
+    pub fn attribute(&self, index: usize, key: &'static [u8]) -> Option<&'a Object> {
+        self.find_attribute(index, None, key)
     }
 
-    pub fn owned_attribute(&self, index: usize, owner: &str, key: &[u8]) -> Option<&'a Object> {
-        let a = self
-            .dict(index)
-            .and_then(|d| get_dict_entry(self.doc, d, b"A"))?;
-        let dicts: Vec<&Dictionary> = match a {
-            Object::Array(items) => {
-                let items = items.iter().take(MAX_ATTRIBUTE_OBJECTS);
-                items.filter_map(|i| get_dict(self.doc, i)).collect()
+    /// The value of the attribute `key` of element `index` among those that `owner` has (`/O`).
+    pub fn owned_attribute(
+        &self,
+        index: usize,
+        owner: &'static str,
+        key: &'static [u8],
+    ) -> Option<&'a Object> {
+        self.find_attribute(index, Some(owner), key)
+    }
+
+    /// The attributes of the element itself (`/A`) override those of its classes (`/C`).
+    fn find_attribute(
+        &self,
+        index: usize,
+        owner: Option<&'static str>,
+        key: &'static [u8],
+    ) -> Option<&'a Object> {
+        let entry = |key: &[u8]| get_dict_entry(self.doc, self.dicts[index], key);
+        let own = entry(b"A").and_then(|a| self.listed_attribute(a, owner, key));
+        own.or_else(|| {
+            let (classes, class_map) = (entry(b"C")?, self.class_map()?);
+            let of_class = |name: &'a Object| {
+                let name = resolve(self.doc, name)?.as_name().ok()?;
+                self.listed_attribute(class_map.get_opt(name)?, owner, key)
+            };
+            match get_array(self.doc, classes) {
+                Some(names) => {
+                    let names = names.iter().take(MAX_ATTRIBUTE_OBJECTS);
+                    names.rev().find_map(of_class)
+                }
+                None => of_class(classes),
             }
-            other => get_dict(self.doc, other).into_iter().collect(),
+        })
+    }
+
+    /// The value of `key` in `list`, which is an attribute object or an array of them. The last
+    /// object that has a value counts, and null is no value.
+    fn listed_attribute(
+        &self,
+        list: &'a Object,
+        owner: Option<&'static str>,
+        key: &'static [u8],
+    ) -> Option<&'a Object> {
+        const SHORT: usize = 8;
+        let value = |attributes: &'a Dictionary| {
+            let value = get_dict_entry(self.doc, attributes, key).filter(|v| !v.is_null())?;
+            let is_owner = |owner: &str| {
+                let name = get_dict_entry(self.doc, attributes, b"O");
+                name.is_some_and(|name| name.as_name().is_ok_and(|name| name == owner.as_bytes()))
+            };
+            owner.is_none_or(is_owner).then_some(value)
         };
-        let first = dicts.into_iter().find(|d| {
-            get_dict_entry(self.doc, d, b"O")
-                .and_then(get_name_string)
-                .as_deref()
-                == Some(owner)
-        })?;
-        get_dict_entry(self.doc, first, key)
+        let Some(items) = get_array(self.doc, list) else {
+            return get_dict(self.doc, list).and_then(value);
+        };
+        let value_at = |at: usize| get_dict(self.doc, &items[at]).and_then(value);
+        let mut places = (0..items.len().min(MAX_ATTRIBUTE_OBJECTS)).rev();
+        if items.len() <= SHORT {
+            return places.find_map(value_at);
+        }
+        // Many elements can share a long list, so it is searched once for each key.
+        let id = (items.as_ptr() as usize, owner, key);
+        let mut known = self.listed_attributes.borrow_mut();
+        let place = known.entry(id);
+        let place = place.or_insert_with(|| places.find(|&at| value_at(at).is_some()));
+        place.and_then(value_at)
+    }
+
+    fn class_map(&self) -> Option<&'a Dictionary> {
+        get_dict(self.doc, get_dict_entry(self.doc, self.root?, b"ClassMap")?)
     }
 }
 

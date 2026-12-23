@@ -1215,6 +1215,25 @@ fixtures! { structure;
             &[td.clone(), th, td],
         ])
     };
+    "struct-attribute-classes" => "a table and a figure whose attributes come from classes (/C and /ClassMap): the scope and span of a header cell and the bounding box; one data cell overrides the span of its class, and one header cell has an object for each attribute, the last a stream", || {
+        let mut d = basic();
+        d.class_map.set("column", dictionary! { "O" => "Table", "Scope" => "Column" });
+        d.class_map.set("wide", dictionary! { "O" => "Table", "ColSpan" => 2 });
+        d.class_map.set("picture", vec![dictionary! { "O" => "Layout", "Placement" => "Block" }.into(), dictionary! { "O" => "Layout", "BBox" => rect([72.0, 400.0, 172.0, 500.0]) }.into()]);
+        let scope = d.d.add_object(lopdf::Stream::new(dictionary! { "O" => "Table", "Scope" => "Column", "ColSpan" => Object::Null }, vec![]));
+        let t = d.elem(None, "Table");
+        for (r, columns) in [(0, 2), (1, 3), (2, 3)] { let tr = d.elem(Some(t), "TR"); for c in 0..columns {
+            let cell = d.elem(Some(tr), if r == 0 { "TH" } else { "TD" });
+            match (r, c) {
+                (0, 0) => d.set(cell, "C", vec![name("column"), name("wide")]),
+                (0, 1) => d.set(cell, "A", vec![dictionary! { "O" => "Table", "ColSpan" => 2 }.into(), dictionary! { "O" => "Table", "ColSpan" => 1 }.into(), scope.into()]),
+                (2, 0) => { d.set(cell, "C", name("wide")); d.set(cell, "A", dictionary! { "O" => "Table", "ColSpan" => 1 }); }
+                _ => {}
+            }
+            d.text(cell, 0, 72.0 + 120.0 * c as f32, 620.0 - 20.0 * r as f32, 12.0, "Cell"); } }
+        let f = d.figure(None, 0, 72.0, 400.0, Some("A blue square")); d.set(f, "A", dictionary! { "O" => "Layout", "Placement" => "Block" }); d.set(f, "C", name("picture"));
+        d.finish()
+    };
     "struct-table-one-row" => "a table of one row of data cells", || {
         let mut d = basic(); let t = d.elem(None, "Table"); let tr = d.elem(Some(t), "TR");
         for c in 0..2 { let cell = d.elem(Some(tr), "TD"); d.text(cell, 0, 72.0 + 120.0 * c as f32, 620.0, 12.0, "Cell"); }
