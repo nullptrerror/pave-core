@@ -17,6 +17,10 @@ const codes = records
   .filter((record) => field(record, 'Type') === 'language')
   .map((record) => field(record, 'Subtag'))
   .filter((code) => /^[a-z]{2,3}$/.test(code));
+const scripts = records
+  .filter((record) => field(record, 'Type') === 'language' && field(record, 'Suppress-Script'))
+  .map((record) => [field(record, 'Subtag'), field(record, 'Suppress-Script')])
+  .sort(([a], [b]) => (a < b ? -1 : 1));
 if (!date || codes.length < 8000) throw new Error('This is not the language subtag registry.');
 
 // The place of a code: the two-letter codes in order, then the three-letter codes.
@@ -26,23 +30,34 @@ const place = (code) =>
 const words = new Array(Math.ceil((26 ** 2 + 26 ** 3) / 64)).fill(0n);
 for (const code of codes) words[place(code) >> 6] |= 1n << BigInt(place(code) & 63);
 
+/** Items with a comma after each, as many on a line as fit. */
+const wrapped = (items) => {
+  const lines = ['   '];
+  for (const item of items) {
+    if (lines.at(-1).length + item.length > 98) lines.push('   ');
+    lines[lines.length - 1] += ` ${item},`;
+  }
+  return lines.join('\n');
+};
 const literal = (word) => `0x${word.toString(16).padStart(16, '0')}`;
-const lines = [];
-for (let i = 0; i < words.length; i += 4) {
-  lines.push(`    ${words.slice(i, i + 4).map(literal).join(', ')},`);
-}
 fs.writeFileSync(
   fileURLToPath(OUTPUT),
   `// Copyright 2026 Matias Miranda Noriega (NullPtrError)
 // SPDX-License-Identifier: MPL-2.0
 
-//! The two-letter and three-letter language codes of the IANA Language Subtag Registry of
+//! The language codes and usual scripts of the IANA Language Subtag Registry of
 //! ${date} (public domain). Made by \`tools/language-codes.mjs\`; do not edit.
 
 /// One bit for each possible code: \`aa\` to \`zz\`, then \`aaa\` to \`zzz\`.
 #[rustfmt::skip]
 pub const REGISTERED: [u64; ${words.length}] = [
-${lines.join('\n')}
+${wrapped(words.map(literal))}
+];
+
+/// The languages with one usual script (\`Suppress-Script\`), sorted by their code.
+#[rustfmt::skip]
+pub const USUAL_SCRIPTS: [(&str, &str); ${scripts.length}] = [
+${wrapped(scripts.map(([code, script]) => `("${code}", "${script}")`))}
 ];
 `,
 );

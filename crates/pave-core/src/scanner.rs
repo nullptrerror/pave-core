@@ -22,6 +22,7 @@ use crate::rules::{
     lists::{check_list_numbering, check_list_tagging},
     media::check_media_clips,
     notes::check_notes,
+    other_script::check_other_scripts,
     part_2::check_part_2,
     readable::{check_readable, Readable},
     scanned::check_scanned_pages,
@@ -197,6 +198,7 @@ impl Scanner {
         run!(&mut collector, check_media_clips(ctx));
         run!(&mut collector, check_encryption(doc));
 
+        let document_lang = crate::language::entry(doc, ctx.catalog);
         let document_has_lang = crate::language::is_declared(doc, ctx.catalog);
         let files = |c: &mut IssueCollector| {
             run!(c, check_file_specifications(doc, ctx.catalog));
@@ -232,6 +234,10 @@ impl Scanner {
             run!(c, check_readable(ctx, model, content, readable));
             run!(c, check_link_text(model, content));
             run!(c, check_languages(model, content, document_has_lang));
+            run!(
+                c,
+                check_other_scripts(model, content, document_lang.as_deref())
+            );
         };
         let check_contrast = |doc, content, c: &mut IssueCollector| {
             hooks.check_contrast(doc, content, c);
