@@ -149,6 +149,9 @@ fn check_text_on_page<'p>(
     let mut last_marks: Option<(usize, bool, bool, bool)> = None;
     let mut page_passes: usize = 0;
     for leaf in page.leaves.iter().filter(|l| l.kind == LeafKind::Text) {
+        // Assistive technology passes over artifacts, such as page numbers, so WCAG does not ask for
+        // their language. ISO 14289-1, 7.2 does for all text.
+        let standards = if leaf.artifact { &["pdfua"] } else { UA_WCAG };
         let ptr = std::sync::Arc::as_ptr(&leaf.marks) as *const () as usize;
         let (no_actual_scope, has_lang, actual_text) = match last_marks {
             Some((cached_ptr, a, b, c)) if cached_ptr == ptr => (a, b, c),
@@ -180,7 +183,7 @@ fn check_text_on_page<'p>(
                     "text-language/undetermined",
                     "Language of this text is not declared",
                     "failed",
-                    UA_WCAG,
+                    standards,
                     Occurrence::at(Some(page_number), leaf.reported(i)),
                 );
             }

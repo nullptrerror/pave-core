@@ -11,6 +11,7 @@ If a limit or damage in the file stops a check, the report has a finding with th
 | `page-tree/not-checked` | all | The page tree is more than 256 levels deep or has more than twice as many entries as the file has objects. Also if pages cannot be found. |
 | `page-content/not-checked` | all | The content of a page is over one of the limits below. Also if it is damaged. |
 | `structure-tree/not-checked` | all | Structure elements are nested more than 256 levels deep. |
+| `header-cells/not-checked` | WCAG, PDF/UA-2 | A table has more than 1,000 columns and header cells that do not say what they apply to. |
 | `font-program/not-checked` | PDF/UA | A font program has more than 64 MiB, or all of them together more than 512 MiB. Also if a font program cannot be read. |
 | `text-contrast/not-checked` | WCAG | What is painted behind the text of a page takes too much work, or an image there has more than 16,777,216 pixels or 128 MiB. Also if that image or the colour of the text cannot be read. |
 
@@ -42,5 +43,4 @@ These limits do not show in the report. Files that reach them are rare.
 | Entries of all `/RoleMapNS` dictionaries together | 100,000 |
 | Entries of a `/Differences` array | 1,024 |
 | A CMap | 8 MiB and 256 code space ranges |
-| Columns of a table | 1,000: the headers of a wider table are not checked against its cells |
 | Objects of a file whose cross-reference table has to be rebuilt | 1,000,000 |

@@ -146,6 +146,11 @@ fn parts_of(leaf: &Leaf) -> Parts {
 }
 
 impl Readable {
+    /// Whether the element holds nothing at all or only white space, as far as could be read.
+    pub fn is_empty(&self, index: usize) -> bool {
+        self.parts[index] & !UNREAD == 0
+    }
+
     pub fn new(model: &StructureModel, pages: &[PageContent]) -> Self {
         let count = model.elements.len();
         let mut readable = Readable {
@@ -315,13 +320,13 @@ pub fn check_readable(
     ctx: &ValidationContext,
     model: &StructureModel,
     pages: &[PageContent],
+    readable: &Readable,
     collector: &mut IssueCollector,
 ) {
-    let readable = Readable::new(model, pages);
-    check_blank_elements(model, &readable, collector);
-    check_link_names(ctx, model, &readable, collector);
-    check_tagged_images(ctx, model, pages, &readable, collector);
-    check_drawn_text(model, pages, &readable, collector);
+    check_blank_elements(model, readable, collector);
+    check_link_names(ctx, model, readable, collector);
+    check_tagged_images(ctx, model, pages, readable, collector);
+    check_drawn_text(model, pages, readable, collector);
 }
 
 /// Structure types whose elements should hold text.

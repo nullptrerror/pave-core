@@ -3111,6 +3111,61 @@ fn wcag_needs_no_scope_where_the_place_of_a_header_cell_is_clear() {
     assert_eq!(found("struct-table-th-no-scope"), [no_scope(5)]);
     assert_eq!(failures("struct-table-th-no-scope", "wcag"), [""; 0]);
     assert_eq!(found("struct-table-th-places"), [no_scope(5), unclear(1)]);
+    // An empty cell in the corner is no data, and a `NonStruct` element is no structure.
+    assert_eq!(found("struct-table-th-empty-corner"), [no_scope(4)]);
+    assert_eq!(found("struct-table-th-nonstruct"), [no_scope(3)]);
+}
+
+/// Where the header cells of a very wide table are is not known, which is no failure of WCAG.
+#[test]
+fn a_very_wide_table_is_not_checked_for_the_place_of_its_headers() {
+    use lopdf::dictionary;
+    for (columns, expected) in [(999, "passed"), (1_000, "not-checked")] {
+        let mut d = fixture_suite::cases::basic();
+        let table = d.elem(None, "Table");
+        for (row, role) in ["TH", "TD"].into_iter().enumerate() {
+            let row_element = d.elem(Some(table), "TR");
+            for (column, span) in [columns, 1].into_iter().enumerate() {
+                let cell = d.elem(Some(row_element), role);
+                d.set(cell, "A", dictionary! { "O" => "Table", "ColSpan" => span });
+                let (x, y) = (72.0 + 120.0 * column as f32, 620.0 - 20.0 * row as f32);
+                d.text(cell, 0, x, y, 12.0, "Cell");
+            }
+        }
+        let report = Scanner::scan_bytes(&d.finish(), "wide.pdf", None).expect("scan");
+        assert_eq!(report.results.wcag.status, expected, "{columns} columns");
+        let mut issues = report.issues.iter();
+        let no_scope = issues.find(|i| i.id == "header-cells/no-scope");
+        assert_eq!(no_scope.expect("finding").occurrence_count, 2);
+    }
+}
+
+/// Every field that a page shows needs a name. Fields are told apart by their names (`/T`), and a
+/// field does not inherit the description (`/TU`) of the one above it (ISO 32000-1, 12.7.3).
+#[test]
+fn every_form_field_needs_its_own_description() {
+    let missing = "field-name/missing";
+    let unnamed = |name: &str| places(missing, name);
+    assert_eq!(unnamed("annot-field-unlisted").len(), 2);
+    assert_eq!(unnamed("annot-fields-inherit-type").len(), 2);
+    for name in [
+        "annot-field-unlisted-named",
+        "annot-fields-inherit-type-named",
+        "annot-field-two-widgets",
+    ] {
+        assert_eq!(failures(name, "pdfua"), [""; 0], "{name}");
+        assert_eq!(failures(name, "wcag"), [""; 0], "{name}");
+    }
+}
+
+/// Artifacts are not read aloud, so WCAG does not ask for their language.
+#[test]
+fn the_language_of_artifacts_only_matters_for_pdfua() {
+    let name = "doc-lang-on-elements-artifacts";
+    let finding = "text-language/undetermined".to_string();
+    assert_eq!(places(&finding, name).len(), 2);
+    assert!(failures(name, "pdfua").contains(&finding));
+    assert!(!failures(name, "wcag").contains(&finding));
 }
 
 /// A structure element finds its content by an identifier. It has to stand for one sequence of its

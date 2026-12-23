@@ -626,6 +626,33 @@ fn push_button(d: &mut Doc, caption: Option<&str>) {
     d.fields.push(field.into());
 }
 
+/// A field named address with two text fields below it that are merged with their widgets and
+/// inherit their type. `above` and `below` are the descriptions (`/TU`) of the field and of those
+/// below it, which have the names `names`.
+fn address_fields(above: Option<&str>, below: Option<&str>, names: [Option<&str>; 2]) -> Vec<u8> {
+    let mut d = basic();
+    let kids = [600.0, 560.0].map(|y| text_field(&mut d, y, below, true));
+    d.fields.clear();
+    let mut field = dictionary! { "T" => text_string("address"), "FT" => "Tx",
+    "Kids" => kids.iter().map(|&kid| kid.into()).collect::<Vec<lopdf::Object>>() };
+    if let Some(above) = above {
+        field.set("TU", text_string(above));
+    }
+    let field = d.d.add_object(field);
+    d.fields.push(field.into());
+    for (kid, name) in kids.into_iter().zip(names) {
+        let kid = d.d.get_dictionary_mut(kid).unwrap();
+        kid.set("Parent", field);
+        kid.remove(b"T");
+        // A widget without a name can repeat the type of its field.
+        if let Some(name) = name {
+            kid.remove(b"FT");
+            kid.set("T", text_string(name));
+        }
+    }
+    d.finish()
+}
+
 /// A text form field whose widget's OBJR is in `owner` (none: not in the structure tree).
 fn text_field_in(
     d: &mut Doc,
@@ -683,6 +710,13 @@ fixtures! { basics;
         let mut d = language_on_elements();
         let x = super::builder::xmp(Some("ADA fixture"), Some(1)).replace("x-default\">ADA fixture</rdf:li>", "x-default\">ADA fixture</rdf:li><rdf:li xml:lang=\"en-US\">ADA fixture</rdf:li>");
         d.meta.xmp_raw = Some(Some(x)); d.finish()
+    };
+    "doc-lang-on-elements-artifacts" => "no /Lang in the catalog, but on every element; a page number and a running title are artifacts, for which ISO 14289-1, 7.2 asks for a language and WCAG does not", || {
+        let mut d = language_on_elements();
+        let artifact = |x: f32, text: &str| format!("/Artifact <</Type /Pagination>> BDC BT /F1 12 Tf {x} 40 Td {} Tj ET EMC", pdf_str(text));
+        d.draw(0, &artifact(300.0, "1"));
+        d.draw(0, &artifact(72.0, "Annual report"));
+        d.finish()
     };
     "doc-lang-on-elements-title-default" => "no /Lang in the catalog; every element declares a language, but the XMP title only has x-default", || language_on_elements().finish();
     "doc-no-title" => "no title in the Info dictionary or XMP", || { let mut d = basic(); d.meta.title = None; d.meta.xmp_title = None; d.finish() };
@@ -1280,6 +1314,27 @@ fixtures! { structure;
             let cell = d.elem(Some(tr), if r == 0 || c == 0 { "TH" } else { "TD" }); d.text(cell, 0, 72.0 + 120.0 * c as f32, y, 12.0, "Cell"); } }
         d.finish()
     };
+    "struct-table-th-empty-corner" => "a table without Scope whose header cells are in the first row and column, with an empty data cell in the corner (WCAG technique PDF6)", || {
+        let mut d = basic(); let t = d.elem(None, "Table");
+        for r in 0..3 { let tr = d.elem(Some(t), "TR"); for c in 0..3 {
+            let is_header = (r == 0) != (c == 0);
+            let cell = d.elem(Some(tr), if is_header { "TH" } else { "TD" });
+            d.text(cell, 0, 72.0 + 120.0 * c as f32, 620.0 - 20.0 * r as f32, 12.0, if r + c == 0 { " " } else { "Cell" }); } }
+        d.finish()
+    };
+    "struct-table-th-nonstruct" => "a table without Scope whose header row and first data cell are each in a NonStruct element (ISO 32000-1, Table 333)", || {
+        let mut d = basic(); let t = d.elem(None, "Table");
+        for r in 0..3 {
+            let above = if r == 0 { d.elem(Some(t), "NonStruct") } else { t };
+            let tr = d.elem(Some(above), "TR");
+            for c in 0..3 {
+                let above = if r == 1 && c == 0 { d.elem(Some(tr), "NonStruct") } else { tr };
+                let cell = d.elem(Some(above), if r == 0 { "TH" } else { "TD" });
+                d.text(cell, 0, 72.0 + 120.0 * c as f32, 620.0 - 20.0 * r as f32, 12.0, "Cell");
+            }
+        }
+        d.finish()
+    };
     "struct-table-th-places" => "a table without Scope and Headers: a header row, a header cell that spans two rows and starts them, a title across the table, and a header cell between data cells", || {
         let (th, td) = (("TH", dictionary! {}), ("TD", dictionary! {}));
         table(&[
@@ -1767,6 +1822,24 @@ fixtures! { annotations;
     "annot-url-text-no-link" => "a URL written as text with no link annotation", || { let mut d = basic(); d.para(None, 0, 620.0, "See https://example.com/ for more."); d.finish() };
     "annot-field-ok" => "a text field with TU in a Form element", || { let mut d = basic(); text_field(&mut d, 600.0, Some("Your name"), true); d.finish() };
     "annot-field-no-tu" => "a text field without TU in a Form element", || { let mut d = basic(); text_field(&mut d, 600.0, None, true); d.finish() };
+    "annot-field-unlisted" => "two text fields without TU that the page shows, but that no /AcroForm lists; one is below a field named person", || {
+        let mut d = basic();
+        text_field(&mut d, 600.0, None, true);
+        let kid = text_field(&mut d, 560.0, None, true);
+        d.fields.clear();
+        let person = d.d.add_object(dictionary! { "T" => text_string("person"), "Kids" => vec![kid.into()] });
+        d.d.get_dictionary_mut(kid).unwrap().set("Parent", person);
+        d.finish()
+    };
+    "annot-field-unlisted-named" => "a text field with TU that no /AcroForm lists", || {
+        let mut d = basic();
+        text_field(&mut d, 600.0, Some("Name"), true);
+        d.fields.clear();
+        d.finish()
+    };
+    "annot-fields-inherit-type" => "two fields that inherit /FT from a field with TU, but have no TU of their own (ISO 32000-1, Table 220)", || address_fields(Some("Address"), None, [Some("street"), Some("city")]);
+    "annot-fields-inherit-type-named" => "two fields with TU that inherit /FT from a field without TU", || address_fields(None, Some("Part of the address"), [Some("street"), Some("city")]);
+    "annot-field-two-widgets" => "one field with TU and two widgets that repeat its /FT, but have no /T of their own (ISO 32000-1, 12.7.3)", || address_fields(Some("Address"), None, [None, None]);
     "annot-fields-no-tu" => "two text fields without TU, both kids of a field named person", || {
         let mut d = basic();
         let kids = [("first", 600.0), ("last", 560.0)].map(|(title, y)| {
