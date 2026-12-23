@@ -140,6 +140,8 @@ Set the first to 0 and remove the second before you compare or hash reports. The
 - `nothingToCheck`: there are rules for the criterion, but they found nothing in the document that it is about, such as a form field.
 - `notChecked`: nothing was checked. There is no rule for the criterion, or the scan could not be finished. The rules for 1.3.2, 1.4.1 and 1.4.11 each look at one thing: tagged texts below each other, links within a text, and form fields. These criteria are also here if the document has no such thing.
 
+[docs/accuracy.md](docs/accuracy.md) says how often the results agree with two public sets of test files.
+
 See [docs/release.md](docs/release.md) for the release and distribution workflow (npm trusted publishing with provenance, GitHub Releases CLI binaries, and crates.io prerequisites).
 
 ## Licence
