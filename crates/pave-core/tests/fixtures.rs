@@ -4127,3 +4127,34 @@ fn boxes_are_in_order() {
     let side = |name: &str| bounds[name].as_f64().unwrap();
     assert!(side("left") < side("right") && side("bottom") < side("top"));
 }
+
+/// Links that differ from the text around them only by a similar colour (WCAG 2.2, 1.4.1).
+#[test]
+fn links_need_more_than_a_similar_colour() {
+    let found = listed("link-color/similar", "link-color-similar");
+    let texts: Vec<&str> = found
+        .iter()
+        .map(|place| {
+            let context = place["context"].as_str().unwrap();
+            let start = "Contrast ratio 1.31:1 to the text around it (minimum 3.0:1): ";
+            context.strip_prefix(start).expect(context)
+        })
+        .collect();
+    let expected = [
+        "\"this guide\"",
+        "\"the end\"",
+        "\"Our start\"",
+        "\"underlined text\"",
+        "\"a white border\"",
+        "\"3\"",
+        "\"long words\"",
+        "\"upwards\"",
+    ];
+    assert_eq!(texts, expected);
+    assert_eq!(found[0]["element"]["path"], "Document/P[2]/Link");
+    assert_eq!(whole(&found[0]), [1, 158, 617, 230, 630]);
+    for name in ["link-color-signs", "link-color-elsewhere"] {
+        let found = listed("link-color/similar", name);
+        assert!(found.is_empty(), "{name}: {found:?}");
+    }
+}

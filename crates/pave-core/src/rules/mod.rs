@@ -12,6 +12,7 @@ pub mod extra;
 pub mod font_programs;
 pub mod fonts;
 pub mod headings;
+pub mod link_color;
 pub mod lists;
 pub mod marked_ids;
 pub mod media;

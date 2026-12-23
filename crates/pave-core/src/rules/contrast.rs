@@ -374,7 +374,7 @@ fn page_text_roi(page: &PageContent, page_box: Option<Bounds>) -> Option<[f64; 4
 
 /// Whether the contrast of a leaf is checked: a text that the page shows, unless it is an artifact
 /// that says that it is decoration.
-fn is_checked(leaf: &Leaf) -> bool {
+pub(crate) fn is_checked(leaf: &Leaf) -> bool {
     /// No paint at all (ISO 32000-1, Table 106).
     const INVISIBLE: i64 = 3;
     let is_decoration = |mark: &Mark| {
@@ -531,7 +531,7 @@ impl Paint {
 }
 
 /// Whether the stroke of a text has the colour of its fill and is as opaque.
-fn is_stroked_like_filled(leaf: &Leaf) -> bool {
+pub(crate) fn is_stroked_like_filled(leaf: &Leaf) -> bool {
     const TOLERANCE: f64 = 0.05;
     let is_close = |a: f64, b: f64| (a - b).abs() < TOLERANCE;
     let colors = (

@@ -4,7 +4,7 @@
 //! The fixtures: each a function building one PDF from `basic()`, a clean tagged PDF/UA document
 //! with a heading and a paragraph, changed in one way. Names say what is wrong; `about` says how.
 use super::builder::{name, pdf_str, rect, text_string, with_shorter_length, Doc, Fixture};
-use super::{appearances, icc, part_2, places, text_contrast};
+use super::{appearances, icc, links, part_2, places, text_contrast};
 use lopdf::{dictionary, Object, Stream};
 
 /// The clean document: a level-1 heading and a paragraph on one page.
@@ -461,6 +461,7 @@ pub fn all() -> Vec<Fixture> {
         fonts(),
         contrast(),
         place(),
+        link_color(),
     ]
     .into_iter()
     .flatten()
@@ -4803,6 +4804,12 @@ fn page_tree(doc: &mut lopdf::Document) -> &mut lopdf::Dictionary {
     let root = doc.catalog().unwrap().get(b"Pages").unwrap();
     let root = root.as_reference().unwrap();
     doc.get_dictionary_mut(root).unwrap()
+}
+
+fixtures! { link_color;
+    "link-color-similar" => "links in a text that only a dark blue tells from the black text around them: beside lines that are under and around the whole text, on two lines, and in a line that goes up the page", links::similar;
+    "link-color-signs" => "links in a text that have another sign than a similar colour: a colour with more contrast, a line, a background, a border, another font, size or slant, and web addresses", links::with_signs;
+    "link-color-elsewhere" => "links that have the colour of the text around them or no text around them: on a line of their own, in a list, in tables of contents, and in an index", links::elsewhere;
 }
 
 fixtures! { place;
