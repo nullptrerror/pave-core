@@ -7,6 +7,8 @@
 //! No entry of the file says that a list is ordered, so the labels have to show it: every item of
 //! the list has one, and they count upwards one by one in the same style.
 //!
+//! `list-label`: the label of a list item is in an `Lbl` element (ISO 32000-1, Table 336).
+//!
 //! `list-tagging`: the same labels show where a list is not tagged as one (Matterhorn 16-003).
 
 use crate::collector::IssueCollector;
@@ -320,6 +322,57 @@ fn numbering(model: &StructureModel, index: usize) -> Option<(String, bool)> {
         .map(|inherited| (inherited, false))
 }
 
+/// What the items of the list `index` start with, if that is a label in all of them, but in no
+/// `Lbl` element. `labels` are the numbers that the items start with.
+fn labels_in_bodies(
+    model: &StructureModel,
+    index: usize,
+    pages: &[PageContent],
+    labels: Option<&[Label]>,
+) -> Option<String> {
+    let is = |kid: usize, tag: &str| model.elements[kid].mapped == tag;
+    let items: Vec<usize> = model
+        .kid_elements(index)
+        .filter(|&kid| is(kid, "LI"))
+        .collect();
+    let has_label = |&item: &usize| model.kid_elements(item).any(|kid| is(kid, "Lbl"));
+    if items.len() < 2 || items.iter().any(has_label) {
+        return None;
+    }
+    if let Some(labels) = labels {
+        Count::of(labels)?.style()?;
+        return Some(format!("{} and {}", labels[0].text, labels[1].text));
+    }
+    let bullet = |&item: &usize| {
+        let text = opening_text(model, item, pages);
+        let mut text = trimmed(&text).chars();
+        text.next()
+            .filter(|&c| is_bullet(c) && text.next().is_some())
+    };
+    let first = bullet(&items[0])?;
+    let mut others = items[1..].iter().map(bullet);
+    others.all(|c| c == Some(first)).then(|| first.to_string())
+}
+
+/// The value of `ListNumbering` and the bullet of the list `index`, if they do not go together.
+fn other_bullet(model: &StructureModel, index: usize, labels: &[Label]) -> Option<(String, char)> {
+    let first = labels.first()?.text.chars().next()?;
+    let is_label = |label: &Label| label.text.chars().eq([first]);
+    if !is_bullet(first) || !labels.iter().all(is_label) {
+        return None;
+    }
+    let value = own_numbering(model, index)?;
+    let kind = match first {
+        '\u{b7}' | '\u{2022}' | '\u{25cf}' | '\u{f0b7}' => "Disc",
+        '\u{25cb}' | '\u{25e6}' => "Circle",
+        '\u{25a0}' | '\u{25aa}' | '\u{25ab}' | '\u{f0a7}' => "Square",
+        _ => "",
+    };
+    let is_numbered = Style::ALL.iter().any(|s| s.name() == value) || value == "Ordered";
+    let is_other = |v: &&str| *v == value && !kind.is_empty() && *v != kind;
+    (is_numbered || ["Disc", "Circle", "Square"].iter().any(is_other)).then_some((value, first))
+}
+
 pub fn check_list_numbering(
     model: &StructureModel,
     pages: &[PageContent],
@@ -332,9 +385,39 @@ pub fn check_list_numbering(
         if element.mapped != "L" {
             continue;
         }
-        let Some(labels) = labels(model, index, pages) else {
+        let labels = labels(model, index, pages);
+        if let Some(start) = labels_in_bodies(model, index, pages, labels.as_deref()) {
+            let place = Occurrence {
+                context: Some(format!("The items start with {start}")),
+                ..model.location(index)
+            };
+            collector.add_issue(
+                "list-label/in-body",
+                "Labels of the list items are not tagged as Lbl",
+                "warning",
+                QUALITY,
+                model.named(index, place),
+            );
+        }
+        let Some(labels) = labels else {
             continue;
         };
+        if let Some((value, bullet)) = other_bullet(model, index, &labels) {
+            let place = Occurrence {
+                context: Some(format!(
+                    "ListNumbering is {value}, but the labels are {bullet}"
+                )),
+                ..model.location(index)
+            };
+            collector.add_issue(
+                "list-numbering/other-bullet",
+                "List with bullets states another style than its labels have",
+                "warning",
+                PDFUA,
+                model.named(index, place),
+            );
+            continue;
+        }
         let Some(style) = Count::of(&labels).and_then(|c| c.style()) else {
             continue;
         };

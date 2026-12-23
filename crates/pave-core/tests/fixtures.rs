@@ -1198,6 +1198,45 @@ fn ordered_lists_say_how_they_are_numbered() {
     }
 }
 
+/// ISO 32000-1, Tables 336 and 347: the label of a list item is in an `Lbl` element, and
+/// `ListNumbering` names the kind of label.
+#[test]
+fn labels_of_list_items_are_tagged_and_named() {
+    let name = "list-labels-in-body";
+    let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+    let issue = report.issues.iter().find(|i| i.id == "list-label/in-body");
+    let places = &issue.expect(name).occurrences;
+    let contexts: Vec<_> = places.iter().map(|o| o.context.as_deref()).collect();
+    assert_eq!(
+        contexts,
+        [
+            Some("The items start with 1. and 2."),
+            Some("The items start with \u{2022}")
+        ]
+    );
+
+    let name = "list-numbering-other-bullet";
+    let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+    let issue = report
+        .issues
+        .iter()
+        .find(|i| i.id == "list-numbering/other-bullet");
+    let places = &issue.expect(name).occurrences;
+    let contexts: Vec<_> = places.iter().map(|o| o.context.as_deref()).collect();
+    assert_eq!(
+        contexts,
+        [
+            Some("ListNumbering is Decimal, but the labels are \u{2022}"),
+            Some("ListNumbering is Square, but the labels are \u{2022}"),
+        ]
+    );
+
+    for name in ["list-labels-ok", "list-numbering-ok", "struct-list-ok"] {
+        assert_eq!(findings_of("list-label", name), [], "{name}");
+        assert_eq!(findings_of("list-numbering", name), [], "{name}");
+    }
+}
+
 /// Matterhorn 16-003: a list is tagged as one list. Bullets and numbers that count upwards show
 /// that paragraphs are a list, and that a list goes on in the next one.
 #[test]

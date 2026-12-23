@@ -51,6 +51,26 @@ fn labelled_list(
     list
 }
 
+/// A list whose items start with `bullet`, in an `Lbl` element if `tagged`.
+fn bulleted_list(d: &mut Doc, y: f32, bullet: char, tagged: bool) -> lopdf::ObjectId {
+    let list = d.elem(None, "L");
+    for y in [y, y - 20.0] {
+        let item = d.elem(Some(list), "LI");
+        let first = if tagged { "Lbl" } else { "LBody" };
+        let first = d.elem(Some(item), first);
+        let mcid = d.mcid(first, 0);
+        let code = u32::from(bullet);
+        d.draw(0, &format!("/Span <</MCID {mcid} /ActualText <FEFF{code:04X}>>> BDC BT /F1 12 Tf 72 {y} Td (-) Tj ET EMC"));
+        let body = if tagged {
+            d.elem(Some(item), "LBody")
+        } else {
+            first
+        };
+        d.text(body, 0, 110.0, y, 12.0, "Item");
+    }
+    list
+}
+
 /// Adds `levels` objects, each made by `node` from the id of the next one, and returns the first.
 fn doubled(
     d: &mut Doc,
@@ -960,6 +980,42 @@ fixtures! { structure;
     };
     "list-numbering-other-style" => "a list with the labels i. and ii. whose ListNumbering is Decimal (ISO 32000-1, Table 347)", || {
         let mut d = basic(); let l = labelled_list(&mut d, None, 620.0, &["i.", "ii."]); d.set(l, "A", list_numbering("Decimal")); d.finish()
+    };
+    "list-numbering-other-bullet" => "two lists with the label \u{2022}: one whose ListNumbering is Decimal, and one whose ListNumbering is Square (ISO 32000-1, Table 347)", || {
+        let mut d = basic();
+        for (y, style) in [(620.0, "Decimal"), (560.0, "Square")] {
+            let list = bulleted_list(&mut d, y, '\u{2022}', true);
+            d.set(list, "A", list_numbering(style));
+        }
+        d.finish()
+    };
+    "list-labels-in-body" => "a list whose items start with 1. and 2. and a list whose items start with a bullet, all in the LBody elements (ISO 32000-1, Table 336)", || {
+        let mut d = basic();
+        let list = d.elem(None, "L");
+        d.set(list, "A", list_numbering("Decimal"));
+        for (text, y) in [("1. First", 620.0), ("2. Second", 600.0)] {
+            let item = d.elem(Some(list), "LI");
+            let body = d.elem(Some(item), "LBody");
+            d.text(body, 0, 72.0, y, 12.0, text);
+        }
+        bulleted_list(&mut d, 560.0, '\u{2022}', false);
+        d.finish()
+    };
+    "list-labels-ok" => "lists with bullets and the right ListNumbering or none, and lists without labels: plain text, years, one item", || {
+        let mut d = basic();
+        for (y, bullet, style) in [(640.0, '\u{2022}', "Disc"), (600.0, '\u{25aa}', "Square"), (560.0, '\u{27a2}', "Disc"), (520.0, '\u{2022}', "Unordered")] {
+            let list = bulleted_list(&mut d, y, bullet, true);
+            d.set(list, "A", list_numbering(style));
+        }
+        for (y, items) in [(480.0, &["First", "Second"][..]), (440.0, &["2019 was dry", "2020 was wet"]), (400.0, &["1. Alone"])] {
+            let list = d.elem(None, "L");
+            for (i, text) in items.iter().enumerate() {
+                let item = d.elem(Some(list), "LI");
+                let body = d.elem(Some(item), "LBody");
+                d.text(body, 0, 72.0, y - 20.0 * i as f32, 12.0, text);
+            }
+        }
+        d.finish()
     };
     "list-numbering-ok" => "lists whose ListNumbering comes from an attribute class or an outer list, and lists that need none: bullets, years, one item", || {
         let mut d = basic(); d.class_map.set("Roman", list_numbering("UpperRoman"));
