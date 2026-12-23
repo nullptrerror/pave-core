@@ -1,0 +1,135 @@
+{
+  "schemaVersion": "2.0",
+  "detail": "compact",
+  "document": {
+    "fileName": "struct-table-th-places.pdf",
+    "pages": 1,
+    "sizeBytes": 9972
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 130,
+        "warned": 0,
+        "failed": 6
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "counts": {
+        "passed": 143,
+        "warned": 0,
+        "failed": 1
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 6,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "header-cells/no-scope",
+      "caption": "Header cell does not say which cells it applies to (/Scope)",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.5",
+        "Matterhorn 15-003",
+        "WCAG 2.2, 1.3.1"
+      ],
+      "occurrenceCount": 5,
+      "pages": {
+        "1": 5
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 617.6,
+            "right": 100.8,
+            "top": 629.6
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 192.0,
+            "bottom": 617.6,
+            "right": 220.8,
+            "top": 629.6
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 312.0,
+            "bottom": 617.6,
+            "right": 340.8,
+            "top": 629.6
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 597.6,
+            "right": 100.8,
+            "top": 609.6
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 557.6,
+            "right": 100.8,
+            "top": 569.6
+          }
+        }
+      ]
+    },
+    {
+      "id": "header-cells/unassociated",
+      "caption": "Header cell does not apply to any data cell",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.5",
+        "Matterhorn 15-003",
+        "WCAG 2.2, 1.3.1"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 192.0,
+            "bottom": 537.6,
+            "right": 220.8,
+            "top": 549.6
+          }
+        }
+      ]
+    }
+  ]
+}

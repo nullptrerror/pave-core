@@ -1026,11 +1026,11 @@ fn header_cells_need_a_scope_only_without_headers_and_ids() {
         ("struct-table-headers-ids", vec![]),
         (
             "struct-table-headers-ids-partial",
-            vec!["header-cells/unassociated"],
+            vec!["header-cells/no-scope"],
         ),
         (
             "struct-table-headers-unknown",
-            vec!["header-cells/unassociated"],
+            vec!["header-cells/no-scope"],
         ),
     ] {
         assert_eq!(failures(name, "pdfua"), expected, "{name}");
@@ -2546,4 +2546,24 @@ fn text_strings_can_be_in_utf8() {
     };
     assert_eq!(found("doc-text-utf8"), [""; 0]);
     assert_eq!(found("doc-text-utf8-empty"), ["figure-alt/missing"]);
+}
+
+/// ISO 14289-1, 7.5 asks for a `/Scope` on every header cell if `/Headers` do not connect the
+/// cells. WCAG 1.3.1 only needs relations that software can determine, and it can if a header cell
+/// starts a row, or if there is no data cell in its row or column.
+#[test]
+fn wcag_needs_no_scope_where_the_place_of_a_header_cell_is_clear() {
+    let found = |name: &str| {
+        let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+        let found = report.issues.into_iter();
+        let found = found.filter(|i| i.id.starts_with("header-cells/"));
+        found
+            .map(|i| (i.id, i.standards.len(), i.occurrence_count))
+            .collect::<Vec<_>>()
+    };
+    let no_scope = |count| ("header-cells/no-scope".to_string(), 1, count);
+    let unclear = |count| ("header-cells/unassociated".to_string(), 2, count);
+    assert_eq!(found("struct-table-th-no-scope"), [no_scope(5)]);
+    assert_eq!(failures("struct-table-th-no-scope", "wcag"), [""; 0]);
+    assert_eq!(found("struct-table-th-places"), [no_scope(5), unclear(1)]);
 }

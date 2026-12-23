@@ -23,9 +23,9 @@
     "wcag": {
       "status": "failed",
       "counts": {
-        "passed": 69,
+        "passed": 70,
         "warned": 0,
-        "failed": 2
+        "failed": 1
       }
     },
     "quality": {
@@ -39,12 +39,11 @@
   },
   "issues": [
     {
-      "id": "header-cells/unassociated",
-      "caption": "Header cell does not apply to any data cell",
+      "id": "header-cells/no-scope",
+      "caption": "Header cell does not say which cells it applies to (/Scope)",
       "status": "failed",
       "standards": [
-        "pdfua",
-        "wcag"
+        "pdfua"
       ],
       "references": [
         "ISO 14289-1:2014, 7.5",
