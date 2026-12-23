@@ -6,88 +6,70 @@
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
-use pave_core::Scanner;
+mod args;
+mod summary;
+
+use args::{Command, Format, Scan};
+use pave_core::{ScanReport, Scanner};
 use std::env;
 use std::fs;
+use std::io::{BufWriter, Write};
 use std::path::Path;
 use std::process;
 
+/// The exit code for a file that fails a standard given with `--check`.
+const NOT_MET: i32 = 2;
+
 fn main() {
-    let args: Vec<String> = env::args().collect();
-    if args.len() < 2 {
-        eprintln!("Usage: pave <input.pdf> [-o <output.json>] [--minify]");
-        eprintln!(
-            "       pave --batch [--minify]   (scans \"<input.pdf>\\t<output.json>\" lines from stdin)"
-        );
+    let command = args::parse(env::args_os().skip(1)).unwrap_or_else(|e| {
+        eprintln!("{e}\nTry 'pave --help' for the options.");
         process::exit(1);
+    });
+    match command {
+        Command::Help => print!("{}", args::HELP),
+        Command::Version => println!("pave {}", env!("CARGO_PKG_VERSION")),
+        Command::Batch { minify } => batch(minify),
+        Command::Scan(options) => process::exit(scan(&options).unwrap_or_else(|e| {
+            eprintln!("{e}");
+            1
+        })),
     }
-    if args[1] == "--batch" {
-        return batch(&args[2..]);
-    }
+}
 
-    let pdf_path = &args[1];
-    let mut output_path = None;
-    let mut minify = false;
-
-    let mut i = 2;
-    while i < args.len() {
-        match args[i].as_str() {
-            "-o" if i + 1 < args.len() => {
-                output_path = Some(&args[i + 1]);
-                i += 2;
-            }
-            "--minify" => {
-                minify = true;
-                i += 1;
-            }
-            other => {
-                eprintln!("Unknown argument: {other}");
-                process::exit(1);
-            }
-        }
-    }
-
-    let bytes = match fs::read(pdf_path) {
-        Ok(b) => b,
-        Err(e) => {
-            eprintln!("Failed to read {pdf_path}: {e}");
-            process::exit(1);
-        }
-    };
-
-    let file_name = Path::new(pdf_path)
+fn scan_file(input: &Path) -> Result<ScanReport, String> {
+    let path = input.display().to_string();
+    let bytes = fs::read(input).map_err(|e| format!("Failed to read {path}: {e}"))?;
+    let file_name = input
         .file_name()
         .and_then(|n| n.to_str())
         .unwrap_or("document.pdf");
+    let report = Scanner::scan_bytes(&bytes, file_name, Some(path.clone()));
+    // The process ends soon, and then the system takes back large buffers at once.
+    std::mem::forget(bytes);
+    report.map_err(|e| format!("Scan error: {e}"))
+}
 
-    let report = match Scanner::scan_bytes(&bytes, file_name, Some(pdf_path.clone())) {
-        Ok(r) => r,
-        Err(e) => {
-            eprintln!("Scan error: {e}");
-            process::exit(1);
-        }
+/// Scans one file, writes its report, and returns the exit code.
+fn scan(options: &Scan) -> Result<i32, String> {
+    let report = scan_file(&options.input)?;
+    let failed = |e: String| format!("Failed to write the report: {e}");
+    let output: Box<dyn Write> = match &options.output {
+        Some(path) => Box::new(fs::File::create(path).map_err(|e| failed(e.to_string()))?),
+        None => Box::new(std::io::stdout().lock()),
     };
-
-    let written = match output_path {
-        Some(out) => fs::File::create(out)
-            .map_err(|e| e.to_string())
-            .and_then(|file| {
-                report.write_json(std::io::BufWriter::with_capacity(4 << 20, file), minify)
-            }),
-        None => report
-            .write_json(
-                std::io::BufWriter::with_capacity(4 << 20, std::io::stdout().lock()),
-                minify,
-            )
-            .map(|()| println!()),
-    };
-    if let Err(e) = written {
-        eprintln!("Failed to write the report: {e}");
-        process::exit(1);
+    let mut output = BufWriter::with_capacity(4 << 20, output);
+    match options.format {
+        Format::Text => summary::write(&mut output, &report).map_err(|e| e.to_string()),
+        Format::Json { minify } => report.write_json(&mut output, minify).and_then(|()| {
+            let end = if options.output.is_none() { "\n" } else { "" };
+            output.write_all(end.as_bytes()).map_err(|e| e.to_string())
+        }),
     }
+    .and_then(|()| output.flush().map_err(|e| e.to_string()))
+    .map_err(failed)?;
 
-    if let Some(out) = output_path {
-        eprintln!("Saved report to: {out}");
+    if let Some(path) = &options.output {
+        eprintln!("Saved report to: {}", path.display());
         eprintln!(
             "Pages: {} | PDF/UA: {} (passed {}, warned {}, failed {}) | Issues: {}",
             report.document.pages,
@@ -98,25 +80,15 @@ fn main() {
             report.issues.len(),
         );
     }
-    // Single-file process exits immediately; let the OS reclaim large buffers at once.
+    let is_met = options.checks.iter().all(|c| c.is_met(&report));
     std::mem::forget(report);
-    std::mem::forget(bytes);
+    Ok(if is_met { 0 } else { NOT_MET })
 }
 
 /// Scans multiple PDFs in one long-lived process: reads `"<input.pdf>\t<output.json>"` lines
 /// from stdin and writes `"ok\t<ms>"` or `"error\t<ms>\t<message>"` to stdout.
-fn batch(flags: &[String]) {
-    use std::io::{BufRead, Write};
-    let mut minify = false;
-    for flag in flags {
-        match flag.as_str() {
-            "--minify" => minify = true,
-            other => {
-                eprintln!("Unknown argument: {other}");
-                process::exit(1);
-            }
-        }
-    }
+fn batch(minify: bool) {
+    use std::io::BufRead;
     let mut answers = std::io::stdout().lock();
     for line in std::io::stdin().lock().lines() {
         let Ok(line) = line else { break };
@@ -159,7 +131,7 @@ fn batch(flags: &[String]) {
 
 /// Drops very large report occurrence vectors (including large image-preview snippet groups)
 /// in parallel across worker threads in `--batch` mode.
-fn drop_report_fast(mut report: pave_core::ScanReport) {
+fn drop_report_fast(mut report: ScanReport) {
     let has_large_group = report.issues.iter().any(|g| {
         g.occurrences.len() >= 16_384
             || (g.occurrences.len() >= 32
