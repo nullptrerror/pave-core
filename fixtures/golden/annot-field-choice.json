@@ -13,18 +13,18 @@
   },
   "results": {
     "pdfua": {
-      "status": "warning",
+      "status": "passed",
       "counts": {
-        "passed": 40,
-        "warned": 1,
+        "passed": 41,
+        "warned": 0,
         "failed": 0
       }
     },
     "wcag": {
-      "status": "warning",
+      "status": "passed",
       "counts": {
-        "passed": 35,
-        "warned": 1,
+        "passed": 36,
+        "warned": 0,
         "failed": 0
       }
     },
@@ -37,29 +37,5 @@
       }
     }
   },
-  "issues": [
-    {
-      "id": "nesting-Form/block-context",
-      "caption": "Form element is unusual inside its parent element",
-      "status": "warning",
-      "standards": [
-        "pdfua",
-        "wcag"
-      ],
-      "references": [
-        "Matterhorn 09-002",
-        "ISO 32000-1:2008, 14.8.4"
-      ],
-      "occurrenceCount": 1,
-      "pages": {
-        "1": 1
-      },
-      "occurrences": [
-        {
-          "pageNumber": 1,
-          "context": "Structure element Document/Form"
-        }
-      ]
-    }
-  ]
+  "issues": []
 }

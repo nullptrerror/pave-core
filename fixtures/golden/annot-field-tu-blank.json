@@ -15,16 +15,16 @@
     "pdfua": {
       "status": "failed",
       "counts": {
-        "passed": 38,
-        "warned": 1,
+        "passed": 39,
+        "warned": 0,
         "failed": 1
       }
     },
     "wcag": {
       "status": "failed",
       "counts": {
-        "passed": 33,
-        "warned": 1,
+        "passed": 34,
+        "warned": 0,
         "failed": 1
       }
     },
@@ -65,29 +65,6 @@
             "top": 620.0
           },
           "context": "Field name"
-        }
-      ]
-    },
-    {
-      "id": "nesting-Form/block-context",
-      "caption": "Form element is unusual inside its parent element",
-      "status": "warning",
-      "standards": [
-        "pdfua",
-        "wcag"
-      ],
-      "references": [
-        "Matterhorn 09-002",
-        "ISO 32000-1:2008, 14.8.4"
-      ],
-      "occurrenceCount": 1,
-      "pages": {
-        "1": 1
-      },
-      "occurrences": [
-        {
-          "pageNumber": 1,
-          "context": "Structure element Document/Form"
         }
       ]
     }
