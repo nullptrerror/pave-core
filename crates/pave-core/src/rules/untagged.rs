@@ -10,7 +10,7 @@ use crate::fasthash::FastMap;
 use crate::models::Occurrence;
 use crate::packed::PageKeySlots;
 use crate::structure_model::StructureModel;
-use lopdf::{Document, Object};
+use lopdf::Document;
 
 const STANDARDS: &[&str] = &["pdfua", "wcag"];
 
@@ -313,109 +313,46 @@ pub fn check_untagged_content(
     }
 }
 
-/// Preview of a JPEG (`DCTDecode`) image XObject encoded as a `data:` URL.
-pub fn image_data(doc: &Document, image: lopdf::ObjectId) -> Option<String> {
-    let Ok(Object::Stream(stream)) = doc.get_object(image) else {
-        return None;
-    };
-    (stream.dict.get_opt(b"Filter")?.as_name().ok()? == b"DCTDecode")
-        .then(|| base64_after("data:image/jpeg;base64,", &stream.content))
+/// The file in a JPEG (`DCTDecode`) image XObject.
+pub fn jpeg(doc: &Document, image: lopdf::ObjectId) -> Option<&[u8]> {
+    let stream = doc.get_object(image).ok()?.as_stream().ok()?;
+    let filter = stream.dict.get_opt(b"Filter")?.as_name().ok()?;
+    (filter == b"DCTDecode").then_some(&stream.content)
 }
 
-fn base64_pair_lut() -> &'static [[u8; 2]; 4096] {
-    static LUT: std::sync::OnceLock<Box<[[u8; 2]; 4096]>> = std::sync::OnceLock::new();
-    LUT.get_or_init(|| {
-        const CHARSET: &[u8; 64] =
-            b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-        let mut table = Box::new([[0u8; 2]; 4096]);
-        for (i, pair) in table.iter_mut().enumerate() {
-            pair[0] = CHARSET[i >> 6];
-            pair[1] = CHARSET[i & 0x3F];
-        }
-        table
-    })
-}
-
-fn base64_after(prefix: &str, data: &[u8]) -> String {
-    const CHARSET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let lut = base64_pair_lut();
-    // Demand-zeroed allocation avoids an eager `memset(..., '=', len)` pass over multi-MB JPEGs.
-    let mut out = vec![0u8; prefix.len() + data.len().div_ceil(3) * 4];
-    out[..prefix.len()].copy_from_slice(prefix.as_bytes());
-    let (chunks, rest) = data.as_chunks::<3>();
-    let (quads, _) = out[prefix.len()..].as_chunks_mut::<4>();
-    for (chunk, quad) in chunks.iter().zip(quads.iter_mut()) {
-        let hi = ((chunk[0] as usize) << 4) | ((chunk[1] as usize) >> 4);
-        let lo = (((chunk[1] as usize) & 0x0F) << 8) | (chunk[2] as usize);
-        let a = lut[hi];
-        let b = lut[lo];
-        *quad = [a[0], a[1], b[0], b[1]];
-    }
-    if !rest.is_empty() {
-        let end = out.len();
-        if rest.len() == 1 {
-            let b0 = rest[0] as usize;
-            out[end - 4] = CHARSET[b0 >> 2];
-            out[end - 3] = CHARSET[(b0 & 0x03) << 4];
-            out[end - 2] = b'=';
-            out[end - 1] = b'=';
-        } else {
-            let hi = ((rest[0] as usize) << 4) | ((rest[1] as usize) >> 4);
-            let a = lut[hi];
-            out[end - 4] = a[0];
-            out[end - 3] = a[1];
-            out[end - 2] = CHARSET[((rest[1] as usize) & 0x0F) << 2];
-            out[end - 1] = b'=';
+/// A JPEG as a `data:` URL.
+pub fn jpeg_url(jpeg: &[u8]) -> String {
+    const DIGITS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    const PREFIX: &str = "data:image/jpeg;base64,";
+    let mut url = String::with_capacity(PREFIX.len() + jpeg.len().div_ceil(3) * 4);
+    url.push_str(PREFIX);
+    for bytes in jpeg.chunks(3) {
+        let byte = |at: usize| u32::from(bytes.get(at).copied().unwrap_or(0));
+        let bits = byte(0) << 16 | byte(1) << 8 | byte(2);
+        for digit in 0..4 {
+            url.push(if digit <= bytes.len() {
+                char::from(DIGITS[(bits >> (18 - 6 * digit)) as usize & 63])
+            } else {
+                '='
+            });
         }
     }
-    String::from_utf8(out).expect("base64 is ASCII")
+    url
 }
 
 #[cfg(test)]
 mod tests {
-    fn base64_encode(data: &[u8]) -> String {
-        const CHARSET: &[u8; 64] =
-            b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-        let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
-        for chunk in data.chunks(3) {
-            let triple = (chunk[0] as u32) << 16
-                | (*chunk.get(1).unwrap_or(&0) as u32) << 8
-                | *chunk.get(2).unwrap_or(&0) as u32;
-            for i in 0..4 {
-                out.push(if i <= chunk.len() {
-                    CHARSET[(triple >> (18 - 6 * i) & 0x3F) as usize] as char
-                } else {
-                    '='
-                });
-            }
-        }
-        out
-    }
-
     #[test]
-    fn encodes_as_before() {
-        let mut seed = 0x9E37_79B9_7F4A_7C15u64;
-        let mut next = move || {
-            seed ^= seed << 13;
-            seed ^= seed >> 7;
-            seed ^= seed << 17;
-            seed
-        };
-        assert_eq!(super::base64_after("p:", b"Man"), "p:TWFu");
-        assert_eq!(super::base64_after("", b"Ma"), "TWE=");
-        assert_eq!(super::base64_after("", b"M"), "TQ==");
-        for n in 0..3000 {
-            let len = if n % 100 == 0 {
-                (next() % 100_000) as usize
-            } else {
-                n % 64
-            };
-            let data: Vec<u8> = (0..len).map(|_| next() as u8).collect();
-            assert_eq!(
-                super::base64_after("data:image/jpeg;base64,", &data),
-                format!("data:image/jpeg;base64,{}", base64_encode(&data)),
-                "length {len}"
-            );
+    fn images_are_data_urls() {
+        for (jpeg, digits) in [
+            (&b""[..], ""),
+            (b"M", "TQ=="),
+            (b"Ma", "TWE="),
+            (b"Man", "TWFu"),
+            (&[0xff, 0xd8, 0xff, 0xfb, 0xf0], "/9j/+/A="),
+        ] {
+            let expected = format!("data:image/jpeg;base64,{digits}");
+            assert_eq!(super::jpeg_url(jpeg), expected);
         }
     }
 }

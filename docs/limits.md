@@ -31,6 +31,8 @@ Limits for the content of a page:
 
 A finding lists at most 10,000 places without a position for each page, and all findings together list at most 1,000,000 places. `occurrenceCount` and `pages` still count all of them.
 
+A place of a JPEG picture can have a preview (`snippet.imageData`). A picture has it only at the first of its places, and all previews together have at most 12 MiB of image data. Pictures for which there is no room have none.
+
 ## What is read only in part
 
 These limits do not show in the report. Files that reach them are rare.

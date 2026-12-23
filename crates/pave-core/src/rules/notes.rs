@@ -22,6 +22,13 @@ pub fn check_notes(
     catalog: &lopdf::Dictionary,
     collector: &mut IssueCollector,
 ) {
+    if !model
+        .elements
+        .iter()
+        .any(|element| element.mapped == "Note")
+    {
+        return;
+    }
     let doc = model.doc;
     let destinations = NamedDestinations::new(doc, catalog);
     type Rect = (f64, f64, f64, f64);

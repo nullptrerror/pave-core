@@ -3631,3 +3631,78 @@ fn types_have_namespaces() {
     assert_eq!(count("role-map-custom/unmapped"), 4);
     assert_eq!(count("formula-alt/missing"), 1);
 }
+
+/// The size of a report does not depend on how often a picture is used.
+#[test]
+fn a_picture_has_one_preview() {
+    use lopdf::{dictionary, Object, Stream};
+    const PAGES: usize = 40;
+    let mut d = fixture_suite::builder::Doc::new();
+    let picture = dictionary! {
+        "Type" => "XObject", "Subtype" => "Image", "Width" => 9, "Height" => 9,
+        "ColorSpace" => "DeviceRGB", "BitsPerComponent" => 8, "Filter" => "DCTDecode"
+    };
+    let [first, second] = [0xd8, 0xd9].map(|byte| {
+        let picture = Stream::new(picture.clone(), vec![byte; 30_000]);
+        Object::from(d.d.add_object(picture))
+    });
+    for page in 0..PAGES {
+        if page > 0 {
+            d.add_page();
+        }
+        let picture = if page % 2 == 0 { &first } else { &second };
+        d.resources[page].set("XObject", dictionary! { "Logo" => picture.clone() });
+        d.draw(page, "q 90 0 0 90 72 600 cm /Logo Do Q");
+    }
+    let file = d.finish();
+    let report = Scanner::scan_bytes(&file, "logo.pdf", None).expect("scan");
+    let mut found = report.issues.iter();
+    let issue = found.find(|i| i.id == "content-tagging/untagged-image");
+    let places = &issue.expect("finding").occurrences;
+    assert_eq!(places.len(), PAGES);
+    let has_preview = |place: &pave_core::models::Occurrence| {
+        let snippet = place.snippet.as_ref().expect("snippet");
+        snippet.image_data.is_some()
+    };
+    let with_preview: Vec<_> = places
+        .iter()
+        .filter(|place| has_preview(place))
+        .map(|place| place.page_number)
+        .collect();
+    assert_eq!(with_preview, [Some(1), Some(2)]);
+    assert!(serde_json::to_string(&report).unwrap().len() < 100_000);
+
+    struct NoPreviews;
+    impl pave_core::hooks::ScanHooks for NoPreviews {
+        fn wants_image_previews(&self) -> bool {
+            false
+        }
+    }
+    let report = Scanner::scan_bytes_with_hooks(&file, "logo.pdf", None, &NoPreviews);
+    let json = serde_json::to_string(&report.expect("scan")).unwrap();
+    assert!(!json.contains("imageData"));
+}
+
+/// A coordinate can be too large for a number in a report.
+#[test]
+fn reports_with_huge_coordinates_can_be_read_back() {
+    use lopdf::dictionary;
+    let mut d = fixture_suite::cases::basic();
+    let link = dictionary! {
+        "Subtype" => "Link", "Rect" => vec![0.into(), 0.into(), 777.into(), 10.into()],
+        "Contents" => fixture_suite::builder::text_string("Example"),
+    };
+    d.annot(0, link, None);
+    let huge = format!("{}.0", "9".repeat(310));
+    let file = d.finish();
+    // The offsets in the file are wrong then, so it is repaired.
+    let at = file.windows(4).position(|part| part == b" 777").unwrap();
+    let file = [&file[..=at], huge.as_bytes(), &file[at + 4..]].concat();
+    let report = Scanner::scan_bytes(&file, "huge.pdf", None).expect("scan");
+    let mut found = report.issues.iter();
+    let issue = found.find(|i| i.id == "link-tagging/untagged");
+    let places = &issue.expect("finding").occurrences;
+    assert!(places.iter().all(|place| place.bounds.is_none()));
+    let json = serde_json::to_string(&report).unwrap();
+    serde_json::from_str::<pave_core::ScanReport>(&json).expect("a report");
+}

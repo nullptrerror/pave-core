@@ -87,6 +87,11 @@ pub trait ScanHooks: Send + Sync {
     ) {
     }
 
+    /// Whether findings about pictures have the pictures as previews (`imageData`).
+    fn wants_image_previews(&self) -> bool {
+        true
+    }
+
     /// Called after report assembly to attach extension fields to `report.scan.extensions`.
     fn post_report(&self, _report: &mut ScanReport, _ext: &CollectorExtensionData) {}
 }
