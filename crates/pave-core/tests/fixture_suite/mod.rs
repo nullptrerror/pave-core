@@ -3,6 +3,7 @@
 
 #![allow(dead_code)]
 pub mod appearances;
+pub mod benchmark;
 pub mod builder;
 pub mod cases;
 pub mod font;
