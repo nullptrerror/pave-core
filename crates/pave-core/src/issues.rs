@@ -250,6 +250,10 @@ pub const RULES: &[(&str, &[&str])] = &[
         "heading-style",
         &["ISO 14289-1:2014, 7.4.4", "Matterhorn 14-007"],
     ),
+    (
+        "heading-text",
+        &["Matterhorn 01-006", "WCAG 2.2, 1.3.1", "WCAG 2.2, 2.4.6"],
+    ),
     ("headings", &["Matterhorn 14-001", "WCAG 2.2, 2.4.6"]),
     (
         "layer-auto-state",
