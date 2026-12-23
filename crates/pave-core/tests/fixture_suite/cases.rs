@@ -912,6 +912,12 @@ fixtures! { document;
         let x = super::builder::xmp(Some("ADA fixture"), Some(1)).replace("<pdfuaid:part>", "<xmp:ModifyDate xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\">2025-01-15T02:23:57+0100</xmp:ModifyDate><pdfuaid:part>");
         d.meta.xmp_raw = Some(Some(x)); d.finish()
     };
+    "doc-text-utf8" => "text strings in UTF-8 with its byte order mark (ISO 32000-2, 7.9.2.2): the language of the document, the date of its last change and the alternate text of a figure", || {
+        let mut d = basic(); d.meta.lang = Some("\u{feff}en-US".into());
+        d.info_extra.set("ModDate", text_string("\u{feff}D:20250115022357+01'00'"));
+        d.figure(None, 0, 72.0, 450.0, Some("\u{feff}A blue square – carré bleu")); d.finish()
+    };
+    "doc-text-utf8-empty" => "a Figure whose /Alt holds the byte order mark of UTF-8 and nothing else", || { let mut d = basic(); d.figure(None, 0, 72.0, 450.0, Some("\u{feff}")); d.finish() };
     "doc-moddate-empty" => "an empty Info /ModDate", || { let mut d = basic(); d.info_extra.set("ModDate", text_string("")); d.finish() };
     "doc-xmp-modifydate-invalid" => "XMP xmp:ModifyDate with a day of 266 and a minute of 31703", || {
         let mut d = basic();

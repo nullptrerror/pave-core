@@ -2535,3 +2535,15 @@ fn a_contents_entry_is_compared_with_the_heading_that_its_link_shows() {
     ];
     assert_eq!(found, expected);
 }
+
+/// ISO 32000-2, 7.9.2.2: a text string can be in UTF-8, and then starts with its byte order mark.
+/// The mark is no part of the text, so a string with nothing else is empty.
+#[test]
+fn text_strings_can_be_in_utf8() {
+    let found = |name: &str| {
+        let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+        report.issues.into_iter().map(|i| i.id).collect::<Vec<_>>()
+    };
+    assert_eq!(found("doc-text-utf8"), [""; 0]);
+    assert_eq!(found("doc-text-utf8-empty"), ["figure-alt/missing"]);
+}

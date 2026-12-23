@@ -138,13 +138,16 @@ const PDF_DOC_ENCODING: [u16; 256] = [
     0x00FC, 0x00FD, 0x00FE, 0x00FF,
 ];
 
-/// Decodes a PDF text string (ISO 32000-1, 7.9.2.2): UTF-16BE after a `FE FF` byte order mark
-/// (stripping language escape sequences between `00 1B` delimiters), or PDFDocEncoding with
-/// trailing NUL characters removed. Names are read as UTF-8.
 /// Bytes of a text string that are read. The checks ask whether a text is blank or looks like a
 /// file name, which its start tells. Many objects can share one long string, and each decodes it.
 const MAX_TEXT_BYTES: usize = 4 << 10;
 
+/// The start of a text string in UTF-8.
+const UTF8_MARK: &[u8] = b"\xEF\xBB\xBF";
+
+/// Decodes a PDF text string (ISO 32000-2, 7.9.2.2): UTF-16BE or UTF-8 after a byte order mark
+/// (stripping language escape sequences between U+001B delimiters), or PDFDocEncoding with
+/// trailing NUL characters removed. Names are read as UTF-8.
 pub fn get_str(obj: &Object) -> Option<String> {
     match obj {
         Object::String(bytes, _) => {
@@ -172,6 +175,9 @@ pub fn get_str(obj: &Object) -> Option<String> {
                     }
                 }
                 Some(String::from_utf16_lossy(&units))
+            } else if let Some(bytes) = bytes.strip_prefix(UTF8_MARK) {
+                let text = String::from_utf8_lossy(bytes);
+                Some(text.split('\u{1b}').step_by(2).collect())
             } else {
                 let mut text: String = bytes
                     .iter()
@@ -363,5 +369,26 @@ pub fn decompress_stream_or_raw(stream: &lopdf::Stream, max_bytes: usize) -> Vec
         }
         Err(_) if stream.content.len() <= max_bytes => stream.content.clone(),
         Err(_) => Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn text_strings_are_read_in_each_encoding() {
+        let text = |bytes: &[u8]| get_str(&Object::string_literal(bytes)).unwrap();
+        assert_eq!(text(b"caf\xE9\0"), "café");
+        assert_eq!(text(b"\xFE\xFF\0c\0a\0f\0\xE9"), "café");
+        assert_eq!(text("\u{feff}café".as_bytes()), "café");
+        assert_eq!(text("\u{feff}".as_bytes()), "");
+        // Language escape sequences
+        assert_eq!(text(b"\xFE\xFF\0\x1B\0f\0r\0\x1B\0a"), "a");
+        assert_eq!(text("\u{feff}a\u{1b}frFR\u{1b}b".as_bytes()), "ab");
+        // Bytes that are no UTF-8, and a character that is cut at the end
+        assert_eq!(text(b"\xEF\xBB\xBFa\xE9b"), "a\u{fffd}b");
+        let long = format!("\u{feff}{}", "é".repeat(MAX_TEXT_BYTES));
+        assert!(text(long.as_bytes()).starts_with("éé"));
     }
 }
