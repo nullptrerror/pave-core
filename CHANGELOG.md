@@ -14,6 +14,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 - **A file of a few hundred bytes can no longer use up all memory.** It had structure elements without an object number in a list that contains itself.
 - Lists that many structure elements or pages share are read a limited number of times.
 - A small file can no longer keep a scan busy for minutes. All pages together have a limit for the work that their content takes, and those after it are listed as `page-content/not-checked`. The busiest of about 12,000 files needs less than half of it.
+- The colours behind the texts also have a limit for all pages together. A file of 9 KB could take several GB of memory for them.
 - Large compressed streams are decompressed several times faster.
 
 ## 0.2.0

@@ -7,9 +7,10 @@
 
 use crate::content_model::{union_all, Leaf, LeafKind, PageContent};
 use crate::models::Bounds;
-use crate::render::{BackdropScene, SharedImageCache};
+use crate::render::{BackdropScene, SharedImageCache, Work};
 use crate::rules::contrast::{wcag_contrast_ratio, wcag_luminance};
 use lopdf::Document;
+use std::rc::Rc;
 use std::sync::Arc;
 
 /// The least contrast of a field with what is around it.
@@ -51,6 +52,7 @@ pub(super) fn outlines(
     doc: &Document,
     page: &PageContent,
     shared_images: Arc<SharedImageCache>,
+    work: Rc<Work>,
 ) -> Vec<Outline> {
     let area = union_all(page.fields.iter().map(around));
     // What was not read may be a box around a field.
@@ -58,7 +60,7 @@ pub(super) fn outlines(
         return Vec::new();
     };
     let area = [area.left, area.bottom, area.right, area.top];
-    let scene = BackdropScene::of_all(doc, page, shared_images, area);
+    let scene = BackdropScene::of_all(doc, page, shared_images, work, area);
     let mut view = View {
         page,
         page_box: page.crop_box.or(page.media_box),

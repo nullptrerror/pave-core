@@ -20,6 +20,7 @@ use crate::function::Function;
 use crate::hooks::ColorHooks;
 use crate::models::Bounds;
 use crate::packed::Raw;
+use crate::page_budget::{PageShare, WORK_STEP};
 use crate::pdf_utils::{get_array, get_dict, get_dict_entry, get_number, resolve};
 use crate::walker::{DocumentReading, PaintCost, Painted};
 use blend::{composite, composite_over_opaque, lum, remove_initial_backdrop, BlendMode};
@@ -111,6 +112,12 @@ impl SharedImageCache {
                 .wrapping_mul(0x9e3779b185ebca87);
         }
         (content.len(), h1, h2)
+    }
+
+    /// Whether the image is there already.
+    fn has(&self, id: ObjectId) -> bool {
+        let inner = self.inner.lock();
+        inner.is_ok_and(|inner| inner.by_id.contains_key(&id))
     }
 
     fn wait_in_flight(slot: &InFlightSlot) -> Option<Arc<DecodedImage>> {
@@ -388,28 +395,103 @@ struct SceneIndex {
     bands: Vec<Vec<u32>>,
     cache: RefCell<SceneCache>,
     shared: Arc<SharedImageCache>,
-    work: Work,
+    work: Rc<Work>,
     depth: usize,
 }
 
-/// Counts the steps for a page, its patterns and its masks. What takes long is counted, not
-/// measured, so the result does not depend on the computer.
-#[derive(Clone, Default)]
-struct Work {
-    steps: Rc<Cell<u64>>,
+impl Drop for SceneIndex {
+    fn drop(&mut self) {
+        let images = self.cache.get_mut().image_bytes;
+        let held = self.work.images_at(self.depth);
+        self.work.resize(held, images, 0);
+    }
+}
+
+/// Counts the steps for a page, its patterns and its masks, and the memory that they take. What
+/// takes long is counted, not measured, so the result does not depend on the computer.
+pub(crate) struct Work {
+    steps: Cell<u64>,
+    /// The steps that the other pages know of.
+    reported: Cell<u64>,
+    /// With more steps, they get to know of them.
+    next_report: Cell<u64>,
     /// The memory of all meshes, patterns and masks that exist now.
-    sub_scene_bytes: Rc<Cell<usize>>,
+    sub_scene_bytes: Cell<usize>,
+    /// The memory of the images that the page itself keeps now.
+    image_bytes: Cell<usize>,
     /// Whether a colour depends on something that cannot be read, such as a damaged image.
-    needs_lost_paint: Rc<Cell<bool>>,
+    needs_lost_paint: Cell<bool>,
+    share: PageShare,
 }
 
 impl Work {
+    pub fn new(share: PageShare) -> Self {
+        Self {
+            steps: Cell::new(0),
+            reported: Cell::new(0),
+            next_report: Cell::new(WORK_STEP),
+            sub_scene_bytes: Cell::new(0),
+            image_bytes: Cell::new(0),
+            needs_lost_paint: Cell::new(false),
+            share,
+        }
+    }
     /// Counts `steps` and returns whether there are any left.
     #[inline]
     fn add(&self, steps: usize) -> bool {
         self.steps
             .set(self.steps.get().saturating_add(steps as u64));
+        if self.steps.get() > self.next_report.get() {
+            self.report();
+        }
         !self.is_over()
+    }
+    /// Lets the other pages know of the steps so far. Stops if those before took all there are.
+    #[cold]
+    pub fn report(&self) {
+        let steps = self.steps.get().min(MAX_WORK);
+        self.share.add_work(steps - self.reported.replace(steps));
+        self.share.count_work();
+        self.next_report
+            .set(self.steps.get().saturating_add(WORK_STEP));
+        if !self.share.is_kept() {
+            self.stop();
+        }
+    }
+    fn stop(&self) {
+        self.steps.set(u64::MAX);
+    }
+    /// What counts the images of the page itself, or those of its patterns and masks.
+    fn images_at(&self, depth: usize) -> &Cell<usize> {
+        match depth {
+            0 => &self.image_bytes,
+            _ => &self.sub_scene_bytes,
+        }
+    }
+    /// Changes a part of the memory of the page that `held` counts. Waits for other pages if there
+    /// is no room for more.
+    fn resize(&self, held: &Cell<usize>, before: usize, now: usize) {
+        held.set(held.get() - before + now);
+        if now < before {
+            self.share.shrink(self.bytes());
+        } else if !self.share.need(self.bytes()) {
+            self.stop();
+        }
+    }
+    fn bytes(&self) -> u64 {
+        // Patterns and masks take up to twice their estimate.
+        (self.image_bytes.get() + 2 * self.sub_scene_bytes.get()) as u64
+    }
+    /// Reads the content of a pattern or a mask, and counts what that takes.
+    fn read(
+        &self,
+        read: impl FnOnce(Option<&PageShare>, &mut PaintCost) -> Result<Painted, String>,
+    ) -> Option<Painted> {
+        let mut cost = PaintCost::default();
+        let besides = self.bytes();
+        let painted = (self.share).read_besides(besides, |share| read(Some(share), &mut cost));
+        self.add_reading(&cost);
+        painted.ok()
     }
     /// Counts what it takes to read the content of a pattern or a mask and prepare it.
     fn add_reading(&self, cost: &PaintCost) {
@@ -701,7 +783,7 @@ enum ParsedPattern {
 /// A shading whose mesh counts as memory of the page.
 struct CountedShading {
     shading: Shading,
-    work: Work,
+    work: Rc<Work>,
 }
 
 impl CountedShading {
@@ -709,7 +791,7 @@ impl CountedShading {
         doc: &Document,
         shading: &lopdf::Object,
         shared: &SharedImageCache,
-        work: &Work,
+        work: &Rc<Work>,
     ) -> Option<Self> {
         let Some(shading) = Shading::parse(doc, shading, &shared.reading.colors) else {
             work.add(MAX_IMAGE_WORK);
@@ -717,16 +799,16 @@ impl CountedShading {
         };
         let bytes = shading.bytes();
         work.add(bytes);
-        work.sub_scene_bytes.set(work.sub_scene_bytes.get() + bytes);
-        let work = work.clone();
+        work.resize(&work.sub_scene_bytes, 0, bytes);
+        let work = Rc::clone(work);
         Some(Self { shading, work })
     }
 }
 
 impl Drop for CountedShading {
     fn drop(&mut self) {
-        let bytes = &self.work.sub_scene_bytes;
-        bytes.set(bytes.get() - self.shading.bytes());
+        let held = &self.work.sub_scene_bytes;
+        self.work.resize(held, self.shading.bytes(), 0);
     }
 }
 
@@ -744,15 +826,15 @@ impl SubScene {
         bbox: Option<[f64; 4]>,
         depth: usize,
         shared: &Arc<SharedImageCache>,
-        work: &Work,
+        work: &Rc<Work>,
     ) -> Self {
         let bytes = painted.leaves.byte_len() * 4 + painted.leaves.len() * BYTES_PER_LEAF;
-        work.sub_scene_bytes.set(work.sub_scene_bytes.get() + bytes);
+        work.resize(&work.sub_scene_bytes, 0, bytes);
         let page = page_content(painted, bbox);
         // What is painted through the shapes of a text covers little.
         let is_backdrop = |leaf: &Leaf| leaf.text_clip == 0 || leaf.kind == LeafKind::Text;
         let leaves = (0..page.painted_len()).filter(|&idx| is_backdrop(page.painted_at(idx)));
-        let (shared, work) = (Arc::clone(shared), work.clone());
+        let (shared, work) = (Arc::clone(shared), Rc::clone(work));
         let index = SceneIndex::new(&page, depth, shared, work, None, leaves);
         SubScene { page, index, bytes }
     }
@@ -760,9 +842,8 @@ impl SubScene {
 
 impl Drop for SubScene {
     fn drop(&mut self) {
-        let images = self.index.cache.get_mut().image_bytes;
-        let bytes = &self.index.work.sub_scene_bytes;
-        bytes.set(bytes.get() - self.bytes - images);
+        let work = &self.index.work;
+        work.resize(&work.sub_scene_bytes, self.bytes, 0);
     }
 }
 
@@ -777,26 +858,28 @@ struct ParsedSoftMask {
 impl<'a> BackdropScene<'a> {
     /// Builds a spatial backdrop index sharing `shared` and optionally culling backdrop
     /// leaves outside `roi` (e.g. the union bounding box of all visible text on the page).
-    pub fn new(
+    pub(crate) fn new(
         doc: &'a Document,
         page: &'a PageContent,
         shared: Arc<SharedImageCache>,
+        work: Rc<Work>,
         roi: Option<[f64; 4]>,
     ) -> Self {
         // Texts are no background, and nothing behind the last one is.
         let is_text = |idx: &usize| page.painted_at(*idx).kind == LeafKind::Text;
         let end = (0..page.painted_len()).rfind(is_text);
-        Self::up_to(doc, page, shared, roi, end.unwrap_or(0))
+        Self::up_to(doc, page, shared, work, roi, end.unwrap_or(0))
     }
 
     /// A scene of all that the page paints in `area`, without the texts.
-    pub fn of_all(
+    pub(crate) fn of_all(
         doc: &'a Document,
         page: &'a PageContent,
         shared: Arc<SharedImageCache>,
+        work: Rc<Work>,
         area: [f64; 4],
     ) -> Self {
-        Self::up_to(doc, page, shared, Some(area), page.painted_len())
+        Self::up_to(doc, page, shared, work, Some(area), page.painted_len())
     }
 
     /// Builds the scene from the leaves before `end`.
@@ -804,6 +887,7 @@ impl<'a> BackdropScene<'a> {
         doc: &'a Document,
         page: &'a PageContent,
         shared: Arc<SharedImageCache>,
+        work: Rc<Work>,
         roi: Option<[f64; 4]>,
         end: usize,
     ) -> Self {
@@ -815,7 +899,7 @@ impl<'a> BackdropScene<'a> {
             }
         }
         let backdrop = (0..end).filter(|&idx| page.painted_at(idx).text_clip == 0);
-        let index = SceneIndex::new(page, 0, shared, Work::default(), roi, backdrop);
+        let index = SceneIndex::new(page, 0, shared, work, roi, backdrop);
         Self {
             doc,
             page,
@@ -830,7 +914,8 @@ impl<'a> BackdropScene<'a> {
         self.index.work.add(steps);
     }
 
-    /// Whether the page needs more work than `MAX_WORK`. The colours found since are wrong.
+    /// Whether the page needs more work than `MAX_WORK`, or than the pages before it left. The
+    /// colours found since are wrong.
     pub fn gave_up(&self) -> bool {
         self.index.work.is_over()
     }
@@ -937,7 +1022,7 @@ impl<'a> BackdropScene<'a> {
         let leaves = self.through_text.get(&clip)?;
         let mut last = self.text_clip.borrow_mut();
         if last.as_ref().is_none_or(|(id, _)| *id != clip) {
-            let work = self.index.work.clone();
+            let work = Rc::clone(&self.index.work);
             work.add(leaves.len() + MAX_BANDS);
             let shared = Arc::clone(&self.index.shared);
             let leaves = leaves.iter().copied();
@@ -955,7 +1040,7 @@ impl SceneIndex {
         page: &PageContent,
         depth: usize,
         shared: Arc<SharedImageCache>,
-        work: Work,
+        work: Rc<Work>,
         roi: Option<[f64; 4]>,
         leaves: impl Iterator<Item = usize>,
     ) -> Self {
@@ -1977,6 +2062,18 @@ impl SceneIndex {
                 return sample(cached);
             }
         }
+        // Room to decode the image. No page may wait for that while others wait for an image that it
+        // decodes.
+        let held = self.work.images_at(self.depth);
+        let expected = match key {
+            ImageKey::XObject(id) if self.shared.has(*id) => 0,
+            ImageKey::XObject(id) => image::xobject_bytes(doc, *id),
+            ImageKey::Inline(_) => {
+                let view = leaf.raw.view("inlineImage");
+                view.map_or(0, |view| image::inline_bytes(doc, view))
+            }
+        };
+        self.work.resize(held, 0, expected);
         let entry = match key {
             ImageKey::XObject(id) => self.shared.get_or_decode(doc, *id),
             ImageKey::Inline(_) => {
@@ -1998,9 +2095,9 @@ impl SceneIndex {
         });
         let sampled = sample(&entry);
         let mut cache = self.cache.borrow_mut();
+        let before = cache.image_bytes + expected;
         if let Some(ref img) = entry {
             let need = img.byte_size();
-            let before = cache.image_bytes;
             while cache.image_bytes + need > MAX_SCENE_IMAGE_BYTES {
                 let Some(old_key) = cache.image_order.pop_front() else {
                     break;
@@ -2017,12 +2114,9 @@ impl SceneIndex {
                 }
             }
             cache.image_bytes += need;
-            if self.depth > 0 {
-                let bytes = &self.work.sub_scene_bytes;
-                bytes.set(bytes.get() - before + cache.image_bytes);
-            }
             cache.image_order.push_back(key.clone());
         }
+        self.work.resize(held, before, cache.image_bytes);
         cache.images.insert(key.clone(), entry.clone());
         cache.last_image = Some((key.clone(), entry));
         sampled
@@ -2162,8 +2256,10 @@ impl SceneIndex {
         }
     }
 
-    /// Forgets the shadings, patterns and masks if the page has too much memory for them.
+    /// Gives back what it took to read something. Forgets the shadings, patterns and masks if the
+    /// page has too much memory for them.
     fn make_room(&self) {
+        self.work.share.shrink(self.work.bytes());
         if self.work.sub_scene_bytes.get() > MAX_SUB_SCENE_BYTES {
             let mut cache = self.cache.borrow_mut();
             cache.shadings.clear();
@@ -2306,7 +2402,7 @@ fn build_pattern(
     spec: &PatternSpec,
     depth: usize,
     shared: &Arc<SharedImageCache>,
-    work: &Work,
+    work: &Rc<Work>,
 ) -> Option<ParsedPattern> {
     let obj = resolve_resource_object(doc, &spec.source, b"Pattern")?;
     let dict = get_dict(doc, obj)?;
@@ -2347,11 +2443,10 @@ fn build_pattern(
         2 => Some(spec.uncolored?),
         _ => None,
     };
-    let mut cost = PaintCost::default();
-    let painted =
-        crate::walker::pattern_painted(doc, pattern_id, IDENTITY, &shared.reading, &mut cost);
-    work.add_reading(&cost);
-    let painted = painted.ok()?;
+    let reading = &shared.reading;
+    let painted = work.read(|share, cost| {
+        crate::walker::pattern_painted(doc, pattern_id, IDENTITY, reading, share, cost)
+    })?;
     Some(ParsedPattern::Tiling {
         x_step,
         y_step,
@@ -2366,7 +2461,7 @@ fn build_soft_mask(
     spec: &SoftMaskSpec,
     depth: usize,
     shared: &Arc<SharedImageCache>,
-    work: &Work,
+    work: &Rc<Work>,
 ) -> Option<ParsedSoftMask> {
     let stream = doc.get_object(spec.group_id).ok()?.as_stream().ok()?;
     let mut ctm = spec.matrix;
@@ -2406,11 +2501,10 @@ fn build_soft_mask(
         (color.len() == space.components()).then(|| to_rgb(&space, color))?
     });
 
-    let mut cost = PaintCost::default();
-    let painted =
-        crate::walker::form_painted(doc, spec.group_id, spec.matrix, &shared.reading, &mut cost);
-    work.add_reading(&cost);
-    let painted = painted.ok()?;
+    let reading = &shared.reading;
+    let painted = work.read(|share, cost| {
+        crate::walker::form_painted(doc, spec.group_id, spec.matrix, reading, share, cost)
+    })?;
     let transfer = spec.transfer.map(lopdf::Object::Reference);
     Some(ParsedSoftMask {
         is_luminosity: spec.is_luminosity,
@@ -3304,5 +3398,64 @@ mod tests {
             .expect("decodes distinct id3");
         assert!(Arc::ptr_eq(&a, &b), "identical streams must share one Arc");
         assert!(!Arc::ptr_eq(&a, &c), "distinct streams must not collide");
+    }
+
+    #[test]
+    fn a_page_holds_room_for_its_images_and_patterns_until_they_are_dropped() {
+        use crate::page_budget::{Reading, SHARE_STEP};
+        let mut doc = Document::with_version("1.7");
+        let image = doc.add_object(Stream::new(
+            dictionary! {
+                "Type" => "XObject", "Subtype" => "Image", "Width" => 4000, "Height" => 4000,
+                "ColorSpace" => "DeviceGray", "BitsPerComponent" => 8,
+            },
+            vec![0; 16_000_000],
+        ));
+        let cell = "0 0 1 1 re f\n".repeat(20_000);
+        let pattern = doc.add_object(Stream::new(
+            dictionary! {
+                "PatternType" => 1, "PaintType" => 1, "TilingType" => 1, "XStep" => 9, "YStep" => 9,
+                "BBox" => vec![0.into(), 0.into(), 9.into(), 9.into()], "Resources" => dictionary! {},
+            },
+            cell.into_bytes(),
+        ));
+        let font =
+            dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica" };
+        let draw = "q 100 0 0 100 0 0 cm /I Do Q /Pattern cs /P scn 100 0 100 100 re f \
+                    BT /F 99 Tf 5 5 Td (Text) Tj ET";
+        let content = doc.add_object(Stream::new(dictionary! {}, draw.into()));
+        let page = doc.add_object(dictionary! {
+            "Type" => "Page", "MediaBox" => vec![0.into(), 0.into(), 200.into(), 200.into()],
+            "Contents" => content,
+            "Resources" => dictionary! {
+                "Font" => dictionary! { "F" => font },
+                "XObject" => dictionary! { "I" => image },
+                "Pattern" => dictionary! { "P" => pattern },
+            },
+        });
+        let pages = crate::content_model::load(&doc, &[page]);
+        let reading = Reading::new(u64::MAX, u64::MAX);
+        let work = Rc::new(Work::new(reading.page(0)));
+        let area = [0.0, 0.0, 200.0, 100.0];
+        let shared = Arc::new(SharedImageCache::default());
+        let scene = BackdropScene::of_all(&doc, &pages[0], shared, Rc::clone(&work), area);
+        assert_eq!(work.share.held(), SHARE_STEP);
+        let color_at = |x| {
+            let mut entries = Vec::new();
+            let around = Bounds::new(x - 0.1, 9.1, x + 0.1, 9.5);
+            scene.collect_run_entries(pages[0].painted_len(), around, &mut entries);
+            scene.color_at(&entries, x, 9.3)
+        };
+        assert_eq!(color_at(50.0), [0.0; 3]);
+        let with_image = work.share.held();
+        assert!(
+            (16_000_000..32_000_000).contains(&with_image),
+            "{with_image}"
+        );
+        assert_eq!(color_at(108.3), [0.0; 3]);
+        let with_both = work.share.held();
+        assert!(with_both > with_image + 40_000_000, "{with_both}");
+        drop(scene);
+        assert_eq!(work.share.held(), SHARE_STEP);
     }
 }

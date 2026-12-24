@@ -509,6 +509,66 @@ impl DecodedImage {
     }
 }
 
+/// Bytes that it takes at most to decode an image and its masks, as far as its dictionary says.
+fn expected_bytes(doc: &Document, dict: &Dictionary, depth: usize) -> usize {
+    let number = |dict: &Dictionary, key: &[u8]| {
+        let number = get_dict_entry(doc, dict, key)?.as_i64().ok()?;
+        usize::try_from(number).ok()
+    };
+    let size = number(dict, b"Width").zip(number(dict, b"Height"));
+    let pixels = size.and_then(|(width, height)| width.checked_mul(height));
+    let Some(pixels) = pixels.filter(|&pixels| pixels <= MAX_IMAGE_PIXELS) else {
+        return 0;
+    };
+    let space = get_dict_entry(doc, dict, b"ColorSpace");
+    let parts = space.and_then(|space| get_array(doc, space));
+    let kind = parts.map_or(space, |parts| parts.first());
+    let kind = kind
+        .and_then(|kind| kind.as_name().ok())
+        .unwrap_or_default();
+    let more = parts.and_then(|parts| resolve(doc, parts.get(1)?));
+    let components = match (kind, more) {
+        (b"DeviceGray" | b"G" | b"CalGray" | b"Indexed" | b"I" | b"Separation", _) => 1,
+        (b"DeviceCMYK" | b"CMYK", _) => 4,
+        (b"DeviceN", Some(Object::Array(names))) => names.len(),
+        (b"ICCBased", Some(Object::Stream(profile))) => number(&profile.dict, b"N").unwrap_or(3),
+        _ => 3,
+    };
+    let is_stencil = get_dict_entry(doc, dict, b"ImageMask").and_then(get_bool);
+    let bits = match number(dict, b"BitsPerComponent") {
+        _ if is_stencil == Some(true) => 1,
+        Some(bits @ (1 | 2 | 4 | 16)) => bits.saturating_mul(components),
+        _ => components.saturating_mul(8),
+    };
+    let samples = pixels.div_ceil(8).saturating_mul(bits);
+    let samples = samples.min(MAX_DECOMPRESSED_BYTES);
+    // Many images are kept with four bytes for each pixel.
+    let is_kept = bits == 1 || matches!(bits, 8 | 24) && !matches!(kind, b"Indexed" | b"I");
+    let kept = if is_kept {
+        samples
+    } else {
+        samples.max(4 * pixels)
+    };
+    let masks = [&b"Mask"[..], b"SMask"].map(|key| match get_dict_entry(doc, dict, key) {
+        Some(Object::Stream(mask)) if depth < 2 => expected_bytes(doc, &mask.dict, depth + 1),
+        _ => 0,
+    });
+    samples + kept + masks[0] + masks[1]
+}
+
+/// Bytes that it takes at most to decode an Image XObject, as far as its dictionary says.
+pub fn xobject_bytes(doc: &Document, id: ObjectId) -> usize {
+    let stream = doc.get_object(id).ok().and_then(|o| o.as_stream().ok());
+    stream.map_or(0, |stream| expected_bytes(doc, &stream.dict, 0))
+}
+
+/// The same for an inline image.
+pub fn inline_bytes(doc: &Document, view: crate::leafcode::View<'_>) -> usize {
+    let dict = view.get("dict").map(|dict| dict.to_value());
+    let dict = dict.as_ref().and_then(json_to_dictionary);
+    dict.map_or(0, |dict| expected_bytes(doc, &dict, 0))
+}
+
 /// Decodes an indirect Image XObject stream referenced by `id`.
 pub fn decode_xobject(
     doc: &Document,
@@ -2404,6 +2464,43 @@ mod tests {
         };
         assert!(decode(4).is_some());
         assert!(decode(16_000).is_none());
+    }
+
+    #[test]
+    fn what_an_image_takes_is_known_before_it_is_decoded() {
+        let check = |space: Object, bits: i64, bytes: usize| {
+            let mut doc = Document::with_version("1.7");
+            let mut image = dictionary! {
+                "Width" => 80, "Height" => 10, "BitsPerComponent" => bits, "ColorSpace" => space
+            };
+            let plain = doc.add_object(Stream::new(image.clone(), vec![1; bytes]));
+            let mask = dictionary! {
+                "Width" => 40, "Height" => 40, "BitsPerComponent" => 8, "ColorSpace" => "DeviceGray"
+            };
+            image.set("SMask", doc.add_object(Stream::new(mask, vec![1; 1600])));
+            let masked = doc.add_object(Stream::new(image, vec![1; bytes]));
+            let [plain, masked] = [plain, masked].map(|id| {
+                let decoded = decode_xobject(&doc, id, &Arc::default()).expect("an image");
+                let (kept, expected) = (decoded.byte_size(), xobject_bytes(&doc, id));
+                assert!(
+                    expected > kept && expected <= 2 * kept,
+                    "{expected} for {kept}"
+                );
+                expected
+            });
+            assert_eq!(masked, plain + 2 * 1600);
+        };
+        let device = |name: &str| Object::Array(vec![name.into()]);
+        let palette = Object::string_literal("abcdef");
+        let indexed = vec!["Indexed".into(), "DeviceRGB".into(), 1.into(), palette];
+        check("DeviceGray".into(), 1, 100);
+        check("DeviceGray".into(), 8, 800);
+        check("DeviceGray".into(), 4, 400);
+        check("DeviceRGB".into(), 8, 2400);
+        check(device("DeviceRGB"), 8, 2400);
+        check("DeviceCMYK".into(), 8, 3200);
+        check(Object::Array(indexed.clone()), 1, 100);
+        check(Object::Array(indexed), 8, 800);
     }
 
     #[test]

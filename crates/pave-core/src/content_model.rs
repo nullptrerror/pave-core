@@ -1210,11 +1210,7 @@ fn content_defects(
 
 /// Why the content of a page that could not be walked cannot be read: the filter of a stream, or
 /// else the syntax. A stream that is over the limit is no fault of the document.
-fn undecodable_content(
-    doc: &Document,
-    contents: &[ObjectId],
-    share: &PageShare<'_>,
-) -> Option<String> {
+fn undecodable_content(doc: &Document, contents: &[ObjectId], share: &PageShare) -> Option<String> {
     let mut data = Vec::new();
     for (i, &id) in contents.iter().enumerate() {
         if i > 0 {
@@ -1566,7 +1562,7 @@ impl<'r> KeptPages<'r> {
         index: usize,
         page: std::thread::Result<PageContent>,
         cost: u64,
-        share: &PageShare<'_>,
+        share: &PageShare,
     ) -> BTreeMap<usize, std::thread::Result<PageContent>> {
         self.memory.add(index, cost + share.extra());
         self.room.stop_at(self.memory.end());
@@ -1590,7 +1586,7 @@ impl<'r> KeptPages<'r> {
 }
 
 /// Size of all streams in the file.
-fn stream_bytes(doc: &Document) -> u64 {
+pub(crate) fn stream_bytes(doc: &Document) -> u64 {
     let streams = doc.objects.values().filter_map(|o| o.as_stream().ok());
     streams.map(|s| s.content.len() as u64).sum()
 }
@@ -1908,7 +1904,7 @@ impl PageBuilder {
         failing: &HashMap<ObjectId, String>,
         index: usize,
         walked: Walked,
-        share: &PageShare<'_>,
+        share: &PageShare,
     ) -> PageContent {
         let page_number = index as u32 + 1;
         match walked {
