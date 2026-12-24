@@ -13,7 +13,7 @@
 edition = "2024"
 rust-version = "1.88"
 name = "pave-lopdf"
-version = "0.46.0"
+version = "0.46.1"
 authors = [
     "Junfeng Liu <china.liujunfeng@gmail.com>",
     "Emulator <emulator@hotmail.it>",
