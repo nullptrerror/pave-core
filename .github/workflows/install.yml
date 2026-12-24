@@ -134,6 +134,25 @@ jobs:
           pave fixtures/pdfs/clean.pdf --check pdfua > report.json
           exit $LASTEXITCODE
 
+  pip:
+    name: pip (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install the package from PyPI
+        shell: bash
+        run: |
+          version=$(sed -n 's/^  version "\(.*\)"$/\1/p' Formula/pave.rb)
+          pave() { pipx run --spec "pave-cli==$version" pave "$@"; }
+          test "$(pave --version | tr -d '\r')" = "pave $version"
+          pave fixtures/pdfs/clean.pdf --check pdfua > /dev/null
+
   binstall:
     name: cargo binstall (${{ matrix.os }})
     strategy:

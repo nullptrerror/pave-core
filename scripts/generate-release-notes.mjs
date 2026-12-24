@@ -74,6 +74,8 @@ console.log(
     '| --- | --- | --- |',
     '| Browser | <https://pave.nxf.ai> | |',
     `| Command line | \`cargo binstall pave-cli@${version}\`, or \`cargo install\` to build it | [crates.io](https://crates.io/crates/pave-cli/${version}) |`,
+    `| Python | \`pip install pave-cli==${version}\` | [PyPI](https://pypi.org/project/pave-cli/${version}/) |`,
+    `| Docker | \`docker run --rm -v "$PWD:/work:ro" ghcr.io/nullptrerror/pave:${version} document.pdf\` | [Guide](${REPOSITORY}/blob/v${version}/crates/pave-cli/README.md#installation) |`,
     `| JavaScript | \`npm install @nxf/pave-core@${version}\` | [npm](https://www.npmjs.com/package/@nxf/pave-core/v/${version}) |`,
     `| Rust | \`cargo add pave-core@${version}\` | [crates.io](https://crates.io/crates/pave-core/${version}), [docs.rs](https://docs.rs/pave-core/${version}) |`,
     `| GitHub Actions | \`uses: nullptrerror/pave-core@v${version}\` | [Guide](${REPOSITORY}/blob/v${version}/crates/pave-cli/README.md#in-github-actions) |`,
