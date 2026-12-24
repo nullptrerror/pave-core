@@ -1391,6 +1391,14 @@ fn pages_that_are_an_image_ask_for_a_review() {
     assert_eq!(of_pages("content-image-behind-page"), []);
 }
 
+/// A published crate only has the files of its own folder.
+#[test]
+fn the_crates_have_the_licence_of_the_repository() {
+    let licence = include_str!("../../../LICENSE");
+    assert_eq!(include_str!("../LICENSE"), licence);
+    assert_eq!(include_str!("../../pave-cli/LICENSE"), licence);
+}
+
 /// The report in the README is one that the scanner writes.
 #[test]
 fn readme_shows_a_real_report() {
