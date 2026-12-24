@@ -61,7 +61,7 @@ body:
     id: use
     attributes:
       label: May the file become one of our public test files?
-      description: Then the mistake cannot come back. You can only allow this if you made the file or it has a free licence.
+      description: Then the mistake cannot come back. You can only allow this if you made the file or it has a free licence. Without an answer, we only look at it for this issue.
       options:
         - "No, only look at it for this issue"
         - "Yes. I made it, and everybody may use it (CC0)"
