@@ -163,7 +163,8 @@
             "bottom": 597.6,
             "right": 100.8,
             "top": 609.6
-          }
+          },
+          "context": "\"Text\""
         },
         {
           "pageNumber": 1,
@@ -172,7 +173,8 @@
             "bottom": 557.6,
             "right": 100.8,
             "top": 569.6
-          }
+          },
+          "context": "\"Text\""
         },
         {
           "pageNumber": 1,
@@ -181,7 +183,8 @@
             "bottom": 517.6,
             "right": 100.8,
             "top": 529.6
-          }
+          },
+          "context": "\"Text\""
         },
         {
           "pageNumber": 1,
@@ -190,7 +193,8 @@
             "bottom": 477.6,
             "right": 100.8,
             "top": 489.6
-          }
+          },
+          "context": "\"Text\""
         },
         {
           "pageNumber": 1,
@@ -199,7 +203,8 @@
             "bottom": 437.6,
             "right": 100.8,
             "top": 449.6
-          }
+          },
+          "context": "\"Text\""
         },
         {
           "pageNumber": 1,
@@ -208,7 +213,8 @@
             "bottom": 397.6,
             "right": 100.8,
             "top": 409.6
-          }
+          },
+          "context": "\"Text\""
         },
         {
           "pageNumber": 1,
@@ -217,7 +223,8 @@
             "bottom": 357.6,
             "right": 100.8,
             "top": 369.6
-          }
+          },
+          "context": "\"Text\""
         }
       ]
     }

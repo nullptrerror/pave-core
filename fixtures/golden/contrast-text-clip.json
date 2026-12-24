@@ -201,7 +201,7 @@
             "right": 129.6,
             "top": 619.2
           },
-          "context": "Contrast ratio 2.85:1 (minimum 3.0:1 for large text, 24.0 pt)"
+          "context": "Contrast ratio 2.85:1 (minimum 3.0:1 for large text, 24.0 pt): \"Text\""
         },
         {
           "pageNumber": 1,
@@ -211,7 +211,7 @@
             "right": 129.6,
             "top": 579.2
           },
-          "context": "Contrast ratio 1.29:1 (minimum 3.0:1 for large text, 24.0 pt)"
+          "context": "Contrast ratio 1.29:1 (minimum 3.0:1 for large text, 24.0 pt): \"Text\""
         }
       ]
     }

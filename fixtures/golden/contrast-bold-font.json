@@ -126,7 +126,7 @@
             "right": 105.6,
             "top": 611.2
           },
-          "context": "Contrast ratio 3.55:1 (minimum 4.5:1 for normal text, 14.0 pt)"
+          "context": "Contrast ratio 3.55:1 (minimum 4.5:1 for normal text, 14.0 pt): \"Text\""
         },
         {
           "pageNumber": 1,
@@ -136,7 +136,7 @@
             "right": 105.6,
             "top": 571.2
           },
-          "context": "Contrast ratio 3.55:1 (minimum 4.5:1 for normal text, 14.0 pt)"
+          "context": "Contrast ratio 3.55:1 (minimum 4.5:1 for normal text, 14.0 pt): \"Text\""
         },
         {
           "pageNumber": 1,
@@ -146,7 +146,7 @@
             "right": 105.6,
             "top": 531.2
           },
-          "context": "Contrast ratio 3.55:1 (minimum 4.5:1 for normal text, 14.0 pt)"
+          "context": "Contrast ratio 3.55:1 (minimum 4.5:1 for normal text, 14.0 pt): \"Text\""
         },
         {
           "pageNumber": 1,
@@ -156,7 +156,7 @@
             "right": 105.6,
             "top": 491.2
           },
-          "context": "Contrast ratio 3.55:1 (minimum 4.5:1 for normal text, 14.0 pt)"
+          "context": "Contrast ratio 3.55:1 (minimum 4.5:1 for normal text, 14.0 pt): \"Text\""
         }
       ]
     },
@@ -183,7 +183,7 @@
             "right": 105.6,
             "top": 451.2
           },
-          "context": "Contrast ratio 3.55:1 (enhanced 4.5:1 recommended for large text, 14.0 pt)"
+          "context": "Contrast ratio 3.55:1 (enhanced 4.5:1 recommended for large text, 14.0 pt): \"Text\""
         },
         {
           "pageNumber": 1,
@@ -193,7 +193,7 @@
             "right": 105.6,
             "top": 411.2
           },
-          "context": "Contrast ratio 3.55:1 (enhanced 4.5:1 recommended for large text, 14.0 pt)"
+          "context": "Contrast ratio 3.55:1 (enhanced 4.5:1 recommended for large text, 14.0 pt): \"Text\""
         },
         {
           "pageNumber": 1,
@@ -203,7 +203,7 @@
             "right": 105.6,
             "top": 371.2
           },
-          "context": "Contrast ratio 3.55:1 (enhanced 4.5:1 recommended for large text, 14.0 pt)"
+          "context": "Contrast ratio 3.55:1 (enhanced 4.5:1 recommended for large text, 14.0 pt): \"Text\""
         }
       ]
     }

@@ -13,6 +13,10 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 - [A form to send a PDF](https://github.com/nullptrerror/pave-core/issues/new?template=1-pdf.yml), and a folder for PDFs that people add to the tests.
 - The action for GitHub workflows is in the [GitHub Marketplace](https://github.com/marketplace/actions/check-the-accessibility-of-pdfs-with-pave).
 
+### What is better
+
+- **Text with too little contrast is listed once for each line** instead of once for each piece that the file paints, and the finding quotes the text. In PDFs from browsers, a piece is often a single letter: one pale sentence was 32 findings and is one now. The same goes for text whose contrast is unknown.
+
 ## 0.3.1
 
 ### What is new
