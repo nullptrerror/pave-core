@@ -170,8 +170,9 @@ jobs:
             os: windows-11-arm
             archive: zip
             bin: pave.exe
+          # Faster than on an Intel computer. The next job runs it on one.
           - target: x86_64-apple-darwin
-            os: macos-15-intel
+            os: macos-latest
             archive: tar.gz
             bin: pave
           - target: aarch64-apple-darwin
