@@ -67,6 +67,11 @@ jobs:
           version=$(cargo metadata --no-deps --format-version 1 | jq --raw-output '.packages[] | select(.name == "pave-core") | .version')
           if [ -n "$TAG" ]; then test "$TAG" = "v$version"; fi
           node scripts/generate-release-notes.mjs --version "$version" | tee -a "$GITHUB_STEP_SUMMARY"
+          for guide in README.md crates/pave-cli/README.md crates/pave-wasm/README.md; do
+            grep --quiet -E "pave-core@v?${version//./\\.}\b" "$guide" && continue
+            if [ -n "$TAG" ]; then echo "::error::$guide names another version"; exit 1; fi
+            echo "::warning::$guide names another version"
+          done
 
       - name: Format, clippy, tests, and cargo-deny
         run: |

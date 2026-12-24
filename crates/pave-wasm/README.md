@@ -18,6 +18,14 @@ console.log(report.results, report.issues.length);
 
 `scan_pdf` throws if the file cannot be read as a PDF. `scan_pdf_json` returns the same report as text. The package has TypeScript declarations of the report (`ScanReport`).
 
+Without a bundler, import the package from a mirror of npm. Write the version that you want into the address, so that a new one cannot break the page:
+
+```html
+<script type="module">
+  import init, { scan_pdf } from 'https://cdn.jsdelivr.net/npm/@nxf/pave-core@0.3.0/pave_wasm.js';
+</script>
+```
+
 ## In a Web Worker
 
 **`scan_pdf` blocks its thread until the report is ready.** On the main thread of a page, nothing reacts in the meantime. This takes a moment for a short document, but several seconds for one with hundreds of pages, so scan in a worker:
@@ -88,7 +96,7 @@ const report = scan_pdf(readFileSync(path), path);
 console.log(report.results);
 ```
 
-The native program `pave` is faster and uses all cores of the processor. It is part of the [releases](https://github.com/nullptrerror/pave-core/releases).
+The native program `pave` is faster and uses all cores of the processor. [Its guide](https://github.com/nullptrerror/pave-core/blob/main/crates/pave-cli/README.md) says how to install it.
 
 ## What a page paints
 

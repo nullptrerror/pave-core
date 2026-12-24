@@ -1,5 +1,5 @@
 name: Idea
-description: A check, an option or a place to get PAVE from that is missing
+description: A check, an option or a way to install PAVE that is missing
 labels: [enhancement]
 body:
   - type: textarea

@@ -4,6 +4,12 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ## Unreleased
 
+### What is new
+
+- **The program for Linux runs on any distribution.** The one of 0.2.1 needs glibc 2.38 and does not start on Ubuntu 22.04, Debian 12, Red Hat Enterprise Linux 9 or Alpine. The archives for Linux now have `linux-musl` in their names instead of `linux-gnu`.
+- Programs for Linux and Windows on ARM.
+- Installation with Homebrew, Scoop and `cargo binstall`, and an action for GitHub workflows. The [guide](https://github.com/nullptrerror/pave-core/blob/main/crates/pave-cli/README.md) has the commands.
+
 ### What is better
 
 - Text that is not tagged or has no language, and body text that is marked as an artifact, is listed once for each line instead of once for each piece that the file paints. A word can have a piece for each letter. The finding also quotes the text. Reports of untagged files are often less than half as large, and some of these files are scanned in two thirds of the time.
