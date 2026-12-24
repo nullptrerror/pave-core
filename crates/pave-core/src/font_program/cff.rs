@@ -114,6 +114,12 @@ impl<'a> Cff<'a> {
         Some(found)
     }
 
+    /// The name of a glyph, if [`Self::glyph_names`] has names.
+    pub fn name(&self, glyph: u32) -> Option<&'a [u8]> {
+        let charset = self.charset.as_ref().filter(|_| !self.cid_keyed)?;
+        self.string(*charset.get(glyph as usize)?)
+    }
+
     /// The glyph for a code in the font's own encoding, 0 if there is none.
     pub fn encoded(&self, code: u8) -> Option<u32> {
         Some(self.encoding.as_ref()?[usize::from(code)])

@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **493**
+Total fixtures: **495**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -442,6 +442,8 @@ Total fixtures: **493**
 | `pdfs/text-tounicode-noncharacter.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a glyph that /ToUnicode maps to a letter and U+FFFE (ISO 14289-1, 7.21.7) |
 | `pdfs/text-tounicode-nul-replaced.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a glyph that /ToUnicode maps to U+0000, in a paragraph with /ActualText |
 | `pdfs/text-tounicode-nul.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a paragraph whose single glyph maps to U+0000 via /ToUnicode (ISO 14289-1, 7.21.7) |
+| `pdfs/text-tounicode-other-letters-replaced.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a font whose /ToUnicode maps glyphs to the wrong letters, only shown where an /ActualText stands for them |
+| `pdfs/text-tounicode-other-letters.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a font whose /ToUnicode maps two glyphs for fi to i, T_h to h and theta to q, and others to the right letters |
 | `pdfs/text-type0-bad-cidtogidmap.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a CIDFontType2 whose /CIDToGIDMap is the name /Custom |
 | `pdfs/text-type0-cjk-no-tounicode.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | text in a Type 0 font with /Encoding UniJIS-UCS2-H over Adobe-Japan1 and no ToUnicode |
 | `pdfs/text-type0-cmap-mismatch.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Type 0 font with embedded CMap stream whose /WMode and /CIDSystemInfo conflict with its descendant CIDFont (ISO 14289-1, 7.21.3) |

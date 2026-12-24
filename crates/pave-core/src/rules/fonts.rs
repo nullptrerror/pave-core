@@ -12,9 +12,10 @@ use crate::fasthash::FastSet;
 use crate::font_values::FontValues;
 use crate::models::{quoted, Occurrence};
 use crate::pdf_utils::*;
+use crate::rules::font_programs::{check_font_programs, OtherLetters};
 use lopdf::{Document, ObjectId};
 use std::collections::{BTreeMap, HashSet};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 const UA: &[&str] = &["pdfua"];
 
@@ -40,6 +41,7 @@ pub fn check_fonts(
     doc: &Document,
     pages: &[PageContent],
     part: u32,
+    other_letters: &OnceLock<Vec<OtherLetters>>,
     collector: &mut IssueCollector,
 ) {
     let values = FontValues::default();
@@ -225,7 +227,8 @@ pub fn check_fonts(
             }
         }
     }
-    super::font_programs::check_font_programs(doc, pages, &values, collector);
+    let found = check_font_programs(doc, pages, &values, collector);
+    let _ = other_letters.set(found);
 }
 
 /// Checks whether a font program is embedded per ISO 14289-1, 7.21.4.1 and ISO 32000-1, 9.9.

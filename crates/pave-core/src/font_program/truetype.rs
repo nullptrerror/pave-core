@@ -90,14 +90,20 @@ impl<'a> TrueType<'a> {
     /// Glyphs by their name in the `post` table.
     pub fn glyph_names(&self) -> FastMap<&'a [u8], u32> {
         let mut found = FastMap::default();
-        let mut add = |name: &'a [u8], glyph: u32| {
-            found.entry(name).or_insert(glyph);
-        };
+        for (name, glyph) in self.names().into_iter().zip(0..) {
+            if let Some(name) = name {
+                found.entry(name).or_insert(glyph);
+            }
+        }
+        found
+    }
+
+    /// The names that the `post` table has for the glyphs, from glyph 0 on.
+    pub fn names(&self) -> Vec<Option<&'a [u8]>> {
         match u32_at(self.post, 0) {
             Some(0x0001_0000) => {
-                for (name, glyph) in MAC_GLYPHS.iter().zip(0..self.glyphs) {
-                    add(name.as_bytes(), glyph);
-                }
+                let names = MAC_GLYPHS.iter().zip(0..self.glyphs);
+                names.map(|(name, _)| Some(name.as_bytes())).collect()
             }
             Some(0x0002_0000) => {
                 let count = u16_at(self.post, 32).map_or(0, usize::from);
@@ -113,22 +119,17 @@ impl<'a> TrueType<'a> {
                     strings.push(name);
                     at = end;
                 }
-                for glyph in 0..count {
-                    let Some(index) = u16_at(self.post, 34 + 2 * glyph).map(usize::from) else {
-                        break;
-                    };
-                    let name = match index.checked_sub(MAC_GLYPHS.len()) {
+                let index = |glyph| u16_at(self.post, 34 + 2 * glyph).map(usize::from);
+                let names = (0..count).map_while(index).map(|index| {
+                    match index.checked_sub(MAC_GLYPHS.len()) {
                         None => Some(MAC_GLYPHS[index].as_bytes()),
                         Some(own) => strings.get(own).copied(),
-                    };
-                    if let Some(name) = name {
-                        add(name, glyph as u32);
                     }
-                }
+                });
+                names.collect()
             }
-            _ => {}
+            _ => Vec::new(),
         }
-        found
     }
 }
 

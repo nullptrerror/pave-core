@@ -167,6 +167,63 @@ fn glyph_mapped_to(value: &str, actual_text: Option<&str>) -> Vec<u8> {
     d.finish()
 }
 
+/// Texts in a font whose glyphs have names that `/ToUnicode` does not always agree with. The first
+/// one only has glyphs with the right text. The second has an `/ActualText`. The third is in the
+/// document if `is_read` and has nothing that stands for its wrong letters.
+fn letters_of_other_glyphs(is_read: bool) -> Vec<u8> {
+    let glyphs = [
+        ("fi", "0069"),
+        ("T_h", "0068"),
+        ("theta", "0071"),
+        ("f_f_i", "006600660069"),
+        ("fl", "FB02"),
+        ("alpha", "03B1"),
+        ("a", "0061"),
+        ("f_i.alt", "0069"),
+    ];
+    let named = glyphs.map(|(name, _)| (name, 500));
+    let (program, [clear, encrypted]) = super::font::type1(&named);
+    let lengths =
+        dictionary! { "Length1" => clear as i64, "Length2" => encrypted as i64, "Length3" => 0 };
+    let mapped = glyphs.iter().zip(65..);
+    let mapped: String = mapped
+        .map(|((_, text), code)| format!("<{code:02X}> <{text}>\n"))
+        .collect();
+    let cmap = format!(
+        "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Pave-UCS def /CMapType 2 def\n\
+         1 begincodespacerange <00> <FF> endcodespacerange 8 beginbfchar\n{mapped}endbfchar endcmap\n\
+         CMapName currentdict /CMap defineresource pop end end"
+    );
+    let mut d = basic();
+    let program = d.d.add_object(Stream::new(lengths, program));
+    let to_unicode = Stream::new(lopdf::Dictionary::new(), cmap.into_bytes());
+    let to_unicode = d.d.add_object(to_unicode);
+    let descriptor = d.d.add_object(dictionary! {
+        "Type" => "FontDescriptor", "FontName" => "PAVEAA+PaveLetters", "Flags" => 4,
+        "FontBBox" => vec![0.into(), 0.into(), 600.into(), 700.into()], "ItalicAngle" => 0,
+        "Ascent" => 700, "Descent" => 0, "CapHeight" => 700, "StemV" => 80, "FontFile" => program
+    });
+    let mut differences = vec![Object::from(65)];
+    differences.extend(glyphs.map(|(glyph, _)| name(glyph)));
+    let font = d.d.add_object(dictionary! {
+        "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "PAVEAA+PaveLetters",
+        "FirstChar" => 65, "LastChar" => 72, "Widths" => vec![Object::from(500); 8],
+        "Encoding" => dictionary! { "Type" => "Encoding", "Differences" => differences },
+        "ToUnicode" => to_unicode, "FontDescriptor" => descriptor
+    });
+    d.add_font(0, "L1", font);
+    let p = d.elem(None, "P");
+    d.text_in(p, 0, "L1", 72.0, 620.0, 12.0, "(DEFG)");
+    let p = d.elem(None, "P");
+    d.set(p, "ActualText", text_string("fiTh\u{3B8}"));
+    d.text_in(p, 0, "L1", 72.0, 590.0, 12.0, "(ABC)");
+    if is_read {
+        let p = d.elem(None, "P");
+        d.text_in(p, 0, "L1", 72.0, 560.0, 12.0, "(GABHCG)");
+    }
+    d.finish()
+}
+
 /// Adds texts with characters that stand for no known one: in running text, alone, in front of a
 /// text, in a label, in an artifact, and where another text stands for them.
 pub fn add_symbols(d: &mut Doc) {
@@ -2381,6 +2438,8 @@ fixtures! { text;
     "text-symbols" => "texts with characters of private use areas and U+FFFD in running text, in front of a text, in a label and in an artifact, and some that another text stands for", || {
         let mut d = basic(); add_symbols(&mut d); d.finish()
     };
+    "text-tounicode-other-letters" => "a font whose /ToUnicode maps two glyphs for fi to i, T_h to h and theta to q, and others to the right letters", || letters_of_other_glyphs(true);
+    "text-tounicode-other-letters-replaced" => "a font whose /ToUnicode maps glyphs to the wrong letters, only shown where an /ActualText stands for them", || letters_of_other_glyphs(false);
     "text-tounicode-name" => "a font whose /ToUnicode entry is a name (/Identity-H) instead of a CMap stream (ISO 32000-1, Table 111)", || {
         let mut d = basic(); let f = d.font; d.d.get_dictionary_mut(f).unwrap().set("ToUnicode", name("Identity-H")); d.finish()
     };
