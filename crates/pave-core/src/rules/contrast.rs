@@ -481,7 +481,7 @@ fn page_text_roi(page: &PageContent, page_box: Option<Bounds>) -> Option<[f64; 4
 pub(crate) fn is_checked(leaf: &Leaf) -> bool {
     /// No paint at all (ISO 32000-1, Table 106).
     const INVISIBLE: i64 = 3;
-    let is_decoration = |mark: &Mark| {
+    let is_decoration = |mark: &Arc<Mark>| {
         mark.kind.as_deref() == Some("Background") || mark.subtype.as_deref() == Some("Watermark")
     };
     leaf.kind == LeafKind::Text

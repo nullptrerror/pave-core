@@ -199,7 +199,7 @@ fn texts_in_margins(model: &StructureModel, page: &PageContent, texts: &mut Vec<
         in_body: bool,
     }
     let mut elements: FastMap<usize, Known> = Default::default();
-    let mut last: Option<(*const Mark, usize)> = None;
+    let mut last: Option<(*const std::sync::Arc<Mark>, usize)> = None;
     let mut artifacts: Vec<Bounds> = Vec::new();
     for leaf in &page.leaves {
         if leaf.kind != LeafKind::Text {

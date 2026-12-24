@@ -46,7 +46,30 @@ pub struct Mark {
     pub subtype: Option<String>,
 }
 
+/// The marks around some content, outermost first.
+pub type MarkList = std::sync::Arc<[std::sync::Arc<Mark>]>;
+
+fn marks_of<'a>(lists: &'a [MarkList], sequence: &Value) -> Option<&'a MarkList> {
+    lists.get(sequence["markList"].as_u64()? as usize)
+}
+
 impl Mark {
+    /// Bytes of its texts.
+    pub(crate) fn text_bytes(&self) -> usize {
+        let texts = [
+            &self.owner,
+            &self.stream,
+            &self.lang,
+            &self.actual_text,
+            &self.alt,
+            &self.expansion_text,
+            &self.kind,
+            &self.subtype,
+        ];
+        let texts = texts.into_iter().flatten();
+        self.tag.len() + texts.map(String::len).sum::<usize>()
+    }
+
     /// Whether the property list declares a language for the sequence.
     pub fn declares_language(&self) -> bool {
         let tag = self.lang.as_deref();
@@ -221,7 +244,7 @@ pub struct Leaf {
     /// One rectangle per content item (each string of a text operator, or the object).
     pub rects: Rects,
     /// Enclosing marked-content stack, shared across adjacent leaves with identical marks.
-    pub marks: std::sync::Arc<[Mark]>,
+    pub marks: MarkList,
     pub artifact: bool,
     /// True when the leaf originates inside a Form XObject stream.
     pub in_form: bool,
@@ -265,7 +288,7 @@ impl Leaf {
     }
 
     pub fn mcid_mark(&self) -> Option<&Mark> {
-        self.marks.iter().rev().find(|m| m.mcid.is_some())
+        self.marks.iter().map(|m| &**m).rfind(|m| m.mcid.is_some())
     }
 
     /// The box on the page around content item `i`.
@@ -464,6 +487,8 @@ pub struct PageContent {
     pub sequences: HashMap<(Option<String>, i64), Vec<usize>>,
     /// All marked-content sequence records in painting order (including empty sequences).
     pub marked: Vec<Value>,
+    /// The marks around leaves and sequences, see [`PageContent::marks_of`].
+    pub marks: Vec<MarkList>,
     /// `(stream_id, mcid)` -> `/Alt` or `/ActualText` directly on the sequence property list.
     pub sequence_texts: HashMap<(Option<String>, i64), String>,
 }
@@ -486,8 +511,14 @@ impl PageContent {
             content_defects: Vec::new(),
             sequences: HashMap::new(),
             marked: Vec::new(),
+            marks: Vec::new(),
             sequence_texts: HashMap::new(),
         }
+    }
+
+    /// The marks around a sequence that has replacement texts, and its own.
+    pub fn marks_of(&self, sequence: &Value) -> Option<&MarkList> {
+        marks_of(&self.marks, sequence)
     }
 
     /// All that the page shows, in the order of painting.
@@ -550,10 +581,8 @@ fn finite_box(b: [f64; 4]) -> Option<Bounds> {
 trait Node<'a>: Copy {
     type Items: Iterator<Item = Self>;
     fn items(self) -> Option<Self::Items>;
-    fn field(self, key: &str) -> Option<Self>;
     fn f64(self) -> Option<f64>;
     fn u64(self) -> Option<u64>;
-    fn i64(self) -> Option<i64>;
     fn boolean(self) -> Option<bool>;
     fn str(self) -> Option<&'a str>;
     fn null(self) -> bool;
@@ -564,17 +593,11 @@ impl<'a> Node<'a> for &'a Value {
     fn items(self) -> Option<Self::Items> {
         self.as_array().map(|a| a.iter())
     }
-    fn field(self, key: &str) -> Option<Self> {
-        self.get(key)
-    }
     fn f64(self) -> Option<f64> {
         self.as_f64()
     }
     fn u64(self) -> Option<u64> {
         self.as_u64()
-    }
-    fn i64(self) -> Option<i64> {
-        self.as_i64()
     }
     fn boolean(self) -> Option<bool> {
         self.as_bool()
@@ -592,17 +615,11 @@ impl<'a> Node<'a> for crate::leafcode::View<'a> {
     fn items(self) -> Option<Self::Items> {
         self.items()
     }
-    fn field(self, key: &str) -> Option<Self> {
-        self.get(key)
-    }
     fn f64(self) -> Option<f64> {
         self.as_f64()
     }
     fn u64(self) -> Option<u64> {
         self.as_u64()
-    }
-    fn i64(self) -> Option<i64> {
-        self.as_i64()
     }
     fn boolean(self) -> Option<bool> {
         self.as_bool()
@@ -622,7 +639,7 @@ mod leaf_key {
     pub const LINE_WIDTH: usize = 3;
     pub const STROKED: usize = 4;
     pub const CTM: usize = 5;
-    pub const MARKED_CONTENT: usize = 6;
+    pub const MARK_LIST: usize = 6;
     pub const FONT_METADATA: usize = 7;
     pub const ARTIFACT: usize = 8;
     pub const STREAM_OBJECT_ID: usize = 9;
@@ -641,7 +658,7 @@ mod leaf_key {
         k[LINE_WIDTH] = "lineWidth";
         k[STROKED] = "stroked";
         k[CTM] = "ctm";
-        k[MARKED_CONTENT] = "markedContent";
+        k[MARK_LIST] = "markList";
         k[FONT_METADATA] = "fontMetadata";
         k[ARTIFACT] = "artifact";
         k[STREAM_OBJECT_ID] = "streamObjectId";
@@ -743,39 +760,6 @@ fn text(value: &Value) -> Option<String> {
     value.as_str().map(str::to_string)
 }
 
-/// Decodes a walker marked-content stack (outermost first).
-pub fn parse_marks(value: &Value) -> Vec<Mark> {
-    marks_of(value)
-}
-
-fn marks_of<'a, N: Node<'a>>(value: N) -> Vec<Mark> {
-    let text = |m: N, key: &str| m.field(key).and_then(N::str).map(str::to_string);
-    value
-        .items()
-        .map(|marks| {
-            marks
-                .map(|m| Mark {
-                    seq: m.field("seq").and_then(N::u64),
-                    tag: m
-                        .field("tag")
-                        .and_then(N::str)
-                        .unwrap_or_default()
-                        .to_string(),
-                    mcid: m.field("mcid").and_then(N::i64),
-                    owner: text(m, "ownerId"),
-                    stream: text(m, "streamObjectId"),
-                    lang: text(m, "lang"),
-                    actual_text: text(m, "actualText"),
-                    alt: text(m, "alt"),
-                    expansion_text: text(m, "expansionText"),
-                    kind: text(m, "type"),
-                    subtype: text(m, "subtype"),
-                })
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
 type SharedFont = (std::sync::Arc<Value>, Option<std::sync::Arc<str>>);
 type SharedFonts = std::sync::Arc<std::sync::Mutex<HashMap<Vec<u8>, SharedFont>>>;
 
@@ -783,8 +767,7 @@ struct FontShare {
     last: Option<(Vec<u8>, SharedFont)>,
     all: SharedFonts,
     none: Option<SharedFont>,
-    marks: Option<(Vec<u8>, std::sync::Arc<[Mark]>)>,
-    empty_marks: std::sync::Arc<[Mark]>,
+    no_marks: MarkList,
 }
 
 impl Default for FontShare {
@@ -793,8 +776,7 @@ impl Default for FontShare {
             last: None,
             all: SharedFonts::default(),
             none: None,
-            marks: None,
-            empty_marks: std::sync::Arc::from(Vec::<Mark>::new()),
+            no_marks: std::sync::Arc::from([]),
         }
     }
 }
@@ -805,30 +787,6 @@ impl FontShare {
             all: all.clone(),
             ..Self::default()
         }
-    }
-
-    fn marks(&mut self, encoded: Option<&[u8]>) -> std::sync::Arc<[Mark]> {
-        let Some(bytes) = encoded else {
-            return self.empty_marks.clone();
-        };
-        if bytes == [8, 0, 0, 0, 0] {
-            return self.empty_marks.clone();
-        }
-        if let Some((last, marks)) = &self.marks {
-            if last.as_slice() == bytes {
-                return marks.clone();
-            }
-        }
-        let marks: std::sync::Arc<[Mark]> = marks_of(crate::leafcode::View::new(bytes)).into();
-        match &mut self.marks {
-            Some((last, kept)) => {
-                last.clear();
-                last.extend_from_slice(bytes);
-                *kept = marks.clone();
-            }
-            None => self.marks = Some((bytes.to_vec(), marks.clone())),
-        }
-        marks
     }
 
     fn get(&mut self, encoded: Option<&[u8]>) -> SharedFont {
@@ -877,6 +835,7 @@ fn leaf_from_record_ref(
     rec: crate::leafcode::RecordRef<'_>,
     positions: &[Option<usize>; leaf_key::COUNT],
     clips: &[ClipList],
+    marks: &[MarkList],
     fonts: &mut FontShare,
     string_count: usize,
 ) -> Option<Leaf> {
@@ -939,7 +898,9 @@ fn leaf_from_record_ref(
         ),
     };
     let clip_list = field(CLIP_LIST).and_then(|b| crate::leafcode::View::new(b).u64());
-    let marks = fonts.marks(field(MARKED_CONTENT));
+    let mark_list = field(MARK_LIST).and_then(|b| crate::leafcode::View::new(b).u64());
+    let marks = mark_list.and_then(|list| marks.get(list as usize));
+    let marks = marks.unwrap_or(&fonts.no_marks).clone();
     let (font, font_object) = if kind == LeafKind::Text {
         fonts.get(field(FONT_METADATA))
     } else {
@@ -1915,6 +1876,7 @@ impl PageBuilder {
                 leaves: mut batch,
                 text_operands: text_ops,
                 clips,
+                marks,
                 sequences: marked,
                 state_violation,
                 syntax_defects,
@@ -1929,7 +1891,6 @@ impl PageBuilder {
                     .map(|kl| crate::leafcode::key_positions(kl, &leaf_key::KEYS))
                     .collect();
                 let mut str_pos_table: Vec<Option<[Option<usize>; 3]>> = vec![None; kl_count];
-                let mut last_marks: Option<std::sync::Arc<[Mark]>> = None;
                 let batch_len = batch.len();
                 let mut leaves: Vec<Leaf> = Vec::with_capacity(batch_len);
                 let mut leaf_rec_indices: Vec<usize> = Vec::with_capacity(batch_len);
@@ -1952,6 +1913,7 @@ impl PageBuilder {
                         let batch_ref = &batch;
                         let pos_ref = &leaf_pos_table;
                         let clip_ref = &clips;
+                        let mark_ref = &marks;
                         let ops_ref = &text_ops;
                         let all_fonts = &self.fonts.all;
                         let chunks: Vec<(Vec<Leaf>, Vec<usize>, Vec<usize>)> =
@@ -1977,6 +1939,7 @@ impl PageBuilder {
                                                 rec,
                                                 lpos,
                                                 clip_ref,
+                                                mark_ref,
                                                 &mut local_fonts,
                                                 strings.len(),
                                             ) else {
@@ -1997,30 +1960,11 @@ impl PageBuilder {
                                     .collect()
                             });
                         let mut ops_cursor = 0usize;
-                        let mut last_mapped_ptr: Option<usize> = None;
                         for (mut chunk_leaves, chunk_indices, chunk_dropped) in chunks {
                             for idx in chunk_dropped {
                                 batch.mark_dropped(idx);
                             }
                             for (l, &i) in chunk_leaves.iter_mut().zip(&chunk_indices) {
-                                if !l.marks.is_empty() {
-                                    let ptr =
-                                        std::sync::Arc::as_ptr(&l.marks) as *const () as usize;
-                                    match &last_marks {
-                                        Some(marks) if std::sync::Arc::ptr_eq(marks, &l.marks) => {}
-                                        Some(marks) if last_mapped_ptr == Some(ptr) => {
-                                            l.marks = marks.clone();
-                                        }
-                                        Some(marks) if **marks == *l.marks => {
-                                            last_mapped_ptr = Some(ptr);
-                                            l.marks = marks.clone();
-                                        }
-                                        _ => {
-                                            last_mapped_ptr = None;
-                                            last_marks = Some(l.marks.clone());
-                                        }
-                                    }
-                                }
                                 if l.kind == LeafKind::Text {
                                     let strings = text_ops.next_for_leaf(i, &mut ops_cursor);
                                     let rec = batch.get(i);
@@ -2056,19 +2000,17 @@ impl PageBuilder {
                         let rec = batch.get(i);
                         let kl = rec.key_list_id();
                         let lpos = &leaf_pos_table[kl];
-                        let Some(mut l) =
-                            leaf_from_record_ref(rec, lpos, &clips, &mut self.fonts, strings.len())
-                        else {
+                        let Some(mut l) = leaf_from_record_ref(
+                            rec,
+                            lpos,
+                            &clips,
+                            &marks,
+                            &mut self.fonts,
+                            strings.len(),
+                        ) else {
                             batch.mark_dropped(i);
                             continue;
                         };
-                        match &last_marks {
-                            Some(marks) if std::sync::Arc::ptr_eq(marks, &l.marks) => {}
-                            Some(marks) if **marks == *l.marks => {
-                                l.marks = marks.clone();
-                            }
-                            _ => last_marks = Some(l.marks.clone()),
-                        }
                         if l.kind == LeafKind::Text {
                             let spos = *str_pos_table[kl].get_or_insert_with(|| {
                                 crate::leafcode::key_positions(rec.keys(), &string_key::KEYS)
@@ -2216,7 +2158,7 @@ impl PageBuilder {
                     const EXTRACTED_KEYS: [&str; 13] = [
                         "kind",
                         "bounds",
-                        "markedContent",
+                        "markList",
                         "artifact",
                         "fontMetadata",
                         "clipList",
@@ -2231,7 +2173,7 @@ impl PageBuilder {
                     const EXTRACTED_NO_TEXT_KEYS: [&str; 18] = [
                         "kind",
                         "bounds",
-                        "markedContent",
+                        "markList",
                         "artifact",
                         "fontMetadata",
                         "clipList",
@@ -2515,10 +2457,9 @@ impl PageBuilder {
                 }
                 let mut sequence_texts = HashMap::new();
                 for seq in &marked {
-                    let (Some(mcid), Some(own)) = (
-                        seq["mcid"].as_i64(),
-                        seq["alt"].as_str().or(seq["actualText"].as_str()),
-                    ) else {
+                    let own = marks_of(&marks, seq).and_then(|marks| marks.last());
+                    let own = own.and_then(|m| m.alt.as_ref().or(m.actual_text.as_ref()));
+                    let (Some(mcid), Some(own)) = (seq["mcid"].as_i64(), own) else {
                         continue;
                     };
                     sequence_texts
@@ -2541,6 +2482,7 @@ impl PageBuilder {
                     content_defects,
                     sequences,
                     marked,
+                    marks,
                     sequence_texts,
                 }
             }
@@ -2770,6 +2712,74 @@ mod tests {
         read.unwrap();
         let page = &load_with_hooks(doc, &pages[..1], &HashMap::new(), &DEFAULT_HOOKS)[0];
         (page_budget::cost(page) + share.extra(), share.work())
+    }
+
+    /// A page with `content`. `/R` is a property list with an `/ActualText` and an `/Alt` of a
+    /// million letters, `/F` a form that paints a box.
+    fn with_long_texts(content: &str) -> (Document, Vec<ObjectId>) {
+        use lopdf::{dictionary, Object, Stream};
+        let (mut doc, pages) = with_contents(1, |_| content.to_string());
+        let text = doc.add_object(Object::string_literal(vec![b'a'; 1_000_000]));
+        let form = dictionary! {
+            "Type" => "XObject",
+            "Subtype" => "Form",
+            "BBox" => vec![0.into(), 0.into(), 99.into(), 99.into()]
+        };
+        let form = doc.add_object(Stream::new(form, b"0 0 9 9 re f".to_vec()));
+        let resources = dictionary! {
+            "Properties" => dictionary! {
+                "R" => dictionary! { "ActualText" => text, "Alt" => text }
+            },
+            "XObject" => dictionary! { "F" => form }
+        };
+        let page = doc.get_object_mut(pages[0]).unwrap();
+        page.as_dict_mut().unwrap().set("Resources", resources);
+        (doc, pages)
+    }
+
+    #[test]
+    fn content_shares_the_marks_around_it() {
+        const BOX: &str = "0 0 9 9 re f ";
+        let (open, close) = ("/Span /R BDC ".repeat(60), "EMC ".repeat(60));
+        let boxes = BOX.repeat(5000);
+        let (doc, pages) = with_long_texts(&format!(
+            "{open}{boxes}/F Do /Span /R BDC {BOX}EMC {BOX}{close}{BOX}"
+        ));
+        let page = &load(&doc, &pages)[0];
+        assert_eq!(page.unread, Vec::<String>::new());
+        let marks: Vec<_> = page.leaves.iter().map(|leaf| &leaf.marks).collect();
+        let is_shared = |list: &&MarkList| std::sync::Arc::ptr_eq(list, marks[0]);
+        // The last three: inside one more mark, after its end, and outside of all.
+        let (inner, last) = (marks.len() - 3, marks.len() - 1);
+        assert!(marks[..inner].iter().all(is_shared));
+        assert!(is_shared(&marks[last - 1]));
+        assert_eq!((marks[inner].len(), marks[last].len()), (61, 0));
+        assert!(marks[inner]
+            .iter()
+            .zip(marks[0].iter())
+            .all(|(a, b)| std::sync::Arc::ptr_eq(a, b)));
+        for text in marks[inner].iter().map(|m| &m.actual_text) {
+            assert_eq!(
+                text.as_ref().unwrap().len(),
+                crate::pdf_utils::MAX_TEXT_BYTES
+            );
+        }
+        assert_eq!(page.marked.len(), 61);
+        let lists = page.marked.iter().map(|sequence| page.marks_of(sequence));
+        assert!(lists
+            .enumerate()
+            .all(|(i, list)| list.unwrap().len() == i + 1));
+        assert!(first_page(&doc, &pages).0 < 20_000_000);
+    }
+
+    #[test]
+    fn texts_of_marks_count_for_a_page() {
+        let bytes = |mark: &str| {
+            let (doc, pages) = with_long_texts(&format!("/Span {mark} BDC EMC ").repeat(1000));
+            first_page(&doc, &pages).0
+        };
+        let texts = 2 * 1000 * crate::pdf_utils::MAX_TEXT_BYTES as u64;
+        assert!(bytes("/R") >= bytes("<<>>") + texts);
     }
 
     #[test]

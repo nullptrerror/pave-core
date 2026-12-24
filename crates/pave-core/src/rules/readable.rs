@@ -5,7 +5,7 @@
 //! blank elements, links without a name, and images and shapes that no text stands for.
 
 use crate::collector::IssueCollector;
-use crate::content_model::{parse_marks, union_all, Leaf, LeafKind, Mark, PageContent};
+use crate::content_model::{union_all, Leaf, LeafKind, Mark, PageContent};
 use crate::context::ValidationContext;
 use crate::fasthash::FastMap;
 use crate::models::{Bounds, Occurrence};
@@ -15,6 +15,7 @@ use crate::rules::text::page_index_by_number;
 use crate::structure_model::{parse_id, ContentRef, Kid, StructureModel};
 use crate::text::Glyph;
 use lopdf::Dictionary;
+use std::sync::Arc;
 
 /// The parts of the content of an element, one bit for each.
 type Parts = u8;
@@ -88,7 +89,7 @@ enum Replacement {
 
 impl Replacement {
     /// The outermost `/ActualText` counts.
-    fn of(marks: &[Mark]) -> Self {
+    fn of(marks: &[Arc<Mark>]) -> Self {
         match marks.iter().find_map(|m| m.actual_text.as_deref()) {
             Some(text) => Replacement::Text {
                 blank: is_blank(text),
@@ -115,8 +116,7 @@ type Sequence = (Option<String>, i64);
 /// sequences without any content too.
 fn replaced_sequences(page: &PageContent) -> FastMap<Sequence, Parts> {
     let mut found: FastMap<Sequence, Parts> = Default::default();
-    for record in page.marked.iter().filter(|r| !r["marks"].is_null()) {
-        let marks = parse_marks(&record["marks"]);
+    for marks in page.marked.iter().filter_map(|r| page.marks_of(r)) {
         for (at, mark) in marks.iter().enumerate() {
             if let Some(mcid) = mark.mcid {
                 let parts = Replacement::of(&marks[at..]).apply(0);
@@ -241,7 +241,7 @@ impl Readable {
         sequence: &Sequence,
     ) -> (Parts, u32) {
         let (mut parts, mut points) = (0, 0u32);
-        let mut last: Option<(*const Mark, Replacement, bool)> = None;
+        let mut last: Option<(*const Arc<Mark>, Replacement, bool)> = None;
         let mut has_image = self.images.last().is_some_and(|i| i.element == element);
         for &index in page.sequences.get(sequence).into_iter().flatten() {
             let leaf = &page.leaves[index];
@@ -250,7 +250,8 @@ impl Readable {
                     (replacement, inmost)
                 }
                 _ => {
-                    let is_it = |m: &Mark| m.mcid == Some(sequence.1) && m.stream == sequence.0;
+                    let is_it =
+                        |m: &Arc<Mark>| m.mcid == Some(sequence.1) && m.stream == sequence.0;
                     let start = leaf.marks.iter().rposition(is_it).unwrap_or(0);
                     let marks = &leaf.marks[start..];
                     let inmost = marks.iter().skip(1).all(|m| m.mcid.is_none());
