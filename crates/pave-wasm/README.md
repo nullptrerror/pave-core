@@ -22,7 +22,7 @@ Without a bundler, import the package from a mirror of npm. Write the version th
 
 ```html
 <script type="module">
-  import init, { scan_pdf } from 'https://cdn.jsdelivr.net/npm/@nxf/pave-core@0.3.0/pave_wasm.js';
+  import init, { scan_pdf } from 'https://cdn.jsdelivr.net/npm/@nxf/pave-core@0.3.1/pave_wasm.js';
 </script>
 ```
 

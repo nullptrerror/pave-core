@@ -2,7 +2,7 @@
 
 Changes that matter to people who use `pave`, the Rust crate or the npm package. `docs/release.md` says how a release is made.
 
-## Unreleased
+## 0.3.1
 
 ### What is new
 
@@ -11,6 +11,10 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 ### What is better
 
 - The programs for Windows start without the Microsoft Visual C++ runtime, which a new Windows does not have.
+
+The checks and their results are the same as in 0.3.0.
+
+[All changes since 0.3.0](https://github.com/nullptrerror/pave-core/compare/v0.3.0...v0.3.1)
 
 ## 0.3.0
 

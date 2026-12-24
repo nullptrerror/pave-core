@@ -34,7 +34,7 @@ If a step fails, the later ones do not run. Correct the reason and run the faile
 Homebrew and Scoop read `Formula/pave.rb` and `bucket/pave.json` on `main`. They have the checksums of the archives, so they can only change after the release:
 
 ```sh
-node scripts/install-files.mjs 0.3.0
+node scripts/install-files.mjs 0.3.1
 ```
 
 Open a pull request with these two files. The workflow `Install` then installs the version with Homebrew, Scoop, winget, `cargo binstall` and the GitHub Action.
@@ -42,7 +42,7 @@ Open a pull request with these two files. The workflow `Install` then installs t
 winget has its files in a repository of Microsoft. Write them into a folder, check them, and open a pull request for [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) with nothing else in it. They belong into `manifests/n/NullPtrError/PAVE/<version>`.
 
 ```sh
-node scripts/install-files.mjs 0.3.0 winget
+node scripts/install-files.mjs 0.3.1 winget
 winget validate --manifest winget
 ```
 

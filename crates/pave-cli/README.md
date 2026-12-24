@@ -17,8 +17,6 @@ A command line program that checks the accessibility of PDFs: PDF/UA-1 (ISO 1428
 
 The programs for Linux run on systems since 2018, such as Debian 10 and Red Hat Enterprise Linux 8. For Alpine and others without glibc, take the archive with `musl` in its name. It runs anywhere, but takes longer to scan.
 
-If Windows says that `VCRUNTIME140.dll` is missing, install the [Visual C++ runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe) ([for ARM](https://aka.ms/vs/17/release/vc_redist.arm64.exe)). Versions after 0.3.0 do not need it.
-
 The programs are not signed, so Windows and macOS may warn about a download.
 
 ## Usage
@@ -59,7 +57,7 @@ To get the reports of many files, use `--batch`. Its `ok` only means that a repo
 This step fails if one of the files does not meet the standards. It lists the results in the summary of the job, and the findings of these files in the log:
 
 ```yaml
-- uses: nullptrerror/pave-core@v0.3.0
+- uses: nullptrerror/pave-core@v0.3.1
   with:
     files: |
       docs/**/*.pdf
