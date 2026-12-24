@@ -2,7 +2,9 @@
 
 Changes that matter to people who use `pave`, the Rust crate or the npm package. `docs/release.md` says how a release is made.
 
-## Unreleased
+## 0.2.1
+
+> **Please upgrade if you scan files from other people.** A file of a few hundred bytes can make 0.2.0 use up all memory.
 
 ### What is new
 
@@ -20,6 +22,14 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 - Content inside many marks, or in marks with long texts, is read much faster and in little memory. Such a page could take several GB, or was listed as `page-content/not-checked`.
 - Large compressed streams are decompressed several times faster.
 - A faint border of a form field is now also found if a picture or a colour at another field of the page cannot be read. A field whose own border or background cannot be read is listed as `field-outline/not-checked`.
+
+### For developers
+
+- The npm package and `Scanner` are used as before.
+- **In Rust,** some types that `ScanHooks` hands out have changed. `Leaf::marks` is a `MarkList`, `Leaf::clip_shapes` is a function, and the records and sequences of a page have the number of their marks, which `PageContent::marks_of` looks up. `content_model::parse_marks` is gone, and `structure_model::kids` returns a slice.
+- Both crates come with the text of the licence.
+
+[All changes since 0.2.0](https://github.com/nullptrerror/pave-core/compare/v0.2.0...v0.2.1)
 
 ## 0.2.0
 
