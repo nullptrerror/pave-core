@@ -4,7 +4,15 @@ Thank you for your help. The most useful things are files with a wrong result, a
 
 ## Report a wrong result
 
-[Open an issue](https://github.com/nullptrerror/pave-core/issues/new/choose) with the `id` of the finding, such as `heading-levels/skipped`, and say why it is wrong. A small PDF that shows it helps the most. Issues are public, so **do not attach a file with personal or confidential content**.
+[Send the PDF](https://github.com/nullptrerror/pave-core/issues/new?template=1-pdf.yml), and if you can, the `id` of the finding, such as `heading-levels/skipped`, and why it is wrong. A small file that shows only this helps the most. Issues are public, so **do not attach a file with personal or confidential content**. If you cannot send the file, describe it: which program made it, and what is special about the place.
+
+## Add a PDF to the tests
+
+A file that you made, or that has a free licence, can become a test. Put it into [`fixtures/submitted`](fixtures/submitted/README.md) with a few lines about it, and open a pull request. You need no Rust, and the mistake does not have to be solved.
+
+## Contributions with AI
+
+They are welcome, also from agents that work on their own. The same rules count as for everybody. Please say what was tested, and answer questions about the change. [For AI assistants](docs/assistants.md#report-a-problem) has the details.
 
 A file that crashes or blocks the program is different: see [SECURITY.md](SECURITY.md).
 
@@ -36,19 +44,21 @@ node scripts/prepare-npm-pkg.mjs --pkg-dir crates/pave-wasm/pkg
 | `crates/pave-cli` | The program `pave` |
 | `crates/pave-wasm` | The npm package |
 | `crates/pave-core/tests/fixture_suite` | The test documents, written in Rust |
-| `fixtures` | These documents as PDFs, with the report of each |
+| `fixtures` | These documents as PDFs, with the report of each, and in `submitted` the files that people sent |
+| `docs/findings-fixes.json` | How to fix each finding. `node scripts/findings.mjs` writes `docs/findings.md` from it. |
 | `vendor` | Changed copies of two libraries |
 
 ## Change a check
 
 1. Add a small document that shows the mistake to `crates/pave-core/tests/fixture_suite`, and one that is right.
 2. Run `cargo run -p pave-core --example fixture_gen`, which writes the PDFs and reports. Look at each changed report: it is a change that users will see.
-3. Name the clause of the standard behind the check, from ISO 14289, ISO 32000 or WCAG.
-4. Add a line to `Unreleased` in `CHANGELOG.md` if users will notice the change.
+3. For a new finding, write how to fix it into `docs/findings-fixes.json`, and run `node scripts/findings.mjs`.
+4. Name the clause of the standard behind the check, from ISO 14289, ISO 32000 or WCAG.
+5. Add a line to `Unreleased` in `CHANGELOG.md` if users will notice the change.
 
 Please keep these rules:
 
-- **All files in the repository are made by us or have a free licence.** Do not add PDFs from elsewhere.
+- **All files in the repository are made by us or have a free licence.** PDFs from elsewhere only go into `fixtures/submitted`, with their source and licence.
 - **Do not copy from programs whose licence does not allow it.** Write checks from the text of the standards.
 - **A damaged file is normal input.** Return an error or a finding, do not panic, and give each loop and each allocation a limit.
 - **Every scan of a file gives the same report,** in the native program and in WebAssembly.

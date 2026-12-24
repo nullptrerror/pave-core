@@ -106,6 +106,13 @@ Each call loads the document again, which takes about 0.15 s for the two large d
 
 A page has at most 4,096 entries. `leavesLeftOut` says how many more there are; what is painted last is left out. If parts of a page cannot be read, `errors` says why. A file that needs a password is an error, as in a scan.
 
+## More
+
+- [All findings and how to fix them](https://github.com/nullptrerror/pave-core/blob/main/docs/findings.md)
+- [What a report contains](https://github.com/nullptrerror/pave-core/blob/main/docs/report.md)
+- [What the ADA, Section 508 and EN 301 549 ask for](https://github.com/nullptrerror/pave-core/blob/main/docs/laws.md)
+- [Send a PDF with a wrong result](https://github.com/nullptrerror/pave-core/issues/new?template=1-pdf.yml)
+
 ## Licence
 
 Copyright 2026 Matias Miranda Noriega (NullPtrError). Licensed under MPL-2.0.

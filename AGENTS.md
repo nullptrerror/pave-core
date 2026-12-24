@@ -50,9 +50,18 @@
 
 Rust/WebAssembly PDF/UA-1 (ISO 14289-1) and WCAG 2.x accessibility engine for PAVE. Ships as a Rust crate, a `pave` CLI, and an npm WebAssembly package. This is a clean-side repository.
 
+## Working from a fork
+
+The shared rules above are for the maintainers' own workspace. If you work on a fork, you do not have `pave-ws`, `.pave/task.md` or the private pattern list, and you do not need them. These are enough:
+
+- Read [CONTRIBUTING.md](CONTRIBUTING.md), and [docs/assistants.md](docs/assistants.md) if you want to use PAVE or report a problem.
+- A pull request may have only a PDF and an entry in `fixtures/submitted/files.json`, or only a better text in `docs/findings-fixes.json`.
+- Run `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` before you open it.
+- Ask the person you work for before you send a PDF or text from it.
+
 ## Status
 
-The core validation engine (`crates/pave-core`), CLI binary (`crates/pave-cli`, shipping `pave`), WebAssembly bindings (`crates/pave-wasm`), vendored dependencies (`vendor/lopdf`, `vendor/zune-jpeg`), pinned toolchain (`rust-toolchain.toml`), and `deny.toml` are in place. ADA fixtures and golden reports arrive in the next migration step.
+The core validation engine (`crates/pave-core`), CLI binary (`crates/pave-cli`, shipping `pave`), WebAssembly bindings (`crates/pave-wasm`), vendored dependencies (`vendor/lopdf`, `vendor/zune-jpeg`), pinned toolchain (`rust-toolchain.toml`), and `deny.toml` are in place. `fixtures/` has the test documents with their golden reports, and `fixtures/submitted/` the PDFs that people sent.
 
 ## Commands
 
@@ -65,6 +74,7 @@ The core validation engine (`crates/pave-core`), CLI binary (`crates/pave-cli`, 
 - `cargo deny check` — verify dependency licences (`MPL-2.0` + permissive), advisories, bans, and sources.
 - `cargo test --manifest-path vendor/zune-jpeg/Cargo.toml --no-default-features --features std --lib` — run vendored `zune-jpeg` unit tests.
 - `cargo test --manifest-path vendor/lopdf/Cargo.toml --no-default-features --lib -- --skip reader::load_document --skip toc::tests::parse_toc` — run vendored `lopdf` unit tests.
+- `node scripts/findings.mjs` — write `docs/findings.md` from the golden reports and `docs/findings-fixes.json`. With `--check`, only compare.
 - `node tools/pave/boundary-scan.mjs --tree .` — verify zero denylisted terms in the working tree.
 - `node tools/pave/neutral-check.mjs --repo . --check-sync --check-adapt` — verify neutrality, shared rules, and adapters.
 
@@ -75,7 +85,7 @@ The core validation engine (`crates/pave-core`), CLI binary (`crates/pave-cli`, 
 - **Zero Clippy warnings:** run Clippy with warnings treated as errors (`cargo clippy -- -D warnings`).
 - **Unsafe isolation:** `unsafe` appears only in `vendor/`.
 - **Vendor provenance:** every patched vendor library keeps its licence file and a `PATCHES.md` naming the upstream version.
-- **Fixture provenance:** every PDF fixture is self-made or permissively licensed and has a line in `fixtures/PROVENANCE.md` naming its source, licence, and maker.
+- **Fixture provenance:** every PDF fixture is self-made or permissively licensed and has a line in `fixtures/PROVENANCE.md`, or an entry in `fixtures/submitted/files.json`, naming its source, licence, and maker.
 
 ## Agent docs
 

@@ -125,6 +125,109 @@ fn every_fixture_matches_golden_report() {
     );
 }
 
+/// PDFs that people sent, with what a scan should say about each. `fixtures/submitted/README.md`
+/// explains the entries.
+#[test]
+fn submitted_files_have_the_expected_findings() {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields, rename_all = "camelCase")]
+    struct Entry {
+        file: String,
+        about: String,
+        source: String,
+        maker: String,
+        licence: String,
+        #[serde(rename = "issue")]
+        _issue: Option<u32>,
+        expected: Vec<String>,
+        not_expected: Vec<String>,
+        solved: bool,
+    }
+    const LICENCES: [&str; 6] = [
+        "CC0-1.0",
+        "CC-BY-4.0",
+        "MPL-2.0",
+        "MIT",
+        "Apache-2.0",
+        "public-domain",
+    ];
+
+    let folder = repo_root().join("fixtures").join("submitted");
+    let list = std::fs::read_to_string(folder.join("files.json")).expect("files.json");
+    let entries: Vec<Entry> = serde_json::from_str(&list).expect("files.json has the right fields");
+    let known = std::fs::read_to_string(repo_root().join("docs/findings.md")).expect("findings.md");
+
+    let mut problems = Vec::new();
+    let mut listed = BTreeSet::from(["README.md".to_owned(), "files.json".to_owned()]);
+    for entry in &entries {
+        let file = &entry.file;
+        if !listed.insert(file.clone()) {
+            problems.push(format!("{file} is listed twice"));
+        }
+        for (name, text) in [
+            ("about", &entry.about),
+            ("source", &entry.source),
+            ("maker", &entry.maker),
+        ] {
+            if text.trim().is_empty() {
+                problems.push(format!("{file}: `{name}` is empty"));
+            }
+        }
+        if !LICENCES.contains(&entry.licence.as_str()) {
+            problems.push(format!("{file}: `licence` is not one of {LICENCES:?}"));
+        }
+        if entry.expected.is_empty() && entry.not_expected.is_empty() {
+            problems.push(format!(
+                "{file}: neither expects a finding nor excludes one"
+            ));
+        }
+        // A finding with a wrong name would never be reported, which looks like a success.
+        for id in &entry.not_expected {
+            if !known.contains(&format!("- `{id}` ")) {
+                problems.push(format!("{file}: docs/findings.md has no `{id}`"));
+            }
+        }
+        let Ok(bytes) = std::fs::read(folder.join(file)) else {
+            problems.push(format!("{file} is in files.json, but not in the folder"));
+            continue;
+        };
+        if bytes.len() > 1024 * 1024 {
+            problems.push(format!("{file} is larger than 1 MB"));
+        }
+        let wrong: Vec<String> = match Scanner::scan_bytes(&bytes, file, None) {
+            Ok(report) => {
+                let found: BTreeSet<&str> = report.issues.iter().map(|i| i.id.as_str()).collect();
+                let missing = entry
+                    .expected
+                    .iter()
+                    .filter(|id| !found.contains(id.as_str()));
+                let extra = entry
+                    .not_expected
+                    .iter()
+                    .filter(|id| found.contains(id.as_str()));
+                missing
+                    .map(|id| format!("`{id}` is missing"))
+                    .chain(extra.map(|id| format!("`{id}` is reported")))
+                    .collect()
+            }
+            Err(err) => vec![format!("cannot be scanned: {err}")],
+        };
+        if entry.solved && !wrong.is_empty() {
+            problems.push(format!("{file}: {}", wrong.join(", ")));
+        }
+        if !entry.solved && wrong.is_empty() {
+            problems.push(format!("{file} is right now: change `solved` to true"));
+        }
+    }
+    for found in std::fs::read_dir(&folder).expect("fixtures/submitted") {
+        let name = found.unwrap().file_name().into_string().unwrap();
+        if !listed.contains(&name) {
+            problems.push(format!("{name} is in the folder, but not in files.json"));
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
 #[test]
 fn inline_flate_nul_ei_fixture_has_no_syntax_defect() {
     let pdf_path = repo_root()

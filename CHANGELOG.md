@@ -7,6 +7,10 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 ### What is new
 
 - Installation with `pip install pave-cli`, since 0.3.1.
+- [A page with all findings](https://github.com/nullptrerror/pave-core/blob/main/docs/findings.md), what each means and how to fix it.
+- [Laws and standards](https://github.com/nullptrerror/pave-core/blob/main/docs/laws.md): what the ADA, Section 508 and EN 301 549 ask of a PDF.
+- [A guide for AI assistants](https://github.com/nullptrerror/pave-core/blob/main/docs/assistants.md) that check PDFs or report problems.
+- [A form to send a PDF](https://github.com/nullptrerror/pave-core/issues/new?template=1-pdf.yml), and a folder for PDFs that people add to the tests.
 - The action for GitHub workflows is in the [GitHub Marketplace](https://github.com/marketplace/actions/check-the-accessibility-of-pdfs-with-pave).
 
 ## 0.3.1
