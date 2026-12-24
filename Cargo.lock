@@ -399,7 +399,7 @@ dependencies = [
 
 [[package]]
 name = "pave-cli"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "mimalloc",
  "pave-core",
@@ -408,7 +408,7 @@ dependencies = [
 
 [[package]]
 name = "pave-core"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "flate2",
  "getrandom",
@@ -454,7 +454,7 @@ dependencies = [
 
 [[package]]
 name = "pave-wasm"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "console_error_panic_hook",
  "getrandom",
