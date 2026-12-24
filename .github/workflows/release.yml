@@ -136,12 +136,21 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - target: x86_64-unknown-linux-gnu
+          # Static programs, which run on any Linux.
+          - target: x86_64-unknown-linux-musl
             os: ubuntu-latest
+            archive: tar.gz
+            bin: pave
+          - target: aarch64-unknown-linux-musl
+            os: ubuntu-24.04-arm
             archive: tar.gz
             bin: pave
           - target: x86_64-pc-windows-msvc
             os: windows-latest
+            archive: zip
+            bin: pave.exe
+          - target: aarch64-pc-windows-msvc
+            os: windows-11-arm
             archive: zip
             bin: pave.exe
           - target: x86_64-apple-darwin
@@ -166,18 +175,28 @@ jobs:
       - name: Cache Cargo registry and build
         uses: Swatinem/rust-cache@v2
 
+      - name: Install the C compiler for static programs
+        if: endsWith(matrix.target, 'musl')
+        run: sudo apt-get install --yes musl-tools
+
       - name: Build pave CLI (dist profile)
+        env:
+          CC_aarch64_unknown_linux_musl: musl-gcc
         run: cargo build --profile dist --locked -p pave-cli --target ${{ matrix.target }}
 
       - name: Collect the licences of the libraries
         run: node scripts/third-party-licenses.mjs pave-cli ${{ matrix.target }} THIRD-PARTY-LICENSES.txt
 
+      - name: Name the archive
+        shell: bash
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          echo "STAGE=pave-v$version-${{ matrix.target }}" >> "$GITHUB_ENV"
+
       - name: Package CLI archive (Unix)
         if: matrix.archive == 'tar.gz'
         shell: bash
         run: |
-          TAG="${GITHUB_REF_NAME:-dev}"
-          STAGE="pave-${TAG}-${{ matrix.target }}"
           mkdir -p "dist/${STAGE}"
           cp "target/${{ matrix.target }}/dist/${{ matrix.bin }}" "dist/${STAGE}/"
           cp LICENSE THIRD-PARTY-LICENSES.txt README.md "dist/${STAGE}/"
@@ -187,8 +206,7 @@ jobs:
         if: matrix.archive == 'zip'
         shell: pwsh
         run: |
-          $tag = if ($env:GITHUB_REF_NAME) { $env:GITHUB_REF_NAME } else { 'dev' }
-          $stage = "pave-$tag-${{ matrix.target }}"
+          $stage = $env:STAGE
           New-Item -ItemType Directory -Force -Path "dist/$stage" | Out-Null
           Copy-Item "target/${{ matrix.target }}/dist/${{ matrix.bin }}" "dist/$stage/"
           Copy-Item LICENSE, THIRD-PARTY-LICENSES.txt, README.md "dist/$stage/"
@@ -201,6 +219,49 @@ jobs:
           path: |
             dist/*.tar.gz
             dist/*.zip
+
+  programs:
+    name: Run the programs (${{ matrix.os }})
+    needs: cli-binaries
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm, macos-15-intel, macos-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      PAVE_ARCHIVES: release-assets
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download CLI artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: cli-*
+          merge-multiple: true
+          path: release-assets
+
+      - name: Generate SHA256SUMS.txt
+        shell: bash
+        working-directory: release-assets
+        run: |
+          if command -v sha256sum; then sha256sum -- * > ../sums; else shasum -a 256 -- * > ../sums; fi
+          mv ../sums SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Check a PDF with the action of this repository
+        uses: ./
+        with:
+          files: fixtures/pdfs/clean.pdf
+
+      - name: Run it on old and small versions of Linux
+        if: runner.os == 'Linux'
+        run: |
+          for image in debian:11 amazonlinux:2 alpine:3; do
+            echo "$image"
+            docker run --rm --volume "$(command -v pave):/pave:ro" --volume "$PWD/fixtures/pdfs:/pdfs:ro" "$image" \
+              /pave /pdfs/clean.pdf --text --check pdfua
+          done
 
   github-release:
     name: Publish GitHub Release with CLI Binaries and SHA256SUMS
@@ -250,7 +311,8 @@ jobs:
 
   crates-io:
     name: Publish the crates to crates.io (OIDC trusted publishing)
-    needs: verify
+    # A version cannot be replaced, so the programs have to work first.
+    needs: [verify, programs]
     runs-on: ubuntu-latest
     permissions:
       id-token: write

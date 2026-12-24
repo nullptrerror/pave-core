@@ -1,0 +1,34 @@
+name: Speed of the static program (temporary)
+on:
+  push:
+    branches: [feat/install-places]
+permissions:
+  contents: read
+jobs:
+  speed:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.0
+          targets: x86_64-unknown-linux-musl
+      - uses: Swatinem/rust-cache@v2
+      - run: sudo apt-get install --yes musl-tools
+      - run: |
+          cargo build --profile dist --locked -p pave-cli &
+          wait
+          cargo build --profile dist --locked -p pave-cli --target x86_64-unknown-linux-musl
+          cargo run --release -p pave-core --example large_document target/large.pdf
+      - name: Compare
+        run: |
+          ls -l target/large.pdf target/dist/pave target/x86_64-unknown-linux-musl/dist/pave
+          python3 - <<'P'
+          import subprocess,time,statistics,os
+          G='target/dist/pave'; M='target/x86_64-unknown-linux-musl/dist/pave'
+          t={G:[],M:[]}
+          for i in range(9):
+              for p in (G,M) if i%2 else (M,G):
+                  a=time.perf_counter(); subprocess.run([p,'target/large.pdf','--minify','-o','/dev/null'],check=True); t[p].append(time.perf_counter()-a)
+          for p in t: print(p,'median %.3f s, min %.3f, max %.3f'%(statistics.median(t[p]),min(t[p]),max(t[p])))
+          P
