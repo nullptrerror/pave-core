@@ -2,7 +2,7 @@
 
 Changes that matter to people who use `pave`, the Rust crate or the npm package. `docs/release.md` says how a release is made.
 
-## Unreleased
+## 0.3.0
 
 ### What is new
 
@@ -15,6 +15,13 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 - Text that is not tagged or has no language, and body text that is marked as an artifact, is listed once for each line instead of once for each piece that the file paints. A word can have a piece for each letter. The finding also quotes the text. Reports of untagged files are often less than half as large, and some of these files are scanned in two thirds of the time.
 - Form fields outside the structure tree are named.
 - crates.io and docs.rs have a guide for each crate, and the links on crates.io work. The npm package contains this changelog.
+
+### For developers
+
+- The npm package, the Rust crate and the command line are used as before.
+- **Reports have fewer places for texts without a tag or a language,** because each line is one place. If you compare the number of places between versions, expect smaller ones. The findings and the results of a file are the same.
+
+[All changes since 0.2.1](https://github.com/nullptrerror/pave-core/compare/v0.2.1...v0.3.0)
 
 ## 0.2.1
 
