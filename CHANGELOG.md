@@ -2,6 +2,12 @@
 
 Changes that matter to people who use `pave`, the Rust crate or the npm package. `docs/release.md` says how a release is made.
 
+## Unreleased
+
+### What is better
+
+- The programs for Windows start without the Microsoft Visual C++ runtime, which a new Windows does not have.
+
 ## 0.3.0
 
 ### What is new

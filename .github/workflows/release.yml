@@ -207,7 +207,19 @@ jobs:
       - name: Build pave CLI (dist profile)
         env:
           CC_aarch64_unknown_linux_musl: musl-gcc
+          # With the C runtime inside, because a new Windows does not have VCRUNTIME140.dll
+          RUSTFLAGS: ${{ endsWith(matrix.target, 'msvc') && '-C target-feature=+crt-static' || '' }}
         run: cargo build --profile dist --locked -p pave-cli --target ${{ matrix.target }}
+
+      - name: Check that the program for Windows needs no other files
+        if: endsWith(matrix.target, 'msvc')
+        shell: bash
+        run: |
+          program=target/${{ matrix.target }}/dist/pave.exe
+          if grep --quiet --ignore-case --text vcruntime140 "$program"; then
+            echo '::error::pave.exe needs VCRUNTIME140.dll'
+            exit 1
+          fi
 
       - name: Collect the licences of the libraries
         run: node scripts/third-party-licenses.mjs pave-cli ${{ matrix.target }} THIRD-PARTY-LICENSES.txt
@@ -336,6 +348,20 @@ jobs:
             --title "PAVE ${GITHUB_REF_NAME}" \
             --notes-file release-notes.md \
             release-assets/*
+
+  other-places:
+    name: Start the workflow for Docker and PyPI
+    needs: github-release
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Start it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run packages.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" \
+            --field version="${GITHUB_REF_NAME#v}"
 
   crates-io:
     name: Publish the crates to crates.io (OIDC trusted publishing)

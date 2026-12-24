@@ -25,6 +25,7 @@ The workflow then does these steps:
 3. **crates.io:** `scripts/publish-crates.sh --publish` publishes the crates that have a new version, each after the ones that it needs.
 4. **npm:** builds `@nxf/pave-core`, runs the examples of its README in Chrome and Node.js, and publishes it with provenance.
 5. **GitHub:** publishes the release with the notes, the programs and `SHA256SUMS.txt`.
+6. **Docker and PyPI:** starts the workflow `Packages`, which packs the programs of the release as the image `ghcr.io/nullptrerror/pave` and as wheels of `pave-cli`, tests them, and publishes them. It can also be started by hand for a version that is released.
 
 If a step fails, the later ones do not run. Correct the reason and run the failed jobs again. Crates that are already published are left out.
 
@@ -36,7 +37,16 @@ Homebrew and Scoop read `Formula/pave.rb` and `bucket/pave.json` on `main`. They
 node scripts/install-files.mjs 0.3.0
 ```
 
-Open a pull request with these two files. The workflow `Install` then installs the version with Homebrew, Scoop, `cargo binstall` and the GitHub Action.
+Open a pull request with these two files. The workflow `Install` then installs the version with Homebrew, Scoop, winget, `cargo binstall` and the GitHub Action.
+
+winget has its files in a repository of Microsoft. Write them into a folder, check them, and open a pull request for [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) with nothing else in it. They belong into `manifests/n/NullPtrError/PAVE/<version>`.
+
+```sh
+node scripts/install-files.mjs 0.3.0 winget
+winget validate --manifest winget
+```
+
+The GitHub Marketplace lists the action of a release if the box "Publish this Action to the GitHub Marketplace" is ticked. Only an owner of the repository can do this, on the page where a release is edited.
 
 ## Correct a release
 
@@ -44,14 +54,16 @@ A version on crates.io or npm cannot be replaced. If something is wrong with it,
 
 ## Who may publish
 
-There are no stored tokens. crates.io and npm trust the workflow `release.yml` of `nullptrerror/pave-core` (trusted publishing). An owner of the packages sets this up once on each website:
+There are no stored tokens. crates.io, npm and PyPI trust a workflow of `nullptrerror/pave-core` (trusted publishing). An owner of the packages sets this up once on each website:
 
-| Package | Where |
-| --- | --- |
-| `pave-lopdf`, `pave-zune-jpeg`, `pave-core`, `pave-cli` | crates.io, each crate: Settings, Trusted Publishing |
-| `@nxf/pave-core` | npmjs.com: Settings, Trusted Publisher, with permission to publish directly |
+| Package | Workflow | Where |
+| --- | --- | --- |
+| `pave-lopdf`, `pave-zune-jpeg`, `pave-core`, `pave-cli` | `release.yml` | crates.io, each crate: Settings, Trusted Publishing |
+| `@nxf/pave-core` | `release.yml` | npmjs.com: Settings, Trusted Publisher, with permission to publish directly |
+| `pave-cli` on PyPI | `packages.yml`, environment `pypi` | pypi.org: Your projects, Publishing |
+| `ghcr.io/nullptrerror/pave` | `packages.yml` | Nothing to set up. GitHub knows its own workflows. |
 
-A new package has to be published by hand once, before trusted publishing can be set up.
+On crates.io and npm, a new package has to be published by hand once, before trusted publishing can be set up. PyPI can do this before the first version ("pending publisher").
 
 ## Bundled libraries
 

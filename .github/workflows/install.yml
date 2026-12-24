@@ -11,6 +11,7 @@ on:
       - action/**
       - bucket/**
       - Formula/**
+      - scripts/install-files.mjs
       - .github/workflows/install.yml
   workflow_dispatch:
 
@@ -105,6 +106,31 @@ jobs:
           git switch --create manifest
           git clone --quiet "$PWD" "$HOME\scoop\buckets\pave"
           scoop install pave/pave
+          pave fixtures/pdfs/clean.pdf --check pdfua > report.json
+          exit $LASTEXITCODE
+
+  winget:
+    name: winget
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install the files that a request to winget would have
+        shell: pwsh
+        run: |
+          $version = (Get-Content bucket/pave.json | ConvertFrom-Json).version
+          node scripts/install-files.mjs $version winget
+          Get-Content winget/*
+          winget --version
+          winget settings --enable LocalManifestFiles
+          winget validate --manifest winget
+          # The winget of the runner can be older than the format of the files. Then it only warns.
+          $onlyWarnings = 0x8A150028
+          if ($LASTEXITCODE -notin 0, $onlyWarnings) { exit $LASTEXITCODE }
+          winget install --manifest winget --accept-package-agreements --accept-source-agreements --disable-interactivity
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:PATH = "$env:LOCALAPPDATA\Microsoft\WinGet\Links;$env:ProgramFiles\WinGet\Links;$env:PATH"
           pave fixtures/pdfs/clean.pdf --check pdfua > report.json
           exit $LASTEXITCODE
 
