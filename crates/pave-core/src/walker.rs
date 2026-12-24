@@ -2725,7 +2725,7 @@ struct Walker<'a> {
     /// Points of the path that is being built.
     path_points: u64,
     /// The page's part of what is read at the same time.
-    share: Option<&'a PageShare<'a>>,
+    share: Option<&'a PageShare>,
     /// Work done for colours, up to `MAX_COLOR_WORK`.
     color_work: u64,
     /// Whether optional content is hidden, by the address of the dictionary that has the property
@@ -2880,7 +2880,7 @@ impl<'a> Walker<'a> {
             + self.path_points * PATH_POINT_BYTES
     }
     /// Adds the work for the operations since the last call.
-    fn count_work(&self, share: &PageShare<'_>) {
+    fn count_work(&self, share: &PageShare) {
         let work = page_budget::work(0, self.operations, self.operands);
         share.add_work(work - self.counted_work.replace(work));
     }
@@ -5464,6 +5464,7 @@ pub(crate) fn form_painted(
     form: ObjectId,
     ctm: Matrix,
     reading: &DocumentReading,
+    share: Option<&PageShare>,
     cost: &mut PaintCost,
 ) -> Result<Painted, String> {
     let matrix = match doc.get_object(form).and_then(Object::as_stream) {
@@ -5474,7 +5475,7 @@ pub(crate) fn form_painted(
         Some(matrix) => multiply(ctm, numbers::<6>(doc, matrix)?),
         None => ctm,
     };
-    stream_painted(doc, form, ctm, reading, cost)
+    stream_painted(doc, form, ctm, reading, share, cost)
 }
 
 /// Whether `form` paints anything that is not marked as an artifact.
@@ -5484,7 +5485,7 @@ pub(crate) fn paints_content(
     reading: &DocumentReading,
     cost: &mut PaintCost,
 ) -> Result<bool, String> {
-    let painted = form_painted(doc, form, IDENTITY, reading, cost)?;
+    let painted = form_painted(doc, form, IDENTITY, reading, None, cost)?;
     let is_content = painted.leaves.iter().any(|leaf| {
         let is = |key: &str, value: Value| {
             let at = leaf.keys().iter().position(|k| k.as_str() == key);
@@ -5502,9 +5503,10 @@ pub(crate) fn pattern_painted(
     pattern: ObjectId,
     matrix: Matrix,
     reading: &DocumentReading,
+    share: Option<&PageShare>,
     cost: &mut PaintCost,
 ) -> Result<Painted, String> {
-    stream_painted(doc, pattern, matrix, reading, cost)
+    stream_painted(doc, pattern, matrix, reading, share, cost)
 }
 
 fn stream_painted(
@@ -5512,6 +5514,7 @@ fn stream_painted(
     form: ObjectId,
     ctm: Matrix,
     reading: &DocumentReading,
+    share: Option<&PageShare>,
     cost: &mut PaintCost,
 ) -> Result<Painted, String> {
     let stream = doc
@@ -5538,12 +5541,11 @@ fn stream_painted(
     };
     // What cannot be read may be as long as any other.
     cost.bytes = MAX_BYTES;
-    let bytes = stream
-        .get_plain_content_with_limit(MAX_BYTES)
-        .map_err(error)?;
+    let (bytes, _) = decode_content(stream, MAX_BYTES, share).map_err(error)?;
     cost.bytes = bytes.len();
     let parents = HashMap::new();
     let mut walker = Walker::new(doc, &parents, reading);
+    walker.share = share;
     walker.decoded_bytes = bytes.len();
     let resources_owner = match stream.dict.get_opt(b"Resources") {
         Some(Object::Reference(id)) => Some(ResourceOwner::ResourcesDict(*id)),
@@ -5744,7 +5746,7 @@ pub(crate) fn walk_page(
     pages: &[ObjectId],
     page_index: usize,
     reading: &DocumentReading,
-    share: Option<&PageShare<'_>>,
+    share: Option<&PageShare>,
 ) -> Result<PageWalk, String> {
     let page = *pages
         .get(page_index)
@@ -6117,7 +6119,7 @@ fn is_too_long(e: &lopdf::Error) -> bool {
 fn decode_content(
     stream: &lopdf::Stream,
     limit: usize,
-    share: Option<&PageShare<'_>>,
+    share: Option<&PageShare>,
 ) -> lopdf::Result<(Vec<u8>, bool)> {
     let Some(share) = share else {
         return stream.plain_content_and_completeness(limit);
@@ -6148,7 +6150,7 @@ fn decode_content(
 fn checked_page_content(
     doc: &Document,
     page: ObjectId,
-    share: Option<&PageShare<'_>>,
+    share: Option<&PageShare>,
 ) -> Result<(Vec<u8>, bool), String> {
     fn collect(
         doc: &Document,
@@ -6156,7 +6158,7 @@ fn checked_page_content(
         (joiner, complete): (&mut ContentStreamJoiner, &mut bool),
         active: &mut HashSet<ObjectId>,
         depth: usize,
-        share: Option<&PageShare<'_>>,
+        share: Option<&PageShare>,
     ) -> Result<(), String> {
         if depth >= MAX_DEPTH {
             return Err(error("page Contents depth limit"));

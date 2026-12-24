@@ -15,7 +15,8 @@ If a limit or damage in the file stops a check, the report has a finding with th
 | `header-cells/not-checked` | WCAG, PDF/UA-2 | A table has more than 1,000 columns and header cells that do not say what they apply to. |
 | `font-program/not-checked` | PDF/UA | A font program has more than 64 MiB, or all of them together more than 512 MiB. Also if a font program cannot be read. |
 | `printer-mark/not-checked` | PDF/UA-1 | What a printer's mark paints cannot be read, or the marks of the file together have more than 32 MiB of content. |
-| `text-contrast/not-checked` | WCAG | What is painted behind the text of a page takes too much work, or an image there has more than 16,777,216 pixels or 128 MiB. Also if that image, another part of the background, the colour of the text or the appearance of an annotation cannot be read. The samples of a colour function are not read over 64 MiB, or over 256 MiB for all functions of the file. A shading made of triangles or patches is not read over 6 MiB, or if it has more than 1,048,576 numbers. Text in artifacts is left out without this finding. |
+| `text-contrast/not-checked` | WCAG | What is painted behind the text of a page takes too much work, or an image there has more than 16,777,216 pixels or 128 MiB. Also if that image, another part of the background, the colour of the text or the appearance of an annotation cannot be read. The samples of a colour function are not read over 64 MiB, or over 256 MiB for all functions of the file. A shading made of triangles or patches is not read over 6 MiB, or if it has more than 1,048,576 numbers. Text in artifacts is left out without this finding. If the pages before took all the work that there is, the text of a page is not checked at all. |
+| `field-outline/not-checked` | WCAG | The same limits stopped the check of what is painted around a form field. |
 
 Limits for the content of a page:
 
@@ -32,6 +33,16 @@ Limits for the content of a page:
 | Work for the content of all pages | 1,073,741,824 units, and 64 more for each byte of the content streams in the file |
 
 A decoded byte is one unit of work. An operation is 32, and so is each of its values, apart from those of operations that only have numbers. Operations that take longer count for more. All pages share this limit, because a small file can use the same content on thousands of pages. The pages after the one that reaches it are not checked.
+
+Limits for what is painted behind texts and form fields:
+
+| What | Limit |
+| --- | --- |
+| Steps for one page | 1,073,741,824 |
+| Steps for all pages | 2,147,483,648, and 256 more for each byte of the streams in the file |
+| Memory for the images, patterns and masks of the pages that are checked at the same time (estimate) | 1 GiB |
+
+A step takes about 4 ns. The limit for the memory changes no result: pages wait until there is room for them, and one page alone may take more.
 
 ## What a report lists
 

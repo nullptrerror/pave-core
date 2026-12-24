@@ -9,7 +9,7 @@ use crate::content_model::PageContent;
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 
 /// Estimated bytes for the content of all pages. The largest of about 12,000 documents takes
 /// 463 MB. At this limit, a scan in WebAssembly takes up to 2.5 GB of the 4 GB that it can address.
@@ -21,6 +21,10 @@ pub const MAX_PAGE_BYTES: u64 = 512 << 20;
 
 /// Estimated bytes for the pages that are read at the same time. One page alone can take more.
 pub const MAX_READING_BYTES: u64 = 512 << 20;
+
+/// Estimated bytes that the pages take at the same time for the colours behind their texts, with
+/// their images. One page alone can take more.
+pub const MAX_PAINTING_BYTES: u64 = 1 << 30;
 
 /// Why a page past the limit was not read.
 pub const DOCUMENT_LIMIT: &str = "document content limit";
@@ -65,6 +69,13 @@ pub const FORM_WORK: u64 = 512;
 /// stream has bytes, unless pages share it.
 pub fn max_work(stream_bytes: u64) -> u64 {
     (1 << 30) + 64 * stream_bytes
+}
+
+/// Steps for the colours behind the texts of all pages of a document whose streams have
+/// `stream_bytes`. One takes about 4 ns. The busiest of about 12,000 files needs 800 million, and
+/// none that needs much has more than 210 for each of its bytes.
+pub fn max_painting_steps(stream_bytes: u64) -> u64 {
+    (2 << 30) + 256 * stream_bytes
 }
 
 /// Keeps the pages from the first on until their content passes the limit. Pages can be added in
@@ -150,14 +161,14 @@ struct ReadingState {
 }
 
 impl Reading {
-    pub fn new(limit: u64, work: u64) -> Self {
-        Self {
+    pub fn new(limit: u64, work: u64) -> Arc<Self> {
+        Arc::new(Self {
             limit,
             state: Mutex::default(),
             changed: Condvar::new(),
             work: Mutex::new(PageBudget::new(work)),
             end: AtomicUsize::new(usize::MAX),
-        }
+        })
     }
 
     fn state(&self) -> MutexGuard<'_, ReadingState> {
@@ -190,12 +201,13 @@ impl Reading {
     }
 
     /// For one page, from before it is read until it is added to the pages that are kept.
-    pub fn page(&self, page: usize) -> PageShare<'_> {
+    pub fn page(self: &Arc<Self>, page: usize) -> PageShare {
         self.state().pages += 1;
         PageShare {
-            reading: self,
+            reading: Arc::clone(self),
             page,
             bytes: Cell::new(SHARE_STEP),
+            besides: Cell::new(0),
             work: Cell::new(0),
             counted_work: Cell::new(0),
             extra: Cell::new(0),
@@ -243,13 +255,15 @@ impl Reading {
 /// What a page takes without asking, and the steps in which it asks for more.
 pub const SHARE_STEP: u64 = 8 << 20;
 /// Work that a page does before the others get to know of it.
-const WORK_STEP: u64 = 4 << 20;
+pub const WORK_STEP: u64 = 4 << 20;
 
 /// The part of [`Reading`] that belongs to one page.
-pub struct PageShare<'r> {
-    reading: &'r Reading,
+pub struct PageShare {
+    reading: Arc<Reading>,
     page: usize,
     bytes: Cell<u64>,
+    /// What the page takes besides what is being read now.
+    besides: Cell<u64>,
     work: Cell<u64>,
     /// The part of it that other pages know of.
     counted_work: Cell<u64>,
@@ -257,12 +271,12 @@ pub struct PageShare<'r> {
     exceeds: Cell<bool>,
 }
 
-impl PageShare<'_> {
+impl PageShare {
     /// The page takes `bytes` by now. Waits for other pages if there is no room for more.
     /// Returns whether the page is still to be read.
     #[must_use]
     pub fn need(&self, bytes: u64) -> bool {
-        let held = self.bytes.get();
+        let (held, bytes) = (self.bytes.get(), self.besides.get() + bytes);
         if bytes > held {
             let bytes = bytes.next_multiple_of(SHARE_STEP);
             let grown = self
@@ -274,12 +288,18 @@ impl PageShare<'_> {
             self.exceeds.set(exceeds);
             self.bytes.set(bytes);
         }
+        self.is_kept()
+    }
+
+    /// Whether the page is to be kept, as far as is known.
+    pub fn is_kept(&self) -> bool {
         self.page < self.reading.end()
     }
 
     /// The page takes only `bytes` now.
     pub fn shrink(&self, bytes: u64) {
-        let (held, bytes) = (self.bytes.get(), bytes.next_multiple_of(SHARE_STEP));
+        let bytes = (self.besides.get() + bytes).next_multiple_of(SHARE_STEP);
+        let held = self.bytes.get();
         if bytes < held {
             let bytes = bytes.max(SHARE_STEP);
             self.reading.release(held - bytes);
@@ -288,7 +308,16 @@ impl PageShare<'_> {
     }
 
     pub fn held(&self) -> u64 {
-        self.bytes.get()
+        self.bytes.get().saturating_sub(self.besides.get())
+    }
+
+    /// Reads something for the page, which takes `bytes` besides. What is read gets this share, and
+    /// only knows of its own memory.
+    pub fn read_besides<T>(&self, bytes: u64, read: impl FnOnce(&Self) -> T) -> T {
+        let before = self.besides.replace(bytes);
+        let result = read(self);
+        self.besides.set(before);
+        result
     }
 
     /// Work that was done to read the page.
@@ -322,7 +351,7 @@ impl PageShare<'_> {
     }
 }
 
-impl Drop for PageShare<'_> {
+impl Drop for PageShare {
     fn drop(&mut self) {
         let mut state = self.reading.state();
         state.bytes -= self.bytes.get() - SHARE_STEP;
@@ -396,6 +425,22 @@ mod tests {
         pages[1].add_work(WORK_STEP);
         pages[0].add_work(3 * WORK_STEP);
         assert_eq!(reads(&pages), 1);
+    }
+
+    #[test]
+    fn what_is_read_besides_counts_on_top() {
+        let reading = Reading::new(u64::MAX, u64::MAX);
+        let page = reading.page(0);
+        assert!(page.need(3 * SHARE_STEP));
+        page.read_besides(3 * SHARE_STEP, |part| {
+            assert!(part.held() == 0 && part.need(2 * SHARE_STEP));
+            assert_eq!(part.held(), 2 * SHARE_STEP);
+            part.shrink(1);
+            assert_eq!(part.held(), SHARE_STEP);
+        });
+        assert_eq!(page.held(), 4 * SHARE_STEP);
+        page.shrink(3 * SHARE_STEP);
+        assert_eq!(page.held(), 3 * SHARE_STEP);
     }
 
     #[test]

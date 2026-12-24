@@ -5,11 +5,14 @@
 //! SC 1.4.6 Contrast (Enhanced) AAA) built on `crate::render::BackdropScene`.
 
 use crate::collector::IssueCollector;
-use crate::content_model::{each_parallel, Leaf, LeafKind, Mark, PageContent, IDENTITY};
+use crate::content_model::{
+    each_parallel, stream_bytes, Leaf, LeafKind, Mark, PageContent, IDENTITY,
+};
 use crate::hooks::ColorHooks;
 use crate::models::{Bounds, Occurrence};
+use crate::page_budget::{self, PageShare, Reading};
 use crate::pdf_utils::{get_dict, get_dict_entry};
-use crate::render::{parse_object_id, BackdropScene, SharedImageCache, TextPaintStyle};
+use crate::render::{parse_object_id, BackdropScene, SharedImageCache, TextPaintStyle, Work};
 use crate::rules::field_outline::{self, Outline};
 use crate::rules::readable::is_shown;
 use crate::text::Glyph;
@@ -17,7 +20,8 @@ use lopdf::Document;
 #[cfg(not(target_arch = "wasm32"))]
 use lopdf::ObjectId;
 use std::collections::HashMap;
-use std::sync::{Arc, OnceLock};
+use std::rc::Rc;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 const WCAG: &[&str] = &["wcag"];
 
@@ -92,6 +96,8 @@ pub fn wcag_contrast_ratio(a: [f64; 3], b: [f64; 3]) -> f64 {
 
 /// Why the contrast of a text is unknown.
 const TOO_COMPLEX: &str = "Text contrast could not be fully checked: the background is too complex";
+const PAST_LIMIT: &str =
+    "Text contrast was not checked: the backgrounds on the pages before are too complex";
 const LOST_BACKGROUND: &str =
     "Text contrast could not be checked: the background of the text cannot be read";
 const LOST_PAINT: &str =
@@ -298,19 +304,9 @@ pub fn check_contrast(
         order.sort_by(|&a, &b| page_cost[b].cmp(&page_cost[a]).then_with(|| a.cmp(&b)));
     }
 
-    let shared_images = Arc::new(SharedImageCache::new(colors));
-    let weights = vec![1usize; order.len()];
-    let scheduled = each_parallel(order.len(), threads, &weights, threads.max(1), &|pos| {
-        let page = &pages[active_pages[order[pos]]];
-        evaluate_page_contrast(doc, page, Arc::clone(&shared_images))
-    });
-    let mut results: Vec<Option<PageContrastOutput>> =
-        (0..active_pages.len()).map(|_| None).collect();
-    for (pos, res) in scheduled.into_iter().enumerate() {
-        results[order[pos]] = Some(res);
-    }
-
-    for res in results.into_iter().flatten() {
+    let pages: Vec<&PageContent> = active_pages.iter().map(|&page| &pages[page]).collect();
+    let steps = page_budget::max_painting_steps(stream_bytes(doc));
+    for res in evaluate_pages(doc, &pages, order, threads, steps, colors) {
         collector.record_passes_of("text-contrast", WCAG, res.passes);
         for (reason, place) in res.unchecked {
             collector.add_unchecked("text-contrast/not-checked", reason, WCAG, place);
@@ -364,6 +360,80 @@ pub fn check_contrast(
             }
         }
     }
+}
+
+/// The pages in the order in which they are checked.
+struct PageQueue {
+    /// The heaviest come first, so that no thread is still busy with one when all others are done.
+    heaviest: std::vec::IntoIter<usize>,
+    in_order: std::ops::Range<usize>,
+    taken: Vec<bool>,
+}
+
+impl PageQueue {
+    fn next(&mut self, from_first: bool) -> Option<usize> {
+        let is_left = |&page: &usize| !std::mem::replace(&mut self.taken[page], true);
+        if from_first {
+            self.in_order.find(is_left)
+        } else {
+            self.heaviest.find(is_left)
+        }
+    }
+}
+
+/// Checks `pages`, which may take `steps` together. What takes the first ones past that is not
+/// checked on the others, however many threads there are.
+fn evaluate_pages(
+    doc: &Document,
+    pages: &[&PageContent],
+    order: Vec<usize>,
+    threads: usize,
+    steps: u64,
+    colors: Option<Arc<dyn ColorHooks>>,
+) -> Vec<PageContrastOutput> {
+    let reading = Reading::new(page_budget::MAX_PAINTING_BYTES, steps);
+    let shared_images = Arc::new(SharedImageCache::new(colors));
+    let queue = Mutex::new(PageQueue {
+        heaviest: order.into_iter(),
+        in_order: 0..pages.len(),
+        taken: vec![false; pages.len()],
+    });
+    let weights = vec![1usize; pages.len()];
+    let evaluated = each_parallel(pages.len(), threads, &weights, threads.max(1), &|_| {
+        let mut queue = queue.lock().unwrap_or_else(PoisonError::into_inner);
+        let page = queue.next(reading.is_busy())?;
+        drop(queue);
+        if page >= reading.end() {
+            return None;
+        }
+        let share = reading.page(page);
+        let result = evaluate_page_contrast(doc, pages[page], Arc::clone(&shared_images), share);
+        Some((page, result))
+    });
+    let mut results: Vec<Option<PageContrastOutput>> = pages.iter().map(|_| None).collect();
+    let kept = evaluated.into_iter().flatten();
+    for (page, result) in kept.filter(|(page, _)| *page < reading.end()) {
+        results[page] = Some(result);
+    }
+    let results = results.into_iter().zip(pages);
+    let results = results.map(|(result, page)| result.unwrap_or_else(|| past_limit(page)));
+    results.collect()
+}
+
+/// What is known of a page that comes after others that took too much work.
+fn past_limit(page: &PageContent) -> PageContrastOutput {
+    let number = page.page_number;
+    let mut out = PageContrastOutput::default();
+    let is_reported = |leaf: &Leaf| !leaf.artifact && is_checked(leaf);
+    if page.painted().any(is_reported) || page.lacks_appearances {
+        let place = Occurrence::at(Some(number), None);
+        out.unchecked.push((PAST_LIMIT, place));
+    }
+    let fields = page.fields.iter().map(|place| Some(*place));
+    let fields = fields.chain(page.lacks_fields.then_some(None));
+    let fields = fields.map(|place| (number, place, Outline::Unknown));
+    out.fields = fields.collect();
+    out
 }
 
 fn page_text_roi(page: &PageContent, page_box: Option<Bounds>) -> Option<[f64; 4]> {
@@ -424,7 +494,9 @@ fn evaluate_page_contrast(
     doc: &Document,
     page: &PageContent,
     shared_images: Arc<SharedImageCache>,
+    share: PageShare,
 ) -> PageContrastOutput {
+    let work = Rc::new(Work::new(share));
     let is_backdrop = |leaf: &Leaf| {
         matches!(
             leaf.kind,
@@ -436,6 +508,7 @@ fn evaluate_page_contrast(
         page,
         page_box: page.crop_box.or(page.media_box),
         shared_images: Arc::clone(&shared_images),
+        work: Rc::clone(&work),
         first_backdrop: page.painted().position(is_backdrop),
         scene: None,
         bold_fonts: HashMap::new(),
@@ -455,14 +528,18 @@ fn evaluate_page_contrast(
         let place = Occurrence::at(Some(page.page_number), None);
         check.out.unchecked.push((LOST_APPEARANCE, place));
     }
-    let looks = field_outline::outlines(doc, page, shared_images);
+    // The fields need another scene.
+    let mut out = check.out;
+    drop(check.scene);
+    let looks = field_outline::outlines(doc, page, shared_images, Rc::clone(&work));
     let fields = page.fields.iter().zip(looks);
     let fields = fields.map(|(place, look)| (page.page_number, Some(*place), look));
     let lost = page
         .lacks_fields
         .then_some((page.page_number, None, Outline::Unknown));
-    check.out.fields = fields.chain(lost).collect();
-    check.out
+    out.fields = fields.chain(lost).collect();
+    work.report();
+    out
 }
 
 /// What the shapes of a text show.
@@ -636,6 +713,7 @@ struct PageCheck<'a> {
     page: &'a PageContent,
     page_box: Option<Bounds>,
     shared_images: Arc<SharedImageCache>,
+    work: Rc<Work>,
     first_backdrop: Option<usize>,
     /// Built when a text is the first to need it.
     scene: Option<BackdropScene<'a>>,
@@ -726,7 +804,8 @@ impl<'a> PageCheck<'a> {
         }
         let scene = self.scene.get_or_insert_with(|| {
             let roi = page_text_roi(self.page, self.page_box);
-            BackdropScene::new(self.doc, self.page, Arc::clone(&self.shared_images), roi)
+            let (images, work) = (Arc::clone(&self.shared_images), Rc::clone(&self.work));
+            BackdropScene::new(self.doc, self.page, images, work, roi)
         });
         let uniform = solid.and_then(|color| {
             let backdrop = scene.uniform_backdrop_for_box(index, &paint.style, envelope)?;
@@ -1054,6 +1133,64 @@ mod tests {
             "TheSans-B6SemiBold",
         ] {
             assert!(!font_name_indicates_bold(name), "{name}");
+        }
+    }
+
+    /// Text on `images` that cannot be decoded, on each of `count` pages.
+    fn on_lost_images(count: usize, images: usize) -> (Document, Vec<PageContent>) {
+        use lopdf::{dictionary, Dictionary, Stream};
+        let mut doc = Document::with_version("1.7");
+        let dict = dictionary! {
+            "Type" => "XObject", "Subtype" => "Image", "Width" => 9, "Height" => 9,
+            "ColorSpace" => "DeviceRGB", "BitsPerComponent" => 8, "Filter" => "DCTDecode"
+        };
+        let image = |i| {
+            let image = doc.add_object(Stream::new(dict.clone(), vec![0; 9]));
+            (format!("I{i}"), image.into())
+        };
+        let names: Dictionary = (0..images).map(image).collect();
+        let draw = |i| format!("q 200 0 0 200 0 0 cm /I{i} Do Q ");
+        let content =
+            (0..images).map(draw).collect::<String>() + "BT /F 12 Tf 10 10 Td (Text) Tj ET";
+        let content = doc.add_object(Stream::new(dictionary! {}, content.into_bytes()));
+        let font =
+            dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica" };
+        let pages: Vec<_> = (0..count)
+            .map(|_| {
+                doc.add_object(dictionary! {
+                    "Type" => "Page", "MediaBox" => vec![0.into(), 0.into(), 200.into(), 200.into()],
+                    "Contents" => content,
+                    "Resources" => dictionary! {
+                        "Font" => dictionary! { "F" => font.clone() }, "XObject" => names.clone()
+                    },
+                })
+            })
+            .collect();
+        let pages = crate::content_model::load(&doc, &pages);
+        (doc, pages)
+    }
+
+    #[test]
+    fn pages_after_those_that_took_all_steps_are_not_checked_on_any_number_of_threads() {
+        // Each image counts for more than a million steps.
+        let (doc, mut pages) = on_lost_images(12, 40);
+        pages[11].fields = vec![Bounds::new(20.0, 20.0, 60.0, 60.0)];
+        let pages: Vec<&PageContent> = pages.iter().collect();
+        for threads in [1, 3, 8] {
+            let last_first = (0..pages.len()).rev().collect();
+            let found = evaluate_pages(&doc, &pages, last_first, threads, 6 * (41 << 20), None);
+            assert_eq!(found.len(), pages.len());
+            for (i, page) in found.iter().enumerate() {
+                let [(reason, place)] = &page.unchecked[..] else {
+                    panic!("page {i}: {} texts", page.unchecked.len());
+                };
+                let expected = if i < 7 { LOST_BACKGROUND } else { PAST_LIMIT };
+                assert_eq!(*reason, expected, "page {i}, {threads} threads");
+                assert_eq!(place.page_number, Some(i as u32 + 1));
+                let is_unknown = |(_, _, look): &(_, _, Outline)| matches!(look, Outline::Unknown);
+                let unknown = page.fields.iter().filter(|field| is_unknown(field));
+                assert_eq!(unknown.count(), usize::from(i == 11));
+            }
         }
     }
 }
