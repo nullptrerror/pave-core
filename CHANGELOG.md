@@ -6,7 +6,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ### What is better
 
-- Text that is not tagged, and body text that is marked as an artifact, is listed once for each line instead of once for each piece that the file paints. A word can have a piece for each letter. The finding also quotes the text, and reports of untagged files are often much smaller.
+- Text that is not tagged or has no language, and body text that is marked as an artifact, is listed once for each line instead of once for each piece that the file paints. A word can have a piece for each letter. The finding also quotes the text. Reports of untagged files are often less than half as large, and some of these files are scanned in two thirds of the time.
 - Form fields outside the structure tree are named.
 
 ## 0.2.1

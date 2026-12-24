@@ -163,7 +163,8 @@
             "bottom": 37.6,
             "right": 307.2,
             "top": 49.6
-          }
+          },
+          "context": "\"1\""
         },
         {
           "pageNumber": 1,
@@ -172,7 +173,8 @@
             "bottom": 37.6,
             "right": 165.6,
             "top": 49.6
-          }
+          },
+          "context": "\"Annual report\""
         }
       ]
     }

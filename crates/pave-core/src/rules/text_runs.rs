@@ -68,10 +68,11 @@ impl TextRun {
 
     /// The strings since the last place, if there are any.
     pub(super) fn take(&mut self, page: u32) -> Option<Occurrence> {
+        if !self.is_open {
+            return None;
+        }
         let run = std::mem::take(self);
-        let place = run
-            .is_open
-            .then(|| Occurrence::at(Some(page), run.bounds))?;
+        let place = Occurrence::at(Some(page), run.bounds);
         let text = quoted(&run.text);
         Some(match text.as_str() {
             "\"\"" => place,

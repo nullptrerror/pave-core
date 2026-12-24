@@ -9,12 +9,14 @@ use crate::content_model::{union, union_all, Leaf, LeafKind, Mark, PageContent};
 use crate::language::{self, Tag};
 use crate::models::{quoted, Bounds, Occurrence};
 use crate::rules::part_2::is_private_use;
+use crate::rules::text_runs::TextRun;
 use crate::structure_model::{ContentRef, Kid, StructureModel};
 use crate::text::Glyph;
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
+const UA: &[&str] = &["pdfua"];
 const UA_WCAG: &[&str] = &["pdfua", "wcag"];
 const WCAG: &[&str] = &["wcag"];
 
@@ -246,12 +248,25 @@ fn check_text_on_page<'p>(
     collector: &mut IssueCollector,
 ) {
     let page_number = page.page_number;
+    // Text without a language: content, and artifacts.
+    let mut runs = [TextRun::default(), TextRun::default()];
+    let report = |place: Option<Occurrence>, standards: &[&str], collector: &mut IssueCollector| {
+        if let Some(place) = place {
+            collector.add_issue(
+                "text-language/undetermined",
+                "Language of this text is not declared",
+                "failed",
+                standards,
+                place,
+            );
+        }
+    };
     let mut last_marks: Option<(usize, MarkScope)> = None;
     let (mut page_passes, mut only_mapped) = (0usize, 0usize);
     for leaf in page.leaves.iter().filter(|l| l.kind == LeafKind::Text) {
         // Assistive technology passes over artifacts, such as page numbers, so WCAG does not ask for
         // their language. ISO 14289-1, 7.2 does for all text.
-        let standards = if leaf.artifact { &["pdfua"] } else { UA_WCAG };
+        let standards = if leaf.artifact { UA } else { UA_WCAG };
         let ptr = Arc::as_ptr(&leaf.marks) as *const () as usize;
         let scope = match last_marks {
             Some((cached_ptr, scope)) if cached_ptr == ptr => scope,
@@ -297,21 +312,24 @@ fn check_text_on_page<'p>(
                     only_mapped += usize::from(!is_clear);
                 }
             }
-            if !no_actual_scope || glyphs.is_none() {
+            let run = &mut runs[usize::from(leaf.artifact)];
+            if !no_actual_scope {
+                report(run.take(page_number), standards, collector);
+                continue;
+            }
+            if glyphs.is_none() {
                 continue;
             }
             if has_lang {
                 page_passes += 1;
+                report(run.take(page_number), standards, collector);
             } else {
-                collector.add_issue(
-                    "text-language/undetermined",
-                    "Language of this text is not declared",
-                    "failed",
-                    standards,
-                    Occurrence::at(Some(page_number), leaf.bounds(i)),
-                );
+                report(run.add(page_number, leaf, i), standards, collector);
             }
         }
+    }
+    for (run, standards) in runs.iter_mut().zip([UA_WCAG, UA]) {
+        report(run.take(page_number), standards, collector);
     }
     collector.record_passes_of("text-language", UA_WCAG, page_passes);
     collector.record_passes_of("text-language", &["pdfua"], only_mapped);

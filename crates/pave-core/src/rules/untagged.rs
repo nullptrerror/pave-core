@@ -68,6 +68,9 @@ fn check_untagged_page(
             LeafKind::Text => {
                 if tagged {
                     page_passes += leaf.rects.len();
+                    if let Some(place) = run.take(page_number) {
+                        report_text(place, collector);
+                    }
                 } else {
                     for i in 0..leaf.rects.len() {
                         if let Some(place) = run.add(page_number, leaf, i) {
