@@ -30,5 +30,6 @@ pub mod structure;
 pub mod tag_use;
 pub mod tags;
 pub mod text;
+mod text_runs;
 pub mod toci;
 pub mod untagged;

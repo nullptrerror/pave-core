@@ -12,6 +12,7 @@ use crate::content_model::{union, Leaf, LeafKind, Mark, PageContent};
 use crate::fasthash::{FastHasher, FastMap};
 use crate::models::{Bounds, Occurrence};
 use crate::pdf_utils::get_rect;
+use crate::rules::text_runs::TextRun;
 use crate::structure_model::StructureModel;
 use std::hash::Hasher;
 
@@ -134,7 +135,17 @@ pub fn check_artifacted_body_paragraphs(
     if repeated.is_empty() {
         return;
     }
+    let report = |place: Occurrence, collector: &mut IssueCollector| {
+        collector.add_issue(
+            "artifact-text/in-body",
+            "Body text is marked as an artifact, so assistive technology skips it",
+            "warning",
+            QUALITY,
+            place,
+        );
+    };
     for page in pages {
+        let mut run = TextRun::default();
         let on_page = figures
             .get(&page.page_number)
             .map(Vec::as_slice)
@@ -166,14 +177,13 @@ pub fn check_artifacted_body_paragraphs(
                 collector.record_pass(QUALITY);
                 return;
             }
-            collector.add_issue(
-                "artifact-text/in-body",
-                "Body text is marked as an artifact, so assistive technology skips it",
-                "warning",
-                QUALITY,
-                Occurrence::at(Some(page.page_number), leaf.bounds(i)),
-            );
+            if let Some(place) = run.add(page.page_number, leaf, i) {
+                report(place, collector);
+            }
         });
+        if let Some(place) = run.take(page.page_number) {
+            report(place, collector);
+        }
     }
 }
 

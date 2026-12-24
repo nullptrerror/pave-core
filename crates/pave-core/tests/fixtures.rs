@@ -2788,6 +2788,47 @@ fn body_text_as_an_artifact_is_told_from_page_design() {
     }
 }
 
+/// Programs paint a word in several strings, down to one for each letter. The places of a finding are
+/// the lines of the text, also on a page with so much content that others would share the work.
+#[test]
+fn text_on_one_line_is_one_place() {
+    let found = |id: &str, content: &str| {
+        let mut d = fixture_suite::cases::basic();
+        d.draw(0, content);
+        let report = Scanner::scan_bytes(&d.finish(), "lines.pdf", None).expect("scan");
+        let issue = report.issues.into_iter().find(|issue| issue.id == id);
+        let issue = issue.expect(id);
+        assert_eq!(issue.occurrence_count, issue.occurrences.len());
+        let texts = issue.occurrences.into_iter().map(|place| place.context);
+        texts.map(Option::unwrap_or_default).collect::<Vec<_>>()
+    };
+    // The letters of the font are 6 wide in this size.
+    let letters = |text: &str, x: i64, y: i64| -> String {
+        let letters = text.chars().zip(0..);
+        let letters = letters.filter(|(c, _)| *c != ' ');
+        let shown =
+            letters.map(|(c, i)| format!("BT /F1 12 Tf {} {y} Td ({c}) Tj ET\n", x + 6 * i));
+        shown.collect()
+    };
+    let lines = |y: i64| {
+        let first = letters("First line", 72, y + 20);
+        // The third one is in a column beside the second one.
+        first + &letters("second", 72, y) + &letters("Third", 300, y)
+    };
+    let expected = ["\"First line\"", "\"second\"", "\"Third\""];
+    assert_eq!(
+        found("content-tagging/untagged-text", &lines(580)),
+        expected
+    );
+    let artifact = format!("/Artifact BMC\n{}EMC", lines(580));
+    assert_eq!(found("artifact-text/in-body", &artifact), expected);
+
+    let many = "0 0 1 1 re f ".repeat(40_000);
+    let content = [&many, &*lines(580), &many, &*lines(480), &many].concat();
+    let texts = found("content-tagging/untagged-text", &content);
+    assert_eq!(texts, [expected, expected].concat());
+}
+
 /// One fault on a page must not hide what follows it.
 #[test]
 fn content_after_a_fault_is_still_checked() {
@@ -4213,7 +4254,22 @@ fn findings_say_what_they_are_about() {
         (
             "tree-widget-in-p",
             "widget-tagging/wrong-element",
-            "In element P",
+            "Field name, in element P",
+        ),
+        (
+            "annot-field-not-tagged",
+            "widget-tagging/untagged",
+            "Field name",
+        ),
+        (
+            "content-text-not-tagged",
+            "content-tagging/untagged-text",
+            "\"Untagged text.\"",
+        ),
+        (
+            "content-artifact-text-body",
+            "artifact-text/in-body",
+            "\"This sentence is body text but marked as an artifact.\"",
         ),
         (
             "tree-annot-in-p",

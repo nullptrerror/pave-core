@@ -128,7 +128,8 @@
             "bottom": 618.0,
             "right": 186.0,
             "top": 628.0
-          }
+          },
+          "context": "\"The first sentence.\""
         },
         {
           "pageNumber": 2,
@@ -137,7 +138,8 @@
             "bottom": 618.0,
             "right": 174.0,
             "top": 628.0
-          }
+          },
+          "context": "\"Another sentence.\""
         },
         {
           "pageNumber": 3,
@@ -146,7 +148,8 @@
             "bottom": 618.0,
             "right": 180.0,
             "top": 628.0
-          }
+          },
+          "context": "\"The last sentence.\""
         }
       ]
     }

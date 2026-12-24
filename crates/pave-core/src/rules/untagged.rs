@@ -9,6 +9,7 @@ use crate::content_model::{Leaf, LeafKind, PageContent};
 use crate::fasthash::FastMap;
 use crate::models::{Bounds, Occurrence};
 use crate::packed::PageKeySlots;
+use crate::rules::text_runs::TextRun;
 use crate::structure_model::StructureModel;
 use lopdf::Document;
 
@@ -19,7 +20,7 @@ const PATH_CAPTION: &str = "Line art is neither tagged nor marked as an artifact
 /// How many places of untagged paths the report lists for one page.
 pub const MOST_PATHS: usize = 1_000;
 
-fn check_untagged_slice(
+fn check_untagged_page(
     page_number: u32,
     leaves: &[Leaf],
     attached: &FastMap<&str, bool>,
@@ -31,6 +32,16 @@ fn check_untagged_slice(
     let mut page_passes: usize = 0;
     let mut listed_paths: usize = 0;
     let mut more_paths: usize = 0;
+    let mut run = TextRun::default();
+    let report_text = |place: Occurrence, collector: &mut IssueCollector| {
+        collector.add_issue(
+            "content-tagging/untagged-text",
+            "Text is neither tagged nor marked as an artifact",
+            "failed",
+            STANDARDS,
+            place,
+        );
+    };
 
     for leaf in leaves {
         let tagged = if leaf.artifact {
@@ -59,13 +70,9 @@ fn check_untagged_slice(
                     page_passes += leaf.rects.len();
                 } else {
                     for i in 0..leaf.rects.len() {
-                        collector.add_issue(
-                            "content-tagging/untagged-text",
-                            "Text is neither tagged nor marked as an artifact",
-                            "failed",
-                            STANDARDS,
-                            Occurrence::at(Some(page_number), leaf.bounds(i)),
-                        );
+                        if let Some(place) = run.add(page_number, leaf, i) {
+                            report_text(place, collector);
+                        }
                     }
                 }
             }
@@ -124,6 +131,9 @@ fn check_untagged_slice(
             LeafKind::Form => {}
         }
     }
+    if let Some(place) = run.take(page_number) {
+        report_text(place, collector);
+    }
     collector.record_passes_of("content-tagging", STANDARDS, page_passes);
     collector.count_more(
         UNTAGGED_PATH,
@@ -175,41 +185,23 @@ pub fn check_untagged_content(
                 }
             }
             let attached_ref = &attached;
-            // Build ordered work units: split any giant single page (>= 32,768 leaves) into
-            // leaf chunks so single-page monsters inside multi-page PDFs also parallelize, and
-            // group smaller consecutive pages into balanced slices.
-            enum Work<'a> {
-                Pages(&'a [PageContent]),
-                Chunk(u32, &'a [Leaf]),
-            }
+            // Balanced slices of consecutive pages. A page is never split, because the report must
+            // not depend on where a line of text would be cut.
             let total_weight: usize = pages.iter().map(|p| p.leaves.len() + 64).sum();
             let target = total_weight.div_ceil(workers);
-            let mut work: Vec<Work<'_>> = Vec::with_capacity(workers * 2);
+            let mut work: Vec<&[PageContent]> = Vec::with_capacity(workers * 2);
             let mut run_start = 0usize;
             let mut acc = 0usize;
             for (i, p) in pages.iter().enumerate() {
-                if p.leaves.len() >= 32_768 {
-                    if run_start < i {
-                        work.push(Work::Pages(&pages[run_start..i]));
-                    }
-                    let n_chunks = ((p.leaves.len() / 32_768).max(2)).min(workers);
-                    let chunk = p.leaves.len().div_ceil(n_chunks);
-                    for slice in p.leaves.chunks(chunk) {
-                        work.push(Work::Chunk(p.page_number, slice));
-                    }
-                    run_start = i + 1;
-                    acc = 0;
-                    continue;
-                }
                 acc += p.leaves.len() + 64;
                 if acc >= target && i + 1 < pages.len() {
-                    work.push(Work::Pages(&pages[run_start..=i]));
+                    work.push(&pages[run_start..=i]);
                     run_start = i + 1;
                     acc = 0;
                 }
             }
             if run_start < pages.len() {
-                work.push(Work::Pages(&pages[run_start..]));
+                work.push(&pages[run_start..]);
             }
             if work.len() >= 2 {
                 let n_tasks = work.len();
@@ -231,25 +223,13 @@ pub fn check_untagged_content(
                                             break;
                                         }
                                         let mut c = IssueCollector::new();
-                                        match work_ref[idx] {
-                                            Work::Pages(slice) => {
-                                                for page in slice {
-                                                    check_untagged_slice(
-                                                        page.page_number,
-                                                        &page.leaves,
-                                                        attached_ref,
-                                                        &mut c,
-                                                    );
-                                                }
-                                            }
-                                            Work::Chunk(page_number, leaves) => {
-                                                check_untagged_slice(
-                                                    page_number,
-                                                    leaves,
-                                                    attached_ref,
-                                                    &mut c,
-                                                );
-                                            }
+                                        for page in work_ref[idx] {
+                                            check_untagged_page(
+                                                page.page_number,
+                                                &page.leaves,
+                                                attached_ref,
+                                                &mut c,
+                                            );
                                         }
                                         mine.push((idx, c));
                                     }
@@ -296,7 +276,7 @@ pub fn check_untagged_content(
                 }
             }
         }
-        check_untagged_slice(page.page_number, &page.leaves, &attached, collector);
+        check_untagged_page(page.page_number, &page.leaves, &attached, collector);
     }
 }
 

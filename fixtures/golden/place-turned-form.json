@@ -104,35 +104,6 @@
   },
   "issues": [
     {
-      "id": "content-tagging/untagged-text",
-      "caption": "Text is neither tagged nor marked as an artifact",
-      "status": "failed",
-      "standards": [
-        "pdfua",
-        "wcag"
-      ],
-      "references": [
-        "ISO 14289-1:2014, 7.1",
-        "Matterhorn 01-005",
-        "WCAG 2.2, 1.3.1 (A)"
-      ],
-      "occurrenceCount": 1,
-      "pages": {
-        "1": 1
-      },
-      "occurrences": [
-        {
-          "pageNumber": 1,
-          "bounds": {
-            "left": 288.686,
-            "bottom": 197.172,
-            "right": 353.74,
-            "top": 262.225
-          }
-        }
-      ]
-    },
-    {
       "id": "content-tagging/untagged-path",
       "caption": "Line art is neither tagged nor marked as an artifact",
       "status": "failed",
@@ -190,6 +161,36 @@
           "snippet": {
             "kind": "image"
           }
+        }
+      ]
+    },
+    {
+      "id": "content-tagging/untagged-text",
+      "caption": "Text is neither tagged nor marked as an artifact",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.1",
+        "Matterhorn 01-005",
+        "WCAG 2.2, 1.3.1 (A)"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 288.686,
+            "bottom": 197.172,
+            "right": 353.74,
+            "top": 262.225
+          },
+          "context": "\"Turned\""
         }
       ]
     }
