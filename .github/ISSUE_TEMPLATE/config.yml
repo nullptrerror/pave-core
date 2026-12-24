@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: A file crashes or blocks a scan
+    url: https://github.com/nullptrerror/pave-core/security/advisories/new
+    about: Please report this privately, so that nobody can use the file against others.
+  - name: The website pave.nxf.ai
+    url: https://github.com/nullptrerror/pave-lens/issues/new/choose
+    about: Problems with the display belong to pave-lens.

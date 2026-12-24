@@ -7,8 +7,8 @@
  * directory into a publish-ready `@nxf/pave-core` npm package:
  *   - Sets package name to `@nxf/pave-core`
  *   - Sets exact case-sensitive `repository.url` (required for npm trusted publishing provenance)
- *   - Adds ESM `exports`, `license`, `homepage`, `author`, `keywords`, and `sideEffects: false`
- *   - Copies the root `LICENSE` and `crates/pave-wasm/README.md`, and collects the licences of the libraries
+ *   - Adds ESM `exports`, `license`, `homepage`, `bugs`, `author`, `keywords`, and `sideEffects: false`
+ *   - Copies the root `LICENSE` and `CHANGELOG.md` and `crates/pave-wasm/README.md`, and collects the licences of the libraries
  */
 
 import { execFileSync } from 'node:child_process';
@@ -53,10 +53,12 @@ function main() {
   pkg.repository = {
     type: 'git',
     url: finalUrl,
+    directory: 'crates/pave-wasm',
   };
+  pkg.bugs = 'https://github.com/nullptrerror/pave-core/issues';
   pkg.type = 'module';
   pkg.sideEffects = false;
-  pkg.keywords = ['pdf', 'accessibility', 'pdf-ua', 'wcag', 'wasm', 'webassembly'];
+  pkg.keywords = ['pdf', 'accessibility', 'a11y', 'pdf-ua', 'wcag', 'section-508', 'wasm', 'webassembly'];
   pkg.exports = {
     '.': {
       types: './pave_wasm.d.ts',
@@ -72,6 +74,7 @@ function main() {
   files.add('pave_wasm_bg.wasm.d.ts');
   files.add('LICENSE');
   files.add('README.md');
+  files.add('CHANGELOG.md');
   files.add('THIRD-PARTY-LICENSES.txt');
 
   // Remove wasm-pack's .gitignore so npm pack includes generated files cleanly.
@@ -79,6 +82,7 @@ function main() {
   if (fs.existsSync(gi)) fs.unlinkSync(gi);
 
   fs.copyFileSync(path.join(repoRoot, 'LICENSE'), path.join(pkgDir, 'LICENSE'));
+  fs.copyFileSync(path.join(repoRoot, 'CHANGELOG.md'), path.join(pkgDir, 'CHANGELOG.md'));
   fs.copyFileSync(path.join(repoRoot, 'crates', 'pave-wasm', 'README.md'), path.join(pkgDir, 'README.md'));
   const collect = path.join(repoRoot, 'scripts', 'third-party-licenses.mjs');
   const licenses = path.join(pkgDir, 'THIRD-PARTY-LICENSES.txt');

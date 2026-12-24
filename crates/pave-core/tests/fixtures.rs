@@ -1412,11 +1412,27 @@ fn the_crates_have_the_licence_of_the_repository() {
     assert_eq!(include_str!("../../pave-cli/LICENSE"), licence);
 }
 
-/// The report in the README is one that the scanner writes.
+/// crates.io and npm look for the target of a relative link in the folder of the package, where the
+/// documents of the repository are not.
 #[test]
-fn readme_shows_a_real_report() {
-    let readme = include_str!("../../../README.md");
-    let example = readme.split("```json").nth(1).unwrap();
+fn the_readmes_of_the_packages_have_full_links() {
+    for readme in [
+        include_str!("../README.md"),
+        include_str!("../../pave-cli/README.md"),
+        include_str!("../../pave-wasm/README.md"),
+    ] {
+        for link in readme.split("](").skip(1) {
+            let target = link.split(')').next().unwrap();
+            assert!(target.starts_with("https://"), "{target}");
+        }
+    }
+}
+
+/// The report that the documentation explains is one that the scanner writes.
+#[test]
+fn the_documentation_shows_a_real_report() {
+    let page = include_str!("../../../docs/report.md");
+    let example = page.split("```json").nth(1).unwrap();
     let example: serde_json::Value =
         serde_json::from_str(example.split("```").next().unwrap()).unwrap();
     let name = "headings-skip-level";

@@ -24,7 +24,7 @@ const PAGE_LEAVES = join(root, 'target/release/examples', `page_leaves${suffix}`
 const run = (program, args) =>
   execFileSync(program, args, { encoding: 'utf8', maxBuffer: 1 << 30 }).trimEnd();
 
-/** A report without the two fields that can differ (README.md, "Comparing reports"). */
+/** A report without the two fields that can differ (docs/report.md, "Comparing reports"). */
 const comparable = (json) =>
   json
     .replace(/"durationSeconds":[^,}]+/, '"durationSeconds":0')

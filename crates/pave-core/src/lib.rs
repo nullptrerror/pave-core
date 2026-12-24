@@ -1,6 +1,7 @@
 // Copyright 2026 Matias Miranda Noriega (NullPtrError)
 // SPDX-License-Identifier: MPL-2.0
 
+#![doc = include_str!("../README.md")]
 #![forbid(unsafe_code)]
 
 pub mod cjk;
