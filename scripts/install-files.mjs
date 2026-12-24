@@ -100,12 +100,21 @@ console.log(`Homebrew and Scoop install ${version}.`);
 const WINGET_ID = 'NullPtrError.PAVE';
 const WINGET_SCHEMA = '1.28.0';
 
+// The programs of 0.3.0 do not start without the Visual C++ runtime. Later ones contain it.
+const runtime = (processor) =>
+  version === '0.3.0'
+    ? `
+  Dependencies:
+    PackageDependencies:
+    - PackageIdentifier: Microsoft.VCRedist.2015+.${processor}`
+    : '';
+
 const wingetInstallers = Object.entries({ x64: windows['64bit'], arm64: windows.arm64 })
   .filter(([, found]) => found)
   .map(
     ([processor, { url, sha256 }]) => `- Architecture: ${processor}
   InstallerUrl: ${url}
-  InstallerSha256: ${sha256.toUpperCase()}`,
+  InstallerSha256: ${sha256.toUpperCase()}${runtime(processor)}`,
   );
 
 const wingetFiles = {

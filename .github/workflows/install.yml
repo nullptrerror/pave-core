@@ -125,7 +125,9 @@ jobs:
           winget --version
           winget settings --enable LocalManifestFiles
           winget validate --manifest winget
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # The winget of the runner can be older than the format of the files. Then it only warns.
+          $onlyWarnings = 0x8A150028
+          if ($LASTEXITCODE -notin 0, $onlyWarnings) { exit $LASTEXITCODE }
           winget install --manifest winget --accept-package-agreements --accept-source-agreements --disable-interactivity
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $env:PATH = "$env:LOCALAPPDATA\Microsoft\WinGet\Links;$env:ProgramFiles\WinGet\Links;$env:PATH"
