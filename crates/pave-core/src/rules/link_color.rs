@@ -37,12 +37,13 @@ const MOST_CELLS: usize = 500_000;
 const MOST_WORK: usize = 20_000_000;
 
 /// A link annotation.
-struct Link {
+struct Link<'d> {
     /// Where it can be clicked.
     areas: Vec<Bounds>,
     rect: Bounds,
     has_border: bool,
-    address: Option<String>,
+    /// The text string of the web address that it leads to.
+    address: Option<&'d Object>,
     element: Option<usize>,
     /// Whether it is an entry of a table of contents.
     is_entry: bool,
@@ -54,7 +55,7 @@ pub fn check_link_colors(
     pages: &[PageContent],
     collector: &mut IssueCollector,
 ) {
-    let linked: Vec<(&PageContent, Vec<Link>)> = pages
+    let linked: Vec<(&PageContent, Vec<Link<'_>>)> = pages
         .iter()
         .filter_map(|page| Some((page, links_of(ctx, model, page)?)))
         .collect();
@@ -93,11 +94,11 @@ pub fn check_link_colors(
 }
 
 /// The links that `page` shows, if there are any.
-fn links_of(
-    ctx: &ValidationContext,
+fn links_of<'d>(
+    ctx: &ValidationContext<'d>,
     model: &StructureModel,
     page: &PageContent,
-) -> Option<Vec<Link>> {
+) -> Option<Vec<Link<'d>>> {
     let doc = ctx.doc;
     let page_id = *ctx.pages.get(&page.page_number)?;
     let dict = get_dict(doc, doc.get_object(page_id).ok()?)?;
@@ -121,14 +122,12 @@ fn links_of(
             areas: areas(doc, link, rect),
             rect,
             has_border: has_border(doc, link),
-            address: action
-                .and_then(|action| get_dict_entry(doc, action, b"URI"))
-                .and_then(get_str),
+            address: action.and_then(|action| get_dict_entry(doc, action, b"URI")),
             element,
             is_entry,
         })
     });
-    let links: Vec<Link> = links.collect();
+    let links: Vec<Link<'d>> = links.collect();
     (!links.is_empty()).then_some(links)
 }
 
@@ -343,7 +342,7 @@ struct Shape {
 
 struct PageLinks<'a> {
     page: &'a PageContent,
-    links: &'a [Link],
+    links: &'a [Link<'a>],
     /// The characters whose lines are turned so many times, by the height of their middle.
     cells: [Vec<Cell>; 4],
     /// The characters in each link.
@@ -354,7 +353,7 @@ struct PageLinks<'a> {
 }
 
 impl<'a> PageLinks<'a> {
-    fn new(page: &'a PageContent, links: &'a [Link]) -> Self {
+    fn new(page: &'a PageContent, links: &'a [Link<'a>]) -> Self {
         let mut on_page = Self {
             page,
             links,
@@ -558,7 +557,7 @@ impl<'a> PageLinks<'a> {
         let ratio = nearest?;
         let is_clear = has_sign
             || ratio + 1e-4 >= LEAST_RATIO
-            || is_address(&text, self.links[number].address.as_deref());
+            || is_address(&text, self.links[number].address);
         Some(if is_clear {
             Verdict::Clear
         } else {
@@ -712,7 +711,7 @@ fn is_number(text: &str) -> bool {
 }
 
 /// Whether a text is an address, which can be recognised as a link by itself.
-fn is_address(text: &str, address: Option<&str>) -> bool {
+fn is_address(text: &str, address: Option<&Object>) -> bool {
     let text = text.trim().to_lowercase();
     if text.contains("://") || text.contains("www.") || text.contains('@') {
         return true;
@@ -721,7 +720,7 @@ fn is_address(text: &str, address: Option<&str>) -> bool {
     // A part of an address that goes over several lines.
     let is_part = || {
         let is_mark = |c: char| !c.is_alphabetic();
-        let address = address.unwrap_or_default().to_lowercase();
+        let address = address.and_then(get_str).unwrap_or_default().to_lowercase();
         let part = text.trim_start_matches([':', ',', ';', '(', '[']);
         part.len() >= 3 && part.contains(is_mark) && address.contains(part)
     };
