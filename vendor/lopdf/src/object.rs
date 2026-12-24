@@ -20,9 +20,11 @@ pub struct Dictionary(IndexMap<Vec<u8>, Object, DictionaryHasher>);
 const MAX_FILTERS: usize = 16;
 
 /// PAVE: how many bytes a full buffer with `len` bytes of decoded data grows by. It is copied each
-/// time, so a fixed step would take quadratic time.
+/// time, so a fixed step would take quadratic time. In WebAssembly it mostly grows in place, at the
+/// end of the memory. If it is copied there, its old place stays part of the memory.
 fn buffer_growth(len: usize) -> usize {
-    len.clamp(4096, 4 << 20).max(len / 2)
+    let step = len.clamp(4096, 4 << 20);
+    if cfg!(target_arch = "wasm32") { step } else { step.max(len / 2) }
 }
 
 /// PAVE: process-seeded keyed 64-bit hasher for PDF dictionaries. A dictionary holds no

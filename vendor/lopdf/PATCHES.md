@@ -59,7 +59,7 @@
    - Tell complete `FlateDecode` and `LZWDecode` data from data that ends early or is damaged (`Stream::plain_content_and_completeness`). A wrong or missing checksum, a missing LZW end code, and a stream of only white space count as complete. So does `FlateDecode` data that ends with a flush marker (an empty stored block, RFC 1951, 3.2.4) instead of a final block, which some programs write.
    - Do the same for `ASCII85Decode` data with other characters in it and for `RunLengthDecode` data that ends within a run. Skip NUL as white space in `ASCII85Decode` and `ASCIIHexDecode` data (`ISO 32000-1`, 7.2.2).
    - Give no output for `FlateDecode` data that has no valid header and cannot be read to its end. Before, bytes that are not compressed data at all gave a few random ones.
-   - Let the buffer for decompressed `FlateDecode` data grow by half of its size instead of 4 MiB. It is copied each time, which took quadratic time for large streams.
+   - Let the buffer for decompressed `FlateDecode` data grow by half of its size instead of 4 MiB, except in WebAssembly. It is copied each time, which took quadratic time for large streams.
    - Show the cause in the text of `Error::Decompress`.
    - Mark a stream whose `/Length` was wrong and has been corrected (`Stream::wrong_length`), so that a report can name it (`ISO 32000-1`, 7.3.8.2).
    - Name the filter in the error for a filter that cannot be decoded, and do not send readers of a report to the upstream issue tracker.
