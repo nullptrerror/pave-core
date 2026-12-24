@@ -59,6 +59,7 @@
    - Tell complete `FlateDecode` and `LZWDecode` data from data that ends early or is damaged (`Stream::plain_content_and_completeness`). A wrong or missing checksum, a missing LZW end code, and a stream of only white space count as complete. So does `FlateDecode` data that ends with a flush marker (an empty stored block, RFC 1951, 3.2.4) instead of a final block, which some programs write.
    - Do the same for `ASCII85Decode` data with other characters in it and for `RunLengthDecode` data that ends within a run. Skip NUL as white space in `ASCII85Decode` and `ASCIIHexDecode` data (`ISO 32000-1`, 7.2.2).
    - Give no output for `FlateDecode` data that has no valid header and cannot be read to its end. Before, bytes that are not compressed data at all gave a few random ones.
+   - Let the buffer for decompressed `FlateDecode` data grow by half of its size instead of 4 MiB, except in WebAssembly. It is copied each time, which took quadratic time for large streams.
    - Show the cause in the text of `Error::Decompress`.
    - Mark a stream whose `/Length` was wrong and has been corrected (`Stream::wrong_length`), so that a report can name it (`ISO 32000-1`, 7.3.8.2).
    - Name the filter in the error for a filter that cannot be decoded, and do not send readers of a report to the upstream issue tracker.
@@ -88,6 +89,6 @@
 12. **Limits for loading a document (`src/limits.rs`, `src/object.rs`, `src/reader.rs`, `src/object_stream.rs`, `src/parser_aux.rs`, `src/parser/mod.rs`, `src/parser/damaged.rs`, `src/error.rs`):**
    - Count what loading a document takes: values (items of arrays, entries of dictionaries, objects, and cross-reference entries), bytes that are read as objects, and bytes that object streams and cross-reference streams decode to. A count far above what the size of the file allows ends loading with `Error::LoadLimit`. Before, 200 KB could ask for 6 GB, because a number of two bytes takes 56 bytes in memory, and because many cross-reference entries can lead to the same large object.
    - The counts do not depend on how many threads load the objects. Object streams that decode to more than 4 MB are decoded one at a time.
-   - Keep at most one million values in the operands of one content stream operation. `Operations::for_each_fast` leaves out the rest and reports `ObjectDamage::TooManyValues`; the strict functions refuse the stream.
+   - Allow at most one million values in the operands of one content stream operation (`Operations::MAX_VALUES`). `Operations::for_each_fast` ends at an operation with more and reports `ObjectDamage::TooManyValues`; the strict functions refuse the stream.
    - Refuse a stream with more than 16 filters (`src/object.rs`). Each filter goes through all the data, so a file of 31 KB with 3,200 filters took seconds. Files use one or two.
    - Resolve the items of an indirect `/Filter` or `/DecodeParms` array only if they do not lead to another array, which has no meaning there (`ISO 32000-1`, Table 5). Before, an array that contains itself overflowed the stack.

@@ -19,6 +19,14 @@ pub struct Dictionary(IndexMap<Vec<u8>, Object, DictionaryHasher>);
 /// PAVE: filters of one stream that are run at most. Files use one or two.
 const MAX_FILTERS: usize = 16;
 
+/// PAVE: how many bytes a full buffer with `len` bytes of decoded data grows by. It is copied each
+/// time, so a fixed step would take quadratic time. In WebAssembly it mostly grows in place, at the
+/// end of the memory. If it is copied there, its old place stays part of the memory.
+fn buffer_growth(len: usize) -> usize {
+    let step = len.clamp(4096, 4 << 20);
+    if cfg!(target_arch = "wasm32") { step } else { step.max(len / 2) }
+}
+
 /// PAVE: process-seeded keyed 64-bit hasher for PDF dictionaries. A dictionary holds no
 /// hasher state of its own (16 bytes less in each, and so in every `Object`); the 128-bit
 /// per-process random seed retains hash-flooding resistance while avoiding SipHash overhead
@@ -1237,15 +1245,14 @@ impl Stream {
                     return Ok(false);
                 }
                 if output.len() == output.capacity() {
-                    let next_grow = if let Some(max) = limit {
+                    let mut next_grow = buffer_growth(output.len());
+                    if let Some(max) = limit {
                         let remaining = max.saturating_add(1).saturating_sub(output.len());
                         if remaining == 0 {
                             return Ok(false);
                         }
-                        remaining.min(output.len().clamp(4096, 4 << 20))
-                    } else {
-                        output.len().clamp(4096, 4 << 20)
-                    };
+                        next_grow = remaining.min(next_grow);
+                    }
                     output.reserve_exact(next_grow);
                 }
                 let before_in = dec.total_in();
@@ -1612,6 +1619,16 @@ mod test {
     use crate::{Error, error::DecompressError};
 
     use super::Stream;
+
+    #[test]
+    fn a_large_buffer_is_copied_a_few_times() {
+        let (mut len, mut copied) = (0, 0);
+        while len < 256 << 20 {
+            copied += len;
+            len += super::buffer_growth(len);
+        }
+        assert!(copied < 4 * len, "{copied} {len}");
+    }
 
     #[test]
     fn test_decode_ascii85() {

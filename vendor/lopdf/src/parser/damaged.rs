@@ -85,7 +85,8 @@ struct Recovery<'a> {
     dictionaries: usize,
     /// In a content stream, there are operators but no references.
     content: bool,
-    /// A string without its end took the rest of the content stream.
+    /// A string without its end took the rest of the content stream, or an operation has too many
+    /// values.
     cut: bool,
 }
 
@@ -185,11 +186,10 @@ impl ContentRecovery {
         limits::begin_operation();
         let next = loop {
             while let Some(operand) = recovery.value(crate::reader::MAX_NESTING_DEPTH) {
-                // Apart from the values inside, so that an array with too many of them stays.
                 if operands.len() < limits::OPERATION_VALUES {
                     operands.push(operand);
                 } else {
-                    recovery.note(ObjectDamage::TooManyValues);
+                    recovery.too_many_values();
                 }
             }
             let Ok((rest, name)) = operator(recovery.rest) else {
@@ -237,9 +237,19 @@ impl<'a> Recovery<'a> {
     fn keeps_value(&mut self) -> bool {
         let keeps = count_values(1, !self.content);
         if !keeps {
-            self.note(ObjectDamage::TooManyValues);
+            self.too_many_values();
         }
         keeps
+    }
+
+    /// Reading over the values of an operation takes as long as reading them, and no page needs so
+    /// many. So its content ends here.
+    fn too_many_values(&mut self) {
+        self.note(ObjectDamage::TooManyValues);
+        if self.content {
+            self.cut = true;
+            self.rest = &[];
+        }
     }
 
     fn skip(&mut self, count: usize) {
@@ -753,14 +763,14 @@ mod tests {
     }
 
     #[test]
-    fn an_operation_keeps_a_limited_number_of_values() {
+    fn content_ends_at_an_operation_with_too_many_values() {
         let count = limits::OPERATION_VALUES + 5;
         let ints = "1 ".repeat(count);
-        for (content, kept) in [
-            (format!("{ints}w Q"), limits::OPERATION_VALUES),
-            (format!("[{ints}] TJ Q"), 1),
+        for content in [
+            format!("Q {ints}w Q"),
+            format!("Q [{ints}] TJ Q"),
             // Each array counts, also if it is empty.
-            (format!("[{}] TJ Q", "[] ".repeat(count)), 1),
+            format!("Q [{}] TJ Q", "[] ".repeat(count)),
         ] {
             let (mut operators, mut damages) = (Vec::new(), Vec::new());
             let mut on_damage = |damage, lost| damages.push((damage, lost));
@@ -773,9 +783,8 @@ mod tests {
                 Ok(())
             });
             assert!(read.is_ok());
-            let operator = if kept == 1 { "TJ" } else { "w" };
-            assert_eq!(operators, [(operator.to_owned(), kept), ("Q".to_owned(), 0)]);
-            assert_eq!(damages, [(ObjectDamage::TooManyValues, false)]);
+            assert_eq!(operators, [("Q".to_owned(), 0)]);
+            assert_eq!(damages, [(ObjectDamage::TooManyValues, true)]);
             assert!(crate::content::Content::decode_strict(content.as_bytes()).is_err());
         }
         // The next operation begins to count again.

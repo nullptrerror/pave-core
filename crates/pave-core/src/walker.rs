@@ -6,6 +6,7 @@
 
 use crate::cmap::{CMap, CMaps};
 use crate::color::{space_from_resource, to_rgb, ColorReading, Space};
+use crate::content_model::ClipList;
 use crate::font_values::{simple_widths, CidWidths, FontValues, VerticalWidths};
 use crate::hooks::ColorHooks;
 use crate::leafcode::{RecordBatch, RecordWriter};
@@ -13,8 +14,9 @@ use crate::models::Bounds;
 use crate::page_budget::{self, PageShare};
 use crate::pdf_utils::ReadOnce;
 use crate::standard_fonts::*;
-use lopdf::{content::Operations, Dictionary, Document, Object, ObjectId};
+use lopdf::{content::Operations, Dictionary, Document, Object, ObjectDamage, ObjectId};
 use serde_json::{json, Value};
+use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
@@ -1874,6 +1876,36 @@ impl StateSpace {
 struct ClipShape {
     value: Value,
     _size: ClipSize,
+    /// Its place in `clip_table`, once an object is painted through it.
+    place: Cell<Option<usize>>,
+}
+
+/// The clip paths of a graphics state: the last one, and those that were there before it. A state
+/// shares the latter with the one that `q` saved, as there can be many.
+struct Clips {
+    shape: std::rc::Rc<ClipShape>,
+    before: Option<std::rc::Rc<Clips>>,
+    /// The number of the list of all of them, once an object is painted through it.
+    list: Cell<Option<usize>>,
+}
+
+impl Clips {
+    /// All clip paths, the last one first.
+    fn shapes(&self) -> impl Iterator<Item = &std::rc::Rc<ClipShape>> {
+        let clips = std::iter::successors(Some(self), |clips| clips.before.as_deref());
+        clips.map(|clips| &clips.shape)
+    }
+}
+
+impl Drop for Clips {
+    /// Drops them one after the other, not one inside the other, which would need a deep stack.
+    fn drop(&mut self) {
+        let mut before = self.before.take();
+        while let Some(clips) = before {
+            let clips = std::rc::Rc::try_unwrap(clips);
+            before = clips.ok().and_then(|mut clips| clips.before.take());
+        }
+    }
 }
 
 struct ClipSize {
@@ -1917,7 +1949,7 @@ struct RareState {
     blend: bool,
     /// The clip paths that are not axis-aligned rectangles (those `clip` bounds exactly):
     /// device-space subpaths, flattened, and whether the even-odd rule applies.
-    clip_shapes: Option<std::rc::Rc<Vec<std::rc::Rc<ClipShape>>>>,
+    clip_shapes: Option<std::rc::Rc<Clips>>,
     /// The product of the constant fill alphas that were current when the enclosing
     /// transparency groups (11.6.6) were painted. It applies to the result of a group, whose
     /// content starts without it.
@@ -2661,19 +2693,26 @@ struct Walker<'a> {
     /// DeviceCMYK, which the operators `k` and `K` set.
     cmyk: StateSpace,
     leaves: RecordBatch,
-    /// Deduplicated table of non-rectangular clip shapes referenced by `clipShapeIds` on leaves.
+    /// The clip paths that are not rectangles, each once.
     clip_table: Vec<std::rc::Rc<ClipShape>>,
+    /// The clip paths that apply to an object, as places in `clip_table`. Objects have the number of
+    /// their list.
+    clip_lists: Vec<Vec<usize>>,
     /// Estimated size of the clip paths that are kept.
     clip_bytes: std::rc::Rc<std::cell::Cell<u64>>,
-    /// How often objects refer to clip paths: an object to every one that applies to it.
+    /// The clip paths in all lists.
     clip_uses: usize,
-    clip_ids: HashMap<usize, usize>,
     /// Enclosing stream depth where an extension hook stopped painting subsequent operations.
     stream_unpainted: usize,
     /// Enclosing Form/Image XObject depth hidden by `/OC` (ISO 32000-1, 8.11.3.3).
     xobject_oc_hidden: usize,
     active_forms: HashSet<ObjectId>,
     operations: usize,
+    /// Operands of the operations that do not only have numbers, see [`operands`], and as many more
+    /// as take the time of what else an operation needs.
+    operands: usize,
+    /// The work for them that `share` has.
+    counted_work: Cell<u64>,
     decoded_bytes: usize,
     /// Approximate size of the marks kept, in `sequences` as well.
     mark_bytes: usize,
@@ -2746,13 +2785,15 @@ impl<'a> Walker<'a> {
             reading,
             leaves: RecordBatch::default(),
             clip_table: Vec::new(),
-            clip_ids: HashMap::new(),
+            clip_lists: Vec::new(),
             clip_uses: 0,
             clip_bytes: Default::default(),
             stream_unpainted: 0,
             xobject_oc_hidden: 0,
             active_forms: HashSet::new(),
             operations: 0,
+            operands: 0,
+            counted_work: Cell::new(0),
             decoded_bytes: 0,
             mark_bytes: 0,
             glyphs: 0,
@@ -2825,15 +2866,23 @@ impl<'a> Walker<'a> {
             .or_insert(widths)
             .clone())
     }
+    /// The part of [`Walker::kept_bytes`] for clip paths.
+    fn clip_memory(&self) -> u64 {
+        self.clip_bytes.get() + self.clip_uses as u64 * page_budget::CLIP_USE_BYTES
+    }
     /// Estimates what the content that was read takes in memory.
     fn kept_bytes(&self) -> u64 {
         self.leaves.len() as u64 * page_budget::RECORD_BYTES
             + self.glyphs * page_budget::GLYPH_BYTES
             + self.strings * page_budget::STRING_BYTES
             + self.mark_bytes as u64
-            + self.clip_bytes.get()
-            + self.clip_uses as u64 * page_budget::CLIP_USE_BYTES
+            + self.clip_memory()
             + self.path_points * PATH_POINT_BYTES
+    }
+    /// Adds the work for the operations since the last call.
+    fn count_work(&self, share: &PageShare<'_>) {
+        let work = page_budget::work(0, self.operations, self.operands);
+        share.add_work(work - self.counted_work.replace(work));
     }
     /// Waits for other pages if there is no room for what the page takes by now. An error if it
     /// takes too much.
@@ -2843,6 +2892,7 @@ impl<'a> Walker<'a> {
             return Err(error(PAGE_LIMIT));
         }
         if let Some(share) = self.share {
+            self.count_work(share);
             // The records are decoded while they are still kept.
             let bytes = kept + (self.decoded_bytes + 2 * self.leaves.byte_len()) as u64;
             if !share.need(bytes) {
@@ -2954,9 +3004,40 @@ impl<'a> Walker<'a> {
             .and_then(|i| items.get(i))
             .and_then(object_id)
     }
-    /// The clip shapes table (`clipShapeIds` of a leaf index it).
-    fn clip_values(&self) -> Vec<Value> {
-        self.clip_table.iter().map(|s| s.value.clone()).collect()
+    /// The clip paths that apply to an object, by the number that the object has as `clipList`.
+    fn take_clip_lists(&mut self) -> Vec<ClipList> {
+        use std::rc::Rc;
+        let shapes = std::mem::take(&mut self.clip_table).into_iter();
+        let shapes: Vec<Arc<Value>> = shapes
+            .map(|shape| Rc::try_unwrap(shape).map_or_else(|s| s.value.clone(), |s| s.value))
+            .map(Arc::new)
+            .collect();
+        let lists = std::mem::take(&mut self.clip_lists).into_iter();
+        lists
+            .map(|list| list.into_iter().map(|at| shapes[at].clone()).collect())
+            .collect()
+    }
+    /// The number of the list of clip paths that apply to an object.
+    fn clip_list(&mut self, clips: &Clips) -> usize {
+        if let Some(list) = clips.list.get() {
+            return list;
+        }
+        let table = &mut self.clip_table;
+        let places = clips.shapes().map(|shape| {
+            let place = shape.place.get().unwrap_or_else(|| {
+                table.push(shape.clone());
+                table.len() - 1
+            });
+            shape.place.set(Some(place));
+            place
+        });
+        let mut places: Vec<usize> = places.collect();
+        places.reverse();
+        self.clip_uses += places.len();
+        self.clip_lists.push(places);
+        let list = self.clip_lists.len() - 1;
+        clips.list.set(Some(list));
+        list
     }
     /// Records a painted object (a leaf): common graphics state fields plus per-kind `extra`.
     /// `paint_flags`: bit 0 = fill used, bit 1 = stroke used.
@@ -2986,9 +3067,9 @@ impl<'a> Walker<'a> {
         } else {
             None
         };
-        let clip_ids = &mut self.clip_ids;
-        let clip_table = &mut self.clip_table;
-        let clip_uses = &mut self.clip_uses;
+        let clips = state.rare.as_deref().and_then(|r| r.clip_shapes.as_deref());
+        let clips = clips.filter(|_| kind != "text");
+        let clip_list = clips.map(|clips| self.clip_list(clips));
         self.leaves.push_with(|r| {
             if oc_hidden {
                 r.set_bool("ocHidden", oc_hidden);
@@ -3129,27 +3210,8 @@ impl<'a> Walker<'a> {
             if kind == "image" && fill_short && r.get("stencil") == Some(Value::Bool(true)) {
                 r.set_bool("streamUnpainted", true);
             }
-            if kind != "text" {
-                if let Some(cs) = state
-                    .rare
-                    .as_deref()
-                    .and_then(|r| r.clip_shapes.as_deref())
-                    .filter(|v| !v.is_empty())
-                {
-                    *clip_uses += cs.len();
-                    r.set_written("clipShapeIds", |out| {
-                        out.push(8);
-                        crate::leafcode::length(cs.len(), out);
-                        for s in cs.iter() {
-                            let key = std::rc::Rc::as_ptr(s) as usize;
-                            let id = *clip_ids.entry(key).or_insert_with(|| {
-                                clip_table.push(s.clone());
-                                clip_table.len() - 1
-                            });
-                            crate::leafcode::unsigned(id as u64, out);
-                        }
-                    });
-                }
+            if let Some(list) = clip_list {
+                r.set_u64("clipList", list as u64);
             }
         });
     }
@@ -3310,7 +3372,7 @@ impl<'a> Walker<'a> {
             if self.leaves.byte_len() + self.mark_bytes > MAX_RECORD_BYTES {
                 // What was recorded would take several times its size to decode.
                 if let Some(share) = self.share {
-                    share.add_extra(self.kept_bytes() - self.clip_bytes.get());
+                    share.add_extra(self.kept_bytes() - self.clip_memory());
                 }
                 self.leaves = RecordBatch::default();
                 self.sequences = Vec::new();
@@ -3381,12 +3443,20 @@ impl<'a> Walker<'a> {
                         );
                         return Ok(());
                     }
-                    lopdf::content::FastOp::General(op) => (op.operator, None, Some(op.operands)),
+                    lopdf::content::FastOp::General(op) => {
+                        // Such an operation takes as long as two operands more.
+                        self.operands += 2 + operands(op.operands);
+                        (op.operator, None, Some(op.operands))
+                    }
                 };
             self.path_points += match operator.as_bytes() {
                 b"m" | b"l" | b"h" => 1,
                 b"re" => 5,
-                b"c" | b"v" | b"y" => 8,
+                b"c" | b"v" | b"y" => {
+                    // It becomes lines.
+                    self.operands += 2;
+                    8
+                }
                 _ => 0,
             };
             let hidden = self.xobject_oc_hidden;
@@ -3846,6 +3916,8 @@ impl<'a> Walker<'a> {
                         marks_cache.push(&mark);
                         let texts = marks_cache.encoded.len() - enclosing;
                         self.mark_bytes += 1024 + 2 * texts + 64 * tagged_owners.len();
+                        // Each text is decoded and written more than once.
+                        self.operands += texts / 4;
                         if keeps_stack {
                             self.mark_bytes += 1024 * (marks.len() + 1) + marks_cache.encoded.len();
                         }
@@ -4732,17 +4804,25 @@ impl<'a> Walker<'a> {
                                 && shape.iter().map(Vec::len).sum::<usize>() <= self.outline_cap()
                             {
                                 let ctm = state.ctm;
-                                let list = state
-                                    .rare_mut()
-                                    .clip_shapes
-                                    .get_or_insert_with(|| std::rc::Rc::new(Vec::new()));
                                 let points = shape.iter().map(Vec::len).sum();
+                                // Its points become JSON.
+                                self.operands += 8 + 2 * points;
                                 let _size = ClipSize::new(points, &self.clip_bytes);
                                 self.check_size().map_err(StepErr::Stop)?;
                                 let value =
                                     json!({"evenOdd":clip_even_odd,"subpaths":&shape,"ctm":ctm});
-                                std::rc::Rc::make_mut(list)
-                                    .push(std::rc::Rc::new(ClipShape { value, _size }));
+                                let shape = std::rc::Rc::new(ClipShape {
+                                    value,
+                                    _size,
+                                    place: Cell::new(None),
+                                });
+                                let clips = &mut state.rare_mut().clip_shapes;
+                                let before = clips.take();
+                                *clips = Some(std::rc::Rc::new(Clips {
+                                    shape,
+                                    before,
+                                    list: Cell::new(None),
+                                }));
                             }
                         }
                         path_box = None;
@@ -4930,6 +5010,9 @@ impl<'a> Walker<'a> {
                                             StepErr::Skip(error(e))
                                         }
                                     })?;
+                                if let Some(share) = self.share {
+                                    share.add_work(page_budget::FORM_WORK);
+                                }
                                 self.decoded_bytes += child_bytes.len();
                                 if !complete {
                                     self.leave_out(error(DAMAGED_DATA));
@@ -5284,8 +5367,9 @@ impl<'a> Walker<'a> {
             }
         };
         let mut op_index = 0usize;
-        let (mut damage, mut lost) = (None, None);
+        let (mut damage, mut lost, mut damages) = (None, None, 0usize);
         let mut on_damage = |found, rest_lost: bool| {
+            damages += 1;
             damage.get_or_insert(found);
             if rest_lost {
                 lost = Some(found);
@@ -5301,9 +5385,15 @@ impl<'a> Walker<'a> {
                 defect_key.to_string(),
                 crate::content_model::syntax_error(damage),
             );
+            // A damaged operation is read twice, and then the whole stream once more.
+            self.operands += 8 * damages + 2 * op_index;
             // The stream can lose its rest, or be no content at all. The page that draws it
             // keeps the rest of its content.
             if let Some(damage) = lost {
+                if damage == ObjectDamage::TooManyValues {
+                    // They were read twice.
+                    self.operands += 2 * Operations::MAX_VALUES;
+                }
                 self.leave_out(error(damage));
             } else if mostly_unreadable(&cleaned) {
                 self.leave_out(error("the content stream is mostly unreadable"));
@@ -5318,6 +5408,21 @@ impl<'a> Walker<'a> {
             Err(lopdf::content::ContentEachError::Callback(reason, _)) => Err(reason),
         }
     }
+}
+
+/// How many operands there are, with those in arrays and dictionaries.
+fn operands(list: &[Object]) -> usize {
+    let inside = |object: &Object| match object {
+        // They are copied from the content.
+        Object::Name(bytes) | Object::String(bytes, _) => 1 + bytes.len() / 16,
+        Object::Array(list) => operands(list),
+        Object::Dictionary(dict) => dict
+            .iter()
+            .map(|(_, value)| operands(std::slice::from_ref(value)))
+            .sum(),
+        _ => 0,
+    };
+    list.len() + list.iter().map(inside).sum::<usize>()
 }
 
 /// Whether a content stream has more errors and unknown operators than operators.
@@ -5339,7 +5444,8 @@ fn mostly_unreadable(content: &[u8]) -> bool {
 /// What a form or a pattern's cell paints, as records like those of a page.
 pub(crate) struct Painted {
     pub leaves: RecordBatch,
-    pub clips: Vec<Value>,
+    /// By the number that a leaf has as `clipList`
+    pub clips: Vec<ClipList>,
 }
 
 /// What reading a form or a pattern's cell takes, also if it fails.
@@ -5347,6 +5453,7 @@ pub(crate) struct Painted {
 pub(crate) struct PaintCost {
     pub bytes: usize,
     pub operations: usize,
+    pub operands: usize,
     pub record_bytes: usize,
 }
 
@@ -5455,11 +5562,12 @@ fn stream_painted(
     *cost = PaintCost {
         bytes: walker.decoded_bytes,
         operations: walker.operations,
+        operands: walker.operands,
         record_bytes: walker.leaves.byte_len(),
     };
     walked?;
     Ok(Painted {
-        clips: walker.clip_values(),
+        clips: walker.take_clip_lists(),
         leaves: walker.leaves,
     })
 }
@@ -5564,8 +5672,8 @@ pub(crate) struct PageWalk {
     pub leaves: RecordBatch,
     /// The operands of the text operators, by leaf.
     pub text_operands: TextOperands,
-    /// The clip paths that `clipShapeIds` of a leaf name.
-    pub clips: Vec<Value>,
+    /// The clip paths that apply to a leaf, by the number that it has as `clipList`.
+    pub clips: Vec<ClipList>,
     /// Every marked-content sequence, painted or not.
     pub sequences: Vec<Value>,
     /// The first operator that is not permitted where it is.
@@ -5710,13 +5818,9 @@ pub(crate) fn walk_page(
     }
     let appearances = walker.walk_appearances(page_dict);
     if let Some(share) = share {
-        share.add_work(page_budget::work(0, walker.operations));
-        share.add_extra(walker.clip_bytes.get());
+        walker.count_work(share);
+        share.add_extra(walker.clip_memory());
     }
-    let clips = std::mem::take(&mut walker.clip_table).into_iter();
-    let value = |shape: std::rc::Rc<ClipShape>| {
-        std::rc::Rc::try_unwrap(shape).map_or_else(|r| r.value.clone(), |s| s.value)
-    };
     Ok(PageWalk {
         media_box: media,
         crop_box: crop_raw.or(media),
@@ -5724,7 +5828,7 @@ pub(crate) fn walk_page(
             .get_opt(b"Rotate")
             .and_then(|o| o.as_i64().ok())
             .unwrap_or(0),
-        clips: clips.map(value).collect(),
+        clips: walker.take_clip_lists(),
         leaves: walker.leaves,
         text_operands: walker.text_operands,
         sequences: walker.sequences,
@@ -6026,6 +6130,7 @@ fn decode_content(
     let mut part = limit.min(page_budget::SHARE_STEP as usize);
     let mut decoded = stream.plain_content_and_completeness(part);
     while part < limit && size(&decoded, part) > part {
+        share.add_work(page_budget::work(part, 0, 0));
         part = limit.min(4 * part);
         // A buffer that grows is copied to one of twice the size.
         if !share.need(held + 2 * part as u64) {
@@ -6034,7 +6139,7 @@ fn decode_content(
         decoded = stream.plain_content_and_completeness(part);
     }
     share.shrink(held + decoded.as_ref().map_or(0, |(content, _)| content.len()) as u64);
-    share.add_work(page_budget::work(size(&decoded, limit), 0));
+    share.add_work(page_budget::work(size(&decoded, limit), 0, 0));
     decoded
 }
 

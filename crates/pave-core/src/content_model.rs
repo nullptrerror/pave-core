@@ -232,8 +232,8 @@ pub struct Leaf {
     pub font: std::sync::Arc<Value>,
     /// Packed walker fields for downstream geometry/renderer consumers.
     pub raw: Raw,
-    /// Non-rectangular clipping paths active when painting this leaf.
-    pub clip_shapes: Vec<std::sync::Arc<Value>>,
+    /// See [`Leaf::clip_shapes`].
+    pub clips: Option<ClipList>,
     /// Text leaves: decoded glyphs per string (aligned with `rects`).
     pub strings: Runs<Glyph>,
     /// Text leaves: glyph cells in device space per string.
@@ -247,12 +247,17 @@ pub struct Leaf {
     pub text_clip: u32,
 }
 
+/// Clip paths that apply together. Objects that are painted one after the other mostly share a list.
+pub type ClipList = std::sync::Arc<[std::sync::Arc<Value>]>;
+
 impl Leaf {
+    /// Non-rectangular clipping paths active when painting this leaf.
+    pub fn clip_shapes(&self) -> &[std::sync::Arc<Value>] {
+        self.clips.as_deref().unwrap_or_default()
+    }
+
     fn compact(&mut self) {
         self.rects.shrink_to_fit();
-        if self.clip_shapes.capacity() > self.clip_shapes.len() {
-            self.clip_shapes.shrink_to_fit();
-        }
         if self.kind == LeafKind::Text {
             self.strings.shrink_to_fit();
             self.glyph_rects.shrink_to_fit();
@@ -624,7 +629,7 @@ mod leaf_key {
     pub const RASTER_OPERATOR: usize = 10;
     pub const OPERATOR: usize = 11;
     pub const GLYPH_RECTS: usize = 12;
-    pub const CLIP_SHAPE_IDS: usize = 13;
+    pub const CLIP_LIST: usize = 13;
     pub const POINTS: usize = 14;
     pub const TEXT_CLIP: usize = 15;
     pub const COUNT: usize = 16;
@@ -643,7 +648,7 @@ mod leaf_key {
         k[RASTER_OPERATOR] = "rasterOperator";
         k[OPERATOR] = "operator";
         k[GLYPH_RECTS] = "glyphRects";
-        k[CLIP_SHAPE_IDS] = "clipShapeIds";
+        k[CLIP_LIST] = "clipList";
         k[POINTS] = "points";
         k[TEXT_CLIP] = "textClip";
         k
@@ -871,7 +876,7 @@ impl FontShare {
 fn leaf_from_record_ref(
     rec: crate::leafcode::RecordRef<'_>,
     positions: &[Option<usize>; leaf_key::COUNT],
-    table: &[std::sync::Arc<Value>],
+    clips: &[ClipList],
     fonts: &mut FontShare,
     string_count: usize,
 ) -> Option<Leaf> {
@@ -933,17 +938,7 @@ fn leaf_from_record_ref(
                 }),
         ),
     };
-    let clip_shapes = if table.is_empty() {
-        Vec::new()
-    } else if let Some(ids) =
-        field(CLIP_SHAPE_IDS).and_then(|b| indices_of(crate::leafcode::View::new(b)))
-    {
-        let mut shapes = Vec::with_capacity(ids.len());
-        shapes.extend(ids.into_iter().filter_map(|i| table.get(i).cloned()));
-        shapes
-    } else {
-        Vec::new()
-    };
+    let clip_list = field(CLIP_LIST).and_then(|b| crate::leafcode::View::new(b).u64());
     let marks = fonts.marks(field(MARKED_CONTENT));
     let (font, font_object) = if kind == LeafKind::Text {
         fonts.get(field(FONT_METADATA))
@@ -973,7 +968,7 @@ fn leaf_from_record_ref(
         font_object,
         font,
         raw: Raw::default(),
-        clip_shapes,
+        clips: clip_list.and_then(|list| clips.get(list as usize).cloned()),
         strings: Runs::default(),
         glyph_rects: glyph_rects.unwrap_or_default(),
         to_unicode: false,
@@ -1215,7 +1210,11 @@ fn content_defects(
 
 /// Why the content of a page that could not be walked cannot be read: the filter of a stream, or
 /// else the syntax. A stream that is over the limit is no fault of the document.
-fn undecodable_content(doc: &Document, contents: &[ObjectId]) -> Option<String> {
+fn undecodable_content(
+    doc: &Document,
+    contents: &[ObjectId],
+    share: &PageShare<'_>,
+) -> Option<String> {
     let mut data = Vec::new();
     for (i, &id) in contents.iter().enumerate() {
         if i > 0 {
@@ -1226,7 +1225,11 @@ fn undecodable_content(doc: &Document, contents: &[ObjectId]) -> Option<String> 
         };
         let remaining = crate::pdf_utils::MAX_CONTENT_DECOMPRESSED_BYTES.saturating_sub(data.len());
         match stream.decompressed_content_with_limit(remaining) {
-            Ok(decoded) => data.extend(decoded),
+            Ok(decoded) => {
+                // Its syntax is read as well.
+                share.add_work(8 * decoded.len() as u64);
+                data.extend(decoded);
+            }
             Err(lopdf::Error::Decompress(lopdf::DecompressError::MemoryLimitExceeded {
                 ..
             })) => return None,
@@ -1530,32 +1533,30 @@ struct Limits {
 }
 
 /// The first pages, as long as they are within both limits.
-struct KeptPages {
+struct KeptPages<'r> {
     memory: PageBudget,
-    work: PageBudget,
+    /// Has the limit for the work, and knows which pages are past one of the limits.
+    room: &'r Reading,
     pages: BTreeMap<usize, std::thread::Result<PageContent>>,
 }
 
-impl KeptPages {
-    fn new(limits: Limits) -> Self {
+impl<'r> KeptPages<'r> {
+    fn new(kept_bytes: u64, room: &'r Reading) -> Self {
         Self {
-            memory: PageBudget::new(limits.kept_bytes),
-            work: PageBudget::new(limits.work),
+            memory: PageBudget::new(kept_bytes),
+            room,
             pages: BTreeMap::new(),
         }
     }
 
-    fn end(&self) -> usize {
-        self.memory.end().min(self.work.end())
-    }
-
     fn keeps(&self, page: usize) -> bool {
-        page < self.end()
+        page < self.room.end()
     }
 
+    /// Whether pages should now be read from the first on.
     #[cfg(not(target_arch = "wasm32"))]
-    fn wastes(&self) -> bool {
-        self.memory.wastes() || self.work.wastes()
+    fn is_busy(&self) -> bool {
+        self.memory.wastes() || self.room.is_busy()
     }
 
     /// Adds a page that was read. Returns the pages that are past a limit now.
@@ -1568,9 +1569,10 @@ impl KeptPages {
         share: &PageShare<'_>,
     ) -> BTreeMap<usize, std::thread::Result<PageContent>> {
         self.memory.add(index, cost + share.extra());
-        self.work.add(index, share.work());
+        self.room.stop_at(self.memory.end());
+        share.count_work();
         self.pages.insert(index, page);
-        self.pages.split_off(&self.end())
+        self.pages.split_off(&self.room.end())
     }
 
     /// All `count` pages of the document. Those past a limit are empty.
@@ -1602,8 +1604,8 @@ fn load_pages(
     limits: Limits,
     colors: Option<Arc<dyn ColorHooks>>,
 ) -> Vec<PageContent> {
-    let mut kept = KeptPages::new(limits);
-    let room = Reading::new(page_budget::MAX_READING_BYTES);
+    let room = Reading::new(page_budget::MAX_READING_BYTES, limits.work);
+    let mut kept = KeptPages::new(limits.kept_bytes, &room);
     let threads = if cfg!(target_arch = "wasm32") || pages.len() < 2 {
         0
     } else {
@@ -1620,7 +1622,7 @@ fn load_pages(
             }
             let share = room.page(index);
             let walked = crate::walker::walk_page(doc, pages, index, &reading, Some(&share));
-            let mut page = builder.build(doc, pages, failing, index, walked);
+            let mut page = builder.build(doc, pages, failing, index, walked, &share);
             page.leaves.shrink_to_fit();
             let cost = page_budget::cost(&page);
             drop(kept.add(index, Ok(page), cost, &share));
@@ -1683,7 +1685,7 @@ fn load_pages(
                         let kept = || kept.lock().unwrap_or_else(|e| e.into_inner());
                         let (lock, wake) = queue;
                         loop {
-                            let from_first = kept().wastes();
+                            let from_first = kept().is_busy();
                             let (page_idx, w) = {
                                 let mut q = lock.lock().unwrap_or_else(|e| e.into_inner());
                                 loop {
@@ -1720,15 +1722,14 @@ fn load_pages(
                                     let mut page = {
                                         let _slot = builds.enter(w, budget, small_limit);
                                         guard.release();
-                                        builder.build(doc, pages, failing, page_idx, walked)
+                                        builder.build(doc, pages, failing, page_idx, walked, &share)
                                     };
                                     page.leaves.shrink_to_fit();
                                     page
                                 }));
                             let cost = res.as_ref().map_or(0, page_budget::cost);
+                            // The pages past a limit know it before those that wait for this one go on.
                             let past = kept().add(page_idx, res, cost, &share);
-                            // Before the pages that wait for this one go on.
-                            room.stop_at(kept().end());
                             drop(past);
                             drop(share);
                         }
@@ -1907,6 +1908,7 @@ impl PageBuilder {
         failing: &HashMap<ObjectId, String>,
         index: usize,
         walked: Walked,
+        share: &PageShare<'_>,
     ) -> PageContent {
         let page_number = index as u32 + 1;
         match walked {
@@ -1924,8 +1926,6 @@ impl PageBuilder {
                 unread,
                 appearances,
             }) => {
-                let clip_table: Vec<std::sync::Arc<Value>> =
-                    clips.into_iter().map(std::sync::Arc::new).collect();
                 let kl_count = batch.key_lists().len();
                 let leaf_pos_table: Vec<[Option<usize>; leaf_key::COUNT]> = batch
                     .key_lists()
@@ -1955,7 +1955,7 @@ impl PageBuilder {
                         let chunk_size = batch_len.div_ceil(par_workers);
                         let batch_ref = &batch;
                         let pos_ref = &leaf_pos_table;
-                        let clip_ref = &clip_table;
+                        let clip_ref = &clips;
                         let ops_ref = &text_ops;
                         let all_fonts = &self.fonts.all;
                         let chunks: Vec<(Vec<Leaf>, Vec<usize>, Vec<usize>)> =
@@ -1977,7 +1977,7 @@ impl PageBuilder {
                                             let strings = ops_ref.next_for_leaf(i, &mut ops_cursor);
                                             let rec = batch_ref.get(i);
                                             let lpos = &pos_ref[rec.key_list_id()];
-                                            let Some(mut l) = leaf_from_record_ref(
+                                            let Some(l) = leaf_from_record_ref(
                                                 rec,
                                                 lpos,
                                                 clip_ref,
@@ -1987,9 +1987,6 @@ impl PageBuilder {
                                                 local_dropped.push(i);
                                                 continue;
                                             };
-                                            if !l.clip_shapes.is_empty() {
-                                                l.compact();
-                                            }
                                             local_leaves.push(l);
                                             local_indices.push(i);
                                         }
@@ -2063,13 +2060,9 @@ impl PageBuilder {
                         let rec = batch.get(i);
                         let kl = rec.key_list_id();
                         let lpos = &leaf_pos_table[kl];
-                        let Some(mut l) = leaf_from_record_ref(
-                            rec,
-                            lpos,
-                            &clip_table,
-                            &mut self.fonts,
-                            strings.len(),
-                        ) else {
+                        let Some(mut l) =
+                            leaf_from_record_ref(rec, lpos, &clips, &mut self.fonts, strings.len())
+                        else {
                             batch.mark_dropped(i);
                             continue;
                         };
@@ -2095,8 +2088,6 @@ impl PageBuilder {
                                 (&text_ops, strings),
                             );
                             batch.mark_strip_text_runs(i);
-                            l.compact();
-                        } else if !l.clip_shapes.is_empty() {
                             l.compact();
                         }
                         leaves.push(l);
@@ -2232,7 +2223,7 @@ impl PageBuilder {
                         "markedContent",
                         "artifact",
                         "fontMetadata",
-                        "clipShapeIds",
+                        "clipList",
                         "textRunStrings",
                         "textRuns",
                         "glyphRects",
@@ -2247,7 +2238,7 @@ impl PageBuilder {
                         "markedContent",
                         "artifact",
                         "fontMetadata",
-                        "clipShapeIds",
+                        "clipList",
                         "textRunStrings",
                         "textRuns",
                         "glyphRects",
@@ -2597,7 +2588,9 @@ impl PageBuilder {
                     // No fault of the document.
                     Vec::new()
                 } else {
-                    undecodable_content(doc, &contents).into_iter().collect()
+                    undecodable_content(doc, &contents, share)
+                        .into_iter()
+                        .collect()
                 };
                 PageContent {
                     content_defects,
@@ -2765,6 +2758,8 @@ mod tests {
             .collect()
     }
 
+    const CLIP: &str = "0 0 m 90 0 l 50 90 l W n ";
+
     const UNLIMITED: Limits = Limits {
         kept_bytes: u64::MAX,
         work: u64::MAX,
@@ -2772,7 +2767,7 @@ mod tests {
 
     /// Estimated bytes of the first page, and the work for it.
     fn first_page(doc: &Document, pages: &[ObjectId]) -> (u64, u64) {
-        let room = Reading::new(u64::MAX);
+        let room = Reading::new(u64::MAX, u64::MAX);
         let share = room.page(0);
         let reading = Default::default();
         let read = crate::walker::walk_page(doc, pages, 0, &reading, Some(&share));
@@ -2784,16 +2779,101 @@ mod tests {
     #[test]
     fn clip_paths_and_their_uses_count_for_a_page() {
         let bytes = |clips: usize, shapes: usize| {
-            let (doc, pages) = with_contents(1, |_| {
-                "0 0 m 90 0 l 50 90 l W n ".repeat(clips) + &"0 0 9 9 re f ".repeat(shapes)
-            });
+            let (doc, pages) =
+                with_contents(1, |_| CLIP.repeat(clips) + &"0 0 9 9 re f ".repeat(shapes));
             first_page(&doc, &pages).0
         };
         let (none, some) = (bytes(0, 1), bytes(1000, 1));
         assert!(some > none + 1_000_000, "{none} {some}");
-        // Every shape refers to all clip paths that apply to it.
-        let more = bytes(1000, 101) - bytes(0, 101);
-        assert_eq!(more, some - none + 100 * 1000 * page_budget::CLIP_USE_BYTES);
+        // Shapes that all clip paths apply to share a list of them.
+        assert_eq!(bytes(1000, 101) - bytes(0, 101), some - none);
+        // With each clip path there is a new list.
+        let (doc, pages) = with_contents(1, |_| format!("{CLIP}0 0 9 9 re f ").repeat(1000));
+        let lists = first_page(&doc, &pages).0 - bytes(1000, 1000);
+        assert_eq!(lists, 1000 * 999 / 2 * page_budget::CLIP_USE_BYTES);
+    }
+
+    #[test]
+    fn objects_keep_the_clip_paths_that_apply_to_them() {
+        let shape = "0 0 9 9 re f ";
+        let content =
+            format!("{shape}q {CLIP}{shape}{shape}q {CLIP}{shape}Q {shape}Q {shape}{CLIP}{shape}");
+        let (doc, pages) = with_contents(1, |_| content.clone());
+        let page = &load(&doc, &pages)[0];
+        let lists: Vec<_> = page.leaves.iter().map(|leaf| leaf.clips.clone()).collect();
+        let lengths = page.leaves.iter().map(|leaf| leaf.clip_shapes().len());
+        assert_eq!(lengths.collect::<Vec<_>>(), [0, 1, 1, 2, 1, 0, 1]);
+        let is_shared = |a: usize, b: usize| {
+            let [a, b] = [a, b].map(|at| lists[at].as_ref().unwrap());
+            std::sync::Arc::ptr_eq(a, b)
+        };
+        assert!(is_shared(1, 2) && is_shared(1, 4) && !is_shared(1, 3) && !is_shared(1, 6));
+    }
+
+    #[test]
+    fn operands_in_arrays_and_dictionaries_take_work() {
+        let work = |content: &str| {
+            let (doc, pages) = with_contents(1, |_| content.to_string());
+            first_page(&doc, &pages).1 - content.len() as u64
+        };
+        let one = page_budget::work(0, 0, 1);
+        // Reading them takes longer than numbers alone, by two operands for each operation.
+        assert_eq!(work("[] 0 d"), work("0 w") + 4 * one);
+        // The bytes of names and strings are copied.
+        assert_eq!(work("[() 1 [2 3]] TJ"), work("[] TJ") + 6 * one);
+        let marked = work("/P << /A [1 2] /B << /C (c) >> >> DP");
+        assert_eq!(marked, work("/P <<>> DP") + 6 * one);
+    }
+
+    #[test]
+    fn operations_that_take_longer_count_for_more() {
+        let work = |content: &str| {
+            let (doc, pages) = with_contents(1, |_| content.to_string());
+            first_page(&doc, &pages).1 - content.len() as u64
+        };
+        let one = page_budget::work(0, 0, 1);
+        assert!(work("/P BMC EMC") > work("/P MP q") + 4 * one);
+        assert!(work("0 0 m 1 2 3 4 5 6 c n") > work("0 0 m 1 2 l n"));
+        assert!(work(CLIP) > work(&CLIP.replace('W', "q")) + 8 * one);
+        // Longer strings take longer, and replacement texts even more.
+        let string = "a".repeat(1600);
+        assert_eq!(work(&format!("({string}) Tj")), work("() Tj") + 100 * one);
+        let marks = |text: &str| work(&format!("/P << /ActualText ({text}) >> BDC EMC"));
+        assert!(marks(&string) > marks("") + 400 * one);
+        // Large streams are decoded in several tries.
+        let large = 3 * page_budget::SHARE_STEP as usize;
+        assert_eq!(work(&" ".repeat(large)), page_budget::SHARE_STEP);
+        // What follows damage is read twice.
+        assert!(work("1 2 ] w q Q q Q") > work("1 2 w q Q q Q") + 8 * one);
+    }
+
+    #[test]
+    fn looking_for_what_is_wrong_with_a_page_takes_work() {
+        let (doc, pages) = with_contents(1, |_| "q Q ".repeat(1000));
+        let room = Reading::new(u64::MAX, u64::MAX);
+        let share = room.page(0);
+        let contents = doc.get_page_contents(pages[0]);
+        assert_eq!(undecodable_content(&doc, &contents, &share), None);
+        assert!(share.work() >= 4 * 4000);
+    }
+
+    #[test]
+    fn a_page_can_have_many_clip_paths() {
+        let (doc, pages) = with_contents(1, |_| CLIP.repeat(50_000) + "0 0 9 9 re f");
+        let page = &load(&doc, &pages)[0];
+        assert_eq!(page.unread, [""; 0]);
+        assert_eq!(page.leaves[0].clip_shapes().len(), 50_000);
+    }
+
+    #[test]
+    fn a_page_ends_at_an_operation_with_too_many_operands() {
+        let (doc, pages) = with_contents(1, |_| {
+            let numbers = "1 ".repeat(1_000_001);
+            format!("0 0 9 9 re f [{numbers}] 0 d 0 0 9 9 re f")
+        });
+        let page = &load(&doc, &pages)[0];
+        assert_eq!(page.leaves.len(), 1);
+        assert_eq!(page.unread, ["SEMANTIC_PDF_INVALID: too many values"]);
     }
 
     #[test]

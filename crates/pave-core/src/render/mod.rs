@@ -413,7 +413,7 @@ impl Work {
     }
     /// Counts what it takes to read the content of a pattern or a mask and prepare it.
     fn add_reading(&self, cost: &PaintCost) {
-        self.add(cost.bytes + 4 * (cost.operations + cost.record_bytes));
+        self.add(cost.bytes + 4 * (cost.operations + cost.operands + cost.record_bytes));
     }
     /// Notes that something is painted here, but not what.
     fn lose<T>(&self) -> Option<T> {
@@ -1923,10 +1923,10 @@ impl SceneIndex {
     }
 
     fn inside_clip_shapes(&self, leaf: &Leaf, x: f64, y: f64) -> bool {
-        if leaf.clip_shapes.is_empty() {
+        if leaf.clip_shapes().is_empty() {
             return true;
         }
-        for shape in &leaf.clip_shapes {
+        for shape in leaf.clip_shapes() {
             self.work.add(1);
             let ptr = Arc::as_ptr(shape) as usize;
             let clip = {
@@ -2423,7 +2423,6 @@ fn build_soft_mask(
 
 /// The page that a pattern or a mask is, clipped to `bbox`.
 fn page_content(painted: Painted, bbox: Option<[f64; 4]>) -> PageContent {
-    let clip_arcs: Vec<Arc<Value>> = painted.clips.into_iter().map(Arc::new).collect();
     let mut raws: Vec<Raw> = Vec::new();
     raws.resize_with(painted.leaves.len(), Raw::default);
     match crate::packed::encode_batch(&painted.leaves) {
@@ -2449,14 +2448,8 @@ fn page_content(painted: Painted, bbox: Option<[f64; 4]>) -> PageContent {
             } else {
                 crate::content_model::Rects::one(raw.get_rect("bounds").map(bounds))
             };
-            let clip_ids = raw.decode_transient("clipShapeIds");
-            let clip_shapes: Vec<Arc<Value>> = clip_ids
-                .as_ref()
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .filter_map(|id| clip_arcs.get(id.as_u64()? as usize).cloned())
-                .collect();
+            let clips = raw.get_i64("clipList");
+            let clips = clips.and_then(|list| painted.clips.get(list as usize).cloned());
             let operator = raw.get_str("operator").map(lopdf::content::operator_name);
             let text_clip = raw.get_i64("textClip").unwrap_or(0) as u32;
             Leaf {
@@ -2469,7 +2462,7 @@ fn page_content(painted: Painted, bbox: Option<[f64; 4]>) -> PageContent {
                 font_object: None,
                 font: Arc::new(Value::Null),
                 raw,
-                clip_shapes,
+                clips,
                 strings: Default::default(),
                 glyph_rects: Default::default(),
                 to_unicode: false,
@@ -2542,7 +2535,7 @@ fn parse_leaf(leaf: &Leaf, leaf_idx: usize) -> ParsedLeaf {
                 && blend.is_normal()
                 && fill.pattern.is_none()
                 && fill_alpha >= 1.0 - 1e-6
-                && leaf.clip_shapes.is_empty()
+                && leaf.clip_shapes().is_empty()
             {
                 fill.color.and_then(|rgb| {
                     let r = if let Some(v) = subpaths_view {
