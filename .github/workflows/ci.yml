@@ -40,6 +40,9 @@ jobs:
       - name: Neutral, shared-rules, and adapter checks
         run: node tools/pave/neutral-check.mjs --repo . --check-sync --check-adapt
 
+      - name: The page with all findings is up to date
+        run: node scripts/findings.mjs --check
+
   rust:
     name: Rust fmt, clippy, tests, and cargo-deny
     runs-on: ubuntu-latest

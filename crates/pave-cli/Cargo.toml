@@ -8,7 +8,7 @@ repository.workspace = true
 homepage.workspace = true
 documentation = "https://github.com/nullptrerror/pave-core/blob/main/crates/pave-cli/README.md"
 readme = "README.md"
-description = "Command line program that checks the accessibility of PDFs: PDF/UA-1, PDF/UA-2 and WCAG 2.2"
+description = "Accessibility checker for PDFs on the command line: PDF/UA-1, PDF/UA-2, WCAG 2.2, ADA and Section 508"
 keywords = ["pdf", "accessibility", "pdf-ua", "wcag", "cli"]
 categories = ["accessibility", "command-line-utilities"]
 

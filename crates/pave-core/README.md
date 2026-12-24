@@ -46,8 +46,11 @@ A program can check only a part of WCAG. `report.results.wcag.coverage` lists th
 
 ## More
 
+- [All findings and how to fix them](https://github.com/nullptrerror/pave-core/blob/main/docs/findings.md)
+- [What the ADA, Section 508 and EN 301 549 ask for](https://github.com/nullptrerror/pave-core/blob/main/docs/laws.md)
 - [What limits a scan has](https://github.com/nullptrerror/pave-core/blob/main/docs/limits.md)
 - [How often the results are right](https://github.com/nullptrerror/pave-core/blob/main/docs/accuracy.md)
+- [Send a PDF with a wrong result](https://github.com/nullptrerror/pave-core/issues/new?template=1-pdf.yml)
 - [What changed in each version](https://github.com/nullptrerror/pave-core/blob/main/CHANGELOG.md)
 
 ## Licence

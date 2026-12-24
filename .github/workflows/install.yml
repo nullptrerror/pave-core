@@ -152,6 +152,8 @@ jobs:
           pave() { pipx run --spec "pave-cli==$version" pave "$@"; }
           test "$(pave --version | tr -d '\r')" = "pave $version"
           pave fixtures/pdfs/clean.pdf --check pdfua > /dev/null
+          # `uvx`, as the guide for assistants has it, is short for `uv tool run`.
+          pipx run uv tool run --from "pave-cli==$version" pave fixtures/pdfs/clean.pdf --text
 
   binstall:
     name: cargo binstall (${{ matrix.os }})

@@ -74,14 +74,15 @@ def metadata(version):
 Metadata-Version: 2.4
 Name: pave-cli
 Version: {version}
-Summary: Checks the accessibility of PDFs: PDF/UA-1, PDF/UA-2 and WCAG 2.2
+Summary: Accessibility checker for PDFs: PDF/UA, WCAG 2.2, ADA and Section 508
 Author: Matias Miranda Noriega (NullPtrError)
 License-Expression: MPL-2.0
 License-File: LICENSE
 License-File: THIRD-PARTY-LICENSES.txt
-Keywords: pdf,accessibility,a11y,pdf-ua,wcag,section-508
+Keywords: pdf,accessibility,a11y,pdf-accessibility,accessibility-checker,pdf-ua,wcag,ada,section-508,screen-reader
 Project-URL: Homepage, https://pave.nxf.ai
 Project-URL: Source, {REPOSITORY}
+Project-URL: Documentation, {REPOSITORY}/blob/main/docs/findings.md
 Project-URL: Changelog, {REPOSITORY}/blob/main/CHANGELOG.md
 Project-URL: Issues, {REPOSITORY}/issues
 Classifier: Environment :: Console

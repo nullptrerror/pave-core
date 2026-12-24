@@ -46,7 +46,7 @@ function main() {
   const finalUrl = normalizedUrl.endsWith('.git') ? normalizedUrl : `${normalizedUrl}.git`;
 
   pkg.name = '@nxf/pave-core';
-  pkg.description = 'Checks the accessibility of PDFs: PDF/UA-1, PDF/UA-2 and WCAG 2.2, in WebAssembly';
+  pkg.description = 'Accessibility checker for PDFs in browsers and Node.js: PDF/UA, WCAG 2.2, ADA and Section 508';
   pkg.license = 'MPL-2.0';
   pkg.author = 'Matias Miranda Noriega (NullPtrError)';
   pkg.homepage = 'https://pave.nxf.ai';
@@ -58,7 +58,10 @@ function main() {
   pkg.bugs = 'https://github.com/nullptrerror/pave-core/issues';
   pkg.type = 'module';
   pkg.sideEffects = false;
-  pkg.keywords = ['pdf', 'accessibility', 'a11y', 'pdf-ua', 'wcag', 'section-508', 'wasm', 'webassembly'];
+  pkg.keywords = [
+    'pdf', 'accessibility', 'a11y', 'pdf-accessibility', 'accessibility-checker', 'pdf-ua', 'wcag',
+    'ada', 'section-508', 'screen-reader', 'validator', 'wasm', 'webassembly',
+  ];
   pkg.exports = {
     '.': {
       types: './pave_wasm.d.ts',

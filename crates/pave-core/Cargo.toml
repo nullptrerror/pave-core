@@ -8,7 +8,7 @@ repository.workspace = true
 homepage.workspace = true
 documentation = "https://docs.rs/pave-core"
 readme = "README.md"
-description = "Checks the accessibility of PDFs: PDF/UA-1, PDF/UA-2 and WCAG 2.2"
+description = "Accessibility checker for PDFs: PDF/UA-1, PDF/UA-2, WCAG 2.2, ADA and Section 508"
 keywords = ["pdf", "accessibility", "pdf-ua", "wcag", "wasm"]
 categories = ["accessibility", "parsing", "wasm"]
 

@@ -1,0 +1,13 @@
+[
+  {
+    "file": "skipped-heading.pdf",
+    "about": "The heading after a first-level heading is on the third level.",
+    "source": "Printed to PDF with Chrome 159 from a page written for this test, with the font Liberation Sans",
+    "maker": "Matias Miranda Noriega (NullPtrError)",
+    "licence": "CC0-1.0",
+    "issue": null,
+    "expected": ["heading-levels/skipped"],
+    "notExpected": ["headings/none"],
+    "solved": true
+  }
+]

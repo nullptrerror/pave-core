@@ -1,14 +1,24 @@
-# PAVE
+# PAVE: accessibility checker for PDFs
 
-[![Version on crates.io](https://img.shields.io/crates/v/pave-core?label=crates.io)](https://crates.io/crates/pave-core)
-[![Version on npm](https://img.shields.io/npm/v/%40nxf%2Fpave-core?label=npm)](https://www.npmjs.com/package/@nxf/pave-core)
-[![Documentation on docs.rs](https://img.shields.io/docsrs/pave-core?label=docs.rs)](https://docs.rs/pave-core)
 [![Checks of the main branch](https://github.com/nullptrerror/pave-core/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nullptrerror/pave-core/actions/workflows/ci.yml)
+[![Version on crates.io](https://img.shields.io/crates/v/pave-core?label=crates.io&logo=rust)](https://crates.io/crates/pave-core)
+[![Version on npm](https://img.shields.io/npm/v/%40nxf%2Fpave-core?label=npm&logo=npm)](https://www.npmjs.com/package/@nxf/pave-core)
+[![Version on PyPI](https://img.shields.io/pypi/v/pave-cli?label=PyPI&logo=pypi&logoColor=white)](https://pypi.org/project/pave-cli/)
+[![Image for Docker](https://img.shields.io/badge/Docker-ghcr.io-2496ed?logo=docker&logoColor=white)](https://github.com/nullptrerror/pave-core/pkgs/container/pave)
+[![Action in the GitHub Marketplace](https://img.shields.io/badge/GitHub_Action-Marketplace-2088ff?logo=githubactions&logoColor=white)](https://github.com/marketplace/actions/check-the-accessibility-of-pdfs-with-pave)
+[![Documentation on docs.rs](https://img.shields.io/docsrs/pave-core?label=docs.rs)](https://docs.rs/pave-core)
 [![Licence: MPL-2.0](https://img.shields.io/badge/licence-MPL--2.0-blue)](LICENSE)
 
-PAVE checks whether people with disabilities can use a PDF, for example with a screen reader. It tests the file against PDF/UA-1 (ISO 14289-1) or PDF/UA-2 (ISO 14289-2) and against WCAG 2.2 AA, and lists each problem with its place on the page and the clause of the standard behind it.
+[![Checks PDF/UA-1 and PDF/UA-2](https://img.shields.io/badge/PDF%2FUA-1_and_2-6f42c1)](docs/laws.md)
+[![Checks WCAG 2.2 AA, which includes 2.1 AA](https://img.shields.io/badge/WCAG-2.2_AA-6f42c1)](docs/laws.md)
+[![For the ADA and Section 508](https://img.shields.io/badge/ADA-Section_508-6f42c1)](docs/laws.md)
+[![Files are never uploaded](https://img.shields.io/badge/files-never_uploaded-2ea44f)](https://pave.nxf.ai)
+
+PAVE checks whether people with disabilities can use a PDF, for example with a screen reader. It tests the file against PDF/UA-1 (ISO 14289-1) or PDF/UA-2 (ISO 14289-2) and against WCAG 2.2 AA, and lists each problem with its place on the page, the clause of the standard behind it, and [how to fix it](docs/findings.md). It is free and open source.
 
 **Try it in your browser: [pave.nxf.ai](https://pave.nxf.ai).** The file never leaves your computer.
+
+[![The website shows a page of a PDF with a box around each problem, and a list of them beside it](https://raw.githubusercontent.com/nullptrerror/pave-lens/main/docs/viewer.png)](https://pave.nxf.ai)
 
 ## Get it
 
@@ -37,12 +47,17 @@ pave docs/*.pdf --check pdfua        # exit code 2 if one of the files fails PDF
 - **Sight:** the contrast of text as the page shows it, with colour spaces, transparency, pictures and gradients.
 - **Document:** title, metadata, bookmarks, security settings, scripts and time limits.
 
+This covers what a program can check for the ADA (WCAG 2.1 AA), Section 508 and EN 301 549. [Laws and standards](docs/laws.md) says which of them asks for what.
+
 A program cannot judge everything. It can tell that a picture has a description, but not whether the description is right. The report lists which WCAG criteria still need a person.
 
 ## Documents
 
 | | |
 | --- | --- |
+| [Findings and how to fix them](docs/findings.md) | All problems that PAVE finds, and what to do about each |
+| [Laws and standards](docs/laws.md) | ADA, Section 508, EN 301 549 and PDF/UA |
+| [For AI assistants](docs/assistants.md) | When PAVE fits, how to run it, and how to report a problem |
 | [Reading a report](docs/report.md) | The fields of a report and what a result means |
 | [Limits](docs/limits.md) | What is not checked, and when a list is not complete |
 | [Accuracy](docs/accuracy.md) | How often the results agree with two public sets of test files |
@@ -57,7 +72,15 @@ A program cannot judge everything. It can tell that a picture has a description,
 
 ## Help and contribute
 
-Wrong results are the most useful thing to hear about: [open an issue](https://github.com/nullptrerror/pave-core/issues/new/choose). [CONTRIBUTING.md](CONTRIBUTING.md) says how to build and test the project, and [SECURITY.md](SECURITY.md) how to report a file that crashes or blocks a scan.
+**Do you have a PDF that PAVE judges wrongly, or a finding that you cannot solve? [Send it](https://github.com/nullptrerror/pave-core/issues/new?template=1-pdf.yml).** You do not need to know the cause. Issues are public, so please send no file with personal content.
+
+You can also [add a PDF to the tests](fixtures/submitted/README.md) without writing any code. [CONTRIBUTING.md](CONTRIBUTING.md) says how to build and test the project, and [SECURITY.md](SECURITY.md) how to report a file that crashes or blocks a scan.
+
+If your project checks its PDFs with PAVE, you can show it: [![PDFs checked with PAVE](https://img.shields.io/badge/PDFs_checked_with-PAVE-6f42c1)](https://pave.nxf.ai)
+
+```markdown
+[![PDFs checked with PAVE](https://img.shields.io/badge/PDFs_checked_with-PAVE-6f42c1)](https://pave.nxf.ai)
+```
 
 ## Licence
 
