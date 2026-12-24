@@ -15,7 +15,7 @@ PAVE checks whether people with disabilities can use a PDF, for example with a s
 | For | | Guide |
 | --- | --- | --- |
 | Browser, without an installation | [pave.nxf.ai](https://pave.nxf.ai) | |
-| Command line | Homebrew, Scoop, `cargo binstall pave-cli`, or a program from the [releases](https://github.com/nullptrerror/pave-core/releases/latest) | [pave](crates/pave-cli/README.md#installation) |
+| Command line | Homebrew, Scoop, Docker, `cargo binstall pave-cli`, or a program from the [releases](https://github.com/nullptrerror/pave-core/releases/latest) | [pave](crates/pave-cli/README.md#installation) |
 | GitHub Actions | `uses: nullptrerror/pave-core@v0.3.0` | [In GitHub Actions](crates/pave-cli/README.md#in-github-actions) |
 | JavaScript, in browsers and Node.js | `npm install @nxf/pave-core` | [@nxf/pave-core](crates/pave-wasm/README.md) |
 | Rust | `cargo add pave-core` | [pave-core](crates/pave-core/README.md) and [docs.rs](https://docs.rs/pave-core) |

@@ -9,12 +9,15 @@ A command line program that checks the accessibility of PDFs: PDF/UA-1 (ISO 1428
 | [Homebrew](https://brew.sh), macOS and Linux | `brew tap nullptrerror/pave https://github.com/nullptrerror/pave-core`<br>`brew install nullptrerror/pave/pave` |
 | [Scoop](https://scoop.sh), Windows | `scoop bucket add pave https://github.com/nullptrerror/pave-core`<br>`scoop install pave/pave` |
 | [cargo-binstall](https://github.com/cargo-bins/cargo-binstall) | `cargo binstall pave-cli` |
+| [Docker](https://www.docker.com), for the PDFs in the current folder | `docker run --rm -v "$PWD:/work:ro" ghcr.io/nullptrerror/pave document.pdf` |
 | Rust, which builds it | `cargo install pave-cli` |
 | Nothing | Unpack a program from the [releases](https://github.com/nullptrerror/pave-core/releases/latest): Windows, macOS and Linux, each for x86-64 and ARM |
 
 `cargo binstall`, the programs for Linux and Windows on ARM, and the GitHub Action below need version 0.3.0 or newer.
 
 The programs for Linux run on systems since 2018, such as Debian 10 and Red Hat Enterprise Linux 8. For Alpine and others without glibc, take the archive with `musl` in its name. It runs anywhere, but takes longer to scan.
+
+If Windows says that `VCRUNTIME140.dll` is missing, install the [Visual C++ runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe) ([for ARM](https://aka.ms/vs/17/release/vc_redist.arm64.exe)). Versions after 0.3.0 do not need it.
 
 The programs are not signed, so Windows and macOS may warn about a download.
 
