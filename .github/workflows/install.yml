@@ -1,0 +1,129 @@
+name: Install
+
+# Installs the released version in each way that the guides name. It runs after a release, when the
+# files of Homebrew and Scoop get the new version, and when the GitHub Action changes.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - action.yml
+      - action/**
+      - bucket/**
+      - Formula/**
+      - .github/workflows/install.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  action:
+    name: GitHub Action (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: One file, which passes
+        id: right
+        uses: ./
+        with:
+          files: fixtures/pdfs/clean.pdf
+
+      - name: Ten files, of which four fail
+        id: wrong
+        continue-on-error: true
+        uses: ./
+        with:
+          files: |
+            fixtures/pdfs/clean.pdf
+            fixtures/**/doc-no-*.pdf
+            !fixtures/pdfs/doc-no-title.pdf
+          standards: wcag
+
+      - name: A pattern without a file
+        id: none
+        continue-on-error: true
+        uses: ./
+        with:
+          files: no-such-folder/**/*.pdf
+
+      - name: Check the results
+        shell: bash
+        run: |
+          pave --version
+          echo '${{ toJSON(steps) }}'
+          test '${{ steps.right.outputs.passed }} ${{ steps.right.outputs.failed }}' = '1 0'
+          test '${{ steps.wrong.outcome }}' = failure
+          test '${{ steps.wrong.outputs.passed }} ${{ steps.wrong.outputs.failed }}' = '6 4'
+          test '${{ steps.none.outcome }}' = failure
+
+  homebrew:
+    name: Homebrew (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install and test the formula
+        run: |
+          eval "$(/opt/homebrew/bin/brew shellenv 2> /dev/null || /usr/local/bin/brew shellenv 2> /dev/null || /home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          git switch --create formula
+          brew tap nullptrerror/pave "$PWD"
+          brew style nullptrerror/pave/pave
+          brew install nullptrerror/pave/pave
+          brew test nullptrerror/pave/pave
+          pave fixtures/pdfs/clean.pdf --check pdfua > /dev/null
+
+  scoop:
+    name: Scoop
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install the manifest
+        shell: pwsh
+        run: |
+          Invoke-RestMethod get.scoop.sh -OutFile install-scoop.ps1
+          ./install-scoop.ps1 -RunAsAdmin
+          $env:PATH = "$HOME\scoop\shims;$env:PATH"
+          # What `scoop bucket add` does, which only takes addresses on the network
+          git switch --create manifest
+          git clone --quiet "$PWD" "$HOME\scoop\buckets\pave"
+          scoop install pave/pave
+          pave fixtures/pdfs/clean.pdf --check pdfua > report.json
+          exit $LASTEXITCODE
+
+  binstall:
+    name: cargo binstall (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install cargo-binstall
+        uses: taiki-e/install-action@cargo-binstall
+
+      - name: Install the program that the settings of the crate name
+        shell: bash
+        run: |
+          cargo binstall --no-confirm --strategies crate-meta-data --manifest-path crates/pave-cli/Cargo.toml pave-cli
+          pave fixtures/pdfs/clean.pdf --check pdfua > /dev/null

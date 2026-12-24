@@ -16,6 +16,20 @@ categories = ["accessibility", "command-line-utilities"]
 name = "pave"
 path = "src/main.rs"
 
+# Where `cargo binstall pave-cli` finds the programs of a release.
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/v{ version }/pave-v{ version }-{ target }{ archive-suffix }"
+bin-dir = "pave-v{ version }-{ target }/{ bin }{ binary-ext }"
+pkg-fmt = "tgz"
+
+[package.metadata.binstall.overrides.x86_64-pc-windows-msvc]
+bin-dir = "{ bin }{ binary-ext }"
+pkg-fmt = "zip"
+
+[package.metadata.binstall.overrides.aarch64-pc-windows-msvc]
+bin-dir = "{ bin }{ binary-ext }"
+pkg-fmt = "zip"
+
 [dependencies]
 mimalloc = { version = "0.1", default-features = false }
 pave-core = { version = "0.2.1", path = "../pave-core" }

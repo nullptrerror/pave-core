@@ -2,11 +2,21 @@
 
 A command line program that checks the accessibility of PDFs: PDF/UA-1 (ISO 14289-1), PDF/UA-2 (ISO 14289-2) and WCAG 2.2. It sends nothing over the network. To try it without an installation, open [pave.nxf.ai](https://pave.nxf.ai).
 
-```sh
-cargo install pave-cli
-```
+## Installation
 
-The [releases](https://github.com/nullptrerror/pave-core/releases) have the program for Windows, macOS and Linux.
+| With | |
+| --- | --- |
+| [Homebrew](https://brew.sh), macOS and Linux | `brew tap nullptrerror/pave https://github.com/nullptrerror/pave-core`<br>`brew install nullptrerror/pave/pave` |
+| [Scoop](https://scoop.sh), Windows | `scoop bucket add pave https://github.com/nullptrerror/pave-core`<br>`scoop install pave/pave` |
+| [cargo-binstall](https://github.com/cargo-bins/cargo-binstall) | `cargo binstall pave-cli` |
+| Rust, which builds it | `cargo install pave-cli` |
+| Nothing | Unpack a program from the [releases](https://github.com/nullptrerror/pave-core/releases/latest): Windows, macOS and Linux, each for x86-64 and ARM |
+
+`cargo binstall`, the programs for Linux and Windows on ARM, and the GitHub Action below need version 0.3.0 or newer.
+
+The programs for Linux run on systems since 2018, such as Debian 10 and Red Hat Enterprise Linux 8. For Alpine and others without glibc, take the archive with `musl` in its name. It runs anywhere, but takes longer to scan.
+
+The programs are not signed, so Windows and macOS may warn about a download.
 
 ## Usage
 
@@ -35,20 +45,32 @@ not-checked	docs/scan.pdf	pdfua: not-checked
 error	docs/broken.pdf	Scan error: The file cannot be read as a PDF: ...
 ```
 
-The exit code is 0 only if all files passed. For example, this step of a GitHub Actions workflow fails if one of them does not:
-
-```yaml
-- name: Check the PDF files
-  shell: bash
-  run: |
-    shopt -s globstar nullglob
-    files=(docs/**/*.pdf)
-    if [ ${#files[@]} -gt 0 ]; then pave "${files[@]}" --check pdfua --check wcag; fi
-```
+The exit code is 0 only if all files passed.
 
 To get the reports of many files, use `--batch`. Its `ok` only means that a report was written, not that the file passed.
 
 `pave --help` lists all options. The wording of the text summary may change, so scripts should read the JSON report.
+
+## In GitHub Actions
+
+This step fails if one of the files does not meet the standards. It lists the results in the summary of the job, and the findings of these files in the log:
+
+```yaml
+- uses: nullptrerror/pave-core@v0.3.0
+  with:
+    files: |
+      docs/**/*.pdf
+      !docs/drafts/**
+    standards: pdfua wcag
+```
+
+| Input | |
+| --- | --- |
+| `files` | Names and patterns, one on each line. A line with `!` leaves files out. A pattern without a file is an error, so that a wrong path does not look like a success. |
+| `standards` | What each file has to meet: `pdfua`, `wcag` or `quality`. Without this input, it is `pdfua wcag`. |
+| `version` | The version of `pave`. Without this input, it is the version of the action. |
+
+The outputs `passed` and `failed` are numbers of files. Later steps can use the program `pave`, and without `files` the action only installs it. It runs on Linux, macOS and Windows.
 
 ## More
 

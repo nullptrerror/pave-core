@@ -14,10 +14,14 @@ import { join } from 'node:path';
 
 const REPOSITORY = 'https://github.com/nullptrerror/pave-core';
 const PLATFORMS = {
-  'x86_64-pc-windows-msvc': 'Windows',
+  'x86_64-pc-windows-msvc': 'Windows, x64',
+  'aarch64-pc-windows-msvc': 'Windows, ARM',
   'aarch64-apple-darwin': 'macOS, Apple silicon',
   'x86_64-apple-darwin': 'macOS, Intel',
   'x86_64-unknown-linux-gnu': 'Linux, x86-64',
+  'aarch64-unknown-linux-gnu': 'Linux, ARM',
+  'x86_64-unknown-linux-musl': 'Linux, x86-64, static, such as for Alpine',
+  'aarch64-unknown-linux-musl': 'Linux, ARM, static, such as for Alpine',
 };
 
 const options = {};
@@ -66,12 +70,13 @@ console.log(
     '',
     '### Get it',
     '',
-    '| For | |',
-    '| --- | --- |',
-    '| Browser | <https://pave.nxf.ai> |',
-    `| Command line | \`cargo install pave-cli@${version}\` |`,
-    `| JavaScript | \`npm install @nxf/pave-core@${version}\` |`,
-    `| Rust | \`cargo add pave-core@${version}\` |`,
+    '| For | | Page |',
+    '| --- | --- | --- |',
+    '| Browser | <https://pave.nxf.ai> | |',
+    `| Command line | \`cargo binstall pave-cli@${version}\`, or \`cargo install\` to build it | [crates.io](https://crates.io/crates/pave-cli/${version}) |`,
+    `| JavaScript | \`npm install @nxf/pave-core@${version}\` | [npm](https://www.npmjs.com/package/@nxf/pave-core/v/${version}) |`,
+    `| Rust | \`cargo add pave-core@${version}\` | [crates.io](https://crates.io/crates/pave-core/${version}), [docs.rs](https://docs.rs/pave-core/${version}) |`,
+    `| GitHub Actions | \`uses: nullptrerror/pave-core@v${version}\` | [Guide](${REPOSITORY}/blob/v${version}/crates/pave-cli/README.md#in-github-actions) |`,
     ...programs(),
   ].join('\n'),
 );

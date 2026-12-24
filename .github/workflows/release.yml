@@ -67,6 +67,11 @@ jobs:
           version=$(cargo metadata --no-deps --format-version 1 | jq --raw-output '.packages[] | select(.name == "pave-core") | .version')
           if [ -n "$TAG" ]; then test "$TAG" = "v$version"; fi
           node scripts/generate-release-notes.mjs --version "$version" | tee -a "$GITHUB_STEP_SUMMARY"
+          for guide in README.md crates/pave-cli/README.md crates/pave-wasm/README.md; do
+            grep --quiet -E "pave-core@v?${version//./\\.}\b" "$guide" && continue
+            if [ -n "$TAG" ]; then echo "::error::$guide names another version"; exit 1; fi
+            echo "::warning::$guide names another version"
+          done
 
       - name: Format, clippy, tests, and cargo-deny
         run: |
@@ -136,16 +141,38 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Built with glibc 2.28, so that they run on versions of Linux since 2018.
           - target: x86_64-unknown-linux-gnu
             os: ubuntu-latest
+            container: quay.io/pypa/manylinux_2_28_x86_64
+            archive: tar.gz
+            bin: pave
+          - target: aarch64-unknown-linux-gnu
+            os: ubuntu-24.04-arm
+            container: quay.io/pypa/manylinux_2_28_aarch64
+            archive: tar.gz
+            bin: pave
+          # Static programs for the others, such as Alpine. They are slower: musl copies and compares
+          # memory without the vector instructions of the processor.
+          - target: x86_64-unknown-linux-musl
+            os: ubuntu-latest
+            archive: tar.gz
+            bin: pave
+          - target: aarch64-unknown-linux-musl
+            os: ubuntu-24.04-arm
             archive: tar.gz
             bin: pave
           - target: x86_64-pc-windows-msvc
             os: windows-latest
             archive: zip
             bin: pave.exe
+          - target: aarch64-pc-windows-msvc
+            os: windows-11-arm
+            archive: zip
+            bin: pave.exe
+          # Faster than on an Intel computer. The next job runs it on one.
           - target: x86_64-apple-darwin
-            os: macos-15-intel
+            os: macos-latest
             archive: tar.gz
             bin: pave
           - target: aarch64-apple-darwin
@@ -153,9 +180,16 @@ jobs:
             archive: tar.gz
             bin: pave
     runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Set up Node
+        if: matrix.container
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
 
       - name: Set up Rust toolchain
         uses: dtolnay/rust-toolchain@master
@@ -166,18 +200,28 @@ jobs:
       - name: Cache Cargo registry and build
         uses: Swatinem/rust-cache@v2
 
+      - name: Install the C compiler for static programs
+        if: endsWith(matrix.target, 'musl')
+        run: sudo apt-get install --yes musl-tools
+
       - name: Build pave CLI (dist profile)
+        env:
+          CC_aarch64_unknown_linux_musl: musl-gcc
         run: cargo build --profile dist --locked -p pave-cli --target ${{ matrix.target }}
 
       - name: Collect the licences of the libraries
         run: node scripts/third-party-licenses.mjs pave-cli ${{ matrix.target }} THIRD-PARTY-LICENSES.txt
 
+      - name: Name the archive
+        shell: bash
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          echo "STAGE=pave-v$version-${{ matrix.target }}" >> "$GITHUB_ENV"
+
       - name: Package CLI archive (Unix)
         if: matrix.archive == 'tar.gz'
         shell: bash
         run: |
-          TAG="${GITHUB_REF_NAME:-dev}"
-          STAGE="pave-${TAG}-${{ matrix.target }}"
           mkdir -p "dist/${STAGE}"
           cp "target/${{ matrix.target }}/dist/${{ matrix.bin }}" "dist/${STAGE}/"
           cp LICENSE THIRD-PARTY-LICENSES.txt README.md "dist/${STAGE}/"
@@ -187,8 +231,7 @@ jobs:
         if: matrix.archive == 'zip'
         shell: pwsh
         run: |
-          $tag = if ($env:GITHUB_REF_NAME) { $env:GITHUB_REF_NAME } else { 'dev' }
-          $stage = "pave-$tag-${{ matrix.target }}"
+          $stage = $env:STAGE
           New-Item -ItemType Directory -Force -Path "dist/$stage" | Out-Null
           Copy-Item "target/${{ matrix.target }}/dist/${{ matrix.bin }}" "dist/$stage/"
           Copy-Item LICENSE, THIRD-PARTY-LICENSES.txt, README.md "dist/$stage/"
@@ -201,6 +244,52 @@ jobs:
           path: |
             dist/*.tar.gz
             dist/*.zip
+
+  programs:
+    name: Run the programs (${{ matrix.os }})
+    needs: cli-binaries
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm, macos-15-intel, macos-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      PAVE_ARCHIVES: release-assets
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download CLI artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: cli-*
+          merge-multiple: true
+          path: release-assets
+
+      - name: Generate SHA256SUMS.txt
+        shell: bash
+        working-directory: release-assets
+        run: |
+          if command -v sha256sum; then sha256sum -- * > ../sums; else shasum -a 256 -- * > ../sums; fi
+          mv ../sums SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Check a PDF with the action of this repository
+        uses: ./
+        with:
+          files: fixtures/pdfs/clean.pdf
+
+      - name: Run the programs on old versions of Linux and on Alpine
+        if: runner.os == 'Linux'
+        run: |
+          tar -xzf release-assets/pave-v*-"$(uname -m)"-unknown-linux-musl.tar.gz
+          run() { # <image> <program>
+            echo "$1"
+            docker run --rm --volume "$2:/pave:ro" --volume "$PWD/fixtures/pdfs:/pdfs:ro" "$1" \
+              /pave /pdfs/clean.pdf --text --check pdfua
+          }
+          for image in almalinux:8 ubuntu:20.04 debian:11; do run "$image" "$(command -v pave)"; done
+          run alpine:3 "$(echo "$PWD"/pave-v*-unknown-linux-musl/pave)"
 
   github-release:
     name: Publish GitHub Release with CLI Binaries and SHA256SUMS
@@ -250,7 +339,8 @@ jobs:
 
   crates-io:
     name: Publish the crates to crates.io (OIDC trusted publishing)
-    needs: verify
+    # A version cannot be replaced, so the programs have to work first.
+    needs: [verify, programs]
     runs-on: ubuntu-latest
     permissions:
       id-token: write

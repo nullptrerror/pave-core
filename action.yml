@@ -1,0 +1,32 @@
+name: Check the accessibility of PDFs with PAVE
+description: Checks PDF files against PDF/UA-1, PDF/UA-2 and WCAG 2.2 AA, and fails if one of them does not meet a standard
+author: Matias Miranda Noriega (NullPtrError)
+branding:
+  icon: file-text
+  color: blue
+
+inputs:
+  files:
+    description: >-
+      The files, one name or pattern on each line. `docs/**/*.pdf` has all PDFs below a folder, and a
+      line that starts with `!` leaves files out. Without files, the action only installs `pave`.
+    required: false
+    default: ''
+  standards:
+    description: The standards that each file has to meet, out of pdfua, wcag and quality
+    required: false
+    default: pdfua wcag
+  version:
+    description: The version of PAVE. The default is the version of the action.
+    required: false
+    default: ''
+
+outputs:
+  passed:
+    description: How many files meet all standards
+  failed:
+    description: How many files do not, or could not be checked
+
+runs:
+  using: node24
+  main: action/main.mjs

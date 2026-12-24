@@ -12,6 +12,7 @@ A pushed tag `v*.*.*` releases a version with `.github/workflows/release.yml`. P
    | `pave-core` that the command line needs | `crates/pave-cli/Cargo.toml` |
    | Version of `pave-lopdf` or `pave-zune-jpeg`, if its sources changed since the last release | `vendor/<name>/Cargo.toml` and `crates/pave-core/Cargo.toml` |
    | Lock file | `Cargo.lock` |
+   | Examples with a version | `README.md`, `crates/pave-cli/README.md`, `crates/pave-wasm/README.md` |
    | What is new, for users | The section `Unreleased` in `CHANGELOG.md`, which gets the version as its title and becomes the release notes |
 
 2. Run the workflow `Release` by hand on that branch. The dry run is the default: it builds and checks everything and publishes nothing. It also asks crates.io for a short-lived token, so it shows if crates.io accepts the workflow at all.
@@ -20,11 +21,24 @@ A pushed tag `v*.*.*` releases a version with `.github/workflows/release.yml`. P
 The workflow then does these steps:
 
 1. **Checks:** formatting, lints, tests, licences, and that the tag, the version and `CHANGELOG.md` agree.
-2. **crates.io:** `scripts/publish-crates.sh --publish` publishes the crates that have a new version, each after the ones that it needs.
-3. **npm:** builds `@nxf/pave-core`, runs the examples of its README in Chrome and Node.js, and publishes it with provenance.
-4. **GitHub:** builds the program `pave` for Windows, macOS and Linux, and publishes the release with the notes and `SHA256SUMS.txt`.
+2. **Programs:** builds `pave` for Windows, macOS and Linux, and scans a PDF with it on each of these systems, and on old versions of Linux.
+3. **crates.io:** `scripts/publish-crates.sh --publish` publishes the crates that have a new version, each after the ones that it needs.
+4. **npm:** builds `@nxf/pave-core`, runs the examples of its README in Chrome and Node.js, and publishes it with provenance.
+5. **GitHub:** publishes the release with the notes, the programs and `SHA256SUMS.txt`.
 
 If a step fails, the later ones do not run. Correct the reason and run the failed jobs again. Crates that are already published are left out.
+
+## After a release
+
+Homebrew and Scoop read `Formula/pave.rb` and `bucket/pave.json` on `main`. They have the checksums of the archives, so they can only change after the release:
+
+```sh
+node scripts/install-files.mjs 0.3.0
+```
+
+Open a pull request with these two files. The workflow `Install` then installs the version with Homebrew, Scoop, `cargo binstall` and the GitHub Action.
+
+## Correct a release
 
 A version on crates.io or npm cannot be replaced. If something is wrong with it, release a new one.
 
