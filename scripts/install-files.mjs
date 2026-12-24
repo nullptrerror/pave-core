@@ -6,16 +6,21 @@
 // Formula/pave.rb and bucket/pave.json. They have the checksums of the archives, so they can only be
 // written after the release.
 //
-//   node scripts/install-files.mjs <version>
+//   node scripts/install-files.mjs <version> [folder]
+//
+// Into the folder, it writes the three files that winget needs. They do not belong into this
+// repository, but into a pull request for https://github.com/microsoft/winget-pkgs, below
+// manifests/n/NullPtrError/PAVE/<version>.
 
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 const REPOSITORY = 'https://github.com/nullptrerror/pave-core';
 const HOMEPAGE = 'https://pave.nxf.ai';
 const DESCRIPTION = 'Checks the accessibility of PDFs with PDF/UA and WCAG 2.2';
 
 const version = process.argv[2]?.replace(/^v/, '');
-if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('usage: install-files.mjs <version>');
+if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('usage: install-files.mjs <version> [folder]');
 
 const releases = `${REPOSITORY}/releases/download/v${version}`;
 const response = await fetch(`${releases}/SHA256SUMS.txt`);
@@ -91,3 +96,66 @@ const manifest = {
 writeFileSync(new URL('../Formula/pave.rb', import.meta.url), formula);
 writeFileSync(new URL('../bucket/pave.json', import.meta.url), `${JSON.stringify(manifest, null, 4)}\n`);
 console.log(`Homebrew and Scoop install ${version}.`);
+
+const WINGET_ID = 'NullPtrError.PAVE';
+const WINGET_SCHEMA = '1.28.0';
+
+const wingetInstallers = Object.entries({ x64: windows['64bit'], arm64: windows.arm64 })
+  .filter(([, found]) => found)
+  .map(
+    ([processor, { url, sha256 }]) => `- Architecture: ${processor}
+  InstallerUrl: ${url}
+  InstallerSha256: ${sha256.toUpperCase()}`,
+  );
+
+const wingetFiles = {
+  installer: `InstallerType: zip
+NestedInstallerType: portable
+NestedInstallerFiles:
+- RelativeFilePath: pave.exe
+  PortableCommandAlias: pave
+Commands:
+- pave
+Installers:
+${wingetInstallers.join('\n')}`,
+  defaultLocale: `PackageLocale: en-US
+Publisher: NullPtrError
+PublisherUrl: https://github.com/nullptrerror
+PublisherSupportUrl: ${REPOSITORY}/issues
+PackageName: PAVE
+PackageUrl: ${HOMEPAGE}
+License: MPL-2.0
+LicenseUrl: ${REPOSITORY}/blob/v${version}/LICENSE
+ShortDescription: ${DESCRIPTION}
+Description: >-
+  A command line program that checks a PDF against PDF/UA-1, PDF/UA-2 and WCAG 2.2 AA. It lists each
+  problem with its place on the page and the clause of the standard behind it, and sends nothing over
+  the network.
+Moniker: pave
+Tags:
+- accessibility
+- cli
+- pdf
+- pdf-ua
+- wcag
+ReleaseNotesUrl: ${REPOSITORY}/releases/tag/v${version}`,
+  version: `DefaultLocale: en-US`,
+};
+
+const folder = process.argv[3];
+if (folder) {
+  mkdirSync(folder, { recursive: true });
+  for (const [type, content] of Object.entries(wingetFiles)) {
+    const part = { installer: '.installer', defaultLocale: '.locale.en-US', version: '' }[type];
+    const text = `# yaml-language-server: $schema=https://aka.ms/winget-manifest.${type}.${WINGET_SCHEMA}.schema.json
+
+PackageIdentifier: ${WINGET_ID}
+PackageVersion: ${version}
+${content}
+ManifestType: ${type}
+ManifestVersion: ${WINGET_SCHEMA}
+`;
+    writeFileSync(join(folder, `${WINGET_ID}${part}.yaml`), text);
+  }
+  console.log(`The files for winget are in ${folder}.`);
+}
