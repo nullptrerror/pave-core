@@ -1761,6 +1761,24 @@ fn unicode_values_stand_for_characters() {
     assert_eq!(failures(replaced, "wcag"), Vec::<String>::new());
 }
 
+/// A ligature stands for all of its letters, and a Greek letter not for the Latin one that has its
+/// place in the encoding of the Symbol font. Text that an `/ActualText` stands for is not read.
+#[test]
+fn glyphs_stand_for_their_own_letters() {
+    const ID: &str = "unicode-mapping/other-letters";
+    let name = "text-tounicode-other-letters";
+    let found = listed(ID, name);
+    let place =
+        |at: &serde_json::Value| (at["context"].as_str().unwrap().to_string(), whole(at)[2]);
+    let letters = r#""fi" is given as "i", "Th" as "h", "θ" as "q""#;
+    let expected = (format!("Font PAVEAA+PaveLetters: {letters}"), 560);
+    assert_eq!(found.iter().map(place).collect::<Vec<_>>(), [expected]);
+    assert_eq!(failures(name, "wcag"), [ID]);
+    assert_eq!(failures(name, "pdfua"), Vec::<String>::new());
+    let replaced = format!("{name}-replaced");
+    assert_eq!(listed(ID, &replaced).len(), 0);
+}
+
 /// Readers cannot make sense of U+FFFD and of the characters of private use areas. Bullets and
 /// other labels need no text, and neither does what another text stands for.
 #[test]

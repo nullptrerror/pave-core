@@ -18,6 +18,7 @@ use crate::rules::{
     extra::{
         check_contents_language, check_element_extras, check_encryption, check_file_specifications,
     },
+    font_programs::check_other_letters,
     fonts::check_fonts,
     headings::check_heading_text,
     link_color::check_link_colors,
@@ -223,8 +224,9 @@ impl Scanner {
             run!(c, check_untagged_content(model, content));
             run!(c, check_part_2(ctx, model));
         };
+        let other_letters = std::sync::OnceLock::new();
         let fonts = |c: &mut IssueCollector| {
-            run!(c, check_fonts(doc, content, ctx.part));
+            run!(c, check_fonts(doc, content, ctx.part, &other_letters));
         };
         let elements = |c: &mut IssueCollector| {
             let readable = &Readable::new(model, content);
@@ -313,6 +315,11 @@ impl Scanner {
             contrast(&mut collector);
             rest(&mut collector);
         }
+        let other_letters = other_letters.into_inner().unwrap_or_default();
+        run!(
+            &mut collector,
+            check_other_letters(model, content, &other_letters)
+        );
         hooks.extra_checks(ctx, model, content, &mut collector);
         collector
     }

@@ -8,6 +8,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 - A warning for texts of a paragraph that are read in the wrong order (`reading-order/in-paragraph`).
 - A quality warning for sentences that go on in the next paragraph element, such as at the end of a page (`paragraph-text/split`).
+- A finding for fonts that give readers the wrong letters (`unicode-mapping/other-letters`): ligatures that lose some, so that "Office" is read as "Oice", and Greek letters that become Latin ones.
 
 ### What is better
 

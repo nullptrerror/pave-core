@@ -1243,6 +1243,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "WCAG 2.2, 1.1.1 (A)",
         ],
     ),
+    ("unicode-mapping/other-letters", &["WCAG 2.2, 1.1.1 (A)"]),
     ("unicode-mapping/private-use", &["WCAG 2.2, 1.1.1 (A)"]),
     ("unicode-mapping/replacement", &["WCAG 2.2, 1.1.1 (A)"]),
     ("url-text", &["WCAG 2.2, 2.4.4 (A)"]),

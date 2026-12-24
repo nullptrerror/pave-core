@@ -1,0 +1,134 @@
+{
+  "schemaVersion": "2.1",
+  "detail": "compact",
+  "document": {
+    "fileName": "text-tounicode-other-letters.pdf",
+    "pages": 1,
+    "sizeBytes": 9961
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "passed",
+      "counts": {
+        "passed": 59,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "version": "2.2",
+      "level": "AA",
+      "counts": {
+        "passed": 33,
+        "warned": 0,
+        "failed": 1
+      },
+      "coverage": {
+        "partlyChecked": [
+          "1.1.1",
+          "1.3.1",
+          "1.3.2",
+          "1.4.3",
+          "2.4.2",
+          "3.1.1",
+          "3.1.2"
+        ],
+        "nothingToCheck": [
+          "2.4.3",
+          "2.4.4",
+          "3.2.1",
+          "4.1.2"
+        ],
+        "notChecked": [
+          "1.2.1",
+          "1.2.2",
+          "1.2.3",
+          "1.2.4",
+          "1.2.5",
+          "1.3.3",
+          "1.3.4",
+          "1.3.5",
+          "1.4.1",
+          "1.4.2",
+          "1.4.4",
+          "1.4.5",
+          "1.4.10",
+          "1.4.11",
+          "1.4.12",
+          "1.4.13",
+          "2.1.1",
+          "2.1.2",
+          "2.1.4",
+          "2.2.1",
+          "2.2.2",
+          "2.3.1",
+          "2.4.1",
+          "2.4.5",
+          "2.4.6",
+          "2.4.7",
+          "2.4.11",
+          "2.5.1",
+          "2.5.2",
+          "2.5.3",
+          "2.5.4",
+          "2.5.7",
+          "2.5.8",
+          "3.2.2",
+          "3.2.3",
+          "3.2.4",
+          "3.2.6",
+          "3.3.1",
+          "3.3.2",
+          "3.3.3",
+          "3.3.4",
+          "3.3.7",
+          "3.3.8",
+          "4.1.3"
+        ]
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 10,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "unicode-mapping/other-letters",
+      "caption": "Text has letters with the Unicode values of other ones, so it is read aloud and searched wrongly",
+      "status": "failed",
+      "standards": [
+        "wcag"
+      ],
+      "references": [
+        "WCAG 2.2, 1.1.1 (A)"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 560.0,
+            "right": 108.0,
+            "top": 568.4
+          },
+          "context": "Font PAVEAA+PaveLetters: \"fi\" is given as \"i\", \"Th\" as \"h\", \"θ\" as \"q\""
+        }
+      ]
+    }
+  ]
+}

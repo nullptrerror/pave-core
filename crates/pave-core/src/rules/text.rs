@@ -792,6 +792,11 @@ pub fn check_link_text(
     }
 }
 
+/// Whether readers get another text for content with these marks.
+pub(super) fn is_replaced(model: &StructureModel, marks: &[Arc<Mark>]) -> bool {
+    marks.iter().any(|m| m.actual_text.is_some()) || mark_scope(model, marks, b"ActualText")
+}
+
 fn mark_scope(model: &StructureModel, marks: &[Arc<Mark>], key: &[u8]) -> bool {
     marks.iter().any(|m| {
         let owned = m

@@ -8,6 +8,7 @@
 use super::{u32_at, MAX_ENTRIES};
 use crate::fasthash::FastMap;
 use crate::standard_fonts::STANDARD_ENCODING;
+use std::sync::Arc;
 
 /// Keys of the two encryption layers.
 const PROGRAM_KEY: u16 = 55665;
@@ -19,7 +20,9 @@ pub struct Type1 {
     /// Thousandths of the text size in one glyph unit.
     scale: f64,
     /// Glyph for each name, in the order of the program from 1 on.
-    glyphs: FastMap<Vec<u8>, u32>,
+    glyphs: FastMap<Arc<[u8]>, u32>,
+    /// Of the glyphs from 1 on.
+    names: Vec<Arc<[u8]>>,
     /// Glyph units; `None` if the glyph's width is computed in a way that is not read here.
     widths: Vec<Option<f64>>,
     /// Glyph for each code, 0 if there is none.
@@ -40,6 +43,7 @@ impl Type1 {
         let private = decrypt_program(encrypted.trim_ascii_start());
 
         let mut glyphs = FastMap::default();
+        let mut names = Vec::new();
         let mut widths = Vec::new();
         let skip = match find(&private, b"/lenIV") {
             Some(at) => Tokens::at(&private, at + 6).number()?,
@@ -70,7 +74,9 @@ impl Type1 {
             if widths.len() > MAX_ENTRIES {
                 return None;
             }
-            glyphs.entry(name.to_vec()).or_insert(widths.len() as u32);
+            let name = Arc::<[u8]>::from(name);
+            names.push(Arc::clone(&name));
+            glyphs.entry(name).or_insert(widths.len() as u32);
         }
         if glyphs.is_empty() {
             return None;
@@ -81,6 +87,7 @@ impl Type1 {
         let mut font = Self {
             scale: scale * 1000.,
             glyphs,
+            names,
             widths,
             encoding: None,
         };
@@ -88,8 +95,13 @@ impl Type1 {
         Some(font)
     }
 
-    pub fn glyph_names(&self) -> &FastMap<Vec<u8>, u32> {
+    pub fn glyph_names(&self) -> &FastMap<Arc<[u8]>, u32> {
         &self.glyphs
+    }
+
+    pub fn name(&self, glyph: u32) -> Option<&[u8]> {
+        let index = (glyph as usize).checked_sub(1)?;
+        self.names.get(index).map(|name| &**name)
     }
 
     /// The glyph for a code in the font's own encoding, 0 if there is none.
