@@ -1249,6 +1249,19 @@ fn fields_need_an_outline_that_can_be_seen() {
     assert!(found("field-outline-other").is_empty());
 }
 
+/// What cannot be read at one field says nothing about the next one, and a field whose own look
+/// cannot be read is not one without a look.
+#[test]
+fn only_a_field_with_a_look_that_cannot_be_read_is_not_checked() {
+    let lines = |id: &str| {
+        let places = listed(id, "field-outline-lost").into_iter();
+        let lines = places.map(|place| (610 - whole(&place)[2]) / 30);
+        lines.collect::<Vec<_>>()
+    };
+    assert_eq!(lines("field-outline/low-contrast"), [2]);
+    assert_eq!(lines("field-outline/not-checked"), [4]);
+}
+
 /// Contrast below the enhanced minimum is advice and leaves the result for level AA alone.
 #[test]
 fn enhanced_contrast_is_advice() {

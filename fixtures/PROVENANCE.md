@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **492**
+Total fixtures: **493**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -198,6 +198,7 @@ Total fixtures: **492**
 | `pdfs/doubled-parent-tree.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a parent tree with 40 levels of nodes that list the next one twice, so that a trillion paths lead to the end |
 | `pdfs/doubled-type3-fonts.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Type 3 font whose resources name the font itself ten times |
 | `pdfs/field-outline-faint.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | form fields that can only be recognised by a light border, a light background or a light line (WCAG 2.2, 1.4.11) |
+| `pdfs/field-outline-lost.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | of three form fields, one on an image that cannot be decoded has no look of its own, one has a light border, and one has a background in a colour that cannot be read, which gives field-outline/not-checked (WCAG 2.2, 1.4.11) |
 | `pdfs/field-outline-other.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | form fields with a dark border, line or background, with a box, a dark area or a line from the page, with a text, that cannot be changed, a button, a check box that is on, and a field without a look |
 | `pdfs/figure-empty-alt.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Figure whose /Alt is empty |
 | `pdfs/figure-no-alt-in-private.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Figure without alternate text and a paragraph inside a Private element |

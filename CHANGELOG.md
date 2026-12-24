@@ -16,6 +16,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 - A small file can no longer keep a scan busy for minutes. All pages together have a limit for the work that their content takes, and those after it are listed as `page-content/not-checked`. The busiest of about 12,000 files needs less than half of it.
 - The colours behind the texts also have a limit for all pages together. A file of 9 KB could take several GB of memory for them.
 - Large compressed streams are decompressed several times faster.
+- A faint border of a form field is now also found if a picture or a colour at another field of the page cannot be read. A field whose own border or background cannot be read is listed as `field-outline/not-checked`.
 
 ## 0.2.0
 
