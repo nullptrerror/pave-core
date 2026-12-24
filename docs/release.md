@@ -37,7 +37,7 @@ Homebrew and Scoop read `Formula/pave.rb` and `bucket/pave.json` on `main`. They
 node scripts/install-files.mjs 0.3.1
 ```
 
-Open a pull request with these two files. The workflow `Install` then installs the version with Homebrew, Scoop, winget, `cargo binstall` and the GitHub Action.
+Open a pull request with these two files. The workflow `Install` then installs the version with Homebrew, Scoop, winget, pip, `cargo binstall` and the GitHub Action.
 
 winget has its files in a repository of Microsoft. Write them into a folder, check them, and open a pull request for [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) with nothing else in it. They belong into `manifests/n/NullPtrError/PAVE/<version>`.
 

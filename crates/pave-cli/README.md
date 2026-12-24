@@ -8,12 +8,11 @@ A command line program that checks the accessibility of PDFs: PDF/UA-1 (ISO 1428
 | --- | --- |
 | [Homebrew](https://brew.sh), macOS and Linux | `brew tap nullptrerror/pave https://github.com/nullptrerror/pave-core`<br>`brew install nullptrerror/pave/pave` |
 | [Scoop](https://scoop.sh), Windows | `scoop bucket add pave https://github.com/nullptrerror/pave-core`<br>`scoop install pave/pave` |
+| [pip](https://pypi.org/project/pave-cli/), for all systems | `pip install pave-cli` |
 | [cargo-binstall](https://github.com/cargo-bins/cargo-binstall) | `cargo binstall pave-cli` |
 | [Docker](https://www.docker.com), for the PDFs in the current folder | `docker run --rm -v "$PWD:/work:ro" ghcr.io/nullptrerror/pave document.pdf` |
 | Rust, which builds it | `cargo install pave-cli` |
 | Nothing | Unpack a program from the [releases](https://github.com/nullptrerror/pave-core/releases/latest): Windows, macOS and Linux, each for x86-64 and ARM |
-
-`cargo binstall`, the programs for Linux and Windows on ARM, and the GitHub Action below need version 0.3.0 or newer.
 
 The programs for Linux run on systems since 2018, such as Debian 10 and Red Hat Enterprise Linux 8. For Alpine and others without glibc, take the archive with `musl` in its name. It runs anywhere, but takes longer to scan.
 
@@ -54,7 +53,7 @@ To get the reports of many files, use `--batch`. Its `ok` only means that a repo
 
 ## In GitHub Actions
 
-This step fails if one of the files does not meet the standards. It lists the results in the summary of the job, and the findings of these files in the log:
+The action is in the [GitHub Marketplace](https://github.com/marketplace/actions/check-the-accessibility-of-pdfs-with-pave). This step fails if one of the files does not meet the standards. It lists the results in the summary of the job, and the findings of these files in the log:
 
 ```yaml
 - uses: nullptrerror/pave-core@v0.3.1
