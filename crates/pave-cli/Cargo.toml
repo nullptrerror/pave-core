@@ -32,5 +32,5 @@ pkg-fmt = "zip"
 
 [dependencies]
 mimalloc = { version = "0.1", default-features = false }
-pave-core = { version = "0.3.0", path = "../pave-core" }
+pave-core = { version = "0.3.1", path = "../pave-core" }
 serde_json = "1.0"
