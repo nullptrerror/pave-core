@@ -2819,6 +2819,7 @@ fixtures! { contrast;
     "contrast-appearance-damaged" => "a form field whose appearance cannot be decoded gives text-contrast/not-checked", appearances::damaged;
     "field-outline-faint" => "form fields that can only be recognised by a light border, a light background or a light line (WCAG 2.2, 1.4.11)", appearances::faint_fields;
     "field-outline-other" => "form fields with a dark border, line or background, with a box, a dark area or a line from the page, with a text, that cannot be changed, a button, a check box that is on, and a field without a look", appearances::recognisable_fields;
+    "field-outline-lost" => "of three form fields, one on an image that cannot be decoded has no look of its own, one has a light border, and one has a background in a colour that cannot be read, which gives field-outline/not-checked (WCAG 2.2, 1.4.11)", appearances::lost_fields;
     "meta-pdfua-wrong-prefix" => "XMP metadata declaring pdfua:part with wrong XML prefix pdfuaia instead of pdfuaid (ISO 14289-1, Clause 5)", || {
         let mut d = basic();
         let x = super::builder::xmp(Some("ADA fixture"), Some(1))

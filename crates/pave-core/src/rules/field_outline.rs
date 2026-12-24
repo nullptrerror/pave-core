@@ -66,6 +66,7 @@ pub(super) fn outlines(
         page_box: page.crop_box.or(page.media_box),
         scene,
         entries: Vec::new(),
+        is_lost: false,
     };
     let outlines = page.fields.iter().map(|field| view.outline(field));
     outlines.collect()
@@ -76,6 +77,8 @@ struct View<'a> {
     page_box: Option<Bounds>,
     scene: BackdropScene<'a>,
     entries: Vec<u32>,
+    /// Whether something that was looked at for the field cannot be read.
+    is_lost: bool,
 }
 
 /// A line of points from the outside of a field to its inside.
@@ -92,11 +95,19 @@ impl View<'_> {
         if self.scene.gave_up() {
             return Outline::Unknown;
         }
+        // What cannot be read at another field does not count.
+        self.scene.missed_paint();
+        self.is_lost = false;
         let mut ratio = self.clearest_side(field, STEP);
         if ratio < LEAST_RATIO {
-            let mut own = self.own_contrast(field);
+            let (mut own, mut is_lost) = self.own_contrast(field);
             if let Some(shape) = self.shape_in(field).filter(|_| own < LEAST_RATIO) {
-                own = own.max(self.own_contrast(&shape));
+                let (of_shape, is_shape_lost) = self.own_contrast(&shape);
+                own = own.max(of_shape);
+                is_lost |= is_shape_lost;
+            }
+            if own < SAME && is_lost {
+                return Outline::Unknown;
             }
             if own < SAME || own < LEAST_RATIO && self.shows_text(field) {
                 return Outline::None;
@@ -106,10 +117,18 @@ impl View<'_> {
         if ratio < LEAST_RATIO {
             ratio = ratio.max(self.clearest_side(field, FINE_STEP));
         }
-        if self.scene.gave_up() || self.scene.missed_paint() {
+        self.misses_paint();
+        if self.scene.gave_up() || self.is_lost {
             return Outline::Unknown;
         }
         Outline::Ratio(ratio)
+    }
+
+    /// Whether something that was looked at since the last call cannot be read.
+    fn misses_paint(&mut self) -> bool {
+        let misses_paint = self.scene.missed_paint();
+        self.is_lost |= misses_paint;
+        misses_paint
     }
 
     /// The box around what the annotations paint inside a field. The circle of a radio button can be
@@ -171,18 +190,22 @@ impl View<'_> {
         points.map(|(x, y)| scene.color_at(entries, x, y)).collect()
     }
 
-    /// The most contrast of what the annotations paint in a box with what was there before.
-    fn own_contrast(&mut self, field: &Bounds) -> f64 {
+    /// The most contrast of what the annotations paint in a box with what was there before, and
+    /// whether some of what they paint cannot be read.
+    fn own_contrast(&mut self, field: &Bounds) -> (f64, bool) {
         let (page, all) = (self.page.leaves.len(), self.page.painted_len());
-        let mut most = 1.0_f64;
+        let (mut most, mut is_lost) = (1.0_f64, false);
+        self.misses_paint();
         for line in sides(field).iter().flatten() {
             let without = self.colors(line, page, STEP);
+            let is_page_lost = self.misses_paint();
             let with = self.colors(line, all, STEP);
+            is_lost |= self.misses_paint() && !is_page_lost;
             for (before, after) in without.iter().zip(&with) {
                 most = most.max(wcag_contrast_ratio(*before, *after));
             }
         }
-        most
+        (most, is_lost)
     }
 
     /// Whether a text is in the field, or a line of `_` below it.

@@ -174,6 +174,40 @@ pub fn faint_fields() -> Vec<u8> {
     d.finish()
 }
 
+/// A field without a look on an image that cannot be decoded, one with a light border, and one with
+/// a background in a colour that cannot be read.
+pub fn lost_fields() -> Vec<u8> {
+    let mut d = basic();
+    let image = dictionary! {
+        "Type" => "XObject", "Subtype" => "Image", "Width" => 2, "Height" => 2,
+        "ColorSpace" => "DeviceRGB", "BitsPerComponent" => 8, "Filter" => "DCTDecode",
+    };
+    let image = d.d.add_object(Stream::new(image, b"no image".to_vec()));
+    d.resources[0].set("XObject", dictionary! { "Lost" => image });
+    let draw = format!(
+        "/Artifact BMC q 220 0 0 28 62 {} cm /Lost Do Q EMC",
+        TOP - 4
+    );
+    d.draw(0, &draw);
+    let empty = form(&mut d, "");
+    field(&mut d, 0, empty, Dictionary::new());
+    let faint = form(&mut d, &border(0.93));
+    field(&mut d, 2, faint, Dictionary::new());
+
+    let filled = form(&mut d, "/Lost cs 1 scn 0 0 200 20 re f");
+    let entries = d.d.get_object_mut(filled).unwrap().as_stream_mut().unwrap();
+    let space = vec![
+        name("Separation"),
+        name("Spot"),
+        name("DeviceRGB"),
+        Object::Null,
+    ];
+    let resources = dictionary! { "ColorSpace" => dictionary! { "Lost" => space } };
+    entries.dict.set("Resources", resources);
+    field(&mut d, 4, filled, Dictionary::new());
+    d.finish()
+}
+
 /// Fields that can be recognised, or whose look does not count.
 pub fn recognisable_fields() -> Vec<u8> {
     let mut d = basic();
