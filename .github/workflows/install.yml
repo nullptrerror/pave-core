@@ -101,8 +101,9 @@ jobs:
           Invoke-RestMethod get.scoop.sh -OutFile install-scoop.ps1
           ./install-scoop.ps1 -RunAsAdmin
           $env:PATH = "$HOME\scoop\shims;$env:PATH"
+          # What `scoop bucket add` does, which only takes addresses on the network
           git switch --create manifest
-          scoop bucket add pave "$PWD"
+          git clone --quiet "$PWD" "$HOME\scoop\buckets\pave"
           scoop install pave/pave
           pave fixtures/pdfs/clean.pdf --check pdfua > report.json
           exit $LASTEXITCODE
