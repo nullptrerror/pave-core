@@ -4,6 +4,10 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ## Unreleased
 
+### What is new
+
+- An image for Docker, `ghcr.io/nullptrerror/pave`, for x86-64 and ARM.
+
 ### What is better
 
 - The programs for Windows start without the Microsoft Visual C++ runtime, which a new Windows does not have.
