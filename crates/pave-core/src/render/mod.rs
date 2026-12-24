@@ -2567,6 +2567,7 @@ fn page_content(painted: Painted, bbox: Option<[f64; 4]>) -> PageContent {
         .collect();
     let media_box = bbox.map(|b| Bounds::new(b[0], b[1], b[2], b[3]));
     PageContent {
+        marks: Vec::new(),
         page_number: 0,
         leaves: typed_leaves,
         appearances: Vec::new(),

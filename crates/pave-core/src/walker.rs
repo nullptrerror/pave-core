@@ -6,13 +6,13 @@
 
 use crate::cmap::{CMap, CMaps};
 use crate::color::{space_from_resource, to_rgb, ColorReading, Space};
-use crate::content_model::ClipList;
+use crate::content_model::{ClipList, Mark, MarkList};
 use crate::font_values::{simple_widths, CidWidths, FontValues, VerticalWidths};
 use crate::hooks::ColorHooks;
 use crate::leafcode::{RecordBatch, RecordWriter};
 use crate::models::Bounds;
 use crate::page_budget::{self, PageShare};
-use crate::pdf_utils::ReadOnce;
+use crate::pdf_utils::{get_str, ReadOnce, MAX_TEXT_BYTES};
 use crate::standard_fonts::*;
 use lopdf::{content::Operations, Dictionary, Document, Object, ObjectDamage, ObjectId};
 use serde_json::{json, Value};
@@ -2420,57 +2420,38 @@ fn encode_opt_usizes(items: Option<&[usize]>, out: &mut Vec<u8>) {
     }
 }
 
-/// The current marked-content stack in `leafcode`, with its flags. `BMC`, `BDC`, and `EMC` add or
-/// drop one mark, whatever the depth.
-struct MarksCache {
-    encoded: Vec<u8>,
+/// A mark around the current content.
+struct EnclosingMark {
+    mark: Arc<Mark>,
+    /// Whether it or a mark around it is an artifact.
     artifact: bool,
+    /// Whether it or a mark around it hides the content.
     oc_hidden: bool,
-    /// For each mark, what `pop` goes back to: the encoded length and the two flags.
-    before: Vec<(usize, bool, bool)>,
+    /// The number of the list of the marks up to this one, once something needs it.
+    list: Cell<Option<usize>>,
 }
 
-impl MarksCache {
-    fn from_marks(marks: &[Value]) -> Self {
-        let mut cache = Self {
-            encoded: Vec::with_capacity(64),
-            artifact: false,
-            oc_hidden: false,
-            before: Vec::with_capacity(marks.len() + 4),
-        };
-        cache.encoded.push(8);
-        crate::leafcode::length(0, &mut cache.encoded);
-        for mark in marks {
-            cache.push(mark);
-        }
-        cache
+/// The current marked-content stack. `BMC`, `BDC`, and `EMC` add or drop one mark, whatever the
+/// depth.
+#[derive(Default)]
+struct MarkStack(Vec<EnclosingMark>);
+
+impl MarkStack {
+    fn artifact(&self) -> bool {
+        self.0.last().is_some_and(|m| m.artifact)
     }
 
-    fn is_empty(&self) -> bool {
-        self.before.is_empty()
+    fn oc_hidden(&self) -> bool {
+        self.0.last().is_some_and(|m| m.oc_hidden)
     }
 
-    fn push(&mut self, mark: &Value) {
-        self.before
-            .push((self.encoded.len(), self.artifact, self.oc_hidden));
-        self.artifact |= mark["tag"] == "Artifact";
-        self.oc_hidden |= mark["ocHidden"] == true;
-        crate::leafcode::encode(mark, &mut self.encoded);
-        self.write_count();
-    }
-
-    fn pop(&mut self) {
-        if let Some((length, artifact, oc_hidden)) = self.before.pop() {
-            self.encoded.truncate(length);
-            (self.artifact, self.oc_hidden) = (artifact, oc_hidden);
-            self.write_count();
-        }
-    }
-
-    /// Writes the number of marks where `leafcode::length` put it, after the list's tag byte.
-    fn write_count(&mut self) {
-        let count = (self.before.len() as u32).to_le_bytes();
-        self.encoded[1..5].copy_from_slice(&count);
+    fn push(&mut self, mark: Mark, oc_hidden: bool) {
+        self.0.push(EnclosingMark {
+            artifact: self.artifact() || mark.tag == "Artifact",
+            oc_hidden: self.oc_hidden() || oc_hidden,
+            mark: Arc::new(mark),
+            list: Cell::new(None),
+        });
     }
 }
 
@@ -2716,6 +2697,10 @@ struct Walker<'a> {
     decoded_bytes: usize,
     /// Approximate size of the marks kept, in `sequences` as well.
     mark_bytes: usize,
+    /// The part of them that the page keeps, without the records.
+    kept_mark_bytes: u64,
+    /// The marks around objects and sequences, by the number that these have as `markList`.
+    mark_lists: Vec<MarkList>,
     /// Bytes of the strings shown, which is about the number of glyphs.
     glyphs: u64,
     /// Strings shown.
@@ -2796,6 +2781,8 @@ impl<'a> Walker<'a> {
             counted_work: Cell::new(0),
             decoded_bytes: 0,
             mark_bytes: 0,
+            kept_mark_bytes: 0,
+            mark_lists: Vec::new(),
             glyphs: 0,
             text_clips: 0,
             strings: 0,
@@ -2960,7 +2947,7 @@ impl<'a> Walker<'a> {
                 None,
                 None,
                 state,
-                &[],
+                &mut MarkStack::default(),
                 0,
             );
             if appearance.has_text {
@@ -3040,6 +3027,19 @@ impl<'a> Walker<'a> {
         clips.list.set(Some(list));
         list
     }
+    /// The number of the list of the marks around an object, if there are any.
+    fn mark_list(&mut self, marks: &MarkStack) -> Option<usize> {
+        let inmost = marks.0.last()?;
+        if inmost.list.get().is_none() {
+            let list: MarkList = marks.0.iter().map(|m| m.mark.clone()).collect();
+            let bytes = 64 + 8 * list.len();
+            self.mark_bytes += bytes;
+            self.kept_mark_bytes += bytes as u64;
+            inmost.list.set(Some(self.mark_lists.len()));
+            self.mark_lists.push(list);
+        }
+        inmost.list.get()
+    }
     /// Records a painted object (a leaf): common graphics state fields plus per-kind `extra`.
     /// `paint_flags`: bit 0 = fill used, bit 1 = stroke used.
     #[allow(clippy::too_many_arguments)]
@@ -3047,14 +3047,14 @@ impl<'a> Walker<'a> {
         &mut self,
         kind: &str,
         stream: Option<&str>,
-        marks: &MarksCache,
+        marks: &MarkStack,
         state: &State,
         bounds: Option<[f64; 4]>,
         paint_flags: u8,
         extra: impl FnOnce(&mut RecordWriter<'_>),
     ) {
-        let artifact = marks.artifact;
-        let oc_hidden = marks.oc_hidden || self.xobject_oc_hidden > 0;
+        let artifact = marks.artifact();
+        let oc_hidden = marks.oc_hidden() || self.xobject_oc_hidden > 0;
         let need_fill = (paint_flags & 1) != 0;
         let need_stroke = (paint_flags & 2) != 0;
         let stream_unpainted = self.stream_unpainted;
@@ -3071,6 +3071,7 @@ impl<'a> Walker<'a> {
         let clips = state.rare.as_deref().and_then(|r| r.clip_shapes.as_deref());
         let clips = clips.filter(|_| kind != "text");
         let clip_list = clips.map(|clips| self.clip_list(clips));
+        let mark_list = self.mark_list(marks);
         self.leaves.push_with(|r| {
             if oc_hidden {
                 r.set_bool("ocHidden", oc_hidden);
@@ -3079,8 +3080,8 @@ impl<'a> Walker<'a> {
             if stream.is_some() {
                 r.set_opt_str("streamObjectId", stream);
             }
-            if !marks.is_empty() {
-                r.set_encoded("markedContent", &marks.encoded);
+            if let Some(list) = mark_list {
+                r.set_u64("markList", list as u64);
             }
             r.set_bool("artifact", artifact);
             let path_needs_ctm = stream.is_some()
@@ -3247,7 +3248,7 @@ impl<'a> Walker<'a> {
         key: Option<i64>,
         stream: Option<String>,
         initial: State,
-        inherited_marks: &[Value],
+        marks: &mut MarkStack,
         depth: usize,
     ) -> Result<(), String> {
         if depth >= MAX_DEPTH {
@@ -3260,8 +3261,7 @@ impl<'a> Walker<'a> {
         let mut state = initial;
         state.base_ctm = state.ctm;
         let mut stack = Vec::new();
-        let mut marks = inherited_marks.to_vec();
-        let mut marks_cache = MarksCache::from_marks(&marks);
+        let inherited_marks = marks.0.len();
         let mut path_box: Option<[f64; 4]> = None;
         // ISO 32000-1 Table 59: consecutive `m` overrides the previous `m` leaving no vestige.
         // Defer extending `path_box` until a segment, close, or paint commits it.
@@ -3377,6 +3377,8 @@ impl<'a> Walker<'a> {
                 }
                 self.leaves = RecordBatch::default();
                 self.sequences = Vec::new();
+                self.mark_lists = Vec::new();
+                self.kept_mark_bytes = 0;
                 return Err(error("page record limit"));
             }
             if op_index.is_multiple_of(64) {
@@ -3413,13 +3415,13 @@ impl<'a> Walker<'a> {
                         let doc_ref = self.doc;
                         let skip_inline_payload = state.clip_null
                             || self.stream_unpainted > 0
-                            || marks_cache.oc_hidden
+                            || marks.oc_hidden()
                             || self.xobject_oc_hidden > 0;
                         let emit_payload = !skip_inline_payload;
                         self.leaf(
                             "image",
                             stream.as_deref(),
-                            &marks_cache,
+                            marks,
                             &state,
                             Some(rectangle(state.ctm, [0., 0., 1., 1.])),
                             1,
@@ -3851,7 +3853,7 @@ impl<'a> Walker<'a> {
                         state.ctm = multiply(state.ctm, n);
                     }
                     "BMC" | "BDC" => {
-                        if marks.len() >= MAX_NESTING {
+                        if marks.0.len() >= MAX_NESTING {
                             return Err(StepErr::Stop(error("marked content nesting limit")));
                         }
                         let tag = op
@@ -3879,7 +3881,11 @@ impl<'a> Walker<'a> {
                                 .and_then(|o| dict(self.doc, o).ok())
                                 .and_then(|d| d.get(key).ok())
                                 .and_then(|o| resolve(self.doc, o).ok())
-                                .and_then(|o| lopdf::decode_text_string(o).ok())
+                                .and_then(|o| match o.as_str() {
+                                    // Many marks can share a long text.
+                                    Ok(text) if text.len() > MAX_TEXT_BYTES => get_str(o),
+                                    _ => lopdf::decode_text_string(o).ok(),
+                                })
                         };
                         // Artifact kind (/Type Pagination, Layout, Page, Background; /Subtype Header, Footer, Watermark...).
                         let name_property = |key: &[u8]| {
@@ -3888,6 +3894,7 @@ impl<'a> Walker<'a> {
                                 .and_then(|d| d.get(key).ok())
                                 .and_then(|o| resolve(self.doc, o).ok())
                                 .and_then(|o| o.as_name().ok())
+                                .map(|n| &n[..n.len().min(MAX_TEXT_BYTES)])
                                 .map(|n| String::from_utf8_lossy(n).into_owned())
                         };
                         // Optional content off in the default configuration (ISO 32000-1, 8.11).
@@ -3900,57 +3907,63 @@ impl<'a> Walker<'a> {
                                     .or_insert_with(hidden),
                                 None => hidden(),
                             };
-                        let mark = json!({"seq":self.sequence_count+1,"ocHidden":oc_hidden,"tag":String::from_utf8_lossy(tag),"mcid":mcid,"ownerId":owner,"streamObjectId":stream,"lang":property(b"Lang"),"actualText":property(b"ActualText"),"alt":property(b"Alt"),"expansionText":property(b"E"),"type":name_property(b"Type"),"subtype":name_property(b"Subtype")});
-                        // A sequence with replacement texts keeps its mark stack (enclosing marks, then its
-                        // own): the texts of sequences that paint nothing are checked too.
-                        let keeps_stack = !mark["alt"].is_null()
-                            || !mark["actualText"].is_null()
-                            || !mark["expansionText"].is_null();
-                        let tagged_owners: Vec<Value> = marks
-                            .iter()
-                            .filter(|m| mcid.is_none() && !m["mcid"].is_null())
-                            .map(|m| m["ownerId"].clone())
-                            .collect();
-                        // About 1 KB for each mark kept as JSON and its texts, 64 bytes for each
-                        // owner's name.
-                        let enclosing = marks_cache.encoded.len();
-                        marks_cache.push(&mark);
-                        let texts = marks_cache.encoded.len() - enclosing;
-                        self.mark_bytes += 1024 + 2 * texts + 64 * tagged_owners.len();
-                        // Each text is decoded and written more than once.
-                        self.operands += texts / 4;
-                        if keeps_stack {
-                            self.mark_bytes += 1024 * (marks.len() + 1) + marks_cache.encoded.len();
-                        }
-                        let stack = || {
-                            keeps_stack.then(|| {
-                                marks
-                                    .iter()
-                                    .cloned()
-                                    .chain(std::iter::once(mark.clone()))
-                                    .collect::<Vec<_>>()
-                            })
+                        let tag = String::from_utf8_lossy(tag).into_owned();
+                        let mark = Mark {
+                            seq: Some(self.sequence_count + 1),
+                            tag: tag.clone(),
+                            mcid,
+                            owner,
+                            stream: stream.clone(),
+                            lang: property(b"Lang"),
+                            actual_text: property(b"ActualText"),
+                            alt: property(b"Alt"),
+                            expansion_text: property(b"E"),
+                            kind: name_property(b"Type"),
+                            subtype: name_property(b"Subtype"),
                         };
+                        let tagged_owners: Vec<&str> = marks
+                            .0
+                            .iter()
+                            .map(|m| &*m.mark)
+                            .filter(|m| mcid.is_none() && m.mcid.is_some())
+                            .filter_map(|m| m.owner.as_deref())
+                            .collect();
+                        // About 1 KB for each mark and its record, which has the tag too, and 64 bytes for
+                        // each owner's name.
+                        let texts = mark.text_bytes() + mark.tag.len();
+                        self.mark_bytes += 1024 + texts + 64 * tagged_owners.len();
+                        self.kept_mark_bytes += texts as u64;
+                        // Each text is decoded and checked, and all marks around it are looked at.
+                        self.operands += 16 + texts / 4 + marks.0.len() / 32;
+                        // The marks around a sequence with replacement texts are kept: the texts of
+                        // sequences that paint nothing are checked too.
+                        let keeps_marks = mark.alt.is_some()
+                            || mark.actual_text.is_some()
+                            || mark.expansion_text.is_some();
+                        let mut sequence =
+                            json!({"mcid":mcid,"tag":tag,"streamObjectId":stream,"seq":mark.seq});
+                        // Sequences without an MCID are kept for the nesting of artifacts, empty ones too.
+                        if mcid.is_none() {
+                            sequence["taggedOwners"] = tagged_owners.into();
+                        } else {
+                            sequence["ownerId"] = mark.owner.clone().into();
+                        }
+                        marks.push(mark, oc_hidden);
                         if let Some(m) = mcid {
-                            let mut sequence = json!({"mcid":m,"tag":String::from_utf8_lossy(tag),"streamObjectId":stream,"ownerId":owner,"seq":self.sequence_count+1,
-                        "inArtifact":tag==b"Artifact" || marks_cache.artifact,"alt":property(b"Alt"),"actualText":property(b"ActualText"),"marks":stack()});
+                            sequence["inArtifact"] = marks.artifact().into();
                             if !identifiers.insert(m) {
                                 sequence["repeated"] = true.into();
                             }
-                            self.sequences.push(sequence);
                         }
-                        // Sequences without an MCID are kept for the nesting of artifacts, empty ones too.
-                        else {
-                            self.sequences.push(json!({"mcid":null,"tag":String::from_utf8_lossy(tag),"streamObjectId":stream,"seq":self.sequence_count+1,
-                        "taggedOwners":tagged_owners,"marks":stack()}));
+                        if keeps_marks {
+                            sequence["markList"] = self.mark_list(marks).into();
                         }
+                        self.sequences.push(sequence);
                         self.sequence_count += 1;
-                        marks.push(mark);
                     }
                     "EMC" => {
-                        if marks.len() > inherited_marks.len() {
-                            marks.pop();
-                            marks_cache.pop();
+                        if marks.0.len() > inherited_marks {
+                            marks.0.pop();
                         }
                     }
                     "m" | "l" => {
@@ -4662,13 +4675,13 @@ impl<'a> Walker<'a> {
                             let fills = !matches!(op.operator, "S" | "s");
                             let skip_unpainted_geom = state.clip_null
                                 || self.stream_unpainted > 0
-                                || marks_cache.oc_hidden
+                                || marks.oc_hidden()
                                 || self.xobject_oc_hidden > 0;
-                            let is_tagged = !marks_cache.artifact && !marks_cache.is_empty();
+                            let is_tagged = !marks.artifact() && !marks.0.is_empty();
                             self.leaf(
                                 "path",
                                 stream.as_deref(),
-                                &marks_cache,
+                                marks,
                                 &state,
                                 path_box,
                                 u8::from(fills) | (u8::from(stroke) << 1),
@@ -4888,7 +4901,7 @@ impl<'a> Walker<'a> {
                                 self.leaf(
                                     "image",
                                     stream.as_deref(),
-                                    &marks_cache,
+                                    marks,
                                     &state,
                                     Some(rectangle(state.ctm, [0., 0., 1., 1.])),
                                     1,
@@ -4968,7 +4981,7 @@ impl<'a> Walker<'a> {
                                 self.leaf(
                                     "form",
                                     stream.as_deref(),
-                                    &marks_cache,
+                                    marks,
                                     &child,
                                     bounds,
                                     0,
@@ -5024,6 +5037,7 @@ impl<'a> Walker<'a> {
                                 child.clipped = true; // Form BBox is an implicit clipping boundary.
                                 child.clip = intersect(child.clip, bounds);
                                 self.active_forms.extend(form_id);
+                                let enclosing = marks.0.len();
                                 let walk_res = self.walk(
                                     &child_bytes,
                                     child_resources,
@@ -5031,9 +5045,10 @@ impl<'a> Walker<'a> {
                                     child_key,
                                     x_id,
                                     child,
-                                    &marks,
+                                    marks,
                                     depth + 1,
                                 );
+                                marks.0.truncate(enclosing);
                                 if let Some(id) = form_id {
                                     self.active_forms.remove(&id);
                                 }
@@ -5214,50 +5229,42 @@ impl<'a> Walker<'a> {
                             state.next_text_clip = self.text_clips;
                         }
                         self.text_operands.push_show(self.leaves.len(), show);
-                        self.leaf(
-                            "text",
-                            stream.as_deref(),
-                            &marks_cache,
-                            &state,
-                            None,
-                            3,
-                            |r| {
-                                r.set_str("operator", op.operator);
-                                if state.font.is_some() {
-                                    r.set_opt_str("fontName", state.font.as_deref());
-                                }
-                                r.set_encoded("fontMetadata", &metadata);
-                                r.set_f64("fontSize", state.font_size);
-                                if state.text_known {
-                                    r.set_opt_f64_slice(
-                                        "textMatrix",
-                                        state.text_known.then_some(state.text_matrix.as_slice()),
-                                    );
-                                }
-                                r.set_i64("renderMode", state.render_mode);
-                                if matches!(state.render_mode, 1 | 2 | 5 | 6) {
-                                    r.set_f64("lineWidth", state.line_width * scale_of(state.ctm));
-                                }
-                                if matches!(state.render_mode, 4..=7) {
-                                    r.set_i64("textClip", state.next_text_clip.into());
-                                }
-                                if text_runs.is_some() {
-                                    r.set_written("textRuns", |out| {
-                                        encode_opt_rects(text_runs.as_deref(), out)
-                                    });
-                                }
-                                if text_run_strings.is_some() {
-                                    r.set_written("textRunStrings", |out| {
-                                        encode_opt_usizes(text_run_strings.as_deref(), out)
-                                    });
-                                }
-                                if glyph_rects.is_some() {
-                                    r.set_written("glyphRects", |out| {
-                                        encode_opt_rect_runs(glyph_rects.as_deref(), out)
-                                    });
-                                }
-                            },
-                        );
+                        self.leaf("text", stream.as_deref(), marks, &state, None, 3, |r| {
+                            r.set_str("operator", op.operator);
+                            if state.font.is_some() {
+                                r.set_opt_str("fontName", state.font.as_deref());
+                            }
+                            r.set_encoded("fontMetadata", &metadata);
+                            r.set_f64("fontSize", state.font_size);
+                            if state.text_known {
+                                r.set_opt_f64_slice(
+                                    "textMatrix",
+                                    state.text_known.then_some(state.text_matrix.as_slice()),
+                                );
+                            }
+                            r.set_i64("renderMode", state.render_mode);
+                            if matches!(state.render_mode, 1 | 2 | 5 | 6) {
+                                r.set_f64("lineWidth", state.line_width * scale_of(state.ctm));
+                            }
+                            if matches!(state.render_mode, 4..=7) {
+                                r.set_i64("textClip", state.next_text_clip.into());
+                            }
+                            if text_runs.is_some() {
+                                r.set_written("textRuns", |out| {
+                                    encode_opt_rects(text_runs.as_deref(), out)
+                                });
+                            }
+                            if text_run_strings.is_some() {
+                                r.set_written("textRunStrings", |out| {
+                                    encode_opt_usizes(text_run_strings.as_deref(), out)
+                                });
+                            }
+                            if glyph_rects.is_some() {
+                                r.set_written("glyphRects", |out| {
+                                    encode_opt_rect_runs(glyph_rects.as_deref(), out)
+                                });
+                            }
+                        });
                         match end_matrix {
                             Some(after) => state.text_matrix = after,
                             None => state.text_known = false,
@@ -5294,7 +5301,7 @@ impl<'a> Walker<'a> {
                         self.leaf(
                             "shading",
                             stream.as_deref(),
-                            &marks_cache,
+                            marks,
                             &state,
                             intersect(state.clip, bbox),
                             0,
@@ -5322,12 +5329,12 @@ impl<'a> Walker<'a> {
                         let doc_ref = self.doc;
                         let skip_inline_payload = state.clip_null
                             || self.stream_unpainted > 0
-                            || marks_cache.oc_hidden
+                            || marks.oc_hidden()
                             || self.xobject_oc_hidden > 0;
                         self.leaf(
                             "image",
                             stream.as_deref(),
-                            &marks_cache,
+                            marks,
                             &state,
                             Some(rectangle(state.ctm, [0., 0., 1., 1.])),
                             1,
@@ -5559,7 +5566,7 @@ fn stream_painted(
         None,
         Some(format!("{}:{}", form.0, form.1)),
         state,
-        &[],
+        &mut MarkStack::default(),
         0,
     );
     *cost = PaintCost {
@@ -5677,6 +5684,8 @@ pub(crate) struct PageWalk {
     pub text_operands: TextOperands,
     /// The clip paths that apply to a leaf, by the number that it has as `clipList`.
     pub clips: Vec<ClipList>,
+    /// The marks around leaves and sequences, by the number that these have as `markList`.
+    pub marks: Vec<MarkList>,
     /// Every marked-content sequence, painted or not.
     pub sequences: Vec<Value>,
     /// The first operator that is not permitted where it is.
@@ -5809,7 +5818,7 @@ pub(crate) fn walk_page(
             .and_then(|o| o.as_i64().ok()),
         None,
         State::default(),
-        &[],
+        &mut MarkStack::default(),
         0,
     );
     // What was read before a limit was reached stays.
@@ -5822,7 +5831,7 @@ pub(crate) fn walk_page(
     let appearances = walker.walk_appearances(page_dict);
     if let Some(share) = share {
         walker.count_work(share);
-        share.add_extra(walker.clip_memory());
+        share.add_extra(walker.clip_memory() + walker.kept_mark_bytes);
     }
     Ok(PageWalk {
         media_box: media,
@@ -5832,6 +5841,7 @@ pub(crate) fn walk_page(
             .and_then(|o| o.as_i64().ok())
             .unwrap_or(0),
         clips: walker.take_clip_lists(),
+        marks: walker.mark_lists,
         leaves: walker.leaves,
         text_operands: walker.text_operands,
         sequences: walker.sequences,
@@ -6229,6 +6239,11 @@ mod tests {
         let reading = DocumentReading::default();
         walk_page(doc, &[page], 0, &reading, None).unwrap()
     }
+    /// The innermost mark around leaf `index`.
+    fn mark_around(walk: &PageWalk, index: usize) -> &Mark {
+        let list = walk.leaves.get(index).to_value()["markList"].as_u64();
+        walk.marks[list.unwrap() as usize].last().unwrap()
+    }
     /// The leaves of a page as JSON values.
     fn leaves_of(doc: &Document, page: ObjectId) -> Vec<Value> {
         let leaves = walked(doc, page).leaves;
@@ -6354,7 +6369,7 @@ mod tests {
         let walk = |doc: &Document, pages: &[ObjectId], i: usize, reading: &DocumentReading| {
             let walk = walk_page(doc, pages, i, reading, None).unwrap();
             let leaves: Vec<_> = walk.leaves.iter().map(|leaf| leaf.to_value()).collect();
-            (leaves, walk.sequences)
+            (leaves, walk.sequences, walk.marks)
         };
         for duplicate in [false, true] {
             let (doc, pages, elements) = owned_pages(duplicate);
@@ -6367,8 +6382,8 @@ mod tests {
                     "{duplicate}, page {i}"
                 );
                 assert_eq!(
-                    alone.0[0]["markedContent"][0]["ownerId"],
-                    format!("{number}:{generation}"),
+                    alone.2[0][0].owner,
+                    Some(format!("{number}:{generation}")),
                     "{duplicate}, page {i}"
                 );
             }
@@ -6451,15 +6466,16 @@ mod tests {
     #[test]
     fn text_leaves_have_their_owner_and_no_bounds() {
         let doc = fixture();
-        let leaves = leaves_of(&doc, doc.get_pages()[&1]);
+        let page = doc.get_pages()[&1];
+        let (walk, leaves) = (walked(&doc, page), leaves_of(&doc, page));
         assert_eq!(leaves.len(), 2);
         assert!(leaves
             .iter()
             .all(|leaf| leaf["kind"] == "text" && leaf["bounds"].is_null()));
         assert_eq!(leaves[0]["artifact"], false);
-        assert!(leaves[0]["markedContent"][0]["ownerId"].is_string());
+        assert!(mark_around(&walk, 0).owner.is_some());
         assert_eq!(leaves[1]["artifact"], true);
-        assert!(leaves[1]["markedContent"][0]["ownerId"].is_null());
+        assert!(mark_around(&walk, 1).owner.is_none());
     }
     #[test]
     fn matrix_order_preserves_pdf_user_space() {
@@ -6496,16 +6512,12 @@ mod tests {
             dictionary! {"XObject"=>dictionary!{"Fm"=>form}},
         );
         let leaves = leaves_of(&doc, page);
-        let leaf = leaves.iter().find(|v| v["kind"] == "path").unwrap();
-        assert_eq!(leaf["bounds"], json!([18., 35., 22., 47.]));
-        assert_eq!(
-            leaf["markedContent"][0]["ownerId"],
-            format!("{}:{}", owner.0, owner.1)
-        );
-        assert_eq!(
-            leaf["markedContent"][0]["streamObjectId"],
-            format!("{}:{}", form.0, form.1)
-        );
+        let index = leaves.iter().position(|v| v["kind"] == "path").unwrap();
+        assert_eq!(leaves[index]["bounds"], json!([18., 35., 22., 47.]));
+        let walk = walked(&doc, page);
+        let mark = mark_around(&walk, index);
+        assert_eq!(mark.owner, Some(format!("{}:{}", owner.0, owner.1)));
+        assert_eq!(mark.stream, Some(format!("{}:{}", form.0, form.1)));
     }
     #[test]
     fn wrong_operands_are_named_and_the_first_owner_of_a_key_counts() {

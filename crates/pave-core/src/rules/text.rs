@@ -13,6 +13,7 @@ use crate::structure_model::{ContentRef, Kid, StructureModel};
 use crate::text::Glyph;
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::Arc;
 
 const UA_WCAG: &[&str] = &["pdfua", "wcag"];
 const WCAG: &[&str] = &["wcag"];
@@ -69,7 +70,7 @@ fn owner_scope(
 }
 
 fn mark_scope_of<'p>(
-    marks: &'p [Mark],
+    marks: &'p [Arc<Mark>],
     key: &[u8],
     scope: &mut impl FnMut(&'p str) -> OwnerScope,
 ) -> bool {
@@ -251,7 +252,7 @@ fn check_text_on_page<'p>(
         // Assistive technology passes over artifacts, such as page numbers, so WCAG does not ask for
         // their language. ISO 14289-1, 7.2 does for all text.
         let standards = if leaf.artifact { &["pdfua"] } else { UA_WCAG };
-        let ptr = std::sync::Arc::as_ptr(&leaf.marks) as *const () as usize;
+        let ptr = Arc::as_ptr(&leaf.marks) as *const () as usize;
         let scope = match last_marks {
             Some((cached_ptr, scope)) if cached_ptr == ptr => scope,
             _ => {
@@ -264,7 +265,8 @@ fn check_text_on_page<'p>(
                         .is_some_and(|owner| scope(owner).element_actual_text);
                 let element = leaf.mcid_mark().and_then(|m| m.owner.as_deref());
                 let element = element.map(&mut scope);
-                let is_alt = |m: &Mark| m.alt.as_deref().is_some_and(|alt| !alt.trim().is_empty());
+                let is_alt =
+                    |m: &Arc<Mark>| m.alt.as_deref().is_some_and(|alt| !alt.trim().is_empty());
                 let found = MarkScope {
                     no_actual_scope,
                     has_lang,
@@ -344,7 +346,7 @@ pub fn check_text(
                     if leaf.marks.is_empty() {
                         continue;
                     }
-                    let ptr = std::sync::Arc::as_ptr(&leaf.marks) as *const () as usize;
+                    let ptr = Arc::as_ptr(&leaf.marks) as *const () as usize;
                     if last_ptr == Some(ptr) {
                         continue;
                     }
@@ -790,7 +792,7 @@ pub fn check_link_text(
     }
 }
 
-fn mark_scope(model: &StructureModel, marks: &[Mark], key: &[u8]) -> bool {
+fn mark_scope(model: &StructureModel, marks: &[Arc<Mark>], key: &[u8]) -> bool {
     marks.iter().any(|m| {
         let owned = m
             .owner
@@ -830,9 +832,9 @@ fn check_part_languages(
     for page in pages {
         // The wrong tags by the number of their sequence, with the place of the content.
         let mut wrong: BTreeMap<u64, (&str, Option<Bounds>)> = BTreeMap::new();
-        let mut without: Option<*const [Mark]> = None;
+        let mut without: Option<*const [Arc<Mark>]> = None;
         for leaf in &page.leaves {
-            let marks = std::sync::Arc::as_ptr(&leaf.marks);
+            let marks = Arc::as_ptr(&leaf.marks);
             if without == Some(marks) {
                 continue;
             }
@@ -917,7 +919,7 @@ pub fn check_languages(
             if leaf.marks.is_empty() {
                 continue;
             }
-            let ptr = std::sync::Arc::as_ptr(&leaf.marks) as *const () as usize;
+            let ptr = Arc::as_ptr(&leaf.marks) as *const () as usize;
             if last_empty_ptr == Some(ptr) {
                 continue;
             }
@@ -962,10 +964,9 @@ pub fn check_languages(
             }
         }
         for record in &page.marked {
-            if record["marks"].is_null() {
+            let Some(marks) = page.marks_of(record) else {
                 continue;
-            }
-            let marks = crate::content_model::parse_marks(&record["marks"]);
+            };
             let Some((mark, outer)) = marks.split_last() else {
                 continue;
             };
@@ -981,7 +982,7 @@ pub fn check_languages(
                 {
                     continue;
                 }
-                if document_has_lang || mark_scope(model, &marks, b"Lang") {
+                if document_has_lang || mark_scope(model, marks, b"Lang") {
                     collector.record_pass_of(id, UA_WCAG);
                     continue;
                 }
@@ -1116,7 +1117,7 @@ fn collect_outside_page_findings(pc: &PageContent, out: &mut Vec<(u32, Bounds)>)
         if leaf.marks.is_empty() {
             continue;
         }
-        let ptr = std::sync::Arc::as_ptr(&leaf.marks) as *const () as usize;
+        let ptr = Arc::as_ptr(&leaf.marks) as *const () as usize;
         if last_artifact_ptr == Some(ptr) {
             continue;
         }

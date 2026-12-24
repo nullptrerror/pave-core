@@ -13,6 +13,7 @@ use crate::models::{quoted, Bounds, Occurrence};
 use crate::rules::readable::is_shown;
 use crate::script::{Script, Scripts};
 use crate::structure_model::StructureModel;
+use std::sync::Arc;
 
 /// How many letters in a row make a text rather than a name or a term. Only words count.
 const LETTERS: usize = 15;
@@ -99,7 +100,7 @@ impl<'m> Languages<'m> {
     }
 
     /// The number of the language of content with these marks, and the element that it is in.
-    fn of(&mut self, marks: &[Mark]) -> (usize, Option<usize>) {
+    fn of(&mut self, marks: &[Arc<Mark>]) -> (usize, Option<usize>) {
         for mark in marks.iter().rev() {
             let owner = mark.owner.as_deref().filter(|_| mark.mcid.is_some());
             if let Some(element) = owner.and_then(|owner| self.model.index_of(owner)) {
@@ -243,11 +244,11 @@ pub fn check_other_scripts(
         };
         let mut run = Run::default();
         let mut current = (UNDECLARED, None);
-        let mut marks: Option<*const [Mark]> = None;
+        let mut marks: Option<*const [Arc<Mark>]> = None;
         let mut last: Option<Bounds> = None;
         for leaf in page.leaves.iter().filter(|leaf| is_read(leaf)) {
-            if marks != Some(std::sync::Arc::as_ptr(&leaf.marks)) {
-                marks = Some(std::sync::Arc::as_ptr(&leaf.marks));
+            if marks != Some(Arc::as_ptr(&leaf.marks)) {
+                marks = Some(Arc::as_ptr(&leaf.marks));
                 let next = languages.of(&leaf.marks);
                 if next != current {
                     report(std::mem::take(&mut run), &languages.all[current.0]);

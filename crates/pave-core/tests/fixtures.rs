@@ -2486,7 +2486,7 @@ fn draw_forms(
 #[test]
 fn a_page_that_cannot_be_checked_does_not_pass() {
     type Change = fn(&mut fixture_suite::builder::Doc);
-    let cases: [(&str, &str, Change); 10] = [
+    let cases: [(&str, &str, Change); 9] = [
         ("deep forms", "Form nesting limit", |d| {
             draw_form_chain(d, 80, None)
         }),
@@ -2502,12 +2502,8 @@ fn a_page_that_cannot_be_checked_does_not_pass() {
         ("forms drawn twice each", "page content limit", |d| {
             draw_form_tree(d, 40)
         }),
-        ("shapes under many marks", "page record limit", |d| {
-            d.contents[0].extend_from_slice(&b"\n/Artifact BMC".repeat(4_000));
-            d.contents[0].extend_from_slice(&b"\n0 0 9 9 re f".repeat(4_000));
-        }),
-        ("texts under many marks", "page record limit", |d| {
-            d.contents[0].extend_from_slice(&b"\n/Span <</Alt (x)>> BDC".repeat(4_000));
+        ("many marks", "page record limit", |d| {
+            d.contents[0].extend_from_slice(&b"\n/Artifact BMC EMC".repeat(300_000));
         }),
         ("a string of 5 MB", "page content limit", |d| {
             d.contents[0].extend_from_slice(b"\nBT /F0 9 Tf (");
@@ -2927,6 +2923,25 @@ fn a_cell_listed_twice_covers_two_columns() {
     assert!(!ids.contains(&"table-shape/irregular-row"), "{ids:?}");
 }
 
+/// The marks around content cost no more than each of them read once.
+#[test]
+fn marks_around_content_do_not_drive_time() {
+    let inside = |mark: &str, content: &str| {
+        let mut d = fixture_suite::builder::Doc::new();
+        d.para(None, 0, 700.0, "Text");
+        let (open, close) = (format!("{mark} ").repeat(4_000), "EMC ".repeat(4_000));
+        d.draw(0, &format!("{open}{}{close}", content.repeat(100_000)));
+        d.finish()
+    };
+    let cases = [
+        ("marks", inside("/Artifact BMC", "/Artifact BMC EMC ")),
+        ("shapes", inside("/Artifact BMC", "0 0 9 9 re f ")),
+        ("texts", inside("/Artifact <</Alt (x)>> BDC", "")),
+    ];
+    let slow = slow_scans(cases.into_iter(), &[]);
+    assert!(slow.is_empty(), "{slow:?}");
+}
+
 /// Many elements that share one long value, or one parent, cost no more than each of them read
 /// once: the work must not grow with the product of the two.
 #[test]
@@ -3327,10 +3342,7 @@ fn values_of_resources_do_not_drive_time() {
             ),
         ),
     ];
-    let beyond_limits = [
-        "one calculator function for every colour",
-        "replacement text in marks",
-    ];
+    let beyond_limits = ["one calculator function for every colour"];
     let slow = slow_scans(cases.into_iter(), &beyond_limits);
     assert!(slow.is_empty(), "{slow:?}");
 }

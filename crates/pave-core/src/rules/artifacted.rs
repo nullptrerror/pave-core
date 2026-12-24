@@ -78,7 +78,7 @@ fn artifacts_in_body<'p>(
 fn own_marks(leaf: &Leaf) -> Vec<&Mark> {
     let stream = leaf.in_form.then(|| leaf.raw.get_str("streamObjectId"));
     let stream = stream.flatten();
-    let marks = leaf.marks.iter();
+    let marks = leaf.marks.iter().map(|m| &**m);
     marks.filter(|m| m.stream.as_deref() == stream).collect()
 }
 
