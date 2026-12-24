@@ -370,7 +370,8 @@
             "bottom": 498.0,
             "right": 126.0,
             "top": 508.0
-          }
+          },
+          "context": "\"Paragraph\""
         },
         {
           "pageNumber": 1,
@@ -379,7 +380,8 @@
             "bottom": 498.0,
             "right": 348.0,
             "top": 508.0
-          }
+          },
+          "context": "\"Sequence\""
         },
         {
           "pageNumber": 1,
@@ -388,7 +390,8 @@
             "bottom": 474.0,
             "right": 126.0,
             "top": 484.0
-          }
+          },
+          "context": "\"Paragraph\""
         },
         {
           "pageNumber": 1,
@@ -397,7 +400,8 @@
             "bottom": 474.0,
             "right": 348.0,
             "top": 484.0
-          }
+          },
+          "context": "\"Sequence\""
         },
         {
           "pageNumber": 1,
@@ -406,7 +410,8 @@
             "bottom": 450.0,
             "right": 126.0,
             "top": 460.0
-          }
+          },
+          "context": "\"Paragraph\""
         },
         {
           "pageNumber": 1,
@@ -415,7 +420,8 @@
             "bottom": 450.0,
             "right": 348.0,
             "top": 460.0
-          }
+          },
+          "context": "\"Sequence\""
         },
         {
           "pageNumber": 1,
@@ -424,7 +430,8 @@
             "bottom": 426.0,
             "right": 126.0,
             "top": 436.0
-          }
+          },
+          "context": "\"Paragraph\""
         },
         {
           "pageNumber": 1,
@@ -433,7 +440,8 @@
             "bottom": 426.0,
             "right": 348.0,
             "top": 436.0
-          }
+          },
+          "context": "\"Sequence\""
         },
         {
           "pageNumber": 1,
@@ -442,7 +450,8 @@
             "bottom": 402.0,
             "right": 126.0,
             "top": 412.0
-          }
+          },
+          "context": "\"Paragraph\""
         },
         {
           "pageNumber": 1,
@@ -451,7 +460,8 @@
             "bottom": 402.0,
             "right": 348.0,
             "top": 412.0
-          }
+          },
+          "context": "\"Sequence\""
         },
         {
           "pageNumber": 1,
@@ -460,7 +470,8 @@
             "bottom": 378.0,
             "right": 126.0,
             "top": 388.0
-          }
+          },
+          "context": "\"Paragraph\""
         },
         {
           "pageNumber": 1,
@@ -469,7 +480,8 @@
             "bottom": 378.0,
             "right": 348.0,
             "top": 388.0
-          }
+          },
+          "context": "\"Sequence\""
         },
         {
           "pageNumber": 1,
@@ -478,7 +490,8 @@
             "bottom": 354.0,
             "right": 126.0,
             "top": 364.0
-          }
+          },
+          "context": "\"Paragraph\""
         },
         {
           "pageNumber": 1,
@@ -487,7 +500,8 @@
             "bottom": 354.0,
             "right": 348.0,
             "top": 364.0
-          }
+          },
+          "context": "\"Sequence\""
         },
         {
           "pageNumber": 1,
@@ -496,7 +510,8 @@
             "bottom": 330.0,
             "right": 126.0,
             "top": 340.0
-          }
+          },
+          "context": "\"Paragraph\""
         },
         {
           "pageNumber": 1,
@@ -505,7 +520,8 @@
             "bottom": 330.0,
             "right": 348.0,
             "top": 340.0
-          }
+          },
+          "context": "\"Sequence\""
         },
         {
           "pageNumber": 1,
@@ -514,7 +530,8 @@
             "bottom": 306.0,
             "right": 126.0,
             "top": 316.0
-          }
+          },
+          "context": "\"Paragraph\""
         },
         {
           "pageNumber": 1,
@@ -523,7 +540,8 @@
             "bottom": 306.0,
             "right": 348.0,
             "top": 316.0
-          }
+          },
+          "context": "\"Sequence\""
         },
         {
           "pageNumber": 1,
@@ -532,7 +550,8 @@
             "bottom": 282.0,
             "right": 126.0,
             "top": 292.0
-          }
+          },
+          "context": "\"Paragraph\""
         },
         {
           "pageNumber": 1,
@@ -541,7 +560,8 @@
             "bottom": 282.0,
             "right": 348.0,
             "top": 292.0
-          }
+          },
+          "context": "\"Sequence\""
         }
       ]
     },

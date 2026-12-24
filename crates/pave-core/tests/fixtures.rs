@@ -2793,8 +2793,15 @@ fn body_text_as_an_artifact_is_told_from_page_design() {
 #[test]
 fn text_on_one_line_is_one_place() {
     let found = |id: &str, content: &str| {
-        let mut d = fixture_suite::cases::basic();
-        d.draw(0, content);
+        let mut d = fixture_suite::builder::Doc::new();
+        d.meta.lang = None;
+        let element = d.elem(None, "Span");
+        d.set(element, "Lang", fixture_suite::builder::text_string("en"));
+        let mcid = d.mcid(element, 0);
+        d.draw(
+            0,
+            &content.replace("NAMED", &format!("/Span <</MCID {mcid}>> BDC")),
+        );
         let report = Scanner::scan_bytes(&d.finish(), "lines.pdf", None).expect("scan");
         let issue = report.issues.into_iter().find(|issue| issue.id == id);
         let issue = issue.expect(id);
@@ -2816,10 +2823,23 @@ fn text_on_one_line_is_one_place() {
         first + &letters("second", 72, y) + &letters("Third", 300, y)
     };
     let expected = ["\"First line\"", "\"second\"", "\"Third\""];
-    assert_eq!(
-        found("content-tagging/untagged-text", &lines(580)),
-        expected
-    );
+    // What is painted between two pieces and has no fault keeps them apart.
+    let one = letters("one", 72, 540);
+    let around = [
+        &*one,
+        "NAMED\n",
+        &letters("i", 90, 540),
+        "EMC\n",
+        &letters("two", 96, 540),
+    ];
+    let content = lines(580) + &around.concat();
+    for id in [
+        "content-tagging/untagged-text",
+        "text-language/undetermined",
+    ] {
+        let expected = [&expected[..], &["\"one\"", "\"two\""]].concat();
+        assert_eq!(found(id, &content), expected);
+    }
     let artifact = format!("/Artifact BMC\n{}EMC", lines(580));
     assert_eq!(found("artifact-text/in-body", &artifact), expected);
 
