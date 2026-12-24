@@ -1,0 +1,42 @@
+name: Wrong result
+description: A finding is wrong, or a problem of the document is missing
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Issues are public. Please do not attach a file with personal or confidential content.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is wrong?
+      options:
+        - PAVE reports a problem that is none
+        - PAVE misses a problem
+        - The place or the text of a finding is wrong
+    validations:
+      required: true
+  - type: input
+    id: finding
+    attributes:
+      label: Finding
+      description: The `id` in the report, if there is one
+      placeholder: heading-levels/skipped
+  - type: textarea
+    id: reason
+    attributes:
+      label: What should the result be, and why?
+      description: A clause of PDF/UA or WCAG helps, but is not needed.
+    validations:
+      required: true
+  - type: textarea
+    id: file
+    attributes:
+      label: File
+      description: A small PDF that shows it, or a link to a public one. If you cannot share the file, say which program made it.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: "`pave --version`, the version of the package, or \"website\""
+    validations:
+      required: true
