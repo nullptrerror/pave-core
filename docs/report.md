@@ -1,0 +1,68 @@
+# Reading a report
+
+Each entry in `issues` names one problem and lists where it occurs:
+
+```json
+{
+  "id": "heading-levels/skipped",
+  "caption": "Heading is more than one level below the heading before it",
+  "status": "failed",
+  "standards": ["pdfua"],
+  "references": ["ISO 14289-1:2014, 7.4.2", "Matterhorn 14-003"],
+  "occurrenceCount": 1,
+  "pages": { "1": 1 },
+  "occurrences": [
+    {
+      "pageNumber": 1,
+      "bounds": { "left": 72.0, "bottom": 617.2, "right": 156.0, "top": 631.2 },
+      "context": "Heading jumped from H1 to H3",
+      "element": { "path": "Document/H3", "objectNumber": 10 }
+    }
+  ]
+}
+```
+
+- `id` is `<rule>/<finding>`. Match on it in scripts; captions may be reworded.
+- `status` is `failed`, `warning`, or `not-checked`. A warning asks a person to look and fails nothing. `not-checked` says that something could not be checked, which is no fault of the document for all we know. [limits.md](limits.md) lists when that happens.
+- `standards` says which results the finding counts for: `pdfua`, `wcag`, or `quality`. A file can break PDF/UA and still pass WCAG, as with a skipped heading level.
+- `references` lists the clauses that the rule comes from. A finding that counts as a WCAG failure names the success criterion that it breaks, with its level. The full list of rules is in [`issues.rs`](../crates/pave-core/src/issues.rs).
+- `occurrences` lists the places of the finding. `bounds` is a box in points on the page `pageNumber`, from the lower left corner. `element` names the structure element that the finding is about by its path and the number of its object in the file. If the element is on several pages, `element.otherPages` has its box on each of the others. [limits.md](limits.md#what-a-report-lists) says when a list is not complete.
+
+`results` holds one result for each standard. Its `status` is the first of these that one of its findings has: `failed`, `not-checked`, `warning`, and otherwise `passed`. So a file only passes a standard if every check for it could be finished. `scan.engineCompleted` is `false` if any check of the scan was not finished, and `scan.errors` says what was left out.
+
+## Comparing reports
+
+Every scan of a file gives the same report. What `pave --minify` prints is the same, byte for byte, as what `scan_pdf_json` returns in WebAssembly, except for two fields:
+
+- `scan.durationSeconds` is the time that the scan took.
+- `document.path` is the path that the command line was given. A report from WebAssembly has none.
+
+Set the first to 0 and remove the second before you compare or hash reports. The continuous integration of this repository does the same.
+
+## What a WCAG result means
+
+`results.wcag` is about the version and level that it names: WCAG 2.2 AA. That includes WCAG 2.1 AA. (Version 2.2 only dropped criterion 4.1.1, which W3C now counts as always met.) What goes beyond this level, such as the enhanced contrast of level AAA, is a warning under `quality`.
+
+`passed` means that no rule found a failure. It does not mean that the document conforms, because no program can judge every criterion. `coverage` lists all 55 criteria by what happened to them:
+
+```json
+"wcag": {
+  "status": "passed",
+  "version": "2.2",
+  "level": "AA",
+  "counts": { "passed": 17, "warned": 0, "failed": 0 },
+  "coverage": {
+    "partlyChecked": ["1.3.1", "1.3.2", "1.4.3", "2.4.2", "3.1.1", "3.1.2"],
+    "nothingToCheck": ["1.1.1", "1.4.1", "2.4.3", "2.4.4", "3.2.1", "4.1.2"],
+    "notChecked": ["1.2.1", "1.2.2", "..."]
+  }
+}
+```
+
+- `partlyChecked`: rules looked at something that the criterion is about. A person has to judge the rest, such as whether an alternative text says what a picture shows.
+- `nothingToCheck`: there are rules for the criterion, but they found nothing in the document that it is about, such as a form field.
+- `notChecked`: nothing was checked. There is no rule for the criterion, or the scan could not be finished. The rules for 1.3.2, 1.4.1 and 1.4.11 each look at one thing: tagged texts below each other, links within a text, and form fields. These criteria are also here if the document has no such thing.
+
+## PDF/UA-1 or PDF/UA-2
+
+A file whose metadata says that it is PDF/UA-2 (`pdfuaid:part` is 2) is checked against PDF/UA-2, and any other file against PDF/UA-1. In a report about PDF/UA-2, `results.pdfuaPart` is 2, and `references` names clauses of ISO 14289-2.

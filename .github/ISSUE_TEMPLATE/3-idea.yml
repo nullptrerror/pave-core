@@ -1,0 +1,11 @@
+name: Idea
+description: A check, an option or a place to get PAVE from that is missing
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What is missing, and what do you need it for?
+      description: For a check, name the clause of PDF/UA or the criterion of WCAG if you know it.
+    validations:
+      required: true

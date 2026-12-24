@@ -1,0 +1,18 @@
+name: Other problem
+description: An error message, a problem with the installation, or a mistake in the documentation
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens?
+      description: With the command or the code, and the whole error message
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version and system
+      placeholder: pave 0.2.1, Windows 11
+    validations:
+      required: true
