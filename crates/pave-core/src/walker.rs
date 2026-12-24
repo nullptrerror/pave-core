@@ -2917,6 +2917,7 @@ impl<'a> Walker<'a> {
         };
         let annotations = page.get_opt(b"Annots");
         let annotations = annotations.and_then(|list| resolve(doc, list).ok()?.as_array().ok());
+        self.operands += 2 * annotations.map_or(0, Vec::len);
         let mut shown: Vec<_> = (annotations.into_iter().flatten())
             .filter_map(|annotation| Appearance::of(doc, self.oc, dict(doc, annotation).ok()?))
             .collect();
@@ -6190,6 +6191,10 @@ fn checked_page_content(
                     if !active.insert(id) {
                         return Err(error("cyclic page Contents"));
                     }
+                }
+                if let Some(share) = share {
+                    // Even a stream with hardly anything in it takes time.
+                    share.add_work(page_budget::work(0, 0, 2 * a.len()));
                 }
                 for v in a {
                     collect(doc, v, (joiner, complete), active, depth + 1, share)?;

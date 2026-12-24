@@ -166,7 +166,12 @@ pub struct StructureModel<'a> {
     pub repeated: Vec<Repeated>,
     /// Elements whose kids lie below the depth limit and were not read.
     pub too_deep: Vec<usize>,
+    /// Elements whose kids were not read, because too many elements share a list of them.
+    pub unread_kids: Vec<usize>,
+    kid_lists: SharedLists,
     index_of: crate::fasthash::FastMap<ObjectId, usize>,
+    /// The elements by the address of their dictionaries.
+    index_at: crate::fasthash::FastMap<usize, usize>,
     /// Per element: its number among the kids of its parent with the same type, or 0 if it is
     /// the only one.
     ordinals: std::cell::OnceCell<Vec<u32>>,
@@ -297,17 +302,23 @@ impl<'a> StructureModel<'a> {
             chain_memo: RefCell::new(crate::fasthash::FastMap::default()),
             repeated: Vec::new(),
             too_deep: Vec::new(),
+            unread_kids: Vec::new(),
+            kid_lists: SharedLists::default(),
             index_of: crate::fasthash::FastMap::default(),
+            index_at: crate::fasthash::FastMap::default(),
             ordinals: std::cell::OnceCell::new(),
             first_pages: RefCell::new(Vec::new()),
         };
+        let mut lists = HashSet::new();
         for (&number, &page) in pages {
             let annots = doc
                 .get_object(page)
                 .ok()
                 .and_then(|o| get_dict(doc, o))
                 .and_then(|d| get_dict_entry(doc, d, b"Annots"))
-                .and_then(|a| get_array(doc, a));
+                .and_then(|a| get_array(doc, a))
+                // Only the first page counts.
+                .filter(|list| lists.insert(list.as_ptr()));
             for annot in annots.into_iter().flatten() {
                 if let Object::Reference(id) = annot {
                     model.annotation_pages.entry(*id).or_insert(number);
@@ -315,9 +326,10 @@ impl<'a> StructureModel<'a> {
             }
         }
         if let Some(root) = root {
-            let mut visited = HashSet::new();
-            for kid in kids(doc, root) {
-                if let Some(index) = model.add(kid, None, None, None, 0, &mut visited) {
+            let kids = kids(doc, root);
+            model.kid_lists.reads(kids);
+            for kid in kids {
+                if let Some(index) = model.add(kid, None, None, None, 0) {
                     model.roots.push(index);
                 }
             }
@@ -386,7 +398,7 @@ impl<'a> StructureModel<'a> {
                     }
                 }
             }
-            let mut set = HashSet::new();
+            let (mut set, mut lists) = (HashSet::new(), HashSet::new());
             for page in pages {
                 let annots = self
                     .doc
@@ -394,7 +406,8 @@ impl<'a> StructureModel<'a> {
                     .ok()
                     .and_then(|o| get_dict(self.doc, o))
                     .and_then(|d| get_dict_entry(self.doc, d, b"Annots"))
-                    .and_then(|a| get_array(self.doc, a));
+                    .and_then(|a| get_array(self.doc, a))
+                    .filter(|list| lists.insert(list.as_ptr()));
                 for annot in annots.into_iter().flatten() {
                     if let Object::Reference(id) = annot {
                         set.insert(*id);
@@ -524,7 +537,6 @@ impl<'a> StructureModel<'a> {
         inherited_page: Option<u32>,
         inherited_page_obj: Option<ObjectId>,
         depth: usize,
-        visited: &mut HashSet<ObjectId>,
     ) -> Option<usize> {
         if depth > MAX_STRUCTURE_DEPTH {
             if let Some(parent) = parent.filter(|p| self.too_deep.last() != Some(p)) {
@@ -536,22 +548,20 @@ impl<'a> StructureModel<'a> {
             Object::Reference(id) => Some(*id),
             _ => None,
         };
-        if let Some(id) = id {
-            if !visited.insert(id) {
-                // An element keeps its first place, so that the tree stays one: elements that
-                // share kids would otherwise stand for exponentially many places.
-                if let Some(&element) = self.index_of.get(&id) {
-                    let above = std::iter::successors(parent, |&p| self.elements[p].parent)
-                        .any(|p| p == element);
-                    self.repeated.push(Repeated { element, above });
-                    if parent == self.elements[element].parent {
-                        self.elements[element].listings += 1;
-                    }
-                }
-                return None;
-            }
-        }
         let dict: &'a Dictionary = get_dict(self.doc, object)?;
+        // An element keeps its first place, so that the tree stays one: elements that share kids
+        // would otherwise stand for exponentially many places. One without a number can be in a
+        // list that several elements share.
+        let address = std::ptr::from_ref(dict) as usize;
+        if let Some(&element) = self.index_at.get(&address) {
+            let above =
+                std::iter::successors(parent, |&p| self.elements[p].parent).any(|p| p == element);
+            self.repeated.push(Repeated { element, above });
+            if parent == self.elements[element].parent {
+                self.elements[element].listings += 1;
+            }
+            return None;
+        }
         let type_name = dict.get_opt(b"Type").and_then(|t| t.as_name().ok());
         if matches!(type_name, Some(b"MCR") | Some(b"OBJR")) {
             return None;
@@ -565,6 +575,7 @@ impl<'a> StructureModel<'a> {
         let page = self.page_of(dict).or(inherited_page);
         let page_obj = Self::page_object_of(dict).or(inherited_page_obj);
         let index = self.elements.len();
+        self.index_at.insert(address, index);
         if let Some(id) = id {
             self.index_of.insert(id, index);
         }
@@ -589,7 +600,12 @@ impl<'a> StructureModel<'a> {
         let fail = |model: &mut Self, message: &'static str| {
             model.kid_defects[index].get_or_insert(message);
         };
-        for kid in kids(self.doc, dict) {
+        let kids = kids(self.doc, dict);
+        if !self.kid_lists.reads(kids) {
+            self.unread_kids.push(index);
+            return Some(index);
+        }
+        for kid in kids {
             let resolved = match kid {
                 Object::Reference(id) => self.doc.get_object(*id).unwrap_or(&Object::Null),
                 other => other,
@@ -657,7 +673,7 @@ impl<'a> StructureModel<'a> {
                             );
                         }
                     } else if let Some(child) =
-                        self.add(kid, Some(index), page, page_obj, depth + 1, visited)
+                        self.add(kid, Some(index), page, page_obj, depth + 1)
                     {
                         self.elements[index].children.push(child);
                         self.elements[index].kids.push(Kid::Element(child));
@@ -1327,10 +1343,10 @@ impl<'a> StructureModel<'a> {
     }
 }
 
-pub fn kids<'a>(doc: &'a Document, dict: &'a Dictionary) -> Vec<&'a Object> {
+pub fn kids<'a>(doc: &'a Document, dict: &'a Dictionary) -> &'a [Object] {
     match get_dict_entry(doc, dict, b"K") {
-        Some(Object::Array(items)) => items.iter().collect(),
-        Some(_) => dict.get_opt(b"K").into_iter().collect(),
-        None => Vec::new(),
+        Some(Object::Array(items)) => items,
+        Some(_) => dict.get_opt(b"K").map_or(&[], std::slice::from_ref),
+        None => &[],
     }
 }

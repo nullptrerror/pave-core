@@ -105,6 +105,30 @@ pub fn get_array<'a>(doc: &'a Document, obj: &'a Object) -> Option<&'a Vec<Objec
     }
 }
 
+/// Lists that are read for each dictionary that uses them. Many can use the same one, so a small
+/// file could ask for any amount of work.
+#[derive(Default)]
+pub struct SharedLists {
+    seen: crate::fasthash::FastSet<usize>,
+    /// Entries that were read again.
+    again: usize,
+}
+
+impl SharedLists {
+    /// Entries that are read again at most. If each dictionary has its own list, there are none.
+    pub const MAX_ENTRIES: usize = 1_000_000;
+
+    /// Whether to read `list` for one more dictionary. The first time, it always is.
+    pub fn reads(&mut self, list: &[Object]) -> bool {
+        // The time for a single entry is part of that for its dictionary.
+        if list.len() < 2 || self.seen.insert(list.as_ptr() as usize) {
+            return true;
+        }
+        self.again = self.again.saturating_add(list.len());
+        self.again <= Self::MAX_ENTRIES
+    }
+}
+
 pub fn get_name_string(obj: &Object) -> Option<String> {
     match obj {
         Object::Name(name) => Some(String::from_utf8_lossy(name).into_owned()),

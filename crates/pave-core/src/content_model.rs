@@ -2848,6 +2848,19 @@ mod tests {
     }
 
     #[test]
+    fn long_lists_of_a_page_take_work() {
+        let (mut doc, pages) = with_contents(1, |_| String::new());
+        let before = first_page(&doc, &pages).1;
+        let page = doc.get_dictionary_mut(pages[0]).unwrap();
+        let content = page.get(b"Contents").unwrap().clone();
+        page.set("Contents", vec![content; 1000]);
+        page.set("Annots", vec![lopdf::Object::Null; 1000]);
+        // Two operands for each entry.
+        let lists = page_budget::work(0, 0, 4000);
+        assert_eq!(first_page(&doc, &pages).1, before + lists);
+    }
+
+    #[test]
     fn looking_for_what_is_wrong_with_a_page_takes_work() {
         let (doc, pages) = with_contents(1, |_| "q Q ".repeat(1000));
         let room = Reading::new(u64::MAX, u64::MAX);

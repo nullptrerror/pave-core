@@ -17,6 +17,8 @@ use lopdf::{Dictionary, Object};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
+const ALL: &[&str] = &["pdfua", "wcag", "quality"];
+
 const UA_WCAG: &[&str] = &["pdfua", "wcag"];
 const UA: &[&str] = &["pdfua"];
 const WCAG: &[&str] = &["wcag"];
@@ -95,6 +97,14 @@ pub fn check_annotations(
         else {
             continue;
         };
+        if !ctx.reads_annotations(page) {
+            collector.add_unchecked(
+                "annotations/not-checked",
+                "Pages share long lists of annotations, which were not checked on all of them",
+                ALL,
+                Occurrence::page(page_number),
+            );
+        }
         for item in ctx.page_annotations(page) {
             let Some(annot) = get_dict(ctx.doc, item) else {
                 continue;
