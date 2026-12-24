@@ -126,7 +126,8 @@
             "bottom": 618.0,
             "right": 390.0,
             "top": 628.0
-          }
+          },
+          "context": "\"This sentence is body text but marked as an artifact.\""
         }
       ]
     }

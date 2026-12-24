@@ -126,7 +126,8 @@
             "bottom": 595.2,
             "right": 357.6,
             "top": 619.2
-          }
+          },
+          "context": "\"Text\""
         },
         {
           "pageNumber": 1,
@@ -135,7 +136,8 @@
             "bottom": 555.2,
             "right": 357.6,
             "top": 579.2
-          }
+          },
+          "context": "\"Text\""
         },
         {
           "pageNumber": 1,
@@ -144,7 +146,8 @@
             "bottom": 515.2,
             "right": 357.6,
             "top": 539.2
-          }
+          },
+          "context": "\"Text\""
         },
         {
           "pageNumber": 1,
@@ -153,7 +156,8 @@
             "bottom": 475.2,
             "right": 357.6,
             "top": 499.2
-          }
+          },
+          "context": "\"Text\""
         }
       ]
     }

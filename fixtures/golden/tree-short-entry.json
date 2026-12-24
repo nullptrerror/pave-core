@@ -128,7 +128,8 @@
             "bottom": 657.6,
             "right": 439.2,
             "top": 669.6
-          }
+          },
+          "context": "\"This document is a test of one accessibility check.\""
         }
       ]
     },

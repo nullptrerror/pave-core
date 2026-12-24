@@ -210,9 +210,10 @@ pub fn check_annotations(
                     "Annotation is outside any Annot structure element",
                 ),
             };
-            // Says which link or what type of annotation it is.
+            // Says which link or field or what type of annotation it is.
             let kind = || match check {
                 "link-tagging" => link_address(ctx, annot).map(|to| format!("Link to {to}")),
+                "widget-tagging" => widget_name(ctx, annot).map(|name| format!("Field {name}")),
                 "annotation-tagging" if subtype.is_empty() => {
                     Some("Annotation without a type".to_string())
                 }
@@ -439,6 +440,14 @@ fn full_name(ctx: &ValidationContext, field: &Dictionary, above: &str) -> String
     };
     let name = [above, dot, &name].concat();
     name.chars().take(LENGTH).collect()
+}
+
+/// The name of the field that a widget belongs to.
+fn widget_name(ctx: &ValidationContext, widget: &Dictionary) -> Option<String> {
+    let levels: Vec<_> = field_levels(ctx.doc, widget).collect();
+    let above = levels.into_iter().rev();
+    let name = above.fold(String::new(), |above, field| full_name(ctx, field, &above));
+    (!name.is_empty()).then_some(name)
 }
 
 /// The caption of a push button. Assistive technology reads it as the name of the button (WCAG

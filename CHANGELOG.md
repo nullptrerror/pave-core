@@ -2,6 +2,13 @@
 
 Changes that matter to people who use `pave`, the Rust crate or the npm package. `docs/release.md` says how a release is made.
 
+## Unreleased
+
+### What is better
+
+- Text that is not tagged, and body text that is marked as an artifact, is listed once for each line instead of once for each piece that the file paints. A word can have a piece for each letter. The finding also quotes the text, and reports of untagged files are often much smaller.
+- Form fields outside the structure tree are named.
+
 ## 0.2.1
 
 > **Please upgrade if you scan files from other people.** A file of a few hundred bytes can make 0.2.0 use up all memory.

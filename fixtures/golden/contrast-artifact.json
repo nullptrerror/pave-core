@@ -126,7 +126,8 @@
             "bottom": 598.0,
             "right": 96.0,
             "top": 608.0
-          }
+          },
+          "context": "\"Page\""
         },
         {
           "pageNumber": 1,
@@ -135,7 +136,8 @@
             "bottom": 558.0,
             "right": 96.0,
             "top": 568.0
-          }
+          },
+          "context": "\"Page\""
         },
         {
           "pageNumber": 1,
@@ -144,7 +146,8 @@
             "bottom": 518.0,
             "right": 96.0,
             "top": 528.0
-          }
+          },
+          "context": "\"Page\""
         },
         {
           "pageNumber": 1,
@@ -153,7 +156,8 @@
             "bottom": 478.0,
             "right": 96.0,
             "top": 488.0
-          }
+          },
+          "context": "\"Page\""
         },
         {
           "pageNumber": 1,
@@ -162,7 +166,8 @@
             "bottom": 438.0,
             "right": 96.0,
             "top": 448.0
-          }
+          },
+          "context": "\"Page\""
         }
       ]
     },

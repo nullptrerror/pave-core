@@ -184,7 +184,8 @@
             "bottom": 695.2,
             "right": 230.4,
             "top": 719.2
-          }
+          },
+          "context": "\"ADA fixture\""
         },
         {
           "pageNumber": 1,
@@ -193,7 +194,8 @@
             "bottom": 657.6,
             "right": 259.2,
             "top": 669.6
-          }
+          },
+          "context": "\"This document has no tags.\""
         }
       ]
     }
