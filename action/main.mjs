@@ -31,7 +31,7 @@ const TARGETS = {
   'win32-arm64': ['aarch64-pc-windows-msvc', 'x86_64-pc-windows-msvc'],
 };
 
-const STANDARDS = ['pdfua', 'wcag', 'quality'];
+const STANDARDS = { pdfua: 'PDF/UA', wcag: 'WCAG', quality: 'Quality' };
 
 const windows = process.platform === 'win32';
 const input = (name) => (process.env[`INPUT_${name.toUpperCase()}`] ?? '').trim();
@@ -131,16 +131,17 @@ function check(program, files, standards) {
   for (const part of parts(files)) {
     // `pave` only writes a line for each file if there are several.
     const names = part.length === 1 ? [part[0], part[0]] : part;
-    const { stdout, status, error } = spawnSync(program, [...names, ...options], {
+    const { stdout, stderr, status, error } = spawnSync(program, [...names, ...options], {
       encoding: 'utf8',
       maxBuffer: 1 << 30,
-      stdio: ['ignore', 'pipe', 'inherit'],
     });
     if (error) throw error;
     const found = lines(stdout).map((line) => line.split('\t'));
-    if (found.length !== names.length) throw new Error(`pave stopped with the exit code ${status}`);
+    if (found.length !== names.length) throw new Error(`pave stopped (${status}): ${stderr}`);
     for (const [result, file, detail = ''] of found.slice(0, part.length)) {
-      results.push({ result, file, detail });
+      // `pdfua: failed, wcag: not-checked`, or the message of an error
+      const text = detail.replace(/(pdfua|wcag|quality)(?=: )/g, (name) => STANDARDS[name]);
+      results.push({ result, file, detail: result === 'error' ? detail : text });
     }
   }
   return results;
@@ -158,8 +159,7 @@ function show(program, results) {
     console.log(`${result}  ${file}${detail && `  (${detail})`}`);
   }
   for (const { result, file, detail } of wrong) {
-    const text = `${result}: ${detail}`;
-    console.log(`::error file=${forProperty(file)},title=PDF accessibility::${forCommand(text)}`);
+    console.log(`::error file=${forProperty(file)},title=PDF accessibility::${forCommand(detail)}`);
     if (result === 'error') continue;
     // The text comes from the document, so it must not be able to give commands to the runner.
     const token = `pave-${randomUUID()}`;
@@ -191,8 +191,8 @@ try {
   const version = (input('version') || ownVersion()).replace(/^v/, '');
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`"${version}" is not a version`);
   const standards = input('standards').split(/[\s,]+/).filter(Boolean);
-  const unknown = standards.find((standard) => !STANDARDS.includes(standard));
-  if (unknown) throw new Error(`"${unknown}" is not one of ${STANDARDS.join(', ')}`);
+  const unknown = standards.find((standard) => !Object.hasOwn(STANDARDS, standard));
+  if (unknown) throw new Error(`"${unknown}" is not one of ${Object.keys(STANDARDS).join(', ')}`);
   const patterns = lines(input('files'));
   // Before the download, so that a wrong pattern shows at once.
   const files = matching(patterns);
