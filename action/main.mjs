@@ -15,7 +15,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 
 const RELEASES = 'https://github.com/nullptrerror/pave-core/releases/download';
 
@@ -95,13 +95,16 @@ async function install(version) {
   return program;
 }
 
+/** The files of a pattern. GitHub only knows names with `/`. */
+const glob = (pattern) => globSync(pattern).map((file) => file.replaceAll(sep, '/'));
+
 /** The files of the patterns, without those of the patterns that start with `!`. */
 function matching(patterns) {
   const without = patterns.filter((p) => p.startsWith('!')).map((p) => p.slice(1));
-  const left = new Set(without.flatMap((pattern) => globSync(pattern)));
+  const left = new Set(without.flatMap(glob));
   const files = new Set();
   for (const pattern of patterns.filter((p) => !p.startsWith('!'))) {
-    const found = globSync(pattern);
+    const found = glob(pattern);
     if (!found.length) throw new Error(`No file matches ${pattern}`);
     for (const file of found) if (!left.has(file)) files.add(file);
   }
