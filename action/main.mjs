@@ -21,8 +21,10 @@ const RELEASES = 'https://github.com/nullptrerror/pave-core/releases/download';
 
 /** The archives that run on a system, the best one first. */
 const TARGETS = {
-  'linux-x64': ['x86_64-unknown-linux-musl', 'x86_64-unknown-linux-gnu'],
-  'linux-arm64': ['aarch64-unknown-linux-musl'],
+  'linux-x64': ['x86_64-unknown-linux-gnu'],
+  'linux-arm64': ['aarch64-unknown-linux-gnu'],
+  'musl-x64': ['x86_64-unknown-linux-musl'],
+  'musl-arm64': ['aarch64-unknown-linux-musl'],
   'darwin-x64': ['x86_64-apple-darwin'],
   'darwin-arm64': ['aarch64-apple-darwin'],
   'win32-x64': ['x86_64-pc-windows-msvc'],
@@ -63,7 +65,9 @@ async function download(version, name) {
 
 /** Unpacks the program for this system and returns its path. */
 async function install(version) {
-  const system = `${process.platform}-${process.arch}`;
+  // Alpine and similar systems do not have glibc, which the other programs for Linux need.
+  const musl = process.platform === 'linux' && !process.report.getReport().header.glibcVersionRuntime;
+  const system = `${musl ? 'musl' : process.platform}-${process.arch}`;
   const sums = lines((await download(version, 'SHA256SUMS.txt')).toString());
   const archives = sums.map((line) => line.split(/\s+\*?/, 2));
   const found = (TARGETS[system] ?? [])

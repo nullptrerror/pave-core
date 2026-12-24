@@ -18,8 +18,10 @@ const PLATFORMS = {
   'aarch64-pc-windows-msvc': 'Windows, ARM',
   'aarch64-apple-darwin': 'macOS, Apple silicon',
   'x86_64-apple-darwin': 'macOS, Intel',
-  'x86_64-unknown-linux-musl': 'Linux, x86-64',
-  'aarch64-unknown-linux-musl': 'Linux, ARM',
+  'x86_64-unknown-linux-gnu': 'Linux, x86-64',
+  'aarch64-unknown-linux-gnu': 'Linux, ARM',
+  'x86_64-unknown-linux-musl': 'Linux, x86-64, static, such as for Alpine',
+  'aarch64-unknown-linux-musl': 'Linux, ARM, static, such as for Alpine',
 };
 
 const options = {};

@@ -35,8 +35,8 @@ function archive(target, { optional = false } = {}) {
 
 const mac = { arm: archive(/aarch64-apple/), intel: archive(/x86_64-apple/) };
 const linux = {
-  arm: archive(/aarch64-unknown-linux/, { optional: true }),
-  intel: archive(/x86_64-unknown-linux/),
+  arm: archive(/aarch64-unknown-linux-gnu/, { optional: true }),
+  intel: archive(/x86_64-unknown-linux-gnu/),
 };
 const windows = {
   '64bit': archive(/x86_64-pc-windows/),

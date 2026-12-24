@@ -1,33 +1,47 @@
-name: Speed of the static program (temporary)
+name: Speed of the program for older systems (temporary)
 on:
   push:
     branches: [feat/install-places]
 permissions:
   contents: read
 jobs:
-  speed:
+  old:
+    runs-on: ubuntu-latest
+    container: quay.io/pypa/manylinux_2_28_x86_64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.0
+      - run: cargo build --profile dist --locked -p pave-cli && cp target/dist/pave pave-old
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tmp-old
+          path: pave-old
+  new:
+    needs: old
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.99.0
-          targets: x86_64-unknown-linux-musl
       - uses: Swatinem/rust-cache@v2
-      - run: sudo apt-get install --yes musl-tools
+      - uses: actions/download-artifact@v4
+        with:
+          name: tmp-old
       - run: |
-          cargo build --profile dist --locked -p pave-cli &
-          wait
-          cargo build --profile dist --locked -p pave-cli --target x86_64-unknown-linux-musl
+          chmod +x pave-old
+          objdump -T pave-old | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1
+          cargo build --profile dist --locked -p pave-cli
           cargo run --release -p pave-core --example large_document target/large.pdf
       - name: Compare
         run: |
-          ls -l target/large.pdf target/dist/pave target/x86_64-unknown-linux-musl/dist/pave
           python3 - <<'P'
-          import subprocess,time,statistics,os
-          G='target/dist/pave'; M='target/x86_64-unknown-linux-musl/dist/pave'
+          import subprocess,time,statistics
+          G='target/dist/pave'; M='./pave-old'
           t={G:[],M:[]}
-          for i in range(9):
+          for i in range(15):
               for p in (G,M) if i%2 else (M,G):
                   a=time.perf_counter(); subprocess.run([p,'target/large.pdf','--minify','-o','/dev/null'],check=True); t[p].append(time.perf_counter()-a)
           for p in t: print(p,'median %.3f s, min %.3f, max %.3f'%(statistics.median(t[p]),min(t[p]),max(t[p])))

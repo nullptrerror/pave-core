@@ -6,8 +6,8 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ### What is new
 
-- **The program for Linux runs on any distribution.** The one of 0.2.1 needs glibc 2.38 and does not start on Ubuntu 22.04, Debian 12, Red Hat Enterprise Linux 9 or Alpine. The archives for Linux now have `linux-musl` in their names instead of `linux-gnu`.
-- Programs for Linux and Windows on ARM.
+- **The program for Linux runs on older systems.** The one of 0.2.1 needs glibc 2.38, so it does not start on Ubuntu 22.04, Debian 12 or Red Hat Enterprise Linux 9. Now it needs 2.28, from 2018.
+- Programs for Linux and Windows on ARM, and static ones for Alpine and other systems without glibc.
 - Installation with Homebrew, Scoop and `cargo binstall`, and an action for GitHub workflows. The [guide](https://github.com/nullptrerror/pave-core/blob/main/crates/pave-cli/README.md) has the commands.
 
 ### What is better

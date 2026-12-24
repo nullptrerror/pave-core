@@ -14,7 +14,9 @@ A command line program that checks the accessibility of PDFs: PDF/UA-1 (ISO 1428
 
 `cargo binstall`, the programs for Linux and Windows on ARM, and the GitHub Action below need version 0.3.0 or newer.
 
-The programs are not signed, so Windows and macOS may warn about a download. The ones for Linux need no libraries and run on any distribution.
+The programs for Linux run on systems since 2018, such as Debian 10 and Red Hat Enterprise Linux 8. For Alpine and others without glibc, take the archive with `musl` in its name. It runs anywhere, but takes longer to scan.
+
+The programs are not signed, so Windows and macOS may warn about a download.
 
 ## Usage
 
