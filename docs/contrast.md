@@ -14,6 +14,8 @@
 
 Each letter is measured at nine points in its middle, and the median counts. The letter with the least contrast decides for its string.
 
+Strings beside each other on a line are one place in the report, which quotes their text and gives the least contrast of them. Many programs paint a line in several strings, and browsers often one for each letter. A place ends where the size of the text or its contrast changes (by more than a tenth), at a text that can be read, and at a gap between columns.
+
 ## Backgrounds
 
 Everything that the page paints before a text counts: boxes, lines, pictures, gradients, patterns and other texts, with their transparency, blend modes and soft masks. Where nothing is painted, the paper is white.

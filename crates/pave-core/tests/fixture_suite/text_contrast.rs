@@ -183,6 +183,38 @@ pub fn artifacts() -> Vec<u8> {
     d.finish()
 }
 
+/// Lines that are painted in pieces, as browsers do when they round the place of each letter.
+pub fn lines_in_pieces() -> Vec<u8> {
+    let mut d = basic();
+    let p = d.elem(None, "P");
+    let mcid = d.mcid(p, 0);
+    let mut content = format!("/P <</MCID {mcid}>> BDC BT /F1 10 Tf");
+    let mut paint = |gray: &str, y: u32, mut x: u32, text: &str| {
+        for letter in text.chars() {
+            if letter != ' ' {
+                content.push_str(&format!(" {gray} g 1 0 0 1 {x} {y} Tm ({letter}) Tj"));
+            }
+            x += 6;
+        }
+        x
+    };
+    // A line in one colour, and the next one, which is only a warning.
+    paint("0.7", 150, 72, "Pale line");
+    paint("0.4", 135, 72, "Grey line");
+    // Two colours, then a word that can be read between two that cannot.
+    let x = paint("0.7", 120, 72, "One");
+    paint("0.9", 120, x, "two");
+    let x = paint("0.7", 105, 72, "Left");
+    let x = paint("0", 105, x, "good");
+    paint("0.7", 105, x, "right");
+    // Two columns.
+    paint("0.7", 90, 72, "Column");
+    paint("0.7", 90, 200, "Column");
+    content.push_str(" ET EMC");
+    d.draw(0, &content);
+    d.finish()
+}
+
 /// A function whose type does not exist.
 fn unknown_function() -> Dictionary {
     dictionary! { "FunctionType" => 9, "Domain" => vec![0.into(), 1.into()] }

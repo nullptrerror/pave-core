@@ -1,0 +1,221 @@
+{
+  "schemaVersion": "2.1",
+  "detail": "compact",
+  "document": {
+    "fileName": "contrast-lines.pdf",
+    "pages": 1,
+    "sizeBytes": 9146
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "passed",
+      "counts": {
+        "passed": 180,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "version": "2.2",
+      "level": "AA",
+      "counts": {
+        "passed": 173,
+        "warned": 0,
+        "failed": 7
+      },
+      "coverage": {
+        "partlyChecked": [
+          "1.3.1",
+          "1.3.2",
+          "1.4.3",
+          "2.4.2",
+          "3.1.1",
+          "3.1.2"
+        ],
+        "nothingToCheck": [
+          "1.1.1",
+          "2.4.3",
+          "2.4.4",
+          "3.2.1",
+          "4.1.2"
+        ],
+        "notChecked": [
+          "1.2.1",
+          "1.2.2",
+          "1.2.3",
+          "1.2.4",
+          "1.2.5",
+          "1.3.3",
+          "1.3.4",
+          "1.3.5",
+          "1.4.1",
+          "1.4.2",
+          "1.4.4",
+          "1.4.5",
+          "1.4.10",
+          "1.4.11",
+          "1.4.12",
+          "1.4.13",
+          "2.1.1",
+          "2.1.2",
+          "2.1.4",
+          "2.2.1",
+          "2.2.2",
+          "2.3.1",
+          "2.4.1",
+          "2.4.5",
+          "2.4.6",
+          "2.4.7",
+          "2.4.11",
+          "2.5.1",
+          "2.5.2",
+          "2.5.3",
+          "2.5.4",
+          "2.5.7",
+          "2.5.8",
+          "3.2.2",
+          "3.2.3",
+          "3.2.4",
+          "3.2.6",
+          "3.3.1",
+          "3.3.2",
+          "3.3.3",
+          "3.3.4",
+          "3.3.7",
+          "3.3.8",
+          "4.1.3"
+        ]
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 6,
+        "warned": 1,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "text-contrast/below-aa",
+      "caption": "Text contrast is below the WCAG AA minimum",
+      "status": "failed",
+      "standards": [
+        "wcag"
+      ],
+      "references": [
+        "WCAG 2.2, 1.4.3 (AA)"
+      ],
+      "occurrenceCount": 7,
+      "pages": {
+        "1": 7
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 148.0,
+            "right": 126.0,
+            "top": 158.0
+          },
+          "context": "Contrast ratio 2.11:1 (minimum 4.5:1 for normal text, 10.0 pt): \"Pale line\""
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 118.0,
+            "right": 90.0,
+            "top": 128.0
+          },
+          "context": "Contrast ratio 2.11:1 (minimum 4.5:1 for normal text, 10.0 pt): \"One\""
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 90.0,
+            "bottom": 118.0,
+            "right": 108.0,
+            "top": 128.0
+          },
+          "context": "Contrast ratio 1.25:1 (minimum 4.5:1 for normal text, 10.0 pt): \"two\""
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 103.0,
+            "right": 96.0,
+            "top": 113.0
+          },
+          "context": "Contrast ratio 2.11:1 (minimum 4.5:1 for normal text, 10.0 pt): \"Left\""
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 120.0,
+            "bottom": 103.0,
+            "right": 150.0,
+            "top": 113.0
+          },
+          "context": "Contrast ratio 2.11:1 (minimum 4.5:1 for normal text, 10.0 pt): \"right\""
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 88.0,
+            "right": 108.0,
+            "top": 98.0
+          },
+          "context": "Contrast ratio 2.11:1 (minimum 4.5:1 for normal text, 10.0 pt): \"Column\""
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 200.0,
+            "bottom": 88.0,
+            "right": 236.0,
+            "top": 98.0
+          },
+          "context": "Contrast ratio 2.11:1 (minimum 4.5:1 for normal text, 10.0 pt): \"Column\""
+        }
+      ]
+    },
+    {
+      "id": "text-contrast/below-aaa",
+      "caption": "Text contrast is below the WCAG AAA level",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "WCAG 2.2, 1.4.6 (AAA)"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 133.0,
+            "right": 126.0,
+            "top": 143.0
+          },
+          "context": "Contrast ratio 5.74:1 (enhanced 7.0:1 recommended for normal text, 10.0 pt): \"Grey line\""
+        }
+      ]
+    }
+  ]
+}

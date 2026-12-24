@@ -15,6 +15,7 @@ use crate::pdf_utils::{get_dict, get_dict_entry};
 use crate::render::{parse_object_id, BackdropScene, SharedImageCache, TextPaintStyle, Work};
 use crate::rules::field_outline::{self, Outline};
 use crate::rules::readable::is_shown;
+use crate::rules::text_runs::TextRun;
 use crate::text::Glyph;
 use lopdf::Document;
 #[cfg(not(target_arch = "wasm32"))]
@@ -108,7 +109,7 @@ const LOST_APPEARANCE: &str =
     "Text contrast could not be checked: the appearance of an annotation cannot be read";
 
 /// What a text with little contrast is reported as.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 enum Level {
     BelowAa,
     BelowAaa,
@@ -117,6 +118,7 @@ enum Level {
 }
 
 /// The contrast of a string, and what decides how much it needs.
+#[derive(Clone, Copy)]
 struct Measured {
     ratio: f64,
     points: f64,
@@ -143,6 +145,64 @@ impl Measured {
     }
 }
 
+/// What a report says about a string.
+#[derive(Clone, Copy)]
+enum Lack {
+    Contrast {
+        level: Level,
+        /// The least contrast of the strings before it that it belongs to.
+        least: Measured,
+        /// Its own contrast.
+        ratio: f64,
+    },
+    Unknown(&'static str),
+}
+
+impl Lack {
+    /// Whether a string beside this one belongs to it. Its contrast can differ a little, because the
+    /// background can be a gradient or a picture.
+    fn goes_on(&self, next: &Self) -> bool {
+        const DIFFERENCE: f64 = 0.1;
+        match (self, next) {
+            (
+                Self::Contrast {
+                    level,
+                    least,
+                    ratio,
+                },
+                Self::Contrast {
+                    level: next_level,
+                    least: next,
+                    ratio: next_ratio,
+                },
+            ) => {
+                level == next_level
+                    && least.is_large == next.is_large
+                    && (least.points - next.points).abs() < 0.05
+                    && (ratio - next_ratio).abs() <= DIFFERENCE * ratio
+            }
+            (Self::Unknown(reason), Self::Unknown(next)) => reason == next,
+            _ => false,
+        }
+    }
+
+    /// Both together, with the contrast of the worse one.
+    fn joined(self, next: Self) -> Self {
+        match (self, next) {
+            (Self::Contrast { least, .. }, Self::Contrast { level, ratio, .. })
+                if least.ratio < ratio =>
+            {
+                Self::Contrast {
+                    level,
+                    least,
+                    ratio,
+                }
+            }
+            _ => next,
+        }
+    }
+}
+
 #[derive(Default)]
 struct PageContrastOutput {
     passes: usize,
@@ -158,19 +218,41 @@ struct PageContrastOutput {
 }
 
 impl PageContrastOutput {
-    fn record(&mut self, mut place: Occurrence, text: &Measured) {
+    /// Counts a string, and says what a report has to say about it.
+    fn judge(&mut self, text: Measured) -> Option<Lack> {
         let [aa, aaa] = text.needs();
-        if text.is_below(aa) {
-            place.context = Some(text.describe(&format!("minimum {aa:.1}:1")));
-            self.issues.push((Level::BelowAa, place));
-            return;
-        }
-        self.passes += 1;
-        if text.is_below(aaa) {
-            let least = format!("enhanced {aaa:.1}:1 recommended");
-            place.context = Some(text.describe(&least));
-            self.issues.push((Level::BelowAaa, place));
-        }
+        let is_failure = text.is_below(aa);
+        self.passes += usize::from(!is_failure);
+        let level = match is_failure {
+            true => Level::BelowAa,
+            false => Level::BelowAaa,
+        };
+        text.is_below(aaa).then_some(Lack::Contrast {
+            level,
+            least: text,
+            ratio: text.ratio,
+        })
+    }
+
+    /// Records strings that stand beside each other. `place` quotes their text.
+    fn record(&mut self, mut place: Occurrence, lack: Lack) {
+        let (level, text) = match lack {
+            Lack::Contrast { level, least, .. } => (level, least),
+            Lack::Unknown(reason) => {
+                self.unchecked.push((reason, place));
+                return;
+            }
+        };
+        let [aa, aaa] = text.needs();
+        let ratio = text.describe(&match level {
+            Level::BelowAaa => format!("enhanced {aaa:.1}:1 recommended"),
+            Level::BelowAa | Level::Artifact => format!("minimum {aa:.1}:1"),
+        });
+        place.context = Some(match place.context {
+            Some(quoted) => format!("{ratio}: {quoted}"),
+            None => ratio,
+        });
+        self.issues.push((level, place));
     }
 
     /// Records a string of an artifact. All strings of the artifact `number` are one place, with
@@ -514,6 +596,8 @@ fn evaluate_page_contrast(
         bold_fonts: HashMap::new(),
         run_entries: Vec::new(),
         cell_entries: Vec::new(),
+        run: TextRun::default(),
+        lack: None,
         out: PageContrastOutput::default(),
     };
     // The content comes first, so artifacts cannot use up the work for it.
@@ -523,6 +607,7 @@ fn evaluate_page_contrast(
                 check.check_text(index, leaf);
             }
         }
+        check.end_run();
     }
     if page.lacks_appearances {
         let place = Occurrence::at(Some(page.page_number), None);
@@ -720,10 +805,38 @@ struct PageCheck<'a> {
     bold_fonts: HashMap<usize, bool>,
     run_entries: Vec<u32>,
     cell_entries: Vec<u32>,
+    /// The strings that are beside each other so far, and what is reported about them.
+    run: TextRun,
+    lack: Option<Lack>,
     out: PageContrastOutput,
 }
 
 impl<'a> PageCheck<'a> {
+    /// Reports a string together with those beside it. One that has no lack ends them.
+    fn report(&mut self, leaf: &Leaf, string: usize, lack: Option<Lack>) {
+        let goes_on = |next: &Lack| self.lack.is_some_and(|lack| lack.goes_on(next));
+        if !lack.as_ref().is_some_and(goes_on) {
+            self.end_run();
+        }
+        let Some(lack) = lack else { return };
+        let before = self.run.add(self.page.page_number, leaf, string);
+        self.lack = Some(match (self.lack, before) {
+            (Some(last), None) => last.joined(lack),
+            (Some(last), Some(place)) => {
+                self.out.record(place, last);
+                lack
+            }
+            (None, _) => lack,
+        });
+    }
+
+    fn end_run(&mut self) {
+        let place = self.run.take(self.page.page_number);
+        if let (Some(place), Some(lack)) = (place, self.lack.take()) {
+            self.out.record(place, lack);
+        }
+    }
+
     fn check_text(&mut self, index: usize, leaf: &Leaf) {
         let paints = Paint::all_of(leaf);
         if paints.is_empty() {
@@ -761,7 +874,6 @@ impl<'a> PageCheck<'a> {
                     Contrast::Unknown(reason) => unknown = Some(reason),
                 }
             }
-            let place = Occurrence::at(Some(self.page.page_number), leaf.bounds(item));
             let text = best.map(|ratio| Measured {
                 ratio,
                 points,
@@ -774,10 +886,16 @@ impl<'a> PageCheck<'a> {
                 (Some(text), _) if leaf.artifact => {
                     let artifact = leaf.marks.iter().find(|mark| mark.tag == "Artifact");
                     let number = artifact.and_then(|mark| mark.seq);
+                    let place = Occurrence::at(Some(self.page.page_number), leaf.bounds(item));
                     self.out.record_artifact(place, &text, number);
                 }
-                (Some(text), _) => self.out.record(place, &text),
-                (None, Some(reason)) if !leaf.artifact => self.out.unchecked.push((reason, place)),
+                (Some(text), _) => {
+                    let lack = self.out.judge(text);
+                    self.report(leaf, item, lack);
+                }
+                (None, Some(reason)) if !leaf.artifact => {
+                    self.report(leaf, item, Some(Lack::Unknown(reason)));
+                }
                 _ => {}
             }
             if self.out.gave_up {

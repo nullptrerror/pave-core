@@ -572,6 +572,36 @@ fn texts_are_measured_as_they_are_painted() {
 }
 
 /// A background is not ignored if its colour is unknown.
+/// A line is one place, however many strings paint it.
+#[test]
+fn light_text_is_listed_by_lines() {
+    let name = "contrast-lines";
+    let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+    let contexts = |id: &str| -> Vec<_> {
+        let issue = report.issues.iter().find(|issue| issue.id == id).unwrap();
+        let places = issue.occurrences.iter();
+        places.map(|place| place.context.clone().unwrap()).collect()
+    };
+    let low = |ratio: &str, text: &str| {
+        format!("Contrast ratio {ratio}:1 (minimum 4.5:1 for normal text, 10.0 pt): \"{text}\"")
+    };
+    assert_eq!(
+        contexts("text-contrast/below-aa"),
+        [
+            low("2.11", "Pale line"),
+            low("2.11", "One"),
+            low("1.25", "two"),
+            low("2.11", "Left"),
+            low("2.11", "right"),
+            low("2.11", "Column"),
+            low("2.11", "Column"),
+        ]
+    );
+    let grey =
+        "Contrast ratio 5.74:1 (enhanced 7.0:1 recommended for normal text, 10.0 pt): \"Grey line\"";
+    assert_eq!(contexts("text-contrast/below-aaa"), [grey]);
+}
+
 #[test]
 fn unknown_backgrounds_are_pointed_out() {
     let name = "contrast-background-lost";

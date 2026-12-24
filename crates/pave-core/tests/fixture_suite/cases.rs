@@ -2867,6 +2867,7 @@ fixtures! { contrast;
     "contrast-bold-stroke" => "14 pt text at 3.55:1 that is bold because of a stroke in the colour of its fill passes WCAG 1.4.3 AA; with a hairline or a stroke in another colour it is not bold", text_contrast::bold_by_stroke;
     "contrast-bold-font" => "14 pt text at 3.55:1 in fonts with the weight 600 or a condensed width fails WCAG 1.4.3 AA; in bold fonts it passes", text_contrast::bold_by_font;
     "contrast-artifact" => "a light footer and another light artifact are pointed out, a watermark and a background are not", text_contrast::artifacts;
+    "contrast-lines" => "light text that is painted letter by letter: a line in one colour is one place, and so is each part of a line in another colour, on the other side of a word that can be read, or in another column", text_contrast::lines_in_pieces;
     "contrast-background-lost" => "black text on boxes whose colour, shading or pattern cannot be read gives text-contrast/not-checked; it does not where white paint covers the box or nothing is painted", text_contrast::lost_backgrounds;
     "contrast-stencil" => "white text on image masks (ISO 32000-1, 8.9.6.2): on a black one it passes, on one that is painted with a light gradient it fails WCAG 1.4.3 AA at 1.61:1", text_contrast::stencils;
     "contrast-mesh" => "black text on the same gradient as an axial shading and as meshes of the types 4 to 7 (ISO 32000-1, 8.7.4.5), which gives 1.31:1 for all of them, and on the background of a shading pattern beside its mesh, 1.66:1", text_contrast::meshes;

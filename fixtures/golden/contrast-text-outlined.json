@@ -126,7 +126,7 @@
             "right": 105.6,
             "top": 611.2
           },
-          "context": "Contrast ratio 1.61:1 (minimum 4.5:1 for normal text, 14.0 pt)"
+          "context": "Contrast ratio 1.61:1 (minimum 4.5:1 for normal text, 14.0 pt): \"Text\""
         },
         {
           "pageNumber": 1,
@@ -136,7 +136,7 @@
             "right": 105.6,
             "top": 531.2
           },
-          "context": "Contrast ratio 1.61:1 (minimum 4.5:1 for normal text, 14.0 pt)"
+          "context": "Contrast ratio 1.61:1 (minimum 4.5:1 for normal text, 14.0 pt): \"Text\""
         },
         {
           "pageNumber": 1,
@@ -146,7 +146,7 @@
             "right": 105.6,
             "top": 491.2
           },
-          "context": "Contrast ratio 1.61:1 (minimum 4.5:1 for normal text, 14.0 pt)"
+          "context": "Contrast ratio 1.61:1 (minimum 4.5:1 for normal text, 14.0 pt): \"Text\""
         }
       ]
     }
