@@ -3417,6 +3417,84 @@ fn structure_below_the_depth_limit_does_not_pass() {
         .any(|i| i.id == "structure-tree/not-checked"));
 }
 
+/// The report on a file with these objects. The first is the catalog.
+fn report_on(objects: &[String]) -> pave_core::ScanReport {
+    let mut pdf = "%PDF-1.7\n".to_string();
+    for (i, object) in objects.iter().enumerate() {
+        pdf += &format!("{} 0 obj\n{object}\nendobj\n", i + 1);
+    }
+    pdf += "trailer <</Root 1 0 R>>\n";
+    Scanner::scan_bytes(pdf.as_bytes(), "objects.pdf", None).expect("scan")
+}
+
+fn has_finding(report: &pave_core::ScanReport, id: &str) -> bool {
+    report.issues.iter().any(|issue| issue.id == id)
+}
+
+/// A list of kids can have elements without an object number, and several elements can share it.
+/// If such an element were read each time, the few objects below would stand for 2^256 of them.
+#[test]
+fn elements_without_an_object_number_are_read_once() {
+    let catalog = "<</Type/Catalog/Pages 2 0 R/StructTreeRoot 4 0 R>>";
+    let pages = "<</Type/Pages/Kids[3 0 R]/Count 1>>";
+    let page = "<</Type/Page/Parent 2 0 R/MediaBox[0 0 99 99]>>";
+    let mut objects = [catalog, pages, page, "<</Type/StructTreeRoot/K 5 0 R>>"].map(String::from);
+    let list = |next: usize| {
+        let element = format!("<</S/Div/P 4 0 R/K {next} 0 R>>");
+        format!("[{element}{element}]")
+    };
+    // The list contains itself.
+    let report = report_on(&[&objects[..], &[list(5)]].concat());
+    assert!(has_finding(&report, "file-syntax/structure-loop"));
+    // Each list leads to the next one.
+    objects[3] = "<</Type/StructTreeRoot/K 6 0 R>>".into();
+    let lists = (6..206).map(|at| list(at + 1)).collect::<Vec<_>>();
+    let report = report_on(&[&objects[..], &["null".into()], &lists].concat());
+    assert!(has_finding(&report, "file-syntax/structure-parents"));
+    assert!(!has_finding(&report, "file-syntax/structure-loop"));
+}
+
+/// Many elements that share a long list of kids are not all checked, and neither are many pages
+/// that share a long list of annotations.
+#[test]
+fn long_lists_that_many_share_are_not_read_for_all_of_them() {
+    let numbers =
+        |ids: std::ops::Range<usize>| -> String { ids.map(|id| format!("{id} 0 R ")).collect() };
+    let file = |sharing: usize, entries: usize| {
+        let first = 6 + sharing;
+        let list = format!("[{}]", "null ".repeat(entries));
+        let mut objects = vec![
+            "<</Type/Catalog/Pages 2 0 R/StructTreeRoot 3 0 R>>".to_string(),
+            format!(
+                "<</Type/Pages/Count {sharing}/Kids[{}]>>",
+                numbers(6..first)
+            ),
+            format!(
+                "<</Type/StructTreeRoot/K[{}]>>",
+                numbers(first..first + sharing)
+            ),
+            list.clone(),
+            list,
+        ];
+        let page = "<</Type/Page/Parent 2 0 R/MediaBox[0 0 99 99]/Annots 5 0 R>>";
+        objects.extend(vec![page.to_string(); sharing]);
+        let element = "<</Type/StructElem/S/P/P 3 0 R/Pg 6 0 R/K 4 0 R>>";
+        objects.extend(vec![element.to_string(); sharing]);
+        report_on(&objects)
+    };
+    let unchecked = ["structure-tree/not-checked", "annotations/not-checked"];
+    let few = file(11, 100);
+    let many = file(11, 150_000);
+    for id in unchecked {
+        assert!(!has_finding(&few, id), "{id}");
+        let issue = many.issues.iter().find(|issue| issue.id == id);
+        // The first one is read, and then 1,000,000 entries again: six more lists.
+        assert_eq!(issue.expect(id).occurrences.len(), 4, "{id}");
+    }
+    assert!(!many.scan.engine_completed);
+    assert_ne!(many.results.pdfua.status, "passed");
+}
+
 /// A font program over the limit is not checked, and the report does not say that it conforms.
 #[test]
 fn a_font_program_over_the_limit_does_not_pass() {

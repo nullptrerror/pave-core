@@ -132,6 +132,9 @@ fn links_of(
     (!links.is_empty()).then_some(links)
 }
 
+/// Areas that are read of a link. It has one for each line of its text.
+const MAX_AREAS: usize = 1000;
+
 /// Where a link can be clicked: its `/QuadPoints` if they are all in its rectangle, or else that
 /// (ISO 32000-1, Table 173).
 fn areas(doc: &Document, link: &Dictionary, rect: Bounds) -> Vec<Bounds> {
@@ -140,6 +143,7 @@ fn areas(doc: &Document, link: &Dictionary, rect: Bounds) -> Vec<Bounds> {
     let points: Vec<f64> = points
         .into_iter()
         .flatten()
+        .take(8 * MAX_AREAS)
         .filter_map(|p| number(doc, p))
         .collect();
     let (corners, _) = points.as_chunks::<2>();

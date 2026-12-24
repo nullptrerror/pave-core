@@ -13,6 +13,8 @@ pub struct ValidationContext<'a> {
     pub doc: &'a Document,
     pub catalog: &'a Dictionary,
     pub pages: BTreeMap<u32, ObjectId>,
+    /// The pages whose annotations are not read, by the address of their dictionaries.
+    unread_annotations: HashSet<usize>,
     pub role_map: RoleMap,
     /// The part of PDF/UA that the file is checked against: 2 if its metadata names it, else 1.
     pub part: u32,
@@ -121,6 +123,12 @@ fn number_tree_defect(
     Ok(span)
 }
 
+fn listed_annotations<'a>(doc: &'a Document, page: &'a Dictionary) -> &'a [Object] {
+    page.get_opt(b"Annots")
+        .and_then(|annots| get_array(doc, annots))
+        .map_or(&[], Vec::as_slice)
+}
+
 /// The document catalog, or why there is none to read.
 pub(crate) fn catalog_of(doc: &Document) -> Result<&Dictionary, String> {
     doc.catalog().map_err(|e| {
@@ -189,9 +197,18 @@ impl<'a> ValidationContext<'a> {
             parent_tree_defect = checked.err().map(str::to_string);
         }
 
+        let mut lists = SharedLists::default();
+        let dictionaries = pages.values().filter_map(|&page| doc.get_object(page).ok());
+        let unread_annotations = dictionaries
+            .filter_map(|page| get_dict(doc, page))
+            .filter(|page| !lists.reads(listed_annotations(doc, page)))
+            .map(|page| std::ptr::from_ref(page) as usize)
+            .collect();
+
         Ok(Self {
             doc,
             catalog,
+            unread_annotations,
             pages,
             role_map,
             part: declared.filter(|&part| part == 2).unwrap_or(1),
@@ -203,11 +220,19 @@ impl<'a> ValidationContext<'a> {
         })
     }
 
-    /// The entries of the `/Annots` array of `page`.
+    /// The entries of the `/Annots` array of `page`, or none if they are not read.
     pub fn page_annotations(&self, page: &'a Dictionary) -> &'a [Object] {
-        page.get_opt(b"Annots")
-            .and_then(|annots| get_array(self.doc, annots))
-            .map_or(&[], Vec::as_slice)
+        if self.reads_annotations(page) {
+            listed_annotations(self.doc, page)
+        } else {
+            &[]
+        }
+    }
+
+    /// Whether the annotations of `page` are read. They are, unless many pages share a list.
+    pub fn reads_annotations(&self, page: &Dictionary) -> bool {
+        let page = std::ptr::from_ref(page) as usize;
+        !self.unread_annotations.contains(&page)
     }
 
     /// Looks up `key` in the document's ParentTree.

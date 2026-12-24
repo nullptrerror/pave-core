@@ -651,7 +651,7 @@ fn has_label(model: &StructureModel, form: Node) -> bool {
             .kid_elements(index)
             .any(|kid| model.elements[kid].mapped == "Lbl"),
         None => crate::structure_model::kids(model.doc, form.dict)
-            .into_iter()
+            .iter()
             .filter_map(|kid| get_dict(model.doc, kid))
             .any(|kid| {
                 let role = get_dict_entry(model.doc, kid, b"S").and_then(structure_type);

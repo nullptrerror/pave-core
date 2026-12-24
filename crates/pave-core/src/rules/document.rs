@@ -222,6 +222,14 @@ pub fn check_structure_kids(
             model.place(index),
         );
     }
+    for &index in &model.unread_kids {
+        collector.add_unchecked(
+            "structure-tree/not-checked",
+            "Structure elements share long lists of kids, which were not read for all of them",
+            ALL,
+            model.place(index),
+        );
+    }
     for (index, element) in model.elements.iter().enumerate() {
         for (id, message) in model.structure_defects(index) {
             let location = model.place(index);
