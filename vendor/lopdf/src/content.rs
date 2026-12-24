@@ -103,6 +103,10 @@ pub enum ContentEachError<'a, E> {
 }
 
 impl Operations {
+    /// PAVE: how many values one operation can have, with those in arrays and dictionaries.
+    /// [`Operations::for_each_fast`] ends at an operation with more.
+    pub const MAX_VALUES: usize = crate::limits::OPERATION_VALUES;
+
     /// The operands a list holds before a new one is started (56-byte objects: 224 KiB).
     pub(crate) const CHUNK: usize = 4096;
 

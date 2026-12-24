@@ -7,7 +7,7 @@
 
 use crate::content_model::PageContent;
 use std::cell::Cell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 
@@ -31,8 +31,8 @@ pub const RECORD_BYTES: u64 = 1000;
 pub const GLYPH_BYTES: u64 = 125;
 /// Estimated bytes for a string of a text operation: while its page is read, and later.
 pub const STRING_BYTES: u64 = 500;
-/// Bytes for an object's reference to a clip path that applies to it.
-pub const CLIP_USE_BYTES: u64 = 8;
+/// Bytes for a clip path in a list of those that apply to an object.
+pub const CLIP_USE_BYTES: u64 = 12;
 const KEPT_STRING_BYTES: u64 = 75;
 
 /// Memory that the content of `page` takes, roughly, without [`PageShare::extra`]. It only counts
@@ -41,7 +41,6 @@ pub fn cost(page: &PageContent) -> u64 {
     let leaves = page.painted().map(|leaf| {
         leaf.strings.items().len() as u64 * GLYPH_BYTES
             + leaf.strings.len() as u64 * KEPT_STRING_BYTES
-            + leaf.clip_shapes.len() as u64 * CLIP_USE_BYTES
     });
     let records = (page.painted_len() + page.marked.len()) as u64;
     let packed = page
@@ -51,16 +50,21 @@ pub fn cost(page: &PageContent) -> u64 {
     records * RECORD_BYTES + leaves.sum::<u64>() + packed as u64
 }
 
-/// Work for reading a page, in decoded bytes. An operation takes about as long as 8 of them.
-pub fn work(decoded_bytes: usize, operations: usize) -> u64 {
-    decoded_bytes as u64 + 8 * operations as u64
+/// Work for reading a page, in decoded bytes: one takes about 2 ns. An operation takes about as
+/// long as 32 of them, and so does an operand that is read on its own. The operands of operations
+/// that only have numbers are read together, and count with them.
+pub fn work(decoded_bytes: usize, operations: usize, operands: usize) -> u64 {
+    decoded_bytes as u64 + 32 * (operations as u64 + operands as u64)
 }
 
+/// Work for starting to read a form, also if there is hardly anything in it.
+pub const FORM_WORK: u64 = 512;
+
 /// Work for reading all pages of a document whose streams have `stream_bytes`. The busiest of
-/// about 12,000 files needs 48 million. Page content seldom decodes to 16 times its size, unless
-/// pages share it.
+/// about 12,000 files needs 445 million. Page content seldom takes 64 times as much work as its
+/// stream has bytes, unless pages share it.
 pub fn max_work(stream_bytes: u64) -> u64 {
-    (1 << 30) + 16 * stream_bytes
+    (1 << 30) + 64 * stream_bytes
 }
 
 /// Keeps the pages from the first on until their content passes the limit. Pages can be added in
@@ -99,12 +103,13 @@ impl PageBudget {
         self.dropped > self.limit
     }
 
-    /// Adds a page that was read. A page is dropped once the pages before it pass the limit.
+    /// Adds a page, or what it costs by now if it is still being read. A page is dropped once the
+    /// pages before it pass the limit.
     pub fn add(&mut self, page: usize, cost: u64) {
         if !self.keeps(page) {
             return;
         }
-        self.costs.insert(page, cost);
+        self.total -= self.costs.insert(page, cost).unwrap_or(0);
         self.total += cost;
         while let Some(last) = self.costs.last_entry() {
             let before = self.total - last.get();
@@ -116,14 +121,20 @@ impl PageBudget {
             self.end = *last.key();
             last.remove();
         }
+        // No page after them is kept, also if it was not added yet.
+        if self.total > self.limit {
+            let last = self.costs.last_key_value();
+            self.end = last.map_or(self.end, |(&last, _)| self.end.min(last + 1));
+        }
     }
 }
 
-/// Room for the pages that are read at the same time.
+/// Room for the pages that are read at the same time, and the work for all pages.
 pub struct Reading {
     limit: u64,
     state: Mutex<ReadingState>,
     changed: Condvar,
+    work: Mutex<PageBudget>,
     /// The first page that will not be kept, as far as is known.
     end: AtomicUsize,
 }
@@ -132,17 +143,19 @@ pub struct Reading {
 struct ReadingState {
     bytes: u64,
     pages: usize,
-    waiting: usize,
+    /// Those that wait for more room.
+    waiting: BTreeSet<usize>,
     /// Whether one of the pages may go past the limit. The others wait until it is done.
     exceeded: bool,
 }
 
 impl Reading {
-    pub fn new(limit: u64) -> Self {
+    pub fn new(limit: u64, work: u64) -> Self {
         Self {
             limit,
             state: Mutex::default(),
             changed: Condvar::new(),
+            work: Mutex::new(PageBudget::new(work)),
             end: AtomicUsize::new(usize::MAX),
         }
     }
@@ -151,9 +164,29 @@ impl Reading {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    fn work(&self) -> MutexGuard<'_, PageBudget> {
+        self.work.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// The pages from `end` on will not be kept, so nobody has to read them to their end.
     pub fn stop_at(&self, end: usize) {
-        self.end.fetch_min(end, Ordering::Relaxed);
+        if self.end.fetch_min(end, Ordering::Relaxed) > end {
+            // Those that wait for room either know of it already, or are woken up.
+            drop(self.state());
+            self.changed.notify_all();
+        }
+    }
+
+    /// The first page that will not be kept, as far as is known.
+    pub fn end(&self) -> usize {
+        self.end.load(Ordering::Relaxed)
+    }
+
+    /// Whether pages should now be read from the first on, as there may be no work left for the
+    /// last ones. Of about 12,000 files, four need so much.
+    pub fn is_busy(&self) -> bool {
+        let work = self.work();
+        work.total + work.dropped > work.limit / 8
     }
 
     /// For one page, from before it is read until it is added to the pages that are kept.
@@ -164,32 +197,41 @@ impl Reading {
             page,
             bytes: Cell::new(SHARE_STEP),
             work: Cell::new(0),
+            counted_work: Cell::new(0),
             extra: Cell::new(0),
             exceeds: Cell::new(false),
         }
     }
 
-    /// Takes more room for a page, once there is enough. If all pages wait for more, one of them
-    /// goes past the limit, so that there is no deadlock. `exceeds`: this page does so already.
-    /// Returns whether it does now.
-    fn grow(&self, bytes: u64, exceeds: bool) -> bool {
+    /// Takes more room for a page, once there is enough. If all pages wait for more, the first of
+    /// them goes past the limit, so that there is no deadlock: the others may not be kept.
+    /// `exceeds`: this page does so already. Returns whether it does now, or nothing if the page
+    /// is not to be read any more.
+    fn grow(&self, page: usize, bytes: u64, exceeds: bool) -> Option<bool> {
         let mut state = self.state();
-        state.waiting += 1;
+        state.waiting.insert(page);
         let mut exceeds_now = exceeds;
-        while !exceeds_now && state.bytes + bytes > self.limit {
-            if state.waiting == state.pages && !state.exceeded {
+        while page < self.end() && !exceeds_now && state.bytes + bytes > self.limit {
+            let all_wait = state.waiting.len() == state.pages && !state.exceeded;
+            if all_wait && state.waiting.first() == Some(&page) {
                 state.exceeded = true;
                 exceeds_now = true;
             } else {
+                if all_wait {
+                    self.changed.notify_all();
+                }
                 state = self
                     .changed
                     .wait(state)
                     .unwrap_or_else(PoisonError::into_inner);
             }
         }
-        state.waiting -= 1;
+        state.waiting.remove(&page);
+        if page >= self.end() {
+            return None;
+        }
         state.bytes += bytes;
-        exceeds_now
+        Some(exceeds_now)
     }
 
     fn release(&self, bytes: u64) {
@@ -200,6 +242,8 @@ impl Reading {
 
 /// What a page takes without asking, and the steps in which it asks for more.
 pub const SHARE_STEP: u64 = 8 << 20;
+/// Work that a page does before the others get to know of it.
+const WORK_STEP: u64 = 4 << 20;
 
 /// The part of [`Reading`] that belongs to one page.
 pub struct PageShare<'r> {
@@ -207,6 +251,8 @@ pub struct PageShare<'r> {
     page: usize,
     bytes: Cell<u64>,
     work: Cell<u64>,
+    /// The part of it that other pages know of.
+    counted_work: Cell<u64>,
     extra: Cell<u64>,
     exceeds: Cell<bool>,
 }
@@ -219,11 +265,16 @@ impl PageShare<'_> {
         let held = self.bytes.get();
         if bytes > held {
             let bytes = bytes.next_multiple_of(SHARE_STEP);
-            let exceeds = self.reading.grow(bytes - held, self.exceeds.get());
+            let grown = self
+                .reading
+                .grow(self.page, bytes - held, self.exceeds.get());
+            let Some(exceeds) = grown else {
+                return false;
+            };
             self.exceeds.set(exceeds);
             self.bytes.set(bytes);
         }
-        self.page < self.reading.end.load(Ordering::Relaxed)
+        self.page < self.reading.end()
     }
 
     /// The page takes only `bytes` now.
@@ -247,6 +298,17 @@ impl PageShare<'_> {
 
     pub fn add_work(&self, work: u64) {
         self.work.set(self.work.get() + work);
+        if self.work.get() - self.counted_work.get() >= WORK_STEP {
+            self.count_work();
+        }
+    }
+
+    /// Lets the others know of all work so far. The pages for which there is none left stop.
+    pub fn count_work(&self) {
+        self.counted_work.set(self.work.get());
+        let mut work = self.reading.work();
+        work.add(self.page, self.work.get());
+        self.reading.stop_at(work.end());
     }
 
     /// Estimated bytes to add to the [`cost`] of the page: for its clip paths, and for what was
@@ -279,15 +341,19 @@ mod tests {
     fn pages_that_grow_wait_for_each_other_without_a_deadlock() {
         use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
         const LIMIT: u64 = 10 * SHARE_STEP;
-        let (reading, held, most) = (Reading::new(LIMIT), AtomicU64::new(0), AtomicU64::new(0));
+        let (reading, held, most) = (
+            Reading::new(LIMIT, u64::MAX),
+            AtomicU64::new(0),
+            AtomicU64::new(0),
+        );
         let largest = 8 * SHARE_STEP;
         std::thread::scope(|scope| {
             for thread in 0..8 {
                 let (reading, held, most) = (&reading, &held, &most);
                 scope.spawn(move || {
                     for page in 0..200 {
-                        let share = reading.page(page);
-                        let steps = (thread + page as u64) % 8 + 1;
+                        let share = reading.page(8 * page + thread);
+                        let steps = (thread + page) as u64 % 8 + 1;
                         for step in 1..steps {
                             assert!(share.need(step * SHARE_STEP + 1));
                             most.fetch_max(held.fetch_add(SHARE_STEP, SeqCst) + SHARE_STEP, SeqCst);
@@ -306,18 +372,75 @@ mod tests {
         let most = most.into_inner();
         assert!(most > LIMIT / 2 && most <= LIMIT + largest, "{most}");
         let state = reading.state();
-        let counts = (state.bytes, state.pages, state.waiting, state.exceeded);
+        let counts = (
+            state.bytes,
+            state.pages,
+            state.waiting.len(),
+            state.exceeded,
+        );
         assert_eq!(counts, (0, 0, 0, false));
     }
 
     #[test]
+    fn pages_stop_once_those_before_them_took_all_the_work() {
+        let reading = Reading::new(u64::MAX, 10 * WORK_STEP);
+        let pages = [0, 1, 2, 3].map(|page| reading.page(page));
+        let reads = |pages: &[PageShare]| pages.iter().filter(|page| page.need(1)).count();
+        // All are still being read. The work of a page counts for the ones after it only.
+        pages[2].add_work(11 * WORK_STEP);
+        assert_eq!(reads(&pages), 3);
+        pages[0].add_work(9 * WORK_STEP);
+        assert_eq!(reads(&pages), 3);
+        pages[1].add_work(2 * WORK_STEP);
+        assert_eq!(reads(&pages), 2);
+        pages[1].add_work(WORK_STEP);
+        pages[0].add_work(3 * WORK_STEP);
+        assert_eq!(reads(&pages), 1);
+    }
+
+    #[test]
     fn a_page_that_waited_learns_that_it_is_not_kept() {
-        let reading = Reading::new(4 * SHARE_STEP);
+        let reading = Reading::new(4 * SHARE_STEP, u64::MAX);
         let (first, last) = (reading.page(3), reading.page(4));
         assert!(first.need(3 * SHARE_STEP) && last.need(1));
         reading.stop_at(4);
         reading.stop_at(9);
         assert!(first.need(4 * SHARE_STEP) && !last.need(1));
+    }
+
+    #[test]
+    fn the_first_of_the_pages_that_all_wait_goes_on() {
+        let reading = Reading::new(4 * SHARE_STEP, u64::MAX);
+        let last = reading.page(5);
+        assert!(last.need(2 * SHARE_STEP));
+        let is_read = std::thread::scope(|scope| {
+            let first = scope.spawn(|| {
+                let first = reading.page(3);
+                let is_read = first.need(9 * SHARE_STEP);
+                reading.stop_at(4);
+                is_read
+            });
+            while reading.state().waiting.is_empty() {
+                std::thread::yield_now();
+            }
+            // It waits too, and leaves when it is not needed any more.
+            let is_read = last.need(9 * SHARE_STEP);
+            // So that the other one does not wait forever if this fails.
+            drop(last);
+            [first.join().unwrap(), is_read]
+        });
+        assert_eq!(is_read, [true, false]);
+    }
+
+    #[test]
+    fn a_file_that_takes_much_work_is_busy_long_before_the_limit() {
+        let reading = Reading::new(u64::MAX, 80 * WORK_STEP);
+        let page = reading.page(7);
+        page.add_work(10 * WORK_STEP);
+        assert!(!reading.is_busy());
+        page.add_work(WORK_STEP);
+        assert!(reading.is_busy());
+        assert_eq!(reading.end(), usize::MAX);
     }
 
     #[test]

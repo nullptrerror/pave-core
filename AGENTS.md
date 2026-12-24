@@ -56,15 +56,15 @@ The core validation engine (`crates/pave-core`), CLI binary (`crates/pave-cli`, 
 
 ## Commands
 
-- `cargo fmt --all -- --check` — verify Rust formatting across the workspace.
+- `cargo fmt --check` — verify Rust formatting across the workspace. Do not add `--all`: it formats `vendor/` too.
 - `cargo clippy --workspace --all-targets -- -D warnings` — lint all workspace crates with warnings treated as errors.
 - `cargo test --workspace` — run all `pave-core`, `pave-cli`, and `pave-wasm` unit tests.
 - `cargo build --release -p pave-cli` — build the release `pave` CLI binary (`target/release/pave`).
 - `wasm-pack build crates/pave-wasm --target web --scope nxf` — build the browser WebAssembly package (`@nxf/pave-core`).
 - `wasm-pack build crates/pave-wasm --target nodejs --scope nxf` — build the Node.js WebAssembly package for CLI/WASM parity checks.
 - `cargo deny check` — verify dependency licences (`MPL-2.0` + permissive), advisories, bans, and sources.
-- `cargo test -p zune-jpeg --no-default-features --features std --lib` — run vendored `zune-jpeg` unit tests.
-- `cargo test -p lopdf --no-default-features --lib -- --skip reader::load_document --skip toc::tests::parse_toc` — run vendored `lopdf` unit tests.
+- `cargo test --manifest-path vendor/zune-jpeg/Cargo.toml --no-default-features --features std --lib` — run vendored `zune-jpeg` unit tests.
+- `cargo test --manifest-path vendor/lopdf/Cargo.toml --no-default-features --lib -- --skip reader::load_document --skip toc::tests::parse_toc` — run vendored `lopdf` unit tests.
 - `node tools/pave/boundary-scan.mjs --tree .` — verify zero denylisted terms in the working tree.
 - `node tools/pave/neutral-check.mjs --repo . --check-sync --check-adapt` — verify neutrality, shared rules, and adapters.
 

@@ -9,6 +9,11 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 - A warning for texts of a paragraph that are read in the wrong order (`reading-order/in-paragraph`).
 - A quality warning for sentences that go on in the next paragraph element, such as at the end of a page (`paragraph-text/split`).
 
+### What is better
+
+- A small file can no longer keep a scan busy for minutes. All pages together have a limit for the work that their content takes, and those after it are listed as `page-content/not-checked`. The busiest of about 12,000 files needs less than half of it.
+- Large compressed streams are decompressed several times faster.
+
 ## 0.2.0
 
 `pave` checks more, explains better what it finds, and copes with damaged and hostile files.

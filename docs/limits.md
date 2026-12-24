@@ -22,11 +22,15 @@ Limits for the content of a page:
 | --- | --- |
 | Decoded content streams, with the forms that the page draws | 256 MiB |
 | Operations | 20,000,000 |
+| Values that one operation has, with those in its arrays and dictionaries | 1,000,000 |
 | Forms inside each other | 64 levels |
 | Saved graphics states (`q`) or marked-content sequences inside each other | 4,096 levels |
 | Filters of one stream | 16 |
 | Memory for what the page paints (estimate) | 512 MiB |
 | Memory for what all pages paint (estimate) | 1.5 GiB |
+| Work for the content of all pages | 1,073,741,824 units, and 64 more for each byte of the content streams in the file |
+
+A decoded byte is one unit of work. An operation is 32, and so is each of its values, apart from those of operations that only have numbers. Operations that take longer count for more. All pages share this limit, because a small file can use the same content on thousands of pages. The pages after the one that reaches it are not checked.
 
 ## What a report lists
 
