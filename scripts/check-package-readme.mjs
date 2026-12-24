@@ -11,7 +11,9 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync,
+} from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { extname, join, resolve } from 'node:path';
@@ -130,6 +132,13 @@ try {
   assert.match(inNode(), /pdfua: \{\s+status: 'passed'/);
   console.log('Node.js: the example works.');
 } finally {
-  // Chrome may still write to its profile.
-  rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  // Chrome may still write to its profile. The retries of rmSync do not help, because they only delete
+  // the folder again, and not the files that are new in it.
+  for (let i = 0; existsSync(folder) && i < 20; i++) {
+    try {
+      rmSync(folder, { recursive: true, force: true });
+    } catch {
+      await new Promise((done) => setTimeout(done, 250));
+    }
+  }
 }
