@@ -331,7 +331,6 @@ pub fn check_annotations(
     }
 }
 
-/// The web address that a link leads to, in quotation marks.
 /// Whether a link adds the place of the mouse pointer to its address (ISO 32000-1, Table 206), so
 /// that a server decides where it leads.
 fn sends_position(ctx: &ValidationContext, link: &Dictionary) -> bool {
@@ -343,6 +342,7 @@ fn sends_position(ctx: &ValidationContext, link: &Dictionary) -> bool {
     })
 }
 
+/// The web address that a link leads to, in quotation marks.
 pub(crate) fn link_address(ctx: &ValidationContext, link: &Dictionary) -> Option<String> {
     let action = get_dict_entry(ctx.doc, link, b"A").and_then(|a| get_dict(ctx.doc, a))?;
     let address = get_dict_entry(ctx.doc, action, b"URI").and_then(get_str)?;

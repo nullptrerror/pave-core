@@ -210,6 +210,13 @@ fn start_of(bytes: &[u8]) -> Cow<'_, [u8]> {
     Cow::Owned([&bytes[..mark], rest].concat())
 }
 
+/// Whether all bytes stand for the same characters in ASCII and in PDFDocEncoding, as in most texts.
+/// There is no early exit, so that many bytes are compared at once.
+fn is_plain(bytes: &[u8]) -> bool {
+    let is_same = |&b: &u8| matches!(b, b' '..=b'~' | b'\t' | b'\n' | b'\r');
+    bytes.iter().fold(true, |all, b| all & is_same(b))
+}
+
 fn decode_text(bytes: &[u8]) -> Option<String> {
     if bytes.len() >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF {
         if !bytes.len().is_multiple_of(2) {
@@ -237,6 +244,8 @@ fn decode_text(bytes: &[u8]) -> Option<String> {
     } else if let Some(bytes) = bytes.strip_prefix(UTF8_MARK) {
         let text = String::from_utf8_lossy(bytes);
         Some(text.split('\u{1b}').step_by(2).collect())
+    } else if is_plain(bytes) {
+        String::from_utf8(bytes.to_vec()).ok()
     } else {
         let mut text: String = bytes
             .iter()
@@ -417,6 +426,11 @@ mod tests {
                 blanks > 20_000 || text(&wide).contains("\u{e9}xx"),
                 "{blanks}"
             );
+        }
+        // Each byte alone, and between others
+        for byte in 1..=255_u8 {
+            let expected = char::from_u32(u32::from(PDF_DOC_ENCODING[usize::from(byte)])).unwrap();
+            assert_eq!(text(&[b'a', byte, b'z']), format!("a{expected}z"), "{byte}");
         }
         // Language escape sequences
         assert_eq!(text(b"\xFE\xFF\0\x1B\0f\0r\0\x1B\0a"), "a");
