@@ -1,0 +1,18 @@
+{
+  "verapdf": {
+    "name": "veraPDF corpus, PDF/UA-1 and PDF/UA-2",
+    "source": "https://github.com/veraPDF/veraPDF-corpus",
+    "commit": "bb75f4f0073d9350dfd058c0162a367e6fadf25e",
+    "folders": ["PDF_UA-1", "PDF_UA-2"],
+    "wrong": 240,
+    "right": 195
+  },
+  "techniques": {
+    "name": "Techniques for accessible PDF",
+    "source": "https://github.com/pdf-association/techniques-for-accessible-pdf",
+    "commit": "3e31095d8aeea941eccbbb766a23369374c2e9a6",
+    "folders": ["fundamentals", "headings", "list"],
+    "wrong": 39,
+    "right": 42
+  }
+}

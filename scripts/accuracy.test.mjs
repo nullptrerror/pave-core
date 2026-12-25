@@ -1,0 +1,107 @@
+// Copyright 2026 Matias Miranda Noriega (NullPtrError)
+// SPDX-License-Identifier: MPL-2.0
+
+// node --test scripts/accuracy.test.mjs
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { addToHistory, citesClause, difference, judgeTechnique, judgeVeraPdf, totalsOf } from './accuracy.mjs';
+import { daysFor, replacePart } from './accuracy-page.mjs';
+
+const finding = (id, status, references = [], standards = ['pdfua']) => ({ id, status, references, standards });
+const WRONG = 'PDF_UA-1/7.2 Text/7.2-t03-fail-a.pdf';
+const RIGHT = 'PDF_UA-1/7.2 Text/7.2-t03-pass-a.pdf';
+
+test('a wrong file is only found by a finding with its clause', () => {
+  const about = finding('nesting-P/not-allowed', 'failed', ['ISO 14289-1:2014, 7.2']);
+  const other = finding('table-shape/irregular-row', 'failed', ['ISO 14289-1:2014, 7.5']);
+  assert.deepEqual(judgeVeraPdf(WRONG, [other, about]), ['found', 'nesting-P/not-allowed']);
+  assert.deepEqual(judgeVeraPdf(WRONG, [other]), ['other', 'table-shape/irregular-row']);
+  assert.deepEqual(judgeVeraPdf(WRONG, []), ['missed']);
+});
+
+test('a finding that no part of PDF/UA asks for does not count', () => {
+  const advice = finding('nesting-P/unusual', 'warning', ['ISO 14289-1:2014, 7.2'], ['quality']);
+  const passed = finding('nesting-P/not-allowed', 'passed', ['ISO 14289-1:2014, 7.2']);
+  assert.deepEqual(judgeVeraPdf(WRONG, [advice, passed]), ['missed']);
+});
+
+test('a right file fails with a failure, but not with a warning', () => {
+  assert.deepEqual(judgeVeraPdf(RIGHT, [finding('table-shape/irregular-row', 'warning')]), ['clean']);
+  assert.deepEqual(judgeVeraPdf(RIGHT, [finding('b/b', 'failed'), finding('a/a', 'failed')]), ['alarm', 'a/a', 'b/b']);
+});
+
+test('a clause is not mistaken for one that starts like it, or for that of the other part', () => {
+  assert.ok(citesClause(['ISO 14289-1:2014, 7.18.1'], '1', '7.18.1'));
+  assert.ok(!citesClause(['ISO 14289-1:2014, 7.18.1'], '1', '7.18'));
+  assert.ok(!citesClause(['ISO 14289-1:2014, 7.2'], '1', '7.21'));
+  assert.ok(!citesClause(['ISO 14289-2:2024, 8.4'], '1', '8.4'));
+  assert.ok(!citesClause(undefined, '1', '7.2'));
+});
+
+test('clause 5 says which part a file belongs to, so it counts in either', () => {
+  assert.ok(citesClause(['ISO 14289-1:2014, 5'], '2', '5'));
+  assert.ok(citesClause(['ISO 14289-2:2024, 5'], '1', '5'));
+});
+
+test('a clause that only sends to another one is met by that one', () => {
+  assert.ok(citesClause(['ISO 14289-1:2014, 7.11'], '1', '7.18.7'));
+  assert.ok(!citesClause(['ISO 14289-1:2014, 7.18.7'], '1', '7.11'));
+  assert.ok(!citesClause(['ISO 14289-2:2024, 7.11'], '2', '7.18.7'));
+});
+
+test('a file that could not be scanned is never a success', () => {
+  assert.deepEqual(judgeVeraPdf(WRONG, null), ['missed', 'not scanned']);
+  assert.deepEqual(judgeVeraPdf(RIGHT, null), ['alarm', 'not scanned']);
+  assert.deepEqual(judgeTechnique('x/UA1_Tpdf-H_01.pdf', null, {}), ['alarm', 'not scanned']);
+});
+
+test('a technique is found by the rules that are about it', () => {
+  const expected = { H_F08: { wrong: '', rules: ['heading-levels'] }, H_F05: { skip: 'No mistake in it' } };
+  const name = 'headings/UA1_Tpdf-H_F08.pdf';
+  const levels = finding('heading-levels/skipped', 'failed');
+  assert.deepEqual(judgeTechnique(name, [levels], expected), ['found', 'heading-levels/skipped']);
+  assert.deepEqual(judgeTechnique(name, [finding('a/a', 'failed')], expected), ['other', 'a/a']);
+  assert.equal(judgeTechnique('headings/UA1_Tpdf-H_F05.pdf', [levels], expected), null);
+  assert.throws(() => judgeTechnique('headings/UA1_Tpdf-H_F09.pdf', [], expected), /H_F09/);
+});
+
+test('the totals have each file once', () => {
+  const files = { a: ['found', 'x/x'], b: ['other', 'x/x'], c: ['missed'], d: ['clean'], e: ['alarm', 'x/x'], f: ['clean'] };
+  assert.deepEqual(totalsOf(files), { found: 1, other: 1, missed: 1, clean: 2, alarm: 1 });
+});
+
+test('the difference has what got better and what got worse', () => {
+  const set = (files) => ({ files });
+  const before = { s: set({ a: ['missed'], b: ['clean'], c: ['other', 'x/x'], d: ['found', 'x/x'] }) };
+  const after = { s: set({ a: ['found', 'y/y'], b: ['alarm', 'z/z'], c: ['other', 'x/x'], d: ['found', 'w/w'] }) };
+  assert.deepEqual(difference(before, after), {
+    better: [['s', 'a', 'missed', 'found', 'y/y']],
+    worse: [['s', 'b', 'clean', 'alarm', 'z/z']],
+  });
+});
+
+test('the history gets a line only if a figure changed', () => {
+  const totals = { found: 1, other: 0, missed: 1, clean: 1, alarm: 0 };
+  const first = addToHistory([], { s: { commit: 'abcdef0123', totals } }, '2026-12-25');
+  assert.deepEqual(first, [{ date: '2026-12-25', s: { set: 'abcdef0', ...totals } }]);
+  assert.deepEqual(addToHistory(first, { s: { commit: 'abcdef0123', totals } }, '2026-12-26'), first);
+  const better = { ...totals, found: 2, missed: 0 };
+  assert.equal(addToHistory(first, { s: { commit: 'abcdef0123', totals: better } }, '2026-12-26').length, 2);
+});
+
+test('a generated part is replaced, and the text around it stays', () => {
+  const page = 'a\n<!-- BEGIN x -->\nold\n<!-- END x -->\nb';
+  const once = replacePart(page, 'x', 'new');
+  assert.equal(once, 'a\n<!-- BEGIN x -->\n\nnew\n\n<!-- END x -->\nb');
+  assert.equal(replacePart(once, 'x', 'new'), once);
+  assert.throws(() => replacePart(page, 'y', 'new'), /"y"/);
+});
+
+test('the time axis has at most five days, for four days and for ten years', () => {
+  const start = Date.parse('2026-12-20T17:55Z');
+  for (const days of [1, 4, 30, 400, 3650]) {
+    const ticks = daysFor(start, start + days * 86_400_000);
+    assert.ok(ticks.length >= 2 && ticks.length <= 5, `${days} days have ${ticks.length}`);
+  }
+});
