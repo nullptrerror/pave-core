@@ -1,0 +1,68 @@
+name: Accuracy
+
+# Compares the findings with what others say about public test files (docs/accuracy.md). The summary
+# of the run has the files whose result is another one than in the base.
+on:
+  pull_request:
+    branches: [main]
+    paths: &paths
+      - 'crates/pave-core/src/**'
+      - 'crates/pave-cli/src/**'
+      - 'vendor/**'
+      - 'Cargo.*'
+      - 'accuracy/**'
+      - 'docs/accuracy.*'
+      - 'scripts/accuracy*'
+      - '.github/workflows/accuracy.yml'
+  push:
+    branches: [main]
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  accuracy:
+    name: Results for the public test files
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # A pull request is checked out as merged: the first parent is the base.
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.0
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Cache Cargo registry and build
+        uses: Swatinem/rust-cache@v2
+
+      - name: Cache the test files
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/accuracy
+          key: accuracy-${{ hashFiles('accuracy/sets.json') }}
+
+      - name: Test the counting
+        run: node --test scripts/accuracy.test.mjs
+
+      - name: Build pave-cli
+        run: cargo build --release -p pave-cli
+
+      - name: The written results are up to date
+        run: |
+          git show HEAD^1:accuracy/results.json > "$RUNNER_TEMP/before.json" || echo '{}' > "$RUNNER_TEMP/before.json"
+          node scripts/accuracy.mjs --pave target/release/pave --sets "$RUNNER_TEMP/accuracy" --before "$RUNNER_TEMP/before.json" --check

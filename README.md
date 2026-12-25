@@ -60,7 +60,7 @@ A program cannot judge everything. It can tell that a picture has a description,
 | [For AI assistants](docs/assistants.md) | When PAVE fits, how to run it, and how to report a problem |
 | [Reading a report](docs/report.md) | The fields of a report and what a result means |
 | [Limits](docs/limits.md) | What is not checked, and when a list is not complete |
-| [Accuracy](docs/accuracy.md) | How often the results agree with two public sets of test files |
+| [Accuracy](docs/accuracy.md) | How often the results agree with two public sets of test files, how that changed, and what is still wrong |
 | [Benchmark](docs/benchmark.md) | Time and memory |
 | [Contrast](docs/contrast.md) | How the contrast of text is measured |
 | [Release](docs/release.md) | How a version is published |
@@ -74,7 +74,7 @@ A program cannot judge everything. It can tell that a picture has a description,
 
 **Do you have a PDF that PAVE judges wrongly, or a finding that you cannot solve? [Send it](https://github.com/nullptrerror/pave-core/issues/new?template=1-pdf.yml).** You do not need to know the cause. Issues are public, so please send no file with personal content.
 
-You can also [add a PDF to the tests](fixtures/submitted/README.md) without writing any code. [CONTRIBUTING.md](CONTRIBUTING.md) says how to build and test the project, and [SECURITY.md](SECURITY.md) how to report a file that crashes or blocks a scan.
+You can also [add a PDF to the tests](fixtures/submitted/README.md) without writing any code, or take one of the files that [PAVE still judges wrongly](docs/accuracy.md#what-is-not-right-yet). [CONTRIBUTING.md](CONTRIBUTING.md) says how to build and test the project, and [SECURITY.md](SECURITY.md) how to report a file that crashes or blocks a scan.
 
 If your project checks its PDFs with PAVE, you can show it: [![PDFs checked with PAVE](https://img.shields.io/badge/PDFs_checked_with-PAVE-6f42c1)](https://pave.nxf.ai)
 

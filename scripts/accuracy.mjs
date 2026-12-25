@@ -4,151 +4,227 @@
 
 // Compares reports with what others say about public test files (docs/accuracy.md).
 //
-//   node scripts/accuracy.mjs --pave <program> [--verapdf <folder>] [--techniques <folder>]
-//                             [--files]
+//   node scripts/accuracy.mjs --pave <program>            shows the results
+//   node scripts/accuracy.mjs --pave <program> --write    also writes them to accuracy/ and docs/
+//   node scripts/accuracy.mjs --pave <program> --check    fails if the written results are old
 //
-// --verapdf      a copy of https://github.com/veraPDF/veraPDF-corpus
-// --techniques   a copy of https://github.com/pdf-association/techniques-for-accessible-pdf
-// --files        also lists the files that differ
+// --sets <folder>    where the test files are, or are downloaded to (target/accuracy)
+// --what <text>      what changed, for the history
+// --before <file>    earlier results to compare with, instead of accuracy/results.json
+//
+// accuracy/sets.json names the sets and the version of each. All versions of PAVE are measured with
+// the same files and counted in the same way, so their figures can be compared.
 
-import { execFileSync } from 'node:child_process';
-import { readFileSync, readdirSync } from 'node:fs';
-import { basename, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pageWith } from './accuracy-page.mjs';
 
-function filesIn(folder) {
-  const names = readdirSync(folder, { recursive: true }).map((name) => name.replaceAll('\\', '/'));
-  return names.filter((name) => name.endsWith('.pdf')).sort();
-}
+const root = fileURLToPath(new URL('..', import.meta.url));
+const read = (path) => JSON.parse(readFileSync(path, 'utf8'));
+const RESULTS = join(root, 'accuracy/results.json');
+const HISTORY = join(root, 'accuracy/history.jsonl');
 
-const scan = (pave, path) =>
-  JSON.parse(execFileSync(pave, [path, '--minify'], { encoding: 'utf8', maxBuffer: 1 << 30 }));
+/** What can happen to a file, from the best to the worst for each kind. */
+const OF_WRONG = ['found', 'other', 'missed'];
+const OF_RIGHT = ['clean', 'alarm'];
 
 const ruleOf = (id) => id.split('/')[0];
-const percent = (part, all) => (all ? `${((100 * part) / all).toFixed(1)} %` : '');
+const idsOf = (issues) => [...new Set(issues.map((issue) => issue.id))].sort();
+
+/** Clauses of PDF/UA-1 that only say that another one counts too. veraPDF names that one as well. */
+const SENDS_TO = { '7.18.7': '7.11' };
+
+/**
+ * Whether one of the references is the clause of this part of PDF/UA. Clause 5 of both parts is
+ * about the entry that says which part a file belongs to. Without a right one, a file is checked
+ * against the other part, so either counts.
+ */
+export function citesClause(references, part, clause) {
+  const parts = clause === '5' ? '12' : part;
+  const clauses = [clause, part === '1' && SENDS_TO[clause]];
+  return (references ?? []).some((reference) => {
+    const [, ofPart, ofClause] = /^ISO 14289-(\d):\d+, ([\d.]+)$/.exec(reference) ?? [];
+    return ofPart && parts.includes(ofPart) && clauses.includes(ofClause);
+  });
+}
+
+function judge(isWrong, issues, isAbout, isFailure) {
+  if (!issues) return [isWrong ? 'missed' : 'alarm', 'not scanned'];
+  if (!isWrong) {
+    const failed = issues.filter((issue) => issue.status === 'failed' && isFailure(issue));
+    return failed.length ? ['alarm', ...idsOf(failed)] : ['clean'];
+  }
+  const counted = issues.filter((issue) => ['failed', 'warning'].includes(issue.status));
+  const about = counted.filter(isAbout);
+  if (about.length) return ['found', ...idsOf(about)];
+  const others = counted.filter(isFailure);
+  return others.length ? ['other', ...idsOf(others)] : ['missed'];
+}
+
+/** The names say the clause, and whether the file conforms: PDF_UA-1/7.1 General/7.1-t05-fail-d.pdf */
+export function judgeVeraPdf(name, issues) {
+  const match = /(?:^|\/)PDF_UA-([12])\/.*?([\d.]+)-t\d+-(pass|fail)-[^/]*\.pdf$/.exec(name);
+  if (!match) return null;
+  const [, part, clause, verdict] = match;
+  const isOfPdfUa = (issue) => issue.standards.includes('pdfua');
+  const isAbout = (issue) => isOfPdfUa(issue) && citesClause(issue.references, part, clause);
+  return judge(verdict === 'fail', issues, isAbout, isOfPdfUa);
+}
+
+/** The names of wrong files have an F: UA1_Tpdf-G4_F01.pdf. techniques.json has the rules about each. */
+export function judgeTechnique(name, issues, expected) {
+  const id = /UA1_Tpdf-([A-Z]\d?_F?\d+)\.pdf$/.exec(basename(name))?.[1];
+  if (!id) return null;
+  const isWrong = /_F\d+$/.test(id);
+  if (isWrong && !expected[id]) throw new Error(`accuracy/techniques.json has nothing about ${id}`);
+  if (isWrong && expected[id].skip) return null;
+  const isAbout = (issue) => expected[id].rules.includes(ruleOf(issue.id));
+  // The findings about the quality are advice, and no standard asks for them.
+  return judge(isWrong, issues, isAbout, (issue) => issue.standards.some((s) => s !== 'quality'));
+}
+
+export function totalsOf(files) {
+  const totals = Object.fromEntries([...OF_WRONG, ...OF_RIGHT].map((outcome) => [outcome, 0]));
+  for (const [outcome] of Object.values(files)) totals[outcome] += 1;
+  return totals;
+}
+
+/** The files whose outcome is another one than before. */
+export function difference(before, after) {
+  const found = { better: [], worse: [] };
+  const rank = (outcome) => Math.max(OF_WRONG.indexOf(outcome), OF_RIGHT.indexOf(outcome));
+  for (const [set, { files }] of Object.entries(after)) {
+    for (const [name, [outcome, ...ids]] of Object.entries(files)) {
+      const old = before[set]?.files[name]?.[0];
+      if (!old || old === outcome) continue;
+      const list = rank(outcome) < rank(old) ? found.better : found.worse;
+      list.push([set, name, old, outcome, ids.join(', ')]);
+    }
+  }
+  return found;
+}
+
+/** Adds a line for these results, if a figure is another one than in the last line. */
+export function addToHistory(history, results, date, what) {
+  const line = what ? { date, what } : { date };
+  for (const [set, { commit, totals }] of Object.entries(results)) line[set] = { set: commit.slice(0, 7), ...totals };
+  const figures = ({ date: _, commit: __, what: ___, ...rest }) => JSON.stringify(rest);
+  return history.length && figures(history.at(-1)) === figures(line) ? history : [...history, line];
+}
+
+/** Downloads a set, unless it is there, and makes sure that it is the version in sets.json. */
+function fetchSet(folder, { source, commit, folders }) {
+  const git = (...args) => execFileSync('git', ['-C', folder, '-c', 'core.longpaths=true', ...args], { encoding: 'utf8' }).trim();
+  if (!existsSync(join(folder, '.git'))) {
+    console.error(`Downloading ${source}`);
+    mkdirSync(folder, { recursive: true });
+    git('init', '--quiet');
+    git('remote', 'add', 'origin', source);
+    git('sparse-checkout', 'set', ...folders);
+  }
+  const isThere = () => spawnSync('git', ['-C', folder, 'rev-parse', '--verify', '--quiet', 'HEAD'], { encoding: 'utf8' }).stdout.trim() === commit;
+  if (!isThere()) {
+    git('fetch', '--quiet', '--depth', '1', '--filter=blob:none', 'origin', commit);
+    git('checkout', '--quiet', '--force', commit);
+  }
+  if (git('status', '--porcelain')) throw new Error(`${folder} has changed files. Delete it to download it again.`);
+}
+
+/** Scans all files with one process, and returns the findings of each, or null without a report. */
+function scan(pave, paths) {
+  const temporary = mkdtempSync(join(tmpdir(), 'pave-accuracy-'));
+  try {
+    const output = (i) => join(temporary, `${i}.json`);
+    const input = paths.map((path, i) => `${path}\t${output(i)}\n`).join('');
+    const run = spawnSync(pave, ['--batch', '--minify'], { input, encoding: 'utf8', maxBuffer: 1 << 28 });
+    if (run.error) throw run.error;
+    return paths.map((_, i) => (existsSync(output(i)) ? read(output(i)).issues : null));
+  } finally {
+    rmSync(temporary, { recursive: true });
+  }
+}
+
+/** The results for all sets. `scanAll` returns the findings of each path. */
+export function measure(sets, folder, scanAll) {
+  const expected = read(join(root, 'accuracy/techniques.json'));
+  const judges = { verapdf: judgeVeraPdf, techniques: (name, issues) => judgeTechnique(name, issues, expected) };
+  const results = {};
+  for (const [set, { commit, wrong, right }] of Object.entries(sets)) {
+    const all = readdirSync(join(folder, set), { recursive: true }).map((name) => name.replaceAll('\\', '/'));
+    // A name that says nothing is left out before the scan.
+    const names = all.filter((name) => name.endsWith('.pdf') && judges[set](name, [])).sort();
+    const reports = scanAll(names.map((name) => join(folder, set, name)));
+    const files = Object.fromEntries(names.map((name, i) => [name, judges[set](name, reports[i])]));
+    const totals = totalsOf(files);
+    const [wrongFiles, rightFiles] = [OF_WRONG, OF_RIGHT].map((list) => list.reduce((sum, outcome) => sum + totals[outcome], 0));
+    if (wrongFiles !== wrong || rightFiles !== right) {
+      throw new Error(`${set} has ${wrongFiles} wrong and ${rightFiles} right files, and not ${wrong} and ${right} as in sets.json`);
+    }
+    results[set] = { commit, totals, files };
+  }
+  return results;
+}
+
+/** One line for each file, so that a change of the results is easy to read. */
+export function written(results) {
+  const sets = Object.entries(results).map(([set, { commit, totals, files }]) => {
+    const lines = Object.entries(files).map(([name, outcome]) => `      ${JSON.stringify(name)}: ${JSON.stringify(outcome)}`);
+    return `  "${set}": {\n    "commit": "${commit}",\n    "totals": ${JSON.stringify(totals)},\n    "files": {\n${lines.join(',\n')}\n    }\n  }`;
+  });
+  return `{\n${sets.join(',\n')}\n}\n`;
+}
 
 function table(columns, rows) {
   const line = (cells) => `| ${cells.join(' | ')} |`;
   return [line(columns), line(columns.map(() => '---')), ...rows.map(line)].join('\n');
 }
 
-/**
- * The names of these files say which clause they are about, and whether they conform:
- * PDF_UA-1/7.1 General/7.1-t05-fail-d.pdf
- */
-function verapdf(pave, folder, showFiles) {
-  const clauses = new Map();
-  const rules = new Map();
-  const listed = [];
-  const empty = () => ({ fail: 0, failed: 0, warned: 0, pass: 0, clean: 0 });
-  const totals = empty();
-  for (const name of filesIn(folder)) {
-    const match = /(?:^|\/)PDF_UA-([12])\/.*?([\d.]+)-t\d+-(pass|fail)-[^/]*\.pdf$/.exec(name);
-    if (!match) continue;
-    const [, part, clause, verdict] = match;
-    const issues = scan(pave, join(folder, name)).issues.filter((i) => i.standards.includes('pdfua'));
-    const failed = issues.filter((issue) => issue.status === 'failed');
-    const warned = issues.filter((issue) => issue.status === 'warning');
-    const key = `PDF/UA-${part}, ${clause}`;
-    if (!clauses.has(key)) clauses.set(key, empty());
-    const count = (what) => [clauses.get(key), totals].forEach((sum) => { sum[what] += 1; });
-    count(verdict);
-    if (verdict === 'fail') {
-      if (failed.length) count('failed');
-      else if (warned.length) count('warned');
-      else listed.push([name, 'Not noticed', '']);
-    } else if (failed.length) {
-      listed.push([name, 'False alarm', failed.map((issue) => issue.id).join(', ')]);
-    } else {
-      count('clean');
-    }
-    for (const rule of new Set(failed.map((issue) => ruleOf(issue.id)))) {
-      if (!rules.has(rule)) rules.set(rule, { fail: 0, pass: 0 });
-      rules.get(rule)[verdict] += 1;
-    }
+function summary(results, before) {
+  const rows = Object.entries(results).map(([set, { totals }]) => [set, ...Object.values(totals)]);
+  const parts = ['## Accuracy', table(['Set', 'Found', 'Only other findings', 'Missed', 'Right files that pass', 'Right files that fail'], rows)];
+  const { better, worse } = difference(before, results);
+  for (const [title, list] of [['Better', better], ['Worse', worse]]) {
+    if (list.length) parts.push(`### ${title}: ${list.length}`, table(['Set', 'File', 'Before', 'Now', 'Findings'], list));
   }
-  const row = (name, c) => [name, c.fail, c.failed, c.warned, c.pass, c.clean];
-  const inOrder = [...clauses].sort(([a], [b]) => a.localeCompare(b, 'en', { numeric: true }));
-  console.log('## veraPDF corpus\n');
-  console.log(
-    table(
-      ['Clause', 'Wrong files', 'Fail', 'Have a warning', 'Right files', 'Do not fail'],
-      [...inOrder.map(([name, counts]) => row(name, counts)), row('**All**', totals)],
-    ),
-  );
-  const { fail, failed, warned, pass, clean } = totals;
-  console.log(`\n${failed + warned} of ${fail} wrong files are noticed (${percent(failed + warned, fail)}).`);
-  console.log(`${clean} of ${pass} right files do not fail (${percent(clean, pass)}).\n`);
-  const byName = [...rules].sort(([a], [b]) => a.localeCompare(b));
-  console.log(
-    table(
-      ['Rule', 'Wrong files that it fails', 'Right files that it fails'],
-      byName.map(([rule, files]) => [`\`${rule}\``, files.fail, files.pass]),
-    ),
-  );
-  if (showFiles && listed.length) {
-    console.log(`\n${table(['File', 'Difference', 'Findings'], listed)}`);
+  if (!better.length && !worse.length) parts.push('Each file has the same outcome as before.');
+  return parts.join('\n\n');
+}
+
+function main() {
+  const options = { sets: join(root, 'target/accuracy') };
+  const args = process.argv.slice(2);
+  while (args.length) {
+    const name = args.shift().replace(/^--/, '');
+    if (['write', 'check'].includes(name)) options[name] = true;
+    else if (['pave', 'sets', 'before', 'what'].includes(name) && args.length) options[name] = args.shift();
+    else throw new Error(`Unknown or incomplete option: ${name}`);
+  }
+  if (!options.pave) throw new Error('--pave is needed: the path of the program.');
+  const sets = read(join(root, 'accuracy/sets.json'));
+  const folder = resolve(options.sets);
+  for (const [set, about] of Object.entries(sets)) fetchSet(join(folder, set), about);
+  const results = measure(sets, folder, (paths) => scan(resolve(options.pave), paths));
+  const recorded = existsSync(RESULTS) ? read(RESULTS) : {};
+  const text = summary(results, options.before ? read(options.before) : recorded);
+  console.log(text);
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text}\n`);
+
+  const lines = existsSync(HISTORY) ? readFileSync(HISTORY, 'utf8').trim().split('\n').filter(Boolean) : [];
+  const history = addToHistory(lines.map((line) => JSON.parse(line)), results, `${new Date().toISOString().slice(0, 16)}Z`, options.what);
+  const outputs = [
+    [RESULTS, written(results)],
+    [HISTORY, history.map((line) => `${JSON.stringify(line)}\n`).join('')],
+    ...pageWith(sets, results, history),
+  ];
+  const old = outputs.filter(([path, content]) => !existsSync(path) || readFileSync(path, 'utf8') !== content);
+  if (options.write) for (const [path, content] of old) writeFileSync(path, content);
+  if (options.check && old.length) {
+    console.error(`\nOld: ${old.map(([path]) => path).join(', ')}\nRun this again with --write, and commit what it changes.`);
+    process.exitCode = 1;
   }
 }
 
-/**
- * The names of these files say what they show, and those of wrong ones have an F:
- * UA1_Tpdf-G4_F01.pdf. techniques.json says what is wrong and which rules are about it.
- */
-function techniques(pave, folder, showFiles) {
-  const path = fileURLToPath(new URL('../accuracy/techniques.json', import.meta.url));
-  const expected = JSON.parse(readFileSync(path, 'utf8'));
-  const rows = [];
-  const listed = [];
-  const alarms = new Map();
-  const totals = { right: 0, clean: 0, wrong: 0, found: 0 };
-  for (const name of filesIn(folder)) {
-    const id = /UA1_Tpdf-([A-Z]\d?_F?\d+)\.pdf$/.exec(basename(name))?.[1];
-    if (!id) continue;
-    const { issues } = scan(pave, join(folder, name));
-    const counted = issues.filter((issue) => issue.status !== 'passed');
-    const about = expected[id];
-    if (/_F\d+$/.test(id)) {
-      if (!about) throw new Error(`accuracy/techniques.json has nothing about ${id}`);
-      if (about.skip) {
-        rows.push([id, about.skip, 'Not counted']);
-        continue;
-      }
-      const found = counted.filter((issue) => about.rules.includes(ruleOf(issue.id)));
-      totals.wrong += 1;
-      if (found.length) totals.found += 1;
-      rows.push([id, about.wrong, found.map((i) => `\`${i.id}\` (${i.status})`).join(', ') || (about.rules.length ? 'Not noticed' : 'No rule for this')]);
-      if (!found.length) listed.push([name, 'Not noticed', counted.map((i) => i.id).join(', ')]);
-    } else {
-      totals.right += 1;
-      // The findings about the quality are advice, and no standard asks for them.
-      const failed = counted.filter(
-        (issue) => issue.status === 'failed' && issue.standards.some((s) => s !== 'quality'),
-      );
-      if (!failed.length) totals.clean += 1;
-      else listed.push([name, 'False alarm', failed.map((i) => i.id).join(', ')]);
-      for (const issue of failed) alarms.set(ruleOf(issue.id), (alarms.get(ruleOf(issue.id)) ?? 0) + 1);
-    }
-  }
-  console.log('## Techniques for accessible PDF\n');
-  console.log(table(['File', 'What is wrong', 'Finding'], rows));
-  const { right, clean, wrong, found } = totals;
-  console.log(`\n${found} of ${wrong} wrong files are noticed (${percent(found, wrong)}).`);
-  console.log(`${clean} of ${right} right files do not fail (${percent(clean, right)}).`);
-  if (alarms.size) console.log(`\n${table(['Rule', 'Right files that it fails'], [...alarms])}`);
-  if (showFiles && listed.length) {
-    console.log(`\n${table(['File', 'Difference', 'Findings'], listed)}`);
-  }
-}
-
-const options = {};
-const args = process.argv.slice(2);
-while (args.length) {
-  const name = args.shift().replace(/^--/, '');
-  if (!['pave', 'verapdf', 'techniques', 'files'].includes(name)) throw new Error(`Unknown option: ${name}`);
-  options[name] = name === 'files' ? true : args.shift();
-}
-if (!options.pave) throw new Error('--pave is needed: the path of the program.');
-if (options.verapdf) verapdf(options.pave, options.verapdf, options.files);
-if (options.verapdf && options.techniques) console.log('');
-if (options.techniques) techniques(options.pave, options.techniques, options.files);
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();

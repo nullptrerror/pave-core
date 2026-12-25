@@ -75,6 +75,8 @@ The core validation engine (`crates/pave-core`), CLI binary (`crates/pave-cli`, 
 - `cargo test --manifest-path vendor/zune-jpeg/Cargo.toml --no-default-features --features std --lib` — run vendored `zune-jpeg` unit tests.
 - `cargo test --manifest-path vendor/lopdf/Cargo.toml --no-default-features --lib -- --skip reader::load_document --skip toc::tests::parse_toc` — run vendored `lopdf` unit tests.
 - `node scripts/findings.mjs` — write `docs/findings.md` from the golden reports and `docs/findings-fixes.json`. With `--check`, only compare.
+- `node scripts/accuracy.mjs --pave target/release/pave` — compare the findings with public test files (`docs/accuracy.md`). `--write` records them, and `--check` fails if the recorded ones are old.
+- `node --test scripts/accuracy.test.mjs` — test how the files are counted.
 - `node tools/pave/boundary-scan.mjs --tree .` — verify zero denylisted terms in the working tree.
 - `node tools/pave/neutral-check.mjs --repo . --check-sync --check-adapt` — verify neutrality, shared rules, and adapters.
 

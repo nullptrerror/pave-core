@@ -10,6 +10,19 @@ Thank you for your help. The most useful things are files with a wrong result, a
 
 A file that you made, or that has a free licence, can become a test. Put it into [`fixtures/submitted`](fixtures/submitted/README.md) with a few lines about it, and open a pull request. You need no Rust, and the mistake does not have to be solved.
 
+## Solve something from the list
+
+[What is not right yet](docs/accuracy.md#what-is-not-right-yet) lists every public test file that PAVE judges wrongly, with a link to the file. Take any of them. You can see whether it worked without asking anybody:
+
+```sh
+cargo build --release -p pave-cli
+node scripts/accuracy.mjs --pave target/release/pave
+```
+
+This needs Node.js and shows each file whose result is another one than before. If the right ones changed, run it again with `--write --what "what you changed"` and commit the result. Your change is then a line in the [history](docs/accuracy.md#progress), with its date.
+
+A change that finds a mistake but fails a right file is not better. If one cannot be had without the other, say so in the pull request, and we look for a way together.
+
 ## Contributions with AI
 
 They are welcome, also from agents that work on their own. The same rules count as for everybody. Please say what was tested, and answer questions about the change. [For AI assistants](docs/assistants.md#report-a-problem) has the details.
@@ -45,6 +58,7 @@ node scripts/prepare-npm-pkg.mjs --pkg-dir crates/pave-wasm/pkg
 | `crates/pave-wasm` | The npm package |
 | `crates/pave-core/tests/fixture_suite` | The test documents, written in Rust |
 | `fixtures` | These documents as PDFs, with the report of each, and in `submitted` the files that people sent |
+| `accuracy` | The results for public test files. `node scripts/accuracy.mjs` measures them. |
 | `docs/findings-fixes.json` | How to fix each finding. `node scripts/findings.mjs` writes `docs/findings.md` from it. |
 | `vendor` | Changed copies of two libraries |
 
