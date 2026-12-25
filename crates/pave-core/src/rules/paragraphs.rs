@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MPL-2.0
 
 //! Paragraphs whose text does not go together with their tags. `reading-order` (ISO 14289-1, 7.2;
-//! WCAG 2.2, 1.3.2): the parts of a paragraph have the order in which they are on the page.
+//! WCAG 2.2, 1.3.2): the parts of a paragraph have the order in which they are on the page, and
+//! columns are read one after the other.
 //! `paragraph-text` (Quality): a sentence does not go on in the next paragraph.
 
 use crate::collector::IssueCollector;
@@ -25,6 +26,12 @@ const WIDEST_GAP: f64 = 2.0;
 /// The next line of a sentence is not further below, in distances between the other lines or in
 /// heights of the text, which can have double spacing.
 const FURTHEST: [f64; 2] = [1.5, 2.5];
+/// So many lines below each other have to go on after the same gap to look like two columns. Two
+/// can be those for signatures.
+const LEAST_ROWS: usize = 3;
+/// Each side of the gap has at least as many words. Names with their values, and chapters with
+/// their pages, have fewer on one side.
+const LEAST_WORDS: usize = 3;
 
 /// A string on a page.
 #[derive(Clone, Copy)]
@@ -50,6 +57,8 @@ struct Line<'a> {
     last: Piece<'a>,
     bounds: Bounds,
     has_columns: bool,
+    /// The first string after a wide gap, and where it starts
+    after_gap: Option<(usize, f64)>,
     /// Each string, and whether there is a gap in front of it. Few lines need their text.
     strings: Vec<(bool, &'a Leaf, usize)>,
 }
@@ -101,6 +110,7 @@ impl<'a> Line<'a> {
             last: piece,
             bounds: piece.bounds,
             has_columns: piece.is_wide(piece.gap),
+            after_gap: None,
             strings: vec![(false, piece.leaf, piece.string)],
         }
     }
@@ -109,6 +119,9 @@ impl<'a> Line<'a> {
         let gap = piece.bounds.left - self.bounds.right;
         // Many programs leave out the spaces.
         let has_space = gap > 0.15 * piece.height();
+        if self.after_gap.is_none() && piece.is_wide(gap) {
+            self.after_gap = Some((self.strings.len(), piece.bounds.left));
+        }
         self.strings.push((has_space, piece.leaf, piece.string));
         self.has_columns |= piece.is_wide(gap.max(piece.gap));
         self.bounds = union(Some(self.bounds), piece.bounds).unwrap_or(self.bounds);
@@ -117,8 +130,12 @@ impl<'a> Line<'a> {
 
     /// Its text, without white space around it.
     fn text(&self) -> String {
+        Self::text_of(&self.strings)
+    }
+
+    fn text_of(strings: &[(bool, &Leaf, usize)]) -> String {
         let mut line = String::new();
-        for &(has_space, leaf, string) in &self.strings {
+        for &(has_space, leaf, string) in strings {
             let end = line.len();
             line.extend(text(leaf, string));
             let is_blank = |c: char| c.is_whitespace();
@@ -160,7 +177,7 @@ impl<'a> Paragraph<'a> {
         self.last.as_ref().unwrap_or(&self.first)
     }
 
-    fn add(&mut self, piece: Piece<'a>, is_from_right: bool, page: u32) {
+    fn add(&mut self, piece: Piece<'a>, is_from_right: bool, page: u32, rows: &mut Rows) {
         self.has_several_strings = true;
         self.is_from_right |= is_from_right;
         let line = self.last.as_mut().unwrap_or(&mut self.first);
@@ -188,6 +205,7 @@ impl<'a> Paragraph<'a> {
             line.add(piece);
             self.right = self.right.max(line.bounds.right);
         } else {
+            rows.see(self.last(), self.element);
             let edge = if is_near && shared > 0.0 {
                 self.right
             } else {
@@ -263,6 +281,90 @@ impl<'a> Paragraph<'a> {
             .iter()
             .all(|text| text.ends_with(|c: char| c.is_ascii_digit()));
         text.ends_with(ends_within) && !is_index && text.chars().count() >= least
+    }
+}
+
+/// Lines that are read one after the other, are below each other, and go on after the same gap.
+#[derive(Default)]
+struct Rows {
+    open: Option<Row>,
+    found: Vec<Row>,
+}
+
+struct Row {
+    /// The first of the lines, and what is read across its gap
+    element: usize,
+    place: Option<Bounds>,
+    sides: [String; 2],
+    page: usize,
+    direction: Direction,
+    /// Where the last line is
+    bottom: f64,
+    /// Where the text after the gap starts
+    start: f64,
+    count: usize,
+}
+
+impl Rows {
+    fn see(&mut self, line: &Line, element: usize) {
+        let height = line.first.height();
+        let is_below = |row: &Row| {
+            let distance = row.bottom - line.bounds.bottom;
+            row.page == line.first.page
+                && row.direction.is_like(line.first.direction)
+                && distance > 0.0
+                && distance <= FURTHEST[1] * height
+        };
+        let mut open = self.open.take();
+        if !open.as_ref().is_some_and(is_below) {
+            self.finish(open.take());
+        }
+        let is_at = |row: &Row, x: f64| (row.start - x).abs() <= 0.5 * height;
+        let Some((at, start)) = line.after_gap else {
+            // One of the columns can have an empty line, or end first.
+            let is_in_column =
+                |row: &Row| line.bounds.right < row.start || is_at(row, line.bounds.left);
+            match open {
+                Some(mut row) if is_in_column(&row) => {
+                    row.bottom = line.bounds.bottom;
+                    self.open = Some(row);
+                }
+                open => self.finish(open),
+            }
+            return;
+        };
+        let (before, after) = line.strings.split_at(at);
+        let sides = [before, after].map(Line::text_of);
+        let is_text = sides.iter().all(|side| words(side).count() >= LEAST_WORDS);
+        match open {
+            Some(mut row) if is_at(&row, start) => {
+                row.bottom = line.bounds.bottom;
+                row.count += usize::from(is_text);
+                self.open = Some(row);
+            }
+            open => {
+                self.finish(open);
+                if is_text {
+                    let places = line.strings.iter();
+                    let places = places.filter_map(|&(_, leaf, string)| leaf.bounds(string));
+                    self.open = Some(Row {
+                        element,
+                        place: places.map(Bounds::in_order).fold(None, union),
+                        sides,
+                        page: line.first.page,
+                        direction: line.first.direction,
+                        bottom: line.bounds.bottom,
+                        start,
+                        count: 1,
+                    });
+                }
+            }
+        }
+    }
+
+    fn finish(&mut self, open: Option<Row>) {
+        self.found
+            .extend(open.filter(|row| row.count >= LEAST_ROWS));
     }
 }
 
@@ -362,10 +464,14 @@ fn ink(leaf: &Leaf, string: usize, direction: Direction) -> Option<(Bounds, f64)
     bounds.is_finite().then_some((bounds, gap))
 }
 
-/// Whether a text is more than single letters.
+/// The words of a text that are more than single letters.
+fn words(text: &str) -> impl Iterator<Item = &str> {
+    let words = text.split_whitespace();
+    words.filter(|word| word.chars().filter(|c| c.is_alphabetic()).nth(1).is_some())
+}
+
 fn has_word(text: &str) -> bool {
-    let mut words = text.split_whitespace();
-    words.any(|word| word.chars().filter(|c| c.is_alphabetic()).nth(1).is_some())
+    words(text).next().is_some()
 }
 
 fn is_from_right(text: &str) -> bool {
@@ -383,15 +489,18 @@ pub fn check_paragraphs<'a>(
 ) {
     let mut last: Option<Paragraph> = None;
     let mut open: Option<Paragraph> = None;
-    let mut finish = |last: &mut Option<Paragraph<'a>>, paragraph: Paragraph<'a>| {
-        report(model, part, last.as_ref(), &paragraph, collector);
-        *last = Some(paragraph);
-    };
+    let mut rows = Rows::default();
+    let mut finish =
+        |last: &mut Option<Paragraph<'a>>, paragraph: Paragraph<'a>, rows: &mut Rows| {
+            rows.see(paragraph.last(), paragraph.element);
+            report(model, part, last.as_ref(), &paragraph, collector);
+            *last = Some(paragraph);
+        };
     each_sequence(model, pages, |number, leaves, element| {
         let page = &pages[number];
         if model.elements[element].mapped != "P" {
             if let Some(paragraph) = open.take() {
-                finish(&mut last, paragraph);
+                finish(&mut last, paragraph, &mut rows);
             }
             last = None;
             return;
@@ -423,11 +532,11 @@ pub fn check_paragraphs<'a>(
             };
             match &mut open {
                 Some(paragraph) if paragraph.element == element => {
-                    paragraph.add(piece, is_from_right, page.page_number);
+                    paragraph.add(piece, is_from_right, page.page_number, &mut rows);
                 }
                 _ => {
                     if let Some(paragraph) = open.take() {
-                        finish(&mut last, paragraph);
+                        finish(&mut last, paragraph, &mut rows);
                     }
                     open = Some(Paragraph::new(element, piece, is_from_right));
                 }
@@ -435,7 +544,33 @@ pub fn check_paragraphs<'a>(
         }
     });
     if let Some(paragraph) = open.take() {
-        finish(&mut last, paragraph);
+        finish(&mut last, paragraph, &mut rows);
+    }
+    let end = rows.open.take();
+    rows.finish(end);
+    for row in rows.found {
+        let [before, after] = row.sides.each_ref().map(|side| quoted(side));
+        let context = format!(
+            "{} lines go on after a gap, the first from {before} to {after}",
+            row.count
+        );
+        let place = Occurrence::at(Some(pages[row.page].page_number), row.place);
+        collector.add_issue(
+            "reading-order/across-columns",
+            "Lines go on after a gap like the one between two columns or in a table; a person has to check the reading order",
+            "warning",
+            standards(part),
+            place.in_element(row.element).about(context),
+        );
+    }
+}
+
+/// The clause about the order of the tags is one of PDF/UA-1.
+fn standards(part: u32) -> &'static [&'static str] {
+    if part == 1 {
+        &["pdfua", "wcag"]
+    } else {
+        &["wcag"]
     }
 }
 
@@ -446,12 +581,7 @@ fn report(
     paragraph: &Paragraph,
     collector: &mut IssueCollector,
 ) {
-    // The clause about the order of the tags is one of PDF/UA-1.
-    let standards: &[&str] = if part == 1 {
-        &["pdfua", "wcag"]
-    } else {
-        &["wcag"]
-    };
+    let standards = standards(part);
     match &paragraph.wrong {
         // There is no order to check, or one that is not known.
         _ if !paragraph.has_several_strings || paragraph.is_from_right => {}

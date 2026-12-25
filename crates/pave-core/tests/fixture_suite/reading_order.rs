@@ -189,3 +189,128 @@ pub fn other_orders() -> Vec<u8> {
     }
     d.finish()
 }
+
+/// Two columns of text, as rows of the page. The right one starts in the middle of a paragraph.
+const ROWS: [[&str; 2]; 6] = [
+    [
+        "The oldest tree of the town",
+        "its leaves in the autumn, and",
+    ],
+    [
+        "stands next to the bridge. It",
+        "some of them reach the river.",
+    ],
+    ["was planted by a teacher and", ""],
+    [
+        "her class more than a hundred",
+        "The town looks after its trees.",
+    ],
+    [
+        "years ago. A lime tree loses",
+        "Each spring, two people climb",
+    ],
+    ["", "up and cut the dead branches."],
+];
+
+fn row(d: &mut Doc, element: ObjectId, page: usize, y: f32, texts: [&str; 2], right: f32) {
+    for (x, text) in [(72.0, texts[0]), (right, texts[1])] {
+        if !text.is_empty() {
+            d.text(element, page, x, y, 11.0, text);
+        }
+    }
+}
+
+/// Two columns that are tagged across: each row of the page as a paragraph, and all rows as one.
+pub fn across_columns() -> Vec<u8> {
+    let mut d = Doc::new();
+    d.para(None, 0, 700.0, "Trees of the town");
+    for (line, texts) in ROWS.into_iter().enumerate() {
+        let element = d.elem(None, "P");
+        row(&mut d, element, 0, 660.0 - 14.0 * line as f32, texts, 320.0);
+    }
+    let page = d.add_page();
+    let element = d.elem(None, "P");
+    for (line, texts) in ROWS.into_iter().enumerate() {
+        row(
+            &mut d,
+            element,
+            page,
+            660.0 - 14.0 * line as f32,
+            texts,
+            320.0,
+        );
+    }
+    d.finish()
+}
+
+/// Rows with a gap that are read across for a good reason, and columns that are read one by one.
+pub fn beside_each_other() -> Vec<u8> {
+    let mut d = Doc::new();
+    let rows = |d: &mut Doc, page: usize, top: f32, rows: &[[&str; 2]], right: &[f32]| {
+        for (line, texts) in rows.iter().enumerate() {
+            let element = d.elem(None, "P");
+            let right = right[line % right.len()];
+            row(d, element, page, top - 14.0 * line as f32, *texts, right);
+        }
+    };
+    // Names with their values, chapters with their pages, and two lines for signatures
+    let values = [
+        ["Name", "Maria Lopez of the parks office"],
+        ["Street", "Seven Bridges Road in the old town"],
+        ["Best time", "Every morning before the school starts"],
+        ["Subject", "The lime tree next to the bridge"],
+    ];
+    rows(&mut d, 0, 700.0, &values, &[200.0]);
+    let chapters = [
+        ["How to plant a tree", "4"],
+        ["How to water a tree", "9"],
+        ["How to cut a tree", "15"],
+        ["What grows under a tree", "21"],
+    ];
+    rows(&mut d, 0, 600.0, &chapters, &[480.0]);
+    let signatures = [
+        [
+            "Place and date of the order",
+            "Name of the person who orders",
+        ],
+        ["Bern, the first of May", "Maria Lopez of the parks"],
+    ];
+    rows(&mut d, 0, 500.0, &signatures, &[320.0]);
+
+    // Gaps that are not below each other, and rows that are far from each other
+    let page = d.add_page();
+    rows(&mut d, page, 700.0, &ROWS[..5], &[270.0, 310.0, 350.0]);
+    for (line, texts) in ROWS.into_iter().enumerate() {
+        let element = d.elem(None, "P");
+        row(
+            &mut d,
+            element,
+            page,
+            500.0 - 60.0 * line as f32,
+            texts,
+            320.0,
+        );
+    }
+
+    // The same columns in a good order
+    let page = d.add_page();
+    for column in 0..2 {
+        let element = d.elem(None, "P");
+        for (line, texts) in ROWS.into_iter().enumerate() {
+            let texts = if column == 0 {
+                [texts[0], ""]
+            } else {
+                ["", texts[1]]
+            };
+            row(
+                &mut d,
+                element,
+                page,
+                660.0 - 14.0 * line as f32,
+                texts,
+                320.0,
+            );
+        }
+    }
+    d.finish()
+}

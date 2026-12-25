@@ -371,10 +371,12 @@ Clauses: ISO 14289-2:2024, 8.2.4
 
 ### reading-order
 
+- `reading-order/across-columns` is a warning for PDF/UA and WCAG: Lines go on after a gap like the one between two columns or in a table; a person has to check the reading order.
+  **Fix:** If the page has columns there, tag the whole first column before the second one. If it is a table, tag it as one, with TR, TH and TD.
 - `reading-order/in-paragraph` is a warning for PDF/UA and WCAG: Text of a paragraph is read after text that it is above or in front of; a person has to check the reading order.
+  **Fix:** Look at the order of the tags, and put them into the order in which a person would read the page.
 - `reading-order/upwards` is a warning for PDF/UA and WCAG: The tags of a page mostly lead from the bottom to the top; a person has to check the reading order.
-
-**Fix:** Look at the order of the tags, and put them into the order in which a person would read the page.
+  **Fix:** Look at the order of the tags, and put them into the order in which a person would read the page.
 
 Clauses: ISO 14289-1:2014, 7.2; Matterhorn 09-001; WCAG 2.2, 1.3.2 (A)
 

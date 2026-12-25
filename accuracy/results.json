@@ -442,7 +442,7 @@
   },
   "techniques": {
     "commit": "3e31095d8aeea941eccbbb766a23369374c2e9a6",
-    "totals": {"found":28,"byFailure":12,"other":11,"missed":0,"clean":42,"alarm":0},
+    "totals": {"found":29,"byFailure":12,"other":10,"missed":0,"clean":42,"alarm":0},
     "files": {
       "fundamentals/1-basic-technical-rules/G1_01-Custom-tag-correctly-role-mapped/UA1_Tpdf-G1_01.pdf": ["clean"],
       "fundamentals/1-basic-technical-rules/G1_F01-Custom-tag-role-map-missing/UA1_Tpdf-G1_F01.pdf": ["found","role-map-custom/unmapped"],
@@ -469,7 +469,7 @@
       "fundamentals/4-logical-content-order/G4_05-Tab-order-for-pages-with-annotations-correctly-set/UA1_Tpdf-G4_05.pdf": ["clean"],
       "fundamentals/4-logical-content-order/G4_F01-Content-order-incorrectly-set/UA1_Tpdf-G4_F01.pdf": ["found","reading-order/upwards (warning)"],
       "fundamentals/4-logical-content-order/G4_F02-Order-of-marked-content-sequences-within-a-tag-incorrectly-set/UA1_Tpdf-G4_F02.pdf": ["found","reading-order/in-paragraph (warning)"],
-      "fundamentals/4-logical-content-order/G4_F03-Content-in-columns-incorrectly-ordered/UA1_Tpdf-G4_F03.pdf": ["other","pdfua-identifier/missing"],
+      "fundamentals/4-logical-content-order/G4_F03-Content-in-columns-incorrectly-ordered/UA1_Tpdf-G4_F03.pdf": ["found","reading-order/across-columns (warning)"],
       "fundamentals/4-logical-content-order/G4_F04-Sidebar-incorrectly-located-in-the-document-s-content-order/UA1_Tpdf-G4_F04.pdf": ["other","pdfua-identifier/missing"],
       "fundamentals/4-logical-content-order/G4_F05-Order-of-content-within-a-marked-content-sequence-incorrectly-set/UA1_Tpdf-G4_F05.pdf": ["found","reading-order/in-paragraph (warning)"],
       "fundamentals/4-logical-content-order/G4_F06-Tab-order-for-pages-with-annotations-incorrectly-set/UA1_Tpdf-G4_F06.pdf": ["found","tab-order/not-structure"],

@@ -12,6 +12,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 - [A guide for AI assistants](https://github.com/nullptrerror/pave-core/blob/main/docs/assistants.md) that check PDFs or report problems.
 - [A form to send a PDF](https://github.com/nullptrerror/pave-core/issues/new?template=1-pdf.yml), and a folder for PDFs that people add to the tests.
 - The action for GitHub workflows is in the [GitHub Marketplace](https://github.com/marketplace/actions/check-the-accessibility-of-pdfs-with-pave).
+- **A warning about columns that are read across.** `reading-order/across-columns` notices when the tags lead from a line of one column to the line beside it. A table that is tagged as paragraphs looks the same, so a person has to check.
 
 ### What is better
 

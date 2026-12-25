@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **496**
+Total fixtures: **498**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -311,6 +311,8 @@ Total fixtures: **496**
 | `pdfs/place-links.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two links to different addresses that are not tagged, one on top of the other |
 | `pdfs/place-table-two-pages.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table without header cells whose rows are at the bottom of a page and at the top of the next |
 | `pdfs/place-turned-form.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a text, a box and an image that are not tagged, in a form that is turned by 45 degrees |
+| `pdfs/reading-order-across-other.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | rows with a gap that are read across for a good reason: names with their values, chapters with their pages, two lines for signatures, gaps that are not below each other, and rows far from each other; two columns in a good order |
+| `pdfs/reading-order-across.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two columns that are tagged across: each row of the page as a paragraph, and all rows as one paragraph |
 | `pdfs/reading-order-in-paragraph-other.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | paragraphs in a good order: with a large initial letter, a raised number, a second column, single characters that go up the page, and Hebrew letters from the right to the left |
 | `pdfs/reading-order-in-paragraph.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | paragraphs whose parts are in the wrong order: a line after the one below it, also on a page with /Rotate 90, and words of a line that come from its end to its start, also in a line that is slanted |
 | `pdfs/reading-order-other.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | pages with columns, a box in the margin, a footer that comes first, a table, four boxes, and lines that run up the page, all in a good order |
