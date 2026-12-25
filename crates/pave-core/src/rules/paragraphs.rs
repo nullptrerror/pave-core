@@ -557,7 +557,7 @@ pub fn check_paragraphs<'a>(
         let place = Occurrence::at(Some(pages[row.page].page_number), row.place);
         collector.add_issue(
             "reading-order/across-columns",
-            "Lines are read across a gap that looks like the one between two columns; a person has to check the reading order",
+            "Lines go on after a gap like the one between two columns or in a table; a person has to check the reading order",
             "warning",
             standards(part),
             place.in_element(row.element).about(context),

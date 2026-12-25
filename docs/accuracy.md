@@ -11,7 +11,7 @@ The results are measured again for each pull request, with the same files and th
 | Set | Wrong files found | By a failure | Only another finding | Nothing found | Right files that pass |
 | --- | --- | --- | --- | --- | --- |
 | veraPDF corpus, PDF/UA-1 and PDF/UA-2 | **233 of 240** (97.1 %) | 233 | 6 | 1 | **181 of 195** (92.8 %) |
-| Techniques for accessible PDF | **28 of 39** (71.8 %) | 12 | 11 | 0 | **42 of 42** (100.0 %) |
+| Techniques for accessible PDF | **29 of 39** (74.4 %) | 12 | 10 | 0 | **42 of 42** (100.0 %) |
 
 <!-- END results -->
 
@@ -31,7 +31,7 @@ The first set tests rules that a program can check. The second one also has mist
 | veraPDF: the same with warnings and advice | 233 of 240 | 240 of 240 |
 | veraPDF: right files that pass | 181 of 195 | 195 of 195 |
 | Techniques: wrong files that fail for their mistake | 12 of 39 | 10 of 39 |
-| Techniques: the same with warnings and advice | 28 of 39 | 10 of 39 |
+| Techniques: the same with warnings and advice | 29 of 39 | 10 of 39 |
 | Techniques: right files that pass | 42 of 42 | 42 of 42 |
 
 <!-- END comparison -->
@@ -57,6 +57,7 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 |
 | --- | --- | --- | --- | --- | --- |
+| 2026-12-25 | Columns that are read across are a warning | 233 | 181 | 29 | 42 |
 | 2026-12-25 | [Each finding for PDF/UA names its clause](https://github.com/nullptrerror/pave-core/commit/3710f9a) | 233 | 181 | 28 | 42 |
 | 2026-12-23 | [feat(reading-order): notice paragraphs whose text is split or in the wrong order](https://github.com/nullptrerror/pave-core/commit/712eddd) | 205 | 181 | 28 | 42 |
 | 2026-12-23 | [feat(core): ask for a look at pages whose tags lead from the bottom to the top](https://github.com/nullptrerror/pave-core/commit/3025c90) | 205 | 181 | 25 | 42 |
@@ -113,7 +114,7 @@ Every file below is something to solve. [Contributing](../CONTRIBUTING.md#solve-
 | [8.4.4-t02-pass-e.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-2/8.4%20Text%20representation%20for%20content/8.4.4%20Declaring%20natural%20language/8.4.4-t02-pass-e.pdf) | Right, but fails | `bookmark-language/undetermined`, `document-language/unknown`, `metadata-language/undetermined`, `part-language/unknown`, `text-language/undetermined` |
 | [8.4.4-t02-pass-f.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-2/8.4%20Text%20representation%20for%20content/8.4.4%20Declaring%20natural%20language/8.4.4-t02-pass-f.pdf) | Right, but fails | `bookmark-language/undetermined`, `document-language/unknown`, `metadata-language/undetermined`, `part-language/unknown`, `text-language/undetermined` |
 
-**Techniques for accessible PDF:** 11
+**Techniques for accessible PDF:** 10
 
 | File | Result | Findings |
 | --- | --- | --- |
@@ -121,7 +122,6 @@ Every file below is something to solve. [Contributing](../CONTRIBUTING.md#solve-
 | [UA1_Tpdf-G2_F03.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/fundamentals/2-text/G2_F03-Graphics-representing-text-incorrectly-tagged-as-figure/UA1_Tpdf-G2_F03.pdf) | Only another finding | `pdfua-identifier/missing` |
 | [UA1_Tpdf-G3_F02.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/fundamentals/3-content/G3_F02-Real-content-incorrectly-tagged/UA1_Tpdf-G3_F02.pdf) | Only another finding | `pdfua-identifier/missing` |
 | [UA1_Tpdf-G3_F03.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/fundamentals/3-content/G3_F03-Decorative-content-incorrectly-tagged-as-figure/UA1_Tpdf-G3_F03.pdf) | Only another finding | `pdfua-identifier/missing` |
-| [UA1_Tpdf-G4_F03.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/fundamentals/4-logical-content-order/G4_F03-Content-in-columns-incorrectly-ordered/UA1_Tpdf-G4_F03.pdf) | Only another finding | `pdfua-identifier/missing` |
 | [UA1_Tpdf-G4_F04.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/fundamentals/4-logical-content-order/G4_F04-Sidebar-incorrectly-located-in-the-document-s-content-order/UA1_Tpdf-G4_F04.pdf) | Only another finding | `pdfua-identifier/missing` |
 | [UA1_Tpdf-G5_F02.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/fundamentals/5-appropriate-semantics/G5_F02-Similar-real-content-inappropriately-tagged/UA1_Tpdf-G5_F02.pdf) | Only another finding | `pdfua-identifier/missing` |
 | [UA1_Tpdf-G5_F03.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/fundamentals/5-appropriate-semantics/G5_F03-Single-semantic-unit-of-content-inappropriately-tagged/UA1_Tpdf-G5_F03.pdf) | Only another finding | `pdfua-identifier/missing` |
@@ -146,7 +146,7 @@ Every file below is something to solve. [Contributing](../CONTRIBUTING.md#solve-
 
 **Wrong files of the techniques that are not found:**
 
-- Columns that are read across, and a sidebar at the wrong place (`G4_F03` and `G4_F04`). `reading-order` only notices pages that are read from the bottom to the top, and paragraphs whose own parts are in the wrong order.
+- A sidebar at the wrong place (`G4_F04`). `reading-order` only notices pages that are read from the bottom to the top, columns that are read across, and paragraphs whose own parts are in the wrong order.
 - A paragraph around a picture that is tagged as two (`G5_F03`). `paragraph-text` looks for a sentence that goes on in the next paragraph, and here each part ends with a full stop.
 - A paragraph that is an artifact (`G3_F02`). `artifact-text` compares with the other text of the page, and here there is hardly any.
 - Seven mistakes that no rule looks for: a character with the Unicode value of another one, a word or a background that is a figure, two paragraphs that are tagged as one, a paragraph or a title that is a heading, and a list item that continues outside its list.

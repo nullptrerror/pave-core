@@ -122,7 +122,7 @@
     },
     {
       "id": "reading-order/across-columns",
-      "caption": "Lines are read across a gap that looks like the one between two columns; a person has to check the reading order",
+      "caption": "Lines go on after a gap like the one between two columns or in a table; a person has to check the reading order",
       "status": "warning",
       "standards": [
         "pdfua",

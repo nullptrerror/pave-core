@@ -48,6 +48,7 @@
     "role-map-cycle": "Correct `/RoleMap`, so that each type leads to a standard one and none leads back to itself.",
     "role-map-standard": "Remove the entry from `/RoleMap`. Standard types keep their meaning.",
     "role-map-namespace": "Map the type to one of another namespace in `/RoleMapNS`.",
+    "reading-order/across-columns": "If the page has columns there, tag the whole first column before the second one. If it is a table, tag it as one, with TR, TH and TD.",
     "reading-order": "Look at the order of the tags, and put them into the order in which a person would read the page.",
     "struct-parent": "Set `/P` of the structure element to the element that has it as a kid. Programs usually write this right when they save the file again.",
     "parent-tree": "Save the file again with a program that writes the whole `/ParentTree`. Pages with tagged content need `/StructParents`, tagged annotations need `/StructParent`, and the tree leads from these numbers to the structure elements.",
