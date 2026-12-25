@@ -10,7 +10,7 @@ The results are measured again for each pull request, with the same files and th
 
 | Set | Wrong files found | Only another finding | Nothing found | Right files that pass |
 | --- | --- | --- | --- | --- |
-| veraPDF corpus, PDF/UA-1 and PDF/UA-2 | **205 of 240** (85.4 %) | 34 | 1 | **181 of 195** (92.8 %) |
+| veraPDF corpus, PDF/UA-1 and PDF/UA-2 | **233 of 240** (97.1 %) | 6 | 1 | **181 of 195** (92.8 %) |
 | Techniques for accessible PDF | **28 of 39** (71.8 %) | 11 | 0 | **42 of 42** (100.0 %) |
 
 <!-- END results -->
@@ -30,6 +30,7 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 |
 | --- | --- | --- | --- | --- | --- |
+| 2026-12-25 | Each finding for PDF/UA names its clause | 233 | 181 | 28 | 42 |
 | 2026-12-23 | [feat(reading-order): notice paragraphs whose text is split or in the wrong order](https://github.com/nullptrerror/pave-core/commit/712eddd) | 205 | 181 | 28 | 42 |
 | 2026-12-23 | [feat(core): ask for a look at pages whose tags lead from the bottom to the top](https://github.com/nullptrerror/pave-core/commit/3025c90) | 205 | 181 | 25 | 42 |
 | 2026-12-23 | [feat(core): check files that declare PDF/UA-2 against PDF/UA-2](https://github.com/nullptrerror/pave-core/commit/0a185c6) | 205 | 181 | 24 | 42 |
@@ -59,38 +60,10 @@ Every file below is something to solve. [Contributing](../CONTRIBUTING.md#solve-
 
 <!-- BEGIN open files -->
 
-**veraPDF corpus, PDF/UA-1 and PDF/UA-2:** 49
+**veraPDF corpus, PDF/UA-1 and PDF/UA-2:** 21
 
 | File | Result | Findings |
 | --- | --- | --- |
-| [7.2-t03-fail-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t03-fail-a.pdf) | Only another finding | `nesting-P/not-allowed` |
-| [7.2-t03-fail-b.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t03-fail-b.pdf) | Only another finding | `nesting-Caption/not-allowed` |
-| [7.2-t03-fail-c.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t03-fail-c.pdf) | Only another finding | `nesting-Caption/not-allowed` |
-| [7.2-t04-fail-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t04-fail-a.pdf) | Only another finding | `nesting-TR/not-allowed` |
-| [7.2-t05-fail-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t05-fail-a.pdf) | Only another finding | `nesting-THead/not-allowed` |
-| [7.2-t06-fail-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t06-fail-a.pdf) | Only another finding | `nesting-TBody/not-allowed` |
-| [7.2-t07-fail-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t07-fail-a.pdf) | Only another finding | `nesting-TFoot/not-allowed` |
-| [7.2-t08-fail-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t08-fail-a.pdf) | Only another finding | `nesting-TH/not-allowed` |
-| [7.2-t09-fail-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t09-fail-a.pdf) | Only another finding | `nesting-TD/not-allowed` |
-| [7.2-t10-fail-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t10-fail-a.pdf) | Only another finding | `nesting-Span/not-allowed` |
-| [7.2-t11-fail-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t11-fail-a.pdf) | Only another finding | `nesting-THead/not-allowed` |
-| [7.2-t12-fail-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t12-fail-a.pdf) | Only another finding | `nesting-TFoot/not-allowed` |
-| [7.2-t13-fail-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t13-fail-a.pdf) | Only another finding | `nesting-TR/not-allowed` |
-| [7.2-t14-fail-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t14-fail-a.pdf) | Only another finding | `nesting-TR/not-allowed` |
-| [7.2-t17-fail-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t17-fail-a.pdf) | Only another finding | `nesting-LI/not-allowed` |
-| [7.2-t18-fail-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t18-fail-a.pdf) | Only another finding | `nesting-LBody/not-allowed` |
-| [7.2-t19-fail-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t19-fail-a.pdf) | Only another finding | `nesting-Caption/not-allowed` |
-| [7.2-t19-fail-b.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t19-fail-b.pdf) | Only another finding | `nesting-Span/not-allowed` |
-| [7.2-t19-fail-c.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t19-fail-c.pdf) | Only another finding | `nesting-Caption/not-allowed` |
-| [7.2-t20-fail-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t20-fail-a.pdf) | Only another finding | `nesting-Span/not-allowed` |
-| [7.2-t20-fail-b.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t20-fail-b.pdf) | Only another finding | `nesting-L/not-allowed` |
-| [7.2-t26-fail-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t26-fail-a.pdf) | Only another finding | `nesting-TOCI/not-allowed` |
-| [7.2-t27-fail-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t27-fail-a.pdf) | Only another finding | `nesting-Caption/not-allowed` |
-| [7.2-t27-fail-b.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t27-fail-b.pdf) | Only another finding | `file-syntax/xmp-date`, `nesting-Caption/not-allowed` |
-| [7.2-t27-fail-c.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t27-fail-c.pdf) | Only another finding | `nesting-P/not-allowed` |
-| [7.2-t36-fail-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t36-fail-a.pdf) | Only another finding | `nesting-Span/not-allowed` |
-| [7.2-t37-fail-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t37-fail-a.pdf) | Only another finding | `nesting-Span/not-allowed` |
-| [7.2-t38-fail-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t38-fail-a.pdf) | Only another finding | `nesting-Span/not-allowed` |
 | [7.2-t41-fail-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t41-fail-a.pdf) | Only another finding | `header-cells/no-scope`, `table-shape/irregular-row` |
 | [7.2-t42-fail-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t42-fail-a.pdf) | Only another finding | `table-shape/irregular-row` |
 | [7.2-t43-fail-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t43-fail-a.pdf) | Only another finding | `table-shape/irregular-row` |
@@ -138,6 +111,11 @@ Every file below is something to solve. [Contributing](../CONTRIBUTING.md#solve-
 - 12 of them declare languages such as `portugue` or `p-pt`. The form of the tag is valid, but no such language is registered (`document-language/unknown`). The other language findings in these files follow from that.
 - For `7.21.3.1-t01-pass-b.pdf`, PDF/UA-1 asks for the opposite of what PDF/UA-2 does. The test set follows the later wording for both. The wrong file without a finding, `7.21.3.1-t01-fail-c.pdf`, is the counterpart.
 - In one, a structure element refers to content that is not on the page (`file-syntax/marked-content-missing`).
+
+**Wrong files of veraPDF with only another finding:**
+
+- Five have table rows or columns of different lengths. PAVE warns about that (`table-shape/irregular-row`) and names clause 7.5, and veraPDF names 7.2.
+- `8.6-t01-fail-a.pdf` has a wrong language in a text string. PAVE names 8.4.4, which is about languages, and not 8.6 about text strings.
 
 **Wrong files of the techniques that are not found:**
 
