@@ -2571,6 +2571,7 @@ fn page_content(painted: Painted, bbox: Option<[f64; 4]>) -> PageContent {
         page_number: 0,
         leaves: typed_leaves,
         appearances: Vec::new(),
+        other_texts: Vec::new(),
         lacks_appearances: false,
         fields: Vec::new(),
         lacks_fields: false,

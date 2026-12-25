@@ -42,15 +42,13 @@ const KEPT_STRING_BYTES: u64 = 75;
 /// Memory that the content of `page` takes, roughly, without [`PageShare::extra`]. It only counts
 /// what the file draws, so it is the same on every platform.
 pub fn cost(page: &PageContent) -> u64 {
-    let leaves = page.painted().map(|leaf| {
+    let all = || page.painted().chain(&page.other_texts);
+    let leaves = all().map(|leaf| {
         leaf.strings.items().len() as u64 * GLYPH_BYTES
             + leaf.strings.len() as u64 * KEPT_STRING_BYTES
     });
-    let records = (page.painted_len() + page.marked.len()) as u64;
-    let packed = page
-        .painted()
-        .next()
-        .map_or(0, |leaf| leaf.raw.page_bytes());
+    let records = (page.painted_len() + page.other_texts.len() + page.marked.len()) as u64;
+    let packed = all().next().map_or(0, |leaf| leaf.raw.page_bytes());
     records * RECORD_BYTES + leaves.sum::<u64>() + packed as u64
 }
 

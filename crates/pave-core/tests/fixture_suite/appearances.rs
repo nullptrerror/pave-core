@@ -1,7 +1,7 @@
 // Copyright 2026 Matias Miranda Noriega (NullPtrError)
 // SPDX-License-Identifier: MPL-2.0
 
-//! Files about the contrast of the text that form fields and other annotations show.
+//! Files about the text that form fields and other annotations show: its contrast, and its fonts.
 use super::builder::{name, rect, text_string, Doc};
 use super::cases::basic;
 use lopdf::{dictionary, Dictionary, Object, ObjectId, Stream};
@@ -16,7 +16,12 @@ const WHITE: &str = "BT 1 g /F1 12 Tf 4 5 Td (Jane Doe) Tj ET";
 
 /// A form of 200 by 20 points for an appearance.
 fn form(d: &mut Doc, content: &str) -> ObjectId {
-    let fonts = dictionary! { "F1" => d.font };
+    form_in(d, d.font, content)
+}
+
+/// The same with another font as `F1`.
+fn form_in(d: &mut Doc, font: ObjectId, content: &str) -> ObjectId {
+    let fonts = dictionary! { "F1" => font };
     let entries = dictionary! {
         "Type" => "XObject", "Subtype" => "Form", "BBox" => rect([0., 0., 200., 20.]),
         "Resources" => dictionary! { "Font" => fonts },
@@ -130,6 +135,51 @@ pub fn not_shown() -> Vec<u8> {
     let layers = dictionary! { "OCGs" => all, "D" => default };
     d.catalog_extra.set("OCProperties", layers);
     field(&mut d, 6, light, dictionary! { "OC" => layer });
+    d.finish()
+}
+
+/// One of the fonts that every viewer has, so that many programs do not embed them.
+fn standard_font(d: &mut Doc, base: &str) -> ObjectId {
+    let mut font = dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => name(base) };
+    if base != "ZapfDingbats" {
+        font.set("Encoding", "WinAnsiEncoding");
+    }
+    d.d.add_object(font)
+}
+
+/// A text field, a check box, and a stamp, each with a font of its own that is not embedded. The
+/// check box is off, and its mark is there for when it is on. The stamp comes last, so that no field
+/// needs what is behind it.
+pub fn other_fonts() -> Vec<u8> {
+    let mut d = basic();
+    let helvetica = standard_font(&mut d, "Helvetica");
+    let text = form_in(&mut d, helvetica, BLACK);
+    field(&mut d, 0, text, Dictionary::new());
+    let dingbats = standard_font(&mut d, "ZapfDingbats");
+    let mark = form_in(&mut d, dingbats, "BT 0 g /F1 12 Tf 4 5 Td (4) Tj ET");
+    let off = form(&mut d, "");
+    let states = dictionary! { "On" => mark, "Off" => off };
+    field(&mut d, 1, states, check_box("Off"));
+    let courier = standard_font(&mut d, "Courier");
+    let approved = form_in(&mut d, courier, BLACK);
+    let mut stamp = on_line(2, "Stamp", approved);
+    stamp.set("Contents", text_string("Approved by Jane Doe"));
+    let owner = d.elem(None, "Annot");
+    d.annot(0, stamp, Some(owner));
+    d.finish()
+}
+
+/// The same fonts in fields that no one sees.
+pub fn other_fonts_not_shown() -> Vec<u8> {
+    let mut d = basic();
+    let helvetica = standard_font(&mut d, "Helvetica");
+    let text = form_in(&mut d, helvetica, BLACK);
+    field(&mut d, 0, text, dictionary! { "F" => 2 });
+    let dingbats = standard_font(&mut d, "ZapfDingbats");
+    let mark = form_in(&mut d, dingbats, "BT 0 g /F1 12 Tf 4 5 Td (4) Tj ET");
+    let mut hidden = check_box("Off");
+    hidden.set("F", 2);
+    field(&mut d, 1, dictionary! { "On" => mark }, hidden);
     d.finish()
 }
 

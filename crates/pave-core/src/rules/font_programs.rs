@@ -208,7 +208,7 @@ pub fn check_font_programs(
             let (page, leaf, string) = finding.place;
             let page = &pages[page];
             let mut occurrence =
-                Occurrence::at(Some(page.page_number), page.leaves[leaf].bounds(string));
+                Occurrence::at(Some(page.page_number), page.text_at(leaf).bounds(string));
             let label = super::fonts::font_label(doc, font.font);
             occurrence.context = Some(if finding.detail.is_empty() {
                 label
@@ -302,8 +302,8 @@ fn used_fonts<'a>(doc: &'a Document, pages: &[PageContent]) -> Vec<UsedFont<'a>>
     let mut by_address: FastMap<usize, usize> = FastMap::default();
     let mut page_ids = None;
     for (p, page) in pages.iter().enumerate() {
-        for (l, leaf) in page.leaves.iter().enumerate() {
-            if leaf.kind != LeafKind::Text || !leaf.strings.any_present() {
+        for (l, leaf) in page.texts() {
+            if !leaf.strings.any_present() {
                 continue;
             }
             let mut add = |font: &'a Dictionary| {

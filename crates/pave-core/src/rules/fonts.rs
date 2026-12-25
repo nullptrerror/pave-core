@@ -7,7 +7,7 @@
 
 use crate::cmap::CMaps;
 use crate::collector::IssueCollector;
-use crate::content_model::{Leaf, LeafKind, PageContent};
+use crate::content_model::{Leaf, PageContent};
 use crate::fasthash::FastSet;
 use crate::font_values::FontValues;
 use crate::models::{quoted, Occurrence};
@@ -50,7 +50,7 @@ pub fn check_fonts(
     let mut seen_type2: FastSet<Arc<str>> = FastSet::default();
     let mut page_ids: Option<BTreeMap<u32, ObjectId>> = None;
     for page in pages {
-        for leaf in page.leaves.iter().filter(|l| l.kind == LeafKind::Text) {
+        for (_, leaf) in page.texts() {
             if leaf.strings.is_empty() {
                 continue;
             }
