@@ -5,7 +5,8 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addToHistory, citesClause, difference, judgeTechnique, judgeVeraPdf, totalsOf } from './accuracy.mjs';
+import { addToHistory, citesClause, difference, judgeTechnique, judgeVeraPdf, totalsOf, withCommits } from './accuracy.mjs';
+import { issuesOf, isAboutMore } from './accuracy-verapdf.mjs';
 import { daysFor, replacePart } from './accuracy-page.mjs';
 
 const finding = (id, status, references = [], standards = ['pdfua']) => ({ id, status, references, standards });
@@ -66,9 +67,19 @@ test('a technique is found by the rules that are about it', () => {
   assert.throws(() => judgeTechnique('headings/UA1_Tpdf-H_F09.pdf', [], expected), /H_F09/);
 });
 
-test('the totals have each file once', () => {
-  const files = { a: ['found', 'x/x'], b: ['other', 'x/x'], c: ['missed'], d: ['clean'], e: ['alarm', 'x/x'], f: ['clean'] };
-  assert.deepEqual(totalsOf(files), { found: 1, other: 1, missed: 1, clean: 2, alarm: 1 });
+test('a result says whether a finding is a failure, a warning or advice', () => {
+  const clause = ['ISO 14289-1:2014, 7.2'];
+  const warning = finding('list-numbering/other-bullet', 'warning', clause);
+  const failure = finding('nesting-P/not-allowed', 'failed', clause);
+  assert.deepEqual(judgeVeraPdf(WRONG, [warning, failure]), ['found', 'list-numbering/other-bullet (warning)', 'nesting-P/not-allowed']);
+  const expected = { L_F05: { wrong: '', rules: ['list-body'] } };
+  const advice = finding('list-body/not-one', 'failed', [], ['quality']);
+  assert.deepEqual(judgeTechnique('list/UA1_Tpdf-L_F05.pdf', [advice], expected), ['found', 'list-body/not-one (advice)']);
+});
+
+test('the totals have each file once, and how many are found by a failure', () => {
+  const files = { a: ['found', 'x/x (advice)', 'y/y'], b: ['other', 'x/x'], c: ['missed'], d: ['clean'], e: ['alarm', 'x/x'], f: ['clean'], g: ['found', 'x/x (warning)'] };
+  assert.deepEqual(totalsOf(files), { found: 2, byFailure: 1, other: 1, missed: 1, clean: 2, alarm: 1 });
 });
 
 test('the difference has what got better and what got worse', () => {
@@ -82,7 +93,7 @@ test('the difference has what got better and what got worse', () => {
 });
 
 test('the history gets a line only if a figure changed', () => {
-  const totals = { found: 1, other: 0, missed: 1, clean: 1, alarm: 0 };
+  const totals = { found: 1, byFailure: 1, other: 0, missed: 1, clean: 1, alarm: 0 };
   const first = addToHistory([], { s: { commit: 'abcdef0123', totals } }, '2026-12-25');
   assert.deepEqual(first, [{ date: '2026-12-25', s: { set: 'abcdef0', ...totals } }]);
   assert.deepEqual(addToHistory(first, { s: { commit: 'abcdef0123', totals } }, '2026-12-26'), first);
@@ -104,4 +115,21 @@ test('the time axis has at most five days, for four days and for ten years', () 
     const ticks = daysFor(start, start + days * 86_400_000);
     assert.ok(ticks.length >= 2 && ticks.length <= 5, `${days} days have ${ticks.length}`);
   }
+});
+
+test('the results of veraPDF are counted like those of PAVE', () => {
+  const rule = (clause, testNumber, specification = 'ISO 14289-1:2014') => ({ specification, clause, testNumber });
+  const issues = issuesOf({ compliant: false, details: { ruleSummaries: [rule('7.2', 3), rule('5', 1)] } });
+  assert.deepEqual(judgeVeraPdf(WRONG, issues), ['found', '7.2/3']);
+  assert.deepEqual(judgeVeraPdf(RIGHT, issuesOf({ compliant: true, details: { ruleSummaries: [] } })), ['clean']);
+  const expected = isAboutMore({ G2_F02: { wrong: '', rules: [] }, H_F05: { skip: 'x' } });
+  const technique = (clauses) => judgeTechnique('x/UA1_Tpdf-G2_F02.pdf', issuesOf({ details: { ruleSummaries: clauses } }), expected);
+  assert.deepEqual(technique([rule('5', 1)]), ['other', '5/1']);
+  assert.deepEqual(technique([rule('5', 1), rule('7.21.7', 1)]), ['found', '7.21.7/1']);
+});
+
+test('a line of the history keeps its commit, or gets it once there is one', () => {
+  const lines = [{ date: 'a', commit: '1111111', what: 'x' }, { date: 'b', what: 'y' }, { date: 'c' }];
+  const commits = { '"date":"a"': '9999999', '"date":"b"': '2222222' };
+  assert.deepEqual(withCommits(lines, (text) => commits[text]), [lines[0], { date: 'b', commit: '2222222', what: 'y' }, lines[2]]);
 });
