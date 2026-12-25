@@ -2900,14 +2900,30 @@ impl<'a> Walker<'a> {
         let doc = self.doc;
         let mut found = Appearances {
             start: self.leaves.len(),
+            needed: self.leaves.len(),
             ..Appearances::default()
         };
         let annotations = page.get_opt(b"Annots");
         let annotations = annotations.and_then(|list| resolve(doc, list).ok()?.as_array().ok());
         self.operands += 2 * annotations.map_or(0, Vec::len);
-        let mut shown: Vec<_> = (annotations.into_iter().flatten())
-            .filter_map(|annotation| Appearance::of(doc, self.oc, dict(doc, annotation).ok()?))
-            .collect();
+        let mut shown = Vec::new();
+        let mut other_states = Vec::new();
+        let mut seen_states = HashSet::new();
+        for annotation in annotations.into_iter().flatten() {
+            let Ok(annotation) = dict(doc, annotation) else {
+                continue;
+            };
+            let Some((now, states)) = Appearance::form_of(doc, self.oc, annotation) else {
+                continue;
+            };
+            shown.extend(now.and_then(|form| Appearance::of(doc, annotation, form)));
+            // Many annotations can share their states.
+            let states = states.filter(|&states| seen_states.insert(states as *const Dictionary));
+            for (_, form) in states.into_iter().flatten() {
+                self.operands += 1;
+                other_states.extend(Appearance::of(doc, annotation, form));
+            }
+        }
         // Nothing is behind what is painted later.
         let up_to = |last: Option<usize>| last.map_or(0, |last| last + 1);
         let texts = up_to(shown.iter().rposition(|appearance| appearance.has_text));
@@ -2916,7 +2932,19 @@ impl<'a> Walker<'a> {
                 .iter()
                 .rposition(|appearance| appearance.field.is_some()),
         );
-        shown.truncate(texts.max(fields));
+        let needed = texts.max(fields);
+        // Of the rest, only the fonts matter: once for each form, and also in other states, such as
+        // the mark of a check box that is off (ISO 14289-1, 7.21.4.1).
+        let rest = shown.split_off(needed);
+        let mut seen_forms = HashSet::new();
+        let mut is_new = |appearance: &Appearance| {
+            let form = appearance.form.as_reference();
+            appearance.has_fonts && form.map_or(true, |form| seen_forms.insert(form))
+        };
+        shown.iter().for_each(|appearance| {
+            is_new(appearance);
+        });
+        shown.extend(rest.into_iter().chain(other_states).filter(is_new));
         if shown.is_empty() {
             return found;
         }
@@ -2952,6 +2980,9 @@ impl<'a> Walker<'a> {
             );
             if appearance.has_text {
                 found.with_text.push(start..self.leaves.len());
+            }
+            if index < needed {
+                found.needed = self.leaves.len();
             }
             let is_incomplete =
                 walked.is_err() || !self.unread.is_empty() || self.color_work > MAX_COLOR_WORK;
@@ -5587,13 +5618,21 @@ struct Appearance {
     form: Object,
     /// From the space of the form to the page, after the matrix of the form.
     placement: Matrix,
+    /// Whether its text is content.
     has_text: bool,
+    /// Whether it can have any text.
+    has_fonts: bool,
     /// The place of a form field that can be filled in and may be empty.
     field: Option<Bounds>,
 }
 
 impl Appearance {
-    fn of(doc: &Document, oc: &OcConfig, annotation: &Dictionary) -> Option<Self> {
+    /// The form that a visible annotation shows now, and those of all its states, if it has some.
+    fn form_of<'a>(
+        doc: &'a Document,
+        oc: &OcConfig,
+        annotation: &'a Dictionary,
+    ) -> Option<(Option<&'a Object>, Option<&'a Dictionary>)> {
         const HIDDEN: i64 = 1 << 1;
         const NO_VIEW: i64 = 1 << 5;
         let entry = |key: &[u8]| resolve(doc, annotation.get_opt(key)?).ok();
@@ -5604,11 +5643,16 @@ impl Appearance {
         {
             return None;
         }
-        let mut form = entry(b"AP")?.as_dict().ok()?.get_opt(b"N")?;
-        // Each state of the annotation can have an appearance.
-        if let Object::Dictionary(states) = resolve(doc, form).ok()? {
-            form = states.get_opt(entry(b"AS")?.as_name().ok()?)?;
-        }
+        let form = entry(b"AP")?.as_dict().ok()?.get_opt(b"N")?;
+        let Object::Dictionary(states) = resolve(doc, form).ok()? else {
+            return Some((Some(form), None));
+        };
+        let state = entry(b"AS").and_then(|state| state.as_name().ok());
+        Some((state.and_then(|state| states.get_opt(state)), Some(states)))
+    }
+
+    fn of(doc: &Document, annotation: &Dictionary, form: &Object) -> Option<Self> {
+        let entry = |key: &[u8]| resolve(doc, annotation.get_opt(key)?).ok();
         let stream = resolve(doc, form).ok()?.as_stream().ok()?;
         let matrix = stream.dict.get_opt(b"Matrix");
         let matrix = matrix.map_or(Ok(IDENTITY), |matrix| numbers::<6>(doc, matrix));
@@ -5635,10 +5679,22 @@ impl Appearance {
             form: form.clone(),
             placement: [x, 0., 0., y, shift(0, x), shift(1, y)],
             has_text,
+            has_fonts: can_have_text(doc, &stream.dict),
             field: is_open_field(doc, annotation)
                 .then(|| Bounds::new(place[0], place[1], place[2], place[3])),
         })
     }
+}
+
+/// Whether a form has fonts, or other forms that can have some.
+fn can_have_text(doc: &Document, form: &Dictionary) -> bool {
+    let resources = form.get_opt(b"Resources");
+    let resources = resources.and_then(|resources| dict(doc, resources).ok());
+    let has_any = |key: &[u8]| {
+        let entries = resources.and_then(|resources| dict(doc, resources.get_opt(key)?).ok());
+        entries.is_some_and(|entries| !entries.is_empty())
+    };
+    has_any(b"Font") || has_any(b"XObject")
 }
 
 /// Whether an annotation is a field that readers can change: a text field, a list, or a check box
@@ -5704,6 +5760,8 @@ pub(crate) struct Appearances {
     pub start: usize,
     /// Those of form fields and free text, in order. Their text is content.
     pub with_text: Vec<std::ops::Range<usize>>,
+    /// Those from here on are above all fields and all text that is content.
+    pub needed: usize,
     /// Whether something could not be read.
     pub is_incomplete: bool,
     /// The places of the form fields that can be filled in. None if not all can be read.

@@ -1459,6 +1459,25 @@ fn wcag_is_judged_apart_from_pdfua() {
     }
 }
 
+/// Appearances of annotations are content streams too (ISO 14289-1, 7.21.4.1).
+#[test]
+fn fonts_that_only_annotations_use_are_checked() {
+    let scan = |name| Scanner::scan_bytes(&build(name), name, None).expect("scan");
+    let report = scan("font-in-appearance");
+    let places = |id: &str| -> Vec<String> {
+        let issues = report.issues.iter().filter(|issue| issue.id == id);
+        let places = issues.flat_map(|issue| &issue.occurrences);
+        places.filter_map(|place| place.context.clone()).collect()
+    };
+    // The mark of a check box that is off comes after all that is shown.
+    let fonts = ["Font Helvetica", "Font Courier", "Font ZapfDingbats"];
+    assert_eq!(places("font-embedding/not-embedded"), fonts);
+    let is_about_fonts = |id: &str| id.starts_with("font-") || id.starts_with("unicode-");
+    let ids = scan("font-in-appearance-not-shown").issues.into_iter();
+    let found: Vec<String> = ids.map(|i| i.id).filter(|id| is_about_fonts(id)).collect();
+    assert_eq!(found, [""; 0]);
+}
+
 /// A blank replacement text says nothing about a figure or formula, so WCAG 1.1.1 is not met.
 /// PDF/UA does not ask for more than an `/ActualText`, as the public veraPDF files have it.
 #[test]

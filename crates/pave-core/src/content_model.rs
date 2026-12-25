@@ -467,6 +467,8 @@ pub struct PageContent {
     /// What its annotations paint after that. Text is only here if it is that of a form field or
     /// free text. Only for the contrast of texts.
     pub appearances: Vec<Leaf>,
+    /// The text of the other annotations, such as the marks of check boxes. Only for its fonts.
+    pub other_texts: Vec<Leaf>,
     /// Whether there is more, which cannot be read.
     pub lacks_appearances: bool,
     /// The places of the form fields that can be filled in and have an appearance.
@@ -500,6 +502,7 @@ impl PageContent {
             page_number,
             leaves: Vec::new(),
             appearances: Vec::new(),
+            other_texts: Vec::new(),
             lacks_appearances: false,
             fields: Vec::new(),
             lacks_fields: false,
@@ -537,6 +540,27 @@ impl PageContent {
 
     pub fn painted_len(&self) -> usize {
         self.leaves.len() + self.appearances.len()
+    }
+
+    /// All texts, also those that do not matter for what the page looks like, and the position of
+    /// each for `text_at`.
+    pub fn texts(&self) -> impl Iterator<Item = (usize, &Leaf)> {
+        let all = self.painted().chain(&self.other_texts).enumerate();
+        all.filter(|(_, leaf)| leaf.kind == LeafKind::Text)
+    }
+
+    /// The texts of all annotations.
+    pub fn annotation_texts(&self) -> impl Iterator<Item = &Leaf> {
+        let all = self.appearances.iter().chain(&self.other_texts);
+        all.filter(|leaf| leaf.kind == LeafKind::Text)
+    }
+
+    /// The text at a position that `texts` gives.
+    pub fn text_at(&self, index: usize) -> &Leaf {
+        match index.checked_sub(self.painted_len()) {
+            None => self.painted_at(index),
+            Some(index) => &self.other_texts[index],
+        }
     }
 
     /// A page past the limit for the content of the whole document.
@@ -2032,8 +2056,8 @@ impl PageBuilder {
                         leaf_rec_indices.push(i);
                     }
                 }
-                // The text of other annotations is not looked at, and what they paint only matters
-                // behind the text of these and around fields.
+                // Of the text of other annotations, only the fonts are looked at, and what they paint
+                // only matters behind the text of these and around fields.
                 let own_leaves = leaf_rec_indices.partition_point(|&i| i < appearances.start);
                 let is_content = |leaf: &Leaf, record: usize| {
                     let ranges = &appearances.with_text;
@@ -2048,12 +2072,15 @@ impl PageBuilder {
                     .zip(&leaf_rec_indices[own_leaves..]);
                 let is_needed = !appearances.fields.is_empty()
                     || painted.any(|(leaf, &record)| is_content(leaf, record));
+                let is_seen = |leaf: &Leaf, record: usize| {
+                    is_needed
+                        && record < appearances.needed
+                        && (leaf.kind != LeafKind::Text || is_content(leaf, record))
+                };
                 let mut kept = own_leaves;
                 for at in own_leaves..leaves.len() {
                     let record = leaf_rec_indices[at];
-                    if is_needed
-                        && (leaves[at].kind != LeafKind::Text || is_content(&leaves[at], record))
-                    {
+                    if leaves[at].kind == LeafKind::Text || is_seen(&leaves[at], record) {
                         leaves.swap(kept, at);
                         leaf_rec_indices.swap(kept, at);
                         kept += 1;
@@ -2466,10 +2493,16 @@ impl PageBuilder {
                         .entry((text(&seq["streamObjectId"]), mcid))
                         .or_insert_with(|| own.to_string());
                 }
-                let of_annotations = leaves.split_off(own_leaves);
+                let of_annotations = leaves.split_off(own_leaves).into_iter();
+                let of_annotations = of_annotations.zip(leaf_rec_indices.drain(own_leaves..));
+                let (seen, others): (Vec<_>, Vec<_>) =
+                    of_annotations.partition(|(leaf, record)| is_seen(leaf, *record));
+                let without_records =
+                    |leaves: Vec<(Leaf, usize)>| leaves.into_iter().map(|(leaf, _)| leaf).collect();
                 PageContent {
                     page_number,
-                    appearances: of_annotations,
+                    appearances: without_records(seen),
+                    other_texts: without_records(others),
                     lacks_appearances: appearances.is_incomplete,
                     fields: appearances.fields,
                     lacks_fields: appearances.lacks_fields,

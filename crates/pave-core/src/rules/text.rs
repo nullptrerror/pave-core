@@ -123,6 +123,7 @@ fn check_mapping(
     leaf: &Leaf,
     glyphs: &[Glyph],
     actual_text: bool,
+    standards: &[&str],
     at: impl Fn() -> Occurrence,
     collector: &mut IssueCollector,
 ) -> bool {
@@ -134,7 +135,7 @@ fn check_mapping(
         (
             "unmapped",
             "Text uses characters with no Unicode value, so it cannot be read aloud or searched",
-            UA_WCAG,
+            standards,
         )
     } else if leaf.to_unicode
         && glyphs
@@ -145,7 +146,7 @@ fn check_mapping(
         (
             "invalid",
             "Text maps to a Unicode value that stands for no character (U+0000, U+FEFF, or U+FFFE)",
-            if actual_text { &["pdfua"] } else { UA_WCAG },
+            if actual_text { UA } else { standards },
         )
     } else {
         return true;
@@ -303,7 +304,7 @@ fn check_text_on_page<'p>(
             let glyphs = leaf.strings.get(i);
             if let Some(glyphs) = glyphs.as_ref() {
                 let at = || Occurrence::at(Some(page_number), leaf.bounds(i));
-                if check_mapping(leaf, glyphs, actual_text, at, collector) {
+                if check_mapping(leaf, glyphs, actual_text, UA_WCAG, at, collector) {
                     let is_clear = leaf.artifact
                         || actual_text
                         || scope.alt
@@ -330,6 +331,19 @@ fn check_text_on_page<'p>(
     }
     for (run, standards) in runs.iter_mut().zip([UA_WCAG, UA]) {
         report(run.take(page_number), standards, collector);
+    }
+    // Readers get the value of a field and the description of another annotation instead of the text
+    // in its appearance, so WCAG does not ask for Unicode values there.
+    for leaf in page.annotation_texts() {
+        let actual_text = leaf.marks.iter().any(|m| m.actual_text.is_some());
+        for (i, glyphs) in leaf.strings.iter().enumerate() {
+            let at = || Occurrence::at(Some(page_number), leaf.bounds(i));
+            if glyphs
+                .is_some_and(|glyphs| check_mapping(leaf, glyphs, actual_text, UA, at, collector))
+            {
+                collector.record_pass(UA);
+            }
+        }
     }
     collector.record_passes_of("text-language", UA_WCAG, page_passes);
     collector.record_passes_of("text-language", &["pdfua"], only_mapped);

@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **498**
+Total fixtures: **500**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -224,6 +224,8 @@ Total fixtures: **498**
 | `pdfs/font-glyph-missing-by-name.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | the letter D in a Type 1 font whose program has A, B and C (ISO 14289-1, 7.21.4.1) |
 | `pdfs/font-glyph-missing-invisible.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a CID above the last glyph and a wrong width, both only in rendering mode 3 |
 | `pdfs/font-glyph-missing.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | text with a CID above the last glyph of the TrueType program (ISO 14289-1, 7.21.4.1) |
+| `pdfs/font-in-appearance-not-shown.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | fonts that are not embedded in the appearances of a hidden field and of a hidden check box, which are not used for rendering |
+| `pdfs/font-in-appearance.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a text field, the mark of a check box that is off, and a stamp have text in Helvetica, ZapfDingbats and Courier, which are not embedded (ISO 14289-1, 7.21.4.1) |
 | `pdfs/font-nonsymbolic-tt-non-agl.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | non-symbolic TrueType font whose /Encoding /Differences contains non-AGL glyph names /.notdef and /g5167 (ISO 14289-1, 7.21.6) |
 | `pdfs/font-not-embedded.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | text in Helvetica, not embedded |
 | `pdfs/font-notdef-by-name.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a letter of a Type 1 font that /Differences names .notdef (ISO 14289-1, 7.21.8) |
