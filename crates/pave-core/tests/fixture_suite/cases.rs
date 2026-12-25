@@ -4972,6 +4972,8 @@ fixtures! { place;
     "notice-server-map" => "links with /IsMap true, with /IsMap false and without it", notices::server_maps;
     "reading-order-upwards" => "three pages whose tags lead from the bottom to the top: a heading with paragraphs, a list, and lines on a page with /Rotate 90", reading_order::upwards;
     "reading-order-other" => "pages with columns, a box in the margin, a footer that comes first, a table, four boxes, and lines that run up the page, all in a good order", reading_order::other_orders;
+    "reading-order-across" => "two columns that are tagged across: each row of the page as a paragraph, and all rows as one paragraph", reading_order::across_columns;
+    "reading-order-across-other" => "rows with a gap that are read across for a good reason: names with their values, chapters with their pages, two lines for signatures, gaps that are not below each other, and rows far from each other; two columns in a good order", reading_order::beside_each_other;
     "reading-order-in-paragraph" => "paragraphs whose parts are in the wrong order: a line after the one below it, also on a page with /Rotate 90, and words of a line that come from its end to its start, also in a line that is slanted", paragraphs::wrong_order;
     "reading-order-in-paragraph-other" => "paragraphs in a good order: with a large initial letter, a raised number, a second column, single characters that go up the page, and Hebrew letters from the right to the left", paragraphs::right_order;
     "paragraph-text-split" => "sentences that go on in the next paragraph: on the next page, below a picture, on each line with single and with double spacing, and in the next column", paragraphs::split;

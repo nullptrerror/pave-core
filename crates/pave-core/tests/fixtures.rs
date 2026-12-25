@@ -2102,6 +2102,23 @@ fn a_wrong_order_in_a_paragraph_is_a_warning() {
     assert_eq!(findings_of(rule, "reading-order-in-paragraph-other"), []);
 }
 
+/// Columns are read one after the other, and not row by row (ISO 14289-1, 7.2; Matterhorn 09-001).
+#[test]
+fn columns_that_are_read_across_are_a_warning() {
+    let (id, name) = ("reading-order/across-columns", "reading-order-across");
+    let about = "4 lines go on after a gap, the first from \"The oldest tree of the town\" to \"its leaves in the autumn, and\"";
+    assert_eq!(
+        contexts(id, name),
+        [(1, about.to_string()), (2, about.to_string())]
+    );
+    let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+    assert_eq!(report.results.wcag.status, "warning");
+    assert_eq!(contexts(id, "reading-order-across-other"), []);
+    for name in ["reading-order-other", "reading-order-in-paragraph-other"] {
+        assert_eq!(contexts(id, name), [], "{name}");
+    }
+}
+
 /// A paragraph element holds a whole paragraph (Matterhorn 01-006).
 #[test]
 fn a_sentence_that_goes_on_in_the_next_paragraph_is_a_warning() {
