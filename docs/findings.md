@@ -255,7 +255,7 @@ Clauses: ISO 14289-1:2014, 6.2; WCAG 2.2, 1.3.1 (A)
 
 **Fix:** Check the tags, then set `/Suspects` in `/MarkInfo` to `false`.
 
-Clauses: ISO 14289-1:2014, 7.1; Matterhorn 01-007
+Clauses: ISO 14289-1:2014, 7.1; Matterhorn 08-003
 
 ### document-element
 
@@ -335,7 +335,7 @@ Clauses: Matterhorn 01-006
 
 **Fix:** Move the element to a parent that may hold it, or give it another type. For example, LI belongs into L, TR into Table or TBody, and TD into TR.
 
-Clauses: Matterhorn 09-002; ISO 32000-1:2008, 14.8.4; Matterhorn 09-005; Matterhorn 09-004; Matterhorn 09-006; ISO/TS 32005:2023; WCAG 2.2, 1.3.1 (A); Matterhorn 09-007; Matterhorn 09-008
+Clauses: ISO 14289-1:2014, 7.2; Matterhorn 09-002; ISO 32000-1:2008, 14.8.4; Matterhorn 09-005; Matterhorn 09-004; Matterhorn 09-006; ISO/TS 32005:2023; WCAG 2.2, 1.3.1 (A); Matterhorn 09-007; Matterhorn 09-008
 
 ### role-map-custom
 
@@ -990,7 +990,7 @@ Clauses: ISO 14289-1:2014, 7.21.4.1; Matterhorn 31-009
 
 **Fix:** Use a font that has this character, and export the file again.
 
-Clauses: ISO 14289-1:2014, 7.21.4.1; ISO 14289-1:2014, 7.21.8
+Clauses: ISO 14289-1:2014, 7.21.4.1; Matterhorn 31-011; ISO 14289-1:2014, 7.21.8; Matterhorn 31-030
 
 ### font-widths
 
@@ -998,7 +998,7 @@ Clauses: ISO 14289-1:2014, 7.21.4.1; ISO 14289-1:2014, 7.21.8
 
 **Fix:** Write the widths of the embedded font program into `/Widths` or `/W`. Exporting the file again usually does this.
 
-Clauses: ISO 14289-1:2014, 7.21.5
+Clauses: ISO 14289-1:2014, 7.21.5; Matterhorn 31-016
 
 ### font-subset
 
@@ -1009,7 +1009,7 @@ Clauses: ISO 14289-1:2014, 7.21.5
 
 **Fix:** Remove the `/CIDSet` or `/CharSet`, or embed the font again with a program that writes it completely.
 
-Clauses: ISO 14289-1:2014, 7.21.4.2; ISO 32000-1:2008, 9.8
+Clauses: ISO 14289-1:2014, 7.21.4.2; Matterhorn 31-013; ISO 32000-1:2008, 9.8; Matterhorn 31-012; Matterhorn 31-015; Matterhorn 31-014
 
 ### font-program
 
@@ -1029,7 +1029,7 @@ Clauses: ISO 14289-1:2014, 7.21.4.1; ISO 32000-1:2008, 9.9
 
 **Fix:** Export the file again with a `/ToUnicode` map for the font, or write the right text into `/ActualText`.
 
-Clauses: ISO 14289-1:2014, 7.21.7; Matterhorn 10-001; Matterhorn 31-027; WCAG 2.2, 1.1.1 (A)
+Clauses: ISO 14289-1:2014, 7.21.7; Matterhorn 31-028; Matterhorn 31-029; WCAG 2.2, 1.1.1 (A); Matterhorn 10-001; Matterhorn 31-027
 
 ### private-use
 
@@ -1113,7 +1113,7 @@ Clauses: ISO 14289-1:2014, 7.21.6; Matterhorn 31-024
 
 **Fix:** Embed the font again with another program. The character map in the embedded font does not fit the way in which the PDF uses it.
 
-Clauses: ISO 14289-1:2014, 7.21.6; ISO 32000-1:2008, 9.6.6.4
+Clauses: ISO 14289-1:2014, 7.21.6; Matterhorn 31-026; ISO 32000-1:2008, 9.6.6.4; Matterhorn 31-023; Matterhorn 31-017; Matterhorn 31-025
 
 ### truetype-encoding
 
@@ -1121,7 +1121,7 @@ Clauses: ISO 14289-1:2014, 7.21.6; ISO 32000-1:2008, 9.6.6.4
 
 **Fix:** Use `WinAnsiEncoding` or `MacRomanEncoding` for the font, or embed it as a composite font with `Identity-H`.
 
-Clauses: ISO 14289-1:2014, 7.21.6; Matterhorn 31-021
+Clauses: ISO 14289-1:2014, 7.21.6; Matterhorn 31-019; Matterhorn 31-020; Matterhorn 31-021
 
 ### truetype-glyph-names
 

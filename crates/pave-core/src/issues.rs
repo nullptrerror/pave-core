@@ -332,6 +332,22 @@ pub const RULES: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "font-glyphs/missing",
+        &[
+            "ISO 14289-1:2014, 7.21.4.1",
+            "Matterhorn 31-011",
+            "ISO 14289-2:2024, 8.4.5.9",
+        ],
+    ),
+    (
+        "font-glyphs/notdef",
+        &[
+            "ISO 14289-1:2014, 7.21.8",
+            "Matterhorn 31-030",
+            "ISO 14289-2:2024, 8.4.5.9",
+        ],
+    ),
+    (
         "font-program",
         &[
             "ISO 14289-1:2014, 7.21.4.1",
@@ -344,8 +360,44 @@ pub const RULES: &[(&str, &[&str])] = &[
         &["ISO 14289-1:2014, 7.21.4.2", "ISO 32000-1:2008, 9.8"],
     ),
     (
+        "font-subset/charset-extra",
+        &[
+            "ISO 14289-1:2014, 7.21.4.2",
+            "Matterhorn 31-013",
+            "ISO 32000-1:2008, 9.8",
+        ],
+    ),
+    (
+        "font-subset/charset-incomplete",
+        &[
+            "ISO 14289-1:2014, 7.21.4.2",
+            "Matterhorn 31-012",
+            "ISO 32000-1:2008, 9.8",
+        ],
+    ),
+    (
+        "font-subset/cidset-extra",
+        &[
+            "ISO 14289-1:2014, 7.21.4.2",
+            "Matterhorn 31-015",
+            "ISO 32000-1:2008, 9.8",
+        ],
+    ),
+    (
+        "font-subset/cidset-incomplete",
+        &[
+            "ISO 14289-1:2014, 7.21.4.2",
+            "Matterhorn 31-014",
+            "ISO 32000-1:2008, 9.8",
+        ],
+    ),
+    (
         "font-widths",
-        &["ISO 14289-1:2014, 7.21.5", "ISO 14289-2:2024, 8.4.5.6"],
+        &[
+            "ISO 14289-1:2014, 7.21.5",
+            "Matterhorn 31-016",
+            "ISO 14289-2:2024, 8.4.5.6",
+        ],
     ),
     ("form-element", &["ISO 14289-2:2024, 8.10.1"]),
     (
@@ -517,6 +569,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-Annot",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -526,6 +579,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-Art",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -535,6 +589,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-BibEntry",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -544,6 +599,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-BlockQuote",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -553,6 +609,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-Caption",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -562,6 +619,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-Code",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -571,6 +629,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-Div",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -580,6 +639,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-Document",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -589,6 +649,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-Figure",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -598,6 +659,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-Form",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -607,6 +669,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-Formula",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -616,6 +679,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-H",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -625,6 +689,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-H1",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -634,6 +699,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-H2",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -643,6 +709,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-H3",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -652,6 +719,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-H4",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -661,6 +729,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-H5",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -670,6 +739,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-H6",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -679,6 +749,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-Index",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -688,6 +759,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-L",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-005",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -697,6 +769,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-LBody",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-005",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -706,6 +779,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-LI",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-005",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -715,6 +789,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-Lbl",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-005",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -724,6 +799,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-Link",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -733,6 +809,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-Note",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -742,6 +819,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-P",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -751,6 +829,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-Part",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -760,6 +839,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-Private",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -769,6 +849,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-Quote",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -778,6 +859,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-RB",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-007",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -787,6 +869,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-RP",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-007",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -796,6 +879,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-RT",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-007",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -805,6 +889,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-Reference",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -814,6 +899,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-Ruby",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-007",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -823,6 +909,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-Sect",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -832,6 +919,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-Span",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-002",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -841,6 +929,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-TBody",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-004",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -850,6 +939,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-TD",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-004",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -859,6 +949,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-TFoot",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-004",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -868,6 +959,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-TH",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-004",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -877,6 +969,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-THead",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-004",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -886,6 +979,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-TOC",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-006",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -895,6 +989,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-TOCI",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-006",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -904,6 +999,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-TR",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-004",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -913,6 +1009,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-Table",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-004",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -922,6 +1019,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-WP",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-008",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -931,6 +1029,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-WT",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-008",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -940,6 +1039,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     (
         "nesting-Warichu",
         &[
+            "ISO 14289-1:2014, 7.2",
             "Matterhorn 09-008",
             "ISO 32000-1:2008, 14.8.4",
             "ISO/TS 32005:2023",
@@ -1149,7 +1249,7 @@ pub const RULES: &[(&str, &[&str])] = &[
     ),
     (
         "tag-suspects",
-        &["ISO 14289-1:2014, 7.1", "Matterhorn 01-007"],
+        &["ISO 14289-1:2014, 7.1", "Matterhorn 08-003"],
     ),
     (
         "tagged-flag",
@@ -1218,9 +1318,39 @@ pub const RULES: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "truetype-cmap/ambiguous",
+        &[
+            "ISO 14289-1:2014, 7.21.6",
+            "Matterhorn 31-026",
+            "ISO 32000-1:2008, 9.6.6.4",
+            "ISO 14289-2:2024, 8.4.5.7",
+        ],
+    ),
+    (
+        "truetype-cmap/no-unicode",
+        &[
+            "ISO 14289-1:2014, 7.21.6",
+            "Matterhorn 31-023",
+            "ISO 32000-1:2008, 9.6.6.4",
+            "ISO 14289-2:2024, 8.4.5.7",
+        ],
+    ),
+    (
+        "truetype-cmap/none",
+        &[
+            "ISO 14289-1:2014, 7.21.6",
+            "Matterhorn 31-017",
+            "Matterhorn 31-025",
+            "ISO 32000-1:2008, 9.6.6.4",
+            "ISO 14289-2:2024, 8.4.5.7",
+        ],
+    ),
+    (
         "truetype-encoding",
         &[
             "ISO 14289-1:2014, 7.21.6",
+            "Matterhorn 31-019",
+            "Matterhorn 31-020",
             "Matterhorn 31-021",
             "ISO 14289-2:2024, 8.4.5.7",
         ],
@@ -1239,6 +1369,16 @@ pub const RULES: &[(&str, &[&str])] = &[
             "ISO 14289-1:2014, 7.21.7",
             "Matterhorn 10-001",
             "Matterhorn 31-027",
+            "ISO 14289-2:2024, 8.4.5.8",
+            "WCAG 2.2, 1.1.1 (A)",
+        ],
+    ),
+    (
+        "unicode-mapping/invalid",
+        &[
+            "ISO 14289-1:2014, 7.21.7",
+            "Matterhorn 31-028",
+            "Matterhorn 31-029",
             "ISO 14289-2:2024, 8.4.5.8",
             "WCAG 2.2, 1.1.1 (A)",
         ],

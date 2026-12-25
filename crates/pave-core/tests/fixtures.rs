@@ -1314,6 +1314,29 @@ fn every_wcag_failure_names_its_criterion() {
 }
 
 /// The report says which criteria the WCAG result is about, and what it leaves open.
+/// Someone who reads the report has to be able to look up what the standard asks for.
+#[test]
+fn every_pdfua_finding_names_its_clause() {
+    let goldens = repo_root().join("fixtures/golden");
+    let mut without = BTreeSet::new();
+    for golden in std::fs::read_dir(goldens).unwrap() {
+        let text = std::fs::read_to_string(golden.unwrap().path()).unwrap();
+        let report: serde_json::Value = serde_json::from_str(&text).unwrap();
+        for issue in report["issues"].as_array().unwrap() {
+            let has = |list: &str, start: &str| {
+                let list = issue[list].as_array().unwrap();
+                list.iter().any(|v| v.as_str().unwrap().starts_with(start))
+            };
+            let names_clause =
+                has("references", "ISO 14289-") || has("references", "ISO/TS 32005:");
+            if has("standards", "pdfua") && !names_clause {
+                without.insert(issue["id"].as_str().unwrap().to_string());
+            }
+        }
+    }
+    assert!(without.is_empty(), "{without:?}");
+}
+
 #[test]
 fn the_wcag_result_says_what_it_covers() {
     use std::collections::BTreeSet;
