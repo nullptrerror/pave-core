@@ -32,7 +32,13 @@ const OF_WRONG = ['found', 'other', 'missed'];
 const OF_RIGHT = ['clean', 'alarm'];
 
 const ruleOf = (id) => id.split('/')[0];
-const idsOf = (issues) => [...new Set(issues.map((issue) => issue.id))].sort();
+const isAdvice = (issue) => issue.standards.every((standard) => standard === 'quality');
+
+/** The findings, and those that are no failure of a standard with what they are. */
+function idsOf(issues) {
+  const kind = (issue) => (isAdvice(issue) ? ' (advice)' : issue.status === 'warning' ? ' (warning)' : '');
+  return [...new Set(issues.map((issue) => issue.id + kind(issue)))].sort();
+}
 
 /** Clauses of PDF/UA-1 that only say that another one counts too. veraPDF names that one as well. */
 const SENDS_TO = { '7.18.7': '7.11' };
@@ -82,13 +88,16 @@ export function judgeTechnique(name, issues, expected) {
   if (isWrong && !expected[id]) throw new Error(`accuracy/techniques.json has nothing about ${id}`);
   if (isWrong && expected[id].skip) return null;
   const isAbout = (issue) => expected[id].rules.includes(ruleOf(issue.id));
-  // The findings about the quality are advice, and no standard asks for them.
-  return judge(isWrong, issues, isAbout, (issue) => issue.standards.some((s) => s !== 'quality'));
+  return judge(isWrong, issues, isAbout, (issue) => !isAdvice(issue));
 }
 
+/** How many files have each outcome, and how many are found because a standard fails. */
 export function totalsOf(files) {
-  const totals = Object.fromEntries([...OF_WRONG, ...OF_RIGHT].map((outcome) => [outcome, 0]));
-  for (const [outcome] of Object.values(files)) totals[outcome] += 1;
+  const totals = { found: 0, byFailure: 0, other: 0, missed: 0, clean: 0, alarm: 0 };
+  for (const [outcome, ...ids] of Object.values(files)) {
+    totals[outcome] += 1;
+    if (outcome === 'found' && ids.some((id) => !id.endsWith(')'))) totals.byFailure += 1;
+  }
   return totals;
 }
 
@@ -115,8 +124,26 @@ export function addToHistory(history, results, date, what) {
   return history.length && figures(history.at(-1)) === figures(line) ? history : [...history, line];
 }
 
+/**
+ * A line gets its commit once it is on the main branch, because nobody knows it before.
+ * `commitOf` finds the one that added a text to the history.
+ */
+export function withCommits(history, commitOf) {
+  return history.map((line) => {
+    const commit = line.commit ?? commitOf(`"date":"${line.date}"`);
+    if (!commit) return line;
+    const { date, commit: _, ...rest } = line;
+    return { date, commit, ...rest };
+  });
+}
+
+function commitOnMain(text) {
+  const args = ['-C', root, 'log', 'origin/main', '--reverse', '--format=%h', `-S${text}`, '--', 'accuracy/history.jsonl'];
+  return spawnSync('git', args, { encoding: 'utf8' }).stdout.split('\n')[0];
+}
+
 /** Downloads a set, unless it is there, and makes sure that it is the version in sets.json. */
-function fetchSet(folder, { source, commit, folders }) {
+export function fetchSet(folder, { source, commit, folders }) {
   const git = (...args) => execFileSync('git', ['-C', folder, '-c', 'core.longpaths=true', ...args], { encoding: 'utf8' }).trim();
   if (!existsSync(join(folder, '.git'))) {
     console.error(`Downloading ${source}`);
@@ -148,8 +175,7 @@ function scan(pave, paths) {
 }
 
 /** The results for all sets. `scanAll` returns the findings of each path. */
-export function measure(sets, folder, scanAll) {
-  const expected = read(join(root, 'accuracy/techniques.json'));
+export function measure(sets, folder, scanAll, expected = read(join(root, 'accuracy/techniques.json'))) {
   const judges = { verapdf: judgeVeraPdf, techniques: (name, issues) => judgeTechnique(name, issues, expected) };
   const results = {};
   for (const [set, { commit, wrong, right }] of Object.entries(sets)) {
@@ -184,7 +210,7 @@ function table(columns, rows) {
 
 function summary(results, before) {
   const rows = Object.entries(results).map(([set, { totals }]) => [set, ...Object.values(totals)]);
-  const parts = ['## Accuracy', table(['Set', 'Found', 'Only other findings', 'Missed', 'Right files that pass', 'Right files that fail'], rows)];
+  const parts = ['## Accuracy', table(['Set', 'Found', 'By a failure', 'Only other findings', 'Missed', 'Right files that pass', 'Right files that fail'], rows)];
   const { better, worse } = difference(before, results);
   for (const [title, list] of [['Better', better], ['Worse', worse]]) {
     if (list.length) parts.push(`### ${title}: ${list.length}`, table(['Set', 'File', 'Before', 'Now', 'Findings'], list));
@@ -213,7 +239,8 @@ function main() {
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text}\n`);
 
   const lines = existsSync(HISTORY) ? readFileSync(HISTORY, 'utf8').trim().split('\n').filter(Boolean) : [];
-  const history = addToHistory(lines.map((line) => JSON.parse(line)), results, `${new Date().toISOString().slice(0, 16)}Z`, options.what);
+  const before = lines.map((line) => JSON.parse(line));
+  const history = addToHistory(options.write ? withCommits(before, commitOnMain) : before, results, `${new Date().toISOString().slice(0, 16)}Z`, options.what);
   const outputs = [
     [RESULTS, written(results)],
     [HISTORY, history.map((line) => `${JSON.stringify(line)}\n`).join('')],

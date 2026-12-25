@@ -33,7 +33,7 @@
   "L_F02": { "wrong": "List items with labels that are not tagged as such", "rules": ["list-label"] },
   "L_F03": { "wrong": "A numbered list that does not say so", "rules": ["list-numbering"] },
   "L_F04": { "wrong": "A numbered list that says that it has bullets", "rules": ["list-numbering"] },
-  "L_F05": { "wrong": "A list without tags for the bodies of its items", "rules": ["list-body"] },
+  "L_F05": { "wrong": "A list without tags for the bodies of its items", "rules": ["list-body", "nesting-P"] },
   "L_F06": { "wrong": "A list that is made of paragraphs", "rules": ["list-tagging"] },
   "L_F07": { "wrong": "A list in a list at a place where it may not be", "rules": ["nesting-L"] },
   "L_F08": { "wrong": "A list item whose second part is outside the list", "rules": [] },

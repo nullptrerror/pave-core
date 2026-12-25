@@ -1,0 +1,86 @@
+#!/usr/bin/env node
+// Copyright 2026 Matias Miranda Noriega (NullPtrError)
+// SPDX-License-Identifier: MPL-2.0
+
+// Measures veraPDF with the same files and the same count as PAVE, for docs/accuracy.md.
+//
+//   node scripts/accuracy-verapdf.mjs [--sets <folder>]
+//
+// Writes accuracy/verapdf.json, and needs Docker. Run it for a new version of veraPDF or of the sets,
+// and then scripts/accuracy.mjs with --write.
+
+import { spawnSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fetchSet, measure, written } from './accuracy.mjs';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const read = (path) => JSON.parse(readFileSync(path, 'utf8'));
+const VERSION = '1.30.4';
+const IMAGE = 'verapdf/cli@sha256:63368707c56282f201d51c04b6697e0f25ba80fae48a855955cecb31512f2d88';
+/** Files for one process. */
+const BATCH = 25;
+const TRIES = 20;
+
+/** The failed rules of a result in the form of PAVE's findings. veraPDF has failures only. */
+export function issuesOf({ details }) {
+  return details.ruleSummaries.map(({ specification, clause, testNumber }) => ({
+    id: `${clause}/${testNumber}`,
+    status: 'failed',
+    standards: ['pdfua'],
+    references: [`${specification}, ${clause}`],
+  }));
+}
+
+/**
+ * For the techniques, each failure counts for veraPDF, apart from clause 5: that is the entry that
+ * says that a file is PDF/UA, which all wrong files lack and which none of them is about.
+ */
+export function isAboutMore(expected) {
+  const rules = { includes: (clause) => clause !== '5' };
+  return Object.fromEntries(Object.entries(expected).map(([id, about]) => [id, { ...about, rules }]));
+}
+
+function scanAll(folder, paths) {
+  const names = paths.map((path) => `/data/${relative(folder, path).replaceAll('\\', '/')}`);
+  const found = new Map();
+  const partOf = (name) => (name.includes('/PDF_UA-2/') ? 'ua2' : 'ua1');
+  const open = new Set(names);
+  for (let failures = 0; open.size; ) {
+    const part = partOf([...open][0]);
+    const batch = [...open].filter((name) => partOf(name) === part).slice(0, BATCH);
+    const args = ['run', '--rm', '-v', `${folder}:/data:ro`, IMAGE, '-f', part, '--format', 'json', '--maxfailuresdisplayed', '1', ...batch];
+    const run = spawnSync('docker', args, { encoding: 'utf8', maxBuffer: 1 << 28 });
+    if (run.error) throw run.error;
+    let jobs = [];
+    try {
+      jobs = JSON.parse(run.stdout).report.jobs;
+    } catch {
+      // veraPDF stops if the clock is set back, which Docker does on some computers.
+      failures += 1;
+      if (failures > TRIES) throw new Error(run.stderr);
+    }
+    for (const { itemDetails, validationResult } of jobs) {
+      if (!validationResult?.[0]) throw new Error(`No result for ${itemDetails.name}`);
+      found.set(itemDetails.name, issuesOf(validationResult[0]));
+      open.delete(itemDetails.name);
+    }
+    console.error(`${names.length - open.size} of ${names.length}`);
+  }
+  return names.map((name) => found.get(name));
+}
+
+function main() {
+  const [option, value] = process.argv.slice(2);
+  if (option && (option !== '--sets' || !value)) throw new Error(`Unknown or incomplete option: ${option}`);
+  const folder = resolve(value ?? join(root, 'target/accuracy'));
+  const sets = read(join(root, 'accuracy/sets.json'));
+  for (const [set, about] of Object.entries(sets)) fetchSet(join(folder, set), about);
+  const expected = isAboutMore(read(join(root, 'accuracy/techniques.json')));
+  const results = measure(sets, folder, (paths) => scanAll(folder, paths), expected);
+  const head = `{\n  "version": "${VERSION}",\n  "image": "${IMAGE}",\n`;
+  writeFileSync(join(root, 'accuracy/verapdf.json'), head + written(results).slice(2));
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();

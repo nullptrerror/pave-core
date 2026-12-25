@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 const docs = fileURLToPath(new URL('../docs', import.meta.url));
 const REPOSITORY = 'https://github.com/nullptrerror/pave-core';
+const VERAPDF = fileURLToPath(new URL('../accuracy/verapdf.json', import.meta.url));
 const LABELS = { verapdf: 'veraPDF', techniques: 'Techniques' };
 
 const percent = (part, all) => `${((100 * part) / all).toFixed(1)} %`;
@@ -29,10 +30,25 @@ export function replacePart(page, name, content) {
 
 function resultsTable(sets, last) {
   const rows = Object.entries(sets).map(([set, { name, wrong, right }]) => {
-    const { found, other, missed, clean } = last[set];
-    return [name, `**${found} of ${wrong}** (${percent(found, wrong)})`, other, missed, `**${clean} of ${right}** (${percent(clean, right)})`];
+    const { found, byFailure, other, missed, clean } = last[set];
+    return [name, `**${found} of ${wrong}** (${percent(found, wrong)})`, byFailure, other, missed, `**${clean} of ${right}** (${percent(clean, right)})`];
   });
-  return table(['Set', 'Wrong files found', 'Only another finding', 'Nothing found', 'Right files that pass'], rows);
+  return table(['Set', 'Wrong files found', 'By a failure', 'Only another finding', 'Nothing found', 'Right files that pass'], rows);
+}
+
+/** The same count for another program. */
+function comparison(sets, results, other) {
+  const rows = Object.entries(sets).flatMap(([set, { wrong, right }]) => {
+    const { totals, commit } = other[set];
+    if (commit !== results[set].commit) throw new Error('accuracy/verapdf.json is about other files. Run scripts/accuracy-verapdf.mjs.');
+    const row = (what, key, all) => [`${LABELS[set]}: ${what}`, `${results[set].totals[key]} of ${all}`, `${totals[key]} of ${all}`];
+    return [
+      row('wrong files that fail for their mistake', 'byFailure', wrong),
+      row('the same with warnings and advice', 'found', wrong),
+      row('right files that pass', 'clean', right),
+    ];
+  });
+  return table(['Files', 'PAVE', `veraPDF ${other.version}`], rows);
 }
 
 function openFiles(sets, results) {
@@ -149,6 +165,7 @@ export function pageWith(sets, results, history) {
   const path = join(docs, 'accuracy.md');
   let page = readFileSync(path, 'utf8');
   page = replacePart(page, 'results', resultsTable(sets, same.at(-1)));
+  page = replacePart(page, 'comparison', comparison(sets, results, JSON.parse(readFileSync(VERAPDF, 'utf8'))));
   page = replacePart(page, 'open files', openFiles(sets, results));
   page = replacePart(page, 'history', historyTable(sets, same));
   return [[path, page], [join(docs, 'accuracy.svg'), chart(sets, same)]];

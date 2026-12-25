@@ -8,14 +8,41 @@ The results are measured again for each pull request, with the same files and th
 
 <!-- BEGIN results -->
 
-| Set | Wrong files found | Only another finding | Nothing found | Right files that pass |
-| --- | --- | --- | --- | --- |
-| veraPDF corpus, PDF/UA-1 and PDF/UA-2 | **233 of 240** (97.1 %) | 6 | 1 | **181 of 195** (92.8 %) |
-| Techniques for accessible PDF | **28 of 39** (71.8 %) | 11 | 0 | **42 of 42** (100.0 %) |
+| Set | Wrong files found | By a failure | Only another finding | Nothing found | Right files that pass |
+| --- | --- | --- | --- | --- | --- |
+| veraPDF corpus, PDF/UA-1 and PDF/UA-2 | **233 of 240** (97.1 %) | 233 | 6 | 1 | **181 of 195** (92.8 %) |
+| Techniques for accessible PDF | **28 of 39** (71.8 %) | 12 | 11 | 0 | **42 of 42** (100.0 %) |
 
 <!-- END results -->
 
 The first set tests rules that a program can check. The second one also has mistakes that take an understanding of the page, such as a paragraph that is tagged as a heading.
+
+**By a failure** has the files that fail a standard because of their mistake. The others are found by a warning, which asks a person to look, or by advice, which no standard asks for.
+
+## Compared with veraPDF
+
+[veraPDF](https://verapdf.org) is the open source validator for PDF/A and PDF/UA. Here it is measured with the same files and the same count.
+
+<!-- BEGIN comparison -->
+
+| Files | PAVE | veraPDF 1.30.4 |
+| --- | --- | --- |
+| veraPDF: wrong files that fail for their mistake | 233 of 240 | 240 of 240 |
+| veraPDF: the same with warnings and advice | 233 of 240 | 240 of 240 |
+| veraPDF: right files that pass | 181 of 195 | 195 of 195 |
+| Techniques: wrong files that fail for their mistake | 12 of 39 | 10 of 39 |
+| Techniques: the same with warnings and advice | 28 of 39 | 10 of 39 |
+| Techniques: right files that pass | 42 of 42 | 42 of 42 |
+
+<!-- END comparison -->
+
+- **The veraPDF corpus is made by the veraPDF project,** to test veraPDF. It is right there by definition, and the figures of PAVE say how far both agree.
+- **The techniques are published by the PDF Association,** and are the better comparison. But PAVE was developed with these files at hand, which can make its figures look better than they are for files that it has not seen. veraPDF reports only what the standard lets a program decide, so it has no warnings and no advice. The first row compares what both do, and the second one says what PAVE adds.
+- For the techniques, each failure of veraPDF counts as one about the mistake, apart from the missing entry that says that the file is PDF/UA. For PAVE, only the rules in `accuracy/techniques.json` count.
+- veraPDF is told which part of PDF/UA to check. PAVE reads it from the file.
+- There is no comparison of the time, because the two do not do the same work: PAVE also checks WCAG, for which it draws the pages.
+
+[`accuracy/verapdf.json`](../accuracy/verapdf.json) has the result for each file and the exact version, and `node scripts/accuracy-verapdf.mjs` measures it again.
 
 ## Progress
 
@@ -30,7 +57,7 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 |
 | --- | --- | --- | --- | --- | --- |
-| 2026-12-25 | Each finding for PDF/UA names its clause | 233 | 181 | 28 | 42 |
+| 2026-12-25 | [Each finding for PDF/UA names its clause](https://github.com/nullptrerror/pave-core/commit/3710f9a) | 233 | 181 | 28 | 42 |
 | 2026-12-23 | [feat(reading-order): notice paragraphs whose text is split or in the wrong order](https://github.com/nullptrerror/pave-core/commit/712eddd) | 205 | 181 | 28 | 42 |
 | 2026-12-23 | [feat(core): ask for a look at pages whose tags lead from the bottom to the top](https://github.com/nullptrerror/pave-core/commit/3025c90) | 205 | 181 | 25 | 42 |
 | 2026-12-23 | [feat(core): check files that declare PDF/UA-2 against PDF/UA-2](https://github.com/nullptrerror/pave-core/commit/0a185c6) | 205 | 181 | 24 | 42 |
@@ -64,11 +91,11 @@ Every file below is something to solve. [Contributing](../CONTRIBUTING.md#solve-
 
 | File | Result | Findings |
 | --- | --- | --- |
-| [7.2-t41-fail-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t41-fail-a.pdf) | Only another finding | `header-cells/no-scope`, `table-shape/irregular-row` |
-| [7.2-t42-fail-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t42-fail-a.pdf) | Only another finding | `table-shape/irregular-row` |
-| [7.2-t43-fail-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t43-fail-a.pdf) | Only another finding | `table-shape/irregular-row` |
-| [7.2-t43-fail-b.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t43-fail-b.pdf) | Only another finding | `table-shape/irregular-row` |
-| [7.2-t43-fail-c.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t43-fail-c.pdf) | Only another finding | `table-shape/irregular-row` |
+| [7.2-t41-fail-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t41-fail-a.pdf) | Only another finding | `header-cells/no-scope`, `table-shape/irregular-row (warning)` |
+| [7.2-t42-fail-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t42-fail-a.pdf) | Only another finding | `table-shape/irregular-row (warning)` |
+| [7.2-t43-fail-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t43-fail-a.pdf) | Only another finding | `table-shape/irregular-row (warning)` |
+| [7.2-t43-fail-b.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t43-fail-b.pdf) | Only another finding | `table-shape/irregular-row (warning)` |
+| [7.2-t43-fail-c.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t43-fail-c.pdf) | Only another finding | `table-shape/irregular-row (warning)` |
 | [8.6-t01-fail-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-2/8.6%20Text%20string%20objects/8.6-t01-fail-a.pdf) | Only another finding | `bookmark-language/undetermined`, `document-language/malformed`, `metadata-language/undetermined` |
 | [7.21.3.1-t01-fail-c.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.21%20Fonts/7.21.3%20Composite%20fonts/7.21.3.1%20General/7.21.3.1-t01-fail-c.pdf) | Nothing found |  |
 | [7.1-t01-pass-b.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.1%20General/7.1-t01-pass-b.pdf) | Right, but fails | `file-syntax/marked-content-missing` |
@@ -100,7 +127,7 @@ Every file below is something to solve. [Contributing](../CONTRIBUTING.md#solve-
 | [UA1_Tpdf-G5_F03.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/fundamentals/5-appropriate-semantics/G5_F03-Single-semantic-unit-of-content-inappropriately-tagged/UA1_Tpdf-G5_F03.pdf) | Only another finding | `pdfua-identifier/missing` |
 | [UA1_Tpdf-H_F03.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/headings/H_F03-Paragraph-incorrectly-tagged-as-H2/UA1_Tpdf-H_F03.pdf) | Only another finding | `pdfua-identifier/missing` |
 | [UA1_Tpdf-H_F07.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/headings/H_F07-Both-title-and-top-level-headings-incorrectly-tagged-as-H1/UA1_Tpdf-H_F07.pdf) | Only another finding | `pdfua-identifier/missing` |
-| [UA1_Tpdf-L_F08.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/list/L_F08-List-item-substructure-incorrectly-tagged/UA1_Tpdf-L_F08.pdf) | Only another finding | `file-syntax/xmp-date`, `pdfua-identifier/missing` |
+| [UA1_Tpdf-L_F08.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/list/L_F08-List-item-substructure-incorrectly-tagged/UA1_Tpdf-L_F08.pdf) | Only another finding | `file-syntax/xmp-date (warning)`, `pdfua-identifier/missing` |
 
 <!-- END open files -->
 
