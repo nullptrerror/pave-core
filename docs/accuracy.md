@@ -131,6 +131,102 @@ These are all 196 differences. We have looked at each one.
 
 "Who is right" is what we think after reading the standard, the Matterhorn Protocol and the file. [Tell us](https://github.com/nullptrerror/pave-core/issues/new?template=1-pdf.yml) if you see it in another way.
 
+## Findings that only PAVE has
+
+Most warnings of PAVE are about what a page shows, such as a line that looks like a heading. No other program reports them, so somebody has to look at the page to know whether they are right.
+
+For each of these findings, up to 10 places in the real documents are judged, and at most 3 in one document. A hash of the names chooses them, so nobody can take the easy ones.
+
+<!-- BEGIN judged -->
+
+**213 of 230 judged places are right (92.6 %).** Unclear: 14. Not judged yet: 1. No longer reported: 0 wrong and 0 right ones. Checked by a person: 0.
+
+<details>
+<summary>By finding</summary>
+
+| Finding | Documents | Places | Right | Wrong | Unclear | Wrong, solved | Right, lost | Not judged yet |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `alt-quality/looks-generated` | 6 | 12 | 9 | 0 | 0 | 0 | 0 | 0 |
+| `artifact-text/in-body` | 8 | 25 | 7 | 3 | 0 | 0 | 0 | 0 |
+| `change-on-input/unexpected` | 1 | 1 | 0 | 0 | 1 | 0 | 0 | 0 |
+| `drawn-text/no-alternative` | 1 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
+| `field-name-quality/placeholder` | 5 | 5 | 2 | 1 | 0 | 0 | 0 | 0 |
+| `heading-text/in-paragraph` | 5 | 12 | 6 | 2 | 2 | 0 | 0 | 0 |
+| `heading-text/paragraph` | 3 | 4 | 4 | 0 | 0 | 0 | 0 | 0 |
+| `language-script/other` | 3 | 53 | 7 | 0 | 0 | 0 | 0 | 0 |
+| `link-color/similar` | 7 | 81 | 9 | 0 | 1 | 0 | 0 | 0 |
+| `link-name/missing` | 5 | 32 | 10 | 0 | 0 | 0 | 0 | 0 |
+| `list-label/in-body` | 23 | 94 | 10 | 0 | 0 | 0 | 0 | 0 |
+| `list-tagging/paragraphs` | 4 | 12 | 6 | 0 | 1 | 0 | 0 | 0 |
+| `list-tagging/split` | 1 | 2 | 2 | 0 | 0 | 0 | 0 | 0 |
+| `note-label/missing` | 8 | 55 | 10 | 0 | 0 | 0 | 0 | 0 |
+| `note-reference/none` | 5 | 38 | 7 | 0 | 0 | 0 | 0 | 0 |
+| `off-page-content/tagged` | 4 | 4 | 2 | 1 | 0 | 0 | 0 | 0 |
+| `paragraph-text/several` | 5 | 5 | 4 | 0 | 0 | 0 | 0 | 0 |
+| `paragraph-text/split` | 11 | 52 | 10 | 0 | 0 | 0 | 0 | 0 |
+| `reading-order/across-columns` | 5 | 6 | 3 | 1 | 0 | 0 | 0 | 0 |
+| `reading-order/upwards` | 1 | 1 | 0 | 1 | 0 | 0 | 0 | 0 |
+| `role-map-meaning/caption` | 1 | 5 | 3 | 0 | 0 | 0 | 0 | 0 |
+| `role-map-meaning/heading` | 5 | 44 | 8 | 2 | 0 | 0 | 0 | 0 |
+| `running-header/tagged` | 6 | 82 | 10 | 0 | 0 | 0 | 0 | 0 |
+| `scanned-page/hidden-text` | 2 | 2 | 2 | 0 | 0 | 0 | 0 | 0 |
+| `scanned-page/no-text` | 2 | 3 | 2 | 1 | 0 | 0 | 0 | 0 |
+| `table-cells/missing` | 26 | 160 | 8 | 1 | 1 | 0 | 0 | 0 |
+| `table-cells/one-line` | 11 | 56 | 5 | 0 | 5 | 0 | 0 | 0 |
+| `table-shape/irregular-row` | 15 | 243 | 9 | 0 | 1 | 0 | 0 | 0 |
+| `tagged-image/no-alternative` | 11 | 38 | 9 | 1 | 0 | 0 | 0 | 0 |
+| `text-contrast/artifact` | 5 | 81 | 10 | 0 | 0 | 0 | 0 | 0 |
+| `text-contrast/below-aa` | 33 | 698 | 7 | 1 | 1 | 0 | 0 | 1 |
+| `text-contrast/below-aaa` | 41 | 1153 | 10 | 0 | 0 | 0 | 0 | 0 |
+| `title-quality/looks-generated` | 5 | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
+| `toc-target/not-a-heading` | 3 | 86 | 9 | 0 | 0 | 0 | 0 | 0 |
+| `url-text/no-link` | 27 | 101 | 7 | 2 | 1 | 0 | 0 | 0 |
+
+</details>
+
+<!-- END judged -->
+
+- **A place is right** if somebody who makes the document accessible would change something there.
+- **An AI assistant that works on PAVE has judged all places so far,** from pictures of the pages and from the files. That is better than no answer, but it is not independent. Your judgement counts more: [it takes a few minutes and no code](../CONTRIBUTING.md#look-at-a-page).
+- **This is not the share of all findings.** A finding with thousands of places counts as much as one with ten. And it does not say what PAVE misses.
+- Findings about a plain fact are left out, such as a long document without bookmarks. `facts` in [`accuracy/judged.json`](../accuracy/judged.json) has them, and `judged` each place with its judgement.
+
+### Places to solve
+
+<!-- BEGIN judged places -->
+
+| Judgement | Finding | Why | Where |
+| --- | --- | --- | --- |
+| Wrong | `artifact-text/in-body` | These are the glyphs of a logo. | [adobeImplOfPDFSpec.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/adobeImplOfPDFSpec.pdf), p. 1 |
+| Wrong | `artifact-text/in-body` | The header row of a table, which is repeated on the next page. | [test.pdf](https://github.com/apache/xmlgraphics-fop/blob/4029fff9b470f11e8b7b9ee3dedb28888bf261f8/fop/test/pdf/1.5/test.pdf), p. 2 |
+| Wrong | `artifact-text/in-body` | A part of the page footer. | [markers.pdf](https://github.com/apache/xmlgraphics-fop/blob/4029fff9b470f11e8b7b9ee3dedb28888bf261f8/fop/test/pdf/accessibility/pdf/markers.pdf), p. 2 |
+| Wrong | `field-name-quality/placeholder` | The visible label next to the field has the same words. | [annotation-choice-widget.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/annotation-choice-widget.pdf), p. 1 |
+| Wrong | `heading-text/in-paragraph` | Large sample text, and no heading. | [kitchen-sink-accessible.pdf](https://github.com/foliojs/pdfkit/blob/db4c2b7fb85bc59a5371931aedda4e41a567bbc2/examples/kitchen-sink-accessible.pdf), p. 1 |
+| Wrong | `heading-text/in-paragraph` | A link in large type, and no heading. | [kitchen-sink-accessible.pdf](https://github.com/foliojs/pdfkit/blob/db4c2b7fb85bc59a5371931aedda4e41a567bbc2/examples/kitchen-sink-accessible.pdf), p. 4 |
+| Wrong | `off-page-content/tagged` | The text is on the page. The page box has its corners in another order. | [MOZILLA-1671648-0.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/jhove-errors/PDF-HUL-114/MOZILLA-1671648-0.pdf), p. 1 |
+| Wrong | `reading-order/across-columns` | Questions with the answers "yes" and "no" next to them are read row by row. | [issue9972-2.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/issue9972-2.pdf), p. 1 |
+| Wrong | `reading-order/upwards` | Labels in a drawing, which have no order from the top to the bottom. | [path_ext_oddeven.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/Documents/path_ext_oddeven.pdf), p. 1 |
+| Wrong | `role-map-meaning/heading` | The heading style is used for its looks. The text is no heading. | [495712.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/495712.pdf), p. 1 |
+| Wrong | `role-map-meaning/heading` | The heading style is used for its looks. The text is an address. | [495712.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/495712.pdf), p. 1 |
+| Wrong | `scanned-page/no-text` | The picture is all white, so there is no text to recognize. | [testPDF_Version.11.x.PDFA-1b.pdf](https://github.com/apache/tika/blob/67c71c1e8724d951ff2190a8f5e9940fcb825a0b/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDF_Version.11.x.PDFA-1b.pdf), p. 1 |
+| Wrong | `table-cells/missing` | A table that was made for tests and has no text for a header. | [table_row-col-span.pdf](https://github.com/apache/xmlgraphics-fop/blob/4029fff9b470f11e8b7b9ee3dedb28888bf261f8/fop/test/pdf/accessibility/pdf/table_row-col-span.pdf), p. 1 |
+| Wrong | `tagged-image/no-alternative` | The shadow of the blank after a word. | [GoForOptimization.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/GoForOptimization.pdf), p. 7 |
+| Wrong | `text-contrast/below-aa` | A black sign on a white triangle that is a glyph itself. The text is easy to read. | [usageRights.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/signatures/adbe.pkcs7.detached/usageRights.pdf), p. 2 |
+| Wrong | `url-text/no-link` | The name of an XML namespace in a piece of code. | [xdp_2.0.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/xdp_2.0.pdf), p. 13 |
+| Wrong | `url-text/no-link` | There is a link on this address. | [PDFBOX-5840-410609.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/merge/PDFBOX-5840-410609.pdf), p. 4 |
+| Unclear | `change-on-input/unexpected` | The script sends the form, but only after the Enter key. | [0000505.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/SpecificTestDocuments/0000505.pdf), p. 1 |
+| Unclear | `heading-text/in-paragraph` | A line with amounts below a title. The page content calls it a heading, and the structure does not. | [PDFBOX-4417-001031.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/merge/PDFBOX-4417-001031.pdf), p. 1, [PDFBOX-4417-001031.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/merge/PDFBOX-4417-001031.pdf), p. 1 |
+| Unclear | `link-color/similar` | A row of links in the footer. The lines between them also show that they are links. | [webCapture.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/pdfCabinetOfHorrors/webCapture.pdf), p. 3 |
+| Unclear | `list-tagging/paragraphs` | Numbered rows of a form. A table fits better than a list. | [testPDF_XFA_govdocs1_258578.pdf](https://github.com/apache/tika/blob/67c71c1e8724d951ff2190a8f5e9940fcb825a0b/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDF_XFA_govdocs1_258578.pdf), p. 1 |
+| Unclear | `table-cells/missing` | The element has no content on a page, so nobody can see what it stands for. | [issue-90-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/issue-90-example.pdf) |
+| Unclear | `table-cells/one-line` | The element has no content on a page, so nobody can see what it stands for. | [smaskdim.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/smaskdim.pdf), [iron-ore-q2-q3-2013.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/Documents/iron-ore-q2-q3-2013.pdf), [structure_no_parent_tree.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/structure_no_parent_tree.pdf), p. 1, [type4psfunc.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/type4psfunc.pdf), [issue-90-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/issue-90-example.pdf) |
+| Unclear | `table-shape/irregular-row` | The element has no content on a page, so nobody can see what it stands for. | [issue-90-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/issue-90-example.pdf) |
+| Unclear | `text-contrast/below-aa` | A watermark. It can be meant as decoration. | [issue17069.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/issue17069.pdf), p. 1 |
+| Unclear | `url-text/no-link` | The same address is a link just before it. | [436840.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/436840.pdf), p. 11 |
+| Not judged yet | `text-contrast/below-aa` |  | [Demo1_encrypted_.pdf](https://github.com/LibrePDF/OpenPDF/blob/70fb3e05a63c30083635cf773beb39846ad8d433/openpdf-core/src/test/resources/issue375/Demo1_encrypted_.pdf), p. 1 |
+
+<!-- END judged places -->
+
 ## Progress
 
 ![Two charts of the results by date. The table below has the same figures.](accuracy.svg)
@@ -142,38 +238,39 @@ Each line is a change that altered a figure. All versions were measured with the
 
 <!-- BEGIN history -->
 
-| Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-26 | Two paragraphs in one element (`paragraph-text/several`) | 233 | 181 | 32 | 42 | 1468 of 1491 | 173 |
-| 2026-12-26 | A title with the level of the main headings | 233 | 181 | 31 | 42 | 1468 of 1491 | 173 |
-| 2026-12-26 | [Characters that the font knows as other ones](https://github.com/nullptrerror/pave-core/commit/ea4cbd4) | 233 | 181 | 30 | 42 | 1468 of 1491 | 173 |
-| 2026-12-26 | [Languages that end with a zero byte, and font programs of another format](https://github.com/nullptrerror/pave-core/commit/b117c68) | 233 | 181 | 29 | 42 | 1468 of 1491 | 173 |
-| 2026-12-26 | [Fields that no page has, mapped standard types, fonts without a glyph map, layers without settings](https://github.com/nullptrerror/pave-core/commit/0750642) | 233 | 181 | 29 | 42 | 1454 of 1491 | 173 |
-| 2026-12-26 | [Symbols of ZapfDingbats need a Unicode value for PDF/UA](https://github.com/nullptrerror/pave-core/commit/57ae520) | 233 | 181 | 29 | 42 | 1454 of 1491 | 180 |
-| 2026-12-26 | [PDF/UA-1 needs a file of PDF 1.0 to 1.7](https://github.com/nullptrerror/pave-core/commit/8b40df2) | 233 | 181 | 29 | 42 | 1410 of 1491 | 180 |
-| 2026-12-26 | [Form elements hold one field and nothing else](https://github.com/nullptrerror/pave-core/commit/8875247) | 233 | 181 | 29 | 42 | 1404 of 1491 | 180 |
-| 2026-12-25 | [fix(fonts): check the fonts that only annotations use](https://github.com/nullptrerror/pave-core/commit/5fc9622) | 233 | 181 | 29 | 42 | 1392 of 1491 | 180 |
-| 2026-12-25 | [Columns that are read across are a warning](https://github.com/nullptrerror/pave-core/commit/077ab82) | 233 | 181 | 29 | 42 | 1337 of 1491 | 180 |
-| 2026-12-25 | [Each finding for PDF/UA names its clause](https://github.com/nullptrerror/pave-core/commit/3710f9a) | 233 | 181 | 28 | 42 | 1337 of 1491 | 180 |
-| 2026-12-23 | [feat(reading-order): notice paragraphs whose text is split or in the wrong order](https://github.com/nullptrerror/pave-core/commit/712eddd) | 205 | 181 | 28 | 42 | 1329 of 1491 | 182 |
-| 2026-12-23 | [feat(core): ask for a look at pages whose tags lead from the bottom to the top](https://github.com/nullptrerror/pave-core/commit/3025c90) | 205 | 181 | 25 | 42 | 1329 of 1491 | 182 |
-| 2026-12-23 | [fix(core): tell what was not checked from what fails](https://github.com/nullptrerror/pave-core/commit/c5374d8) | 205 | 181 | 24 | 42 | 1329 of 1491 | 182 |
-| 2026-12-23 | [feat(core): check files that declare PDF/UA-2 against PDF/UA-2](https://github.com/nullptrerror/pave-core/commit/0a185c6) | 205 | 181 | 24 | 42 | 1329 of 1491 | 183 |
-| 2026-12-23 | [feat(core): read the namespaces of structure types](https://github.com/nullptrerror/pave-core/commit/e82fe00) | 128 | 133 | 24 | 42 | 1329 of 1491 | 183 |
-| 2026-12-23 | [feat(core): report identifiers and forms that stand for more than one piece of content](https://github.com/nullptrerror/pave-core/commit/38b6591) | 128 | 133 | 24 | 42 | 1330 of 1491 | 183 |
-| 2026-12-23 | [feat(core): report headings that hold a paragraph or only one of their lines](https://github.com/nullptrerror/pave-core/commit/8812be5) | 127 | 133 | 24 | 42 | 1327 of 1491 | 181 |
-| 2026-12-23 | [fix(core): warn about wrong dates instead of failing the document](https://github.com/nullptrerror/pave-core/commit/bd6c94a) | 127 | 133 | 22 | 42 | 1327 of 1491 | 181 |
-| 2026-12-23 | [feat(core): report list labels that are not tagged or have the wrong style](https://github.com/nullptrerror/pave-core/commit/ba609fb) | 127 | 133 | 22 | 31 | 1329 of 1491 | 181 |
-| 2026-12-22 | [feat(core): check how lists are numbered and tagged](https://github.com/nullptrerror/pave-core/commit/1939a33) | 127 | 133 | 20 | 31 | 1329 of 1491 | 181 |
-| 2026-12-22 | [fix(core): read damaged objects in part and report them](https://github.com/nullptrerror/pave-core/commit/88f2d79) | 127 | 133 | 16 | 31 | 1329 of 1491 | 167 |
-| 2026-12-22 | [feat(core): compare fonts with their embedded programs](https://github.com/nullptrerror/pave-core/commit/b5ba986) | 127 | 133 | 16 | 31 | 1327 of 1491 | 166 |
-| 2026-12-22 | [fix(core): give each structure element one place in the tree](https://github.com/nullptrerror/pave-core/commit/8c3dacb) | 122 | 133 | 16 | 31 | 1317 of 1491 | 163 |
-| 2026-12-22 | [fix(core): report pages that could not be checked](https://github.com/nullptrerror/pave-core/commit/55ddd84) | 122 | 133 | 16 | 31 | 1317 of 1491 | 162 |
-| 2026-12-22 | [fix(rules): bound table spans and tighten list, header, and Unicode rules](https://github.com/nullptrerror/pave-core/commit/f8992c6) | 122 | 133 | 16 | 31 | 1317 of 1491 | 161 |
-| 2026-12-22 | [feat(rules): check the document entries PDF/UA-1 requires](https://github.com/nullptrerror/pave-core/commit/cf4b2ad) | 119 | 131 | 15 | 31 | 1317 of 1491 | 161 |
-| 2026-12-22 | [fix(rules): judge annotation, link, and field descriptions by PDF/UA-1](https://github.com/nullptrerror/pave-core/commit/991daf4) | 104 | 173 | 15 | 31 | 1304 of 1491 | 155 |
-| 2026-12-22 | [fix(rules): judge document language by what each standard asks for](https://github.com/nullptrerror/pave-core/commit/e1a6f38) | 99 | 172 | 15 | 31 | 1272 of 1491 | 159 |
-| 2026-12-22 | [feat(core)!: name issues by rule and cite the clause behind each one](https://github.com/nullptrerror/pave-core/commit/df8ecf0) | 99 | 154 | 15 | 31 | 1275 of 1491 | 164 |
+| Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-26 | Judgements for the findings that only PAVE has | 233 | 181 | 32 | 42 | 1468 of 1491 | 173 | 213 of 213 | 17 of 17 |
+| 2026-12-26 | [Two paragraphs in one element (`paragraph-text/several`)](https://github.com/nullptrerror/pave-core/commit/ea66bfc) | 233 | 181 | 32 | 42 | 1468 of 1491 | 173 |  |  |
+| 2026-12-26 | [A title with the level of the main headings](https://github.com/nullptrerror/pave-core/commit/6a519e3) | 233 | 181 | 31 | 42 | 1468 of 1491 | 173 |  |  |
+| 2026-12-26 | [Characters that the font knows as other ones](https://github.com/nullptrerror/pave-core/commit/ea4cbd4) | 233 | 181 | 30 | 42 | 1468 of 1491 | 173 |  |  |
+| 2026-12-26 | [Languages that end with a zero byte, and font programs of another format](https://github.com/nullptrerror/pave-core/commit/b117c68) | 233 | 181 | 29 | 42 | 1468 of 1491 | 173 |  |  |
+| 2026-12-26 | [Fields that no page has, mapped standard types, fonts without a glyph map, layers without settings](https://github.com/nullptrerror/pave-core/commit/0750642) | 233 | 181 | 29 | 42 | 1454 of 1491 | 173 |  |  |
+| 2026-12-26 | [Symbols of ZapfDingbats need a Unicode value for PDF/UA](https://github.com/nullptrerror/pave-core/commit/57ae520) | 233 | 181 | 29 | 42 | 1454 of 1491 | 180 |  |  |
+| 2026-12-26 | [PDF/UA-1 needs a file of PDF 1.0 to 1.7](https://github.com/nullptrerror/pave-core/commit/8b40df2) | 233 | 181 | 29 | 42 | 1410 of 1491 | 180 |  |  |
+| 2026-12-26 | [Form elements hold one field and nothing else](https://github.com/nullptrerror/pave-core/commit/8875247) | 233 | 181 | 29 | 42 | 1404 of 1491 | 180 |  |  |
+| 2026-12-25 | [fix(fonts): check the fonts that only annotations use](https://github.com/nullptrerror/pave-core/commit/5fc9622) | 233 | 181 | 29 | 42 | 1392 of 1491 | 180 |  |  |
+| 2026-12-25 | [Columns that are read across are a warning](https://github.com/nullptrerror/pave-core/commit/077ab82) | 233 | 181 | 29 | 42 | 1337 of 1491 | 180 |  |  |
+| 2026-12-25 | [Each finding for PDF/UA names its clause](https://github.com/nullptrerror/pave-core/commit/3710f9a) | 233 | 181 | 28 | 42 | 1337 of 1491 | 180 |  |  |
+| 2026-12-23 | [feat(reading-order): notice paragraphs whose text is split or in the wrong order](https://github.com/nullptrerror/pave-core/commit/712eddd) | 205 | 181 | 28 | 42 | 1329 of 1491 | 182 |  |  |
+| 2026-12-23 | [feat(core): ask for a look at pages whose tags lead from the bottom to the top](https://github.com/nullptrerror/pave-core/commit/3025c90) | 205 | 181 | 25 | 42 | 1329 of 1491 | 182 |  |  |
+| 2026-12-23 | [fix(core): tell what was not checked from what fails](https://github.com/nullptrerror/pave-core/commit/c5374d8) | 205 | 181 | 24 | 42 | 1329 of 1491 | 182 |  |  |
+| 2026-12-23 | [feat(core): check files that declare PDF/UA-2 against PDF/UA-2](https://github.com/nullptrerror/pave-core/commit/0a185c6) | 205 | 181 | 24 | 42 | 1329 of 1491 | 183 |  |  |
+| 2026-12-23 | [feat(core): read the namespaces of structure types](https://github.com/nullptrerror/pave-core/commit/e82fe00) | 128 | 133 | 24 | 42 | 1329 of 1491 | 183 |  |  |
+| 2026-12-23 | [feat(core): report identifiers and forms that stand for more than one piece of content](https://github.com/nullptrerror/pave-core/commit/38b6591) | 128 | 133 | 24 | 42 | 1330 of 1491 | 183 |  |  |
+| 2026-12-23 | [feat(core): report headings that hold a paragraph or only one of their lines](https://github.com/nullptrerror/pave-core/commit/8812be5) | 127 | 133 | 24 | 42 | 1327 of 1491 | 181 |  |  |
+| 2026-12-23 | [fix(core): warn about wrong dates instead of failing the document](https://github.com/nullptrerror/pave-core/commit/bd6c94a) | 127 | 133 | 22 | 42 | 1327 of 1491 | 181 |  |  |
+| 2026-12-23 | [feat(core): report list labels that are not tagged or have the wrong style](https://github.com/nullptrerror/pave-core/commit/ba609fb) | 127 | 133 | 22 | 31 | 1329 of 1491 | 181 |  |  |
+| 2026-12-22 | [feat(core): check how lists are numbered and tagged](https://github.com/nullptrerror/pave-core/commit/1939a33) | 127 | 133 | 20 | 31 | 1329 of 1491 | 181 |  |  |
+| 2026-12-22 | [fix(core): read damaged objects in part and report them](https://github.com/nullptrerror/pave-core/commit/88f2d79) | 127 | 133 | 16 | 31 | 1329 of 1491 | 167 |  |  |
+| 2026-12-22 | [feat(core): compare fonts with their embedded programs](https://github.com/nullptrerror/pave-core/commit/b5ba986) | 127 | 133 | 16 | 31 | 1327 of 1491 | 166 |  |  |
+| 2026-12-22 | [fix(core): give each structure element one place in the tree](https://github.com/nullptrerror/pave-core/commit/8c3dacb) | 122 | 133 | 16 | 31 | 1317 of 1491 | 163 |  |  |
+| 2026-12-22 | [fix(core): report pages that could not be checked](https://github.com/nullptrerror/pave-core/commit/55ddd84) | 122 | 133 | 16 | 31 | 1317 of 1491 | 162 |  |  |
+| 2026-12-22 | [fix(rules): bound table spans and tighten list, header, and Unicode rules](https://github.com/nullptrerror/pave-core/commit/f8992c6) | 122 | 133 | 16 | 31 | 1317 of 1491 | 161 |  |  |
+| 2026-12-22 | [feat(rules): check the document entries PDF/UA-1 requires](https://github.com/nullptrerror/pave-core/commit/cf4b2ad) | 119 | 131 | 15 | 31 | 1317 of 1491 | 161 |  |  |
+| 2026-12-22 | [fix(rules): judge annotation, link, and field descriptions by PDF/UA-1](https://github.com/nullptrerror/pave-core/commit/991daf4) | 104 | 173 | 15 | 31 | 1304 of 1491 | 155 |  |  |
+| 2026-12-22 | [fix(rules): judge document language by what each standard asks for](https://github.com/nullptrerror/pave-core/commit/e1a6f38) | 99 | 172 | 15 | 31 | 1272 of 1491 | 159 |  |  |
+| 2026-12-22 | [feat(core)!: name issues by rule and cite the clause behind each one](https://github.com/nullptrerror/pave-core/commit/df8ecf0) | 99 | 154 | 15 | 31 | 1275 of 1491 | 164 |  |  |
 
 <!-- END history -->
 
@@ -242,7 +339,7 @@ The files are not part of this repository. [`accuracy/sets.json`](../accuracy/se
 
 ## Limits
 
-- **The files are small and made for tests.** Each one has a single mistake. The figures say little about how many problems are found in real documents, or how many findings there are wrong.
+- **The files are small and made for tests.** Each one has a single mistake. The figures say little about how many problems are found in real documents. How many findings there are wrong, only [the judged places](#findings-that-only-pave-has) say.
 - **Both sets were also used during the development of the scanner.** Files that it has not seen can give lower figures.
 - **Two programs that agree can both be wrong,** and neither notices what a person would. For the real documents, a judgement by people [is still needed](https://github.com/nullptrerror/pave-core/issues/228).
 - **WCAG is hardly covered.** Neither set has judgements for it, and veraPDF does not check it.

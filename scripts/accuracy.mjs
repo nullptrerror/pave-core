@@ -12,8 +12,8 @@
 // --what <text>      what changed, for the history
 // --before <folder>  has earlier results to compare with, instead of accuracy
 //
-// accuracy/sets.json names the sets and the version of each, and accuracy/documents.json the real
-// documents. All versions of PAVE are measured with the same files and counted in the same way, so
+// accuracy/sets.json names the sets and the version of each, accuracy/documents.json the real
+// documents, and accuracy/judged.json what somebody saw at places in them. All versions of PAVE are measured with the same files and counted in the same way, so
 // their figures can be compared.
 
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -22,6 +22,7 @@ import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { changedDocuments, idOf, measureDocuments, totalsOfDocuments, writtenDocuments } from './accuracy-documents.mjs';
+import { idOfJudged, judgedKinds, readJudged, reportsByName, totalsOfJudged } from './accuracy-judged.mjs';
 import { pageWith } from './accuracy-page.mjs';
 import { readReasons, reasonsOfDocuments } from './accuracy-reasons.mjs';
 
@@ -238,6 +239,23 @@ function documentsSummary(before, after) {
   return parts.join('\n\n');
 }
 
+const SAYS = { lost: 'Right, but no longer reported', solved: 'Wrong, and no longer reported', open: 'Not judged yet' };
+
+/** What a change does to the judged places, and which ones somebody still has to look at. */
+function judgedSummary(kinds) {
+  const { right, wrong, unclear, lost, solved, open } = totalsOfJudged(kinds);
+  const rows = kinds.flatMap((kind) => ['lost', 'solved', 'open'].flatMap((part) => kind[part].map((place) => {
+    return [SAYS[part], `\`${kind.id}\``, place.file, place.page ?? '', place.bounds?.join(' ') ?? '', place.context ?? place.element ?? ''];
+  })));
+  const parts = [
+    '## Findings that only PAVE has',
+    table(['Right', 'Wrong', 'Unclear', SAYS.lost, SAYS.solved, SAYS.open], [[right, wrong, unclear, lost, solved, open]]),
+  ];
+  if (rows.length) parts.push(table(['Judgement', 'Finding', 'File', 'Page', 'Left, bottom, right, top', 'What it is about'], rows));
+  if (open) parts.push('What you see at the places without a judgement belongs into `accuracy/judged.json`.');
+  return parts.join('\n\n');
+}
+
 function summary(results, before) {
   const rows = Object.entries(results).map(([set, { totals }]) => [set, ...Object.values(totals)]);
   const parts = ['## Accuracy', table(['Set', 'Found', 'By a failure', 'Only other findings', 'Missed', 'Right files that pass', 'Right files that fail'], rows)];
@@ -264,22 +282,29 @@ function main() {
   for (const [set, about] of Object.entries(sets)) fetchSet(join(folder, set), about);
   const scanAll = (paths) => scan(resolve(options.pave), paths);
   const results = measure(sets, folder, scanAll);
-  const documents = measureDocuments(read(DOCUMENTS), folder, scanAll);
+  let reports;
+  const documents = measureDocuments(read(DOCUMENTS), folder, (paths) => (reports = scanAll(paths)));
+  const judgements = readJudged();
+  const judged = judgedKinds(judgements, reportsByName(documents.sources, reports));
   const earlier = (path) => {
     const file = options.before ? join(options.before, basename(path)) : path;
     return existsSync(file) ? read(file) : {};
   };
-  const text = `${summary(results, earlier(RESULTS))}\n\n${documentsSummary(earlier(DOCUMENTS), documents)}`;
+  const text = `${summary(results, earlier(RESULTS))}\n\n${documentsSummary(earlier(DOCUMENTS), documents)}\n\n${judgedSummary(judged)}`;
   console.log(text);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text}\n`);
 
   const lines = existsSync(HISTORY) ? readFileSync(HISTORY, 'utf8').trim().split('\n').filter(Boolean) : [];
   const before = lines.map((line) => JSON.parse(line));
-  const measured = { ...results, documents: { commit: idOf(documents), totals: totalsOfDocuments(documents.sources) } };
+  const measured = {
+    ...results,
+    documents: { commit: idOf(documents), totals: totalsOfDocuments(documents.sources) },
+    judged: { commit: idOfJudged(judgements), totals: totalsOfJudged(judged) },
+  };
   const history = addToHistory(options.write ? withCommits(before, commitOnMain) : before, measured, `${new Date().toISOString().slice(0, 16)}Z`, options.what);
   let pages;
   try {
-    pages = pageWith(sets, results, history, documents);
+    pages = pageWith(sets, results, history, documents, judged);
   } catch (error) {
     console.error(`\n${error.message}`);
     process.exitCode = 1;

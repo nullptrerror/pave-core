@@ -81,7 +81,8 @@ The core validation engine (`crates/pave-core`), CLI binary (`crates/pave-cli`, 
 - `node scripts/speed.mjs` — write `docs/speed.md` from `docs/speed.json`, which the workflow `Speed` measures. With `--check`, only compare.
 - `node scripts/accuracy.mjs --pave target/release/pave` — compare the findings with public test files, and with veraPDF on real documents (`docs/accuracy.md`). `--write` records them, and `--check` fails if the recorded ones are old.
 - `node scripts/accuracy-verapdf.mjs` — measure veraPDF with the same files (needs Docker), after a change of its version or of the files.
-- `node --test scripts/accuracy.test.mjs` — test how the files are counted.
+- `node --test scripts/accuracy.test.mjs scripts/accuracy-judged.test.mjs scripts/accuracy-reasons.test.mjs` — test how the files are counted.
+- `accuracy/judged.json` — judgements of places that only PAVE reports. If a change of a rule brings new places, look at the page before you add one, and never judge from the finding alone.
 - `node tools/pave/boundary-scan.mjs --tree .` — verify zero denylisted terms in the working tree.
 - `node tools/pave/neutral-check.mjs --repo . --check-sync --check-adapt` — verify neutrality, shared rules, and adapters.
 

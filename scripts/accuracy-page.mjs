@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { totalsOfDocuments } from './accuracy-documents.mjs';
+import { totalsOfJudged } from './accuracy-judged.mjs';
 import { currentReasons } from './accuracy-reasons.mjs';
 
 const docs = fileURLToPath(new URL('../docs', import.meta.url));
@@ -134,6 +135,35 @@ export function clausesTable({ sources }) {
   return table(['Clause', 'Both', 'Only veraPDF', 'Only PAVE'], rows.map(([clause, row]) => [clause, row.both.length, cell(row.verapdf), cell(row.pave)]));
 }
 
+/** For each kind of finding that only PAVE has, how many of the judged places are right. */
+export function judgedTable(kinds) {
+  const { right, wrong, unclear, lost, solved, open, checked } = totalsOfJudged(kinds);
+  const sentences = [
+    `**${right} of ${right + wrong} judged places are right (${percent(right, right + wrong)}).**`,
+    `Unclear: ${unclear}. Not judged yet: ${open}. No longer reported: ${solved} wrong and ${lost} right ones. Checked by a person: ${checked}.`,
+  ];
+  const rows = kinds.map(({ id, documents, places, ...parts }) => {
+    const counts = ['right', 'wrong', 'unclear', 'solved', 'lost', 'open'].map((part) => parts[part].length);
+    return [`\`${id}\``, documents, places, ...counts];
+  });
+  const columns = ['Finding', 'Documents', 'Places', 'Right', 'Wrong', 'Unclear', 'Wrong, solved', 'Right, lost', 'Not judged yet'];
+  return `${sentences.join(' ')}\n\n<details>\n<summary>By finding</summary>\n\n${table(columns, rows)}\n\n</details>`;
+}
+
+/** The places where PAVE is wrong, or where the answer is still open, by what is the matter there. */
+export function judgedPlaces(kinds, { sources }) {
+  const addresses = new Map(sources.flatMap(({ source, commit, files }) => {
+    return Object.keys(files).map((path) => [`${new URL(source).pathname.slice(1)}/${path}`, addressOf(source, commit, path)]);
+  }));
+  const linkOf = ({ file, page }) => `[${file.split('/').at(-1)}](${addresses.get(file)})${page ? `, p. ${page}` : ''}`;
+  const says = { wrong: 'Wrong', lost: 'Right, but no longer reported', unclear: 'Unclear', open: 'Not judged yet' };
+  const rows = Object.entries(says).flatMap(([part, name]) => kinds.flatMap(({ id, [part]: places }) => {
+    const reasons = Map.groupBy(places, ({ why }) => why ?? '');
+    return [...reasons].map(([why, own]) => [name, `\`${id}\``, why, own.map(linkOf).join(', ')]);
+  }));
+  return rows.length ? table(['Judgement', 'Finding', 'Why', 'Where'], rows) : 'None.';
+}
+
 function historyTable(sets, history) {
   const cell = (totals) => {
     if (!totals) return ['', ''];
@@ -141,12 +171,13 @@ function historyTable(sets, history) {
     return [totals.found === null ? `(${totals.other})` : totals.found, totals.clean];
   };
   const names = Object.keys(sets);
-  const columns = ['Date', 'Change', ...names.flatMap((set) => [`${LABELS[set]}: found of ${sets[set].wrong}`, `${LABELS[set]}: pass of ${sets[set].right}`]), 'Documents: also in PAVE, of the clauses that fail in veraPDF', 'Documents: only in PAVE'];
+  const columns = ['Date', 'Change', ...names.flatMap((set) => [`${LABELS[set]}: found of ${sets[set].wrong}`, `${LABELS[set]}: pass of ${sets[set].right}`]), 'Documents: also in PAVE, of the clauses that fail in veraPDF', 'Documents: only in PAVE', 'Judged places: right ones that are reported', 'Judged places: wrong ones that are reported'];
   const rows = [...history].reverse().map((line) => [
     day(line.date),
     line.commit ? `[${line.what}](${REPOSITORY}/commit/${line.commit})` : line.what ?? '',
     ...names.flatMap((set) => cell(line[set])),
     ...(line.documents ? [`${line.documents.both} of ${line.documents.both + line.documents.verapdf}`, line.documents.pave] : ['', '']),
+    ...(line.judged ? [`${line.judged.right} of ${line.judged.right + line.judged.lost}`, `${line.judged.wrong} of ${line.judged.wrong + line.judged.solved}`] : ['', '']),
   ]);
   return table(columns, rows);
 }
@@ -225,7 +256,7 @@ ${drawn.join('\n')}
 }
 
 /** The files that follow from the results and the history, as pairs of a path and its content. */
-export function pageWith(sets, results, history, documents) {
+export function pageWith(sets, results, history, documents, judged) {
   // Lines about other versions of the sets cannot be compared with these.
   const versions = (line) => [...Object.keys(sets), 'documents'].map((set) => line[set]?.set).join();
   const same = history.filter((line) => versions(line) === versions(history.at(-1)));
@@ -237,6 +268,8 @@ export function pageWith(sets, results, history, documents) {
   page = replacePart(page, 'documents', documentsTable(documents));
   page = replacePart(page, 'clauses', clausesTable(documents));
   page = replacePart(page, 'differences', differencesTable(reasons.documents));
+  page = replacePart(page, 'judged', judgedTable(judged));
+  page = replacePart(page, 'judged places', judgedPlaces(judged, documents));
   page = replacePart(page, 'open files', openFiles(sets, results, reasons.files, JSON.parse(readFileSync(TECHNIQUES, 'utf8'))));
   page = replacePart(page, 'kept files', keptFiles(sets, results, reasons.files));
   page = replacePart(page, 'history', historyTable(sets, same));
