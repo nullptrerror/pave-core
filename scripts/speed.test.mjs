@@ -48,6 +48,7 @@ const results = {
   comparison: {
     pave: '0.1.0',
     verapdf: '1.0',
+    processes: { processes: 4, results: 9, time: 300 },
     scenarios: [{ task: 'single', processors: 1, documents: 4, pave: values([1, 2, 3]), verapdf: values([110, 120, 130]) }],
   },
 };
@@ -63,4 +64,21 @@ test('the page is written from the file with the results', () => {
     '| One start for each of 4 documents, 1 processor | 2.0 (1.0 to 3.0) | 120 (110 to 130) | 200 MB | 12,000 MB |',
   ]);
   assert.ok(lines.some((line) => line.includes('2 of them are left out for all')));
+});
+
+test('the page says whether veraPDF could use several processes', () => {
+  const about = (processes, scenarios = []) => {
+    const { comparison } = results;
+    const changed = { ...comparison, processes, scenarios: [...comparison.scenarios, ...scenarios] };
+    const page = pageWith(JSON.parse(written({ ...results, comparison: changed })));
+    return page.split('\n').filter((line) => line.includes('processes'));
+  };
+  const processes = { processes: 4, results: 9, time: 300 };
+  const [stopped] = about(processes);
+  assert.match(stopped, /With 4 of them, it had 9 of 10 results after 300 seconds and was stopped/);
+  assert.match(about({ ...processes, time: 20 })[0], /9 of 10 results when it ended/);
+  const row = { task: 'processes', processors: 4, documents: 10, pave: values([1]), verapdf: values([5]) };
+  const works = about({ ...processes, results: 10, time: 5 }, [row]);
+  assert.match(works[0], /^\| One start for 10 documents, 4 processors, veraPDF with 4 processes \| .* 500 MB in one of them \|$/);
+  assert.match(works[1], /only uses several processes if it is told to/);
 });

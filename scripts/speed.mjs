@@ -27,6 +27,8 @@ const PAGE = join(root, 'docs/speed.md');
 const VERAPDF = { version: '1.30.4', image: 'verapdf/cli@sha256:63368707c56282f201d51c04b6697e0f25ba80fae48a855955cecb31512f2d88' };
 /** How many documents get a process of their own. veraPDF needs over a second to start. */
 const SINGLE = 36;
+/** Seconds until veraPDF is stopped that starts several processes, if it does not end by itself. */
+const LIMIT = 300;
 /** Elapsed seconds, seconds of the processors, and the most memory in kilobytes. */
 const FORMAT = '%e %U %S %M';
 const MB = 1024 * 1024;
@@ -98,27 +100,31 @@ function reads(program, path, folder) {
 
 /**
  * What each program does in the container of veraPDF: `all` scans the documents of /work/all with one
- * process, and `single` those of /work/single with one process for each. The last line has the number of
- * results and what `time` says.
+ * start, `processes` does the same and tells veraPDF to use $2 processes, and `single` scans those of
+ * /work/single with one start for each. The last two lines have the number of results and what `time`
+ * says. The processes of veraPDF need a `--savefolder` that exists, or they stop with an error.
  */
 const SCRIPT = `
-mkdir /tmp/out
+mkdir /tmp/out /tmp/save
+processes=$2
 case $1 in
-  pave-all) time -f '${FORMAT}' -o /tmp/time /work/pave --batch --minify < /work/all.pave > /dev/null; count=$(ls /tmp/out | wc -l) ;;
+  pave-all|pave-processes) time -f '${FORMAT}' -o /tmp/time /work/pave --batch --minify < /work/all.pave > /dev/null; count=$(ls /tmp/out | wc -l) ;;
   pave-single) time -f '${FORMAT}' -o /tmp/time sh -c 'i=0; while IFS= read -r f; do i=$((i+1)); /work/pave "$f" --minify -o /tmp/out/$i.json; done < /work/single'; count=$(ls /tmp/out | wc -l) ;;
   verapdf-all) set --; while IFS= read -r f; do set -- "$@" "$f"; done < /work/all
     time -f '${FORMAT}' -o /tmp/time /opt/verapdf/verapdf -f ua1 --format json "$@" > /tmp/out/all.json 2> /dev/null; count=$(cat /tmp/out/*.json | grep -o '"validationResult"' | wc -l) ;;
+  verapdf-processes) set --; while IFS= read -r f; do set -- "$@" "$f"; done < /work/all
+    time -f '${FORMAT}' -o /tmp/time timeout ${LIMIT} /opt/verapdf/verapdf -f ua1 --format json --processes "$processes" --savefolder /tmp/save "$@" > /tmp/out/all.json 2> /dev/null; count=$(cat /tmp/out/*.json | grep -o '"validationResult"' | wc -l) ;;
   verapdf-single) time -f '${FORMAT}' -o /tmp/time sh -c 'i=0; while IFS= read -r f; do i=$((i+1)); /opt/verapdf/verapdf -f ua1 --format json "$f" > /tmp/out/$i.json 2> /dev/null; done < /work/single'; count=$(cat /tmp/out/*.json | grep -o '"validationResult"' | wc -l) ;;
 esac
 echo "$count"
 tail -n 1 /tmp/time
 `;
 
-function inContainer(task, processors, sets, work, expected) {
-  const args = ['run', '--rm', '--network', 'none', '--cpuset-cpus', `0-${processors - 1}`, '-v', `${sets}:/data:ro`, '-v', `${work}:/work:ro`, '--tmpfs', '/tmp:exec,mode=1777', '--entrypoint', 'sh', VERAPDF.image, '/work/run.sh', task];
+/** The number of results, and what `time` says. Without a network, veraPDF takes ten times as long. */
+function inContainer(task, processors, sets, work) {
+  const args = ['run', '--rm', '--cpuset-cpus', `0-${processors - 1}`, '-v', `${sets}:/data:ro`, '-v', `${work}:/work:ro`, '--tmpfs', '/tmp:exec,mode=1777', '--entrypoint', 'sh', VERAPDF.image, '/work/run.sh', task, String(processors)];
   const lines = execFileSync('docker', args, { encoding: 'utf8' }).trim().split('\n');
-  if (Number(lines.at(-2)) !== expected) throw new Error(`${task} has ${lines.at(-2)} results instead of ${expected}`);
-  return measured(lines.at(-1));
+  return [Number(lines.at(-2)), measured(lines.at(-1))];
 }
 
 function measure(folder, runs) {
@@ -136,13 +142,13 @@ function measure(folder, runs) {
       return own;
     });
     const documents = all.filter((path) => read.every((own) => own.includes(path)));
-    const results = takeTurns(versions, runs, (version) => scanAll(programOf(version), documents, work));
+    const turns = takeTurns(versions, runs, (version) => scanAll(programOf(version), documents, work));
     const about = versions.map((version, i) => ({
       version,
       date: git('log', '-1', '--format=%cs', /^\d/.test(version) ? `v${version}` : 'HEAD'),
       ...(!/^\d/.test(version) && { commit: git('rev-parse', '--short=7', 'HEAD') }),
       read: read[i].length,
-      ...results[i],
+      ...turns[i],
     }));
 
     const compared = versions.findLast((version) => existsSync(join(folder, 'programs', version, 'pave-musl')));
@@ -154,11 +160,21 @@ function measure(folder, runs) {
     writeFileSync(join(work, 'single'), single.map((path) => `${inside(path)}\n`).join(''));
     copyFileSync(join(folder, 'programs', compared, 'pave-musl'), join(work, 'pave'));
     execFileSync('chmod', ['-R', 'a+rX', work]);
-    const scenarios = [['all', 1], ['all', Math.min(4, cpus().length)], ['single', 1]].map(([task, processors]) => {
-      const count = (task === 'all' ? documents : single).length;
-      const programs = ['pave', 'verapdf'];
-      const [pave, verapdf] = takeTurns(programs, runs, (program) => inContainer(`${program}-${task}`, processors, sets, work, count));
-      console.error(`${task} with ${processors} processors: done`);
+    const most = Math.min(4, cpus().length);
+    // This mode of veraPDF does not end on every computer.
+    const [results, { time }] = inContainer('verapdf-processes', most, sets, work);
+    const processes = { processes: most, results, time };
+    const works = results === documents.length && time < LIMIT;
+    console.error(`veraPDF with ${most} processes: ${results} results in ${time} seconds`);
+    const tasks = [['all', 1], ['all', most], ...(works ? [['processes', most]] : []), ['single', 1]];
+    const scenarios = tasks.map(([task, processors]) => {
+      const count = (task === 'single' ? single : documents).length;
+      const [pave, verapdf] = takeTurns(['pave', 'verapdf'], runs, (program) => {
+        const [found, result] = inContainer(`${program}-${task}`, processors, sets, work);
+        if (found !== count) throw new Error(`${program}-${task} has ${found} results instead of ${count}`);
+        return result;
+      });
+      console.error(`${task} with ${processors} processors: ${median(pave.time)} and ${median(verapdf.time)} seconds`);
       return { task, processors, documents: count, pave, verapdf };
     });
 
@@ -170,7 +186,7 @@ function measure(folder, runs) {
       runs,
       documents: { all: all.length, scanned: documents.length, megabytes: Math.round(documents.reduce((sum, path) => sum + statSync(path).size, 0) / MB) },
       versions: about,
-      comparison: { pave: compared, verapdf: VERAPDF.version, scenarios },
+      comparison: { pave: compared, verapdf: VERAPDF.version, processes, scenarios },
     };
   } finally {
     rmSync(work, { recursive: true, force: true });
@@ -195,8 +211,11 @@ export function pageWith({ date, run, computer, runs, documents, versions, compa
   const { about, scenarios } = comparison;
   const nameOf = ({ task, processors, documents: count }) => {
     const with_ = processors === 1 ? '1 processor' : `${processors} processors`;
-    return task === 'all' ? `One start for ${count} documents, ${with_}` : `One start for each of ${count} documents, ${with_}`;
+    if (task === 'single') return `One start for each of ${count} documents, ${with_}`;
+    return `One start for ${count} documents, ${with_}${task === 'processes' ? `, veraPDF with ${processors} processes` : ''}`;
   };
+  const { processes } = about;
+  const hasProcesses = scenarios.some(({ task }) => task === 'processes');
   const isLeftOut = documents.scanned < documents.all;
   return `${[
     '# Speed',
@@ -222,14 +241,16 @@ export function pageWith({ date, run, computer, runs, documents, versions, compa
     '',
     ...table(
       ['', 'PAVE, seconds', 'veraPDF, seconds', 'PAVE, most memory', 'veraPDF, most memory'],
-      scenarios.map((s) => [nameOf(s), shown(s.pave.time), shown(s.verapdf.time), memory(s.pave.memory), memory(s.verapdf.memory)]),
+      scenarios.map((s) => [nameOf(s), shown(s.pave.time), shown(s.verapdf.time), memory(s.pave.memory), `${memory(s.verapdf.memory)}${s.task === 'processes' ? ' in one of them' : ''}`]),
     ),
     '',
     'What is not the same:',
     '',
     '- veraPDF only checks PDF/UA-1 here. PAVE always checks WCAG 2.2 as well, such as the contrast of the text.',
     '- veraPDF runs in Java, which needs time to start. With one start for many documents, this hardly counts. With one for each, it is most of the time.',
-    '- veraPDF can also start several processes at once. This did not work in its container, so it is not in the table.',
+    hasProcesses
+      ? '- veraPDF only uses several processes if it is told to. PAVE uses several processors for a part of its work without being told.'
+      : `- veraPDF can also use several processes. With ${processes.processes} of them, it had ${processes.results} of ${documents.scanned} results ${processes.time < LIMIT ? 'when it ended' : `after ${LIMIT} seconds and was stopped`}, so this is not in the table.`,
     '- Both find mistakes that the other one does not. [Accuracy](accuracy.md) compares what they find in the same documents.',
     '',
     '## How it is measured',

@@ -26,7 +26,7 @@ jobs:
   speed:
     name: Time and memory of all versions and of veraPDF
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       RUNS: ${{ inputs.runs || '5' }}
     steps:
