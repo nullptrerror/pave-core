@@ -62,7 +62,7 @@ A program cannot judge everything. It can tell that a picture has a description,
 | [Coverage](docs/coverage.md) | Every way in which a file can break PDF/UA-1, and every criterion of WCAG 2.2 AA, with the findings that PAVE has for it, or that it has none |
 | [Limits](docs/limits.md) | What is not checked, and when a list is not complete |
 | [Accuracy](docs/accuracy.md) | How often the results agree with two public sets of test files, and with veraPDF on 360 real documents, how that changed, and what is still wrong |
-| [Benchmark](docs/benchmark.md) | Time and memory |
+| [Speed](docs/speed.md) | Time and memory of each version, and of veraPDF, for the same real documents on the same computer |
 | [Contrast](docs/contrast.md) | How the contrast of text is measured |
 | [Release](docs/release.md) | How a version is published |
 

@@ -76,6 +76,7 @@ The core validation engine (`crates/pave-core`), CLI binary (`crates/pave-cli`, 
 - `cargo test --manifest-path vendor/lopdf/Cargo.toml --no-default-features --lib -- --skip reader::load_document --skip toc::tests::parse_toc` — run vendored `lopdf` unit tests.
 - `node scripts/findings.mjs` — write `docs/findings.md` from the golden reports and `docs/findings-fixes.json`. With `--check`, only compare.
 - `node scripts/coverage.mjs` — write `docs/coverage.md` (which conditions of the Matterhorn Protocol and criteria of WCAG have a finding) from the golden reports and `docs/coverage.json`. With `--check`, only compare.
+- `node scripts/speed.mjs` — write `docs/speed.md` from `docs/speed.json`, which the workflow `Speed` measures. With `--check`, only compare.
 - `node scripts/accuracy.mjs --pave target/release/pave` — compare the findings with public test files, and with veraPDF on real documents (`docs/accuracy.md`). `--write` records them, and `--check` fails if the recorded ones are old.
 - `node scripts/accuracy-verapdf.mjs` — measure veraPDF with the same files (needs Docker), after a change of its version or of the files.
 - `node --test scripts/accuracy.test.mjs` — test how the files are counted.

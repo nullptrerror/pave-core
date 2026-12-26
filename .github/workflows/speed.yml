@@ -1,0 +1,87 @@
+name: Speed
+
+# Measures all released versions and veraPDF with the same documents on the same computer, for
+# docs/speed.md. Start it by hand after a release. The summary has the page, and the log ends with the
+# new docs/speed.json.
+on:
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: 'Scans of each program'
+        default: '5'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/speed.mjs'
+      - '.github/workflows/speed.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  speed:
+    name: Time and memory of all versions and of veraPDF
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      RUNS: ${{ inputs.runs || '5' }}
+    steps:
+      # The dates of the versions are those of their tags.
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.0
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Cache Cargo registry and build
+        uses: Swatinem/rust-cache@v2
+
+      - name: Cache the documents
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/speed/sets
+          key: speed-${{ hashFiles('accuracy/documents.json') }}
+          restore-keys: speed-
+
+      - name: Build this version
+        run: |
+          cargo build --release -p pave-cli
+          mkdir -p "$RUNNER_TEMP/speed/programs/main"
+          cp target/release/pave "$RUNNER_TEMP/speed/programs/main/pave"
+
+      - name: Get the released versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: nullptrerror/pave-core
+        run: |
+          get() { # version, system, name of the program
+            archive="pave-v$1-x86_64-unknown-linux-$2.tar.gz"
+            folder=$(mktemp -d)
+            gh release download "v$1" --repo "$REPOSITORY" --dir "$folder" --pattern "$archive" --pattern SHA256SUMS.txt
+            (cd "$folder" && sha256sum --check --ignore-missing SHA256SUMS.txt && tar -xzf "$archive")
+            mkdir -p "$RUNNER_TEMP/speed/programs/$1"
+            cp "$(find "$folder" -name pave -type f | head -n 1)" "$RUNNER_TEMP/speed/programs/$1/$3"
+          }
+          versions=$(gh release list --repo "$REPOSITORY" --limit 100 --json tagName --jq '.[].tagName | select(test("^v[0-9]")) | ltrimstr("v")')
+          for version in $versions; do get "$version" gnu pave; done
+          # The image of veraPDF has musl instead of glibc.
+          get "$(gh release view --repo "$REPOSITORY" --json tagName --jq '.tagName | ltrimstr("v")')" musl pave-musl
+
+      - name: Measure
+        run: |
+          node --test scripts/speed.test.mjs
+          node scripts/speed.mjs --measure "$RUNNER_TEMP/speed" --runs "$RUNS"
+          cat docs/speed.md >> "$GITHUB_STEP_SUMMARY"

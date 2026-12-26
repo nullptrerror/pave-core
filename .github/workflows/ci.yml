@@ -48,6 +48,11 @@ jobs:
           node --test scripts/coverage.test.mjs
           node scripts/coverage.mjs --check
 
+      - name: The page about speed is written from its results
+        run: |
+          node --test scripts/speed.test.mjs
+          node scripts/speed.mjs --check
+
   rust:
     name: Rust fmt, clippy, tests, and cargo-deny
     runs-on: ubuntu-latest

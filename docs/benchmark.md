@@ -1,6 +1,6 @@
 # Benchmark
 
-The workflow `Benchmark` compares the time and memory of scans in a pull request with those of its base. It runs if the engine changed, and can also be started by hand for any two versions. The results are in the summary of the run.
+The workflow `Benchmark` compares the time and memory of scans in a pull request with those of its base. It runs if the engine changed, and can also be started by hand for any two versions. The results are in the summary of the run. [Speed](speed.md) has the time and memory of all versions, and of veraPDF.
 
 ## How it measures
 
