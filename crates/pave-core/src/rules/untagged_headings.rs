@@ -1,9 +1,10 @@
 // Copyright 2026 Matias Miranda Noriega (NullPtrError)
 // SPDX-License-Identifier: MPL-2.0
 
-//! `heading-text` (Quality) in a document without headings: short lines in bold or larger letters
-//! with text below them look like headings. Nothing else in such a document says where a part
-//! starts, so people who use a screen reader have to read it from the start to the end.
+//! `heading-text` (Quality): short lines in bold or larger letters with text below them look like
+//! headings. In a document without heading tags, nothing else says where a part starts, so people
+//! who use a screen reader have to read it from the start to the end. In one with some, they go
+//! from heading to heading and miss the others.
 
 use std::collections::BTreeMap;
 
@@ -33,6 +34,9 @@ const LEAST_BELOW: usize = 25;
 const BETWEEN: usize = 3;
 /// How far below a line the next one can be, in heights of the line.
 const FURTHEST: f64 = 4.0;
+
+/// So many texts in the order of the alphabet are terms.
+const LEAST_TERMS: usize = 6;
 
 /// With a number after them, these words start the text of a figure or table.
 const CAPTIONS: &[&str] = &[
@@ -81,7 +85,9 @@ fn is_other(text: &str) -> bool {
     let has_degree = text
         .split_once(", ")
         .is_some_and(|(name, rest)| !name.contains(',') && rest.split(", ").all(is_degree));
-    is_caption || is_term || is_date || has_initial || has_degree || text.contains("....")
+    let is_reference = text.starts_with("See ");
+    let is_name = has_initial || has_degree;
+    is_caption || is_term || is_date || is_name || is_reference || text.contains("....")
 }
 
 /// Whether a text is likely to be an address or an entry of an index, such as "Fire doors  2.4" or
@@ -237,48 +243,115 @@ impl Block {
     }
 }
 
-/// Whether one of the next blocks is the text of a part that starts with `block`. Other headings
-/// and some short lines can be between them.
-fn has_text(block: &Block, next: &[Block], usual: &Usual) -> bool {
+/// The first of the next blocks that can be the text of a part that starts with `block`. Other
+/// headings and some short lines can be between them.
+fn text_below<'a>(block: &Block, next: &'a [Block], usual: &Usual) -> Option<&'a Block> {
     let (mut above, mut between) = (block, 0);
     for below in next {
         if above.page != below.page || !above.is_above(&below.bounds, below.last.height()) {
-            return false;
+            return None;
         }
         if !usual.is_unlike(below) {
             if below.characters >= LEAST_BELOW {
-                return usual.is_smaller_than(block) || !is_entry(&below.text);
+                let is_text = usual.is_smaller_than(block) || !is_entry(&below.text);
+                return is_text.then_some(below);
             }
             between += 1;
             if between > BETWEEN {
-                return false;
+                return None;
             }
         }
         above = below;
     }
-    false
+    None
 }
 
-/// Those of `elements`, which are sorted, whose text is bold and starts a part of the document.
+/// How the text of a heading differs from the rest of the document.
+fn how(block: &Block, usual: &Usual) -> &'static str {
+    match (usual.is_smaller_than(block), usual.is_less_bold_than(block)) {
+        (true, true) => "is larger than most of the text, and bold",
+        (true, false) => "is larger than most of the text",
+        _ => "is bold",
+    }
+}
+
+/// Whether a heading can start with this sign.
+fn is_opening(c: char) -> bool {
+    matches!(
+        c,
+        '"' | '\'' | '“' | '‘' | '„' | '«' | '(' | '[' | '¿' | '¡' | '§'
+    )
+}
+
+/// Whether each block is one of several in a row whose first letters are in the order of the
+/// alphabet: the terms of a glossary, each with its explanation below it.
+fn are_terms(blocks: &[&Block]) -> Vec<bool> {
+    let texts = blocks
+        .iter()
+        .map(|block| trimmed(&block.text).to_lowercase());
+    let texts: Vec<String> = texts.collect();
+    let first = |at: usize| texts[at].chars().next().filter(|c| c.is_alphabetic());
+    let mut are_terms = vec![false; blocks.len()];
+    let mut start = 0;
+    for at in 1..=blocks.len() {
+        let goes_on = at < blocks.len()
+            && first(at - 1).is_some()
+            && first(at).is_some()
+            && texts[at - 1] <= texts[at]
+            && blocks[at].page.saturating_sub(blocks[at - 1].page) <= 1;
+        if !goes_on {
+            let mut letters: Vec<_> = (start..at).map(first).collect();
+            letters.dedup();
+            let is_list = at - start >= LEAST_TERMS && letters.len() >= LEAST_TERMS / 2;
+            are_terms[start..at].fill(is_list);
+            start = at;
+        }
+    }
+    are_terms
+}
+
+/// Those of `paragraphs`, which are sorted, whose text starts a part of the document, each with how
+/// it differs from the rest of the text. For those that look like the tagged headings (`is_alike`),
+/// a line below them is enough. The others can also be a line of a title page or a box of a chart.
 pub(super) fn starts_of_parts(
     model: &StructureModel,
     pages: &[PageContent],
-    elements: &[usize],
-) -> Vec<usize> {
-    if elements.is_empty() {
+    paragraphs: &[usize],
+    is_alike: impl Fn(usize) -> bool,
+) -> Vec<(usize, &'static str)> {
+    if paragraphs.is_empty() {
         return Vec::new();
     }
     let (blocks, usual) = blocks(model, pages);
     let starts = blocks.iter().enumerate().filter(|(at, block)| {
-        elements.binary_search(&block.element).is_ok()
-            && usual.is_less_bold_than(block)
+        let text = trimmed(&block.text);
+        let is_paragraph = |below: &Block| {
+            let is_full = below.characters >= LEAST_BELOW * below.lines;
+            below.lines > 1 && is_full || text.starts_with(char::is_numeric)
+        };
+        paragraphs.binary_search(&block.element).is_ok()
+            && usual.is_unlike(block)
             && block.is_title()
-            // This can be the label of a field.
-            && !trimmed(&block.text).ends_with(':')
-            && has_text(block, &blocks[at + 1..], &usual)
+            && text.starts_with(|c: char| c.is_alphanumeric() || is_opening(c))
+            // This can be the label of a field or of a list.
+            && !text.ends_with(':')
+            && text_below(block, &blocks[at + 1..], &usual)
+                .is_some_and(|below| is_alike(block.element) || is_paragraph(below))
     });
-    let mut starts: Vec<usize> = starts.map(|(_, block)| block.element).collect();
+    let starts: Vec<&Block> = starts.map(|(_, block)| block).collect();
+    // The headings of a list from A to Z are larger than its terms.
+    let (larger, bold): (Vec<&Block>, Vec<&Block>) = starts
+        .into_iter()
+        .partition(|block| usual.is_smaller_than(block));
+    let are_terms = are_terms(&bold);
+    let bold = bold.into_iter().zip(are_terms);
+    let bold = bold.filter(|&(_, is_term)| !is_term);
+    let starts = larger.into_iter().chain(bold.map(|(block, _)| block));
+    let mut starts: Vec<_> = starts
+        .map(|block| (block.element, how(block, &usual)))
+        .collect();
     starts.sort_unstable();
+    starts.dedup_by_key(|&mut (element, _)| element);
     starts
 }
 
@@ -325,15 +398,11 @@ pub(super) fn check_untagged_headings(
         };
         if !usual.is_unlike(block)
             || !block.is_title()
-            || !has_text(block, &blocks[at + 1..], &usual) && !has_table(block)
+            || text_below(block, &blocks[at + 1..], &usual).is_none() && !has_table(block)
         {
             continue;
         }
-        let how = match (usual.is_smaller_than(block), usual.is_less_bold_than(block)) {
-            (true, true) => "is larger than most of the text, and bold",
-            (true, false) => "is larger than most of the text",
-            _ => "is bold",
-        };
+        let how = how(block, &usual);
         let place = Occurrence::at(Some(block.page), Some(block.bounds)).in_element(block.element);
         let context = format!("{} {how}", quoted(trimmed(&block.text)));
         collector.add_issue(id, caption, "warning", &["quality"], place.about(context));

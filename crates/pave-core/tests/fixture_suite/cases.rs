@@ -1552,6 +1552,8 @@ fixtures! { structure;
     "heading-text-title-in-paragraph" => "a title in two paragraphs that are larger than all headings after them", || headings::titled("P", 26.0);
     "heading-text-title-ok" => "a title whose type is Book Title and mapped to P, and a paragraph before the headings that is hardly larger than they are", || headings::titled("Book Title", 21.0);
     "heading-text-bold-in-paragraph" => "headings in bold letters of the size of the text, of which one is a paragraph; and bold paragraphs that are no headings: a label, a name, a date and a line without a text", headings::bold_like_others;
+    "heading-text-bold-unlike-others" => "two large headings, and two bold paragraphs that start a part as well: one above a paragraph, and one with a number; and bold paragraphs that are no headings: a label, a sign, a reference, a line of a title page and the terms of a glossary", headings::bold_unlike_others;
+    "heading-text-blank-heading" => "a heading element with a blank as its text, and a bold paragraph that is a heading", headings::blank_heading;
     "heading-text-untagged" => "no heading, but a title in large letters and headings in bold ones: a paragraph, a list with one item, and an element that also has the text of its part; and a large one above a table", headings::untagged;
     "heading-text-untagged-other" => "no heading, and lines in large or bold letters that are none: the text of a figure, a term, a source, a date, names, a sentence, a number, a list, and a line above an address", headings::other;
     "heading-text-title" => "a title in large type and three headings of its parts in smaller type, all of level 1", || {

@@ -171,9 +171,6 @@ fn untagged_headings(
             headings.entry(style).or_insert((0, index)).0 += 1;
         }
     }
-    if headings.is_empty() {
-        return Vec::new();
-    }
     // The largest paragraph before all headings, and its height. Of two that are about the same, it
     // is the first one.
     let mut title: Option<(usize, f64)> = None;
@@ -185,6 +182,7 @@ fn untagged_headings(
     let mut inside = vec![false; model.elements.len()];
     let mut widths: BTreeMap<i64, f64> = BTreeMap::new();
     let mut titles = Vec::new();
+    let mut paragraphs = Vec::new();
     for index in 0..model.elements.len() {
         // An element comes after the one that it is in.
         let parent = model.elements[index].parent;
@@ -204,9 +202,10 @@ fn untagged_headings(
         if inside[index] {
             continue;
         }
+        paragraphs.push(index);
         let is_on_top = || (model.first_page(index)).is_some_and(|page| page <= FIRST_PAGES);
         let is_largest = own > title.map_or(LARGER * largest, |(_, before)| before + 1.0);
-        if index < start && is_largest && is_on_top() {
+        if index < start && largest > 0.0 && is_largest && is_on_top() {
             title = Some((index, own));
         }
         let Some((font, tenths)) = style else {
@@ -226,19 +225,23 @@ fn untagged_headings(
     let usual = most.map_or(f64::MAX, |(&height, _)| height as f64);
     let is_larger = |tenths: i64| tenths as f64 / 10.0 >= LARGER * usual;
     // Bold letters in the size of the text can also be a name or a term, so there has to be more.
-    let others = titles.iter().filter(|&&(_, tenths, _)| !is_larger(tenths));
-    let others: Vec<usize> = others.map(|&(index, ..)| index).collect();
-    let bold = starts_of_parts(model, pages, &others);
-    let titles = titles
+    let is_alike = |index: usize| titles.binary_search_by_key(&index, |title| title.0).is_ok();
+    let starts = starts_of_parts(model, pages, &paragraphs, is_alike);
+    let mut found: BTreeMap<usize, String> = (starts
         .into_iter()
-        .filter(|&(index, tenths, _)| is_larger(tenths) || bold.binary_search(&index).is_ok());
-    let titles = titles.map(|(index, _, first)| {
-        let tag = model.elements[first].mapped.as_str();
-        (index, format!("looks like an {tag} heading"))
-    });
+        .map(|(index, how)| (index, how.to_string())))
+    .collect();
+    for (index, tenths, first) in titles {
+        if is_larger(tenths) || found.contains_key(&index) {
+            let tag = model.elements[first].mapped.as_str();
+            found.insert(index, format!("looks like an {tag} heading"));
+        }
+    }
     let title = title.filter(|&(index, _)| !is_title_name(&model.elements[index].role));
-    let title = title.map(|(index, _)| (index, "is larger than all headings".to_string()));
-    let texts = title.into_iter().chain(titles).filter_map(|(index, how)| {
+    if let Some((index, _)) = title {
+        found.insert(index, "is larger than all headings".to_string());
+    }
+    let texts = found.into_iter().filter_map(|(index, how)| {
         let text = start_of_text(model, index, pages, 4 * LONGEST_TITLE + 4);
         let text = trimmed(&text);
         let is_title = text.chars().nth(LONGEST_TITLE).is_none()
@@ -303,6 +306,12 @@ pub fn check_heading_text(
             );
         }
     }
+    // A heading without a text helps nobody.
+    let has_text = |index: usize| !trimmed(&start_of_text(model, index, pages, 40)).is_empty();
+    if !(0..model.elements.len()).any(|i| is_heading(i) && has_text(i)) {
+        check_untagged_headings(model, pages, collector);
+        return;
+    }
     for (index, context) in untagged_headings(model, pages, is_heading) {
         report(
             index,
@@ -310,10 +319,6 @@ pub fn check_heading_text(
             "Paragraph looks like a heading but is not tagged as one",
             context,
         );
-    }
-    if !(0..model.elements.len()).any(is_heading) {
-        check_untagged_headings(model, pages, collector);
-        return;
     }
     if let Some((title, others)) = title_among_headings(model, pages) {
         let text = start_of_text(model, title, pages, 4 * QUOTED);

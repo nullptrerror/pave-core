@@ -113,6 +113,52 @@ pub fn bold_like_others() -> Vec<u8> {
     d.finish()
 }
 
+/// A heading tag that holds only a blank, and a heading that is a paragraph.
+pub fn blank_heading() -> Vec<u8> {
+    let mut d = with_bold_font();
+    let blank = d.elem(None, "H1");
+    d.text(blank, 0, 72.0, 740.0, 20.0, " ");
+    let heading = d.elem(None, "P");
+    bold(&mut d, heading, 700.0, "How to plant a tree");
+    d.para(None, 0, 684.0, TEXT);
+    d.finish()
+}
+
+/// Tagged headings in large letters, and paragraphs in bold ones that start a part as well: one
+/// with a paragraph below it, and one with a number and a line. The others are no headings: a
+/// label, a sign with its meaning, a reference, a line of a title page and the terms of a glossary.
+pub fn bold_unlike_others() -> Vec<u8> {
+    let mut d = with_bold_font();
+    let long = "Water a young tree twice a week, and an old one after a dry month. In the";
+    let end = "summer, the town asks everybody to help with a can of water.";
+    let mut y = 750.0;
+    let mut part = |tag: &str, text: &str, below: &[&str]| {
+        let line = d.elem(None, tag);
+        match tag {
+            "P" => bold(&mut d, line, y, text),
+            _ => d.text(line, 0, 72.0, y, 20.0, text),
+        }
+        let paragraph = d.elem(None, "P");
+        for text in below {
+            y -= 14.0;
+            d.text(paragraph, 0, 72.0, y, 12.0, text);
+        }
+        y -= 24.0;
+    };
+    part("H1", "The trees of our town", &[long, end]);
+    part("P", "How to plant a tree", &[long, end]);
+    part("P", "2.1 When to water it", &[TEXT]);
+    part("P", "What you need:", &[long, end]);
+    part("P", "* = needed", &[long, end]);
+    part("P", "See the map of the town", &[long, end]);
+    part("P", "The town hall", &[TEXT]);
+    part("H1", "The names of the trees", &[long, end]);
+    for term in ["Ash", "Beech", "Birch", "Elm", "Lime tree", "Oak"] {
+        part("P", term, &[long, end]);
+    }
+    d.finish()
+}
+
 /// Lines in large or bold letters that are no headings, each with a text below it: the text of a
 /// figure, a term, a source, a date, two names, a sentence, a number and a list. The line after them
 /// has only an address below it, and the last ones are terms of an index.
