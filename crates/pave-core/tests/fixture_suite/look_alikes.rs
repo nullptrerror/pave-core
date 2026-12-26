@@ -4,8 +4,8 @@
 //! Right content that looks like a mistake. Each file comes from a false alarm in a real document,
 //! and has a real mistake of the same kind next to it where that is possible.
 use super::builder::{rect, text_string, Doc};
-use super::cases::basic;
-use lopdf::{dictionary, Object};
+use super::cases::{basic, drawn_letters};
+use lopdf::{dictionary, Object, ObjectId, Stream};
 
 /// A page whose box starts at its upper left corner.
 pub fn swapped_page_corners() -> Vec<u8> {
@@ -139,5 +139,99 @@ pub fn addresses() -> Vec<u8> {
         0,
         &format!("/P <</MCID {mcid}>> BDC {} EMC", strings.join(" ")),
     );
+    d.finish()
+}
+
+/// Draws `ops` in an element.
+fn in_element(d: &mut Doc, element: ObjectId, ops: &str) {
+    let mcid = d.mcid(element, 0);
+    d.draw(0, &format!("/P <</MCID {mcid}>> BDC {ops} EMC"));
+}
+
+/// An image that lets `opacity` of 255 of its colour through.
+fn see_through_image(d: &mut Doc, opacity: u8) -> String {
+    let mask = dictionary! {
+        "Type" => "XObject", "Subtype" => "Image", "Width" => 2, "Height" => 2,
+        "ColorSpace" => "DeviceGray", "BitsPerComponent" => 8,
+    };
+    let mask = d.d.add_object(Stream::new(mask, vec![opacity; 4]));
+    let name = d.image(0, 2, 2, [200, 40, 40]);
+    let images = d.resources[0].get(b"XObject").and_then(Object::as_dict);
+    let image = images.and_then(|images| images.get(name.as_bytes())?.as_reference());
+    let image = d.d.get_object_mut(image.expect("an image"));
+    let image = image.and_then(Object::as_stream_mut).expect("a stream");
+    image.dict.set("SMask", mask);
+    name
+}
+
+/// What nobody can see, and for each kind something that people do see: a blank outside of the
+/// page, a note with a blank, a transparent picture, and light texts below an area or in the colour
+/// of the page.
+pub fn nothing_to_see() -> Vec<u8> {
+    let mut d = basic();
+    let show = |x: i32, y: i32, text: &str| format!("BT /F1 12 Tf {x} {y} Td ({text}) Tj ET");
+    for (x, y, text) in [(-54, 620, " "), (72, 850, "Off the page.")] {
+        let p = d.elem(None, "P");
+        in_element(&mut d, p, &show(x, y, text));
+    }
+    for (id, y, text) in [("n1", 600, " "), ("n2", 580, "Oaks are trees.")] {
+        let note = d.elem(None, "Note");
+        d.set(note, "ID", text_string(id));
+        in_element(&mut d, note, &show(72, y, text));
+    }
+    for (x, opacity) in [(72, 0), (172, 1)] {
+        let image = see_through_image(&mut d, opacity);
+        let p = d.elem(None, "P");
+        in_element(&mut d, p, &format!("q 60 0 0 60 {x} 500 cm /{image} Do Q"));
+    }
+    // The second area ends in the text.
+    for (y, width) in [(460, 300), (430, 30)] {
+        let area = format!("0.9 g 70 {} {width} 20 re f 0 g", y - 5);
+        let text = format!("0.8 g {} 0 g", show(72, y, "Still a draft"));
+        let p = d.elem(None, "P");
+        in_element(&mut d, p, &text);
+        d.draw(0, &format!("/Artifact BMC {area} EMC"));
+        let text = text.replace("Td", "Td 200 0 Td");
+        let area = area.replace("70", "270");
+        d.draw(0, &format!("/Artifact BMC {text} {area} EMC"));
+    }
+    for (y, gray) in [(400, "0.995"), (380, "0.9")] {
+        let number = format!("{gray} g {} 0 g", show(500, y, "24"));
+        d.draw(0, &format!("/Artifact BMC {number} EMC"));
+    }
+    d.finish()
+}
+
+/// Two paragraphs with a symbol that is drawn: in a `Figure`, and in a `Span`.
+pub fn symbol_in_a_figure() -> Vec<u8> {
+    let mut d = basic();
+    for (tag, y) in [("Figure", 560.0), ("Span", 500.0)] {
+        let p = d.elem(None, "P");
+        let symbol = d.elem(Some(p), tag);
+        in_element(&mut d, symbol, &drawn_letters(72.0, y, 30.0, 6));
+    }
+    d.finish()
+}
+
+/// Two pages with a picture as their background. The first shows the title of a slide, which is an
+/// artifact, and the second a stamp and a file number at the top.
+pub fn slide_on_a_picture() -> Vec<u8> {
+    let mut d = Doc::new();
+    let next = d.add_page();
+    let slide = [
+        "Why does the council plant trees",
+        "on each street of the town?",
+    ];
+    let stamp = ["Received on 12 May"];
+    for (page, lines) in [(0, &slide[..]), (next, &stamp)] {
+        let picture = d.image(page, 2, 2, [240, 240, 230]);
+        let picture = format!("q 612 0 0 792 0 0 cm /{picture} Do Q");
+        d.draw(page, &format!("/Artifact BMC {picture} EMC"));
+        for (line, y) in lines.iter().zip([600.0, 580.0, 560.0, 540.0]) {
+            d.artifact_text(page, 72.0, y, line);
+        }
+    }
+    let number = "File number 2020-1234-5678, document 12-3, page 2 of 10";
+    d.artifact_text(next, 72.0, 770.0, number);
     d.finish()
 }

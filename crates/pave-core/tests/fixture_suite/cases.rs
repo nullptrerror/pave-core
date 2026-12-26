@@ -851,7 +851,7 @@ fn tagged_image(d: &mut Doc, owner: lopdf::ObjectId, entries: &str, place: [f32;
 }
 
 /// Path operators for `count` letters `o` from (`x`, `y`), as programs write text as outlines.
-fn drawn_letters(x: f32, y: f32, size: f32, count: usize) -> String {
+pub(super) fn drawn_letters(x: f32, y: f32, size: f32, count: usize) -> String {
     let mut ops = String::new();
     for i in 0..count {
         let middle = (x + size * (i as f32 + 0.5), y + size / 2.0);
@@ -5222,4 +5222,7 @@ fixtures! { place;
     "right-table-header-again" => "a table on two pages that shows its header again on the second one as an artifact, also in another column, and then a row that is not tagged, with a word that the first page has too", look_alikes::table_header_again;
     "right-digits-on-signs" => "white digits on signs of a font: what a black one shows below the digit is not known, a light one gives too little contrast anyway, and so does white on the same digit in black", look_alikes::digits_on_signs;
     "right-addresses" => "web addresses in a text: one with a link that has no tag, a namespace in a piece of code, and two that follow other words without a blank, on the next line and after a gap", look_alikes::addresses;
+    "right-nothing-to-see" => "what nobody can see, and for each kind something that people do see: a tagged blank outside of the page, a Note with only a blank, a fully transparent picture, light texts below an area, and a number in the color of the page", look_alikes::nothing_to_see;
+    "right-symbol-in-figure" => "two paragraphs with a symbol that is drawn, one in a Figure and one in a Span", look_alikes::symbol_in_a_figure;
+    "right-slide-on-picture" => "two pages with a picture as their background: one shows the title of a slide, which is an artifact, and one only a stamp and a file number", look_alikes::slide_on_a_picture;
 }

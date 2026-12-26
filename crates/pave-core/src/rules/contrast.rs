@@ -594,6 +594,9 @@ fn evaluate_page_contrast(
         shared_images: Arc::clone(&shared_images),
         work: Rc::clone(&work),
         first_backdrop: page.painted().position(is_backdrop),
+        last_area: (0..page.painted_len())
+            .rev()
+            .find(|&at| page.painted_at(at).kind == LeafKind::Path),
         signs: None,
         scene: None,
         bold_fonts: HashMap::new(),
@@ -859,6 +862,8 @@ struct PageCheck<'a> {
     shared_images: Arc<SharedImageCache>,
     work: Rc<Work>,
     first_backdrop: Option<usize>,
+    /// The last path of the page.
+    last_area: Option<usize>,
     /// Found when a text is the first to have too little contrast.
     signs: Option<Vec<Sign>>,
     /// Built when a text is the first to need it.
@@ -940,6 +945,9 @@ impl<'a> PageCheck<'a> {
                 points,
                 is_large,
             });
+            if text.is_some_and(|text| self.is_hidden(index, leaf, &run, &text)) {
+                continue;
+            }
             if text.is_some_and(|text| self.is_on_sign(index, &paints, &run, &text)) {
                 unknown = Some(ON_SIGN);
             }
@@ -966,6 +974,32 @@ impl<'a> PageCheck<'a> {
                 return;
             }
         }
+    }
+
+    /// Whether nobody can see a text with too little contrast: an area that is painted later covers
+    /// it, or an artifact has the colour of its background.
+    fn is_hidden(&mut self, at: usize, leaf: &Leaf, run: &Run, text: &Measured) -> bool {
+        const SAME_COLOR: f64 = 1.05;
+        let Some(envelope) = run.envelope().filter(|_| text.is_below(text.needs()[0])) else {
+            return false;
+        };
+        if leaf.artifact && text.ratio < SAME_COLOR {
+            return true;
+        }
+        if self.last_area.is_none_or(|last| last < at) {
+            return false;
+        }
+        self.build_scene();
+        let scene = self.scene.as_ref();
+        scene.is_some_and(|scene| scene.is_covered_after(at, envelope))
+    }
+
+    fn build_scene(&mut self) {
+        self.scene.get_or_insert_with(|| {
+            let roi = page_text_roi(self.page, self.page_box);
+            let (images, work) = (Arc::clone(&self.shared_images), Rc::clone(&self.work));
+            BackdropScene::new(self.doc, self.page, images, work, roi)
+        });
     }
 
     /// Whether a text with too little contrast is on a glyph with whose colour it has enough.
@@ -1009,11 +1043,10 @@ impl<'a> PageCheck<'a> {
         if let (Some(color), true, true) = (solid, is_on_paper, is_uniform) {
             return Contrast::Ratio(paint.ratio_on([1.0; 3], color));
         }
-        let scene = self.scene.get_or_insert_with(|| {
-            let roi = page_text_roi(self.page, self.page_box);
-            let (images, work) = (Arc::clone(&self.shared_images), Rc::clone(&self.work));
-            BackdropScene::new(self.doc, self.page, images, work, roi)
-        });
+        self.build_scene();
+        let Some(scene) = &self.scene else {
+            return Contrast::None;
+        };
         let uniform = solid.and_then(|color| {
             let backdrop = scene.uniform_backdrop_for_box(index, &paint.style, envelope)?;
             Some(paint.ratio_on(backdrop, color))

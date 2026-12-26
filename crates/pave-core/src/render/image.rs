@@ -10,6 +10,7 @@ use flate2::{Decompress, FlushDecompress, Status};
 use lopdf::filters::RowLayout;
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream};
 use serde_json::Value;
+use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 use zune_jpeg::zune_core::colorspace::ColorSpace as JpegColorSpace;
 use zune_jpeg::zune_core::options::DecoderOptions as JpegOptions;
@@ -567,6 +568,44 @@ pub fn inline_bytes(doc: &Document, view: crate::leafcode::View<'_>) -> usize {
     let dict = view.get("dict").map(|dict| dict.to_value());
     let dict = dict.as_ref().and_then(json_to_dictionary);
     dict.map_or(0, |dict| expected_bytes(doc, &dict, 0))
+}
+
+/// Tells whether the soft masks of Image XObjects let nothing of them through. Looks at each image
+/// once, and at none after `MOST_BYTES` of masks.
+#[derive(Default)]
+pub struct Transparent {
+    known: HashMap<ObjectId, bool>,
+    bytes: usize,
+    reading: DocumentReading,
+}
+
+impl Transparent {
+    const MOST_BYTES: usize = 1 << 27;
+
+    pub fn is(&mut self, doc: &Document, id: ObjectId) -> bool {
+        if let Some(&known) = self.known.get(&id) {
+            return known;
+        }
+        let found = self.look(doc, id).unwrap_or(false);
+        self.known.insert(id, found);
+        found
+    }
+
+    fn look(&mut self, doc: &Document, id: ObjectId) -> Option<bool> {
+        let image = doc.get_object(id).ok()?.as_stream().ok()?;
+        let Some(Object::Stream(mask)) = get_dict_entry(doc, &image.dict, b"SMask") else {
+            return None;
+        };
+        self.bytes = self
+            .bytes
+            .saturating_add(expected_bytes(doc, &mask.dict, 1));
+        if self.bytes > Self::MOST_BYTES {
+            return None;
+        }
+        let mask = decode_image_stream(doc, &self.reading, &mask.dict, &mask.content, 1, true)?;
+        let pixels = mask.width as usize * mask.height as usize;
+        Some((0..pixels).all(|at| mask.alpha_u8_at(doc, at) == 0))
+    }
 }
 
 /// Decodes an indirect Image XObject stream referenced by `id`.

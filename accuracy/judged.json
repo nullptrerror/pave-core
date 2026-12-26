@@ -60,7 +60,7 @@
       {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/SpecificTestDocuments/0000505.pdf","page":1,"bounds":[165,676,421,694],"is":"unclear","why":"The script sends the form, but only after the Enter key."}
     ],
     "drawn-text/no-alternative": [
-      {"file":"mozilla/pdf.js/test/pdfs/bug1703683_page2_reduced.pdf","page":1,"bounds":[394,355,520,553],"is":"right"},
+      {"file":"mozilla/pdf.js/test/pdfs/bug1703683_page2_reduced.pdf","page":1,"bounds":[394,355,520,553],"is":"wrong","why":"The drawing is in a `Figure`. The finding about the missing `/Alt` is enough."},
       {"file":"WorldHealthOrganization/who-iris/uploads/9789240093362-eng/9789240093362-eng.pdf","page":77,"bounds":[54,229,107,275],"is":"wrong","why":"A symbol in a `Figure`, and no text that was turned into shapes. The finding about the missing `/Alt` is enough."},
       {"file":"WorldHealthOrganization/who-iris/uploads/9789240101197-eng/9789240101197-eng.pdf","page":25,"bounds":[505,481,527,504],"is":"wrong","why":"A symbol in a `Figure`, and no text that was turned into shapes. The finding about the missing `/Alt` is enough."},
       {"file":"italia/designers.italia.it/static/files/resources/community/materiali-di-disseminazione/insegnare-design-per-la-pa/DI-Progettare-servizi-pubblici-virtuosi---presentazione.pdf","page":2,"bounds":[-86,211,193,421],"is":"right"},
@@ -291,7 +291,8 @@
       {"file":"italia/pianotriennale-ict.italia.it/assets/pdf/2017-2019/all_3-Quadro_sinottico_spesa_PAC.pdf","page":11,"bounds":[57,73,409,128],"element":"Document/Footnote[3]","is":"right"},
       {"file":"WorldHealthOrganization/who-iris/uploads/9789240101197-eng/9789240101197-eng.pdf","page":65,"bounds":[36,334,45,346],"element":"Document/Article/Story[948]/Endnotes[38]/Note","is":"right"},
       {"file":"SuffolkLITLab/massaccess/html_output/2020-06-09_11.35/pdfs/Housing_Stay_of_Execution.pdf","page":2,"bounds":[72,69,559,103],"element":"Part/Footnote","is":"right"},
-      {"file":"GSA/COFFA.gov/assets/files/3-11-2025 COFFA Memo - Single Audit Extension.pdf","page":1,"bounds":[72,72,542,164],"element":"Document/Sect/Footnote","is":"right"}
+      {"file":"GSA/COFFA.gov/assets/files/3-11-2025 COFFA Memo - Single Audit Extension.pdf","page":1,"bounds":[72,72,542,164],"element":"Document/Sect/Footnote","is":"right"},
+      {"file":"canada-ca/PCTF-CCP/Version1_1/PSP-PCTF-V1.1-Consultation-Draft-FR.pdf","page":32,"bounds":[90,102,524,137],"element":"Document/Footnote[8]","is":"right"}
     ],
     "note-reference/none": [
       {"file":"apache/xmlgraphics-fop/fop/test/pdf/1.5/test.pdf","page":1,"bounds":[10,11,234,195],"element":"Document/Part[1]/Sect[3]/P[2]/Note","is":"right"},
@@ -311,7 +312,7 @@
       {"file":"uscensusbureau/the-opportunity-project/files/2016-ed.pdf","page":1,"bounds":[102,742,267,756],"element":"Note","is":"wrong","why":"The `Note` has nothing but blanks, so there is no note."}
     ],
     "off-page-content/tagged": [
-      {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/cropped-and-rotated.pdf","page":1,"bounds":[0,829,2,840],"is":"right"},
+      {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/cropped-and-rotated.pdf","page":1,"bounds":[0,829,2,840],"is":"wrong","why":"Only a blank lies outside of the page. Nobody hears it."},
       {"file":"ajrcarey/pdfium-render/test/signatures-test.pdf","page":1,"bounds":[-1485,756,-1424,768],"is":"right"},
       {"file":"openpreserve/format-corpus/jhove-errors/PDF-HUL-114/MOZILLA-1671648-0.pdf","page":1,"bounds":[72,549,540,725],"is":"wrong","why":"The text is on the page. The page box has its corners in another order."},
       {"file":"codeforamerica/court.atlantaga.gov/pdfs/ModuleIIIwebrev.3.27.17.pdf","page":1,"bounds":[-54,130,-51,144],"is":"wrong","why":"Only a blank lies outside of the page. Nobody hears it."},
@@ -427,7 +428,12 @@
       {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/ClipPathLetterFilter-Test1.pdf","page":2,"bounds":[0,0,842,596],"is":"right"},
       {"file":"GSA/COFFA.gov/_unpublished/wp-content/2021/11/November Innovation Exchange UEI - Nov 18 2021.pdf","page":37,"bounds":[0,0,720,405],"is":"wrong","why":"The page has text. It is marked as an artifact, which another finding says."},
       {"file":"GSA/COFFA.gov/_unpublished/wp-content/2021/11/November Innovation Exchange UEI - Nov 18 2021.pdf","page":27,"bounds":[0,0,720,405],"is":"wrong","why":"The page has text. It is marked as an artifact, which another finding says."},
-      {"file":"GSA/COFFA.gov/_unpublished/wp-content/2021/11/November Innovation Exchange UEI - Nov 18 2021.pdf","page":29,"bounds":[0,0,720,405],"is":"wrong","why":"The page has text. It is marked as an artifact, which another finding says."}
+      {"file":"GSA/COFFA.gov/_unpublished/wp-content/2021/11/November Innovation Exchange UEI - Nov 18 2021.pdf","page":29,"bounds":[0,0,720,405],"is":"wrong","why":"The page has text. It is marked as an artifact, which another finding says."},
+      {"file":"GSA/COFFA.gov/_unpublished/wp-content/2021/11/November Innovation Exchange UEI - Nov 18 2021.pdf","page":7,"bounds":[0,0,720,405],"is":"wrong","why":"The page has text. It is marked as an artifact, which another finding says."},
+      {"file":"GSA/COFFA.gov/_unpublished/wp-content/2021/11/November Innovation Exchange UEI - Nov 18 2021.pdf","page":25,"bounds":[0,0,720,405],"is":"wrong","why":"The page has text. It is marked as an artifact, which another finding says."},
+      {"file":"GSA/COFFA.gov/_unpublished/wp-content/2021/11/November Innovation Exchange UEI - Nov 18 2021.pdf","page":11,"bounds":[0,0,720,405],"is":"wrong","why":"The page has text. It is marked as an artifact, which another finding says."},
+      {"file":"GSA/COFFA.gov/_unpublished/wp-content/2021/11/November Innovation Exchange UEI - Nov 18 2021.pdf","page":41,"bounds":[0,0,720,405],"is":"wrong","why":"The page has text. It is marked as an artifact, which another finding says."},
+      {"file":"GSA/COFFA.gov/_unpublished/wp-content/2021/11/November Innovation Exchange UEI - Nov 18 2021.pdf","page":3,"bounds":[0,0,720,405],"is":"wrong","why":"The page has text. It is marked as an artifact, which another finding says."}
     ],
     "table-cells/missing": [
       {"file":"jsvine/pdfplumber/tests/pdfs/issue-90-example.pdf","element":"Part[27]/Table[2]","is":"unclear","why":"The element has no content on a page, so nobody can see what it stands for."},
@@ -484,7 +490,7 @@
       {"file":"codeforamerica/court.atlantaga.gov/pdfs/Court of Atlanta Bond Schedule revised 2015.pdf","page":4,"bounds":[25,311,888,323],"element":"Workbook/Worksheet/Table/TR[148]","is":"right"}
     ],
     "tagged-drawing/no-figure": [
-      {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-5809-509329.pdf","page":2,"bounds":[72,103,543,263],"element":"Sect/LRI bodytext[14]","is":"right"},
+      {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-5809-509329.pdf","page":2,"bounds":[72,103,543,263],"element":"Sect/LRI bodytext[14]","is":"wrong","why":"The drawing is in a `Figure`. The finding about the missing `/Alt` is enough."},
       {"file":"pdf-rs/pdf/files/ep.pdf","page":1,"bounds":[71,680,524,714],"element":"Part/P[1]","is":"right"},
       {"file":"pdfcpu/pdfcpu/pkg/testdata/GoForOptimization.pdf","page":3,"bounds":[0,0,720,540],"element":"Slide[3]/Span","is":"right"},
       {"file":"LibrePDF/OpenPDF/openpdf-core/src/test/resources/openpdf_bug_test.pdf","page":1,"bounds":[35,777,561,778],"element":"Part/TOC/TOCI[1]/Span[3]","is":"right"},
@@ -495,12 +501,14 @@
       {"file":"py-pdf/pypdf/resources/missing_info.pdf","page":1,"bounds":[139,714,174,714],"element":"Document/P[3]/Span[3]","is":"right"},
       {"file":"qpdf/qpdf/qpdf/qtest/qpdf/manual-appearances-print-out.pdf","page":1,"bounds":[127,428,370,705],"element":"Document","is":"right"},
       {"file":"CDCgov/influenza-resources/docs/laboratory/LP-516Rev00D - DNA Quantification with Qubit ds DNA High Sensitivity Kit.pdf","page":3,"bounds":[89,604,394,644],"element":"Document/L[3]/LI[1]/LBody/L/LI[1]/LBody/Span[2]","is":"right"},
-      {"file":"WorldHealthOrganization/who-iris/uploads/9789240101197-eng/9789240101197-eng.pdf","page":66,"bounds":[37,313,84,605],"element":"Document/Article/Story[951]/Body/Table/TR[3]/TD[1]","is":"right"},
+      {"file":"WorldHealthOrganization/who-iris/uploads/9789240101197-eng/9789240101197-eng.pdf","page":66,"bounds":[37,313,84,605],"element":"Document/Article/Story[951]/Body/Table/TR[3]/TD[1]","is":"wrong","why":"The drawings are in a `Figure`. The finding about the missing `/Alt` is enough."},
       {"file":"SuffolkLITLab/massaccess/html_output/2020-06-09_11.35/pdfs/Housing_Stay_of_Execution.pdf","page":1,"bounds":[74,174,556,715],"element":"Part/Table[1]/TR[1]/Span","is":"right"},
       {"file":"GSA/idmanagement.gov/docs/apl-10108-tyco-validation.pdf","page":2,"bounds":[89,685,524,686],"element":"Document/P[18]/Span[3]","is":"right"},
       {"file":"etalab/data_pass/public/cgus/cgu_api_declaration_cesu_v1.pdf","page":8,"bounds":[69,444,526,737],"element":"Document/P[61]/Span[1]","is":"right"},
       {"file":"canada-ca/ucvdcc/final/SecureKey-UCVDCC-showcase.pdf","page":4,"bounds":[72,72,557,159],"element":"Sect[4]/Textbox[3]/L[2]/LI/LBody/Link/Span[2]","is":"right"},
-      {"file":"etalab/site-aic-v2/site/static/img/dinum_schemapluriannuel_2020.pdf","page":6,"bounds":[381,447,519,475],"element":"Document/Table[1]/TBody/TR[2]/TD[2]","is":"right"}
+      {"file":"etalab/site-aic-v2/site/static/img/dinum_schemapluriannuel_2020.pdf","page":6,"bounds":[381,447,519,475],"element":"Document/Table[1]/TBody/TR[2]/TD[2]","is":"right"},
+      {"file":"WorldHealthOrganization/who-iris/uploads/who-pub-tps-931/iris-capture/WHO-editorial-style-manual-info.pdf","page":1,"bounds":[734,340,782,928],"element":"Document/NonStruct/NonStruct/NonStruct[2]/NonStruct[2]/Table/TR[2]/TD[3]","is":"right"},
+      {"file":"usds/techfar-hub-website-v3/tech-far-hub/static/assets/files/FAC_C_Digital_Services_Memo_Update_10-2022.pdf","page":1,"bounds":[72,526,293,538],"element":"Document/P[7]/Span[2]","is":"right"}
     ],
     "tagged-image/no-alternative": [
       {"file":"mozilla/pdf.js/test/pdfs/chrome-text-selection-markedContent.pdf","page":1,"bounds":[671,424,723,439],"element":"Document/Sect/Textbox[6]/P/Span","is":"right"},
@@ -518,7 +526,9 @@
       {"file":"canada-ca/ucvdcc/docs/2020-08-13 Tell-Us-Once-Prototype-Summary-Report (EN).pdf","page":25,"bounds":[92,11,580,283],"element":"Sect[25]/Chart/Span[2]","is":"right"},
       {"file":"worldbank/budget-and-expenditure-documents/Tanzania/Budget/Initial/2022/en-1646133327-The Citizens Budget for the Financial year 2021_21 FINAL.pdf","page":7,"bounds":[338,88,595,199],"element":"Document/P[81]/InlineShape","is":"right"},
       {"file":"italia/pianotriennale-ict.italia.it/assets/pdf/2017-2019/all_3-Quadro_sinottico_spesa_PAC.pdf","page":6,"bounds":[57,747,74,757],"element":"Document/H2[1]","is":"right"},
-      {"file":"canada-ca/ucvdcc/docs/DHS.ST.SVIP-Call-Preventing-Forgery-Interop-Test-Plan-Phase-1.pdf","page":1,"bounds":[515,615,536,637],"element":"Sect/TextBox[3]/P","is":"wrong","why":"The picture is fully transparent, so there is nothing to describe."}
+      {"file":"canada-ca/ucvdcc/docs/DHS.ST.SVIP-Call-Preventing-Forgery-Interop-Test-Plan-Phase-1.pdf","page":1,"bounds":[515,615,536,637],"element":"Sect/TextBox[3]/P","is":"wrong","why":"The picture is fully transparent, so there is nothing to describe."},
+      {"file":"italia/pianotriennale-ict.italia.it/assets/pdf/2017-2019/all_5-Paniere_dataset_open_data.pdf","page":15,"bounds":[57,78,792,525],"element":"Part/H2[4]/InlineShape","is":"right"},
+      {"file":"usds/techfar-hub-website-v3/tech-far-hub/static/assets/files/rainbo-case-study.pdf","page":7,"bounds":[99,476,513,719],"element":"Document/NonStruct/Div[7]/NonStruct","is":"right"}
     ],
     "text-contrast/artifact": [
       {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/421197.pdf","page":23,"bounds":[532,97,545,695],"is":"right"},
@@ -539,7 +549,8 @@
       {"file":"CDCgov/influenza-resources/docs/epidemiology/summer-2026-influenza-surveillance-guidance-final.pdf","page":17,"bounds":[61,99,88,112],"is":"right"},
       {"file":"usds/techfar-hub-website-v3/tech-far-hub/static/assets/8(a)/USDS-HowTo8a.pdf","page":2,"bounds":[87,49,537,71],"is":"right"},
       {"file":"usds/techfar-hub-website-v3/tech-far-hub/static/assets/files/CreateAnInspritingProductVisionF.pdf","page":6,"bounds":[499,743,537,754],"is":"right"},
-      {"file":"italia/designers.italia.it/static/files/resources/community/materiali-di-disseminazione/insegnare-design-per-la-pa/DI-Progettare-servizi-pubblici-virtuosi---presentazione.pdf","page":28,"bounds":[907,19,928,47],"is":"right"}
+      {"file":"italia/designers.italia.it/static/files/resources/community/materiali-di-disseminazione/insegnare-design-per-la-pa/DI-Progettare-servizi-pubblici-virtuosi---presentazione.pdf","page":28,"bounds":[907,19,928,47],"is":"right"},
+      {"file":"GSA/COFFA.gov/_unpublished/wp-content/2021/10-24-reducing-administrative-burden-a-states-perspective.pdf","page":23,"bounds":[149,120,341,167],"is":"right"}
     ],
     "text-contrast/below-aa": [
       {"file":"w3c/wcag/working-examples/pdf-bookmarks/bookmarks.pdf","page":2,"bounds":[72,515,167,527],"is":"right"},
