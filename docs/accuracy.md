@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**470 of 494 judged places are right (95.1 %).** Unclear: 24. Not judged yet: 0. No longer reported: 46 wrong and 0 right ones. Checked by a person: 0.
+**470 of 493 judged places are right (95.3 %).** Unclear: 24. Not judged yet: 10. No longer reported: 47 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -175,7 +175,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `link-color/similar` | 8 | 82 | 10 | 0 | 1 | 0 | 0 | 0 |
 | `link-name/missing` | 15 | 102 | 16 | 0 | 0 | 0 | 0 | 0 |
 | `list-label/in-body` | 85 | 682 | 18 | 0 | 0 | 0 | 0 | 0 |
-| `list-tagging/paragraphs` | 20 | 55 | 16 | 1 | 1 | 0 | 0 | 0 |
+| `list-tagging/paragraphs` | 19 | 53 | 16 | 0 | 1 | 1 | 0 | 1 |
 | `list-tagging/split` | 30 | 78 | 18 | 0 | 0 | 0 | 0 | 0 |
 | `note-label/missing` | 34 | 217 | 19 | 0 | 0 | 1 | 0 | 0 |
 | `note-reference/none` | 22 | 140 | 14 | 0 | 0 | 1 | 0 | 0 |
@@ -198,6 +198,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `text-contrast/below-aa` | 75 | 3918 | 12 | 0 | 1 | 1 | 0 | 0 |
 | `text-contrast/below-aaa` | 101 | 2989 | 14 | 0 | 0 | 0 | 0 | 0 |
 | `title-quality/looks-generated` | 6 | 6 | 6 | 0 | 0 | 0 | 0 | 0 |
+| `toc-tagging/paragraphs` | 9 | 9 | 0 | 0 | 0 | 0 | 0 | 9 |
 | `toc-target/not-a-heading` | 15 | 291 | 17 | 0 | 0 | 0 | 0 | 0 |
 | `toc-target/wrong-heading` | 5 | 10 | 8 | 0 | 0 | 6 | 0 | 0 |
 | `unicode-mapping/other-letters` | 2 | 3 | 3 | 0 | 0 | 0 | 0 | 0 |
@@ -228,7 +229,6 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | Wrong | `heading-text/in-text` | The label of a check box, with an explanation below it. | [template-form.pdf](https://github.com/alphagov/government-service-design-manual/blob/4efa105e0dde7beb862f99253f118e140da8d487/service-manual/assets/documents/print-forms/template-form.pdf), p. 5 |
 | Wrong | `heading-text/paragraph` | A question of a list of questions and answers, with an example. It is long, and still the heading of its answer. | [2 CFR Revised FAQs.pdf](https://github.com/GSA/COFFA.gov/blob/b565b609bbaf5dc5879118af9c53dfd8f8a69107/assets/files/2%20CFR%20Revised%20FAQs.pdf), p. 16 |
 | Wrong | `heading-text/split` | Two labels of a form. The first belongs to one field, and the second to the columns below it. | [md502CR-TY2023.pdf](https://github.com/codeforamerica/vita-min/blob/bdfa953b96219dd8d854a8861a03d5efd85cab4c/app/lib/pdfs/md502CR-TY2023.pdf), p. 2 |
-| Wrong | `list-tagging/paragraphs` | A table of contents, and no list. It needs a `TOC`. | [cgu_api_sfip_r2p_bac_a_sable_2025_v3.0.pdf](https://github.com/etalab/data_pass/blob/19658fc0a744de42bbde669d51625afe1e1583fb/public/cgus/dgfip/cgu_api_sfip_r2p_bac_a_sable_2025_v3.0.pdf), p. 3 |
 | Wrong | `reading-order/across-columns` | Questions with the answers "yes" and "no" next to them are read row by row. | [issue9972-2.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/issue9972-2.pdf), p. 1 |
 | Wrong | `reading-order/upwards` | Labels in a drawing, which have no order from the top to the bottom. | [path_ext_oddeven.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/Documents/path_ext_oddeven.pdf), p. 1 |
 | Wrong | `role-map-meaning/heading` | The heading style is used for its looks. The text is no heading. | [495712.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/495712.pdf), p. 1 |
@@ -257,6 +257,8 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | Unclear | `table-shape/irregular-row` | The element has no content on a page, so nobody can see what it stands for. | [issue-90-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/issue-90-example.pdf) |
 | Unclear | `text-contrast/below-aa` | A watermark. It can be meant as decoration. | [issue17069.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/issue17069.pdf), p. 1 |
 | Unclear | `url-text/no-link` | The same address is a link just before it. | [436840.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/436840.pdf), p. 11 |
+| Not judged yet | `list-tagging/paragraphs` |  | [mdEL101-TY2023.pdf](https://github.com/codeforamerica/vita-min/blob/bdfa953b96219dd8d854a8861a03d5efd85cab4c/app/lib/pdfs/mdEL101-TY2023.pdf), p. 2 |
+| Not judged yet | `toc-tagging/paragraphs` |  | [NRC.pdf](https://github.com/GSA/CFO.gov/blob/df9e99861dce40be9bb32dcbcbb106182100ca02/wp-content-2/Supplemental-Data-Call-2020/NRC.pdf), p. 1, [495712.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/495712.pdf), p. 1, [ClipPathLetterFilter-Test1.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/Documents/ClipPathLetterFilter-Test1.pdf), p. 4, [cgu_api_sfip_r2p_bac_a_sable_2025_v3.0.pdf](https://github.com/etalab/data_pass/blob/19658fc0a744de42bbde669d51625afe1e1583fb/public/cgus/dgfip/cgu_api_sfip_r2p_bac_a_sable_2025_v3.0.pdf), p. 3, [9789240120747-eng.pdf](https://github.com/WorldHealthOrganization/who-iris/blob/bc7e22c3f6ee56bcf59b4f9a24edfa34df8ab707/uploads/9789240120747-eng/9789240120747-eng.pdf), p. 5, [adobeImplOfPDFSpec.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/adobeImplOfPDFSpec.pdf), p. 3, [DOE.pdf](https://github.com/GSA/CFO.gov/blob/df9e99861dce40be9bb32dcbcbb106182100ca02/wp-content-2/Supplemental-Data-Call-2020/DOE.pdf), p. 1, [adobe_supplement_iso32000_1.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/adobe_supplement_iso32000_1.pdf), p. 3, [RA_CI.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/RA_CI.pdf), p. 2 |
 
 <!-- END judged places -->
 
@@ -547,7 +549,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-26 | Headings that are in one element with their text, titles of forms, and small capitals | 233 | 181 | 32 | 42 | 2089 of 2157 | 257 | 470 of 470 | 24 of 70 | 93 of 144 | 248 of 364 |
+| 2026-12-26 | A table of contents that is tagged as paragraphs (`toc-tagging`) | 233 | 181 | 32 | 42 | 2089 of 2157 | 257 | 470 of 470 | 23 of 70 | 93 of 144 | 248 of 364 |
+| 2026-12-26 | [Headings that are in one element with their text, titles of forms, and small capitals](https://github.com/nullptrerror/pave-core/commit/e1bcb17) | 233 | 181 | 32 | 42 | 2089 of 2157 | 257 | 470 of 470 | 24 of 70 | 93 of 144 | 248 of 364 |
 | 2026-12-26 | [No false alarms about captions in contents, titles of slides, and styles chosen for their looks](https://github.com/nullptrerror/pave-core/commit/4824c07) | 233 | 181 | 32 | 42 | 2089 of 2157 | 257 | 459 of 470 | 23 of 70 | 88 of 144 | 237 of 364 |
 | 2026-12-26 | [Nothing about what nobody can see or hear: blanks, transparent pictures, covered text](https://github.com/nullptrerror/pave-core/commit/6978886) | 233 | 181 | 32 | 42 | 2089 of 2157 | 257 | 458 of 470 | 39 of 70 | 88 of 144 | 237 of 364 |
 | 2026-12-26 | [Silent words, and several paragraphs in any element (`actual-text`, `paragraph-text`)](https://github.com/nullptrerror/pave-core/commit/2c7c575) | 233 | 181 | 32 | 42 | 2089 of 2157 | 257 | 458 of 470 | 63 of 70 | 88 of 144 | 237 of 364 |
