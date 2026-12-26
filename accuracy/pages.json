@@ -9,7 +9,7 @@
     "list-label": {"is":"The number or sign of an item is part of its text.","findings":["list-label/*"]},
     "table-headers": {"is":"Header cells are tagged as data, or do not say what they belong to.","findings":["header-cells/*","table-cells/*"]},
     "table-layout": {"is":"A table only arranges things on the page.","findings":["table-cells/*","table-shape/*"]},
-    "table-rows": {"is":"The rows of a table are not those that the page shows.","findings":["table-shape/*"]},
+    "table-rows": {"is":"The rows or columns of a table are not those that the page shows.","findings":["table-shape/*"]},
     "order": {"is":"The text is read in another order than a person would.","findings":["reading-order/*"]},
     "hidden-text": {"is":"Text is left out for readers.","findings":["artifact-text/*","content-tagging/untagged-text"]},
     "read-again": {"is":"The header or footer of the page, or something else that nobody needs, is read as text.","findings":["running-header/*"]},
@@ -22,10 +22,13 @@
     "field-name": {"is":"The name of a form field does not say what belongs into it.","findings":["field-label/*","field-name-quality/*","field-name/*"]},
     "field-tag": {"is":"A form field has no tag.","findings":["form-element/*","widget-tagging/*"]},
     "link-tag": {"is":"A link has no tag.","findings":["link-tagging/*"]},
-    "link-look": {"is":"Nothing shows that a text is a link.","findings":["link-color/*"]},
+    "link-look": {"is":"Nothing, or only the colour, shows that a text is a link.","findings":["link-color/*"]},
     "link-missing": {"is":"A web address, or a text that looks like a link, is none.","findings":["url-text/*"]},
     "note": {"is":"The tags do not say where a note starts and ends.","findings":["note-*"]},
     "tag": {"is":"A tag has another meaning than its content, or none.","findings":["role-map-*"]},
+    "table-missing": {"is":"A table has no table tags.","findings":[]},
+    "link-text": {"is":"A link has no text.","findings":[]},
+    "annotation-tag": {"is":"A comment or an attached file has no tag.","findings":[]},
     "looks-only": {"is":"Only the look of a text says something that matters.","findings":[]}
   },
   "pages": [
@@ -219,6 +222,178 @@
       {"kind":"link-missing","bounds":[72,135,290,143],"what":"Two web addresses are blue and underlined, and are no links."},
       {"kind":"link-tag","bounds":[191,209,247,405],"what":"The links to the notes have no tag."}
     ]},
-    {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Dla/Documents/2559 words.pdf","page":1,"mistakes":[]}
+    {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Dla/Documents/2559 words.pdf","page":1,"mistakes":[]},
+    {"file":"apache/xmlgraphics-fop/fop/test/pdf/accessibility/pdf/text_1.pdf","page":1,"fresh":true,"mistakes":[]},
+    {"file":"apache/xmlgraphics-fop/fop/test/pdf/accessibility/pdf/links.pdf","page":1,"fresh":true,"mistakes":[
+      {"kind":"link-look","bounds":[58,111,239,211],"what":"Only the colour shows that two texts are links."}
+    ]},
+    {"file":"pdfcpu/pdfcpu/pkg/testdata/RA_CI.pdf","page":5,"fresh":true,"mistakes":[
+      {"kind":"order","bounds":[42,117,570,590],"what":"The table and the picture are read after all of the text."},
+      {"kind":"table-missing","bounds":[42,438,570,590],"what":"The table is one figure."},
+      {"kind":"picture","bounds":[123,117,489,240],"what":"The screenshot has no alternative text."},
+      {"kind":"list-cut","bounds":[47,656,549,727],"what":"The second item of the outer list is a list of its own."},
+      {"kind":"link-missing","bounds":[279,691,435,701],"what":"The web address after “visit” is no link."},
+      {"kind":"contrast","bounds":[36,608,275,621],"what":"Light blue heading on white."},
+      {"kind":"contrast","bounds":[366,768,577,778],"what":"White on light blue in the page header."},
+      {"kind":"not-tagged","bounds":[0,755,612,792],"what":"The bar at the top."}
+    ]},
+    {"file":"mozilla/pdf.js/test/pdfs/issue9972-2.pdf","page":1,"fresh":true,"mistakes":[
+      {"kind":"heading-missing","bounds":[9,651,193,668],"what":"“Personal Sleep Study”."},
+      {"kind":"heading-missing","bounds":[9,633,131,643],"what":"“A. SLEEP ENVIRONMENT”."},
+      {"kind":"heading-missing","bounds":[11,312,103,322],"what":"“B. SLEEP RITUALS”."},
+      {"kind":"heading-wrong","bounds":[11,191,117,201],"what":"“C.” is not in its heading."},
+      {"kind":"heading-wrong","bounds":[11,105,132,115],"what":"“D.” is not in its heading."},
+      {"kind":"paragraph","bounds":[9,585,543,668],"what":"Two headings and two paragraphs are one element, and the last line is another."},
+      {"kind":"paragraph","bounds":[11,212,560,322],"what":"Eight questions are one paragraph."},
+      {"kind":"picture","bounds":[11,22,485,175],"what":"The two calendars are pictures, and their texts do not say what is in them."},
+      {"kind":"field-name","bounds":[11,122,557,340],"what":"Three fields have the name of the heading below them."},
+      {"kind":"field-name","bounds":[485,289,557,300],"what":"The field is called “undefined”."},
+      {"kind":"field-name","bounds":[461,301,561,312],"what":"The field for “what?” is called “how much”."}
+    ]},
+    {"file":"mozilla/pdf.js/test/pdfs/pr20043.pdf","page":1,"fresh":true,"mistakes":[]},
+    {"file":"mozilla/pdf.js/test/pdfs/smaskdim.pdf","page":1,"fresh":true,"mistakes":[
+      {"kind":"table-layout","bounds":[74,404,312,753],"what":"Tables for the layout of the page."},
+      {"kind":"empty","bounds":[36,48,312,753],"what":"Many empty paragraphs."},
+      {"kind":"characters","bounds":[110,533,119,557],"what":"The sign of the list has no meaning in Unicode."},
+      {"kind":"list-label","bounds":[110,533,172,557],"what":"The signs are part of the text."},
+      {"kind":"link-text","bounds":[96,268,358,330],"what":"Three links have no text, and nothing is there on the page."}
+    ]},
+    {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Dla/Documents/90 180 270 rotated.pdf","page":1,"fresh":true,"mistakes":[
+      {"kind":"decoration","bounds":[47,62,526,748],"what":"The frames of the texts are figures without a text."},
+      {"kind":"empty","bounds":[54,757,56,768],"what":"Empty paragraphs."},
+      {"kind":"language","bounds":[112,62,467,209],"what":"Latin, tagged as English."}
+    ]},
+    {"file":"py-pdf/pypdf/resources/GeoBase_NHNC1_Data_Model_UML_EN.pdf","page":11,"fresh":true,"mistakes":[
+      {"kind":"picture","bounds":[73,327,539,693],"what":"The diagram has no alternative text, only the words in it are read."},
+      {"kind":"empty","bounds":[72,305,75,316],"what":"An empty paragraph."},
+      {"kind":"language","bounds":[73,327,539,720],"what":"English, tagged as French."}
+    ]},
+    {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/436840.pdf","page":2,"fresh":true,"mistakes":[
+      {"kind":"heading-missing","bounds":[90,683,462,698],"what":"“Basic Navigation Features: Main Menu and Sub-Menus”."},
+      {"kind":"empty","bounds":[90,97,94,182],"what":"Five empty paragraphs."},
+      {"kind":"not-tagged","bounds":[89,117,524,699],"what":"The areas behind the heading and the note."},
+      {"kind":"contrast","bounds":[90,745,393,756],"what":"Grey page header."},
+      {"kind":"tag","bounds":[110,236,189,309],"what":"Lbody is no standard tag, and the file does not say what it means."}
+    ]},
+    {"file":"w3c/wcag/working-examples/pdf-submit-button/submit-button-js.pdf","page":1,"fresh":true,"mistakes":[
+      {"kind":"heading-wrong","bounds":[72,681,127,692],"what":"“* = required” is no heading."},
+      {"kind":"heading-wrong","bounds":[144,452,312,463],"what":"“You will be contacted within a week.” is no heading."},
+      {"kind":"order","bounds":[103,557,176,623],"what":"The names of three fields are read after the fields."},
+      {"kind":"paragraph","bounds":[144,480,303,506],"what":"The hint for the ZIP code and the text of the check box are one paragraph."}
+    ]},
+    {"file":"openpreserve/format-corpus/jhove-errors/PDF-HUL-80/Rosen--Caring-Work.pdf","page":2,"fresh":true,"mistakes":[
+      {"kind":"hidden-text","bounds":[108,182,486,193],"what":"The first note is an artifact."}
+    ]},
+    {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/Layer pdf - 322_High_Holborn_building_Brochure.pdf","page":3,"fresh":true,"mistakes":[
+      {"kind":"paragraph","bounds":[40,40,1644,1150],"what":"All of the page is one element."},
+      {"kind":"picture","bounds":[90,248,1403,929],"what":"The plan has no alternative text."},
+      {"kind":"characters","bounds":[685,111,801,138],"what":"“NIA = 686m²” has no characters that can be read."},
+      {"kind":"order","bounds":[1450,1037,1628,1144],"what":"The lines of the notes are read from the bottom to the top."},
+      {"kind":"order","bounds":[1450,40,1645,420],"what":"All names in the box are read before all values."},
+      {"kind":"heading-missing","bounds":[1450,1131,1484,1142],"what":"“NOTES”."},
+      {"kind":"contrast","bounds":[198,505,242,514],"what":"Grey on light green, such as “LIFT LOBBY”."}
+    ]},
+    {"file":"apache/xmlgraphics-fop/fop/test/pdf/1.5/test.pdf","page":5,"fresh":true,"mistakes":[
+      {"kind":"read-again","bounds":[10,201,305,211],"what":"The page header."},
+      {"kind":"tag","bounds":[306,201,310,211],"what":"The page number is tagged as a quote."},
+      {"kind":"not-tagged","bounds":[10,103,311,152],"what":"Two lines."}
+    ]},
+    {"file":"w3c/wcag/working-examples/pdf-required-fields/required-fields.pdf","page":1,"fresh":true,"mistakes":[]},
+    {"file":"openpreserve/format-corpus/pdfCabinetOfHorrors/fileAttachment_fileAttachmentAnnotation.pdf","page":1,"fresh":true,"mistakes":[
+      {"kind":"empty","bounds":[71,639,74,693],"what":"Empty paragraphs."},
+      {"kind":"annotation-tag","bounds":[185,563,199,583],"what":"The attached file has no tag."}
+    ]},
+    {"file":"w3c/wcag/working-examples/pdf-reading-order/reading-order-2cols-word.pdf","page":1,"fresh":true,"mistakes":[
+      {"kind":"list-label","bounds":[90,393,284,485],"what":"The signs are part of the text."},
+      {"kind":"list-label","bounds":[342,610,537,721],"what":"The numbers are part of the text."},
+      {"kind":"language","bounds":[72,540,290,675],"what":"Latin, tagged as English."},
+      {"kind":"contrast","bounds":[72,513,97,526],"what":"The light blue headings of the second level."}
+    ]},
+    {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/path_ext_oddeven.pdf","page":1,"fresh":true,"mistakes":[
+      {"kind":"picture","bounds":[16,71,547,727],"what":"The shapes have no alternative text."},
+      {"kind":"empty","bounds":[54,757,56,768],"what":"An empty paragraph."}
+    ]},
+    {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-4417-001031.pdf","page":3,"fresh":true,"mistakes":[
+      {"kind":"heading-missing","bounds":[90,706,311,720],"what":"“What activities will these funds support?”, tagged as a list with one item."},
+      {"kind":"empty","bounds":[90,237,93,361],"what":"Empty paragraphs."},
+      {"kind":"list-label","bounds":[108,486,520,645],"what":"The signs are part of the text."},
+      {"kind":"characters","bounds":[90,361,521,472],"what":"The alternative text of a paragraph has “FDA™s” instead of “FDA’s” and “CeDER” instead of “CDER”."},
+      {"kind":"characters","bounds":[108,99,502,155],"what":"The alternative text of an item starts with “Ł” instead of a dot."}
+    ]},
+    {"file":"foliojs/pdfkit/examples/kitchen-sink-accessible.pdf","page":2,"fresh":true,"mistakes":[
+      {"kind":"language","bounds":[100,144,512,457],"what":"Latin, tagged as English."}
+    ]},
+    {"file":"w3c/wcag/working-examples/pdf-interactive-form-fields/form-fields-keybd.pdf","page":1,"fresh":true,"mistakes":[]},
+    {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/436857.pdf","page":2,"fresh":true,"mistakes":[
+      {"kind":"heading-missing","bounds":[90,638,200,654],"what":"“E. Reports link”."},
+      {"kind":"list-label","bounds":[144,666,287,720],"what":"The signs are part of the text."},
+      {"kind":"contrast","bounds":[90,745,366,756],"what":"Grey page header."},
+      {"kind":"not-tagged","bounds":[89,567,524,654],"what":"The areas behind two lines."}
+    ]},
+    {"file":"pdf-rs/pdf/files/ep.pdf","page":47,"fresh":true,"mistakes":[
+      {"kind":"heading-missing","bounds":[71,720,160,733],"what":"“Amendment 101”."},
+      {"kind":"empty","bounds":[71,692,74,759],"what":"Empty paragraphs."},
+      {"kind":"table-headers","bounds":[120,639,451,652],"what":"The header row is data."}
+    ]},
+    {"file":"mozilla/pdf.js/test/pdfs/bug2013793.pdf","page":1,"fresh":true,"mistakes":[
+      {"kind":"empty","bounds":[72,575,75,589],"what":"An empty paragraph."}
+    ]},
+    {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/SpecificTestDocuments/0000281.pdf","page":1,"fresh":true,"mistakes":[
+      {"kind":"table-layout","bounds":[38,656,289,804],"what":"A table for the layout of the first lines."},
+      {"kind":"table-layout","bounds":[36,234,539,605],"what":"Three tables are only frames, two of them around another table."},
+      {"kind":"heading-missing","bounds":[173,630,426,646],"what":"The title."},
+      {"kind":"table-headers","bounds":[41,453,224,599],"what":"The words before the values are data."},
+      {"kind":"table-headers","bounds":[41,339,218,436],"what":"The words before the values are data."},
+      {"kind":"note","bounds":[36,316,168,326],"what":"The note is a paragraph."}
+    ]},
+    {"file":"apache/pdfbox/tools/src/test/resources/org/apache/pdfbox/testPDFPackage.pdf","page":1,"fresh":true,"mistakes":[
+      {"kind":"heading-missing","bounds":[90,297,495,318],"what":"The title."},
+      {"kind":"heading-missing","bounds":[127,129,465,149],"what":"“Don’t have the latest version of Adobe Reader?”."},
+      {"kind":"list-missing","bounds":[94,170,282,232],"what":"Three paragraphs with a dot before them."},
+      {"kind":"paragraph","bounds":[151,42,434,81],"what":"One sentence is two paragraphs."},
+      {"kind":"decoration","bounds":[0,0,576,360],"what":"The background is a figure without a text."},
+      {"kind":"not-tagged","bounds":[13,11,565,348],"what":"The frame of the page."}
+    ]},
+    {"file":"jsvine/pdfplumber/examples/pdfs/ag-energy-round-up-2017-02-24.pdf","page":1,"fresh":true,"mistakes":[
+      {"kind":"heading-missing","bounds":[17,580,185,591],"what":"The title is a cell of the table."},
+      {"kind":"table-headers","bounds":[185,567,540,578],"what":"The header row is data."},
+      {"kind":"table-headers","bounds":[17,60,200,566],"what":"The names of the rows are data."},
+      {"kind":"table-rows","bounds":[185,146,430,578],"what":"Each range is three cells below one header."},
+      {"kind":"order","bounds":[185,567,540,578],"what":"The last header is read first."},
+      {"kind":"order","bounds":[29,60,540,133],"what":"The last cell is read before the values, and the values of two weeks are swapped."},
+      {"kind":"picture","bounds":[544,21,778,577],"what":"The three charts have no alternative text, and each number in them is a part of its own."},
+      {"kind":"decoration","bounds":[14,21,778,579],"what":"The lines of the table are in a Span element."}
+    ]},
+    {"file":"apache/tika/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDFVarious.pdf","page":1,"fresh":true,"mistakes":[
+      {"kind":"list-label","bounds":[90,547,145,593],"what":"The signs are part of the text."},
+      {"kind":"list-label","bounds":[90,465,184,509],"what":"The numbers are part of the text."},
+      {"kind":"characters","bounds":[90,547,100,593],"what":"The sign of the list has no meaning in Unicode."},
+      {"kind":"characters","bounds":[72,106,120,117],"what":"Six letters are unknown, on the page and for readers."},
+      {"kind":"empty","bounds":[72,681,75,692],"what":"Many empty paragraphs."},
+      {"kind":"tag","bounds":[315,586,502,620],"what":"Textbox is no standard tag, and the file does not say what it means."},
+      {"kind":"tag","bounds":[72,72,152,85],"what":"Footnote is no standard tag, and the file does not say what it means."},
+      {"kind":"language","bounds":[72,155,207,194],"what":"Japanese, tagged as English."},
+      {"kind":"decoration","bounds":[66,246,546,275],"what":"The lines of the table are in Span elements."}
+    ]},
+    {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-5809-509329.pdf","page":3,"fresh":true,"mistakes":[
+      {"kind":"heading-missing","bounds":[72,697,150,710],"what":"“Investigators”."},
+      {"kind":"heading-missing","bounds":[72,635,196,648],"what":"“For More Information”."},
+      {"kind":"heading-missing","bounds":[72,623,229,634],"what":"“Center for Reproductive Biology”."},
+      {"kind":"heading-missing","bounds":[72,600,166,611],"what":"“Skinner Laboratory”."},
+      {"kind":"heading-missing","bounds":[72,562,265,574],"what":"“NCER Project Abstract and Reports:”."},
+      {"kind":"empty","bounds":[72,711,75,738],"what":"Empty paragraphs."},
+      {"kind":"not-tagged","bounds":[72,551,521,613],"what":"The lines under the links."},
+      {"kind":"annotation-tag","bounds":[64,721,84,739],"what":"The comment has no tag."}
+    ]},
+    {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-5811-362972.pdf","page":4,"fresh":true,"mistakes":[
+      {"kind":"empty","bounds":[112,593,115,604],"what":"Empty paragraphs."},
+      {"kind":"not-tagged","bounds":[161,185,550,622],"what":"The lines under some words."}
+    ]},
+    {"file":"jsvine/pdfplumber/tests/pdfs/pdf_structure.pdf","page":1,"fresh":true,"mistakes":[
+      {"kind":"heading-missing","bounds":[184,691,428,722],"what":"The title."},
+      {"kind":"list-label","bounds":[75,334,550,479],"what":"The numbers are part of the text."},
+      {"kind":"table-headers","bounds":[57,282,328,295],"what":"The header cells have no scope."},
+      {"kind":"language","bounds":[57,546,552,623],"what":"Latin, tagged as French."}
+    ]}
   ]
 }
