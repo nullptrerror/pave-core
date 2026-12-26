@@ -10,22 +10,25 @@
 //
 // --sets <folder>    where the test files are, or are downloaded to (target/accuracy)
 // --what <text>      what changed, for the history
-// --before <file>    earlier results to compare with, instead of accuracy/results.json
+// --before <folder>  has earlier results to compare with, instead of accuracy
 //
-// accuracy/sets.json names the sets and the version of each. All versions of PAVE are measured with
-// the same files and counted in the same way, so their figures can be compared.
+// accuracy/sets.json names the sets and the version of each, and accuracy/documents.json the real
+// documents. All versions of PAVE are measured with the same files and counted in the same way, so
+// their figures can be compared.
 
 import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { changedDocuments, idOf, measureDocuments, totalsOfDocuments, writtenDocuments } from './accuracy-documents.mjs';
 import { pageWith } from './accuracy-page.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const read = (path) => JSON.parse(readFileSync(path, 'utf8'));
 const RESULTS = join(root, 'accuracy/results.json');
 const HISTORY = join(root, 'accuracy/history.jsonl');
+const DOCUMENTS = join(root, 'accuracy/documents.json');
 
 /** What can happen to a file, from the best to the worst for each kind. */
 const OF_WRONG = ['found', 'other', 'missed'];
@@ -142,16 +145,24 @@ function commitOnMain(text) {
   return spawnSync('git', args, { encoding: 'utf8' }).stdout.split('\n')[0];
 }
 
-/** Downloads a set, unless it is there, and makes sure that it is the version in sets.json. */
-export function fetchSet(folder, { source, commit, folders }) {
-  const git = (...args) => execFileSync('git', ['-C', folder, '-c', 'core.longpaths=true', ...args], { encoding: 'utf8' }).trim();
+/**
+ * Downloads some folders of a repository, or the files that patterns name, unless they are there, and
+ * makes sure that they are of this commit.
+ */
+export function fetchSet(folder, { source, commit, folders, patterns }) {
+  const run = (input, ...args) => execFileSync('git', ['-C', folder, '-c', 'core.longpaths=true', ...args], { encoding: 'utf8', input }).trim();
+  const git = (...args) => run('', ...args);
   if (!existsSync(join(folder, '.git'))) {
     console.error(`Downloading ${source}`);
     mkdirSync(folder, { recursive: true });
     git('init', '--quiet');
     git('remote', 'add', 'origin', source);
-    git('sparse-checkout', 'set', ...folders);
+    // A PDF without binary data would get other line ends on Windows.
+    writeFileSync(join(folder, '.git/info/attributes'), '* -text -filter\n');
+    if (folders) git('sparse-checkout', 'set', ...folders);
   }
+  // Without a new line at the end, git leaves the last one out.
+  if (patterns) run(patterns.map((pattern) => `${pattern}\n`).join(''), 'sparse-checkout', 'set', '--no-cone', '--stdin');
   const isThere = () => spawnSync('git', ['-C', folder, 'rev-parse', '--verify', '--quiet', 'HEAD'], { encoding: 'utf8' }).stdout.trim() === commit;
   if (!isThere()) {
     git('fetch', '--quiet', '--depth', '1', '--filter=blob:none', 'origin', commit);
@@ -208,6 +219,19 @@ function table(columns, rows) {
   return [line(columns), line(columns.map(() => '---')), ...rows.map(line)].join('\n');
 }
 
+function documentsSummary(before, after) {
+  const { files, same, both, verapdf, pave } = totalsOfDocuments(after.sources);
+  const parts = [
+    '## Real documents, compared with veraPDF',
+    table(['Documents', 'Without a difference', 'Clauses that fail in both', 'Only in veraPDF', 'Only in PAVE'], [[files, same, both, verapdf, pave]]),
+  ];
+  const changes = changedDocuments(before, after);
+  const SHOWN = 100;
+  const rows = changes.slice(0, SHOWN).map(([source, path, what]) => [source.split('/').slice(-2).join('/'), path, what]);
+  parts.push(changes.length ? `### Changed: ${changes.length}\n\n${table(['Source', 'File', 'What changed'], rows)}` : 'Each document has the same result as before.');
+  return parts.join('\n\n');
+}
+
 function summary(results, before) {
   const rows = Object.entries(results).map(([set, { totals }]) => [set, ...Object.values(totals)]);
   const parts = ['## Accuracy', table(['Set', 'Found', 'By a failure', 'Only other findings', 'Missed', 'Right files that pass', 'Right files that fail'], rows)];
@@ -232,19 +256,26 @@ function main() {
   const sets = read(join(root, 'accuracy/sets.json'));
   const folder = resolve(options.sets);
   for (const [set, about] of Object.entries(sets)) fetchSet(join(folder, set), about);
-  const results = measure(sets, folder, (paths) => scan(resolve(options.pave), paths));
-  const recorded = existsSync(RESULTS) ? read(RESULTS) : {};
-  const text = summary(results, options.before ? read(options.before) : recorded);
+  const scanAll = (paths) => scan(resolve(options.pave), paths);
+  const results = measure(sets, folder, scanAll);
+  const documents = measureDocuments(read(DOCUMENTS), folder, scanAll);
+  const earlier = (path) => {
+    const file = options.before ? join(options.before, basename(path)) : path;
+    return existsSync(file) ? read(file) : {};
+  };
+  const text = `${summary(results, earlier(RESULTS))}\n\n${documentsSummary(earlier(DOCUMENTS), documents)}`;
   console.log(text);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text}\n`);
 
   const lines = existsSync(HISTORY) ? readFileSync(HISTORY, 'utf8').trim().split('\n').filter(Boolean) : [];
   const before = lines.map((line) => JSON.parse(line));
-  const history = addToHistory(options.write ? withCommits(before, commitOnMain) : before, results, `${new Date().toISOString().slice(0, 16)}Z`, options.what);
+  const measured = { ...results, documents: { commit: idOf(documents), totals: totalsOfDocuments(documents.sources) } };
+  const history = addToHistory(options.write ? withCommits(before, commitOnMain) : before, measured, `${new Date().toISOString().slice(0, 16)}Z`, options.what);
   const outputs = [
     [RESULTS, written(results)],
+    [DOCUMENTS, writtenDocuments(documents)],
     [HISTORY, history.map((line) => `${JSON.stringify(line)}\n`).join('')],
-    ...pageWith(sets, results, history),
+    ...pageWith(sets, results, history, documents),
   ];
   const old = outputs.filter(([path, content]) => !existsSync(path) || readFileSync(path, 'utf8') !== content);
   if (options.write) for (const [path, content] of old) writeFileSync(path, content);

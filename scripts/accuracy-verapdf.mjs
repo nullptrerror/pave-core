@@ -6,13 +6,15 @@
 //
 //   node scripts/accuracy-verapdf.mjs [--sets <folder>]
 //
-// Writes accuracy/verapdf.json, and needs Docker. Run it for a new version of veraPDF or of the sets,
-// and then scripts/accuracy.mjs with --write.
+// Writes accuracy/verapdf.json and what veraPDF says in accuracy/documents.json, and needs Docker. Run
+// it for a new version of veraPDF, of the sets or of the documents, and then scripts/accuracy.mjs with
+// --write.
 
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { clausesOfVeraPdf, fetchDocuments, writtenDocuments } from './accuracy-documents.mjs';
 import { fetchSet, measure, written } from './accuracy.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -42,7 +44,8 @@ export function isAboutMore(expected) {
   return Object.fromEntries(Object.entries(expected).map(([id, about]) => [id, { ...about, rules }]));
 }
 
-function scanAll(folder, paths) {
+/** What `read` makes of the result for each file, of which `shown` failures are listed for a rule. */
+function scanAll(folder, paths, read, shown) {
   const names = paths.map((path) => `/data/${relative(folder, path).replaceAll('\\', '/')}`);
   const found = new Map();
   const partOf = (name) => (name.includes('/PDF_UA-2/') ? 'ua2' : 'ua1');
@@ -50,7 +53,7 @@ function scanAll(folder, paths) {
   for (let failures = 0; open.size; ) {
     const part = partOf([...open][0]);
     const batch = [...open].filter((name) => partOf(name) === part).slice(0, BATCH);
-    const args = ['run', '--rm', '-v', `${folder}:/data:ro`, IMAGE, '-f', part, '--format', 'json', '--maxfailuresdisplayed', '1', ...batch];
+    const args = ['run', '--rm', '-v', `${folder}:/data:ro`, IMAGE, '-f', part, '--format', 'json', '--maxfailuresdisplayed', String(shown), ...batch];
     const run = spawnSync('docker', args, { encoding: 'utf8', maxBuffer: 1 << 28 });
     if (run.error) throw run.error;
     let jobs = [];
@@ -63,7 +66,7 @@ function scanAll(folder, paths) {
     }
     for (const { itemDetails, validationResult } of jobs) {
       if (!validationResult?.[0]) throw new Error(`No result for ${itemDetails.name}`);
-      found.set(itemDetails.name, issuesOf(validationResult[0]));
+      found.set(itemDetails.name, read(validationResult[0]));
       open.delete(itemDetails.name);
     }
     console.error(`${names.length - open.size} of ${names.length}`);
@@ -78,9 +81,18 @@ function main() {
   const sets = read(join(root, 'accuracy/sets.json'));
   for (const [set, about] of Object.entries(sets)) fetchSet(join(folder, set), about);
   const expected = isAboutMore(read(join(root, 'accuracy/techniques.json')));
-  const results = measure(sets, folder, (paths) => scanAll(folder, paths), expected);
+  const results = measure(sets, folder, (paths) => scanAll(folder, paths, issuesOf, 1), expected);
   const head = `{\n  "version": "${VERSION}",\n  "image": "${IMAGE}",\n`;
   writeFileSync(join(root, 'accuracy/verapdf.json'), head + written(results).slice(2));
+
+  const documents = { ...read(join(root, 'accuracy/documents.json')), veraPDF: VERSION };
+  // Whether all failures of a rule are about links is only known if all of them are listed.
+  const clauses = scanAll(folder, fetchDocuments(folder, documents).flat(), clausesOfVeraPdf, 1000);
+  let next = 0;
+  for (const { files } of documents.sources) {
+    for (const path of Object.keys(files)) files[path] = { both: [], verapdf: clauses[next++], pave: [] };
+  }
+  writeFileSync(join(root, 'accuracy/documents.json'), writtenDocuments(documents));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
