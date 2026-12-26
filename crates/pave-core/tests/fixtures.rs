@@ -2594,6 +2594,13 @@ fn parts_of_tables_and_rubies_have_their_places() {
     }
 }
 
+/// A program may only be of the format that its key and `/Subtype` say (ISO 32000-1, Table 126).
+#[test]
+fn a_font_program_is_of_the_format_that_the_file_says() {
+    let failed = failures("font-program-other-format", "pdfua");
+    assert_eq!(failed, ["font-program/other-format"]);
+}
+
 /// An entry too many in `/CIDSet` is only a warning, because the standard does not forbid it. A font
 /// program that cannot be read was not checked.
 #[test]
@@ -4383,12 +4390,16 @@ fn a_language_has_to_be_named() {
         ("unknown", &["eng", "zzz"]),
         ("private", &["qaa", "x-none"]),
         ("irregular", &["i-klingon"]),
+        ("zero-byte", &["de"]),
     ] {
         let id = format!("part-language/{finding}");
-        let failed = ["malformed", "unknown"].contains(&finding);
+        let failed = ["malformed", "unknown", "zero-byte"].contains(&finding);
         let status = if failed { "failed" } else { "warning" };
         let found = report.issues.iter().filter(|i| i.id == id);
         assert!(found.clone().all(|i| i.status == status), "{finding}");
+        // Programs that read the value as a string of C do not see the zero byte.
+        let only_ua = found.clone().all(|i| i.standards == ["pdfua"]);
+        assert_eq!(only_ua, finding == "zero-byte", "{finding}");
         let places = found.flat_map(|i| &i.occurrences);
         let contexts: Vec<_> = places.filter_map(|o| o.context.as_deref()).collect();
         assert_eq!(contexts.len(), 2 * values.len(), "{contexts:?}");
@@ -4452,8 +4463,17 @@ fn the_document_language_is_a_registered_code() {
         d.meta.lang = Some(value.into());
         let report = Scanner::scan_bytes(&d.finish(), "language.pdf", None).expect("scan");
         let ids = report.issues.iter().map(|i| i.id.as_str());
-        let found: Vec<_> = ids.filter(|id| id.starts_with("page-language/")).collect();
-        assert_eq!(found, Vec::from_iter(finding), "{value:?}");
+        let about = |rule: &str| {
+            let ids = ids.clone();
+            ids.filter(|id| id.starts_with(rule)).collect::<Vec<_>>()
+        };
+        assert_eq!(
+            about("page-language/"),
+            Vec::from_iter(finding),
+            "{value:?}"
+        );
+        let ends_wrong = about("document-language/zero-byte").len();
+        assert_eq!(ends_wrong, usize::from(value.ends_with('\0')), "{value:?}");
     }
 }
 

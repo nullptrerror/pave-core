@@ -7,7 +7,7 @@
 use crate::language_codes::REGISTERED;
 use crate::models::quoted;
 use crate::pdf_utils::{get_dict_entry, get_str};
-use lopdf::{Dictionary, Document};
+use lopdf::{Dictionary, Document, Object};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tag {
@@ -116,6 +116,15 @@ fn is_registered(code: &[u8]) -> bool {
     REGISTERED[place / 64] >> (place % 64) & 1 == 1
 }
 
+/// Whether a tag that says something ends with a zero byte, as a string in C does. Programs that are
+/// written in C do not notice, but it is no part of a tag (RFC 3066, 2.1).
+pub fn ends_in_zero(text: &str) -> bool {
+    text.ends_with('\0') && Tag::read(text) != Tag::Empty
+}
+
+/// The end of the caption of a finding about such a tag.
+pub const ENDS_IN_ZERO: &str = "ends with a zero byte, which a language tag may not have";
+
 /// Says in a finding what `/Lang` is.
 pub fn describe(text: &str) -> String {
     let code = text.split('-').next().unwrap_or_default();
@@ -127,9 +136,19 @@ pub fn describe(text: &str) -> String {
     format!("/Lang is {}{hint}", quoted(text))
 }
 
+/// The value of a `/Lang`. It keeps a zero byte at the end, which other texts lose.
+pub fn value(object: &Object) -> Option<String> {
+    let mut text = get_str(object)?;
+    if matches!(object, Object::String(bytes, _) if bytes.ends_with(b"\0")) && !text.ends_with('\0')
+    {
+        text.push('\0');
+    }
+    Some(text)
+}
+
 /// The `/Lang` of a catalog or a structure element.
 pub fn entry(doc: &Document, dict: &Dictionary) -> Option<String> {
-    get_dict_entry(doc, dict, b"Lang").and_then(get_str)
+    get_dict_entry(doc, dict, b"Lang").and_then(value)
 }
 
 /// Whether the `/Lang` of a catalog or a structure element is a declaration.

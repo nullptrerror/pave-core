@@ -858,18 +858,32 @@ fn check_part_languages(
     pages: &[PageContent],
     collector: &mut IssueCollector,
 ) {
-    let mut judge = |owner: &str, tag: &str, place: Occurrence| match Tag::read(tag).problem() {
-        Some((finding, problem, status)) => collector.add_issue(
-            &format!("part-language/{finding}"),
-            &format!("Language of part of the content {problem}"),
-            status,
-            UA_WCAG,
-            place.about(format!("The {owner}'s {}", language::describe(tag))),
-        ),
-        None => collector.record_pass_of("part-language", UA_WCAG),
+    let mut judge = |owner: &str, tag: &str, place: Occurrence| {
+        let place = || place.about(format!("The {owner}'s {}", language::describe(tag)));
+        match Tag::read(tag).problem() {
+            Some((finding, problem, status)) => collector.add_issue(
+                &format!("part-language/{finding}"),
+                &format!("Language of part of the content {problem}"),
+                status,
+                UA_WCAG,
+                place(),
+            ),
+            None if language::ends_in_zero(tag) => {
+                collector.add_issue(
+                    "part-language/zero-byte",
+                    &format!("Language of part of the content {}", language::ENDS_IN_ZERO),
+                    "failed",
+                    UA,
+                    place(),
+                );
+                collector.record_pass_of("part-language", WCAG);
+            }
+            None => collector.record_pass_of("part-language", UA_WCAG),
+        }
     };
     for index in 0..model.elements.len() {
-        let tag = model.text_entry(index, b"Lang");
+        let dict = model.dict(index);
+        let tag = dict.and_then(|dict| language::entry(model.doc, dict));
         if let Some(tag) = tag.filter(|tag| Tag::read(tag) != Tag::Empty) {
             judge("element", &tag, model.place(index));
         }
@@ -888,7 +902,7 @@ fn check_part_languages(
                 let (Some(sequence), Some(tag)) = (mark.seq, mark.lang.as_deref()) else {
                     continue;
                 };
-                if Tag::read(tag).problem().is_some() {
+                if Tag::read(tag).problem().is_some() || language::ends_in_zero(tag) {
                     without = None;
                     let (_, bounds) = wrong.entry(sequence).or_insert((tag, None));
                     for r in leaf.rects.iter().flatten() {

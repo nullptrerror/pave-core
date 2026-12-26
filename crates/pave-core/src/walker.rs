@@ -3907,16 +3907,19 @@ impl<'a> Walker<'a> {
                             .and_then(|o| o.as_i64().ok());
                         let owner = mcid.and_then(|m| self.owner(key, m));
                         // Language and replacement texts carried by the sequence's property list.
-                        let property = |key: &[u8]| {
+                        let string = |key: &[u8]| {
                             properties
                                 .and_then(|o| dict(self.doc, o).ok())
                                 .and_then(|d| d.get(key).ok())
                                 .and_then(|o| resolve(self.doc, o).ok())
-                                .and_then(|o| match o.as_str() {
-                                    // Many marks can share a long text.
-                                    Ok(text) if text.len() > MAX_TEXT_BYTES => get_str(o),
-                                    _ => lopdf::decode_text_string(o).ok(),
-                                })
+                                .filter(|o| o.as_str().is_ok())
+                        };
+                        let property = |key: &[u8]| {
+                            string(key).and_then(|o| match o.as_str() {
+                                // Many marks can share a long text.
+                                Ok(text) if text.len() > MAX_TEXT_BYTES => get_str(o),
+                                _ => lopdf::decode_text_string(o).ok(),
+                            })
                         };
                         // Artifact kind (/Type Pagination, Layout, Page, Background; /Subtype Header, Footer, Watermark...).
                         let name_property = |key: &[u8]| {
@@ -3945,7 +3948,7 @@ impl<'a> Walker<'a> {
                             mcid,
                             owner,
                             stream: stream.clone(),
-                            lang: property(b"Lang"),
+                            lang: string(b"Lang").and_then(crate::language::value),
                             actual_text: property(b"ActualText"),
                             alt: property(b"Alt"),
                             expansion_text: property(b"E"),
