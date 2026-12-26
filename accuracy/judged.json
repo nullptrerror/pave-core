@@ -38,7 +38,8 @@
       {"file":"apache/xmlgraphics-fop/fop/test/pdf/accessibility/pdf/markers.pdf","page":2,"bounds":[234,46,268,55],"is":"wrong","why":"A part of the page footer."},
       {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/ClipPathLetterFilter-Test1.pdf","page":7,"bounds":[264,502,278,510],"is":"right"},
       {"file":"mozilla/pdf.js/test/pdfs/annotation-text-widget.pdf","page":1,"bounds":[21,647,122,659],"is":"right"},
-      {"file":"openpreserve/format-corpus/jhove-errors/PDF-HUL-80/Rosen--Caring-Work.pdf","page":2,"bounds":[113,182,440,192],"is":"right"}
+      {"file":"openpreserve/format-corpus/jhove-errors/PDF-HUL-80/Rosen--Caring-Work.pdf","page":2,"bounds":[113,182,440,192],"is":"right"},
+      {"file":"mozilla/pdf.js/test/pdfs/annotation-choice-widget.pdf","page":1,"bounds":[23,588,134,600],"is":"right"}
     ],
     "change-on-input/unexpected": [
       {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/SpecificTestDocuments/0000505.pdf","page":1,"bounds":[165,676,421,694],"is":"unclear","why":"The script sends the form, but only after the Enter key."}
@@ -264,7 +265,8 @@
       {"file":"ajrcarey/pdfium-render/test/annotations-test.pdf","page":3,"bounds":[429,614,441,625],"element":"Document/Article","is":"right"},
       {"file":"pdfcpu/pdfcpu/pkg/testdata/signatures/adbe.x509.rsa_sha1/sample01.pdf","page":1,"bounds":[15,582,90,647],"element":"Document/Article","is":"right"},
       {"file":"openpreserve/format-corpus/pdfCabinetOfHorrors/webCapture.pdf","page":2,"bounds":[456,718,467,729],"element":"Document/Article","is":"right"},
-      {"file":"mozilla/pdf.js/test/pdfs/chrome-text-selection-markedContent.pdf","page":1,"bounds":[671,438,734,453],"element":"Document/Sect/Textbox[13]/P/Span","is":"right"}
+      {"file":"mozilla/pdf.js/test/pdfs/chrome-text-selection-markedContent.pdf","page":1,"bounds":[671,438,734,453],"element":"Document/Sect/Textbox[13]/P/Span","is":"right"},
+      {"file":"py-pdf/pypdf/resources/GeoBase_NHNC1_Data_Model_UML_EN.pdf","page":1,"bounds":[464,119,536,139],"is":"right"}
     ],
     "text-contrast/artifact": [
       {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/421197.pdf","page":23,"bounds":[532,97,545,695],"is":"right"},
@@ -287,7 +289,8 @@
       {"file":"Hopding/pdf-lib/assets/pdfs/sample_form.pdf","page":1,"bounds":[355,34,407,46],"is":"right"},
       {"file":"pdfcpu/pdfcpu/pkg/testdata/signatures/adbe.pkcs7.detached/usageRights.pdf","page":2,"bounds":[326,531,331,548],"is":"wrong","why":"A black sign on a white triangle that is a glyph itself. The text is easy to read."},
       {"file":"Hopding/pdf-lib/assets/pdfs/dod_character.pdf","page":1,"bounds":[480,489,505,495],"is":"right"},
-      {"file":"py-pdf/pypdf/resources/GeoBase_NHNC1_Data_Model_UML_EN.pdf","page":6,"bounds":[185,417,199,424],"is":"right"}
+      {"file":"py-pdf/pypdf/resources/GeoBase_NHNC1_Data_Model_UML_EN.pdf","page":6,"bounds":[185,417,199,424],"is":"right"},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/RA_CI.pdf","page":5,"bounds":[36,608,275,621],"is":"right"}
     ],
     "text-contrast/below-aaa": [
       {"file":"py-pdf/fpdf2/test/outline/last_gstate_leaking_into_toc.pdf","page":6,"bounds":[60,765,156,788],"is":"right"},

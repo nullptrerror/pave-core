@@ -242,6 +242,7 @@ impl Readable {
     ) -> (Parts, u32) {
         let (mut parts, mut points) = (0, 0u32);
         let mut last: Option<(*const Arc<Mark>, Replacement, bool)> = None;
+        let mut shadow = None;
         let mut has_image = self.images.last().is_some_and(|i| i.element == element);
         for &index in page.sequences.get(sequence).into_iter().flatten() {
             let leaf = &page.leaves[index];
@@ -266,7 +267,14 @@ impl Readable {
             }
             points = points.saturating_add(leaf.points);
             let is_candidate = leaf.kind == LeafKind::Image && !has_image;
-            if is_candidate && shows_something(page, leaf) && !is_behind_text(page, index) {
+            if !is_candidate || !shows_something(page, leaf) {
+                continue;
+            }
+            // Some programs paint a shadow for each word, and even for a blank after it.
+            let height = leaf.union().map(|area| (area.bottom, area.top));
+            if is_behind_text(page, index) {
+                shadow = height;
+            } else if shadow.is_none() || shadow != height {
                 has_image = true;
                 self.images.push(TaggedImage {
                     element,

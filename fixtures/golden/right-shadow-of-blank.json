@@ -1,0 +1,189 @@
+{
+  "schemaVersion": "2.1",
+  "detail": "compact",
+  "document": {
+    "fileName": "right-shadow-of-blank.pdf",
+    "pages": 1,
+    "sizeBytes": 8374
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "warning",
+      "counts": {
+        "passed": 58,
+        "warned": 2,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "passed",
+      "version": "2.2",
+      "level": "AA",
+      "counts": {
+        "passed": 32,
+        "warned": 0,
+        "failed": 0
+      },
+      "coverage": {
+        "partlyChecked": [
+          "1.3.1",
+          "1.3.2",
+          "1.4.3",
+          "2.4.2",
+          "3.1.1",
+          "3.1.2"
+        ],
+        "nothingToCheck": [
+          "1.1.1",
+          "1.2.1",
+          "1.2.2",
+          "1.2.3",
+          "1.2.5",
+          "1.4.2",
+          "2.4.3",
+          "2.4.4",
+          "3.2.1",
+          "4.1.2"
+        ],
+        "notChecked": [
+          "1.2.4",
+          "1.3.3",
+          "1.3.4",
+          "1.3.5",
+          "1.4.1",
+          "1.4.4",
+          "1.4.5",
+          "1.4.10",
+          "1.4.11",
+          "1.4.12",
+          "1.4.13",
+          "2.1.1",
+          "2.1.2",
+          "2.1.4",
+          "2.2.1",
+          "2.2.2",
+          "2.3.1",
+          "2.4.1",
+          "2.4.5",
+          "2.4.6",
+          "2.4.7",
+          "2.4.11",
+          "2.5.1",
+          "2.5.2",
+          "2.5.3",
+          "2.5.4",
+          "2.5.7",
+          "2.5.8",
+          "3.2.2",
+          "3.2.3",
+          "3.2.4",
+          "3.2.6",
+          "3.3.1",
+          "3.3.2",
+          "3.3.3",
+          "3.3.4",
+          "3.3.7",
+          "3.3.8",
+          "4.1.3"
+        ]
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 5,
+        "warned": 1,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "nesting-Span/block-context",
+      "caption": "Span element is unusual inside its parent element",
+      "status": "warning",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.2",
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 70.0,
+            "bottom": 598.0,
+            "right": 150.0,
+            "top": 616.0
+          },
+          "context": "In element Document",
+          "element": {
+            "path": "Document/Span[1]",
+            "objectNumber": 10
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 70.0,
+            "bottom": 490.0,
+            "right": 180.0,
+            "top": 530.0
+          },
+          "context": "In element Document",
+          "element": {
+            "path": "Document/Span[2]",
+            "objectNumber": 13
+          }
+        }
+      ]
+    },
+    {
+      "id": "tagged-image/no-alternative",
+      "caption": "Image in the text is not in a Figure and has no alternative text",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 13-001",
+        "WCAG 2.2, 1.1.1 (A)"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 140.0,
+            "bottom": 490.0,
+            "right": 180.0,
+            "top": 530.0
+          },
+          "context": "In element Span",
+          "snippet": {
+            "kind": "image"
+          },
+          "element": {
+            "path": "Document/Span[2]",
+            "objectNumber": 13
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -597,9 +597,10 @@ pub fn union_all(rects: impl IntoIterator<Item = Bounds>) -> Option<Bounds> {
     rects.into_iter().fold(None, union)
 }
 
+/// The box of a page. A rectangle can name any two opposite corners (ISO 32000-1, 7.9.5).
 fn finite_box(b: [f64; 4]) -> Option<Bounds> {
-    let finite = b.iter().all(|v| v.is_finite());
-    finite.then(|| Bounds::new(b[0], b[1], b[2], b[3]))
+    let bounds = Bounds::new(b[0], b[1], b[2], b[3]);
+    bounds.is_finite().then(|| bounds.in_order())
 }
 
 trait Node<'a>: Copy {

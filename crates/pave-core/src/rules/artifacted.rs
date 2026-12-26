@@ -4,12 +4,13 @@
 //! Artifact checks:
 //! - `artifact-text` (quality): text marked as an artifact in the page body
 //!   (crop/media box without its margins: 15% at the top and bottom, 10% at the sides), unless
-//!   it is inside a described Figure or pages repeat it in the same place.
+//!   it is inside a described Figure, pages repeat it in the same place, or it repeats a tagged
+//!   text of a page before, as the header of a table does.
 //! - `artifact-nesting` and `tagged-nesting` (PDF/UA).
 
 use crate::collector::IssueCollector;
 use crate::content_model::{union, Leaf, LeafKind, Mark, PageContent};
-use crate::fasthash::{FastHasher, FastMap};
+use crate::fasthash::{FastHasher, FastMap, FastSet};
 use crate::models::{Bounds, Occurrence};
 use crate::pdf_utils::get_rect;
 use crate::rules::text_runs::TextRun;
@@ -99,6 +100,43 @@ pub(super) fn text_and_place(leaf: &Leaf, string: usize, rect: &Bounds) -> (u64,
     (hasher.finish(), place)
 }
 
+/// The header of a table is on one of so many pages before. If more pages repeat it, they do so in
+/// the same place.
+const PAGES_BEFORE: usize = 3;
+
+/// How a page can repeat the header of a table: at its place across the page, or in another column
+/// of the page if it has a tag for header cells.
+#[derive(PartialEq, Eq, Hash)]
+enum Header {
+    At(u64, i64, i64),
+    Cell(u64),
+}
+
+/// The tagged strings of a page that others can repeat as the header of a table.
+fn headers(model: &StructureModel, page: &PageContent) -> FastSet<Header> {
+    let mut found: FastSet<Header> = Default::default();
+    // Leaves with the same marks follow each other.
+    let mut last = (std::ptr::null(), None);
+    let texts = page.leaves.iter().filter(|l| l.kind == LeafKind::Text);
+    for leaf in texts.filter(|l| !l.artifact) {
+        if last.0 != leaf.marks.as_ptr() {
+            let owner = leaf.marks.iter().rev().find_map(|m| m.owner.as_deref());
+            let is_cell = |o| model.owner_attached(o) && model.owner_chain_role(o, "TH");
+            last = (leaf.marks.as_ptr(), owner.map(is_cell));
+        }
+        let Some(is_cell) = last.1 else { continue };
+        for (i, rect) in leaf.rects.iter().enumerate() {
+            let Some(rect) = rect else { continue };
+            let (string, [left, _, right, _]) = text_and_place(leaf, i, rect);
+            found.insert(Header::At(string, left, right));
+            if is_cell {
+                found.insert(Header::Cell(string));
+            }
+        }
+    }
+    found
+}
+
 pub fn check_artifacted_body_paragraphs(
     model: &StructureModel,
     pages: &[PageContent],
@@ -135,17 +173,28 @@ pub fn check_artifacted_body_paragraphs(
     if repeated.is_empty() {
         return;
     }
-    let report = |place: Occurrence, collector: &mut IssueCollector| {
+    // The header of a table is tagged where the table starts, and other pages repeat it before
+    // anything else. After another text, a line with the same words is a row that is not tagged.
+    let mut other_on = None;
+    let mut finish = |line: Occurrence, is_header: Option<bool>, collector: &mut IssueCollector| {
+        if is_header == Some(true) && other_on != line.page_number {
+            collector.record_pass(QUALITY);
+            return;
+        }
+        other_on = line.page_number;
         collector.add_issue(
             "artifact-text/in-body",
             "Body text is marked as an artifact, so assistive technology skips it",
             "warning",
             QUALITY,
-            place,
+            line,
         );
     };
-    for page in pages {
+    let mut tagged: FastMap<u32, FastSet<Header>> = Default::default();
+    for (at, page) in pages.iter().enumerate() {
         let mut run = TextRun::default();
+        // Whether each word of the line so far is one of a header.
+        let mut line: Option<bool> = None;
         let on_page = figures
             .get(&page.page_number)
             .map(Vec::as_slice)
@@ -172,17 +221,33 @@ pub fn check_artifacted_body_paragraphs(
             let container = own.last().and_then(|m| m.seq);
             let container = container.and_then(|s| sequences.get(&s).copied().flatten());
             let in_figure = container.is_some_and(|c| on_page.iter().any(|f| intersects(&c, f)));
-            let (_, pages) = repeated[&text_and_place(leaf, i, &rect)];
-            if in_figure || pages >= REPEATED_ON {
+            let (string, [left, bottom, right, top]) = text_and_place(leaf, i, &rect);
+            let (_, times) = repeated[&(string, [left, bottom, right, top])];
+            if in_figure || times >= REPEATED_ON {
                 collector.record_pass(QUALITY);
                 return;
             }
+            // A letter or two can be in the same column by chance.
+            let is_word = text(leaf, i).flat_map(str::chars).nth(2).is_some();
+            let is_header = is_word.then(|| {
+                let keys = [Header::At(string, left, right), Header::Cell(string)];
+                let mut before = pages[..at].iter().rev().take(PAGES_BEFORE);
+                before.any(|page| {
+                    let tagged = tagged.entry(page.page_number);
+                    let tagged = tagged.or_insert_with(|| headers(model, page));
+                    keys.iter().any(|key| tagged.contains(key))
+                })
+            });
             if let Some(place) = run.add(page.page_number, leaf, i) {
-                report(place, collector);
+                finish(place, line.take(), collector);
             }
+            line = match (line, is_header) {
+                (Some(before), Some(own)) => Some(before && own),
+                (before, own) => before.or(own),
+            };
         });
         if let Some(place) = run.take(page.page_number) {
-            report(place, collector);
+            finish(place, line, collector);
         }
     }
 }
