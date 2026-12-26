@@ -16,7 +16,7 @@
     "picture": {"is":"A picture with a meaning has no text.","findings":["alt-quality/*","content-tagging/untagged-image","drawn-text/*","figure-alt/*","tagged-image/*"]},
     "decoration": {"is":"A decoration is tagged as content.","findings":["figure-alt/*","tagged-drawing/*","tagged-image/*"]},
     "not-tagged": {"is":"Lines, areas or page numbers have no tag and are not marked as artifacts.","findings":["content-tagging/*"]},
-    "characters": {"is":"Readers get other characters than the page shows, or none.","findings":["drawn-text/*","private-use/*","unicode-mapping/*"]},
+    "characters": {"is":"Readers get other characters than the page shows, or none.","findings":["actual-text/*","drawn-text/*","private-use/*","unicode-mapping/*"]},
     "contrast": {"is":"There is too little contrast to read the text well.","findings":["text-contrast/artifact","text-contrast/below-aa","text-contrast/not-checked"]},
     "language": {"is":"The text is in another language than the tags say.","findings":["language-script/*","language-words/*","part-language/*","text-language/*"]},
     "field-name": {"is":"The name of a form field does not say what belongs into it.","findings":["field-label/*","field-name-quality/*","field-name/*"]},

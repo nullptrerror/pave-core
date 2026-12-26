@@ -61,6 +61,7 @@ pub const ADVICE: &[&str] = &["heading-levels", "heading-start"];
 
 /// Every rule with its source clauses, sorted by name for binary search.
 pub const RULES: &[(&str, &[&str])] = &[
+    ("actual-text", &["WCAG 2.2, 1.3.1 (A)"]),
     (
         "actual-text-language",
         &[

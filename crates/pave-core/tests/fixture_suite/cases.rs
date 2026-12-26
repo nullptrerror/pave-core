@@ -1911,6 +1911,20 @@ fixtures! { structure;
         }
         d.finish()
     };
+    "actual-text-blank" => "words with a blank as their replacement text: in a Span, on the marked content, and in a paragraph whose letters are shown one by one", || {
+        let mut d = basic(); let p = d.elem(None, "P"); d.text(p, 0, 72.0, 600.0, 12.0, "Your address: "); let hint = d.elem(Some(p), "Span");
+        d.set(hint, "ActualText", text_string(" ")); d.text(hint, 0, 170.0, 600.0, 12.0, "Use the long code."); let p = d.elem(None, "P"); let mcid = d.mcid(p, 0);
+        d.draw(0, &format!("/P <</MCID {mcid}>> BDC /Span <</ActualText ( )>> BDC BT /F1 12 Tf 72 560 Td (Only for trees) Tj ET EMC EMC"));
+        let p = d.elem(None, "P"); d.set(p, "ActualText", lopdf::Object::string_literal(vec![0xFE, 0xFF, 0, 0xA0, 0, 0x20])); let mcid = d.mcid(p, 0);
+        d.draw(0, &format!("/P <</MCID {mcid}>> BDC BT /F1 12 Tf 72 520 Td (O) Tj (a) Tj (k) Tj (s) Tj ET EMC")); d.finish()
+    };
+    "actual-text-blank-ok" => "blanks that are right: for a hyphen, the dots before a number and a label that the name of its field says, and texts with an empty replacement, another one, or a description", || {
+        let mut d = basic(); let mut y = 620.0;
+        for (text, key, value) in [("-", "ActualText", " "), (". . . . 7", "ActualText", " "), ("Your name:", "ActualText", " "), ("Empty", "ActualText", ""), ("Fifth", "ActualText", "5th"), ("Tree", "Alt", "A tree")] {
+            y -= 30.0; let p = d.elem(None, "P"); let span = d.elem(Some(p), "Span"); d.set(span, key, text_string(value)); d.text(span, 0, 72.0, y, 12.0, text);
+        }
+        text_field(&mut d, 400.0, Some("Your name (first and last)"), true); d.finish()
+    };
     "content-drawings-in-text" => "drawings that are tagged as text: a sign in a Span, lines and boxes in three elements, a line in a paragraph on the next page, and a paragraph whose letters are outlines", || {
         let mut d = basic(); let next = d.add_page(); d.para(None, next, 700.0, "The next page.");
         let table = d.elem(None, "Table"); let row = d.elem(Some(table), "TR"); let cell = d.elem(Some(row), "TD"); let p = d.elem(None, "P");
@@ -5195,6 +5209,7 @@ fixtures! { place;
     "paragraph-text-split" => "sentences that go on in the next paragraph: on the next page, below a picture, on each line with single and with double spacing, and in the next column", paragraphs::split;
     "paragraph-text-other" => "paragraphs that do not go on: sentences that end, labels, short lines, a word between boxes, web addresses, an index, columns, and texts far below, in another size and in another part", paragraphs::whole;
     "paragraph-text-several" => "elements with two paragraphs that are further from each other than their lines, also with a single line above or below", paragraphs::several;
+    "paragraph-text-several-in-parts" => "texts of several paragraphs in other elements than P: in a Sect, in a type that is not standard and goes on on the next page, in an LBody with a raised number, and in a Div with Japanese text", paragraphs::several_in_parts;
     "paragraph-text-one" => "elements with one paragraph: a sentence that goes on or has no end before a larger distance, lines with the same or nearly the same distance, only three lines, and a note in smaller type", paragraphs::one;
     "contrast-picture-formats" => "texts on pictures as JPEG 2000 (lossless and lossy), CCITT fax (group 4, and group 3 with lines in one and in two dimensions) and JBIG2 (arithmetic and MMR coding)", pictures::texts_on_pictures;
     "place-table-two-pages" => "a table without header cells whose rows are at the bottom of a page and at the top of the next", places::table_on_two_pages;

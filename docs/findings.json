@@ -212,7 +212,7 @@
       {"id":"heading-type/unnumbered","caption":"Heading has no level: PDF/UA-2 allows H1, H2 and so on, but not H","example":"ua2-types","statuses":["failed"],"standards":["pdfua"],"fix":"Use H1 to H6 instead of H."}
     ]},
     {"rule": "paragraph-text", "title": "Paragraphs that are tagged as one, or cut in two", "why": "Screen readers go from paragraph to paragraph. A page that is one paragraph can only be read as a whole, and a sentence that is cut in two sounds finished in the middle.", "references": ["Matterhorn 01-006","WCAG 2.2, 1.3.1 (A)"], "findings": [
-      {"id":"paragraph-text/several","caption":"Paragraph element holds more than one paragraph","example":"paragraph-text-several","statuses":["warning"],"standards":["quality"],"fix":"Give each paragraph a P of its own. In the source document, end a paragraph with the Enter key, not with line breaks."},
+      {"id":"paragraph-text/several","caption":"One element holds more than one paragraph","example":"paragraph-text-several","statuses":["warning"],"standards":["quality"],"fix":"Give each paragraph a P of its own. In the source document, end a paragraph with the Enter key, not with line breaks."},
       {"id":"paragraph-text/split","caption":"Sentence goes on in the next paragraph element","example":"paragraph-text-split","statuses":["warning"],"standards":["quality"],"fix":"Put the whole sentence into one P, also if it goes on in the next column or on the next page."}
     ]},
     {"rule": "drawn-text", "title": "Text that is only drawn", "why": "The letters are shapes, as in a logo. Everybody sees a word, and a screen reader finds an empty paragraph.", "references": ["Matterhorn 13-001","WCAG 2.2, 1.1.1 (A)","WCAG 2.2, 1.4.5 (AA)"], "findings": [
@@ -220,6 +220,9 @@
     ]},
     {"rule": "text-alt", "title": "Alternative text on normal text", "why": "The alternative is read instead of the text. If it is shorter, or older than the text, people hear something else than the page says.", "references": ["WCAG 2.2, 1.1.1 (A)"], "findings": [
       {"id":"text-alt/present","caption":"Text element has alternative text, which can hide the text itself from assistive technology","example":"struct-p-with-alt","statuses":["warning"],"standards":["quality"],"fix":"Remove the `/Alt` from the text element. Assistive technology can read it instead of the text itself."}
+    ]},
+    {"rule": "actual-text", "title": "Words that are replaced by a blank", "why": "The page shows the words, but the file says that a blank should be read instead of them. A screen reader says nothing, and people do not notice that something is missing.", "references": ["WCAG 2.2, 1.3.1 (A)"], "findings": [
+      {"id":"actual-text/blank","caption":"The replacement text (/ActualText) of words is blank, so nobody hears them","example":"actual-text-blank","statuses":["warning"],"standards":["quality"],"fix":"Remove the `/ActualText`, or write what the words say. If they are only a decoration, tag them as an artifact."}
     ]}
   ]},
   {"topic": "Lists", "rules": [

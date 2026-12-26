@@ -51,31 +51,26 @@ fn level(d: &mut Doc, page: usize, texts: &[(f32, f32, &str)]) {
     strings(d, page, "F1", &texts.collect::<Vec<_>>());
 }
 
-/// The box font with letters of Hebrew in place of the small letters.
-fn hebrew_font(d: &mut Doc) -> ObjectId {
+/// The box font with other characters in place of the small letters, whose first one is `first`,
+/// and `stop` in place of the full stop.
+fn other_font(d: &mut Doc, first: char, stop: char) -> ObjectId {
     let font = d.type0_font(Some(name("Identity")));
-    let cmap = concat!(
-        "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Pave-UCS def /CMapType 2 def\n",
-        "1 begincodespacerange <0000> <FFFF> endcodespacerange 2 beginbfrange <0001> <0001> <0020>\n",
-        "<0042> <005B> <05D0> endbfrange endcmap CMapName currentdict /CMap defineresource pop end end"
+    let cmap = format!(
+        "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Pave-UCS def /CMapType 2 def\n\
+        1 begincodespacerange <0000> <FFFF> endcodespacerange 3 beginbfrange <0001> <0001> <0020>\n\
+        <000F> <000F> <{:04X}> <0042> <005B> <{:04X}> endbfrange endcmap CMapName currentdict /CMap defineresource pop end end",
+        stop as u32, first as u32
     );
-    let stream = Stream::new(dictionary! {}, cmap.as_bytes().to_vec());
+    let stream = Stream::new(dictionary! {}, cmap.into_bytes());
     let to_unicode: Object = d.d.add_object(stream).into();
     let entries = d.d.get_dictionary_mut(font).unwrap();
     entries.set("ToUnicode", to_unicode);
     font
 }
 
-/// The codes of small letters in the font with letters of Hebrew.
-fn hebrew(text: &str) -> String {
-    let code = |c: u8| {
-        if c == b' ' {
-            1
-        } else {
-            u16::from(c - b'a') + 0x42
-        }
-    };
-    let codes: String = text.bytes().map(|c| format!("{:04X}", code(c))).collect();
+/// The codes of small letters, blanks and full stops in such a font.
+fn codes(text: &str) -> String {
+    let codes: String = text.bytes().map(|c| format!("{:04X}", c - 0x1F)).collect();
     format!("<{codes}>")
 }
 
@@ -290,6 +285,55 @@ pub fn several() -> Vec<u8> {
     d.finish()
 }
 
+/// Text of several paragraphs that is in other elements than `P`, or right in a part.
+pub fn several_in_parts() -> Vec<u8> {
+    let mut d = Doc::new();
+    let next = d.add_page();
+    let long = "The oldest trees of the town stand along the river, where the soil";
+    let end = "is deep. People planted them after the great flood.";
+    let both = |d: &mut Doc, element: ObjectId, page: usize, y: f32, last: &str| {
+        lines(d, element, page, (LEFT, y), 14.0, &[long, long, end]);
+        lines(d, element, page, (LEFT, y - 50.0), 14.0, &[last]);
+    };
+    let part = d.elem(None, "Sect");
+    both(&mut d, part, 0, 720.0, "A lime has small leaves.");
+
+    // A program's own name for a box, on two pages
+    let story = d.elem(None, "Story");
+    both(&mut d, story, 0, 620.0, "An oak has large leaves.");
+    both(&mut d, story, next, 720.0, "A birch has a white bark.");
+
+    // A raised number is no line of its own.
+    let list = d.elem(None, "L");
+    let item = d.elem(Some(list), "LI");
+    let body = d.elem(Some(item), "LBody");
+    lines(&mut d, body, 0, (LEFT, 520.0), 14.0, &[long, long]);
+    d.text(body, 0, 470.0, 510.0, 6.0, "2");
+    lines(&mut d, body, 0, (LEFT, 492.0), 14.0, &[end]);
+    lines(
+        &mut d,
+        body,
+        0,
+        (LEFT, 470.0),
+        14.0,
+        &["A pine has needles."],
+    );
+
+    // Japanese has no capitals, and a full stop of its own.
+    let font = other_font(&mut d, '\u{3042}', '\u{3002}');
+    d.add_font(0, "J1", font);
+    let above = [410.0, 396.0, 382.0].map(|y| (y, "abcdefghijklmnopqrst"));
+    let below = [(368.0, "uvwxyz."), (346.0, "tsrqponm.")];
+    let texts = above.into_iter().chain(below);
+    let texts: Vec<_> = texts
+        .map(|(y, s)| ([10.0, 0.0, 0.0, 10.0, LEFT, y], codes(s)))
+        .collect();
+    let texts: Vec<_> = texts.iter().map(|(at, s)| (*at, s.as_str())).collect();
+    let element = strings(&mut d, 0, "J1", &texts);
+    d.set(element, "Lang", text_string("ja"));
+    d.finish()
+}
+
 /// Elements that hold one paragraph, although lines are far from each other.
 pub fn one() -> Vec<u8> {
     let mut d = Doc::new();
@@ -452,12 +496,12 @@ pub fn right_order() -> Vec<u8> {
 
     // A text that is read from the right to the left, and whose words are painted in this order
     let page = d.add_page();
-    let font = hebrew_font(&mut d);
+    let font = other_font(&mut d, '\u{5D0}', '.');
     d.add_font(page, "H1", font);
     let words = [
-        (230.0, hebrew("abcd")),
-        (170.0, hebrew("efgh ij")),
-        (110.0, hebrew("klm no")),
+        (230.0, codes("abcd")),
+        (170.0, codes("efgh ij")),
+        (110.0, codes("klm no")),
     ];
     let words = words
         .each_ref()

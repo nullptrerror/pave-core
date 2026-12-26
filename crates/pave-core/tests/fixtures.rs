@@ -2328,6 +2328,34 @@ fn several_paragraphs_in_one_element_are_a_warning() {
     assert_eq!(findings_of("paragraph-text", "paragraph-text-one"), []);
 }
 
+/// The same in other elements than P: each page of an element has one place at most.
+#[test]
+fn several_paragraphs_in_a_part_are_a_warning() {
+    let starts =
+        |page: i64, text: &str| (page, format!("Another paragraph starts with \"{text}\""));
+    let expected = [
+        starts(1, "A lime has small leaves."),
+        starts(1, "An oak has large leaves."),
+        starts(2, "A birch has a white bark."),
+        starts(1, "A pine has needles."),
+        starts(
+            1,
+            "\u{3055}\u{3054}\u{3053}\u{3052}\u{3051}\u{3050}\u{304f}\u{304e}\u{3002}",
+        ),
+    ];
+    let name = "paragraph-text-several-in-parts";
+    assert_eq!(contexts("paragraph-text/several", name), expected);
+}
+
+/// Words with a blank as their /ActualText are silent.
+#[test]
+fn words_with_a_blank_replacement_are_a_warning() {
+    let expected = ["Use the long code.", "Only for trees", "Oaks"];
+    let expected = expected.map(|text| (1, format!("\"{text}\"")));
+    assert_eq!(contexts("actual-text/blank", "actual-text-blank"), expected);
+    assert_eq!(findings_of("actual-text", "actual-text-blank-ok"), []);
+}
+
 /// Each of these files has right content that an older version took for a mistake.
 #[test]
 fn look_alikes_are_no_mistakes() {
