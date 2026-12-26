@@ -213,18 +213,17 @@ pub fn symbol_in_a_figure() -> Vec<u8> {
     d.finish()
 }
 
-/// Two pages with a picture as their background. The first shows the text of a slide, which is an
-/// artifact, and the second a stamp.
+/// Two pages with a picture as their background. The first shows the title of a slide, which is an
+/// artifact, and the second a stamp and a file number at the top.
 pub fn slide_on_a_picture() -> Vec<u8> {
     let mut d = Doc::new();
     let next = d.add_page();
     let slide = [
-        "The council plants trees on each street of the town.",
-        "Each street has two rows of oaks, and the school has more.",
-        "Tell the council about a tree that needs water in the summer.",
-        "The next trees come in the spring, when it is warm enough.",
+        "Why does the council plant trees",
+        "on each street of the town?",
     ];
-    for (page, lines) in [(0, &slide[..]), (next, &["Received on 12 May"])] {
+    let stamp = ["Received on 12 May"];
+    for (page, lines) in [(0, &slide[..]), (next, &stamp)] {
         let picture = d.image(page, 2, 2, [240, 240, 230]);
         let picture = format!("q 612 0 0 792 0 0 cm /{picture} Do Q");
         d.draw(page, &format!("/Artifact BMC {picture} EMC"));
@@ -232,5 +231,7 @@ pub fn slide_on_a_picture() -> Vec<u8> {
             d.artifact_text(page, 72.0, y, line);
         }
     }
+    let number = "File number 2020-1234-5678, document 12-3, page 2 of 10";
+    d.artifact_text(next, 72.0, 770.0, number);
     d.finish()
 }

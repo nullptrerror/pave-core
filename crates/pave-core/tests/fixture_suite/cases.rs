@@ -5224,5 +5224,5 @@ fixtures! { place;
     "right-addresses" => "web addresses in a text: one with a link that has no tag, a namespace in a piece of code, and two that follow other words without a blank, on the next line and after a gap", look_alikes::addresses;
     "right-nothing-to-see" => "what nobody can see, and for each kind something that people do see: a tagged blank outside of the page, a Note with only a blank, a fully transparent picture, light texts below an area, and a number in the color of the page", look_alikes::nothing_to_see;
     "right-symbol-in-figure" => "two paragraphs with a symbol that is drawn, one in a Figure and one in a Span", look_alikes::symbol_in_a_figure;
-    "right-slide-on-picture" => "two pages with a picture as their background: one shows the text of a slide, which is an artifact, and one only a stamp", look_alikes::slide_on_a_picture;
+    "right-slide-on-picture" => "two pages with a picture as their background: one shows the title of a slide, which is an artifact, and one only a stamp and a file number", look_alikes::slide_on_a_picture;
 }

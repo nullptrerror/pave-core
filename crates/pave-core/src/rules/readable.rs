@@ -518,7 +518,7 @@ fn check_tagged_images(
     readable: &Readable,
     collector: &mut IssueCollector,
 ) {
-    let mut transparent = Transparent::new();
+    let mut transparent = Transparent::default();
     for image in &readable.images {
         let index = image.element;
         if readable.stands_for[index] & PICTURE != 0 {

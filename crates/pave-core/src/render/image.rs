@@ -572,6 +572,7 @@ pub fn inline_bytes(doc: &Document, view: crate::leafcode::View<'_>) -> usize {
 
 /// Tells whether the soft masks of Image XObjects let nothing of them through. Looks at each image
 /// once, and at none after `MOST_BYTES` of masks.
+#[derive(Default)]
 pub struct Transparent {
     known: HashMap<ObjectId, bool>,
     bytes: usize,
@@ -580,14 +581,6 @@ pub struct Transparent {
 
 impl Transparent {
     const MOST_BYTES: usize = 1 << 27;
-
-    pub fn new() -> Self {
-        Self {
-            known: HashMap::new(),
-            bytes: 0,
-            reading: DocumentReading::new(None),
-        }
-    }
 
     pub fn is(&mut self, doc: &Document, id: ObjectId) -> bool {
         if let Some(&known) = self.known.get(&id) {

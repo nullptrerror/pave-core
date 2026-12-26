@@ -8,6 +8,7 @@ use crate::collector::IssueCollector;
 use crate::content_model::{Leaf, LeafKind, PageContent};
 use crate::models::{Bounds, Occurrence};
 use crate::pdf_utils::get_dict;
+use crate::rules::artifacted::{body, intersects};
 use crate::rules::readable::is_shown;
 use crate::structure_model::parse_id;
 use crate::text::Glyph;
@@ -19,9 +20,9 @@ const COVERED: f64 = 0.8;
 /// this many in each direction.
 const POINTS: usize = 25;
 
-/// How many characters of the artifacts on a page can be a stamp, a header and a footer. More of
-/// them are the text of the page.
-const ON_STAMPS: usize = 150;
+/// How many characters a stamp in the body of a page has at most, without blanks. If artifacts have
+/// more there, they are the text of the page.
+const ON_STAMPS: usize = 30;
 
 /// Reports the pages that images cover and that show no text of the document. Text that is an
 /// artifact, such as a stamp, is none, but a page that shows a lot of it is no scan.
@@ -130,7 +131,7 @@ enum PageText {
 
 fn text_on(doc: &Document, page: &PageContent, area: Bounds) -> PageText {
     let mut found = PageText::None;
-    let mut on_artifacts = 0;
+    let (body, mut on_artifacts) = (body(&area), 0);
     let opaque = shown_images(page).filter(|(_, leaf, _)| is_opaque(doc, leaf));
     let opaque = Grid::new(area, opaque.map(|(at, _, image)| (at, image)));
     for (at, leaf) in page.leaves.iter().enumerate() {
@@ -146,7 +147,8 @@ fn text_on(doc: &Document, page: &PageContent, area: Bounds) -> PageText {
             }
             let is_under = |text: Bounds| opaque.on(text).is_some_and(|image| image > at);
             let is_seen = is_painted && !bounds.is_some_and(is_under);
-            if leaf.artifact && is_seen {
+            let is_in_body = bounds.is_none_or(|text| intersects(&text, &body));
+            if leaf.artifact && is_seen && is_in_body {
                 on_artifacts += glyphs.iter().filter(|glyph| !glyph.is_blank()).count();
             }
             if is_seen && (!leaf.artifact || on_artifacts > ON_STAMPS) {
