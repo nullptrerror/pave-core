@@ -17,6 +17,9 @@
     "unicode-mapping/replacement"
   ],
   "judged": {
+    "actual-text/blank": [
+      {"file":"w3c/wcag/working-examples/pdf-name-role-value-form-fields/form.pdf","page":1,"bounds":[189,489,307,500],"is":"right"}
+    ],
     "alt-quality/looks-generated": [
       {"file":"pdfcpu/pdfcpu/pkg/testdata/GoForOptimization.pdf","page":16,"bounds":[0,56,720,484],"element":"Slide[16]/Figure[3]","is":"right"},
       {"file":"pdfcpu/pdfcpu/pkg/testdata/The_Go_Language_Gigon-Odienne-Wartel.pdf","page":1,"bounds":[2592,0,3247,412],"element":"Slide/Figure[2]","is":"right"},
@@ -205,7 +208,13 @@
       {"file":"mozilla/pdf.js/test/pdfs/issue14130.pdf","page":1,"bounds":[72,655,539,669],"element":"Document/Div/P","is":"right"},
       {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-5809-509329.pdf","page":1,"bounds":[291,342,335,353],"element":"Sect/TextBox[1]/P","is":"right"},
       {"file":"openpreserve/format-corpus/jhove-errors/PDF-HUL-114/MOZILLA-1671648-0.pdf","page":1,"bounds":[72,629,513,643],"element":"Document/Div/P","is":"right"},
-      {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/iron-ore-q2-q3-2013.pdf","page":8,"bounds":[214,58,217,65],"element":"P","is":"right"}
+      {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/iron-ore-q2-q3-2013.pdf","page":8,"bounds":[214,58,217,65],"element":"P","is":"right"},
+      {"file":"ajrcarey/pdfium-render/test/export-clip-crop-test.pdf","page":1,"bounds":[69,657,519,669],"element":"Document/Article","is":"right"},
+      {"file":"ajrcarey/pdfium-render/test/signatures-test.pdf","page":2,"bounds":[24,511,182,525],"element":"Document/Article","is":"right"},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/go.pdf","page":22,"bounds":[40,133,96,155],"element":"Slide[22]/Textbox[2]","is":"right"},
+      {"file":"openpreserve/format-corpus/pdfCabinetOfHorrors/webCapture.pdf","page":2,"bounds":[17,477,55,487],"element":"Document/Article","is":"right"},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/signatures/adbe.x509.rsa_sha1/sample01.pdf","page":3,"bounds":[485,626,592,638],"element":"Document/Article","is":"right"},
+      {"file":"ajrcarey/pdfium-render/test/annotations-test.pdf","page":6,"bounds":[69,218,519,229],"element":"Document/Article","is":"right"}
     ],
     "paragraph-text/split": [
       {"file":"mozilla/pdf.js/test/pdfs/issue9972-1.pdf","page":1,"bounds":[9,597,543,668],"element":"Part/P[1]","is":"right"},

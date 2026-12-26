@@ -4,6 +4,7 @@
 pub mod actions;
 pub mod annotations;
 pub mod artifacted;
+pub mod blank_text;
 pub mod catalog;
 pub mod contrast;
 pub(crate) mod destinations;

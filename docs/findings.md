@@ -626,7 +626,7 @@ Clauses: ISO 14289-2:2024, 8.2.5.12
 
 **Paragraphs that are tagged as one, or cut in two.** Screen readers go from paragraph to paragraph. A page that is one paragraph can only be read as a whole, and a sentence that is cut in two sounds finished in the middle.
 
-- `paragraph-text/several` is a warning: Paragraph element holds more than one paragraph.
+- `paragraph-text/several` is a warning: One element holds more than one paragraph.
   **Fix:** Give each paragraph a P of its own. In the source document, end a paragraph with the Enter key, not with line breaks.
 - `paragraph-text/split` is a warning: Sentence goes on in the next paragraph element.
   **Fix:** Put the whole sentence into one P, also if it goes on in the next column or on the next page.
@@ -652,6 +652,16 @@ Clauses: Matterhorn 13-001; WCAG 2.2, 1.1.1 (A); WCAG 2.2, 1.4.5 (AA)
 **Fix:** Remove the `/Alt` from the text element. Assistive technology can read it instead of the text itself.
 
 Clauses: WCAG 2.2, 1.1.1 (A)
+
+### actual-text
+
+**Words that are replaced by a blank.** The page shows the words, but the file says that a blank should be read instead of them. A screen reader says nothing, and people do not notice that something is missing.
+
+- `actual-text/blank` is a warning: The replacement text (/ActualText) of words is blank, so nobody hears them.
+
+**Fix:** Remove the `/ActualText`, or write what the words say. If they are only a decoration, tag them as an artifact.
+
+Clauses: WCAG 2.2, 1.3.1 (A)
 
 ## Lists
 

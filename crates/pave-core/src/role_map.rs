@@ -85,7 +85,7 @@ const MAX_NAMESPACE_ENTRIES: usize = 100_000;
 /// The namespace of an element without `/NS`. Its mappings are in `/RoleMap`.
 const DEFAULT: usize = 0;
 
-fn is_standard(role: &str) -> bool {
+pub(crate) fn is_standard(role: &str) -> bool {
     STANDARD_TYPES.contains(&role)
 }
 

@@ -14,6 +14,7 @@ use crate::rules::artifacted::text;
 use crate::rules::contrast::effective_font_size_pt;
 use crate::rules::lists::starts_with_label;
 use crate::rules::reading_order::{can_stand_anywhere, each_sequence};
+use crate::script::Script;
 use crate::structure_model::StructureModel;
 use crate::text::Glyph;
 
@@ -31,6 +32,8 @@ const FURTHEST: [f64; 2] = [1.5, 2.5];
 /// around it has the usual distance at least `LEAST_USUAL` times.
 const BREAK: f64 = 1.35;
 const LEAST_USUAL: usize = 2;
+/// So many lines above and below are around it.
+const NEAR: usize = 10;
 /// Distances between lines differ by this factor at most if they are the same.
 const SAME: f64 = 1.1;
 /// So many lines below each other have to go on after the same gap to look like two columns. Two
@@ -59,6 +62,7 @@ struct Piece<'a> {
 struct Direction(f64, f64);
 
 /// Strings next to each other.
+#[derive(Clone)]
 struct Line<'a> {
     first: Piece<'a>,
     last: Piece<'a>,
@@ -68,8 +72,8 @@ struct Line<'a> {
     after_gap: Option<(usize, f64)>,
     /// Each string, and whether there is a gap in front of it. Few lines need their text.
     strings: Vec<(bool, &'a Leaf, usize)>,
-    /// How far it is below the end of a sentence, if it starts another one
-    starts_after: Option<f64>,
+    /// The number of the gap between it and the end of a sentence, if it starts another one
+    starts_after: Option<usize>,
 }
 
 struct Paragraph<'a> {
@@ -88,10 +92,14 @@ struct Paragraph<'a> {
     is_from_right: bool,
     /// The first string that is read after one that it is above or in front of
     wrong: Option<(Occurrence, String)>,
-    /// The least distance between two lines, and how often it is there
-    usual: (f64, usize),
-    /// The line that starts another sentence furthest below the one above it, without the last line
-    start: Option<Line<'a>>,
+    /// The height of each line of a page that is below one of the same height, and how far
+    gaps: Vec<(f64, f64)>,
+    /// The least of these distances
+    least: f64,
+    /// Those lines that may start another paragraph, without the last line
+    starts: Vec<Line<'a>>,
+    /// The first line of a second paragraph on each page that has one
+    seconds: Vec<Line<'a>>,
 }
 
 impl Piece<'_> {
@@ -106,11 +114,13 @@ impl Piece<'_> {
         first.is_some_and(char::is_lowercase)
     }
 
-    /// Whether its first character is a capital.
-    fn is_uppercase(&self) -> bool {
+    /// Whether a sentence can start with its first character: with a capital, or in a script that
+    /// has none.
+    fn starts_sentence(&self) -> bool {
         let mut characters = text(self.leaf, self.string).flat_map(str::chars);
         let first = characters.find(|c| !c.is_whitespace());
-        first.is_some_and(char::is_uppercase)
+        let has_syllables = |c| Script::of(c).is_some_and(Script::has_syllables);
+        first.is_some_and(|c| c.is_uppercase() || has_syllables(c))
     }
 
     fn height(&self) -> f64 {
@@ -191,45 +201,67 @@ impl<'a> Paragraph<'a> {
             has_several_strings: false,
             is_from_right,
             wrong: None,
-            usual: (f64::MAX, 0),
-            start: None,
+            gaps: Vec::new(),
+            least: f64::MAX,
+            starts: Vec::new(),
+            seconds: Vec::new(),
         }
     }
 
     /// Ends the last line, and starts `next`.
     fn start_line(&mut self, mut next: Line<'a>, distance: Option<f64>) {
+        if self.last().first.page != next.first.page {
+            self.end_page();
+        }
         let line = self.last();
-        let (height, below) = (line.first.height(), next.first.height());
-        if let Some(distance) = distance.filter(|_| (height - below).abs() <= 1.0) {
-            let (least, count) = self.usual;
-            if distance > BREAK * least || count == 0 {
-                let is_start =
-                    !line.has_columns && ends_sentence(&line.text()) && next.first.is_uppercase();
-                next.starts_after = is_start.then_some(distance);
+        let height = next.first.height();
+        let is_as_high = (line.first.height() - height).abs() <= 1.0;
+        if let Some(distance) = distance.filter(|_| is_as_high) {
+            if distance > BREAK * self.least || self.gaps.is_empty() {
+                let is_start = !line.has_columns
+                    && ends_sentence(&line.text())
+                    && next.first.starts_sentence();
+                next.starts_after = is_start.then_some(self.gaps.len());
             }
-            self.usual = if distance * SAME < least {
-                (distance, 1)
-            } else {
-                (
-                    least.min(distance),
-                    count + usize::from(distance <= SAME * least),
-                )
-            };
+            self.gaps.push((height, distance));
+            self.least = self.least.min(distance);
         }
-        let furthest = self.start.as_ref().and_then(|line| line.starts_after);
         let line = self.last.replace(next);
-        if let Some(line) = line.filter(|line| line.starts_after > furthest) {
-            self.start = Some(line);
-        }
+        self.starts
+            .extend(line.filter(|line| line.starts_after.is_some()));
     }
 
-    /// The first line of a second paragraph that this one holds.
-    fn second(&self) -> Option<&Line<'a>> {
-        let (usual, count) = self.usual;
-        let is_second =
-            |line: &&Line| !line.has_columns && line.starts_after >= Some(BREAK * usual);
-        let mut lines = self.start.iter().chain(&self.last);
-        lines.find(is_second).filter(|_| count >= LEAST_USUAL)
+    /// Looks for the first line of a second paragraph on the page that ends here. It is further
+    /// below than the lines near to it are from each other.
+    fn end_page(&mut self) {
+        let is_second = |line: &&Line| {
+            let Some(at) = line.starts_after.filter(|_| !line.has_columns) else {
+                return false;
+            };
+            let (height, distance) = self.gaps[at];
+            let near = at.saturating_sub(NEAR)..self.gaps.len().min(at + NEAR + 1);
+            let near = self.gaps[near].iter();
+            let near = near.filter(|(other, _)| (other - height).abs() <= 1.0);
+            let near = near.map(|&(_, distance)| distance);
+            near.clone().any(|usual| {
+                let same = near
+                    .clone()
+                    .filter(|gap| (usual..=SAME * usual).contains(gap));
+                distance >= BREAK * usual && same.count() >= LEAST_USUAL
+            })
+        };
+        let starts = self.starts.iter().filter(is_second);
+        // The one that is furthest below, or the first of them.
+        let distance = |line: &&Line| line.starts_after.map(|at| self.gaps[at].1);
+        let furthest = starts.reduce(|a, b| if distance(&b) > distance(&a) { b } else { a });
+        let second = furthest.or(self.last.as_ref().filter(is_second));
+        self.seconds.extend(second.cloned());
+        if let Some(last) = &mut self.last {
+            last.starts_after = None;
+        }
+        self.gaps.clear();
+        self.starts.clear();
+        self.least = f64::MAX;
     }
 
     fn last(&self) -> &Line<'a> {
@@ -525,9 +557,14 @@ fn ink(leaf: &Leaf, string: usize, direction: Direction) -> Option<(Bounds, f64)
 
 /// Whether the last sentence of a text is complete.
 fn ends_sentence(text: &str) -> bool {
-    let is_closing = |c: char| matches!(c, '"' | '\'' | ')' | ']' | '”' | '’' | '»' | '“');
+    let is_closing = |c: char| {
+        matches!(
+            c,
+            '"' | '\'' | ')' | ']' | '”' | '’' | '»' | '“' | '」' | '』' | '）'
+        )
+    };
     let text = text.trim_end_matches(is_closing);
-    text.ends_with(['.', '!', '?', '…']) && has_word(text)
+    text.ends_with(['.', '!', '?', '…', '。', '！', '？']) && has_word(text)
 }
 
 /// The words of a text that are more than single letters.
@@ -557,14 +594,15 @@ pub fn check_paragraphs<'a>(
     let mut open: Option<Paragraph> = None;
     let mut rows = Rows::default();
     let mut finish =
-        |last: &mut Option<Paragraph<'a>>, paragraph: Paragraph<'a>, rows: &mut Rows| {
+        |last: &mut Option<Paragraph<'a>>, mut paragraph: Paragraph<'a>, rows: &mut Rows| {
+            paragraph.end_page();
             rows.see(paragraph.last(), paragraph.element);
             report(model, pages, part, last.as_ref(), &paragraph, collector);
             *last = Some(paragraph);
         };
     each_sequence(model, pages, |number, leaves, element| {
         let page = &pages[number];
-        if model.elements[element].mapped != "P" {
+        if !holds_text(&model.elements[element].mapped) {
             if let Some(paragraph) = open.take() {
                 finish(&mut last, paragraph, &mut rows);
             }
@@ -631,6 +669,16 @@ pub fn check_paragraphs<'a>(
     }
 }
 
+/// Whether an element of this type holds text with paragraphs, whether it should or not. A type
+/// that is none of the standard ones can stand for anything.
+fn holds_text(mapped: &str) -> bool {
+    match mapped {
+        "P" | "Document" | "DocumentFragment" | "Part" | "Art" | "Sect" | "Div" | "Aside"
+        | "BlockQuote" | "NonStruct" | "Private" | "Note" | "FENote" | "LBody" | "TD" => true,
+        _ => !crate::role_map::is_standard(mapped),
+    }
+}
+
 /// The clause about the order of the tags is one of PDF/UA-1.
 fn standards(part: u32) -> &'static [&'static str] {
     if part == 1 {
@@ -649,7 +697,9 @@ fn report(
     collector: &mut IssueCollector,
 ) {
     let standards = standards(part);
+    let is_paragraph = |index: usize| model.elements[index].mapped == "P";
     match &paragraph.wrong {
+        _ if !is_paragraph(paragraph.element) => {}
         // There is no order to check, or one that is not known.
         _ if !paragraph.has_several_strings || paragraph.is_from_right => {}
         Some((place, context)) => collector.add_issue(
@@ -661,14 +711,15 @@ fn report(
         ),
         None => collector.record_pass_of("reading-order", standards),
     }
-    if let Some(line) = paragraph.second().filter(|_| !paragraph.is_from_right) {
+    let seconds = (!paragraph.is_from_right).then_some(&paragraph.seconds);
+    for line in seconds.into_iter().flatten() {
         let piece = &line.first;
         let place = piece.leaf.bounds(piece.string).map(Bounds::in_order);
         let place = Occurrence::at(Some(pages[piece.page].page_number), place)
             .in_element(paragraph.element);
         collector.add_issue(
             "paragraph-text/several",
-            "Paragraph element holds more than one paragraph",
+            "One element holds more than one paragraph",
             "warning",
             &["quality"],
             place.about(format!(
@@ -678,7 +729,11 @@ fn report(
         );
     }
     let parent = model.elements[paragraph.element].parent;
-    let Some(before) = before.filter(|b| model.elements[b.element].parent == parent) else {
+    let is_next = |before: &&Paragraph| {
+        let both = is_paragraph(before.element) && is_paragraph(paragraph.element);
+        both && model.elements[before.element].parent == parent
+    };
+    let Some(before) = before.filter(is_next) else {
         return;
     };
     let between = model.elements.get(before.element..paragraph.element);
