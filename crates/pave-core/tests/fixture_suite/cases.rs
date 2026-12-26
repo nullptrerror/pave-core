@@ -5225,4 +5225,7 @@ fixtures! { place;
     "right-nothing-to-see" => "what nobody can see, and for each kind something that people do see: a tagged blank outside of the page, a Note with only a blank, a fully transparent picture, light texts below an area, and a number in the color of the page", look_alikes::nothing_to_see;
     "right-symbol-in-figure" => "two paragraphs with a symbol that is drawn, one in a Figure and one in a Span", look_alikes::symbol_in_a_figure;
     "right-slide-on-picture" => "two pages with a picture as their background: one shows the title of a slide, which is an artifact, and one only a stamp and a file number", look_alikes::slide_on_a_picture;
+    "right-contents-of-captions" => "a list of figures: two entries lead to their caption, which is a P below a heading with nearly the same words, and one of them has a word more; the last one leads to the caption instead of the heading", look_alikes::contents_of_captions;
+    "right-slides" => "four slides: each with a large title that only differs in its number, a chart whose values go up the page, and a footer that is tagged", look_alikes::slides;
+    "right-headings-of-forms" => "a long question as the heading of its answer, the headings of two parts below each other, and a table whose last header cell is tagged as data", look_alikes::headings_of_forms;
 }

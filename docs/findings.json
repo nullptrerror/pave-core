@@ -429,7 +429,7 @@
     ]},
     {"rule": "toc-target", "title": "Entry of the contents that leads to the wrong place", "why": "People trust the entry. If it opens another chapter, those who do not see the page may notice it only after a while.", "references": ["WCAG 2.2, 2.4.4 (A)"], "findings": [
       {"id":"toc-target/invalid","caption":"Link of this table of contents entry has no valid target","example":"tags-toci-targets","statuses":["warning"],"standards":["quality"],"fix":"Let the entry lead to the heading with the same text, and tag this as H1 to H6. Updating the table of contents in the source document usually does this."},
-      {"id":"toc-target/not-a-heading","caption":"Title that this table of contents entry leads to is not tagged as a heading or caption","example":"tags-toci-targets","statuses":["warning"],"standards":["quality"],"fix":"Let the entry lead to the heading with the same text, and tag this as H1 to H6. Updating the table of contents in the source document usually does this."},
+      {"id":"toc-target/not-a-heading","caption":"Title that this table of contents entry leads to is not tagged as a heading or caption","example":"right-contents-of-captions","statuses":["warning"],"standards":["quality"],"fix":"Let the entry lead to the heading with the same text, and tag this as H1 to H6. Updating the table of contents in the source document usually does this."},
       {"id":"toc-target/wrong-heading","caption":"Table of contents entry does not lead to the matching heading","example":"tags-toci-label-first","statuses":["warning"],"standards":["quality"],"fix":"Let the entry lead to the heading with the same text, and tag this as H1 to H6. Updating the table of contents in the source document usually does this."}
     ]}
   ]},

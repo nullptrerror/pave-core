@@ -11,7 +11,7 @@ use crate::fasthash::{FastMap, FastSet};
 use crate::models::{quoted, Bounds, Occurrence};
 use crate::rules::artifacted::text;
 use crate::rules::lists::start_of_text;
-use crate::structure_model::{ContentRef, Kid, StructureModel};
+use crate::structure_model::{ContentRef, Element, Kid, StructureModel};
 
 const WCAG: &[&str] = &["wcag"];
 /// How many steps have to go up. One is common: a footer can come first.
@@ -128,7 +128,7 @@ pub(super) fn each_sequence(
     // An element, its next kid, and the block that it is part of.
     let mut open: Vec<(usize, usize, usize)> = Vec::new();
     for &root in &model.roots {
-        if can_stand_anywhere(&model.elements[root].mapped) {
+        if can_stand_anywhere(&model.elements[root]) {
             continue;
         }
         open.push((root, 0, root));
@@ -140,9 +140,13 @@ pub(super) fn each_sequence(
             open.push((index, next + 1, block));
             let content = match *kid {
                 Kid::Element(kid) => {
-                    let role = model.elements[kid].mapped.as_str();
-                    if !can_stand_anywhere(role) {
-                        let block = if is_in_a_line(role) { block } else { kid };
+                    let element = &model.elements[kid];
+                    if !can_stand_anywhere(element) {
+                        let block = if is_in_a_line(&element.mapped) {
+                            block
+                        } else {
+                            kid
+                        };
                         open.push((kid, 0, block));
                     }
                     continue;
@@ -241,21 +245,23 @@ pub(super) fn is_in_a_line(role: &str) -> bool {
 }
 
 /// Whether the place of such an element says nothing about its order: cells are read by row or by
-/// column, and the others may be far from the text that they belong to.
-pub(super) fn can_stand_anywhere(role: &str) -> bool {
-    matches!(
-        role,
-        "Table"
-            | "Figure"
-            | "Formula"
-            | "Caption"
-            | "Note"
-            | "FENote"
-            | "Aside"
-            | "Form"
-            | "Annot"
-            | "Artifact"
-    )
+/// column, and the others may be far from the text that they belong to. Microsoft Office tags the
+/// texts of a chart one by one in a `Chart`, which it maps to `Sect`.
+pub(super) fn can_stand_anywhere(element: &Element) -> bool {
+    element.role == "Chart"
+        || matches!(
+            element.mapped.as_str(),
+            "Table"
+                | "Figure"
+                | "Formula"
+                | "Caption"
+                | "Note"
+                | "FENote"
+                | "Aside"
+                | "Form"
+                | "Annot"
+                | "Artifact"
+        )
 }
 
 #[cfg(test)]

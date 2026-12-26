@@ -38,6 +38,14 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
   - Text that an area covers no longer fails for its contrast, and neither does an artifact in the color of the page.
   - A symbol in a `Figure` is no longer `drawn-text/no-alternative` or `tagged-drawing/no-figure` for the paragraph around it.
   - A page with a picture as its background is no longer a scan (`scanned-page/no-text`) if its text is an artifact. `artifact-text/in-body` says what is wrong there.
+- **Seven more kinds of false alarms less, about texts that look like something else,** from the same documents:
+  - An entry of a list of figures that leads to its caption no longer leads to a wrong heading (`toc-target/wrong-heading`). If the caption is only a paragraph, `toc-target/not-a-heading` says so.
+  - The large title that several slides share is no running header (`running-header/tagged`).
+  - The values of a chart from Microsoft Office can go up the page (`reading-order/upwards`).
+  - A long question can be the heading of its answer (`heading-text/paragraph`).
+  - "Part G" and "Part H" are two headings and not one in two parts (`heading-text/split`).
+  - The style of a heading or caption means nothing if the text is clearly something else, such as "Table 2: Trees" in the style "Heading 2" (`role-map-meaning`).
+  - The cell in the corner of a table can name the first column, even if another one in its row is tagged as data (`header-cells/contradictory-scope`).
 - **Four kinds of false alarms less,** all from [real documents](https://github.com/nullptrerror/pave-core/blob/main/docs/accuracy.md#places-to-solve):
   - Text on a sign of a font, such as a white number on a black circle, no longer fails for its contrast with what is below the sign. PAVE does not read the shape of the sign, so it says `text-contrast/not-checked`.
   - The header of a table that the next page shows again as an artifact is no hidden text (`artifact-text/in-body`).

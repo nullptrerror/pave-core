@@ -14,6 +14,7 @@ use crate::content_model::PageContent;
 use crate::fasthash::FastMap;
 use crate::models::quoted;
 use crate::rules::lists::start_of_text;
+use crate::rules::untagged_headings::is_caption;
 use crate::structure_model::StructureModel;
 
 /// What Word calls its headings in different languages, in front of their level, and the tag.
@@ -102,6 +103,12 @@ fn says_heading(name: &str) -> bool {
         && HEADINGS.contains(&word)
 }
 
+/// Whether one of the first two words has a digit, after a letter: "Figure 2", "Fig.3" or "図 1".
+fn has_number_after_word(text: &str) -> bool {
+    let mut words = text.split_whitespace().take(2);
+    text.starts_with(char::is_alphabetic) && words.any(|word| word.contains(char::is_numeric))
+}
+
 /// Whether the type `role` has the name of a heading.
 pub(super) fn is_heading_name(role: &str) -> bool {
     Style::of(role) == Some(Style::Heading)
@@ -140,6 +147,15 @@ pub fn check_type_names(
         let text = text.trim();
         let is_sentence = text.ends_with(['.', ',', ';']) || text.starts_with('•');
         if text.is_empty() || text.chars().nth(LONGEST).is_some() || is_sentence {
+            continue;
+        }
+        // Some people choose a style for its looks. In all languages, the caption of a figure or
+        // table starts with a word and a number.
+        let is_other = match style {
+            Style::Heading => is_caption(text),
+            Style::Caption => !has_number_after_word(text),
+        };
+        if is_other {
             continue;
         }
         let (id, caption) = match style {

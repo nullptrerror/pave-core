@@ -143,7 +143,8 @@
       {"file":"GSA/COFFA.gov/assets/files/Uniform Guidance _Reference Guides FINAL 4-2024.pdf","page":11,"bounds":[83,179,546,246],"element":"Document/H2[2]","is":"right"},
       {"file":"GSA/COFFA.gov/assets/files/2 CFR Revised FAQs.pdf","page":21,"bounds":[72,596,541,678],"element":"Document/H4[84]","is":"wrong","why":"A question of a list of questions and answers. It is long, and still the heading of its answer."},
       {"file":"canada-ca/PCTF-CCP/docs/RelatedPolicies/NIST.SP.800-63-3.pdf","page":21,"bounds":[71,413,542,604],"element":"Sect/List Paragraph[3]","is":"right"},
-      {"file":"WorldHealthOrganization/who-iris/uploads/9789240101197-eng/9789240101197-eng.pdf","page":42,"bounds":[55,468,535,518],"element":"Document/Article/Story[548]/H1","is":"right"}
+      {"file":"WorldHealthOrganization/who-iris/uploads/9789240101197-eng/9789240101197-eng.pdf","page":42,"bounds":[55,468,535,518],"element":"Document/Article/Story[548]/H1","is":"right"},
+      {"file":"GSA/COFFA.gov/assets/files/2 CFR Revised FAQs.pdf","page":16,"bounds":[72,430,532,499],"element":"Document/H4[63]","is":"wrong","why":"A question of a list of questions and answers, with an example. It is long, and still the heading of its answer."}
     ],
     "heading-text/split": [
       {"file":"etalab/site-aic-v2/site/static/img/suivi-et-évaluation-du-programme-eig.pdf","page":26,"bounds":[57,505,519,537],"element":"Document/H1[19]","is":"right"},
@@ -373,7 +374,9 @@
       {"file":"WorldHealthOrganization/who-iris/uploads/9789240101197-eng/9789240101197-eng.pdf","page":32,"bounds":[93,752,279,770],"element":"Document/Article/Story[300]/Step_title","is":"right"},
       {"file":"GSA/USSM/assets/files/Phase 1 Tollgate Review8.30.18.pdf","page":17,"bounds":[29,455,650,477],"element":"Slide[17]/Textbox[2]/P","is":"right"},
       {"file":"canada-ca/PCTF-CCP/Version1_0/Public Sector Profile of the PCTF Version 1.0 Recommendation Deck v0.6 (2019-07-04).pdf","page":6,"bounds":[96,245,324,259],"element":"Slide[6]/Textbox[10]/P","is":"right"},
-      {"file":"etalab/site-aic-v2/site/static/img/quelques-chiffres-clés-des-défis-eig.pdf","page":3,"bounds":[722,94,729,108],"element":"Slide[3]/Chart/Textbox[3]/P","is":"wrong","why":"The values of a bar chart, which have no order from the top to the bottom."}
+      {"file":"etalab/site-aic-v2/site/static/img/quelques-chiffres-clés-des-défis-eig.pdf","page":3,"bounds":[722,94,729,108],"element":"Slide[3]/Chart/Textbox[3]/P","is":"wrong","why":"The values of a bar chart, which have no order from the top to the bottom."},
+      {"file":"GSA/USSM/assets/files/Phase 1 Tollgate Review8.30.18.pdf","page":15,"bounds":[29,440,691,477],"element":"Slide[15]/Textbox[2]/P[1]","is":"right"},
+      {"file":"canada-ca/PCTF-CCP/Version1_0/Public Sector Profile of the PCTF Version 1.0 Recommendation Deck v0.6 (2019-07-04).pdf","page":9,"bounds":[162,485,558,509],"element":"Slide[9]/Textbox[2]/P","is":"right"}
     ],
     "role-map-meaning/caption": [
       {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/459011.pdf","page":32,"bounds":[126,543,479,556],"element":"Sect[7]/Table Caption[2]","is":"right"},
@@ -397,7 +400,8 @@
       {"file":"canada-ca/PCTF-CCP/docs/RelatedPolicies/NIST.SP.800-63-3.pdf","page":37,"bounds":[170,523,445,534],"element":"Sect/Heading 2[9]","is":"wrong","why":"The heading style is used for its looks. The text is the caption of a table."},
       {"file":"WorldHealthOrganization/who-iris/uploads/9789240120747-eng/9789240120747-eng.pdf","page":20,"bounds":[116,688,155,704],"element":"Document/Article/Story[28]/heading_2[1]","is":"right"},
       {"file":"alphagov/government-service-design-manual/service-manual/assets/documents/print-forms/template-form.pdf","page":11,"bounds":[40,762,201,806],"element":"Document/Article/Story[67]/Heading_2","is":"right"},
-      {"file":"canada-ca/PCTF-CCP/docs/RelatedPolicies/NIST.SP.800-63-3.pdf","page":26,"bounds":[72,482,234,495],"element":"Sect/Heading 1[5]","is":"right"}
+      {"file":"canada-ca/PCTF-CCP/docs/RelatedPolicies/NIST.SP.800-63-3.pdf","page":26,"bounds":[72,482,234,495],"element":"Sect/Heading 1[5]","is":"right"},
+      {"file":"canada-ca/PCTF-CCP/docs/RelatedPolicies/NIST.SP.800-63-3.pdf","page":59,"bounds":[72,158,123,171],"element":"Sect/Heading 2[16]","is":"unclear","why":"A term of a glossary. It looks like a heading, and could also be the term of a list. All others on the page have another style."}
     ],
     "running-header/tagged": [
       {"file":"pdfcpu/pdfcpu/pkg/testdata/RA_CI.pdf","page":2,"bounds":[362,770,576,778],"element":"Document/Article/Story[1]/Putting_It_All_/Span","is":"right"},
@@ -416,7 +420,8 @@
       {"file":"italia/designers.italia.it/static/files/resources/community/materiali-di-disseminazione/insegnare-design-per-la-pa/DI-Progettare-servizi-pubblici-virtuosi---presentazione.pdf","page":32,"bounds":[36,479,250,506],"element":"Document/Sect[32]/Textbox[1]/P/Span","is":"right"},
       {"file":"etalab/site-aic-v2/site/static/img/livretevcloture.pdf","page":11,"bounds":[37,539,63,564],"element":"Document/Article/Story[78]/NormalParagraphStyle/Span","is":"wrong","why":"The number of the project that the page is about. Each page has another one."},
       {"file":"GSA/COFFA.gov/_unpublished/wp-content/2021/10-24-reducing-administrative-burden-a-states-perspective.pdf","page":6,"bounds":[915,2,920,16],"element":"Slide[6]/TextBox[2]/P","is":"right"},
-      {"file":"etalab/site-aic-v2/site/static/img/quelques-chiffres-clés-des-défis-eig.pdf","page":7,"bounds":[23,459,95,481],"element":"Slide[7]/Textbox[2]/P[1]/Span","is":"right"}
+      {"file":"etalab/site-aic-v2/site/static/img/quelques-chiffres-clés-des-défis-eig.pdf","page":7,"bounds":[23,459,95,481],"element":"Slide[7]/Textbox[2]/P[1]/Span","is":"right"},
+      {"file":"alphagov/government-service-design-manual/service-manual/assets/documents/Infographics_Guide.pdf","page":7,"bounds":[36,11,122,26],"element":"Document/Article/Story[2]/NormalParagraphStyle/Span","is":"right"}
     ],
     "scanned-page/hidden-text": [
       {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/SmallCropbox.pdf","page":1,"bounds":[0,0,680,433],"is":"right"},
@@ -608,7 +613,8 @@
       {"file":"italia/ansc/docs/Note/SpecificheTecnicheServiziCooperativiJWT/SpecificheTecnicheServiziCooperativiJWT_v1.1.0.pdf","page":2,"bounds":[76,240,527,254],"element":"Document/TOC[1]/TOCI[23]","is":"right"},
       {"file":"canada-ca/ucvdcc/docs/isc_call_for_proposals_en578-170003_c_call_002.pdf","page":3,"bounds":[81,244,542,264],"element":"Part/TOC[2]/TOCI[22]","is":"right"},
       {"file":"GSA/USSM/assets/files/downloads/fm/Financial-Business-Use-Cases-2024/FMCF-2_FFM Business Use Cases 090 Hire-to-Retire_FY 2024 Release.pdf","page":2,"bounds":[112,423,734,443],"element":"Document/TOC/TOCI[4]","is":"right"},
-      {"file":"worldbank/budget-and-expenditure-documents/Papua Nueva Guinea/Execution/2018 Final Budget Outcome (1).pdf","page":5,"bounds":[70,584,541,598],"element":"Part/TOC[3]/TOCI[9]","is":"right"}
+      {"file":"worldbank/budget-and-expenditure-documents/Papua Nueva Guinea/Execution/2018 Final Budget Outcome (1).pdf","page":5,"bounds":[70,584,541,598],"element":"Part/TOC[3]/TOCI[9]","is":"right"},
+      {"file":"canada-ca/PCTF-CCP/Version1_1/Previous_Doc_Versions/FOR-PUBLIC-REVIEW-PSP-PCTF-Version 1.1.pdf","page":7,"bounds":[54,489,524,503],"element":"Part/TOC[4]/TOCI[4]","is":"right"}
     ],
     "toc-target/wrong-heading": [
       {"file":"worldbank/budget-and-expenditure-documents/Papua Nueva Guinea/Execution/2018 Final Budget Outcome (1).pdf","page":5,"bounds":[70,303,541,318],"element":"Part/TOC[3]/TOCI[26]","is":"wrong","why":"The entry leads to the matching caption. The mistake is that the caption is tagged as a `P`."},
@@ -620,7 +626,11 @@
       {"file":"canada-ca/PCTF-CCP/docs/2019-09-00 IMSC-Public-Policy-Paper.pdf","page":2,"bounds":[70,191,542,218],"element":"Document/TOC/TOCI[15]","is":"right"},
       {"file":"etalab/site-aic-v2/site/static/img/dinum_schemapluriannuel_2020.pdf","page":2,"bounds":[69,327,526,349],"element":"Document/TOC/TOCI[17]","is":"right"},
       {"file":"worldbank/budget-and-expenditure-documents/Papua Nueva Guinea/Execution/2018 Final Budget Outcome (1).pdf","page":5,"bounds":[70,261,541,275],"element":"Part/TOC[3]/TOCI[29]","is":"wrong","why":"The entry leads to the matching caption. The mistake is that the caption is tagged as a `P`."},
-      {"file":"italia/ansc/docs/Note/SpecificheTecnicheServiziCooperativiJWT/SpecificheTecnicheServiziCooperativiJWT_v1.1.0.pdf","page":2,"bounds":[76,160,527,174],"element":"Document/TOC[1]/TOCI[28]","is":"wrong","why":"The entry leads to the matching caption. The mistake is that the caption is tagged as a `P`."}
+      {"file":"italia/ansc/docs/Note/SpecificheTecnicheServiziCooperativiJWT/SpecificheTecnicheServiziCooperativiJWT_v1.1.0.pdf","page":2,"bounds":[76,160,527,174],"element":"Document/TOC[1]/TOCI[28]","is":"wrong","why":"The entry leads to the matching caption. The mistake is that the caption is tagged as a `P`."},
+      {"file":"worldbank/budget-and-expenditure-documents/Papua Nueva Guinea/Execution/2018 Final Budget Outcome (1).pdf","page":4,"bounds":[81,685,541,702],"element":"Part/TOC[2]/TOCI[2]","is":"right"},
+      {"file":"canada-ca/PCTF-CCP/Version1_1/PSP-PCTF-V1.1-Consultation-Draft-FR.pdf","page":6,"bounds":[112,617,524,632],"element":"Document/TOC[1]/TOCI[46]","is":"right"},
+      {"file":"canada-ca/PCTF-CCP/docs/2019-09-00 IMSC-Public-Policy-Paper.pdf","page":2,"bounds":[70,521,543,553],"element":"Document/TOC/TOCI[5]","is":"right"},
+      {"file":"canada-ca/PCTF-CCP/Version1_1/PSP-PCTF-V1.1-Consultation-Draft-FR.pdf","page":5,"bounds":[112,85,524,99],"element":"Document/TOC[1]/TOCI[39]","is":"right"}
     ],
     "unicode-mapping/other-letters": [
       {"file":"uscensusbureau/the-opportunity-project/files/2018-environ.pdf","page":1,"bounds":[559,639,564,651],"is":"right"},

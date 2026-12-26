@@ -367,6 +367,13 @@ fn header_places(
     let (cell_rows, cell_columns) = (count(&cell_rows), count(&cell_columns));
     let has = |counts: &[usize], range: &Range<usize>| counts[range.start] < counts[range.end];
     let mut places = HeaderPlaces::default();
+    // The cell in the corner can name the first column, also if another one in its row is tagged as
+    // data by mistake.
+    let is_header_row = headers
+        .iter()
+        .filter(|(_, rows, _)| rows.start == 0)
+        .count()
+        > 1;
     for (cell, rows, columns) in headers {
         let (in_rows, in_columns) = (has(&data_rows, &rows), has(&data_columns, &columns));
         if columns.start == 0 || !in_rows || !in_columns {
@@ -375,7 +382,8 @@ fn header_places(
         if in_columns && !has(&cell_rows, &rows) {
             places.only_columns.insert(cell);
         }
-        if in_rows && !has(&cell_columns, &columns) {
+        let is_corner = is_header_row && rows.start == 0 && columns.start == 0;
+        if in_rows && !has(&cell_columns, &columns) && !is_corner {
             places.only_rows.insert(cell);
         }
     }

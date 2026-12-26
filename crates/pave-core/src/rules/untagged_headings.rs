@@ -58,18 +58,22 @@ const CAPTIONS: &[&str] = &[
     "tabel",
 ];
 
+/// Whether a text starts like that of a figure or table: "Figure 2: Trees".
+pub(super) fn is_caption(text: &str) -> bool {
+    let mut words = text.split_whitespace();
+    let is_word = words.next().is_some_and(|word| {
+        let word = word.trim_end_matches('.').to_lowercase();
+        CAPTIONS.contains(&word.as_str())
+    });
+    let mut is_number = || (words.next()).is_some_and(|word| word.starts_with(char::is_numeric));
+    is_word && is_number() && words.next().is_some()
+}
+
 /// Whether a short text in large or bold letters is something else than a heading: the text of a
 /// figure, a line of a table of contents, a term or a source that is explained, a name or a date.
 fn is_other(text: &str) -> bool {
     let words: Vec<&str> = text.split_whitespace().collect();
     let letters = |word: &str| word.chars().filter(|c| c.is_alphabetic()).count();
-    let is_caption = words.first().is_some_and(|word| {
-        let word = word.trim_end_matches('.').to_lowercase();
-        CAPTIONS.contains(&word.as_str())
-    }) && words
-        .get(1)
-        .is_some_and(|word| word.starts_with(char::is_numeric))
-        && words.len() > 2;
     let is_term = text.starts_with('[')
         || text.starts_with(char::is_lowercase) && !text.contains(char::is_uppercase);
     let is_year = |word: &&str| word.len() == 4 && word.bytes().all(|b| b.is_ascii_digit());
@@ -87,7 +91,7 @@ fn is_other(text: &str) -> bool {
         .is_some_and(|(name, rest)| !name.contains(',') && rest.split(", ").all(is_degree));
     let is_reference = text.starts_with("See ");
     let is_name = has_initial || has_degree;
-    is_caption || is_term || is_date || is_name || is_reference || text.contains("....")
+    is_caption(text) || is_term || is_date || is_name || is_reference || text.contains("....")
 }
 
 /// Whether a text is likely to be an address or an entry of an index, such as "Fire doors  2.4" or
