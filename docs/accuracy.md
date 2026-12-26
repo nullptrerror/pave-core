@@ -139,7 +139,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**216 of 229 judged places are right (94.3 %).** Unclear: 14. Not judged yet: 1. No longer reported: 4 wrong and 0 right ones. Checked by a person: 0.
+**218 of 230 judged places are right (94.8 %).** Unclear: 14. Not judged yet: 1. No longer reported: 6 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -180,7 +180,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `text-contrast/below-aaa` | 41 | 1153 | 10 | 0 | 0 | 0 | 0 | 0 |
 | `title-quality/looks-generated` | 5 | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
 | `toc-target/not-a-heading` | 3 | 86 | 9 | 0 | 0 | 0 | 0 | 0 |
-| `url-text/no-link` | 28 | 102 | 7 | 2 | 1 | 0 | 0 | 0 |
+| `url-text/no-link` | 23 | 84 | 9 | 1 | 1 | 2 | 0 | 0 |
 
 </details>
 
@@ -208,8 +208,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | Wrong | `role-map-meaning/heading` | The heading style is used for its looks. The text is an address. | [495712.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/495712.pdf), p. 1 |
 | Wrong | `scanned-page/no-text` | The picture is all white, so there is no text to recognize. | [testPDF_Version.11.x.PDFA-1b.pdf](https://github.com/apache/tika/blob/67c71c1e8724d951ff2190a8f5e9940fcb825a0b/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDF_Version.11.x.PDFA-1b.pdf), p. 1 |
 | Wrong | `table-cells/missing` | A table that was made for tests and has no text for a header. | [table_row-col-span.pdf](https://github.com/apache/xmlgraphics-fop/blob/4029fff9b470f11e8b7b9ee3dedb28888bf261f8/fop/test/pdf/accessibility/pdf/table_row-col-span.pdf), p. 1 |
-| Wrong | `url-text/no-link` | The name of an XML namespace in a piece of code. | [xdp_2.0.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/xdp_2.0.pdf), p. 13 |
-| Wrong | `url-text/no-link` | There is a link on this address. | [PDFBOX-5840-410609.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/merge/PDFBOX-5840-410609.pdf), p. 4 |
+| Wrong | `url-text/no-link` | The name of an XML namespace, in a sentence about it. | [xdp_2.0.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/xdp_2.0.pdf), p. 9 |
 | Unclear | `change-on-input/unexpected` | The script sends the form, but only after the Enter key. | [0000505.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/SpecificTestDocuments/0000505.pdf), p. 1 |
 | Unclear | `heading-text/in-paragraph` | A line with amounts below a title. The page content calls it a heading, and the structure does not. | [PDFBOX-4417-001031.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/merge/PDFBOX-4417-001031.pdf), p. 1, [PDFBOX-4417-001031.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/merge/PDFBOX-4417-001031.pdf), p. 1 |
 | Unclear | `link-color/similar` | A row of links in the footer. The lines between them also show that they are links. | [webCapture.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/pdfCabinetOfHorrors/webCapture.pdf), p. 3 |
@@ -236,7 +235,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-26 | Signs of a font, headers that pages repeat, shadows of blanks, corners of pages | 233 | 181 | 32 | 42 | 1468 of 1491 | 173 | 216 of 216 | 13 of 17 |
+| 2026-12-26 | Each web address in the text has a place of its own, and one with a link on it is no finding | 233 | 181 | 32 | 42 | 1468 of 1491 | 173 | 218 of 218 | 12 of 18 |
+| 2026-12-26 | [Signs of a font, headers that pages repeat, shadows of blanks, corners of pages](https://github.com/nullptrerror/pave-core/commit/6992190) | 233 | 181 | 32 | 42 | 1468 of 1491 | 173 | 216 of 216 | 13 of 17 |
 | 2026-12-26 | [Judgements for the findings that only PAVE has](https://github.com/nullptrerror/pave-core/commit/3b44846) | 233 | 181 | 32 | 42 | 1468 of 1491 | 173 | 213 of 213 | 17 of 17 |
 | 2026-12-26 | [Two paragraphs in one element (`paragraph-text/several`)](https://github.com/nullptrerror/pave-core/commit/ea66bfc) | 233 | 181 | 32 | 42 | 1468 of 1491 | 173 |  |  |
 | 2026-12-26 | [A title with the level of the main headings](https://github.com/nullptrerror/pave-core/commit/6a519e3) | 233 | 181 | 31 | 42 | 1468 of 1491 | 173 |  |  |

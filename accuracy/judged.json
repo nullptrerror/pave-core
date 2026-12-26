@@ -323,16 +323,19 @@
       {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/436840.pdf","page":1,"bounds":[102,167,525,183],"element":"Sect/TOC/TOC[2]/TOCI[2]","is":"right"}
     ],
     "url-text/no-link": [
-      {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-5792-240045.pdf","page":6,"bounds":[96,472,502,506],"is":"right"},
-      {"file":"Hopding/pdf-lib/assets/pdfs/with_xfa_fields.pdf","page":2,"bounds":[36,295,260,303],"is":"right"},
-      {"file":"mozilla/pdf.js/test/pdfs/xfa_issue14315.pdf","page":1,"bounds":[72,642,539,722],"is":"right"},
-      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/486832.pdf","page":3,"bounds":[64,103,532,114],"is":"right"},
-      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/436840.pdf","page":11,"bounds":[108,423,387,450],"is":"unclear","why":"The same address is a link just before it."},
-      {"file":"Hopding/pdf-lib/assets/pdfs/with_update_sections.pdf","page":1,"bounds":[35,37,579,763],"is":"right"},
-      {"file":"apache/tika/tika-parsers/tika-parsers-ml/tika-parser-nlp-module/src/test/resources/test-documents/testJournalParser.pdf","page":1,"bounds":[42,51,297,72],"is":"right"},
+      {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-5792-240045.pdf","page":6,"bounds":[144,484,400,495],"is":"right"},
+      {"file":"Hopding/pdf-lib/assets/pdfs/with_xfa_fields.pdf","page":2,"bounds":[55,295,128,303],"is":"right"},
+      {"file":"mozilla/pdf.js/test/pdfs/xfa_issue14315.pdf","page":1,"bounds":[93,642,324,656],"is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/486832.pdf","page":3,"bounds":[430,103,529,114],"is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/436840.pdf","page":11,"bounds":[112,423,291,436],"is":"unclear","why":"The same address is a link just before it."},
+      {"file":"Hopding/pdf-lib/assets/pdfs/with_update_sections.pdf","page":1,"bounds":[122,597,189,604],"is":"right"},
+      {"file":"apache/tika/tika-parsers/tika-parsers-ml/tika-parser-nlp-module/src/test/resources/test-documents/testJournalParser.pdf","page":1,"bounds":[43,51,99,60],"is":"right"},
       {"file":"pdfcpu/pdfcpu/pkg/testdata/xdp_2.0.pdf","page":13,"bounds":[66,475,378,520],"is":"wrong","why":"The name of an XML namespace in a piece of code."},
       {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-5840-410609.pdf","page":4,"bounds":[10,51,602,745],"is":"wrong","why":"There is a link on this address."},
-      {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/SpecificTestDocuments/0000505.pdf","page":1,"bounds":[11,63,596,765],"is":"right"}
+      {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/SpecificTestDocuments/0000505.pdf","page":1,"bounds":[16,171,117,184],"is":"right"},
+      {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-5792-240045.pdf","page":5,"bounds":[99,334,343,345],"is":"right"},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/xdp_2.0.pdf","page":9,"bounds":[271,480,415,491],"is":"wrong","why":"The name of an XML namespace, in a sentence about it."},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/adobeImplOfPDFSpec.pdf","page":11,"bounds":[112,455,237,465],"is":"right"}
     ]
   }
 }

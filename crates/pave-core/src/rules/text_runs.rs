@@ -26,7 +26,7 @@ pub(super) struct TextRun {
 }
 
 /// Whether two strings are next to each other on a line, and whether there is a space between them.
-fn neighbours(last: &Bounds, next: &Bounds) -> Option<bool> {
+pub(super) fn neighbours(last: &Bounds, next: &Bounds) -> Option<bool> {
     let (low, high) = (
         last.height().min(next.height()),
         last.height().max(next.height()),
