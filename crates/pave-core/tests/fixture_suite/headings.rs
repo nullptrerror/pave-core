@@ -210,3 +210,187 @@ pub fn other() -> Vec<u8> {
     }
     d.finish()
 }
+
+const LONG: &str = "Water a young tree twice a week, and an old one after a dry month. In the";
+const END: &str = "summer, the town asks everybody to help with a can of water.";
+
+/// Lines of one element, each with its font, its size and the distance to the line above.
+fn lines(d: &mut Doc, element: ObjectId, y: &mut f32, lines: &[(&str, f32, f32, &str)]) {
+    for &(font, size, distance, text) in lines {
+        *y -= distance;
+        d.text_in(element, 0, font, 72.0, *y, size, &pdf_str(text));
+    }
+}
+
+/// Headings that are in one element with their text: one in a paragraph, and four in a section that
+/// has no other tags, of which the first is larger than the second right below it.
+pub fn in_text() -> Vec<u8> {
+    let mut d = with_bold_font();
+    let title = d.elem(None, "H1");
+    d.text(title, 0, 72.0, 740.0, 20.0, "The trees of our town");
+    let mut y = 720.0;
+    let paragraph = d.elem(None, "P");
+    let first = [
+        ("B", 12.0, 0.0, "How to plant a tree"),
+        ("F1", 12.0, 14.0, LONG),
+        ("F1", 12.0, 14.0, END),
+    ];
+    lines(&mut d, paragraph, &mut y, &first);
+    let section = d.elem(None, "Sect");
+    let others = [
+        ("B", 18.0, 40.0, "The park"),
+        ("B", 12.0, 20.0, "Its trees"),
+        ("F1", 12.0, 14.0, LONG),
+        ("F1", 12.0, 14.0, END),
+        ("B", 12.0, 14.0, "Its paths"),
+        (
+            "F1",
+            12.0,
+            14.0,
+            "They are closed in the winter, and after each storm.",
+        ),
+        ("F1", 12.0, 14.0, "Three benches of wood"),
+        ("B", 12.0, 28.0, "4 Its opening hours"),
+        (
+            "F1",
+            12.0,
+            14.0,
+            "From eight in the morning to eight in the evening",
+        ),
+    ];
+    lines(&mut d, section, &mut y, &others);
+    d.finish()
+}
+
+/// Bold lines in an element that are no headings: the start of a sentence, its end, a name with its
+/// address, a label, the first row of a table without tags, and the first words of an item.
+pub fn not_in_text() -> Vec<u8> {
+    let mut d = with_bold_font();
+    let title = d.elem(None, "H1");
+    d.text(title, 0, 72.0, 740.0, 20.0, "The trees of our town");
+    let mut y = 720.0;
+    let elements: [&[(&str, f32, f32, &str)]; 4] = [
+        &[("B", 12.0, 0.0, LONG), ("F1", 12.0, 14.0, END)],
+        &[
+            ("F1", 12.0, 0.0, LONG),
+            ("B", 12.0, 14.0, "month of August"),
+            ("F1", 12.0, 28.0, LONG),
+            ("F1", 12.0, 14.0, END),
+        ],
+        &[
+            ("B", 12.0, 0.0, "The town hall"),
+            ("F1", 12.0, 14.0, "1300 Station Street, House 31"),
+            ("F1", 12.0, 14.0, "Room 4, Floor 2, 20460 Treetown"),
+        ],
+        &[
+            ("B", 12.0, 0.0, "What you need:"),
+            ("F1", 12.0, 14.0, LONG),
+            ("F1", 12.0, 14.0, END),
+        ],
+    ];
+    for element in elements {
+        y -= 30.0;
+        let paragraph = d.elem(None, "P");
+        lines(&mut d, paragraph, &mut y, element);
+    }
+    let table = d.elem(None, "P");
+    for (row, font) in ["B", "F1", "F1"].into_iter().enumerate() {
+        y -= if row == 0 { 30.0 } else { 14.0 };
+        for (column, text) in ["The name of the tree", "How high it is after a year"]
+            .iter()
+            .enumerate()
+        {
+            let x = 72.0 + 240.0 * column as f32;
+            d.text_in(table, 0, font, x, y, 12.0, &pdf_str(text));
+        }
+    }
+    let list = d.elem(None, "L");
+    let item = d.elem(Some(list), "LI");
+    let body = d.elem(Some(item), "LBody");
+    let words = [
+        ("B", 12.0, 30.0, "Oak"),
+        ("F1", 12.0, 14.0, LONG),
+        ("F1", 12.0, 14.0, END),
+    ];
+    lines(&mut d, body, &mut y, &words);
+    d.finish()
+}
+
+/// A form without headings: its title has only labels below it, and a line in the same element.
+pub fn title_above_labels() -> Vec<u8> {
+    let mut d = with_bold_font();
+    d.para(None, 0, 760.0, "Town hall");
+    let title = d.elem(None, "P");
+    let mut y = 730.0;
+    let name = [
+        ("B", 16.0, 0.0, "Request for a tree"),
+        ("F1", 12.0, 18.0, "Form 12"),
+    ];
+    lines(&mut d, title, &mut y, &name);
+    for label in ["Your name", "Your street", "Tree"] {
+        y -= 60.0;
+        d.para(None, 0, y, label);
+    }
+    d.finish()
+}
+
+/// The headers of a table without tags, which are beside each other at the top of a page.
+pub fn headers_beside() -> Vec<u8> {
+    let mut d = with_bold_font();
+    for (row, texts) in [["Each month", "Each year"], ["4 cans", "48 cans"]]
+        .iter()
+        .enumerate()
+    {
+        for (column, text) in texts.iter().enumerate() {
+            let cell = d.elem(None, "P");
+            let (x, y) = (72.0 + 200.0 * column as f32, 740.0 - 60.0 * row as f32);
+            let font = if row == 0 { "B" } else { "F1" };
+            d.text_in(cell, 0, font, x, y, 12.0, &pdf_str(text));
+        }
+    }
+    d.para(None, 0, 600.0, LONG);
+    d.finish()
+}
+
+/// Small bold capital letters on three pages: a page header, and on the first page a heading and
+/// the name of a box with small text. A bold line above a web address is a heading as well.
+pub fn small_capitals() -> Vec<u8> {
+    let mut d = with_bold_font();
+    for page in 0..3 {
+        if page > 0 {
+            d.add_page();
+            let font = named_font(&mut d, "PaveBox-Bold", 700);
+            d.add_font(page, "B", font);
+        }
+        let header = d.elem(None, "P");
+        d.text_in(
+            header,
+            page,
+            "B",
+            72.0,
+            760.0,
+            9.0,
+            &pdf_str("TREES OF TREETOWN"),
+        );
+        let below = 742.0 - 10.0 * page as f32;
+        d.para(None, page, below, LONG);
+        d.para(None, page, below - 14.0, END);
+    }
+    for (font, size, y, text) in [
+        ("B", 9.0, 640.0, "WHO CAN HELP"),
+        ("F1", 12.0, 624.0, TEXT),
+        ("B", 9.0, 560.0, "TOWN HALL"),
+        ("F1", 9.0, 548.0, "asks everybody to help with water"),
+        ("B", 12.0, 500.0, "The list of all trees"),
+        (
+            "F1",
+            12.0,
+            484.0,
+            "https://example.com/list-of-trees/7trees",
+        ),
+    ] {
+        let line = d.elem(None, "P");
+        d.text_in(line, 0, font, 72.0, y, size, &pdf_str(text));
+    }
+    d.finish()
+}

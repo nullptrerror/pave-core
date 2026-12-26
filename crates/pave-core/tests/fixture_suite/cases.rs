@@ -1556,6 +1556,11 @@ fixtures! { structure;
     "heading-text-blank-heading" => "a heading element with a blank as its text, and a bold paragraph that is a heading", headings::blank_heading;
     "heading-text-untagged" => "no heading, but a title in large letters and headings in bold ones: a paragraph, a list with one item, and an element that also has the text of its part; and a large one above a table", headings::untagged;
     "heading-text-untagged-other" => "no heading, and lines in large or bold letters that are none: the text of a figure, a term, a source, a date, names, a sentence, a number, a list, and a line above an address", headings::other;
+    "heading-text-in-text" => "headings that are in one element with their text: one in a paragraph, and four in a section without other tags", headings::in_text;
+    "heading-text-not-in-text" => "bold lines in an element that are no headings: the start of a sentence, its end, a name with its address, a label, the first row of a table without tags, and the first words of an item", headings::not_in_text;
+    "heading-text-title-above-labels" => "a form without headings: its title has only labels below it, and a line in the same element", headings::title_above_labels;
+    "heading-text-headers-beside" => "no heading, and the headers of a table without tags beside each other at the top of the page", headings::headers_beside;
+    "heading-text-small-capitals" => "small bold capital letters on three pages: a page header, a heading, and the name of a box with small text; and a bold line above a web address", headings::small_capitals;
     "heading-text-title" => "a title in large type and three headings of its parts in smaller type, all of level 1", || {
         let mut d = basic();
         for (text, y) in [("First part", 620.0), ("Second part", 560.0), ("Third part", 500.0)] { let e = d.elem(None, "H1"); d.text(e, 0, 72.0, y, 16.0, text); d.para(None, 0, y - 20.0, "This is the text of a part."); }

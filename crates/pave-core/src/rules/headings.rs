@@ -13,7 +13,9 @@ use crate::models::{Bounds, Occurrence};
 use crate::rules::lists::{start_of_text, trimmed};
 use crate::rules::text::page_by_number;
 use crate::rules::type_names::is_heading_name;
-use crate::rules::untagged_headings::{check_untagged_headings, starts_of_parts};
+use crate::rules::untagged_headings::{
+    check_headings_in_text, check_untagged_headings, starts_of_parts, texts, Texts,
+};
 use crate::structure_model::{ContentRef, Kid, StructureModel};
 
 const QUALITY: &[&str] = &["quality"];
@@ -21,8 +23,10 @@ const QUALITY: &[&str] = &["quality"];
 const LONGEST: usize = 200;
 /// How much of the next heading to quote.
 const QUOTED: usize = 40;
-/// A paragraph that is a heading without its tag has at most as many characters as this.
-const LONGEST_TITLE: usize = 120;
+/// A paragraph that is a heading without its tag has at most as many characters as this, and more if
+/// only the size of its letters says that it is one.
+const LONGEST_TITLE: usize = 150;
+const LONGEST_ALIKE: usize = 120;
 /// How much larger than the text of most paragraphs such a heading is at least.
 const LARGER: f64 = 1.15;
 /// A title is on one of the first pages.
@@ -156,6 +160,7 @@ fn is_title_name(role: &str) -> bool {
 fn untagged_headings(
     model: &StructureModel,
     pages: &[PageContent],
+    texts: &Texts,
     is_heading: impl Fn(usize) -> bool,
 ) -> Vec<(usize, String)> {
     // How many headings have a style, and the first of them.
@@ -226,13 +231,17 @@ fn untagged_headings(
     let is_larger = |tenths: i64| tenths as f64 / 10.0 >= LARGER * usual;
     // Bold letters in the size of the text can also be a name or a term, so there has to be more.
     let is_alike = |index: usize| titles.binary_search_by_key(&index, |title| title.0).is_ok();
-    let starts = starts_of_parts(model, pages, &paragraphs, is_alike);
+    let starts = starts_of_parts(texts, &paragraphs, is_alike);
     let mut found: BTreeMap<usize, String> = (starts
         .into_iter()
         .map(|(index, how)| (index, how.to_string())))
     .collect();
+    let is_long = |index: usize| {
+        let text = start_of_text(model, index, pages, 4 * LONGEST_ALIKE + 4);
+        trimmed(&text).chars().nth(LONGEST_ALIKE).is_some()
+    };
     for (index, tenths, first) in titles {
-        if is_larger(tenths) || found.contains_key(&index) {
+        if is_larger(tenths) && !is_long(index) || found.contains_key(&index) {
             let tag = model.elements[first].mapped.as_str();
             found.insert(index, format!("looks like an {tag} heading"));
         }
@@ -297,6 +306,8 @@ pub fn check_heading_text(
     pages: &[PageContent],
     collector: &mut IssueCollector,
 ) {
+    let texts = texts(model, pages);
+    check_headings_in_text(model, &texts, collector);
     let is_heading = |index: usize| {
         let tag = model.elements[index].mapped.as_str();
         matches!(tag, "H" | "H1" | "H2" | "H3" | "H4" | "H5" | "H6")
@@ -325,10 +336,10 @@ pub fn check_heading_text(
     // A heading without a text helps nobody.
     let has_text = |index: usize| !trimmed(&start_of_text(model, index, pages, 40)).is_empty();
     if !(0..model.elements.len()).any(|i| is_heading(i) && has_text(i)) {
-        check_untagged_headings(model, pages, collector);
+        check_untagged_headings(model, &texts, collector);
         return;
     }
-    for (index, context) in untagged_headings(model, pages, is_heading) {
+    for (index, context) in untagged_headings(model, pages, &texts, is_heading) {
         report(
             index,
             "heading-text/in-paragraph",

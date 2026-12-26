@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 
 use crate::collector::IssueCollector;
 use crate::content_model::{union, LeafKind, PageContent};
-use crate::fasthash::FastMap;
+use crate::fasthash::{FastMap, FastSet};
 use crate::models::{quoted, Bounds, Occurrence};
 use crate::rules::artifacted::text;
 use crate::rules::contrast::{effective_font_size_pt, is_bold_font, is_drawn_bold};
@@ -23,6 +23,8 @@ use crate::structure_model::StructureModel;
 const LARGER: f64 = 1.15;
 /// How much smaller a bold one can be: letters of the same size look larger in some fonts.
 const SMALLER: f64 = 0.85;
+/// The same for one in capital letters, which are as tall as the others of a larger text.
+const SMALLER_CAPITALS: f64 = 0.7;
 /// A heading has at most as many characters and lines.
 const LONGEST: usize = 120;
 const MOST_LINES: usize = 3;
@@ -97,7 +99,11 @@ fn is_other(text: &str) -> bool {
 /// Whether a text is likely to be an address or an entry of an index, such as "Fire doors  2.4" or
 /// "See also Doors". In bold letters, the line above it is a name or a term.
 fn is_entry(text: &str) -> bool {
-    let is_number = |word: &&str| word.contains(|c: char| c.is_ascii_digit());
+    // Not the address of a website, or words without the blanks between them.
+    let is_number = |word: &&str| {
+        let digits = word.chars().filter(char::is_ascii_digit).count();
+        digits > 0 && 2 * digits >= word.chars().filter(|c| c.is_alphabetic()).count()
+    };
     let words = text.split_whitespace();
     let count = words.clone().count();
     let has_many_numbers = count > 3 && 4 * words.clone().filter(is_number).count() >= count;
@@ -109,19 +115,34 @@ fn is_entry(text: &str) -> bool {
     has_many_numbers || is_short && (ends_with_number || is_reference)
 }
 
-/// The text that a paragraph or an item of a list has in one place of a page.
+/// The text that a paragraph or an item of a list has in one place of a page. If a heading and
+/// other text are in one element, each has a block of its own.
 struct Block {
     element: usize,
     page: u32,
     bounds: Bounds,
     last: Bounds,
     lines: usize,
-    /// Its first characters, and how many there are.
+    /// Its first characters, how many there are, and the last one.
     text: String,
     characters: usize,
+    end: Option<char>,
     /// The least size of its letters.
     size: f64,
     is_bold: bool,
+    /// Whether another block has the rest of the element.
+    is_part: bool,
+    /// Whether some of its text is beside other text, as in a table.
+    has_gap: bool,
+}
+
+/// Strings of one element that are next to each other.
+struct Line {
+    block: Block,
+    /// Whether it follows the line before it in the same element.
+    goes_on: bool,
+    /// The size of its first string, and whether it is bold.
+    start: (f64, bool),
 }
 
 /// The paragraph, or the item of a list, that a text belongs to.
@@ -138,8 +159,8 @@ fn unit(model: &StructureModel, element: usize) -> usize {
     item.filter(|&item| role(item) == "LI").unwrap_or(element)
 }
 
-fn blocks(model: &StructureModel, pages: &[PageContent]) -> (Vec<Block>, Usual) {
-    let mut blocks: Vec<Block> = Vec::new();
+fn lines(model: &StructureModel, pages: &[PageContent]) -> (Vec<Line>, Usual) {
+    let mut lines: Vec<Line> = Vec::new();
     // How many characters have a size, in tenths, and are bold or not.
     let mut styles: BTreeMap<(i64, bool), usize> = BTreeMap::new();
     let mut bold: FastMap<usize, bool> = FastMap::default();
@@ -163,15 +184,18 @@ fn blocks(model: &StructureModel, pages: &[PageContent]) -> (Vec<Block>, Usual) 
                 }
                 let tenths = (10.0 * size).round() as i64;
                 *styles.entry((tenths, is_bold)).or_default() += characters;
-                let last = blocks.last_mut().filter(|last| {
+                let end = text(leaf, string).flat_map(str::chars);
+                let end = end.filter(|c| !c.is_whitespace()).last();
+                let last = lines.last_mut().map(|line| &mut line.block);
+                let last = last.filter(|last| {
                     let goes_on = bounds.bottom < last.last.top + bounds.height();
                     last.element == element && last.page == page.page_number && goes_on
                 });
-                if let Some(last) = last {
-                    let beside = neighbours(&last.last, &bounds);
-                    last.lines += usize::from(beside.is_none());
+                let goes_on = last.is_some();
+                let beside = last.and_then(|last| Some((neighbours(&last.last, &bounds)?, last)));
+                if let Some((has_space, last)) = beside {
                     if last.characters <= LONGEST {
-                        if beside != Some(false) {
+                        if has_space {
                             last.text.push(' ');
                         }
                         last.text.extend(text(leaf, string));
@@ -179,21 +203,30 @@ fn blocks(model: &StructureModel, pages: &[PageContent]) -> (Vec<Block>, Usual) 
                     last.bounds = union(Some(last.bounds), bounds).unwrap_or(bounds);
                     last.last = bounds;
                     last.characters += characters;
+                    last.end = end;
                     last.size = last.size.min(size);
                     last.is_bold &= is_bold;
-                } else {
-                    blocks.push(Block {
-                        element,
-                        page: page.page_number,
-                        bounds,
-                        last: bounds,
-                        lines: 1,
-                        text: text(leaf, string).collect(),
-                        characters,
-                        size,
-                        is_bold,
-                    });
+                    continue;
                 }
+                let block = Block {
+                    element,
+                    page: page.page_number,
+                    bounds,
+                    last: bounds,
+                    lines: 1,
+                    text: text(leaf, string).collect(),
+                    characters,
+                    end,
+                    size,
+                    is_bold,
+                    is_part: false,
+                    has_gap: false,
+                };
+                lines.push(Line {
+                    block,
+                    goes_on,
+                    start: (size, is_bold),
+                });
             }
         }
     });
@@ -201,7 +234,36 @@ fn blocks(model: &StructureModel, pages: &[PageContent]) -> (Vec<Block>, Usual) 
     let (size, is_bold) = most.map_or((f64::MAX, true), |(&(tenths, is_bold), _)| {
         (tenths as f64 / 10.0, is_bold)
     });
-    (blocks, Usual { size, is_bold })
+    (lines, Usual { size, is_bold })
+}
+
+/// The text of a document, in the order of its tags.
+pub(super) struct Texts {
+    blocks: Vec<Block>,
+    usual: Usual,
+}
+
+pub(super) fn texts(model: &StructureModel, pages: &[PageContent]) -> Texts {
+    let (lines, usual) = lines(model, pages);
+    let mut blocks: Vec<Block> = Vec::new();
+    for line in lines {
+        let last = blocks.last_mut().filter(|_| line.goes_on);
+        let is_part = last
+            .as_ref()
+            .is_some_and(|last| last.ends_before(&line, &usual));
+        let Line { mut block, .. } = line;
+        match last {
+            Some(last) if !is_part => last.add(block),
+            last => {
+                if let Some(last) = last {
+                    last.is_part = true;
+                    block.is_part = true;
+                }
+                blocks.push(block);
+            }
+        }
+    }
+    Texts { blocks, usual }
 }
 
 /// The size of most of the text, and whether it is bold.
@@ -216,7 +278,11 @@ impl Usual {
     }
 
     fn is_less_bold_than(&self, block: &Block) -> bool {
-        block.is_bold && !self.is_bold && block.size >= SMALLER * self.size
+        let smaller = match block.text.contains(char::is_lowercase) {
+            true => SMALLER,
+            false => SMALLER_CAPITALS,
+        };
+        block.is_bold && !self.is_bold && block.size >= smaller * self.size
     }
 
     /// Whether a text has larger or bold letters.
@@ -226,6 +292,51 @@ impl Usual {
 }
 
 impl Block {
+    /// Adds the next line.
+    fn add(&mut self, line: Block) {
+        self.has_gap |= line.bounds.top > self.last.bottom + 0.5 * self.last.height();
+        if self.characters <= LONGEST {
+            self.text.push(' ');
+            self.text.push_str(&line.text);
+        }
+        self.bounds = union(Some(self.bounds), line.bounds).unwrap_or(line.bounds);
+        self.last = line.last;
+        self.lines += 1;
+        self.characters += line.characters;
+        self.end = line.end;
+        self.size = self.size.min(line.size);
+        self.is_bold &= line.is_bold;
+    }
+
+    /// Whether the next line of the same element starts something else: this is a heading and the
+    /// line is text, or the other way round. A few bold words can also fill a line of a paragraph,
+    /// but then there is no place for the next word.
+    fn ends_before(&self, line: &Line, usual: &Usual) -> bool {
+        let next = &line.block;
+        let starts_unlike = |(size, is_bold)| {
+            size >= LARGER * usual.size || is_bold && !usual.is_bold && size >= SMALLER * usual.size
+        };
+        let is_heading = usual.is_unlike(self);
+        // The heading of a part can follow that of the whole.
+        let is_smaller = is_heading && self.size >= LARGER * line.start.0;
+        let gap = self.last.bottom - next.bounds.top;
+        let changes = match is_heading {
+            true => !starts_unlike(line.start),
+            // Or the last words of a sentence are bold.
+            false => {
+                let is_end = matches!(self.end, Some('.' | ':' | '?' | '!' | ';' | ')'));
+                usual.is_unlike(next) && (is_end || gap > 0.8 * next.bounds.height())
+            }
+        };
+        let letters = next.text.chars().count().max(1) as f64;
+        let word = next.text.split_whitespace().next();
+        let word = word.map_or(0.0, |word| word.chars().count() as f64);
+        let width = next.bounds.width() * (word + 1.0) / letters;
+        let right = self.bounds.right.max(next.bounds.right);
+        next.bounds.top < self.last.bottom + 0.5 * self.last.height()
+            && (is_smaller || changes && self.last.right + width < right)
+    }
+
     /// Whether the text alone can be a heading.
     fn is_title(&self) -> bool {
         let text = trimmed(&self.text);
@@ -257,8 +368,10 @@ fn text_below<'a>(block: &Block, next: &'a [Block], usual: &Usual) -> Option<&'a
         }
         if !usual.is_unlike(below) {
             if below.characters >= LEAST_BELOW {
+                // The text of a drawing or a table is often smaller.
+                let is_usual = block.size.max(below.size) >= SMALLER * usual.size;
                 let is_text = usual.is_smaller_than(block) || !is_entry(&below.text);
-                return is_text.then_some(below);
+                return (is_usual && is_text).then_some(below);
             }
             between += 1;
             if between > BETWEEN {
@@ -318,15 +431,10 @@ fn are_terms(blocks: &[&Block]) -> Vec<bool> {
 /// it differs from the rest of the text. For those that look like the tagged headings (`is_alike`),
 /// a line below them is enough. The others can also be a line of a title page or a box of a chart.
 pub(super) fn starts_of_parts(
-    model: &StructureModel,
-    pages: &[PageContent],
+    Texts { blocks, usual }: &Texts,
     paragraphs: &[usize],
     is_alike: impl Fn(usize) -> bool,
 ) -> Vec<(usize, &'static str)> {
-    if paragraphs.is_empty() {
-        return Vec::new();
-    }
-    let (blocks, usual) = blocks(model, pages);
     let starts = blocks.iter().enumerate().filter(|(at, block)| {
         let text = trimmed(&block.text);
         let is_paragraph = |below: &Block| {
@@ -334,12 +442,13 @@ pub(super) fn starts_of_parts(
             below.lines > 1 && is_full || text.starts_with(char::is_numeric)
         };
         paragraphs.binary_search(&block.element).is_ok()
+            && !block.is_part
             && usual.is_unlike(block)
             && block.is_title()
             && text.starts_with(|c: char| c.is_alphanumeric() || is_opening(c))
             // This can be the label of a field or of a list.
             && !text.ends_with(':')
-            && text_below(block, &blocks[at + 1..], &usual)
+            && text_below(block, &blocks[at + 1..], usual)
                 .is_some_and(|below| is_alike(block.element) || is_paragraph(below))
     });
     let starts: Vec<&Block> = starts.map(|(_, block)| block).collect();
@@ -352,19 +461,52 @@ pub(super) fn starts_of_parts(
     let bold = bold.filter(|&(_, is_term)| !is_term);
     let starts = larger.into_iter().chain(bold.map(|(block, _)| block));
     let mut starts: Vec<_> = starts
-        .map(|block| (block.element, how(block, &usual)))
+        .map(|block| (block.element, how(block, usual)))
         .collect();
     starts.sort_unstable();
     starts.dedup_by_key(|&mut (element, _)| element);
     starts
 }
 
+/// The texts that at least three pages have, such as a page header.
+fn repeated(blocks: &[Block]) -> FastSet<&str> {
+    let mut pages: FastMap<&str, (u32, usize)> = FastMap::default();
+    for block in blocks {
+        let (last, count) = pages.entry(trimmed(&block.text)).or_default();
+        *count += usize::from(*last != block.page);
+        *last = block.page;
+    }
+    let repeated = pages.into_iter().filter(|(_, (_, count))| *count >= 3);
+    repeated.map(|(text, _)| text).collect()
+}
+
+/// The title at the start of a document: the largest text of the first page, or its first bold one
+/// if no other is larger. Fields, a table or a picture can be below it.
+fn title(blocks: &[Block], usual: &Usual) -> Option<usize> {
+    let page = blocks.first()?.page;
+    let first = blocks.iter().take_while(|block| block.page == page);
+    let all = first.clone().map(|block| block.bounds);
+    let all = all.reduce(|a, b| union(Some(a), b).unwrap_or(a))?;
+    let largest = first.clone().map(|block| block.size).fold(0.0, f64::max);
+    let mut large = first
+        .enumerate()
+        .filter(|(_, block)| usual.is_unlike(block) && block.size > largest - 0.5);
+    let (at, title) = large.next()?;
+    let is_on_top = title.bounds.bottom > (all.top + all.bottom) / 2.0;
+    // The headers of a table are beside each other.
+    let is_beside = large.any(|(_, block)| {
+        let (a, b) = (&title.bounds, &block.bounds);
+        a.top.min(b.top) - a.bottom.max(b.bottom) > 0.5 * a.height().min(b.height())
+    });
+    let is_label = trimmed(&title.text).ends_with(':');
+    (is_on_top && title.is_title() && !title.has_gap && !is_beside && !is_label).then_some(at)
+}
+
 pub(super) fn check_untagged_headings(
     model: &StructureModel,
-    pages: &[PageContent],
+    Texts { blocks, usual }: &Texts,
     collector: &mut IssueCollector,
 ) {
-    let (blocks, usual) = blocks(model, pages);
     let is = |index: usize, tag: &str| model.elements[index].mapped == tag;
     let is_only_item = |index: usize| {
         let list = model.elements[index].parent;
@@ -386,8 +528,10 @@ pub(super) fn check_untagged_headings(
             .filter_map(|&t| model.pages(t).bounds_on(block.page));
         usual.is_smaller_than(block) && places.any(|table| block.is_above(&table, 0.0))
     };
+    let title = title(blocks, usual);
+    let repeated = repeated(blocks);
     for (at, block) in blocks.iter().enumerate() {
-        let (id, caption) = if is(block.element, "P") {
+        let (id, caption) = if is(block.element, "P") && !block.is_part {
             (
                 "heading-text/in-paragraph",
                 "Paragraph looks like a heading but is not tagged as one",
@@ -402,13 +546,64 @@ pub(super) fn check_untagged_headings(
         };
         if !usual.is_unlike(block)
             || !block.is_title()
-            || text_below(block, &blocks[at + 1..], &usual).is_none() && !has_table(block)
+            || block.size < SMALLER * usual.size && repeated.contains(trimmed(&block.text))
+            || text_below(block, &blocks[at + 1..], usual).is_none()
+                && !has_table(block)
+                && title != Some(at)
         {
             continue;
         }
-        let how = how(block, &usual);
+        let how = how(block, usual);
         let place = Occurrence::at(Some(block.page), Some(block.bounds)).in_element(block.element);
         let context = format!("{} {how}", quoted(trimmed(&block.text)));
         collector.add_issue(id, caption, "warning", &["quality"], place.about(context));
+    }
+}
+
+/// What can hold the text of a page. A heading in one of these is a mistake, unless one of `APART` is
+/// around it.
+const PLAIN: &[&str] = &["P", "Document", "Part", "Art", "Sect", "Div", "NonStruct"];
+
+/// Headings that are in one element with other text.
+pub(super) fn check_headings_in_text(
+    model: &StructureModel,
+    Texts { blocks, usual }: &Texts,
+    collector: &mut IssueCollector,
+) {
+    let is_plain = |index: usize| {
+        let mut around = std::iter::successors(Some(index), |&at| model.elements[at].parent);
+        around.all(|at| PLAIN.contains(&model.elements[at].mapped.as_str()))
+    };
+    let title = title(blocks, usual);
+    for (at, block) in blocks.iter().enumerate().filter(|(_, block)| block.is_part) {
+        let text = trimmed(&block.text);
+        let is_heading = usual.is_unlike(block)
+            && block.is_title()
+            && !block.has_gap
+            && text.starts_with(|c: char| c.is_alphanumeric() || is_opening(c))
+            && !text.ends_with(':')
+            && is_plain(block.element);
+        if !is_heading {
+            continue;
+        }
+        let below = text_below(block, &blocks[at + 1..], usual);
+        let is_paragraph = below.is_some_and(|below| {
+            let is_full = below.characters >= LEAST_BELOW * below.lines;
+            let is_sentence = below.text.trim_end().ends_with(['.', ':', '?', '!']);
+            let is_text = is_full && (below.lines > 1 || is_sentence);
+            is_text || text.starts_with(char::is_numeric)
+        });
+        if !is_paragraph && title != Some(at) {
+            continue;
+        }
+        let place = Occurrence::at(Some(block.page), Some(block.bounds)).in_element(block.element);
+        let context = format!("{} {}", quoted(text), how(block, usual));
+        collector.add_issue(
+            "heading-text/in-text",
+            "Heading is in one element with other text",
+            "warning",
+            &["quality"],
+            place.about(context),
+        );
     }
 }

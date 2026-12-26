@@ -2053,6 +2053,43 @@ fn a_document_without_headings_shows_its_untagged_ones() {
     let other = "heading-text-untagged-other";
     assert_eq!(contexts("heading-text/in-paragraph", other), []);
     assert_eq!(contexts("heading-text/in-list", other), []);
+    // On forms, headings are often in small capital letters.
+    let small = [
+        "\"WHO CAN HELP\" is bold",
+        "\"The list of all trees\" is bold",
+    ];
+    assert_eq!(
+        contexts("heading-text/in-paragraph", "heading-text-small-capitals"),
+        small.map(|context| (1, context.to_string()))
+    );
+    assert_eq!(
+        findings_of("heading-text", "heading-text-headers-beside"),
+        []
+    );
+}
+
+/// Somebody who goes from heading to heading does not find one that is in a paragraph, or in a
+/// section without other tags, together with its text.
+#[test]
+fn a_heading_has_an_element_of_its_own() {
+    let id = "heading-text/in-text";
+    let found = [
+        "\"How to plant a tree\" is bold",
+        "\"The park\" is larger than most of the text, and bold",
+        "\"Its trees\" is bold",
+        "\"Its paths\" is bold",
+        "\"4 Its opening hours\" is bold",
+    ];
+    assert_eq!(
+        contexts(id, "heading-text-in-text"),
+        found.map(|context| (1, context.to_string()))
+    );
+    assert_eq!(findings_of("heading-text", "heading-text-not-in-text"), []);
+    let title = "\"Request for a tree\" is larger than most of the text, and bold";
+    assert_eq!(
+        contexts(id, "heading-text-title-above-labels"),
+        [(1, title.to_string())]
+    );
 }
 
 /// ISO 14289-1, 7.21.7: a character maps to a real Unicode value, not to 0, U+FEFF, or U+FFFE
