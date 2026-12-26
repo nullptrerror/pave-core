@@ -1,0 +1,169 @@
+{
+  "files": [
+    {
+      "files": ["7.2-t29-pass-a.pdf", "7.2-t29-pass-b.pdf", "7.2-t29-pass-c.pdf", "7.2-t29-pass-d.pdf", "7.2-t29-pass-e.pdf", "7.2-t29-pass-f.pdf", "8.4.4-t02-pass-a.pdf", "8.4.4-t02-pass-b.pdf", "8.4.4-t02-pass-c.pdf", "8.4.4-t02-pass-d.pdf", "8.4.4-t02-pass-e.pdf", "8.4.4-t02-pass-f.pdf"],
+      "why": "They declare languages such as `portugue` or `p-pt`. The form of the tag is valid, but no such language is registered (`document-language/unknown`), so nobody can tell which one is meant. The other findings about languages follow from that."
+    },
+    {
+      "files": ["7.2-t41-fail-a.pdf", "7.2-t42-fail-a.pdf", "7.2-t43-fail-a.pdf", "7.2-t43-fail-b.pdf", "7.2-t43-fail-c.pdf"],
+      "why": "Rows or columns of a table have different lengths. The Matterhorn Protocol says that PDF/UA-1 does not forbid that, but that it is nearly always a mistake. PAVE warns about it (`table-shape/irregular-row`) and names clause 7.5, while veraPDF names 7.2."
+    },
+    {
+      "files": ["7.21.3.1-t01-fail-c.pdf", "7.21.3.1-t01-pass-d.pdf"],
+      "why": "For the supplement of a font, PDF/UA-1 asks for the opposite of what PDF/UA-2 does. The test set follows the later wording for both."
+    },
+    {
+      "files": ["7.1-t01-pass-b.pdf"],
+      "why": "A structure element refers to content that is not on the page (`file-syntax/marked-content-missing`). The file is about something else, and this is a second mistake in it."
+    },
+    {
+      "files": ["8.6-t01-fail-a.pdf"],
+      "why": "A text string has a wrong language. PAVE reports it, but names 8.4.4, which is about languages, and not 8.6 about text strings."
+    },
+    { "open": true, "issue": 227, "files": ["UA1_Tpdf-G2_F03.pdf"], "why": "No rule compares a figure with the text around it." },
+    { "open": true, "issue": 225, "files": ["UA1_Tpdf-G3_F03.pdf"], "why": "No rule notices a figure that lies behind the text." },
+    { "open": true, "issue": 226, "files": ["UA1_Tpdf-H_F03.pdf"], "why": "`heading-style` compares headings with each other, and not with the paragraphs." },
+    { "open": true, "issue": 224, "files": ["UA1_Tpdf-L_F08.pdf"], "why": "No rule looks at the text that follows a list." },
+    { "open": true, "files": ["UA1_Tpdf-G2_F02.pdf"], "why": "No rule compares the Unicode value of a character with its shape." },
+    { "open": true, "files": ["UA1_Tpdf-G3_F02.pdf"], "why": "`artifact-text` compares an artifact with the other text of the page, and here there is hardly any." },
+    { "open": true, "files": ["UA1_Tpdf-G4_F04.pdf"], "why": "`reading-order` only notices pages that are read from the bottom to the top, columns that are read across, and paragraphs whose own parts are in the wrong order." },
+    { "open": true, "files": ["UA1_Tpdf-G5_F02.pdf"], "why": "No rule looks for two paragraphs in one tag." },
+    { "open": true, "files": ["UA1_Tpdf-G5_F03.pdf"], "why": "`paragraph-text` looks for a sentence that goes on in the next paragraph, and here each part ends with a full stop." },
+    { "open": true, "files": ["UA1_Tpdf-H_F07.pdf"], "why": "No rule tells the title of a document from its first headings." }
+  ],
+  "documents": [
+    {
+      "only": "verapdf",
+      "clause": "7.2",
+      "files": ["160F-2019.pdf", "chrome-text-selection-markedContent.pdf", "459011.pdf", "CompactedPDFSyntaxMatrix.pdf", "ep.pdf", "0000281.pdf", "complex-table.pdf"],
+      "right": "both",
+      "why": "Rows or columns of a table have different lengths. The Matterhorn Protocol says that PDF/UA-1 does not forbid that, but that it is nearly always a mistake, so PAVE has a warning."
+    },
+    {
+      "only": "verapdf",
+      "clause": "7.2",
+      "files": ["testPDF_XFA_govdocs1_258578.pdf"],
+      "right": "both",
+      "why": "The descriptions of fields have no language of their own. PAVE takes the one of their structure element."
+    },
+    {
+      "only": "verapdf",
+      "clause": "7.2",
+      "files": ["type4psfunc.pdf"],
+      "right": "both",
+      "why": "The title in the metadata of an object inside of the document has no language. PAVE only looks at the metadata of the document."
+    },
+    {
+      "only": "verapdf",
+      "clause": "7.7",
+      "files": ["bug2025674.pdf"],
+      "right": "verapdf",
+      "why": "A formula has MathML, but no `/Alt`. PDF/UA-1 asks for `/Alt` also then. The file is PDF 2.0, where MathML is enough for PDF/UA-2, so PAVE does not ask for more."
+    },
+    {
+      "only": "verapdf",
+      "clause": "7.21.4.1",
+      "files": ["InvalidCast.pdf"],
+      "right": "both",
+      "why": "The font program is in the file, but its data is damaged. PAVE says that it could not be checked, and veraPDF that it is missing."
+    },
+    {
+      "only": "verapdf",
+      "clause": "7.21.4.2",
+      "files": ["PDFBOX-4531-bidi-ligature-2.pdf", "accessible-links.pdf", "issue15372.pdf", "page_with_number_and_link.pdf", "RA_CI.pdf", "adobe_supplement_iso32000_1.pdf", "issue-914-xmp-data.pdf", "form-fields-keybd.pdf", "form.pdf", "required-fields.pdf"],
+      "right": "both",
+      "why": "`/CIDSet` leaves out glyphs that are empty in the font program. PAVE only asks for those with an outline."
+    },
+    {
+      "only": "verapdf",
+      "clause": "7.21.4.2",
+      "files": ["iron-ore-q2-q3-2013.pdf"],
+      "right": "pave",
+      "why": "`/CIDSet` names each glyph of both font programs. We counted them with another program."
+    },
+    {
+      "only": "verapdf",
+      "clause": "7.21.5",
+      "files": ["testPDFVarious.pdf"],
+      "right": "both",
+      "why": "The width of the `.notdef` glyph is wrong. Both programs report under 7.21.8 that the text uses this glyph, and PAVE leaves it at that."
+    },
+    {
+      "only": "pave",
+      "clause": "5",
+      "findings": ["pdfua-identifier/missing"],
+      "right": "pave",
+      "why": "The document has no metadata at all, and so it also lacks the entry for PDF/UA. veraPDF names only 7.1 for that."
+    },
+    {
+      "only": "pave",
+      "clause": "6.1",
+      "findings": ["file-syntax/structure-page-missing", "file-syntax/structure-loop", "file-syntax/marked-content-repeated", "file-syntax/marked-content-missing"],
+      "right": "pave",
+      "why": "The structure has content without a page, a loop, or identifiers that are used twice, which ISO 32000-1, 14.7 does not allow. veraPDF has no rule for it."
+    },
+    {
+      "only": "pave",
+      "clause": "6.1",
+      "findings": ["file-syntax/layer-settings-missing"],
+      "right": "pave",
+      "why": "`/OCProperties` has no `/D`, which ISO 32000-1, 8.11.4.2 requires. veraPDF has no rule for it."
+    },
+    {
+      "only": "pave",
+      "clause": "6.1",
+      "findings": ["file-syntax/content-stream", "file-syntax/damaged-object", "file-syntax/type-entry"],
+      "right": "pave",
+      "why": "Objects or page contents are damaged. veraPDF repairs or skips them without a word."
+    },
+    {
+      "only": "pave",
+      "clause": "7.1",
+      "findings": ["document-title/missing"],
+      "right": "pave",
+      "why": "The title in the metadata is there, but empty."
+    },
+    {
+      "only": "pave",
+      "clause": "7.2",
+      "findings": ["document-language/private", "text-language/undetermined"],
+      "right": "pave",
+      "why": "The language is `x-unknown`. Its form is valid, but it does not say which language the text has."
+    },
+    {
+      "only": "pave",
+      "clause": "7.3",
+      "findings": ["figure-bbox/missing"],
+      "right": "pave",
+      "why": "A figure has no `/BBox`, which ISO 32000-1, 14.8.5.4 requires. veraPDF has no rule for it."
+    },
+    {
+      "only": "pave",
+      "clause": "7.5",
+      "findings": ["header-cells/no-scope"],
+      "right": "pave",
+      "why": "Header cells have neither a `/Scope` nor cells that refer to them. veraPDF only asks whether each data cell has a header next to it."
+    },
+    {
+      "only": "pave",
+      "clause": "7.6",
+      "findings": ["list-numbering/missing"],
+      "right": "pave",
+      "why": "A list has labels, but no `/ListNumbering`. veraPDF has no rule for it."
+    },
+    {
+      "only": "pave",
+      "clause": "7.18.4",
+      "findings": ["widget-tagging/untagged"],
+      "right": "pave",
+      "why": "The structure element of the field is not part of the tree."
+    },
+    {
+      "only": "pave",
+      "clause": "7.21.4.2",
+      "findings": ["font-subset/cidset-incomplete"],
+      "right": "pave",
+      "why": "`/CIDSet` leaves out glyphs that have an outline. veraPDF cannot read this font program, because it is of another format than the file says."
+    }
+  ]
+}
