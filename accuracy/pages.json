@@ -27,8 +27,8 @@
     "note": {"is":"The tags do not say where a note starts and ends.","findings":["note-*"]},
     "tag": {"is":"A tag has another meaning than its content, or none.","findings":["role-map-*"]},
     "table-missing": {"is":"A table has no table tags.","findings":[]},
-    "link-text": {"is":"A link has no text.","findings":[]},
-    "annotation-tag": {"is":"A comment or an attached file has no tag.","findings":[]},
+    "link-text": {"is":"A link has no text.","findings":["link-name/*"]},
+    "annotation-tag": {"is":"A comment or an attached file has no tag.","findings":["annotation-tagging/*"]},
     "looks-only": {"is":"Only the look of a text says something that matters.","findings":[]}
   },
   "pages": [
