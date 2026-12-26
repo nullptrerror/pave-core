@@ -302,7 +302,7 @@ export function measureAll(pave, folder) {
     judged: { commit: idOfJudged(judgements), totals: totalsOfJudged(judged) },
     ...figuresOfPages(pageSets),
   };
-  return { sets, results, documents, judged, kinds, pageSets, common: commonFindings(reports), figures };
+  return { sets, results, documents, judged, kinds, pageSets, common: commonFindings(reports), named, figures };
 }
 
 function summary(results, before) {

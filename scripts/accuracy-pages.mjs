@@ -5,7 +5,7 @@
 //
 // accuracy/pages.json has pages with everything that somebody saw there, written down without a look
 // at a report. Each kind of mistake names the findings that say the same. A finding about something
-// else on the same page does not count.
+// else on the same page does not count. `veraPDF` names its rules in the same way.
 //
 // The pages were drawn in sets. Rules are written with a look at what PAVE misses, so the newest set
 // is the fair measure for all versions before its drawing: no rule can have been made for it.
@@ -59,6 +59,21 @@ export function judgedPages(kinds, pages, documents) {
     });
     return { file, page, ...rest, mistakes: judged, rest: findings.filter((finding) => finding.page && !used.has(finding)) };
   });
+}
+
+/**
+ * Whether PAVE and veraPDF name such a mistake anywhere in their reports about the document. That is
+ * the same question for both, because veraPDF names objects and no places. All its results are
+ * failures of PDF/UA, which are `fails` for PAVE. `rules` has those of veraPDF for each document.
+ */
+export function namedMistakes(kinds, pages, documents, rules) {
+  return pages.flatMap(({ file, page, mistakes }) => mistakes.map(({ kind, bounds, what }) => {
+    if (!rules[file]) throw new Error(`accuracy/verapdf.json has no result for ${file}. Run scripts/accuracy-verapdf.mjs.`);
+    const { findings, veraPDF = [] } = kinds[kind];
+    const own = documents.get(file).filter(({ id, status }) => status !== 'not-checked' && isNamed(id, findings));
+    const fails = own.some(({ status, standards }) => status === 'failed' && standards.includes('pdfua'));
+    return { file, page, kind, bounds, what, fails, names: own.length > 0, veraPDF: rules[file].some((rule) => veraPDF.includes(rule)) };
+  }));
 }
 
 /** The figures of each set: `pages1` has the pages that were drawn first. */
