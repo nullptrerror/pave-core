@@ -291,7 +291,8 @@ impl Readable {
         self.parts[index] & parts != 0
     }
 
-    fn is_blank(&self, index: usize) -> bool {
+    /// Whether the element holds nothing that somebody could see or hear.
+    pub(super) fn is_blank(&self, index: usize) -> bool {
         !self.has(index, NOT_BLANK)
     }
 }

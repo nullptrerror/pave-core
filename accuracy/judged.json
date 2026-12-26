@@ -159,11 +159,21 @@
       {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/ClipPathLetterFilter-Test1.pdf","page":24,"bounds":[72,93,244,105],"element":"Document/Part[2]/Part/P[408]","is":"right"},
       {"file":"pdfcpu/pdfcpu/pkg/testdata/adobeImplOfPDFSpec.pdf","page":9,"bounds":[180,224,484,234],"element":".../_5Head/_TableAnchor/Span/Table/TableBody/TR/TD[2]/_Bullet1[1]","is":"right"},
       {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/ClipPathLetterFilter-Test1.pdf","page":23,"bounds":[72,118,244,131],"element":"Document/Part[2]/Part/P[390]","is":"right"},
-      {"file":"pdfcpu/pdfcpu/pkg/testdata/adobeImplOfPDFSpec.pdf","page":8,"bounds":[252,569,549,604],"element":".../_5Head[2]/_TableAnchor/Span/Table/TableBody/TR/TD[3]/_Bullet1[1]","is":"right"}
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/adobeImplOfPDFSpec.pdf","page":8,"bounds":[252,569,549,604],"element":".../_5Head[2]/_TableAnchor/Span/Table/TableBody/TR/TD[3]/_Bullet1[1]","is":"right"},
+      {"file":"LaurenzV/hayro/tests/pdfs/custom/font_truetype_slow_post_lookup.pdf","page":6,"bounds":[90,604,542,686],"element":"Sect/Normal[43]","is":"right"},
+      {"file":"apache/pdfbox/tools/src/test/resources/org/apache/pdfbox/testPDFPackage.pdf","page":1,"bounds":[94,216,282,232],"element":"Document[1]/Article[1]/Story/NormalParagraphStyle[5]","is":"right"}
     ],
     "list-tagging/split": [
       {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/486832.pdf","page":11,"bounds":[144,357,543,463],"element":"Part/Sect[1]/Sect[4]/L[7]/L[1]","is":"right"},
-      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/486832.pdf","page":7,"bounds":[72,375,543,568],"element":"Part/Sect[1]/Sect[3]/L[1]/L[1]","is":"right"}
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/486832.pdf","page":7,"bounds":[72,375,543,568],"element":"Part/Sect[1]/Sect[3]/L[1]/L[1]","is":"right"},
+      {"file":"apache/tika/tika-parsers/tika-parsers-ml/tika-parser-nlp-module/src/test/resources/test-documents/testJournalParser.pdf","page":10,"bounds":[45,338,290,540],"element":"Part/L[7]","is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/459011.pdf","page":36,"bounds":[90,619,515,660],"element":"Sect[7]/L[37]","is":"right"},
+      {"file":"LaurenzV/hayro/tests/pdfs/custom/font_truetype_slow_post_lookup.pdf","page":3,"bounds":[72,76,542,177],"element":"Sect/L[18]","is":"right"},
+      {"file":"apache/tika/tika-parsers/tika-parsers-ml/tika-parser-nlp-module/src/test/resources/test-documents/testJournalParser.pdf","page":8,"bounds":[66,430,291,457],"element":"Part/L[1]","is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/459011.pdf","page":16,"bounds":[90,609,502,623],"element":"Sect[5]/L[12]","is":"right"},
+      {"file":"LaurenzV/hayro/tests/pdfs/custom/font_truetype_slow_post_lookup.pdf","page":3,"bounds":[94,343,542,444],"element":"Sect/L[15]","is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/459011.pdf","page":15,"bounds":[90,318,512,373],"element":"Sect[5]/L[6]","is":"right"},
+      {"file":"LaurenzV/hayro/tests/pdfs/custom/font_truetype_slow_post_lookup.pdf","page":1,"bounds":[72,472,542,622],"element":"Sect/L[1]","is":"right"}
     ],
     "note-label/missing": [
       {"file":"apache/xmlgraphics-fop/fop/test/pdf/accessibility/pdf/complete.pdf","page":4,"bounds":[10,11,234,123],"element":"Document/Part[2]/Sect[3]/P[1]/Note","is":"right"},

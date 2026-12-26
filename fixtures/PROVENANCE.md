@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **540**
+Total fixtures: **543**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -287,9 +287,12 @@ Total fixtures: **540**
 | `pdfs/list-numbering-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | lists whose ListNumbering comes from an attribute class or an outer list, and lists that need none: bullets, years, one item |
 | `pdfs/list-numbering-other-bullet.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two lists with the label •: one whose ListNumbering is Decimal, and one whose ListNumbering is Square (ISO 32000-1, Table 347) |
 | `pdfs/list-numbering-other-style.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a list with the labels i. and ii. whose ListNumbering is Decimal (ISO 32000-1, Table 347) |
+| `pdfs/list-tagging-blanks.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | with empty paragraphs between them: three numbered paragraphs, and three lists that count from 1 to 6 |
 | `pdfs/list-tagging-bullets.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two paragraphs that start with a bullet instead of a list (Matterhorn 16-003) |
 | `pdfs/list-tagging-numbers.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | three paragraphs that start with 1., 2., and 3. instead of a list (Matterhorn 16-003) |
 | `pdfs/list-tagging-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two numbered paragraphs, paragraphs with a decimal number, and lists that start again at 1 or go on after a paragraph |
+| `pdfs/list-tagging-other-bullets.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | lists with other bullets than the one before, and one after a paragraph |
+| `pdfs/list-tagging-split-bullets.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two lists with the same bullet, with an empty paragraph between them |
 | `pdfs/list-tagging-split.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a list with the labels 1. and 2. and right after it a list with the labels 3. and 4. |
 | `pdfs/media-films-and-sounds.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | films and sounds that wait for the reader: Screen annotations with clips, one of which names no type, a Movie, a Sound, and RichMedia; the same clip twice; a model in three dimensions |
 | `pdfs/media-starts-by-itself.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | films and sounds that start when the document or a page opens or an annotation can be seen, and one that stops then |

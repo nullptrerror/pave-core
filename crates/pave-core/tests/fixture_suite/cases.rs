@@ -1640,6 +1640,21 @@ fixtures! { structure;
     "list-tagging-split" => "a list with the labels 1. and 2. and right after it a list with the labels 3. and 4.", || {
         let mut d = basic(); for (y, labels) in [(620.0, ["1.", "2."]), (580.0, ["3.", "4."])] { let l = labelled_list(&mut d, None, y, &labels); d.set(l, "A", list_numbering("Decimal")); } d.finish()
     };
+    "list-tagging-blanks" => "with empty paragraphs between them: three numbered paragraphs, and three lists that count from 1 to 6", || {
+        let mut d = basic(); for (i, y) in [(1, 620.0), (2, 600.0), (3, 580.0)] { d.para(None, 0, y, &format!("{i}. Item")); d.para(None, 0, y - 10.0, " "); }
+        d.para(None, 0, 560.0, "A paragraph before the lists.");
+        for (y, labels) in [(540.0, ["1.", "2."]), (490.0, ["3.", "4."]), (440.0, ["5.", "6."])] {
+            let l = labelled_list(&mut d, None, y, &labels); d.set(l, "A", list_numbering("Decimal")); d.para(None, 0, y - 30.0, " ");
+        }
+        d.finish()
+    };
+    "list-tagging-split-bullets" => "two lists with the same bullet, with an empty paragraph between them", || {
+        let mut d = basic(); for y in [620.0, 560.0] { bulleted_list(&mut d, y, '\u{2022}', y == 620.0); d.para(None, 0, y - 30.0, " "); } d.finish()
+    };
+    "list-tagging-other-bullets" => "lists with other bullets than the one before, and one after a paragraph", || {
+        let mut d = basic(); for (y, bullet) in [(620.0, '\u{2022}'), (570.0, '\u{25cb}'), (520.0, '\u{2022}')] { bulleted_list(&mut d, y, bullet, true); }
+        d.para(None, 0, 480.0, "A paragraph between two lists."); bulleted_list(&mut d, 460.0, '\u{2022}', true); d.finish()
+    };
     "list-tagging-ok" => "two numbered paragraphs, paragraphs with a decimal number, and lists that start again at 1 or go on after a paragraph", || {
         let mut d = basic(); for (y, text) in [(640.0, "1. One"), (620.0, "2. Two"), (600.0, "1.5 mm"), (580.0, "2.5 mm"), (560.0, "3.5 mm")] { d.para(None, 0, y, text); }
         for (y, labels) in [(540.0, ["1.", "2."]), (500.0, ["1.", "2."]), (440.0, ["3.", "4."])] {

@@ -29,6 +29,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ### What is better
 
+- **Lists with empty paragraphs between their items are found** (`list-tagging`). Many programs write an empty paragraph as the space between two lines, and each one hid the list. PAVE now also notices lists with the same bullet that follow each other directly, which are one list. In our public documents, it finds twice as many places as before.
 - **Web addresses in the text are found one by one** (`url-text/no-link`). Each place is that of the address itself and not of the whole paragraph, and a paragraph can have several. An address with a link on it no longer fails only because the link has no tag (`link-tagging` says that), and the namespaces in a piece of XML are no addresses to follow. E-mail addresses with a hyphen after the `@` are found too.
 - **Four kinds of false alarms less,** all from [real documents](https://github.com/nullptrerror/pave-core/blob/main/docs/accuracy.md#places-to-solve):
   - Text on a sign of a font, such as a white number on a black circle, no longer fails for its contrast with what is below the sign. PAVE does not read the shape of the sign, so it says `text-contrast/not-checked`.

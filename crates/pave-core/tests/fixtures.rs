@@ -2642,11 +2642,32 @@ fn lists_that_are_not_tagged_as_one_are_found() {
             "split",
             "The second of 2 lists in a row goes on with 3.",
         ),
+        (
+            "list-tagging-split-bullets",
+            "split",
+            "2 lists in a row have the same bullet",
+        ),
     ] {
         let expected = [(id.to_string(), context.to_string())];
         assert_eq!(findings_of("list-tagging", name), expected, "{name}");
     }
-    for name in ["struct-list-ok", "list-numbering-ok", "list-tagging-ok"] {
+    // Empty paragraphs between the items are only space.
+    let name = "list-tagging-blanks";
+    let expected = [
+        (
+            "paragraphs",
+            "The first of 3 paragraphs start with 1. and 2.",
+        ),
+        ("split", "The second of 3 lists in a row goes on with 3."),
+    ];
+    let expected = expected.map(|(id, context)| (id.to_string(), context.to_string()));
+    assert_eq!(findings_of("list-tagging", name), expected);
+    for name in [
+        "struct-list-ok",
+        "list-numbering-ok",
+        "list-tagging-ok",
+        "list-tagging-other-bullets",
+    ] {
         assert_eq!(findings_of("list-tagging", name), [], "{name}");
     }
 }
