@@ -98,7 +98,8 @@
       {"file":"GSA/COFFA.gov/assets/files/3-11-2025 COFFA Memo - Single Audit Extension.pdf","page":2,"bounds":[90,692,211,706],"element":"Document/Sect/L[2]/LI","is":"right"},
       {"file":"CDCgov/influenza-resources/docs/laboratory/LP-520Rev00D - QIAxcel Sample Preparation and Quality Control Procedure.pdf","page":5,"bounds":[77,632,362,643],"element":"Document/L[4]/LI","is":"right"},
       {"file":"SuffolkLITLab/massaccess/html_output/2020-06-09_11.35/pdfs/Housing_Stay_of_Execution.pdf","page":1,"bounds":[72,716,273,734],"element":"Part/L[2]/LI","is":"right"},
-      {"file":"usds/techfar-hub-website-v3/tech-far-hub/static/assets/files/TechFAR Handbook_2014-08-07.pdf","page":5,"bounds":[72,656,209,667],"element":"Part/L[2]/LI","is":"right"}
+      {"file":"usds/techfar-hub-website-v3/tech-far-hub/static/assets/files/TechFAR Handbook_2014-08-07.pdf","page":5,"bounds":[72,656,209,667],"element":"Part/L[2]/LI","is":"right"},
+      {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-5762-722238.pdf","page":5,"bounds":[72,706,217,720],"element":"Sect[2]/L[2]/LI","is":"right"}
     ],
     "heading-text/in-paragraph": [
       {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/486832.pdf","page":17,"bounds":[100,704,516,720],"element":"Part/Sect[2]/P[26]","is":"right"},
@@ -116,7 +117,6 @@
       {"file":"apache/tika/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testMicrosoftIRMServices.pdf","page":1,"bounds":[72,581,360,618],"element":"Part/P[5]","is":"right"},
       {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-5762-722238.pdf","page":1,"bounds":[206,694,409,708],"element":"Sect[1]/heading 1","is":"right"},
       {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-5809-509329.pdf","page":1,"bounds":[72,720,429,738],"element":"Sect/LRI Heading 1[1]","is":"right"},
-      {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/SpecificTestDocuments/0000281.pdf","page":1,"bounds":[173,612,422,646],"element":"Document/P[1]","is":"right"},
       {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/495712.pdf","page":8,"bounds":[192,665,415,686],"element":"Sect[10]/TextBox[1]/heading 9[2]","is":"right"},
       {"file":"pdfcpu/pdfcpu/pkg/testdata/go.pdf","page":17,"bounds":[119,522,669,571],"element":"Slide[17]/Textbox[1]/P","is":"right"},
       {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/503492.pdf","page":1,"bounds":[207,706,408,720],"element":"Sect/Normal[1]","is":"right"},
@@ -131,7 +131,21 @@
       {"file":"canada-ca/PCTF-CCP/Version1_0/Public Sector Profile of the PCTF Version 1.0 Recommendation Deck v0.6 (2019-07-04).pdf","page":21,"bounds":[172,497,549,521],"element":"Slide[21]/Textbox/P","is":"right"},
       {"file":"GSA/COFFA.gov/assets/files/Uniform Guidance _Reference Guides FINAL 4-2024.pdf","page":1,"bounds":[65,602,111,613],"element":"Document/P[4]","is":"right"},
       {"file":"canada-ca/ucvdcc/docs/2020-08-13 Tell-Us-Once-Prototype-Summary-Report (EN).pdf","page":38,"bounds":[60,496,497,524],"element":"Sect[38]/Textbox[1]/P","is":"right"},
-      {"file":"GSA/idmanagement.gov/docs/archived/fpki-fbca-cp-2305.pdf","page":1,"bounds":[90,525,342,538],"element":"Document/P[9]","is":"unclear","why":"A bold line of a form with a label and its value. It can be a heading or a paragraph."}
+      {"file":"GSA/idmanagement.gov/docs/archived/fpki-fbca-cp-2305.pdf","page":1,"bounds":[90,525,342,538],"element":"Document/P[9]","is":"unclear","why":"A bold line of a form with a label and its value. It can be a heading or a paragraph."},
+      {"file":"codeforamerica/court.atlantaga.gov/pdfs/ModuleIIIwebrev.3.27.17.pdf","page":1,"bounds":[201,742,407,756],"element":"Part/P[1]","is":"right"},
+      {"file":"WorldHealthOrganization/smart-trust/input/images/GDHCN_Administrative_and_Operational_Framework.pdf","page":16,"bounds":[72,709,224,723],"element":"Document/P[104]","is":"right"}
+    ],
+    "heading-text/in-text": [
+      {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-5809-509329.pdf","page":1,"bounds":[291,580,453,592],"element":"Sect/TextBox[1]/P","is":"right"},
+      {"file":"mozilla/pdf.js/test/pdfs/issue9972-1.pdf","page":1,"bounds":[24,312,105,322],"element":"Part/Sect/P[7]","is":"right"},
+      {"file":"Hopding/pdf-lib/assets/pdfs/examples/modify_document.pdf","page":1,"bounds":[251,205,369,222],"element":"Document/Part[2]/Part","is":"right"},
+      {"file":"SuffolkLITLab/massaccess/html_output/2020-10-31_22.43/pdfs/Notice_of_Limited_Appearance.pdf","page":1,"bounds":[206,753,448,773],"element":"Document/Page/Sect[1]/Div[2]/P","is":"right"},
+      {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/SpecificTestDocuments/0000281.pdf","page":1,"bounds":[173,630,422,646],"element":"Document/P[1]","is":"right"},
+      {"file":"usds/techfar-hub-website-v3/tech-far-hub/static/assets/files/rainbo-case-study.pdf","page":10,"bounds":[72,690,229,704],"element":"Document/NonStruct/Div[10]/NonStruct","is":"right"},
+      {"file":"mozilla/pdf.js/test/pdfs/issue9972-3.pdf","page":1,"bounds":[9,633,134,643],"element":"Part/P[1]","is":"right"},
+      {"file":"GSA/Assets.Section508.gov/assets/files/Using-DevTools-for-Manual-Accessibility-Inspection-2024-AUG-ITACM.pdf","page":44,"bounds":[73,250,174,282],"element":"Document/P[56]","is":"unclear","why":"A word above the answer on a slide. It could be a heading, and also a label."},
+      {"file":"WorldHealthOrganization/who-iris/uploads/9789240101197-eng/9789240101197-eng.pdf","page":45,"bounds":[43,330,150,344],"element":"Document/Article/Story[585]/Callout_box","is":"right"},
+      {"file":"alphagov/government-service-design-manual/service-manual/assets/documents/print-forms/template-form.pdf","page":5,"bounds":[62,259,114,272],"element":"Document/Article/Story[39]/Form_panel[2]","is":"wrong","why":"The label of a check box, with an explanation below it."}
     ],
     "heading-text/paragraph": [
       {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/iron-ore-q2-q3-2013.pdf","page":7,"bounds":[34,67,477,136],"element":"Document/Article/Story[4]/NormalParagraphStyle/H3","is":"right"},

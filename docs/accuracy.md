@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**459 of 482 judged places are right (95.2 %).** Unclear: 23. Not judged yet: 13. No longer reported: 46 wrong and 1 right ones. Checked by a person: 0.
+**470 of 494 judged places are right (95.1 %).** Unclear: 24. Not judged yet: 0. No longer reported: 46 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -164,9 +164,9 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `drawn-text/no-alternative` | 1 | 3 | 3 | 0 | 0 | 6 | 0 | 0 |
 | `field-name-quality/placeholder` | 8 | 9 | 6 | 1 | 0 | 0 | 0 | 0 |
 | `header-cells/contradictory-scope` | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 |
-| `heading-text/in-list` | 13 | 81 | 16 | 0 | 0 | 0 | 0 | 1 |
-| `heading-text/in-paragraph` | 113 | 1062 | 23 | 3 | 4 | 0 | 1 | 2 |
-| `heading-text/in-text` | 14 | 30 | 0 | 0 | 0 | 0 | 0 | 10 |
+| `heading-text/in-list` | 14 | 83 | 17 | 0 | 0 | 0 | 0 | 0 |
+| `heading-text/in-paragraph` | 114 | 1068 | 25 | 3 | 4 | 0 | 0 | 0 |
+| `heading-text/in-text` | 14 | 30 | 8 | 1 | 1 | 0 | 0 | 0 |
 | `heading-text/paragraph` | 9 | 14 | 9 | 1 | 0 | 1 | 0 | 0 |
 | `heading-text/split` | 3 | 3 | 1 | 1 | 1 | 1 | 0 | 0 |
 | `heading-text/title-level` | 3 | 3 | 3 | 0 | 0 | 0 | 0 | 0 |
@@ -225,6 +225,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | Wrong | `heading-text/in-paragraph` | Large sample text, and no heading. | [kitchen-sink-accessible.pdf](https://github.com/foliojs/pdfkit/blob/db4c2b7fb85bc59a5371931aedda4e41a567bbc2/examples/kitchen-sink-accessible.pdf), p. 1 |
 | Wrong | `heading-text/in-paragraph` | A link in large type, and no heading. | [kitchen-sink-accessible.pdf](https://github.com/foliojs/pdfkit/blob/db4c2b7fb85bc59a5371931aedda4e41a567bbc2/examples/kitchen-sink-accessible.pdf), p. 4 |
 | Wrong | `heading-text/in-paragraph` | The name of the agency that sends the notice. The title is three lines below. | [PDFBOX-6261-085992.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/org/apache/pdfbox/pdmodel/documentinterchange/logicalstructure/PDFBOX-6261-085992.pdf), p. 1 |
+| Wrong | `heading-text/in-text` | The label of a check box, with an explanation below it. | [template-form.pdf](https://github.com/alphagov/government-service-design-manual/blob/4efa105e0dde7beb862f99253f118e140da8d487/service-manual/assets/documents/print-forms/template-form.pdf), p. 5 |
 | Wrong | `heading-text/paragraph` | A question of a list of questions and answers, with an example. It is long, and still the heading of its answer. | [2 CFR Revised FAQs.pdf](https://github.com/GSA/COFFA.gov/blob/b565b609bbaf5dc5879118af9c53dfd8f8a69107/assets/files/2%20CFR%20Revised%20FAQs.pdf), p. 16 |
 | Wrong | `heading-text/split` | Two labels of a form. The first belongs to one field, and the second to the columns below it. | [md502CR-TY2023.pdf](https://github.com/codeforamerica/vita-min/blob/bdfa953b96219dd8d854a8861a03d5efd85cab4c/app/lib/pdfs/md502CR-TY2023.pdf), p. 2 |
 | Wrong | `list-tagging/paragraphs` | A table of contents, and no list. It needs a `TOC`. | [cgu_api_sfip_r2p_bac_a_sable_2025_v3.0.pdf](https://github.com/etalab/data_pass/blob/19658fc0a744de42bbde669d51625afe1e1583fb/public/cgus/dgfip/cgu_api_sfip_r2p_bac_a_sable_2025_v3.0.pdf), p. 3 |
@@ -240,12 +241,12 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | Wrong | `text-contrast/artifact` | An area covers the text, so nobody sees it. | [suivi-et-évaluation-du-programme-eig.pdf](https://github.com/etalab/site-aic-v2/blob/6c0fea967ca285d25128777fd39772502db78478/site/static/img/suivi-et-%C3%A9valuation-du-programme-eig.pdf), p. 5 |
 | Wrong | `url-text/no-link` | The name of an XML namespace, in a sentence about it. | [xdp_2.0.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/xdp_2.0.pdf), p. 9 |
 | Wrong | `url-text/no-link` | An example of an address, which does not exist. | [fpki-profiles-pivi-13.pdf](https://github.com/GSA/idmanagement.gov/blob/b52f7abb3180c3b1beee0c088aaca10cf5989e30/docs/archived/fpki-profiles-pivi-13.pdf), p. 9 |
-| Right, but no longer reported | `heading-text/in-paragraph` |  | [0000281.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/SpecificTestDocuments/0000281.pdf), p. 1 |
 | Unclear | `artifact-text/in-body` | The label of a field. The name of the field (`/TU`) says the same, so people hear it. | [Notice_of_Limited_Appearance.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2020-10-31_22.43/pdfs/Notice_of_Limited_Appearance.pdf), p. 1 |
 | Unclear | `change-on-input/unexpected` | The script sends the form, but only after the Enter key. | [0000505.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/SpecificTestDocuments/0000505.pdf), p. 1 |
 | Unclear | `heading-text/in-paragraph` | A line with amounts below a title. The page content calls it a heading, and the structure does not. | [PDFBOX-4417-001031.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/merge/PDFBOX-4417-001031.pdf), p. 1, [PDFBOX-4417-001031.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/merge/PDFBOX-4417-001031.pdf), p. 1 |
 | Unclear | `heading-text/in-paragraph` | A bold sentence that leads to a list. It can be a heading or a paragraph. | [ModuleIIIwebrev.3.27.17.pdf](https://github.com/codeforamerica/court.atlantaga.gov/blob/91087df926deb079ac1e132db5b19df6893d55da/pdfs/ModuleIIIwebrev.3.27.17.pdf), p. 1 |
 | Unclear | `heading-text/in-paragraph` | A bold line of a form with a label and its value. It can be a heading or a paragraph. | [fpki-fbca-cp-2305.pdf](https://github.com/GSA/idmanagement.gov/blob/b52f7abb3180c3b1beee0c088aaca10cf5989e30/docs/archived/fpki-fbca-cp-2305.pdf), p. 1 |
+| Unclear | `heading-text/in-text` | A word above the answer on a slide. It could be a heading, and also a label. | [Using-DevTools-for-Manual-Accessibility-Inspection-2024-AUG-ITACM.pdf](https://github.com/GSA/Assets.Section508.gov/blob/c1d8f46b9cca483e744772229b91bbfcb8665381/assets/files/Using-DevTools-for-Manual-Accessibility-Inspection-2024-AUG-ITACM.pdf), p. 44 |
 | Unclear | `heading-text/split` | The names of a country and of its ministry. They can be one heading or two. | [en-1646133327-The Citizens Budget for the Financial year 2021_21 FINAL.pdf](https://github.com/worldbank/budget-and-expenditure-documents/blob/5ce0a8966d6ab4ec3d2cfa933060d8a6922ed6b1/Tanzania/Budget/Initial/2022/en-1646133327-The%20Citizens%20Budget%20for%20the%20Financial%20year%202021_21%20FINAL.pdf), p. 1 |
 | Unclear | `link-color/similar` | A row of links in the footer. The lines between them also show that they are links. | [webCapture.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/pdfCabinetOfHorrors/webCapture.pdf), p. 3 |
 | Unclear | `list-tagging/paragraphs` | Numbered rows of a form. A table fits better than a list. | [testPDF_XFA_govdocs1_258578.pdf](https://github.com/apache/tika/blob/67c71c1e8724d951ff2190a8f5e9940fcb825a0b/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDF_XFA_govdocs1_258578.pdf), p. 1 |
@@ -256,9 +257,6 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | Unclear | `table-shape/irregular-row` | The element has no content on a page, so nobody can see what it stands for. | [issue-90-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/issue-90-example.pdf) |
 | Unclear | `text-contrast/below-aa` | A watermark. It can be meant as decoration. | [issue17069.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/issue17069.pdf), p. 1 |
 | Unclear | `url-text/no-link` | The same address is a link just before it. | [436840.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/436840.pdf), p. 11 |
-| Not judged yet | `heading-text/in-list` |  | [PDFBOX-5762-722238.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/merge/PDFBOX-5762-722238.pdf), p. 5 |
-| Not judged yet | `heading-text/in-paragraph` |  | [ModuleIIIwebrev.3.27.17.pdf](https://github.com/codeforamerica/court.atlantaga.gov/blob/91087df926deb079ac1e132db5b19df6893d55da/pdfs/ModuleIIIwebrev.3.27.17.pdf), p. 1, [GDHCN_Administrative_and_Operational_Framework.pdf](https://github.com/WorldHealthOrganization/smart-trust/blob/dd60f67729d45e5d5139c91b596ee657995b3f7c/input/images/GDHCN_Administrative_and_Operational_Framework.pdf), p. 16 |
-| Not judged yet | `heading-text/in-text` |  | [PDFBOX-5809-509329.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/merge/PDFBOX-5809-509329.pdf), p. 1, [issue9972-1.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/issue9972-1.pdf), p. 1, [modify_document.pdf](https://github.com/Hopding/pdf-lib/blob/93dd36e85aa659a3bca09867d2d8fac172501fbe/assets/pdfs/examples/modify_document.pdf), p. 1, [Notice_of_Limited_Appearance.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2020-10-31_22.43/pdfs/Notice_of_Limited_Appearance.pdf), p. 1, [0000281.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/SpecificTestDocuments/0000281.pdf), p. 1, [rainbo-case-study.pdf](https://github.com/usds/techfar-hub-website-v3/blob/963cb7aa835bff3556c555f657e73877cd1116f4/tech-far-hub/static/assets/files/rainbo-case-study.pdf), p. 10, [issue9972-3.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/issue9972-3.pdf), p. 1, [Using-DevTools-for-Manual-Accessibility-Inspection-2024-AUG-ITACM.pdf](https://github.com/GSA/Assets.Section508.gov/blob/c1d8f46b9cca483e744772229b91bbfcb8665381/assets/files/Using-DevTools-for-Manual-Accessibility-Inspection-2024-AUG-ITACM.pdf), p. 44, [9789240101197-eng.pdf](https://github.com/WorldHealthOrganization/who-iris/blob/bc7e22c3f6ee56bcf59b4f9a24edfa34df8ab707/uploads/9789240101197-eng/9789240101197-eng.pdf), p. 45, [template-form.pdf](https://github.com/alphagov/government-service-design-manual/blob/4efa105e0dde7beb862f99253f118e140da8d487/service-manual/assets/documents/print-forms/template-form.pdf), p. 5 |
 
 <!-- END judged places -->
 
@@ -273,7 +271,7 @@ The figures above say how often a finding is right. These say how much of what i
 | Pages drawn on | Pages | Mistakes | Found when they were drawn | Found now | Found without the place | Missed |
 | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 93 (64.6 %) | 10 | 41 |
-| 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 74 (64.9 %) | 16 | 24 |
+| 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 75 (65.8 %) | 15 | 24 |
 | 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 80 (69.6 %) | 5 | 30 |
 | 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 93 (68.9 %) | 11 | 31 |
 
@@ -281,7 +279,7 @@ On all these pages:
 
 | What is wrong | Mistakes | Found | Found without the place | Missed |
 | --- | --- | --- | --- | --- |
-| A heading has no heading tag. | 123 | 68 | 42 | 13 |
+| A heading has no heading tag. | 123 | 69 | 41 | 13 |
 | The text is read in another order than a person would. | 20 | 3 | 0 | 17 |
 | Readers get other characters than the page shows, or none. | 19 | 9 | 0 | 10 |
 | A picture with a meaning has no text. | 25 | 16 | 0 | 9 |
@@ -415,7 +413,7 @@ This is the list for the next rules.
 | A heading has no heading tag. | 4 | [225188.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/225188.pdf), p. 1 | “HHS NON-OVERLAP SELECT AGENTS AND TOXINS”. (72 683 296 693)<br>“USDA HIGH CONSEQUENCE LIVESTOCK PATHOGENS AND TOXINS”. (324 683 511 714)<br>“HIGH CONSEQUENCE LIVESTOCK PATHOGENS AND TOXINS/ SELECT AGENTS”. (72 300 300 321)<br>“LISTED PLANT PATHOGENS”. (324 404 448 414) |
 | A heading has no heading tag. | 2 | [scotus-transcript-p1.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/scotus-transcript-p1.pdf), p. 1 | The title. (148 713 443 727)<br>“APPEARANCES:”. (126 352 212 365) |
 | A heading has no heading tag. | 2 | [PDFBOX-4417-054080.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/merge/PDFBOX-4417-054080.pdf), p. 1 | The title. (231 727 380 733)<br>“WATER-DISCHARGE RECORDS”. (258 671 349 677) |
-| A heading has no heading tag. | 5 | [chrome-text-selection-markedContent.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/chrome-text-selection-markedContent.pdf), p. 1 | The title. (27 485 179 518)<br>“Growth and profitability improvement expected in guidance”. (27 58 302 71)<br>“Business risk”. (786 484 858 499)<br>“Valuation risk”. (786 427 861 442)<br>“Guidance”. (670 98 720 113) |
+| A heading has no heading tag. | 4 | [chrome-text-selection-markedContent.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/chrome-text-selection-markedContent.pdf), p. 1 | The title. (27 485 179 518)<br>“Business risk”. (786 484 858 499)<br>“Valuation risk”. (786 427 861 442)<br>“Guidance”. (670 98 720 113) |
 | A heading has no heading tag. | 1 | [ClipPathLetterFilter-Test1.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/Documents/ClipPathLetterFilter-Test1.pdf), p. 50 | “Kur riski yönetimi (devamı)”. (72 647 196 659) |
 | A heading has no heading tag. | 1 | [PDFBOX-5762-722238.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/merge/PDFBOX-5762-722238.pdf), p. 7 | Tagged as a list with one item. (72 694 402 708) |
 | A heading has no heading tag. | 1 | [usageRights.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/signatures/adbe.pkcs7.detached/usageRights.pdf), p. 2 | “Step 4 (optional).”. (317 307 393 318) |
@@ -549,7 +547,7 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-26 | Headings that are in one element with their text, titles of forms, and small capitals | 233 | 181 | 32 | 42 | 2089 of 2157 | 257 | 459 of 460 | 23 of 69 | 93 of 144 | 247 of 364 |
+| 2026-12-26 | Headings that are in one element with their text, titles of forms, and small capitals | 233 | 181 | 32 | 42 | 2089 of 2157 | 257 | 470 of 470 | 24 of 70 | 93 of 144 | 248 of 364 |
 | 2026-12-26 | [No false alarms about captions in contents, titles of slides, and styles chosen for their looks](https://github.com/nullptrerror/pave-core/commit/4824c07) | 233 | 181 | 32 | 42 | 2089 of 2157 | 257 | 460 of 460 | 23 of 69 | 88 of 144 | 237 of 364 |
 | 2026-12-26 | [Nothing about what nobody can see or hear: blanks, transparent pictures, covered text](https://github.com/nullptrerror/pave-core/commit/6978886) | 233 | 181 | 32 | 42 | 2089 of 2157 | 257 | 459 of 460 | 39 of 69 | 88 of 144 | 237 of 364 |
 | 2026-12-26 | [Silent words, and several paragraphs in any element (`actual-text`, `paragraph-text`)](https://github.com/nullptrerror/pave-core/commit/2c7c575) | 233 | 181 | 32 | 42 | 2089 of 2157 | 257 | 459 of 460 | 63 of 69 | 88 of 144 | 237 of 364 |

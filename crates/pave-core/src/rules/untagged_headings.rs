@@ -370,7 +370,9 @@ fn text_below<'a>(block: &Block, next: &'a [Block], usual: &Usual) -> Option<&'a
             if below.characters >= LEAST_BELOW {
                 // The text of a drawing or a table is often smaller.
                 let is_usual = block.size.max(below.size) >= SMALLER * usual.size;
-                let is_text = usual.is_smaller_than(block) || !is_entry(&below.text);
+                let is_text = usual.is_smaller_than(block)
+                    || below.characters > LONGEST
+                    || !is_entry(&below.text);
                 return (is_usual && is_text).then_some(below);
             }
             between += 1;
