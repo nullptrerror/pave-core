@@ -1410,6 +1410,21 @@ fixtures! { document;
         ])
         .finish()
     };
+    "doc-lang-other-words" => "an English document with a French text, a German one, and one that is two short paragraphs: without a language of their own, and with one; an English text marked as German; Spanish names and the title of a French song", || {
+        texts_in_scripts(&[
+            (None, "The water is in the well and not on the street."),
+            (None, "L’eau de la ville est dans le puits et sur la place."),
+            (None, "Das Wasser ist in dem Brunnen und nicht auf der Straße."),
+            (Some("fr"), "L’eau de la ville est dans le puits et sur la place."),
+            (Some("de"), "The water is in the well and not on the street."),
+            (None, "L'eau est dans le puits."),
+            (None, "Le puits est sur la place."),
+            (Some("en-GB"), "The song is called Non, je ne regrette rien."),
+            (Some("en-GB"), "María de la Cruz, Juan de los Santos, Ana de la Vega"),
+            (Some("eu"), "The water is in the well and not on the street."),
+        ])
+        .finish()
+    };
     "doc-span-lang-empty" => "a Span with an empty /Lang in an English document", || {
         let mut d = basic(); let p = d.elem(None, "P"); let s = d.elem(Some(p), "Span"); d.set(s, "Lang", text_string(""));
         d.text(s, 0, 72.0, 620.0, 12.0, "Text in no language."); d.finish()

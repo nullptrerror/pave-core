@@ -489,6 +489,14 @@ pub const RULES: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "language-words",
+        &[
+            "Matterhorn 11-007",
+            "WCAG 2.2, 3.1.1 (A)",
+            "WCAG 2.2, 3.1.2 (AA)",
+        ],
+    ),
+    (
         "layer-auto-state",
         &[
             "ISO 14289-1:2014, 7.10",

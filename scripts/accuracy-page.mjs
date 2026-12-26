@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { totalsOfDocuments } from './accuracy-documents.mjs';
 import { totalsOfJudged } from './accuracy-judged.mjs';
-import { OUTCOMES, totalsOfPages } from './accuracy-pages.mjs';
+import { OUTCOMES, pagesOfLine, totalsOfPages, whenDrawn } from './accuracy-pages.mjs';
 import { currentReasons } from './accuracy-reasons.mjs';
 
 const docs = fileURLToPath(new URL('../docs', import.meta.url));
@@ -182,26 +182,29 @@ function mistakesByKind(pages, kinds) {
 const minute = (time) => time.replace('T', ' ').replace('Z', ' UTC');
 
 /** How many of the mistakes on whole pages PAVE finds, by the drawing of the pages and by what is wrong. */
-export function pagesTable(pageSets, kinds) {
-  const sets = [...pageSets].reverse().map(({ drawn, pages }) => {
+export function pagesTable(pageSets, kinds, history) {
+  const sets = pageSets.map(({ drawn, pages }, i) => {
     const totals = totalsOfPages(pages);
-    return { drawn, totals, all: allMistakes(totals) };
-  });
-  const [{ totals, all }] = sets;
+    const all = allMistakes(totals);
+    const first = whenDrawn(history, drawn, i);
+    return { drawn, totals, all, first: first ? `${first.found} (${percent(first.found, all)})` : '' };
+  }).reverse();
+  const [{ totals, all, first }] = sets;
   const checked = sets.reduce((sum, set) => sum + set.totals.checked, 0);
   const sentences = [
     `**PAVE finds ${totals.found} of ${all} mistakes on the ${totals.pages} newest pages at their place (${percent(totals.found, all)}).**`,
+    ...(first ? [`It was ${first} when they were drawn, before a rule could be made for them.`] : []),
     `For ${totals.unplaced} others, it only says that the document has such a mistake. It misses ${totals.missed}. Pages checked by a person: ${checked}.`,
   ];
-  const columns = ['Mistakes', 'Found', 'Found without the place', 'Missed'];
-  const rows = sets.map(({ drawn, totals: own, all: count }) => {
-    return [minute(drawn), own.pages, count, `${own.found} (${percent(own.found, count)})`, own.unplaced, own.missed];
+  const outcomes = ['Found without the place', 'Missed'];
+  const rows = sets.map(({ drawn, totals: own, all: count, first: before }) => {
+    return [minute(drawn), own.pages, count, before, `${own.found} (${percent(own.found, count)})`, own.unplaced, own.missed];
   });
   const byKind = mistakesByKind(pageSets.flatMap(({ pages }) => pages), kinds).map(({ is, own, counts }) => [is, own.length, ...counts]);
   return [
     sentences.join(' '),
-    table(['Pages drawn on', 'Pages', ...columns], rows),
-    `On all these pages:\n\n${table(['What is wrong', ...columns], byKind)}`,
+    table(['Pages drawn on', 'Pages', 'Mistakes', 'Found when they were drawn', 'Found now', ...outcomes], rows),
+    `On all these pages:\n\n${table(['What is wrong', 'Mistakes', 'Found', ...outcomes], byKind)}`,
   ].join('\n\n');
 }
 
@@ -221,6 +224,14 @@ function historyTable(sets, history) {
     // Without clauses in the reports, nobody can say what a finding is about.
     return [totals.found === null ? `(${totals.other})` : totals.found, totals.clean];
   };
+  // The newest pages, and all others together.
+  const pagesCells = (line) => {
+    const all = pagesOfLine(line);
+    return [all.slice(-1), all.slice(0, -1)].map((own) => {
+      const sum = (count) => own.reduce((total, totals) => total + count(totals), 0);
+      return own.length ? `${sum(({ found }) => found)} of ${sum(allMistakes)}` : '';
+    });
+  };
   const names = Object.keys(sets);
   const columns = ['Date', 'Change', ...names.flatMap((set) => [`${LABELS[set]}: found of ${sets[set].wrong}`, `${LABELS[set]}: pass of ${sets[set].right}`]), 'Documents: also in PAVE, of the clauses that fail in veraPDF', 'Documents: only in PAVE', 'Judged places: right ones that are reported', 'Judged places: wrong ones that are reported', 'Newest pages: mistakes found at their place', 'Earlier pages: the same'];
   const rows = [...history].reverse().map((line) => [
@@ -229,7 +240,7 @@ function historyTable(sets, history) {
     ...names.flatMap((set) => cell(line[set])),
     ...(line.documents ? [`${line.documents.both} of ${line.documents.both + line.documents.verapdf}`, line.documents.pave] : ['', '']),
     ...(line.judged ? [`${line.judged.right} of ${line.judged.right + line.judged.lost}`, `${line.judged.wrong} of ${line.judged.wrong + line.judged.solved}`] : ['', '']),
-    ...['pages', 'earlierPages'].map((part) => (line[part] ? `${line[part].found} of ${allMistakes(line[part])}` : '')),
+    ...pagesCells(line),
   ]);
   return table(columns, rows);
 }
@@ -247,9 +258,9 @@ export function daysFor(first, last) {
 
 const allMistakes = ({ found, unplaced, missed }) => found + unplaced + missed;
 
-/** The share of the wrong files or of the right ones that a line of the history has for a set, if it does. */
+/** The share of the wrong files or of the right ones that a line of the history has for a set or for the newest pages, if it does. */
 function shareOf(sets, line, name, part) {
-  const totals = line[name];
+  const totals = name === 'pages' ? pagesOfLine(line).at(-1) : line[name];
   if (!totals || totals[part] === null) return null;
   return totals[part] / (name === 'pages' ? allMistakes(totals) : sets[name][part === 'found' ? 'wrong' : 'right']);
 }
@@ -328,7 +339,7 @@ export function pageWith({ sets, results, documents, judged, kinds, pageSets }, 
   page = replacePart(page, 'differences', differencesTable(reasons.documents));
   page = replacePart(page, 'judged', judgedTable(judged));
   page = replacePart(page, 'judged places', judgedPlaces(judged, documents));
-  page = replacePart(page, 'pages', pagesTable(pageSets, kinds));
+  page = replacePart(page, 'pages', pagesTable(pageSets, kinds, same));
   page = replacePart(page, 'missed mistakes', missedMistakes(pageSets.flatMap(({ pages }) => pages), kinds, documents));
   page = replacePart(page, 'open files', openFiles(sets, results, reasons.files, JSON.parse(readFileSync(TECHNIQUES, 'utf8'))));
   page = replacePart(page, 'kept files', keptFiles(sets, results, reasons.files));

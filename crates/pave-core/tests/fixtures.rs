@@ -4533,6 +4533,29 @@ fn text_has_the_letters_of_its_language() {
     );
 }
 
+/// The small words of a text say what language it is in, if it has enough of them.
+#[test]
+fn text_has_the_words_of_its_language() {
+    let id = "language-words/other";
+    let places = contexts(id, "doc-lang-other-words");
+    let found: Vec<_> = places.iter().map(|(_, context)| context.as_str()).collect();
+    assert_eq!(
+        found,
+        [
+            "/Lang is \"en-US\", but this looks like French: \"L’eau de la ville est dans le puits et sur la place.\"",
+            "/Lang is \"en-US\", but this looks like German: \"Das Wasser ist in dem Brunnen und nicht auf der Straße.\"",
+            "/Lang is \"de\", but this looks like English: \"The water is in the well and not on the street.\"",
+            "/Lang is \"en-US\", but this looks like French: \"L'eau est dans le puits.\"",
+        ]
+    );
+    // Two paragraphs that are too short on their own are one text.
+    let heights = listed(id, "doc-lang-other-words").into_iter().map(|place| {
+        let [_, _, bottom, _, top] = whole(&place);
+        top - bottom > 24
+    });
+    assert_eq!(heights.collect::<Vec<_>>(), [false, false, false, true]);
+}
+
 /// What the catalog's `/Lang` says about the document's language.
 #[test]
 fn the_document_language_is_a_registered_code() {

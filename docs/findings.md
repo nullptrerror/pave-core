@@ -168,6 +168,14 @@ Clauses: ISO 14289-1:2014, 7.2; ISO 32000-1:2008, 14.9.2; WCAG 2.2, 3.1.2 (AA)
 
 Clauses: ISO 14289-1:2014, 7.2; Matterhorn 11-001; WCAG 2.2, 3.1.2 (AA)
 
+### language-words
+
+- `language-words/other` is a warning: Text is not in its declared language.
+
+**Fix:** If all of the document is in this language, set `/Lang` in the document catalog, in most programs with the language of the document. If it is only a part of the text, mark that part with its language, and the program writes `/Lang` for it. Replace a text such as "Lorem ipsum" with a real one.
+
+Clauses: Matterhorn 11-007; WCAG 2.2, 3.1.1 (A); WCAG 2.2, 3.1.2 (AA)
+
 ### language-script
 
 - `language-script/other` is a warning: Text is not in the script of its declared language.

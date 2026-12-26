@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **532**
+Total fixtures: **533**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -155,6 +155,7 @@ Total fixtures: **532**
 | `pdfs/doc-lang-on-elements.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no /Lang in the catalog, but every element and the XMP title declare a language |
 | `pdfs/doc-lang-on-parts.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no /Lang in the catalog; paragraphs, and Span marked-content sequences in artifacts, each with another /Lang: some name a language, some do not |
 | `pdfs/doc-lang-other-script.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an English document with Russian and Japanese texts: without a language of their own, with one, and too short for a text; mathematical letters |
+| `pdfs/doc-lang-other-words.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an English document with a French text, a German one, and one that is two short paragraphs: without a language of their own, and with one; an English text marked as German; Spanish names and the title of a French song |
 | `pdfs/doc-lang-primary-unknown.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | catalog /Lang abcde (a primary subtag of five letters) |
 | `pdfs/doc-lang-private-use.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | catalog /Lang x-fixture (a private use tag) |
 | `pdfs/doc-metadata-flate-invalid.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | XMP metadata stream declaring /FlateDecode while containing uncompressed XML (ISO 32000-1, 7.3.8.2) |

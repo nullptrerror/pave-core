@@ -22,6 +22,7 @@
     "page-language": "Set `/Lang` in the document catalog to a registered language tag, such as `en-US` or `es`.",
     "part-language": "Correct the `/Lang` of the structure element or of the marked content to a registered language tag, such as `fr`.",
     "text-language": "Set `/Lang` in the document catalog. For text in another language, set it on the structure element of this text.",
+    "language-words": "If all of the document is in this language, set `/Lang` in the document catalog, in most programs with the language of the document. If it is only a part of the text, mark that part with its language, and the program writes `/Lang` for it. Replace a text such as \"Lorem ipsum\" with a real one.",
     "language-script": "Set `/Lang` on the text in the other language, for example with a Span around it.",
     "alt-language": "Set `/Lang` in the document catalog, or on the structure element with the `/Alt`.",
     "actual-text-language": "Set `/Lang` in the document catalog, or on the structure element with the `/ActualText`.",

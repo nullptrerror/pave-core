@@ -61,11 +61,22 @@ export function judgedPages(kinds, pages, documents) {
   });
 }
 
-/** The figures of the newest set, and of all pages before it, if there are any. */
+/** The figures of each set: `pages1` has the pages that were drawn first. */
 export function figuresOfPages(sets) {
-  const figureOf = (pages) => ({ commit: idOfPages(pages), totals: totalsOfPages(pages) });
-  const earlier = sets.slice(0, -1).flatMap(({ pages }) => pages);
-  return { pages: figureOf(sets.at(-1).pages), ...(earlier.length && { earlierPages: figureOf(earlier) }) };
+  return Object.fromEntries(sets.map(({ pages }, i) => [`pages${i + 1}`, { commit: idOfPages(pages), totals: totalsOfPages(pages) }]));
+}
+
+/** What a line of the history has for each set, from the first one to the newest. */
+export function pagesOfLine(line) {
+  const sets = [];
+  while (line[`pages${sets.length + 1}`]) sets.push(line[`pages${sets.length + 1}`]);
+  return sets;
+}
+
+/** What the last version before a drawing finds on its pages. No rule can have been made for them. */
+export function whenDrawn(history, drawn, set) {
+  const before = history.filter(({ date }) => date <= drawn);
+  return before.length ? pagesOfLine(before.at(-1))[set] : undefined;
 }
 
 export function totalsOfPages(pages) {

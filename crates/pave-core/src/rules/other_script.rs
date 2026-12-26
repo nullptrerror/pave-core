@@ -31,27 +31,27 @@ const LINE_GAP: f64 = 1.5;
 const WORD_GAP: f64 = 0.15;
 
 /// A declared language, or none, and the scripts that it is written in, if they are known.
-struct Language {
-    tag: String,
+pub(super) struct Language {
+    pub(super) tag: String,
     scripts: Option<Scripts>,
 }
 
 /// The number of the language of texts for which none is declared.
-const UNDECLARED: usize = 0;
+pub(super) const UNDECLARED: usize = 0;
 /// The number that stands for the language of elements with another text (`/ActualText`).
 const REPLACED: usize = 1;
 
 /// The languages that are declared for the texts, by number.
-struct Languages<'m> {
+pub(super) struct Languages<'m> {
     model: &'m StructureModel<'m>,
-    all: Vec<Language>,
+    pub(super) all: Vec<Language>,
     numbers: FastMap<String, usize>,
     document: usize,
     elements: Vec<usize>,
 }
 
 impl<'m> Languages<'m> {
-    fn new(model: &'m StructureModel<'m>, document: Option<&str>) -> Self {
+    pub(super) fn new(model: &'m StructureModel<'m>, document: Option<&str>) -> Self {
         let none = || Language {
             tag: String::new(),
             scripts: None,
@@ -100,7 +100,7 @@ impl<'m> Languages<'m> {
     }
 
     /// The number of the language of content with these marks, and the element that it is in.
-    fn of(&mut self, marks: &[Arc<Mark>]) -> (usize, Option<usize>) {
+    pub(super) fn of(&mut self, marks: &[Arc<Mark>]) -> (usize, Option<usize>) {
         for mark in marks.iter().rev() {
             let owner = mark.owner.as_deref().filter(|_| mark.mcid.is_some());
             if let Some(element) = owner.and_then(|owner| self.model.index_of(owner)) {
@@ -189,14 +189,14 @@ impl Run {
 }
 
 /// What there is between two strings that are painted one after the other.
-enum Between {
+pub(super) enum Between {
     Nothing,
     Space,
     /// The second one belongs to another text.
     End,
 }
 
-fn between(last: Bounds, next: Bounds) -> Between {
+pub(super) fn between(last: Bounds, next: Bounds) -> Between {
     let height = next.top - next.bottom;
     let lines = (last.bottom - next.top).max(next.bottom - last.top);
     let gap = (next.left - last.right).max(last.left - next.right);
@@ -209,7 +209,7 @@ fn between(last: Bounds, next: Bounds) -> Between {
     }
 }
 
-fn is_read(leaf: &Leaf) -> bool {
+pub(super) fn is_read(leaf: &Leaf) -> bool {
     leaf.kind == LeafKind::Text
         && !leaf.artifact
         && is_shown(leaf)
