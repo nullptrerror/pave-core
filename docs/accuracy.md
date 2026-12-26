@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**480 of 503 judged places are right (95.4 %).** Unclear: 24. Not judged yet: 0. No longer reported: 47 wrong and 0 right ones. Checked by a person: 0.
+**480 of 503 judged places are right (95.4 %).** Unclear: 24. Not judged yet: 7. No longer reported: 47 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -192,6 +192,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `table-cells/missing` | 73 | 643 | 12 | 1 | 3 | 0 | 0 | 0 |
 | `table-cells/one-line` | 24 | 113 | 9 | 0 | 7 | 0 | 0 | 0 |
 | `table-shape/irregular-row` | 41 | 487 | 15 | 0 | 1 | 0 | 0 | 0 |
+| `table-tagging/paragraphs` | 3 | 28 | 0 | 0 | 0 | 0 | 0 | 7 |
 | `tagged-drawing/no-figure` | 82 | 542 | 17 | 0 | 0 | 2 | 0 | 0 |
 | `tagged-image/no-alternative` | 16 | 66 | 15 | 0 | 0 | 3 | 0 | 0 |
 | `text-contrast/artifact` | 21 | 1770 | 18 | 1 | 0 | 1 | 0 | 0 |
@@ -257,6 +258,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | Unclear | `table-shape/irregular-row` | The element has no content on a page, so nobody can see what it stands for. | [issue-90-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/issue-90-example.pdf) |
 | Unclear | `text-contrast/below-aa` | A watermark. It can be meant as decoration. | [issue17069.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/issue17069.pdf), p. 1 |
 | Unclear | `url-text/no-link` | The same address is a link just before it. | [436840.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/436840.pdf), p. 11 |
+| Not judged yet | `table-tagging/paragraphs` |  | [495712.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/495712.pdf), p. 3, [PDFBOX-4417-054080.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/merge/PDFBOX-4417-054080.pdf), p. 1, [ClipPathLetterFilter-Test1.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/Documents/ClipPathLetterFilter-Test1.pdf), p. 31, [PDFBOX-4417-054080.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/merge/PDFBOX-4417-054080.pdf), p. 2, [ClipPathLetterFilter-Test1.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/Documents/ClipPathLetterFilter-Test1.pdf), p. 24, [PDFBOX-4417-054080.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/merge/PDFBOX-4417-054080.pdf), p. 1, [ClipPathLetterFilter-Test1.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/Documents/ClipPathLetterFilter-Test1.pdf), p. 45 |
 
 <!-- END judged places -->
 
@@ -271,7 +273,7 @@ The figures above say how often a finding is right. These say how much of what i
 | Pages drawn on | Pages | Mistakes | Found when they were drawn | Found now | Found without the place | Missed |
 | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 93 (64.6 %) | 10 | 41 |
-| 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 75 (65.8 %) | 15 | 24 |
+| 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 77 (67.5 %) | 15 | 22 |
 | 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 80 (69.6 %) | 5 | 30 |
 | 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 93 (68.9 %) | 11 | 31 |
 
@@ -289,11 +291,11 @@ On all these pages:
 | The header or footer of the page, or something else that nobody needs, is read as text. | 11 | 4 | 0 | 7 |
 | A list has no list tags. | 7 | 1 | 0 | 6 |
 | A list has several list tags, or a list in it is not in its item. | 7 | 1 | 0 | 6 |
-| A table has no table tags. | 5 | 0 | 0 | 5 |
 | Header cells are tagged as data, or do not say what they belong to. | 31 | 27 | 0 | 4 |
 | A decoration is tagged as content. | 17 | 14 | 0 | 3 |
 | The name of a form field does not say what belongs into it. | 13 | 10 | 0 | 3 |
 | The rows or columns of a table are not those that the page shows. | 6 | 3 | 0 | 3 |
+| A table has no table tags. | 5 | 2 | 0 | 3 |
 | Nothing, or only the colour, shows that a text is a link. | 5 | 2 | 0 | 3 |
 | Only the look of a text says something that matters. | 3 | 0 | 0 | 3 |
 | The tags do not say where a note starts and ends. | 3 | 0 | 0 | 3 |
@@ -332,7 +334,7 @@ Does the report about the document name such a mistake, at any place in it? That
 | The newest pages: a failure of PDF/UA | 32 of 144 | 31 of 144 |
 | The newest pages: any finding | 117 of 144 | 31 of 144 |
 | All pages: a failure of PDF/UA | 122 of 508 | 131 of 508 |
-| All pages: any finding | 417 of 508 | 131 of 508 |
+| All pages: any finding | 419 of 508 | 131 of 508 |
 
 Only veraPDF names 3 of them: The date from which the rates apply is an artifact. ([pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2) The check boxes are only drawn, so nobody hears which one has a cross. ([150109DSP-Milw-505-90D.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/150109DSP-Milw-505-90D.pdf), p. 1) The title is an artifact. ([508_Leadership_Core_Competency_Model.pdf](https://github.com/GSA/Assets.Section508.gov/blob/c1d8f46b9cca483e744772229b91bbfcb8665381/assets/files/508_Leadership_Core_Competency_Model.pdf), p. 1)
 
@@ -370,7 +372,7 @@ veraPDF cannot read [Motion_to_Dismiss_CRA_JV.pdf](https://github.com/SuffolkLIT
 | A list has no list tags. | 7 | 0 | 2 | 0 |
 | A list has several list tags, or a list in it is not in its item. | 7 | 0 | 3 | 0 |
 | A web address, or a text that looks like a link, is none. | 6 | 0 | 6 | 0 |
-| A table has no table tags. | 5 | 0 | 0 | 0 |
+| A table has no table tags. | 5 | 0 | 2 | 0 |
 | Nothing, or only the colour, shows that a text is a link. | 5 | 0 | 2 | 0 |
 | Only the look of a text says something that matters. | 3 | 0 | 0 | 0 |
 | A formula has no Formula tag. | 1 | 0 | 0 | 0 |
@@ -495,11 +497,6 @@ This is the list for the next rules.
 | A list has several list tags, or a list in it is not in its item. | 1 | [apl-10001-tyco.pdf](https://github.com/GSA/idmanagement.gov/blob/b52f7abb3180c3b1beee0c088aaca10cf5989e30/docs/apl-10001-tyco.pdf), p. 2 | The inner list is not in the item that it belongs to. (108 500 403 614) |
 | A list has several list tags, or a list in it is not in its item. | 1 | [en-1646133327-The Citizens Budget for the Financial year 2021_21 FINAL.pdf](https://github.com/worldbank/budget-and-expenditure-documents/blob/5ce0a8966d6ab4ec3d2cfa933060d8a6922ed6b1/Tanzania/Budget/Initial/2022/en-1646133327-The%20Citizens%20Budget%20for%20the%20Financial%20year%202021_21%20FINAL.pdf), p. 13 | The items of the inner lists are items of the outer one. (30 84 577 673) |
 | A list has several list tags, or a list in it is not in its item. | 1 | [ModI-(webversion).pdf](https://github.com/codeforamerica/court.atlantaga.gov/blob/91087df926deb079ac1e132db5b19df6893d55da/pdfs/ModI-(webversion).pdf), p. 1 | The list is directly in another list. (144 428 562 472) |
-| A table has no table tags. | 1 | [RA_CI.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/RA_CI.pdf), p. 5 | The table is one figure. (42 438 570 590) |
-| A table has no table tags. | 1 | [PDFBOX-4417-054080.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/merge/PDFBOX-4417-054080.pdf), p. 1 | Two tables are lines with blanks. (85 118 526 516) |
-| A table has no table tags. | 1 | [ClipPathLetterFilter-Test1.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/Documents/ClipPathLetterFilter-Test1.pdf), p. 50 | The table is one text. (72 147 539 506) |
-| A table has no table tags. | 1 | [AS APPROVED DB2022_30.11.21.pdf](https://github.com/worldbank/budget-and-expenditure-documents/blob/5ce0a8966d6ab4ec3d2cfa933060d8a6922ed6b1/Kiribati/Budget/Initial/2022/AS%20APPROVED%20DB2022_30.11.21.pdf), p. 55 | The table is a figure with one text. (72 67 767 523) |
-| A table has no table tags. | 1 | [Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2021-07-22_17.10/pdfs/Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf), p. 2 | The table of the children is several texts. (100 473 573 670) |
 | Header cells are tagged as data, or do not say what they belong to. | 2 | [pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2 | The names of the three groups of rows are data. (13 509 55 520)<br>The names of the loans are data. (12 175 100 498) |
 | Header cells are tagged as data, or do not say what they belong to. | 1 | [with_xfa_fields.pdf](https://github.com/Hopding/pdf-lib/blob/93dd36e85aa659a3bca09867d2d8fac172501fbe/assets/pdfs/with_xfa_fields.pdf), p. 1 | The headers of three columns are not in the table. (253 517 547 525) |
 | Header cells are tagged as data, or do not say what they belong to. | 1 | [apl-10001-tyco.pdf](https://github.com/GSA/idmanagement.gov/blob/b52f7abb3180c3b1beee0c088aaca10cf5989e30/docs/apl-10001-tyco.pdf), p. 2 | The words before the values are data. (90 142 241 467) |
@@ -511,6 +508,9 @@ This is the list for the next rules.
 | The rows or columns of a table are not those that the page shows. | 1 | [iron-ore-q2-q3-2013.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/Documents/iron-ore-q2-q3-2013.pdf), p. 7 | Each line of a cell is a row of its own. (38 154 561 807) |
 | The rows or columns of a table are not those that the page shows. | 1 | [9789240093362-eng.pdf](https://github.com/WorldHealthOrganization/who-iris/blob/bc7e22c3f6ee56bcf59b4f9a24edfa34df8ab707/uploads/9789240093362-eng/9789240093362-eng.pdf), p. 36 | Four rows have no cell for the symbol, so the name is below “Symbol”. (57 84 539 376) |
 | The rows or columns of a table are not those that the page shows. | 1 | [TechFAR Handbook_2014-08-07.pdf](https://github.com/usds/techfar-hub-website-v3/blob/963cb7aa835bff3556c555f657e73877cd1116f4/tech-far-hub/static/assets/files/TechFAR%20Handbook_2014-08-07.pdf), p. 27 | The cells with the numbers do not say that they are for two rows. (66 124 543 679) |
+| A table has no table tags. | 1 | [RA_CI.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/RA_CI.pdf), p. 5 | The table is one figure. (42 438 570 590) |
+| A table has no table tags. | 1 | [AS APPROVED DB2022_30.11.21.pdf](https://github.com/worldbank/budget-and-expenditure-documents/blob/5ce0a8966d6ab4ec3d2cfa933060d8a6922ed6b1/Kiribati/Budget/Initial/2022/AS%20APPROVED%20DB2022_30.11.21.pdf), p. 55 | The table is a figure with one text. (72 67 767 523) |
+| A table has no table tags. | 1 | [Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2021-07-22_17.10/pdfs/Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf), p. 2 | The table of the children is several texts. (100 473 573 670) |
 | Nothing, or only the colour, shows that a text is a link. | 1 | [links.pdf](https://github.com/w3c/wcag/blob/d319a6c62f7fd585e4bbbf549f07a15bdeadcd71/working-examples/pdf-links/links.pdf), p. 1 | Nothing shows that the last entry is a link. (108 571 169 583) |
 | Nothing, or only the colour, shows that a text is a link. | 1 | [xdp_2.0.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/xdp_2.0.pdf), p. 12 | Nothing shows that the heading is a link. (71 279 211 297) |
 | Nothing, or only the colour, shows that a text is a link. | 1 | [9789240093362-eng.pdf](https://github.com/WorldHealthOrganization/who-iris/blob/bc7e22c3f6ee56bcf59b4f9a24edfa34df8ab707/uploads/9789240093362-eng/9789240093362-eng.pdf), p. 36 | Nothing shows that the numbers of the references are links. (262 687 276 700) |
@@ -547,7 +547,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-26 | A table of contents that is tagged as paragraphs (`toc-tagging`) | 233 | 181 | 32 | 42 | 2089 of 2157 | 257 | 480 of 480 | 23 of 70 | 93 of 144 | 248 of 364 |
+| 2026-12-26 | A table that is tagged as paragraphs (`table-tagging`) | 233 | 181 | 32 | 42 | 2089 of 2157 | 257 | 480 of 480 | 23 of 70 | 93 of 144 | 250 of 364 |
+| 2026-12-26 | [A table of contents that is tagged as paragraphs (`toc-tagging`)](https://github.com/nullptrerror/pave-core/commit/4bb0c6d) | 233 | 181 | 32 | 42 | 2089 of 2157 | 257 | 480 of 480 | 23 of 70 | 93 of 144 | 248 of 364 |
 | 2026-12-26 | [Headings that are in one element with their text, titles of forms, and small capitals](https://github.com/nullptrerror/pave-core/commit/e1bcb17) | 233 | 181 | 32 | 42 | 2089 of 2157 | 257 | 471 of 480 | 24 of 70 | 93 of 144 | 248 of 364 |
 | 2026-12-26 | [No false alarms about captions in contents, titles of slides, and styles chosen for their looks](https://github.com/nullptrerror/pave-core/commit/4824c07) | 233 | 181 | 32 | 42 | 2089 of 2157 | 257 | 460 of 480 | 23 of 70 | 88 of 144 | 237 of 364 |
 | 2026-12-26 | [Nothing about what nobody can see or hear: blanks, transparent pictures, covered text](https://github.com/nullptrerror/pave-core/commit/6978886) | 233 | 181 | 32 | 42 | 2089 of 2157 | 257 | 459 of 480 | 39 of 70 | 88 of 144 | 237 of 364 |

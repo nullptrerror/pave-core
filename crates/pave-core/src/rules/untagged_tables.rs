@@ -21,6 +21,8 @@ const NUMBERS: usize = 2;
 const MOST_CELLS: usize = 100;
 /// How many characters the names of the rows have on average, at most.
 const LONGEST_LABEL: usize = 40;
+/// Lines with so many characters on average that all have the same width are running text.
+const SHORTEST_LINE: usize = 25;
 /// How far apart two rows can be, in heights of a line.
 const FURTHEST: f64 = 4.5;
 
@@ -121,6 +123,17 @@ fn has_numbers(column: &[&Block]) -> bool {
     numbers.len() >= ROWS && 10 * numbers.len() >= 7 * column.len() && !only_counts(&numbers)
 }
 
+/// Whether a column has the names of the rows. It has no long lines, and most of these do not start
+/// and end at the same places, as those of a paragraph do.
+fn is_label(column: &[&Block]) -> bool {
+    let characters: usize = column.iter().map(|cell| cell.characters).sum();
+    let ends = |cell: &Block| (cell.bounds.left.round(), cell.bounds.right.round());
+    let same = |pair: &&[&Block]| ends(pair[0]) == ends(pair[1]);
+    let is_text = characters >= SHORTEST_LINE * column.len()
+        && 2 * column.windows(2).filter(same).count() >= column.len() - 1;
+    column.len() >= ROWS && characters <= LONGEST_LABEL * column.len() && !is_text
+}
+
 /// The table that some rows are, if they have enough numbers.
 fn table(rows: &[&Row]) -> Option<Table> {
     if rows.len() < ROWS {
@@ -135,9 +148,22 @@ fn table(rows: &[&Row]) -> Option<Table> {
             None => columns.push(vec![cell]),
         }
     }
-    // The lines of a form have their number on both sides.
+    // Numbers in front of the names of most rows that are only beside a few of them belong to
+    // something else, such as a chart. The lines of a form have their number on both sides.
+    let is_in_most = |column: &&Vec<&Block>| 2 * column.len() >= rows.len();
+    let names = columns
+        .iter()
+        .filter(is_in_most)
+        .filter(|column| is_label(column) && !has_numbers(column));
+    let names = names
+        .map(|column| column[0].bounds.left)
+        .reduce(f64::max)
+        .unwrap_or(f64::NEG_INFINITY);
     let mut numbers: Vec<&Vec<&Block>> = Vec::new();
     for column in columns.iter().filter(|column| has_numbers(column)) {
+        if !is_in_most(&column) && column[0].bounds.left < names {
+            continue;
+        }
         let texts = |column: &[&'_ Block]| -> Vec<String> {
             let texts = column.iter().map(|cell| trimmed(&cell.text).to_string());
             texts.collect()
@@ -162,13 +188,9 @@ fn table(rows: &[&Row]) -> Option<Table> {
             Some(bounds) => union(all, bounds),
             None => all,
         })?;
-    let is_label = |column: &&Vec<&Block>| {
-        let characters: usize = column.iter().map(|cell| cell.characters).sum();
-        column.len() >= ROWS && characters <= LONGEST_LABEL * column.len()
-    };
     let labels = columns
         .iter()
-        .filter(is_label)
+        .filter(|column| is_label(column))
         .filter_map(|label| place(label));
     let labels = labels
         .map(|label| label.left)

@@ -2125,6 +2125,12 @@ fn a_table_has_its_tags() {
     let found = contexts("table-tagging/paragraphs", "table-tagging-paragraphs");
     assert_eq!(found, vec![(1, context); 3]);
     assert_eq!(findings_of("table-tagging", "table-tagging-others"), []);
+    // What is beside a table is no part of it.
+    let found = contexts("table-tagging/paragraphs", "table-tagging-beside");
+    let found: Vec<&str> = found.iter().map(|(_, context)| context.as_str()).collect();
+    let second = "4 rows have 3 columns of numbers, the first row is \"2005 310 9\"";
+    let first = format!("10 rows have 3 columns of numbers, the first row is {first}");
+    assert_eq!(found, [first.as_str(), second]);
 }
 
 /// ISO 14289-1, 7.21.7: a character maps to a real Unicode value, not to 0, U+FEFF, or U+FFFE

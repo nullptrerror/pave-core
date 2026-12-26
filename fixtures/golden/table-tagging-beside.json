@@ -1,0 +1,154 @@
+{
+  "schemaVersion": "2.1",
+  "detail": "compact",
+  "document": {
+    "fileName": "table-tagging-beside.pdf",
+    "pages": 1,
+    "sizeBytes": 13567
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "passed",
+      "counts": {
+        "passed": 340,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "passed",
+      "version": "2.2",
+      "level": "AA",
+      "counts": {
+        "passed": 261,
+        "warned": 0,
+        "failed": 0
+      },
+      "coverage": {
+        "partlyChecked": [
+          "1.3.1",
+          "1.3.2",
+          "1.4.3",
+          "2.4.2",
+          "3.1.1",
+          "3.1.2"
+        ],
+        "nothingToCheck": [
+          "1.1.1",
+          "1.2.1",
+          "1.2.2",
+          "1.2.3",
+          "1.2.5",
+          "1.4.2",
+          "2.4.3",
+          "2.4.4",
+          "3.2.1",
+          "4.1.2"
+        ],
+        "notChecked": [
+          "1.2.4",
+          "1.3.3",
+          "1.3.4",
+          "1.3.5",
+          "1.4.1",
+          "1.4.4",
+          "1.4.5",
+          "1.4.10",
+          "1.4.11",
+          "1.4.12",
+          "1.4.13",
+          "2.1.1",
+          "2.1.2",
+          "2.1.4",
+          "2.2.1",
+          "2.2.2",
+          "2.3.1",
+          "2.4.1",
+          "2.4.5",
+          "2.4.6",
+          "2.4.7",
+          "2.4.11",
+          "2.5.1",
+          "2.5.2",
+          "2.5.3",
+          "2.5.4",
+          "2.5.7",
+          "2.5.8",
+          "3.2.2",
+          "3.2.3",
+          "3.2.4",
+          "3.2.6",
+          "3.3.1",
+          "3.3.2",
+          "3.3.3",
+          "3.3.4",
+          "3.3.7",
+          "3.3.8",
+          "4.1.3"
+        ]
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 10,
+        "warned": 2,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "table-tagging/paragraphs",
+      "caption": "Table is not tagged as one",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.5",
+        "Matterhorn 01-006",
+        "WCAG 2.2, 1.3.1 (A)"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 260.0,
+            "bottom": 517.6,
+            "right": 536.0,
+            "top": 709.6
+          },
+          "context": "10 rows have 3 columns of numbers, the first row is \"Street 2024 2025 2026\"",
+          "element": {
+            "path": "Document/P[2]",
+            "objectNumber": 10
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 300.0,
+            "bottom": 377.6,
+            "right": 464.4,
+            "top": 449.6
+          },
+          "context": "4 rows have 3 columns of numbers, the first row is \"2005 310 9\"",
+          "element": {
+            "path": "Document/P[4]",
+            "objectNumber": 12
+          }
+        }
+      ]
+    }
+  ]
+}

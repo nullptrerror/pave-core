@@ -752,6 +752,16 @@ Clauses: Matterhorn 15-001; WCAG 2.2, 1.3.1 (A); Matterhorn 15-004
 
 Clauses: ISO 14289-1:2014, 7.5; WCAG 2.2, 1.3.1 (A); ISO 14289-2:2024, 8.2.5.26
 
+### table-tagging
+
+**Table without its tags.** With the tags, a screen reader says the row and the column of each number, and people can go up and down in the table. Without them, they hear only one number after the other.
+
+- `table-tagging/paragraphs` is a warning: Table is not tagged as one.
+
+**Fix:** Make the table with the table function of your program, not with tabs or blanks. In the PDF, tag it as Table with TR, TH and TD.
+
+Clauses: ISO 14289-1:2014, 7.5; Matterhorn 01-006; WCAG 2.2, 1.3.1 (A)
+
 ## Figures, formulas and media
 
 ### figure-alt

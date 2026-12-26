@@ -509,6 +509,15 @@
       {"file":"canada-ca/PCTF-CCP/Version1_1/Previous_Doc_Versions/FOR-PUBLIC-REVIEW-PSP-PCTF-Version 1.1.pdf","page":72,"bounds":[90,321,522,351],"element":"Part/Table[44]/TR[1]","is":"right"},
       {"file":"codeforamerica/court.atlantaga.gov/pdfs/Court of Atlanta Bond Schedule revised 2015.pdf","page":4,"bounds":[25,311,888,323],"element":"Workbook/Worksheet/Table/TR[148]","is":"right"}
     ],
+    "table-tagging/paragraphs": [
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/495712.pdf","page":3,"bounds":[38,450,496,546],"element":"Sect[1]/TextBox[10]/Normal[12]","is":"right"},
+      {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-4417-054080.pdf","page":1,"bounds":[81,174,526,488],"element":"Document/Article_A/TextSection/_Txt[37]","is":"right"},
+      {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/ClipPathLetterFilter-Test1.pdf","page":31,"bounds":[45,305,807,361],"element":"Document/Part[2]/Part/P[521]/InlineShape","is":"right"},
+      {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-4417-054080.pdf","page":2,"bounds":[85,608,455,628],"element":"Document/Article_A/TextSection/_Top/_Txt[17]","is":"right"},
+      {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/ClipPathLetterFilter-Test1.pdf","page":24,"bounds":[74,425,525,518],"element":"Document/Part[2]/Part/P[400]/InlineShape","is":"right"},
+      {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-4417-054080.pdf","page":1,"bounds":[81,118,526,152],"element":"Document/Article_A/TextSection/_Txt[85]","is":"right"},
+      {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/ClipPathLetterFilter-Test1.pdf","page":45,"bounds":[45,184,801,399],"element":"Document/Part[2]/Part/P[733]/InlineShape","is":"right"}
+    ],
     "tagged-drawing/no-figure": [
       {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-5809-509329.pdf","page":2,"bounds":[72,103,543,263],"element":"Sect/LRI bodytext[14]","is":"wrong","why":"The drawing is in a `Figure`. The finding about the missing `/Alt` is enough."},
       {"file":"pdf-rs/pdf/files/ep.pdf","page":1,"bounds":[71,680,524,714],"element":"Part/P[1]","is":"right"},

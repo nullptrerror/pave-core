@@ -135,3 +135,42 @@ pub fn others() -> Vec<u8> {
     }
     d.finish()
 }
+
+/// Two tables without their tags that have something else beside them: a chart, whose numbers are
+/// below the start of a line, and a paragraph, whose lines all have the same width.
+pub fn beside() -> Vec<u8> {
+    let mut d = Doc::new();
+    let title = d.elem(None, "H1");
+    d.text(title, 0, 72.0, 740.0, 20.0, "The trees of our town");
+    let text = d.elem(None, "P");
+    let table = d.elem(None, "P");
+    let columns = [260.0, 360.0, 430.0, 500.0];
+    let mut y = 700.0;
+    let beside = ["This is about the trees", "30", "20", "10"];
+    let names = ["Low Street", "High Street", "Oak Road", "Mill Lane", "All"];
+    let mut others = TREES.to_vec();
+    others.extend(names.map(|name| [name, "3", "14", "15"]));
+    for (at, texts) in others.into_iter().enumerate() {
+        if let Some(&other) = beside.get(at) {
+            row(&mut d, text, 0, y, &[(72.0, other)]);
+        }
+        let cells = [0, 1, 2, 3].map(|at| (columns[at], texts[at]));
+        row(&mut d, table, 0, y, &cells);
+        y -= 20.0;
+    }
+    y -= 60.0;
+    let text = d.elem(None, "P");
+    let table = d.elem(None, "P");
+    for (line, year, trees, streets) in [
+        ("neighbourhoods without streets", "2005", "310", "9"),
+        ("streets without neighbourhoods", "2010", "342", "12"),
+        ("without neighbourhoods streets", "2015", "340", "17"),
+        ("neighbourhoods streets without", "2020", "377", "17"),
+    ] {
+        row(&mut d, text, 0, y, &[(72.0, line)]);
+        let cells = [(300.0, year), (400.0, trees), (450.0, streets)];
+        row(&mut d, table, 0, y, &cells);
+        y -= 20.0;
+    }
+    d.finish()
+}
