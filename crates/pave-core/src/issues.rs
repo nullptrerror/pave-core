@@ -1384,6 +1384,15 @@ pub const RULES: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "unicode-mapping/dingbats",
+        &[
+            "ISO 14289-1:2014, 7.21.7",
+            "Matterhorn 31-027",
+            "ISO 32000-1:2008, 9.10.2",
+            "ISO 14289-2:2024, 8.4.5.8",
+        ],
+    ),
+    (
         "unicode-mapping/invalid",
         &[
             "ISO 14289-1:2014, 7.21.7",

@@ -2898,6 +2898,7 @@ fixtures! { contrast;
     "contrast-appearance-not-shown" => "light text in appearances that are hidden, of another state, without a size or on a layer that is off, and the mark of a check box, are not measured", appearances::not_shown;
     "contrast-appearance-damaged" => "a form field whose appearance cannot be decoded gives text-contrast/not-checked", appearances::damaged;
     "font-in-appearance" => "a text field, the mark of a check box that is off, and a stamp have text in Helvetica, ZapfDingbats and Courier, which are not embedded (ISO 14289-1, 7.21.4.1)", appearances::other_fonts;
+    "font-dingbats" => "check marks in ZapfDingbats: without /ToUnicode, on the page and in a field, in the code of the font and with a name in /Differences; and with /ToUnicode, with an /ActualText, and a space (ISO 14289-1, 7.21.7)", appearances::dingbats;
     "font-in-appearance-not-shown" => "fonts that are not embedded in the appearances of a hidden field and of a hidden check box, which are not used for rendering", appearances::other_fonts_not_shown;
     "field-outline-faint" => "form fields that can only be recognised by a light border, a light background or a light line (WCAG 2.2, 1.4.11)", appearances::faint_fields;
     "field-outline-other" => "form fields with a dark border, line or background, with a box, a dark area or a line from the page, with a text, that cannot be changed, a button, a check box that is on, and a field without a look", appearances::recognisable_fields;

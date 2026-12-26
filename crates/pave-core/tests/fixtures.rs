@@ -1478,6 +1478,33 @@ fn fonts_that_only_annotations_use_are_checked() {
     assert_eq!(found, [""; 0]);
 }
 
+/// ISO 32000-1, 9.10.2 takes the characters of a font without `/ToUnicode` from their names, but only
+/// if these are in the Adobe Glyph List or among those of Symbol. ZapfDingbats has a list of its own.
+#[test]
+fn symbols_of_zapf_dingbats_need_a_unicode_value_for_pdfua() {
+    let report = Scanner::scan_bytes(&build("font-dingbats"), "", None).expect("scan");
+    let about_values = |issue: &&IssueGroup| issue.id.starts_with("unicode-mapping/");
+    let found: Vec<_> = report.issues.iter().filter(about_values).collect();
+    let [issue] = found.as_slice() else {
+        panic!("{found:?}");
+    };
+    assert_eq!(issue.id, "unicode-mapping/dingbats");
+    assert_eq!(
+        (issue.status.as_str(), &*issue.standards),
+        ("failed", &["pdfua".to_string()][..])
+    );
+    let places = issue
+        .occurrences
+        .iter()
+        .map(|place| place.context.as_deref());
+    let mark = |code| Some(format!("Font ZapfDingbats: character code {code}"));
+    let expected = [mark(52), mark(65), mark(52)];
+    assert!(
+        places.eq(expected.iter().map(|text| text.as_deref())),
+        "{issue:?}"
+    );
+}
+
 /// ISO 32000-1, Table 340: a `Form` element without a `Role` attribute has one child, its field.
 #[test]
 fn form_elements_hold_one_field_or_say_what_they_show() {

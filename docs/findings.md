@@ -1027,15 +1027,20 @@ Clauses: ISO 14289-1:2014, 7.21.4.1; ISO 32000-1:2008, 9.9
 
 ### unicode-mapping
 
+- `unicode-mapping/dingbats` fails PDF/UA: Symbols have no Unicode value that PDF/UA accepts: only the font's own names say what they are.
+  **Fix:** Give the font a `/ToUnicode` map that says which characters its symbols are, such as U+2714 for a check mark. If the program that makes the form cannot do that, let it draw the marks as lines.
 - `unicode-mapping/invalid` fails PDF/UA and WCAG: Text maps to a Unicode value that stands for no character (U+0000, U+FEFF, or U+FFFE).
+  **Fix:** Export the file again with a `/ToUnicode` map for the font, or write the right text into `/ActualText`.
 - `unicode-mapping/other-letters` fails WCAG: Text has letters with the Unicode values of other ones, so it is read aloud and searched wrongly.
+  **Fix:** Export the file again with a `/ToUnicode` map for the font, or write the right text into `/ActualText`.
 - `unicode-mapping/private-use` is a warning for WCAG: Text has a symbol without a standard meaning (private use area); if it says something, it needs a text.
+  **Fix:** Export the file again with a `/ToUnicode` map for the font, or write the right text into `/ActualText`.
 - `unicode-mapping/replacement` fails WCAG: Text maps to U+FFFD, which stands for an unknown character, so it cannot be read aloud or searched.
+  **Fix:** Export the file again with a `/ToUnicode` map for the font, or write the right text into `/ActualText`.
 - `unicode-mapping/unmapped` fails PDF/UA and WCAG: Text uses characters with no Unicode value, so it cannot be read aloud or searched.
+  **Fix:** Export the file again with a `/ToUnicode` map for the font, or write the right text into `/ActualText`.
 
-**Fix:** Export the file again with a `/ToUnicode` map for the font, or write the right text into `/ActualText`.
-
-Clauses: ISO 14289-1:2014, 7.21.7; Matterhorn 31-028; Matterhorn 31-029; WCAG 2.2, 1.1.1 (A); Matterhorn 10-001; Matterhorn 31-027
+Clauses: ISO 14289-1:2014, 7.21.7; Matterhorn 31-027; ISO 32000-1:2008, 9.10.2; Matterhorn 31-028; Matterhorn 31-029; WCAG 2.2, 1.1.1 (A); Matterhorn 10-001
 
 ### private-use
 

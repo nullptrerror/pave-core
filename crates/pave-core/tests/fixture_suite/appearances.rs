@@ -169,6 +169,42 @@ pub fn other_fonts() -> Vec<u8> {
     d.finish()
 }
 
+/// Check marks of ZapfDingbats, first without a Unicode value that PDF/UA accepts: on the page, by a
+/// name in `/Differences`, and in a field. The others have a value or a text, or are spaces.
+pub fn dingbats() -> Vec<u8> {
+    let mut d = basic();
+    let plain = standard_font(&mut d, "ZapfDingbats");
+    let named = standard_font(&mut d, "ZapfDingbats");
+    let names = vec![65.into(), name("a20")];
+    let entries = d.d.get_dictionary_mut(named).unwrap();
+    entries.set("Encoding", dictionary! { "Differences" => names });
+    let mapped = standard_font(&mut d, "ZapfDingbats");
+    let cmap = "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Pave-Marks def \
+        /CMapType 2 def 1 begincodespacerange <00> <FF> endcodespacerange \
+        1 beginbfchar <34> <2714> endbfchar endcmap CMapName currentdict /CMap defineresource pop end end";
+    let cmap = Stream::new(Dictionary::new(), cmap.into());
+    let cmap = d.d.add_object(cmap);
+    let entries = d.d.get_dictionary_mut(mapped).unwrap();
+    entries.set("ToUnicode", cmap);
+
+    let fonts = [("Z1", plain), ("Z2", named), ("Z3", mapped)];
+    for (resource, font) in fonts {
+        d.add_font(0, resource, font);
+    }
+    let marks = [("Z1", "(4)"), ("Z2", "(A)"), ("Z3", "(4)"), ("Z1", "( )")];
+    for (line, (font, mark)) in marks.into_iter().enumerate() {
+        let p = d.elem(None, "P");
+        d.text_in(p, 0, font, 72.0, (TOP - line * LINE) as f32, 12.0, mark);
+    }
+    let p = d.elem(None, "P");
+    d.set(p, "ActualText", text_string("Done"));
+    d.text_in(p, 0, "Z1", 72.0, (TOP - 4 * LINE) as f32, 12.0, "(4)");
+
+    let mark = form_in(&mut d, plain, "BT 0 g /F1 12 Tf 4 5 Td (4) Tj ET");
+    field(&mut d, 5, dictionary! { "On" => mark }, check_box("On"));
+    d.finish()
+}
+
 /// The same fonts in fields that no one sees.
 pub fn other_fonts_not_shown() -> Vec<u8> {
     let mut d = basic();
