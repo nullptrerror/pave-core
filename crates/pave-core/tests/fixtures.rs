@@ -1179,12 +1179,11 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
     let xref2 = scan("xref-stream-two-byte-records");
     assert_eq!(xref2.results.pdfua.status, "passed");
 
-    // ISO 14289-1 7.10 & ISO 32000-1 Table 98: Missing /D when /Configs is non-empty fails
-    // layer-name/missing.
-    let oc_no_d = scan("doc-oc-configs-missing-default");
-    assert!(
-        oc_no_d.issues.iter().any(|i| i.id == "layer-name/missing"),
-        "OCProperties with /Configs and omitted /D must fail layer-name/missing"
+    // ISO 32000-1, Table 100: /OCProperties has to have a /D. ISO 14289-1, 7.10 asks for a name in
+    // the one that is there.
+    assert_eq!(
+        failures("doc-oc-configs-missing-default", "pdfua"),
+        ["file-syntax/layer-settings-missing"]
     );
 
     // ISO 32000-1 8.5.2.1 Table 59: Consecutive `m` overrides the previous `m` with zero vestige.
@@ -4187,6 +4186,21 @@ fn films_and_sounds_are_for_a_person_to_judge() {
     }
 }
 
+/// Matterhorn 15-004. A box around a text is often made with a table.
+#[test]
+fn tables_with_one_line_may_be_none() {
+    let name = "struct-table-one-line";
+    let found = contexts("table-cells/one-line", name);
+    let found: Vec<&str> = found.iter().map(|(_, context)| context.as_str()).collect();
+    let expected = [
+        "One cell",
+        "One row with 3 cells",
+        "One column with 2 cells",
+    ];
+    assert_eq!(found, expected);
+    assert_eq!(listed("table-cells/missing", name).len(), 1);
+}
+
 /// Matterhorn 02-002. The name of a style says what its author meant.
 #[test]
 fn types_mean_what_their_names_say() {
@@ -4311,6 +4325,7 @@ fn every_form_field_needs_its_own_description() {
     assert_eq!(unnamed("annot-field-unlisted").len(), 2);
     assert_eq!(unnamed("annot-fields-inherit-type").len(), 2);
     for name in [
+        "annot-field-on-no-page",
         "annot-field-unlisted-named",
         "annot-fields-inherit-type-named",
         "annot-field-two-widgets",
@@ -4318,6 +4333,21 @@ fn every_form_field_needs_its_own_description() {
         assert_eq!(failures(name, "pdfua"), [""; 0], "{name}");
         assert_eq!(failures(name, "wcag"), [""; 0], "{name}");
     }
+}
+
+/// Only an embedded font needs a `/CIDToGIDMap` (ISO 32000-1, Table 117).
+#[test]
+fn a_font_that_is_not_embedded_needs_no_map_to_its_glyphs() {
+    let failed = failures("text-type0-not-embedded", "pdfua");
+    assert_eq!(failed, ["font-embedding/not-embedded"]);
+}
+
+/// `/RoleMap` also gives standard types another meaning, which PDF/UA forbids, but which programs
+/// follow (ISO 32000-1, 14.7.3). A `Note` that is a `P` needs no `/ID`.
+#[test]
+fn mapped_standard_types_have_the_meaning_that_the_file_gives_them() {
+    let failed = failures("struct-note-mapped", "pdfua");
+    assert_eq!(failed, ["role-map-standard/remapped"]);
 }
 
 /// Only a value that names a language declares one (ISO 32000-1, 14.9.2; BCP 47).

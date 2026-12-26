@@ -15,11 +15,17 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 - The action for GitHub workflows is in the [GitHub Marketplace](https://github.com/marketplace/actions/check-the-accessibility-of-pdfs-with-pave).
 - **A warning about columns that are read across.** `reading-order/across-columns` notices when the tags lead from a line of one column to the line beside it. A table that is tagged as paragraphs looks the same, so a person has to check.
 - **A warning about headings that the role map hides** (`role-map-meaning/heading`). If the author used the style "Heading 1" and the file maps it to `P`, no screen reader says that it is a heading. The names of these styles are known in 20 languages. `role-map-meaning/caption` does the same for captions.
+- **A warning about tables that may be none** (`table-cells/one-line`): those with only one cell, row or column and no header cells, such as a box around a text. Before, the report said that they have no header cells, as if they needed some.
 - **Warnings about films and sounds.** `media` lists each film and sound of a file, those that start by themselves, and scripts that beep, with what a person has to check: captions, a description or a transcript, and flicker. A file without media now has the WCAG criteria 1.2.1, 1.2.2, 1.2.3, 1.2.5 and 1.4.2 under `nothingToCheck`.
 - **A warning about threads of articles** (`article-thread/other-order`) that lead through the text in another order than the tags.
 
 ### What is better
 
+- **Four mistakes less.** We looked at each document where PAVE and veraPDF disagree, and PAVE was wrong in these:
+  - A form field that no page has, such as an invisible signature, no longer fails for its missing name.
+  - If `/RoleMap` maps a standard type to another one, its elements now count as that type, as ISO 32000-1, 14.7.3 says. A `Note` that is mapped to `P` needs no `/ID`, and the rows of a `Table` that is mapped to `Sect` are not in a table. The mapping itself still fails PDF/UA.
+  - A font that is not embedded no longer fails for a missing `/CIDToGIDMap`. That it is not embedded still fails.
+  - Layers without any settings (`/D`) were reported as settings without a name. They are now `file-syntax/layer-settings-missing`.
 - **Symbols in ZapfDingbats need a Unicode value for PDF/UA** (`unicode-mapping/dingbats`). Many forms use this font for check marks. Its own names say what the marks are, so WCAG still passes, but PDF/UA only accepts names from other lists (ISO 32000-1, 9.10.2).
 - **A PDF 2.0 file fails PDF/UA-1,** which is made for PDF 1.0 to 1.7 (`pdf-version/not-1`). This is also so if the file does not say which part of PDF/UA it follows, because PAVE then checks it against part 1. A file that says it is PDF/UA-2 is checked against part 2, as before.
 - **`Form` tags have to hold one form field and nothing else,** unless they say what kind of field their content shows. `form-element/no-field`, `form-element/other-content` and `form-element/several-widgets` fail PDF/UA-1 (ISO 32000-1, Table 340). The results for WCAG stay the same.

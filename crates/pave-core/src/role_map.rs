@@ -283,7 +283,18 @@ impl RoleMap {
     /// The meaning of the type `role` of `element`. A namespace that [`RoleMap::enter`] has not met
     /// is taken for the default one.
     pub fn meaning<'s>(&'s self, element: &Dictionary, role: &'s str) -> Meaning<&'s str> {
-        self.meaning_in(self.space_of(element), role)
+        self.meaning_of_own(self.space_of(element), role)
+    }
+
+    /// The meaning of a type that an element has. `/RoleMap` can give a standard type another one,
+    /// which only counts for the elements that have this type themselves: a chain of mappings ends
+    /// at the first standard type (ISO 32000-1, 14.7.3).
+    fn meaning_of_own<'s>(&'s self, space: usize, role: &'s str) -> Meaning<&'s str> {
+        let own = self.spaces[space].ends.get(role);
+        match own.filter(|_| space == DEFAULT) {
+            Some(end) => end.borrowed(),
+            None => self.meaning_in(space, role),
+        }
     }
 
     fn space_of(&self, element: &Dictionary) -> usize {
@@ -312,7 +323,7 @@ impl RoleMap {
         if space == DEFAULT {
             return Meaning::of(role, None);
         }
-        let guess = self.meaning_in(DEFAULT, role);
+        let guess = self.meaning_of_own(DEFAULT, role);
         let same = self.spaces[space].kind == Kind::Pdf17;
         Meaning {
             standard: guess.standard.filter(|_| same),
@@ -403,7 +414,9 @@ impl RoleMap {
                     if space < first {
                         break self.meaning_in(space, role).to_owned();
                     }
-                    if let Some(meaning) = self.spaces[space].kind.standard(role) {
+                    let standard = self.spaces[space].kind.standard(role);
+                    if let Some(meaning) = standard.filter(|_| !(at == DEFAULT && path.is_empty()))
+                    {
                         break meaning.to_owned();
                     }
                     if let Some(end) = ends[space - first].get(role) {
@@ -428,7 +441,13 @@ impl RoleMap {
                     if !matches!(end.mapped.as_bytes(), [b'H', b'1'..=b'6']) {
                         end.heading_level = extended_level(role).or(end.heading_level);
                     }
-                    ends[space - first].insert(role.to_string(), end.clone());
+                    // A standard type that is mapped to nothing known keeps its meaning.
+                    let own = self.spaces[space].kind.standard(role);
+                    let own = own
+                        .filter(|_| end.standard.is_none())
+                        .map(Meaning::to_owned);
+                    let end = own.unwrap_or_else(|| end.clone());
+                    ends[space - first].insert(role.to_string(), end);
                 }
             }
         }
@@ -471,6 +490,10 @@ mod tests {
             ("Body", "Text"),
             ("Text", "P"),
             ("P", "Span"),
+            ("Code", "Text"),
+            ("Quote", "Nowhere"),
+            ("Note", "Ring"),
+            ("Ring", "Note"),
             ("Loose", "Nowhere"),
             ("In", "A"),
             ("A", "B"),
@@ -480,7 +503,13 @@ mod tests {
         for (role, mapped) in [
             ("Body", "P"),
             ("Text", "P"),
-            ("P", "P"),
+            // The mapping of a standard type counts for its elements, but a chain ends there.
+            ("P", "Span"),
+            ("Code", "P"),
+            // One that leads to no other standard type changes nothing.
+            ("Quote", "Quote"),
+            ("Note", "Note"),
+            ("Ring", "Note"),
             ("Loose", "Nowhere"),
             ("Unknown", "Unknown"),
             ("In", "A"),
@@ -490,9 +519,9 @@ mod tests {
         ] {
             let meaning = roles.meaning(&Dictionary::new(), role);
             assert_eq!(meaning.mapped, mapped, "{role}");
-            assert_eq!(meaning.standard.is_some(), mapped == "P", "{role}");
+            assert_eq!(meaning.standard.is_some(), is_standard(mapped), "{role}");
         }
-        assert_eq!(roles.dead_ends(), ["Loose"]);
+        assert_eq!(roles.dead_ends(), ["Loose", "Quote"]);
     }
 
     #[test]
@@ -509,7 +538,7 @@ mod tests {
         ]);
         for (role, level) in [
             ("H1", Some(1)),
-            ("H3", Some(3)),
+            ("H3", None),
             ("Title", Some(2)),
             ("H8", Some(3)),
             ("H7", Some(7)),

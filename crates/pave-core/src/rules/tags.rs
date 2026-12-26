@@ -652,8 +652,29 @@ fn check_table(
         }
         stack.extend(model.elements[e].children.iter().copied());
     }
+    let in_row = |&row: &usize| {
+        let kids = kids_of(model, row).into_iter();
+        kids.filter(|&c| matches!(role(c), "TD" | "TH")).count()
+    };
+    let widest = rows.iter().map(in_row).max().unwrap_or(0);
     if cells.contains(&"TH") && cells.contains(&"TD") {
         collector.record_pass(&["quality"]);
+    } else if !cells.contains(&"TH") && widest > 0 && (rows.len() == 1 || widest == 1) {
+        // A box around a text, or things that stand beside or below each other.
+        let context = match (rows.len(), widest) {
+            (1, 1) => "One cell".to_string(),
+            (1, cells) => format!("One row with {cells} cells"),
+            (rows, _) => format!("One column with {rows} cells"),
+        };
+        collector.add_element_issue_with(
+            model,
+            table,
+            "table-cells/one-line",
+            "Table has only one row or column and no header cells; a person has to check that it is a table",
+            "warning",
+            &["quality"],
+            context,
+        );
     } else {
         collector.add_element_issue(
             model,

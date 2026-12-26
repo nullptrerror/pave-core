@@ -584,10 +584,11 @@ Clauses: ISO 14289-1:2014, 7.5; Matterhorn 15-005; WCAG 2.2, 1.3.1 (A); Matterho
 ### table-cells
 
 - `table-cells/missing` is a warning: Table has no header cells or no data cells.
+  **Fix:** Tag header cells as TH and the others as TD. If the table only arranges things on the page, do not tag it as a table.
+- `table-cells/one-line` is a warning: Table has only one row or column and no header cells; a person has to check that it is a table.
+  **Fix:** If it is only a box around a text, or things beside each other, do not tag it as a table. Tag what is in it, for example as P. If it is a table, tag its header cells as TH.
 
-**Fix:** Tag header cells as TH and the others as TD. If the table only arranges things on the page, do not tag it as a table.
-
-Clauses: Matterhorn 15-001; WCAG 2.2, 1.3.1 (A)
+Clauses: Matterhorn 15-001; WCAG 2.2, 1.3.1 (A); Matterhorn 15-004
 
 ### table-shape
 
@@ -1232,6 +1233,7 @@ Clauses: ISO 14289-1:2014, 7.20; Matterhorn 30-001
 - `file-syntax/content-stream` fails PDF/UA: Content stream has a syntax error or cannot be decoded.
 - `file-syntax/damaged-object` fails PDF/UA: Object is damaged and was read only in part.
 - `file-syntax/date` is a warning for PDF/UA: Date does not follow the PDF date format (ISO 32000-1, 7.9.4).
+- `file-syntax/layer-settings-missing` fails PDF/UA: Layers without the settings that say which of them are on (/D of /OCProperties) (ISO 32000-1, Table 100).
 - `file-syntax/marked-content-missing` fails PDF/UA: Structure element whose marked content is missing (ISO 32000-1, 14.7.4.2).
 - `file-syntax/marked-content-repeated` fails PDF/UA: Marked-content identifier is used more than once in the same content (ISO 32000-1, 14.7.4.2).
 - `file-syntax/metadata-stream` fails PDF/UA: Metadata stream whose data is no FlateDecode (zlib) data, as its /Filter says (ISO 32000-1, 7.4.4).

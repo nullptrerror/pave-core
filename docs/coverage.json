@@ -203,6 +203,12 @@
   "notes": {
     "26-001": "The scan stops with an error that names the missing entry. Nobody can decrypt such a file, because the key depends on that entry."
   },
+  "issues": {
+    "09-003": 226,
+    "13-008": 227,
+    "18-002": 240,
+    "31-010": 241
+  },
   "wcag": {
     "1.1.1": ["A", "Non-text Content"],
     "1.2.1": ["A", "Audio-only and Video-only (Prerecorded)"],

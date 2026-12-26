@@ -15,7 +15,7 @@
     "pdfua": {
       "status": "failed",
       "counts": {
-        "passed": 38,
+        "passed": 37,
         "warned": 0,
         "failed": 1
       }
@@ -104,23 +104,20 @@
   },
   "issues": [
     {
-      "id": "layer-name/missing",
-      "caption": "Layer configuration has no name",
+      "id": "file-syntax/layer-settings-missing",
+      "caption": "Layers without the settings that say which of them are on (/D of /OCProperties) (ISO 32000-1, Table 100)",
       "status": "failed",
       "standards": [
         "pdfua"
       ],
       "references": [
-        "ISO 14289-1:2014, 7.10",
-        "Matterhorn 20-001",
-        "Matterhorn 20-002"
+        "ISO 14289-1:2014, 6.1",
+        "ISO 32000-1:2008"
       ],
       "occurrenceCount": 1,
       "documentOccurrences": 1,
       "occurrences": [
-        {
-          "context": "Layer configuration /D of /OCProperties"
-        }
+        {}
       ]
     }
   ]
