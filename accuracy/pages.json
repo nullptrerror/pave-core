@@ -26,7 +26,7 @@
     "link-missing": {"is":"A web address, or a text that looks like a link, is none.","findings":["url-text/*"]},
     "note": {"is":"The tags do not say where a note starts and ends.","findings":["note-*"],"veraPDF":["7.9/1","7.9/2"]},
     "tag": {"is":"A tag has another meaning than its content, or none.","findings":["role-map-*"],"veraPDF":["7.1/5","7.1/6","7.1/7"]},
-    "table-missing": {"is":"A table has no table tags.","findings":[]},
+    "table-missing": {"is":"A table has no table tags.","findings":["table-tagging/*"]},
     "link-text": {"is":"A link has no text.","findings":["link-description/*","link-name/*"],"veraPDF":["7.18.5/2"]},
     "annotation-tag": {"is":"A comment or an attached file has no tag.","findings":["annotation-tagging/*"],"veraPDF":["7.18.1/1"]},
     "formula": {"is":"A formula has no Formula tag.","findings":["formula-alt/*","math-tagging/*"],"veraPDF":["7.7/1"]},

@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **559**
+Total fixtures: **562**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -437,6 +437,9 @@ Total fixtures: **559**
 | `pdfs/struct-two-h-in-sect.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two H elements in one Sect |
 | `pdfs/struct-wrong-parent-lang.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a paragraph in a Div with /Lang, whose /P names a heading without it, in a document without a default language |
 | `pdfs/struct-wrong-parent.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a paragraph whose /P names the heading instead of the Document element |
+| `pdfs/table-tagging-beside.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two tables without their tags, one with a chart beside it and one with a paragraph |
+| `pdfs/table-tagging-others.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | numbers beside each other that are no table without tags: the lines of a form, two rows, one column of numbers, a matrix, numbers with commas, and a table with its tags |
+| `pdfs/table-tagging-paragraphs.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | three tables without their tags: one with a paragraph for each row, one with a paragraph for each cell beside a text, and one in a single paragraph |
 | `pdfs/tags-block-in-paragraph.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | grouping and block elements of 13 types inside a paragraph |
 | `pdfs/tags-block-in-span.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | grouping and block elements of 9 types inside a Span in a paragraph, and a Span placed as a block |
 | `pdfs/tags-blocks-in-note.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Note in a section of endnotes that contains blocks of 7 types and a heading |

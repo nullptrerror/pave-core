@@ -45,6 +45,7 @@ use crate::rules::{
     toci::check_toci_destinations,
     type_names::check_type_names,
     untagged::check_untagged_content,
+    untagged_tables::check_table_tagging,
     web_addresses::check_web_addresses,
 };
 use crate::structure_model::StructureModel;
@@ -240,6 +241,7 @@ impl Scanner {
             run!(c, check_list_numbering(model, content, ctx.part));
             let texts = &texts(model, content);
             run!(c, check_contents_tagging(texts));
+            run!(c, check_table_tagging(texts));
             run!(c, check_list_tagging(model, content, readable, texts));
             run!(c, check_heading_text(model, content, texts));
             run!(c, check_type_names(model, content, ctx.part));

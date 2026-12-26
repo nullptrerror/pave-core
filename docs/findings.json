@@ -259,6 +259,9 @@
     ]},
     {"rule": "table-shape", "title": "Table with rows of different lengths", "why": "If a cell is missing, all cells after it move by one. A screen reader then reads the header of the wrong column with them.", "references": ["ISO 14289-1:2014, 7.5","WCAG 2.2, 1.3.1 (A)","ISO 14289-2:2024, 8.2.5.26"], "findings": [
       {"id":"table-shape/irregular-row","caption":"Table row spans a different number of columns than the rest of the table","example":"struct-table-irregular","statuses":["failed","warning"],"standards":["pdfua","wcag"],"fix":"Give each row the same number of columns. Cells over several columns or rows need `/ColSpan` or `/RowSpan`."}
+    ]},
+    {"rule": "table-tagging", "title": "Table without its tags", "why": "With the tags, a screen reader says the row and the column of each number, and people can go up and down in the table. Without them, they hear only one number after the other.", "references": ["ISO 14289-1:2014, 7.5","Matterhorn 01-006","WCAG 2.2, 1.3.1 (A)"], "findings": [
+      {"id":"table-tagging/paragraphs","caption":"Table is not tagged as one","example":"table-tagging-beside","statuses":["warning"],"standards":["quality"],"fix":"Make the table with the table function of your program, not with tabs or blanks. In the PDF, tag it as Table with TR, TH and TD."}
     ]}
   ]},
   {"topic": "Figures, formulas and media", "rules": [
