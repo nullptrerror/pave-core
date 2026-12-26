@@ -15,21 +15,21 @@ pub const LEVEL: &str = "AA";
 pub const PREFIX: &str = "WCAG 2.2, ";
 
 /// The criteria of WCAG 2.2 at the levels A and AA, and whether a rule can find that a file breaks
-/// them. No rule covers a criterion completely.
+/// them, or everything that a person has to judge. No rule covers a criterion completely.
 const CRITERIA: [(&str, &str, bool); 55] = [
     ("1.1.1", "A", true),
-    ("1.2.1", "A", false),
-    ("1.2.2", "A", false),
-    ("1.2.3", "A", false),
+    ("1.2.1", "A", true),
+    ("1.2.2", "A", true),
+    ("1.2.3", "A", true),
     ("1.2.4", "AA", false),
-    ("1.2.5", "AA", false),
+    ("1.2.5", "AA", true),
     ("1.3.1", "A", true),
     ("1.3.2", "A", true),
     ("1.3.3", "A", false),
     ("1.3.4", "AA", false),
     ("1.3.5", "AA", false),
     ("1.4.1", "A", true),
-    ("1.4.2", "A", false),
+    ("1.4.2", "A", true),
     ("1.4.3", "AA", true),
     ("1.4.4", "AA", false),
     ("1.4.5", "AA", false),
@@ -41,8 +41,8 @@ const CRITERIA: [(&str, &str, bool); 55] = [
     ("2.1.2", "A", false),
     ("2.1.4", "A", false),
     ("2.2.1", "A", false),
-    ("2.2.2", "A", false),
-    ("2.3.1", "A", false),
+    ("2.2.2", "A", true),
+    ("2.3.1", "A", true),
     ("2.4.1", "A", false),
     ("2.4.2", "A", true),
     ("2.4.3", "A", true),
@@ -75,9 +75,9 @@ const CRITERIA: [(&str, &str, bool); 55] = [
 ];
 
 /// Criteria about many things, of which the rules only look at one: tagged texts below each other,
-/// links within a text, and form fields. A document without them can still have others, such as
-/// charts.
-const FOR_ONE_THING: [&str; 3] = ["1.3.2", "1.4.1", "1.4.11"];
+/// links within a text, form fields, and films. A document without them can still have others, such
+/// as charts, or fields that a script hides and shows.
+const FOR_ONE_THING: [&str; 5] = ["1.3.2", "1.4.1", "1.4.11", "2.2.2", "2.3.1"];
 
 /// Which criteria a scan looked at, by number.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -167,7 +167,8 @@ mod tests {
         let finished = looked_at.coverage(true);
         assert_eq!(finished.partly_checked, ["3.1.1"]);
         assert!(finished.nothing_to_check.contains(&"4.1.2".to_string()));
-        for number in ["1.2.2", "1.4.1", "1.4.11"] {
+        assert!(finished.nothing_to_check.contains(&"1.2.2".to_string()));
+        for number in ["1.2.4", "1.4.1", "1.4.11", "2.3.1"] {
             assert!(finished.not_checked.contains(&number.to_string()));
         }
         let unfinished = looked_at.coverage(false);

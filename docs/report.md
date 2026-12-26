@@ -53,15 +53,15 @@ Set the first to 0 and remove the second before you compare or hash reports. The
   "counts": { "passed": 17, "warned": 0, "failed": 0 },
   "coverage": {
     "partlyChecked": ["1.3.1", "1.3.2", "1.4.3", "2.4.2", "3.1.1", "3.1.2"],
-    "nothingToCheck": ["1.1.1", "1.4.1", "2.4.3", "2.4.4", "3.2.1", "4.1.2"],
-    "notChecked": ["1.2.1", "1.2.2", "..."]
+    "nothingToCheck": ["1.1.1", "1.2.1", "1.2.2", "..."],
+    "notChecked": ["1.2.4", "1.3.3", "..."]
   }
 }
 ```
 
 - `partlyChecked`: rules looked at something that the criterion is about. A person has to judge the rest, such as whether an alternative text says what a picture shows.
 - `nothingToCheck`: there are rules for the criterion, but they found nothing in the document that it is about, such as a form field.
-- `notChecked`: nothing was checked. There is no rule for the criterion, or the scan could not be finished. The rules for 1.3.2, 1.4.1 and 1.4.11 each look at one thing: tagged texts below each other, links within a text, and form fields. These criteria are also here if the document has no such thing.
+- `notChecked`: nothing was checked. There is no rule for the criterion, or the scan could not be finished. The rules for 1.3.2, 1.4.1, 1.4.11, 2.2.2 and 2.3.1 each look at one thing: tagged texts below each other, links within a text, form fields, and films. These criteria are also here if the document has no such thing.
 
 ## PDF/UA-1 or PDF/UA-2
 

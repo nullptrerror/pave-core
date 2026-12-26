@@ -125,6 +125,10 @@ pub const RULES: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "article-thread",
+        &["ISO 14289-1:2014, 7.12", "Matterhorn 22-001"],
+    ),
+    (
         "artifact-nesting",
         &[
             "ISO 14289-1:2014, 7.1",
@@ -558,6 +562,19 @@ pub const RULES: &[(&str, &[&str])] = &[
     ),
     ("math-tagging", &["ISO 14289-2:2024, 8.2.5.29"]),
     (
+        "media",
+        &[
+            "ISO 14289-1:2014, 7.1",
+            "Matterhorn 03-002",
+            "Matterhorn 05-001",
+            "WCAG 2.2, 1.2.1 (A)",
+            "WCAG 2.2, 1.2.2 (A)",
+            "WCAG 2.2, 1.2.3 (A)",
+            "WCAG 2.2, 1.2.5 (AA)",
+            "WCAG 2.2, 2.3.1 (A)",
+        ],
+    ),
+    (
         "media-clip-alt",
         &[
             "ISO 14289-1:2014, 7.18.6.2",
@@ -572,6 +589,22 @@ pub const RULES: &[(&str, &[&str])] = &[
             "Matterhorn 28-014",
             "ISO 32000-1:2008, Table 274",
         ],
+    ),
+    (
+        "media/beep",
+        &["ISO 14289-1:2014, 7.1", "Matterhorn 05-003"],
+    ),
+    (
+        "media/sound",
+        &[
+            "ISO 14289-1:2014, 7.1",
+            "Matterhorn 05-002",
+            "WCAG 2.2, 1.2.1 (A)",
+        ],
+    ),
+    (
+        "media/starts-by-itself",
+        &["WCAG 2.2, 1.4.2 (A)", "WCAG 2.2, 2.2.2 (A)"],
     ),
     (
         "metadata-language",
@@ -1302,6 +1335,14 @@ pub const RULES: &[(&str, &[&str])] = &[
         ],
     ),
     ("time-limit", &["WCAG 2.2, 2.2.1 (A)"]),
+    (
+        "time-limit/script",
+        &[
+            "Matterhorn 03-003",
+            "Matterhorn 29-001",
+            "WCAG 2.2, 2.2.1 (A)",
+        ],
+    ),
     (
         "title-display",
         &[

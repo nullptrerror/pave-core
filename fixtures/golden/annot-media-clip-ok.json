@@ -13,49 +13,50 @@
   },
   "results": {
     "pdfua": {
-      "status": "passed",
+      "status": "warning",
       "counts": {
         "passed": 48,
-        "warned": 0,
+        "warned": 1,
         "failed": 0
       }
     },
     "wcag": {
-      "status": "passed",
+      "status": "warning",
       "version": "2.2",
       "level": "AA",
       "counts": {
         "passed": 24,
-        "warned": 0,
+        "warned": 1,
         "failed": 0
       },
       "coverage": {
         "partlyChecked": [
           "1.1.1",
+          "1.2.1",
+          "1.2.2",
+          "1.2.3",
+          "1.2.5",
           "1.3.1",
           "1.3.2",
           "1.4.3",
+          "2.3.1",
           "2.4.2",
           "2.4.3",
           "3.1.1",
           "3.1.2"
         ],
         "nothingToCheck": [
+          "1.4.2",
           "2.4.4",
           "3.2.1",
           "4.1.2"
         ],
         "notChecked": [
-          "1.2.1",
-          "1.2.2",
-          "1.2.3",
           "1.2.4",
-          "1.2.5",
           "1.3.3",
           "1.3.4",
           "1.3.5",
           "1.4.1",
-          "1.4.2",
           "1.4.4",
           "1.4.5",
           "1.4.10",
@@ -67,7 +68,6 @@
           "2.1.4",
           "2.2.1",
           "2.2.2",
-          "2.3.1",
           "2.4.1",
           "2.4.5",
           "2.4.6",
@@ -102,5 +102,41 @@
       }
     }
   },
-  "issues": []
+  "issues": [
+    {
+      "id": "media/film",
+      "caption": "Film; a person has to check that it has captions and a description, and that nothing in it flickers",
+      "status": "warning",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.1",
+        "Matterhorn 03-002",
+        "Matterhorn 05-001",
+        "WCAG 2.2, 1.2.1 (A)",
+        "WCAG 2.2, 1.2.2 (A)",
+        "WCAG 2.2, 1.2.3 (A)",
+        "WCAG 2.2, 1.2.5 (AA)",
+        "WCAG 2.2, 2.3.1 (A)"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 500.0,
+            "right": 172.0,
+            "top": 560.0
+          },
+          "context": "\"film.mp4\""
+        }
+      ]
+    }
+  ]
 }

@@ -1348,13 +1348,14 @@ fn the_wcag_result_says_what_it_covers() {
         wcag.coverage.expect("coverage")
     };
     let has = |list: &[String], number: &str| list.iter().any(|n| n == number);
-    // No rule looks for captions.
+    // Only a person can look for captions, and only if there is a film.
     let media = coverage("annot-media-clip-ok");
-    assert!(has(&media.not_checked, "1.2.2"));
+    assert!(has(&media.partly_checked, "1.2.2") && has(&media.not_checked, "1.2.4"));
     // The basic document has text, but no field and no figure.
     let basic = coverage("clean");
     assert!(has(&basic.partly_checked, "1.4.3") && has(&basic.partly_checked, "3.1.2"));
     assert!(has(&basic.nothing_to_check, "4.1.2") && has(&basic.nothing_to_check, "1.1.1"));
+    assert!(has(&basic.nothing_to_check, "1.2.2") && has(&basic.not_checked, "2.3.1"));
     // Nobody knows what is on a page that cannot be found.
     let lost = coverage("page-tree-missing-page");
     assert!(lost.nothing_to_check.is_empty() && has(&lost.not_checked, "4.1.2"));
@@ -1368,9 +1369,10 @@ fn the_wcag_result_says_what_it_covers() {
     }
     assert!(open.is_subset(&checked), "{open:?} and {checked:?}");
     assert!(checked.len() >= 9, "{checked:?}");
-    // The rules for these two only look at links and at fields, but the document may have more.
-    let without_rules = media.not_checked.iter();
-    let mut without_rules = without_rules.filter(|n| !["1.4.1", "1.4.11"].contains(&n.as_str()));
+    // The rules for these only look at links, fields and films, but the document may have more.
+    let for_one_thing = ["1.4.1", "1.4.11", "2.2.2", "2.3.1"];
+    let without_rules = basic.not_checked.iter();
+    let mut without_rules = without_rules.filter(|n| !for_one_thing.contains(&n.as_str()));
     assert!(without_rules.all(|number| !checked.contains(number)));
 }
 
@@ -4113,6 +4115,7 @@ fn actions_that_nobody_asked_for_are_reported() {
     let on_focus = [
         "failed change-on-focus/leaves at 620: /AA /Fo is a URI action",
         "failed change-on-focus/leaves at 590: /AA /Fo is a SubmitForm action",
+        "warning media/beep at 590: /AA /Fo calls beep",
         "warning change-on-focus/unexpected at 560: /AA /Fo is a Named action",
         "warning change-on-focus/unexpected at 530: /AA /Fo calls setFocus",
     ];
@@ -4137,6 +4140,62 @@ fn actions_that_nobody_asked_for_are_reported() {
         "warning time-limit/page on page 1: After 2 s",
     ];
     assert_eq!(found("actions-timed"), timed);
+}
+
+/// What a film or a sound tells is for a person to judge (Matterhorn 03-002, 05-001, 05-002). The
+/// report says where they are.
+#[test]
+fn films_and_sounds_are_for_a_person_to_judge() {
+    // The lower edge of each place, and its context.
+    let found = |id: &str, name: &str| -> Vec<(i64, String)> {
+        let about = |place: &serde_json::Value| {
+            let edge = place["bounds"]["bottom"].as_f64().unwrap_or(0.0);
+            let context = place["context"].as_str().unwrap_or_default();
+            (edge.round() as i64, context.replace('"', ""))
+        };
+        listed(id, name).iter().map(about).collect()
+    };
+    let at = |places: &[(i64, &str)]| -> Vec<(i64, String)> {
+        places
+            .iter()
+            .map(|(y, text)| (*y, text.to_string()))
+            .collect()
+    };
+    let name = "media-films-and-sounds";
+    let films = [(660, "harbour.mp4"), (500, "ferry.mov"), (420, "ships.mp4")];
+    assert_eq!(found("media/film", name), at(&films));
+    let sounds = [
+        (580, "gulls.mp3"),
+        (540, "Waves.WAV"),
+        (460, ""),
+        (380, "wind.mp3"),
+    ];
+    assert_eq!(found("media/sound", name), at(&sounds));
+    assert_eq!(found("media/starts-by-itself", name), []);
+
+    let name = "media-starts-by-itself";
+    let starting = [
+        (0, "/OpenAction is a Movie action"),
+        (0, "/AA /O is a Sound action"),
+        (660, "/AA /PO is a Rendition action"),
+        (580, "/RichMediaSettings has the condition PV"),
+    ];
+    assert_eq!(found("media/starts-by-itself", name), at(&starting));
+    for name in ["media-films-and-sounds", "media-starts-by-itself"] {
+        assert_eq!(failures(name, "pdfua").len(), 0, "{name}");
+        assert_eq!(failures(name, "wcag").len(), 0, "{name}");
+    }
+}
+
+/// Matterhorn 22-001. The tags have one order, so a thread that contradicts it may be wrong, or
+/// the tags are.
+#[test]
+fn threads_of_articles_follow_the_tags() {
+    let id = "article-thread/other-order";
+    let name = "threads-other-order";
+    let context = "Thread \"News\" goes from \"The market is at noon in front of the town hall.\" back to \"Ferries leave at seven and go back in the evening.\"";
+    assert_eq!(contexts(id, name), [(1, context.to_string())]);
+    assert_eq!(contexts(id, "threads-in-order"), []);
 }
 
 /// A gradient that `sh` paints is content like any other (ISO 14289-1, 7.1).

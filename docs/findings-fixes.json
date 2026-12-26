@@ -49,6 +49,7 @@
     "role-map-cycle": "Correct `/RoleMap`, so that each type leads to a standard one and none leads back to itself.",
     "role-map-standard": "Remove the entry from `/RoleMap`. Standard types keep their meaning.",
     "role-map-namespace": "Map the type to one of another namespace in `/RoleMapNS`.",
+    "article-thread": "Look at the order of the thread and of the tags, and correct the one that a person would not follow.",
     "reading-order/across-columns": "If the page has columns there, tag the whole first column before the second one. If it is a table, tag it as one, with TR, TH and TD.",
     "reading-order": "Look at the order of the tags, and put them into the order in which a person would read the page.",
     "struct-parent": "Set `/P` of the structure element to the element that has it as a kid. Programs usually write this right when they save the file again.",
@@ -95,6 +96,10 @@
     "formula-alt/missing": "Write the formula in words into `/Alt`.",
     "formula-alt/blank-replacement": "Write the formula into `/ActualText`, or remove this entry and write an `/Alt`.",
     "math-tagging": "Put the MathML elements into a Formula element.",
+    "media/film": "Give the film captions and an audio description, or put a transcript next to it that also says what it shows. Nothing may flash more than three times in a second.",
+    "media/sound": "Put a transcript next to the sound.",
+    "media/starts-by-itself": "Let readers start it. Remove the action for opening the page, or set the condition of `/Activation` to `XA`.",
+    "media/beep": "Say the same in words, for example in a message or in the text of the page.",
     "media-clip-alt": "Write what the clip shows into `/Alt` of its media clip data.",
     "media-clip-type": "Set `/CT` of the media clip data to its type, such as `video/mp4`."
   },

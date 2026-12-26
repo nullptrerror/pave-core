@@ -13,10 +13,10 @@
   },
   "results": {
     "pdfua": {
-      "status": "passed",
+      "status": "warning",
       "counts": {
         "passed": 98,
-        "warned": 0,
+        "warned": 1,
         "failed": 0
       }
     },
@@ -44,19 +44,19 @@
         ],
         "nothingToCheck": [
           "1.1.1",
-          "2.4.4"
-        ],
-        "notChecked": [
           "1.2.1",
           "1.2.2",
           "1.2.3",
-          "1.2.4",
           "1.2.5",
+          "1.4.2",
+          "2.4.4"
+        ],
+        "notChecked": [
+          "1.2.4",
           "1.3.3",
           "1.3.4",
           "1.3.5",
           "1.4.1",
-          "1.4.2",
           "1.4.4",
           "1.4.5",
           "1.4.10",
@@ -137,6 +137,34 @@
             "top": 610.0
           },
           "context": "/AA /Fo is a SubmitForm action"
+        }
+      ]
+    },
+    {
+      "id": "media/beep",
+      "caption": "Script beeps; a person has to check that something else says the same",
+      "status": "warning",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.1",
+        "Matterhorn 05-003"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 590.0,
+            "right": 272.0,
+            "top": 610.0
+          },
+          "context": "/AA /Fo calls beep"
         }
       ]
     },
