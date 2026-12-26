@@ -30,7 +30,8 @@ export function reportsByName(sources, reports) {
   return new Map(names.map((name, i) => [name, reports[i] ?? []]));
 }
 
-function placeOf(file, { pageNumber, bounds, element, context }) {
+/** The place of an occurrence. Its box has the left, bottom, right and top side. */
+export function placeOf(file, { pageNumber, bounds, element, context }) {
   const place = { file };
   if (pageNumber) place.page = pageNumber;
   if (bounds) place.bounds = [bounds.left, bounds.bottom, bounds.right, bounds.top].map(Math.round);
@@ -39,7 +40,7 @@ function placeOf(file, { pageNumber, bounds, element, context }) {
   return place;
 }
 
-const orderOf = (...parts) => createHash('sha1').update(JSON.stringify(parts)).digest('hex');
+export const orderOf = (...parts) => createHash('sha1').update(JSON.stringify(parts)).digest('hex');
 const byOrder = (list, order) => list.map((item) => [order(item), item]).sort(([a], [b]) => (a < b ? -1 : 1)).map(([, item]) => item);
 
 /** The places of each kind that stands for what a page shows, as a map from the kind to its documents. */
@@ -72,14 +73,18 @@ export function sampleOf(id, ofDocuments) {
   return sample;
 }
 
+export const areaOf = ([left, bottom, right, top]) => Math.max(0, right - left + 1) * Math.max(0, top - bottom + 1);
+
+/** The area that two boxes have in common. */
+export function sharedArea(a, b) {
+  return areaOf(a.map((side, i) => (i < 2 ? Math.max : Math.min)(side, b[i])));
+}
+
 /** Whether two places are the same one, even if a newer version draws its box in another way. */
 export function isSame(a, b) {
   if (a.file !== b.file || a.page !== b.page) return false;
   if (!a.bounds || !b.bounds) return a.element === b.element;
-  const area = ([left, bottom, right, top]) => Math.max(0, right - left + 1) * Math.max(0, top - bottom + 1);
-  const pairs = a.bounds.map((side, i) => [side, b.bounds[i]]);
-  const shared = pairs.map((pair, i) => (i < 2 ? Math.max(...pair) : Math.min(...pair)));
-  return area(shared) >= 0.5 * Math.max(area(a.bounds), area(b.bounds));
+  return sharedArea(a.bounds, b.bounds) >= 0.5 * Math.max(areaOf(a.bounds), areaOf(b.bounds));
 }
 
 /**

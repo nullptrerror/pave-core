@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { clausesOfVeraPdf, fetchDocuments, writtenDocuments } from './accuracy-documents.mjs';
-import { fetchSet, measure, written } from './accuracy.mjs';
+import { fetchSet, measure, writtenResults } from './accuracy.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const read = (path) => JSON.parse(readFileSync(path, 'utf8'));
@@ -83,7 +83,7 @@ function main() {
   const expected = isAboutMore(read(join(root, 'accuracy/techniques.json')));
   const results = measure(sets, folder, (paths) => scanAll(folder, paths, issuesOf, 1), expected);
   const head = `{\n  "version": "${VERSION}",\n  "image": "${IMAGE}",\n`;
-  writeFileSync(join(root, 'accuracy/verapdf.json'), head + written(results).slice(2));
+  writeFileSync(join(root, 'accuracy/verapdf.json'), head + writtenResults(results).slice(2));
 
   const documents = { ...read(join(root, 'accuracy/documents.json')), veraPDF: VERSION };
   // Whether all failures of a rule are about links is only known if all of them are listed.

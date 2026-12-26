@@ -59,7 +59,7 @@ jobs:
           restore-keys: accuracy-
 
       - name: Test the counting
-        run: node --test scripts/accuracy.test.mjs scripts/accuracy-judged.test.mjs scripts/accuracy-reasons.test.mjs
+        run: node --test scripts/accuracy.test.mjs scripts/accuracy-*.test.mjs
 
       - name: Build pave-cli
         run: cargo build --release -p pave-cli

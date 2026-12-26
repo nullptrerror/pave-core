@@ -13,8 +13,9 @@
 // --before <folder>  has earlier results to compare with, instead of accuracy
 //
 // accuracy/sets.json names the sets and the version of each, accuracy/documents.json the real
-// documents, and accuracy/judged.json what somebody saw at places in them. All versions of PAVE are measured with the same files and counted in the same way, so
-// their figures can be compared.
+// documents, accuracy/judged.json what somebody saw at places in them, and accuracy/pages.json what is
+// wrong on whole pages. All versions of PAVE are measured with the same files and counted in the same
+// way, so their figures can be compared.
 
 import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -24,12 +25,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { changedDocuments, idOf, measureDocuments, totalsOfDocuments, writtenDocuments } from './accuracy-documents.mjs';
 import { idOfJudged, judgedKinds, readJudged, reportsByName, totalsOfJudged } from './accuracy-judged.mjs';
 import { pageWith } from './accuracy-page.mjs';
+import { idOfPages, judgedPages, readPages, totalsOfPages } from './accuracy-pages.mjs';
 import { readReasons, reasonsOfDocuments } from './accuracy-reasons.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const read = (path) => JSON.parse(readFileSync(path, 'utf8'));
 const RESULTS = join(root, 'accuracy/results.json');
-const HISTORY = join(root, 'accuracy/history.jsonl');
+export const HISTORY = join(root, 'accuracy/history.jsonl');
 const DOCUMENTS = join(root, 'accuracy/documents.json');
 
 /** What can happen to a file, from the best to the worst for each kind. */
@@ -121,10 +123,16 @@ export function difference(before, after) {
   return found;
 }
 
+export const readHistory = () => (existsSync(HISTORY) ? readFileSync(HISTORY, 'utf8').trim().split('\n').filter(Boolean).map((line) => JSON.parse(line)) : []);
+
+export const writtenHistory = (history) => history.map((line) => `${JSON.stringify(line)}\n`).join('');
+
+/** The figures as they are in a line of the history, with the version of the files that they count. */
+export const figuresOfLine = (figures) => Object.fromEntries(Object.entries(figures).map(([part, { commit, totals }]) => [part, { set: commit.slice(0, 7), ...totals }]));
+
 /** Adds a line for these results, if a figure is another one than in the last line. */
 export function addToHistory(history, results, date, what) {
-  const line = what ? { date, what } : { date };
-  for (const [set, { commit, totals }] of Object.entries(results)) line[set] = { set: commit.slice(0, 7), ...totals };
+  const line = { date, ...(what && { what }), ...figuresOfLine(results) };
   const figures = ({ date: _, commit: __, what: ___, ...rest }) => JSON.stringify(rest);
   return history.length && figures(history.at(-1)) === figures(line) ? history : [...history, line];
 }
@@ -142,7 +150,8 @@ export function withCommits(history, commitOf) {
   });
 }
 
-function commitOnMain(text) {
+/** The first commit on the main branch that has a text in the history. */
+export function commitOnMain(text) {
   const args = ['-C', root, 'log', 'origin/main', '--reverse', '--format=%h', `-S${text}`, '--', 'accuracy/history.jsonl'];
   return spawnSync('git', args, { encoding: 'utf8' }).stdout.split('\n')[0];
 }
@@ -208,7 +217,7 @@ export function measure(sets, folder, scanAll, expected = read(join(root, 'accur
 }
 
 /** One line for each file, so that a change of the results is easy to read. */
-export function written(results) {
+export function writtenResults(results) {
   const sets = Object.entries(results).map(([set, { commit, totals, files }]) => {
     const lines = Object.entries(files).map(([name, outcome]) => `      ${JSON.stringify(name)}: ${JSON.stringify(outcome)}`);
     return `  "${set}": {\n    "commit": "${commit}",\n    "totals": ${JSON.stringify(totals)},\n    "files": {\n${lines.join(',\n')}\n    }\n  }`;
@@ -256,6 +265,40 @@ function judgedSummary(kinds) {
   return parts.join('\n\n');
 }
 
+/** What PAVE says about the mistakes on whole pages. */
+function pagesSummary(pages) {
+  const { found, unplaced, missed } = totalsOfPages(pages);
+  const rest = Map.groupBy(pages.flatMap((page) => page.rest), ({ id }) => id);
+  const rows = [...rest].map(([id, places]) => [`\`${id}\``, places.length, places[0].file, places[0].page]).sort(([a], [b]) => (a < b ? -1 : 1));
+  return [
+    '## Mistakes on whole pages',
+    table(['Found', 'Found without the place', 'Missed'], [[found, unplaced, missed]]),
+    `<details>\n<summary>What PAVE reports there besides</summary>\n\n${table(['Finding', 'Places', 'Example', 'Page'], rows)}\n\n</details>`,
+  ].join('\n\n');
+}
+
+/** Everything that is measured for a program, and `figures` with the totals of each part. */
+export function measureAll(pave, folder) {
+  const sets = read(join(root, 'accuracy/sets.json'));
+  for (const [set, about] of Object.entries(sets)) fetchSet(join(folder, set), about);
+  const scanAll = (paths) => scan(pave, paths);
+  const results = measure(sets, folder, scanAll);
+  let reports;
+  const documents = measureDocuments(read(DOCUMENTS), folder, (paths) => (reports = scanAll(paths)));
+  const named = reportsByName(documents.sources, reports);
+  const judgements = readJudged();
+  const judged = judgedKinds(judgements, named);
+  const { kinds, pages: ofPages } = readPages();
+  const pages = judgedPages({ kinds, pages: ofPages }, named);
+  const figures = {
+    ...results,
+    documents: { commit: idOf(documents), totals: totalsOfDocuments(documents.sources) },
+    judged: { commit: idOfJudged(judgements), totals: totalsOfJudged(judged) },
+    pages: { commit: idOfPages(ofPages), totals: totalsOfPages(pages) },
+  };
+  return { sets, results, documents, judged, kinds, pages, figures };
+}
+
 function summary(results, before) {
   const rows = Object.entries(results).map(([set, { totals }]) => [set, ...Object.values(totals)]);
   const parts = ['## Accuracy', table(['Set', 'Found', 'By a failure', 'Only other findings', 'Missed', 'Right files that pass', 'Right files that fail'], rows)];
@@ -277,44 +320,31 @@ function main() {
     else throw new Error(`Unknown or incomplete option: ${name}`);
   }
   if (!options.pave) throw new Error('--pave is needed: the path of the program.');
-  const sets = read(join(root, 'accuracy/sets.json'));
-  const folder = resolve(options.sets);
-  for (const [set, about] of Object.entries(sets)) fetchSet(join(folder, set), about);
-  const scanAll = (paths) => scan(resolve(options.pave), paths);
-  const results = measure(sets, folder, scanAll);
-  let reports;
-  const documents = measureDocuments(read(DOCUMENTS), folder, (paths) => (reports = scanAll(paths)));
-  const judgements = readJudged();
-  const judged = judgedKinds(judgements, reportsByName(documents.sources, reports));
+  const measured = measureAll(resolve(options.pave), resolve(options.sets));
+  const { results, documents, judged, pages } = measured;
   const earlier = (path) => {
     const file = options.before ? join(options.before, basename(path)) : path;
     return existsSync(file) ? read(file) : {};
   };
-  const text = `${summary(results, earlier(RESULTS))}\n\n${documentsSummary(earlier(DOCUMENTS), documents)}\n\n${judgedSummary(judged)}`;
+  const text = `${summary(results, earlier(RESULTS))}\n\n${documentsSummary(earlier(DOCUMENTS), documents)}\n\n${judgedSummary(judged)}\n\n${pagesSummary(pages)}`;
   console.log(text);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text}\n`);
 
-  const lines = existsSync(HISTORY) ? readFileSync(HISTORY, 'utf8').trim().split('\n').filter(Boolean) : [];
-  const before = lines.map((line) => JSON.parse(line));
-  const measured = {
-    ...results,
-    documents: { commit: idOf(documents), totals: totalsOfDocuments(documents.sources) },
-    judged: { commit: idOfJudged(judgements), totals: totalsOfJudged(judged) },
-  };
-  const history = addToHistory(options.write ? withCommits(before, commitOnMain) : before, measured, `${new Date().toISOString().slice(0, 16)}Z`, options.what);
-  let pages;
+  const before = readHistory();
+  const history = addToHistory(options.write ? withCommits(before, commitOnMain) : before, measured.figures, `${new Date().toISOString().slice(0, 16)}Z`, options.what);
+  let written;
   try {
-    pages = pageWith(sets, results, history, documents, judged);
+    written = pageWith(measured, history);
   } catch (error) {
     console.error(`\n${error.message}`);
     process.exitCode = 1;
     return;
   }
   const outputs = [
-    [RESULTS, written(results)],
+    [RESULTS, writtenResults(results)],
     [DOCUMENTS, writtenDocuments(documents)],
-    [HISTORY, history.map((line) => `${JSON.stringify(line)}\n`).join('')],
-    ...pages,
+    [HISTORY, writtenHistory(history)],
+    ...written,
   ];
   const old = outputs.filter(([path, content]) => !existsSync(path) || readFileSync(path, 'utf8') !== content);
   if (options.write) for (const [path, content] of old) writeFileSync(path, content);
