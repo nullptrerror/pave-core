@@ -17,6 +17,7 @@ use crate::models::Occurrence;
 use crate::pdf_utils::get_name_string;
 use crate::rules::readable::Readable;
 use crate::rules::text::{page_by_number, sequence_text, Extent};
+use crate::rules::texts::Texts;
 use crate::structure_model::{ContentRef, Kid, StructureModel};
 
 const PDFUA: &[&str] = &["pdfua"];
@@ -670,13 +671,16 @@ impl Run {
 /// Reports lists that are not tagged as one: paragraphs with bullets or with numbers that count
 /// upwards, and lists that go on counting where the list before them ends. Blank elements between
 /// them are only space.
-pub fn check_list_tagging(
+pub(crate) fn check_list_tagging(
     model: &StructureModel,
     pages: &[PageContent],
     readable: &Readable,
+    texts: &Texts,
     collector: &mut IssueCollector,
 ) {
     let mut report = |run: Option<Run>| {
+        // The parts of a document have numbers in its table of contents.
+        let run = run.filter(|run| !texts.entries.contains(&run.first));
         let Some((run, finding)) = run.and_then(|r| r.finding().map(|f| (r, f))) else {
             return;
         };

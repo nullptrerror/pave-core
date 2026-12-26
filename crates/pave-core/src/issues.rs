@@ -1393,6 +1393,14 @@ pub const RULES: &[(&str, &[&str])] = &[
     ),
     ("toc-link", &["WCAG 2.2, 2.4.5 (AA)"]),
     ("toc-reference", &["ISO 14289-2:2024, 8.2.5.8"]),
+    (
+        "toc-tagging",
+        &[
+            "ISO 14289-1:2014, 7.1",
+            "Matterhorn 01-006",
+            "WCAG 2.2, 1.3.1 (A)",
+        ],
+    ),
     ("toc-target", &["WCAG 2.2, 2.4.4 (A)"]),
     (
         "trap-network",

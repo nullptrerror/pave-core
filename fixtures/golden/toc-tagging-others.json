@@ -1,0 +1,295 @@
+{
+  "schemaVersion": "2.1",
+  "detail": "compact",
+  "document": {
+    "fileName": "toc-tagging-others.pdf",
+    "pages": 6,
+    "sizeBytes": 26971
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 843,
+        "warned": 3,
+        "failed": 2
+      }
+    },
+    "wcag": {
+      "status": "passed",
+      "version": "2.2",
+      "level": "AA",
+      "counts": {
+        "passed": 612,
+        "warned": 0,
+        "failed": 0
+      },
+      "coverage": {
+        "partlyChecked": [
+          "1.3.1",
+          "1.3.2",
+          "1.4.3",
+          "2.4.2",
+          "3.1.1",
+          "3.1.2"
+        ],
+        "nothingToCheck": [
+          "1.1.1",
+          "1.2.1",
+          "1.2.2",
+          "1.2.3",
+          "1.2.5",
+          "1.4.2",
+          "2.4.3",
+          "2.4.4",
+          "3.2.1",
+          "4.1.2"
+        ],
+        "notChecked": [
+          "1.2.4",
+          "1.3.3",
+          "1.3.4",
+          "1.3.5",
+          "1.4.1",
+          "1.4.4",
+          "1.4.5",
+          "1.4.10",
+          "1.4.11",
+          "1.4.12",
+          "1.4.13",
+          "2.1.1",
+          "2.1.2",
+          "2.1.4",
+          "2.2.1",
+          "2.2.2",
+          "2.3.1",
+          "2.4.1",
+          "2.4.5",
+          "2.4.6",
+          "2.4.7",
+          "2.4.11",
+          "2.5.1",
+          "2.5.2",
+          "2.5.3",
+          "2.5.4",
+          "2.5.7",
+          "2.5.8",
+          "3.2.2",
+          "3.2.3",
+          "3.2.4",
+          "3.2.6",
+          "3.3.1",
+          "3.3.2",
+          "3.3.3",
+          "3.3.4",
+          "3.3.7",
+          "3.3.8",
+          "4.1.3"
+        ]
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 135,
+        "warned": 5,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "header-cells/no-scope",
+      "caption": "Header cell does not say which cells it applies to (/Scope)",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.5",
+        "Matterhorn 15-003"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "2": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 2,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 737.6,
+            "right": 208.8,
+            "top": 749.6
+          },
+          "element": {
+            "path": "Document/Table/TR[1]/TH[1]",
+            "objectNumber": 35
+          }
+        },
+        {
+          "pageNumber": 2,
+          "bounds": {
+            "left": 300.0,
+            "bottom": 737.6,
+            "right": 307.2,
+            "top": 749.6
+          },
+          "element": {
+            "path": "Document/Table/TR[1]/TH[2]",
+            "objectNumber": 37
+          }
+        }
+      ]
+    },
+    {
+      "id": "toc-link/missing",
+      "caption": "Table of contents entry has no link",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "WCAG 2.2, 2.4.5 (AA)"
+      ],
+      "occurrenceCount": 5,
+      "pages": {
+        "2": 5
+      },
+      "occurrences": [
+        {
+          "pageNumber": 2,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 577.6,
+            "right": 216.0,
+            "top": 589.6
+          },
+          "element": {
+            "path": "Document/TOC/TOCI[1]",
+            "objectNumber": 65
+          }
+        },
+        {
+          "pageNumber": 2,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 557.6,
+            "right": 216.0,
+            "top": 569.6
+          },
+          "element": {
+            "path": "Document/TOC/TOCI[2]",
+            "objectNumber": 66
+          }
+        },
+        {
+          "pageNumber": 2,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 537.6,
+            "right": 216.0,
+            "top": 549.6
+          },
+          "element": {
+            "path": "Document/TOC/TOCI[3]",
+            "objectNumber": 67
+          }
+        },
+        {
+          "pageNumber": 2,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 517.6,
+            "right": 216.0,
+            "top": 529.6
+          },
+          "element": {
+            "path": "Document/TOC/TOCI[4]",
+            "objectNumber": 68
+          }
+        },
+        {
+          "pageNumber": 2,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 497.6,
+            "right": 216.0,
+            "top": 509.6
+          },
+          "element": {
+            "path": "Document/TOC/TOCI[5]",
+            "objectNumber": 69
+          }
+        }
+      ]
+    },
+    {
+      "id": "running-header/tagged",
+      "caption": "Text in the margin is the same on several pages but is tagged as content; a running header or footer must be an artifact",
+      "status": "warning",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.8",
+        "Matterhorn 18-001"
+      ],
+      "occurrenceCount": 3,
+      "pages": {
+        "1": 1,
+        "2": 1,
+        "4": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 37.6,
+            "right": 507.2,
+            "top": 49.6
+          },
+          "context": "On 3 pages: \"Trees1\"",
+          "element": {
+            "path": "Document/P[49]",
+            "objectNumber": 95
+          }
+        },
+        {
+          "pageNumber": 2,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 37.6,
+            "right": 507.2,
+            "top": 49.6
+          },
+          "context": "On 3 pages: \"Trees2\"",
+          "element": {
+            "path": "Document/P[50]",
+            "objectNumber": 96
+          }
+        },
+        {
+          "pageNumber": 4,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 37.6,
+            "right": 507.2,
+            "top": 49.6
+          },
+          "context": "On 3 pages: \"Trees4\"",
+          "element": {
+            "path": "Document/P[52]",
+            "objectNumber": 100
+          }
+        }
+      ]
+    }
+  ]
+}

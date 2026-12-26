@@ -6,6 +6,7 @@ pub mod appearances;
 pub mod benchmark;
 pub mod builder;
 pub mod cases;
+pub mod contents;
 pub mod font;
 pub mod headings;
 pub mod hostile;

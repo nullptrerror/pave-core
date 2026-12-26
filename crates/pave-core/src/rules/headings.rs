@@ -12,9 +12,10 @@ use crate::content_model::{LeafKind, PageContent};
 use crate::models::{Bounds, Occurrence};
 use crate::rules::lists::{start_of_text, trimmed};
 use crate::rules::text::page_by_number;
+use crate::rules::texts::Texts;
 use crate::rules::type_names::is_heading_name;
 use crate::rules::untagged_headings::{
-    check_headings_in_text, check_untagged_headings, starts_of_parts, texts, Texts,
+    check_headings_in_text, check_untagged_headings, starts_of_parts,
 };
 use crate::structure_model::{ContentRef, Kid, StructureModel};
 
@@ -250,7 +251,9 @@ fn untagged_headings(
     if let Some((index, _)) = title {
         found.insert(index, "is larger than all headings".to_string());
     }
-    let texts = found.into_iter().filter_map(|(index, how)| {
+    let found = found.into_iter();
+    let found = found.filter(|(index, _)| !texts.entries.contains(index));
+    let texts = found.filter_map(|(index, how)| {
         let text = start_of_text(model, index, pages, 4 * LONGEST_TITLE + 4);
         let text = trimmed(&text);
         let is_title = text.chars().nth(LONGEST_TITLE).is_none()
@@ -301,13 +304,13 @@ fn is_same_word(a: &str, b: &str) -> bool {
     first(a).is_some_and(|word| word.chars().all(char::is_alphabetic) && first(b) == Some(word))
 }
 
-pub fn check_heading_text(
+pub(crate) fn check_heading_text(
     model: &StructureModel,
     pages: &[PageContent],
+    texts: &Texts,
     collector: &mut IssueCollector,
 ) {
-    let texts = texts(model, pages);
-    check_headings_in_text(model, &texts, collector);
+    check_headings_in_text(model, texts, collector);
     let is_heading = |index: usize| {
         let tag = model.elements[index].mapped.as_str();
         matches!(tag, "H" | "H1" | "H2" | "H3" | "H4" | "H5" | "H6")
@@ -336,10 +339,10 @@ pub fn check_heading_text(
     // A heading without a text helps nobody.
     let has_text = |index: usize| !trimmed(&start_of_text(model, index, pages, 40)).is_empty();
     if !(0..model.elements.len()).any(|i| is_heading(i) && has_text(i)) {
-        check_untagged_headings(model, &texts, collector);
+        check_untagged_headings(model, texts, collector);
         return;
     }
-    for (index, context) in untagged_headings(model, pages, &texts, is_heading) {
+    for (index, context) in untagged_headings(model, pages, texts, is_heading) {
         report(
             index,
             "heading-text/in-paragraph",

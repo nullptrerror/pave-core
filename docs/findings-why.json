@@ -118,6 +118,7 @@
   "note-type": ["Footnote with an old or unknown type", "PDF/UA-2 has its own tag for notes, which says whether one is at the bottom of the page or at the end. Programs can then offer the way back."],
   "toc-link": ["Table of contents without links", "The page number helps on paper. In a file, people want to open the chapter, and without a link they have to find it themselves."],
   "toc-reference": ["Entry of the contents that does not name its heading", "PDF 2.0 can tie an entry to the heading itself. That stays right if pages are added or removed."],
+  "toc-tagging": ["Table of contents without its tags", "With them, a screen reader says that a table of contents starts, and people can skip it or go through it entry by entry. Without them, they hear a row of short paragraphs that end with numbers."],
   "toc-target": ["Entry of the contents that leads to the wrong place", "People trust the entry. If it opens another chapter, those who do not see the page may notice it only after a while."],
 
   "text-contrast": ["Text with too little contrast", "Pale grey on white is hard to read for people with low vision, for older people, and for everybody in the sun or on a bad printer."],

@@ -1,0 +1,283 @@
+// Copyright 2026 Matias Miranda Noriega (NullPtrError)
+// SPDX-License-Identifier: MPL-2.0
+
+//! The text of a document in the order of its tags, cut where another paragraph starts or where the
+//! letters say that something else does. For the rules about text that is tagged as something else.
+
+use std::collections::BTreeMap;
+
+use crate::content_model::{union, LeafKind, PageContent};
+use crate::fasthash::{FastMap, FastSet};
+use crate::models::Bounds;
+use crate::rules::artifacted::text;
+use crate::rules::contents::{contents, Contents};
+use crate::rules::contrast::{effective_font_size_pt, is_bold_font, is_drawn_bold};
+use crate::rules::reading_order::each_sequence;
+use crate::rules::text_runs::neighbours;
+use crate::structure_model::StructureModel;
+
+/// How much larger than most of the text a heading is at least if it is not bold.
+pub(super) const LARGER: f64 = 1.15;
+/// How much smaller a bold one can be: letters of the same size look larger in some fonts.
+pub(super) const SMALLER: f64 = 0.85;
+/// The same for one in capital letters, which are as tall as the others of a larger text.
+const SMALLER_CAPITALS: f64 = 0.7;
+/// A heading has at most as many characters and lines.
+pub(super) const LONGEST: usize = 120;
+
+/// How many of its last characters a text keeps, without spaces.
+const ENDING: usize = 12;
+
+/// What can hold the text of a page.
+pub(super) const PLAIN: &[&str] = &["P", "Document", "Part", "Art", "Sect", "Div", "NonStruct"];
+
+/// The text that a paragraph or an item of a list has in one place of a page. If a heading and
+/// other text are in one element, each has a block of its own.
+pub(super) struct Block {
+    pub(super) element: usize,
+    pub(super) page: u32,
+    pub(super) bounds: Bounds,
+    pub(super) last: Bounds,
+    pub(super) lines: usize,
+    /// Its first characters, how many there are, and the last ones.
+    pub(super) text: String,
+    pub(super) characters: usize,
+    end: [char; ENDING],
+    /// The least size of its letters.
+    pub(super) size: f64,
+    pub(super) is_bold: bool,
+    /// Whether another block has the rest of the element.
+    pub(super) is_part: bool,
+    /// Whether some of its text is beside other text, as in a table.
+    pub(super) has_gap: bool,
+}
+
+/// Strings of one element that are next to each other.
+pub(super) struct Line {
+    pub(super) block: Block,
+    /// Whether it follows the line before it in the same element.
+    goes_on: bool,
+    /// The size of its first string, and whether it is bold.
+    start: (f64, bool),
+}
+
+/// The paragraph, or the item of a list, that a text belongs to.
+fn unit(model: &StructureModel, element: usize) -> usize {
+    let role = |index: usize| model.elements[index].mapped.as_str();
+    let parent = |index: usize| model.elements[index].parent;
+    let part = match role(element) {
+        "P" => parent(element).filter(|&p| role(p) == "LBody"),
+        _ => Some(element),
+    };
+    let item = part
+        .filter(|&part| matches!(role(part), "Lbl" | "LBody"))
+        .and_then(parent);
+    item.filter(|&item| role(item) == "LI").unwrap_or(element)
+}
+
+fn lines(model: &StructureModel, pages: &[PageContent]) -> (Vec<Line>, Usual) {
+    let mut lines: Vec<Line> = Vec::new();
+    // How many characters have a size, in tenths, and are bold or not.
+    let mut styles: BTreeMap<(i64, bool), usize> = BTreeMap::new();
+    let mut bold: FastMap<usize, bool> = FastMap::default();
+    each_sequence(model, pages, |number, leaves, element| {
+        let page = &pages[number];
+        let element = unit(model, element);
+        let leaves = leaves.iter().map(|&leaf| &page.leaves[leaf]);
+        for leaf in leaves.filter(|leaf| leaf.kind == LeafKind::Text && !leaf.artifact) {
+            let size = effective_font_size_pt(leaf);
+            let font = std::sync::Arc::as_ptr(&leaf.font) as usize;
+            let is_bold = *(bold.entry(font)).or_insert_with(|| is_bold_font(model.doc, leaf));
+            let is_bold = is_bold || is_drawn_bold(leaf, size);
+            for string in 0..leaf.string_count() {
+                let mut characters = 0;
+                let mut end = ['\0'; ENDING];
+                for c in text(leaf, string).flat_map(str::chars) {
+                    if !c.is_whitespace() {
+                        characters += 1;
+                        end.copy_within(1.., 0);
+                        end[ENDING - 1] = c;
+                    }
+                }
+                let Some(bounds) = leaf.bounds(string).map(Bounds::in_order) else {
+                    continue;
+                };
+                if characters == 0 {
+                    continue;
+                }
+                let tenths = (10.0 * size).round() as i64;
+                *styles.entry((tenths, is_bold)).or_default() += characters;
+                let last = lines.last_mut().map(|line| &mut line.block);
+                let last = last.filter(|last| {
+                    let goes_on = bounds.bottom < last.last.top + bounds.height();
+                    last.element == element && last.page == page.page_number && goes_on
+                });
+                let goes_on = last.is_some();
+                let beside = last.and_then(|last| Some((neighbours(&last.last, &bounds)?, last)));
+                if let Some((has_space, last)) = beside {
+                    if last.characters <= LONGEST {
+                        if has_space {
+                            last.text.push(' ');
+                        }
+                        last.text.extend(text(leaf, string));
+                    }
+                    last.bounds = union(Some(last.bounds), bounds).unwrap_or(bounds);
+                    last.last = bounds;
+                    last.characters += characters;
+                    last.ends_with(&end, characters);
+                    last.size = last.size.min(size);
+                    last.is_bold &= is_bold;
+                    continue;
+                }
+                let block = Block {
+                    element,
+                    page: page.page_number,
+                    bounds,
+                    last: bounds,
+                    lines: 1,
+                    text: text(leaf, string).collect(),
+                    characters,
+                    end,
+                    size,
+                    is_bold,
+                    is_part: false,
+                    has_gap: false,
+                };
+                lines.push(Line {
+                    block,
+                    goes_on,
+                    start: (size, is_bold),
+                });
+            }
+        }
+    });
+    let most = styles.iter().max_by_key(|(_, &count)| count);
+    let (size, is_bold) = most.map_or((f64::MAX, true), |(&(tenths, is_bold), _)| {
+        (tenths as f64 / 10.0, is_bold)
+    });
+    (lines, Usual { size, is_bold })
+}
+
+/// The text of a document, in the order of its tags.
+pub(crate) struct Texts {
+    pub(super) blocks: Vec<Block>,
+    pub(super) usual: Usual,
+    /// The tables of contents that are tagged as such a text, and the elements that are in one.
+    pub(super) contents: Vec<Contents>,
+    pub(super) entries: FastSet<usize>,
+}
+
+pub(crate) fn texts(model: &StructureModel, pages: &[PageContent]) -> Texts {
+    let (lines, usual) = lines(model, pages);
+    let contents = contents(model, &lines);
+    let entries = contents.iter().flat_map(|c| &c.elements);
+    let entries = entries.copied().collect();
+    let mut blocks: Vec<Block> = Vec::new();
+    for line in lines {
+        let last = blocks.last_mut().filter(|_| line.goes_on);
+        let is_part = last
+            .as_ref()
+            .is_some_and(|last| last.ends_before(&line, &usual));
+        let Line { mut block, .. } = line;
+        match last {
+            Some(last) if !is_part => last.add(block),
+            last => {
+                if let Some(last) = last {
+                    last.is_part = true;
+                    block.is_part = true;
+                }
+                blocks.push(block);
+            }
+        }
+    }
+    Texts {
+        blocks,
+        usual,
+        contents,
+        entries,
+    }
+}
+
+/// The size of most of the text, and whether it is bold.
+pub(super) struct Usual {
+    pub(super) size: f64,
+    is_bold: bool,
+}
+
+impl Usual {
+    pub(super) fn is_smaller_than(&self, block: &Block) -> bool {
+        block.size >= LARGER * self.size
+    }
+
+    pub(super) fn is_less_bold_than(&self, block: &Block) -> bool {
+        let smaller = match block.text.contains(char::is_lowercase) {
+            true => SMALLER,
+            false => SMALLER_CAPITALS,
+        };
+        block.is_bold && !self.is_bold && block.size >= smaller * self.size
+    }
+
+    /// Whether a text has larger or bold letters.
+    pub(super) fn is_unlike(&self, block: &Block) -> bool {
+        self.is_smaller_than(block) || self.is_less_bold_than(block)
+    }
+}
+
+impl Block {
+    /// The last characters without spaces, after a few of `\0` if there are not enough.
+    pub(super) fn end(&self) -> &[char] {
+        &self.end
+    }
+
+    /// Adds the last ones of so many characters.
+    fn ends_with(&mut self, end: &[char; ENDING], characters: usize) {
+        let new = characters.min(ENDING);
+        self.end.copy_within(new.., 0);
+        self.end[ENDING - new..].copy_from_slice(&end[ENDING - new..]);
+    }
+
+    /// Adds the next line.
+    fn add(&mut self, line: Block) {
+        self.has_gap |= line.bounds.top > self.last.bottom + 0.5 * self.last.height();
+        if self.characters <= LONGEST {
+            self.text.push(' ');
+            self.text.push_str(&line.text);
+        }
+        self.bounds = union(Some(self.bounds), line.bounds).unwrap_or(line.bounds);
+        self.last = line.last;
+        self.lines += 1;
+        self.characters += line.characters;
+        self.ends_with(&line.end, line.characters);
+        self.size = self.size.min(line.size);
+        self.is_bold &= line.is_bold;
+    }
+
+    /// Whether the next line of the same element starts something else: this is a heading and the
+    /// line is text, or the other way round. A few bold words can also fill a line of a paragraph,
+    /// but then there is no place for the next word.
+    fn ends_before(&self, line: &Line, usual: &Usual) -> bool {
+        let next = &line.block;
+        let starts_unlike = |(size, is_bold)| {
+            size >= LARGER * usual.size || is_bold && !usual.is_bold && size >= SMALLER * usual.size
+        };
+        let is_heading = usual.is_unlike(self);
+        // The heading of a part can follow that of the whole.
+        let is_smaller = is_heading && self.size >= LARGER * line.start.0;
+        let gap = self.last.bottom - next.bounds.top;
+        let changes = match is_heading {
+            true => !starts_unlike(line.start),
+            // Or the last words of a sentence are bold.
+            false => {
+                let is_end = matches!(self.end[ENDING - 1], '.' | ':' | '?' | '!' | ';' | ')');
+                usual.is_unlike(next) && (is_end || gap > 0.8 * next.bounds.height())
+            }
+        };
+        let letters = next.text.chars().count().max(1) as f64;
+        let word = next.text.split_whitespace().next();
+        let word = word.map_or(0.0, |word| word.chars().count() as f64);
+        let width = next.bounds.width() * (word + 1.0) / letters;
+        let right = self.bounds.right.max(next.bounds.right);
+        next.bounds.top < self.last.bottom + 0.5 * self.last.height()
+            && (is_smaller || changes && self.last.right + width < right)
+    }
+}

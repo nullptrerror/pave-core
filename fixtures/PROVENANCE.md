@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **557**
+Total fixtures: **559**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -511,6 +511,8 @@ Total fixtures: **557**
 | `pdfs/text-type3-unmappable.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | text in a Type 3 font with made-up glyph names and no ToUnicode |
 | `pdfs/threads-in-order.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | three threads of articles that leave columns out, but follow the tags |
 | `pdfs/threads-other-order.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two threads of articles, of which one goes back to a column that the tags have before |
+| `pdfs/toc-tagging-others.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | lines that end with a number but are no table of contents: names that count, prices, three lines with dots, years, a table, the lines of a form, an index, and footers; and a table of contents with its tags |
+| `pdfs/toc-tagging-paragraphs.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | three tables of contents without their tags: numbered paragraphs with dots on two pages, paragraphs with a gap before the number, and one paragraph with all lines |
 | `pdfs/tree-annot-in-p.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Square annotation whose OBJR is in a paragraph, not an Annot element |
 | `pdfs/tree-annot-no-structparent.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a tagged link annotation without /StructParent |
 | `pdfs/tree-bare-mcid-document-then-p.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a bare MCID kid (no /Pg) in the Document element, then a paragraph after it in its kids |

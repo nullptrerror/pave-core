@@ -12,6 +12,7 @@ use crate::rules::{
     artifacted::{check_artifacted_body_paragraphs, check_artifacts_in_tagged_content},
     blank_text::check_blank_text,
     catalog::{check_catalog_and_metadata, metadata_undecodable},
+    contents::check_contents_tagging,
     document::{
         check_colour_operands, check_content_defects, check_damaged_objects, check_document,
         check_optional_content, check_stream_defects, check_stream_lengths, check_structure_kids,
@@ -39,6 +40,7 @@ use crate::rules::{
     text::{
         check_content_outside_page, check_languages, check_marked_content_position, check_text,
     },
+    texts::texts,
     threads::check_threads,
     toci::check_toci_destinations,
     type_names::check_type_names,
@@ -236,8 +238,10 @@ impl Scanner {
             let readable = &Readable::new(model, content);
             run!(c, check_tags(model, readable, ctx.part));
             run!(c, check_list_numbering(model, content, ctx.part));
-            run!(c, check_list_tagging(model, content, readable));
-            run!(c, check_heading_text(model, content));
+            let texts = &texts(model, content);
+            run!(c, check_contents_tagging(texts));
+            run!(c, check_list_tagging(model, content, readable, texts));
+            run!(c, check_heading_text(model, content, texts));
             run!(c, check_type_names(model, content, ctx.part));
             run!(c, check_toci_destinations(model, ctx.catalog, content));
             run!(c, check_notes(ctx, model, readable));

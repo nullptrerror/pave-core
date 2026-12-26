@@ -2092,6 +2092,30 @@ fn a_heading_has_an_element_of_its_own() {
     );
 }
 
+/// A table of contents is one only with its tags. If its entries are paragraphs, they are neither a
+/// list nor headings.
+#[test]
+fn a_table_of_contents_has_its_tags() {
+    let found = [
+        (
+            1,
+            "6 lines end with a page number, the first is \"1. How to plant a tree\"",
+        ),
+        (2, "5 lines end with a page number, the first is \"An oak\""),
+        (
+            2,
+            "5 lines end with a page number, the first is \"Streets\"",
+        ),
+    ];
+    let name = "toc-tagging-paragraphs";
+    assert_eq!(
+        contexts("toc-tagging/paragraphs", name),
+        found.map(|(page, context)| (page, context.to_string()))
+    );
+    assert_eq!(findings_of("list-tagging", name), []);
+    assert_eq!(findings_of("toc-tagging", "toc-tagging-others"), []);
+}
+
 /// ISO 14289-1, 7.21.7: a character maps to a real Unicode value, not to 0, U+FEFF, or U+FFFE
 /// (Matterhorn 31-028 and 31-029). `/ActualText` replaces the text for readers, but does not
 /// change the font.
