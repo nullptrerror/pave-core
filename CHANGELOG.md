@@ -14,6 +14,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 - [A form to send a PDF](https://github.com/nullptrerror/pave-core/issues/new?template=1-pdf.yml), and a folder for PDFs that people add to the tests.
 - The action for GitHub workflows is in the [GitHub Marketplace](https://github.com/marketplace/actions/check-the-accessibility-of-pdfs-with-pave).
 - **A warning about columns that are read across.** `reading-order/across-columns` notices when the tags lead from a line of one column to the line beside it. A table that is tagged as paragraphs looks the same, so a person has to check.
+- **A warning about headings that the role map hides** (`role-map-meaning/heading`). If the author used the style "Heading 1" and the file maps it to `P`, no screen reader says that it is a heading. The names of these styles are known in 20 languages. `role-map-meaning/caption` does the same for captions.
 - **Warnings about films and sounds.** `media` lists each film and sound of a file, those that start by themselves, and scripts that beep, with what a person has to check: captions, a description or a transcript, and flicker. A file without media now has the WCAG criteria 1.2.1, 1.2.2, 1.2.3, 1.2.5 and 1.4.2 under `nothingToCheck`.
 - **A warning about threads of articles** (`article-thread/other-order`) that lead through the text in another order than the tags.
 

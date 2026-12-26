@@ -48,6 +48,8 @@
     "role-map-custom": "Map the type to a standard one in `/RoleMap`, for example `/Intro` to `/P`, or use a standard type for the element.",
     "role-map-cycle": "Correct `/RoleMap`, so that each type leads to a standard one and none leads back to itself.",
     "role-map-standard": "Remove the entry from `/RoleMap`. Standard types keep their meaning.",
+    "role-map-meaning/heading": "Map the type to its level in `/RoleMap`, for example `/Heading#201` to `/H1`. In InDesign: Paragraph Style Options, Export Tagging, PDF. If the text is no heading, use another style for it.",
+    "role-map-meaning/caption": "Map the type to `/Caption` in `/RoleMap`, and put it next to or into the Figure or the Table that it belongs to.",
     "role-map-namespace": "Map the type to one of another namespace in `/RoleMapNS`.",
     "article-thread": "Look at the order of the thread and of the tags, and correct the one that a person would not follow.",
     "reading-order/across-columns": "If the page has columns there, tag the whole first column before the second one. If it is a table, tag it as one, with TR, TH and TD.",

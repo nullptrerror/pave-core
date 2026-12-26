@@ -6,7 +6,7 @@
 use super::builder::{name, pdf_str, rect, text_string, with_shorter_length, Doc, Fixture};
 use super::{
     appearances, icc, links, media, notices, paragraphs, part_2, pictures, places, reading_order,
-    text_contrast,
+    text_contrast, type_names,
 };
 use lopdf::{dictionary, Object, Stream};
 
@@ -5012,6 +5012,8 @@ fixtures! { place;
     "notice-server-map" => "links with /IsMap true, with /IsMap false and without it", notices::server_maps;
     "media-films-and-sounds" => "films and sounds that wait for the reader: Screen annotations with clips, one of which names no type, a Movie, a Sound, and RichMedia; the same clip twice; a model in three dimensions", media::films_and_sounds;
     "media-starts-by-itself" => "films and sounds that start when the document or a page opens or an annotation can be seen, and one that stops then", media::starting;
+    "type-names-hidden" => "custom types that a role map turns into paragraphs: four headings, of which one has a German name and leads there by another type, and two captions", type_names::hidden;
+    "type-names-right" => "custom types with the names of headings and captions that are mapped right, stand for something else, have no text or a sentence, or are inside a Caption or a line", type_names::right;
     "threads-other-order" => "two threads of articles, of which one goes back to a column that the tags have before", media::threads_in_another_order;
     "threads-in-order" => "three threads of articles that leave columns out, but follow the tags", media::threads_in_order;
     "reading-order-upwards" => "three pages whose tags lead from the bottom to the top: a heading with paragraphs, a list, and lines on a page with /Rotate 90", reading_order::upwards;
