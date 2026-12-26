@@ -12,7 +12,9 @@ A file that you made, or that has a free licence, can become a test. Put it into
 
 ## Look at a page
 
-No program can say whether a warning such as "this line looks like a heading" is right. Somebody has to look. An AI assistant did so for [about 240 places](docs/accuracy.md#findings-that-only-pave-has), and the page says how many of them a person has checked.
+No program can say whether a warning such as "this line looks like a heading" is right. Somebody has to look. An AI assistant did so for [more than 250 places](docs/accuracy.md#findings-that-only-pave-has), and the page says how many of them a person has checked.
+
+**The shortest way:** answer one of the seven questions in [this issue](https://github.com/nullptrerror/pave-core/issues/256). Or take a place yourself:
 
 1. Open [`accuracy/judged.json`](accuracy/judged.json) and take any line. It names a public PDF, a page, and the place as left, bottom, right and top in points from the lower left corner of the page.
 2. Look at the page. Would you change something there to make the document accessible?
@@ -22,7 +24,7 @@ This takes a few minutes, and no code.
 
 ### What does PAVE miss?
 
-Nobody can ask a program what it does not see. So [60 pages](docs/accuracy.md#mistakes-on-whole-pages) have a list of everything that is wrong there, written down **before** a look at the report. The more pages, the better we know where to go on.
+Nobody can ask a program what it does not see. So [some pages that were drawn by chance](docs/accuracy.md#mistakes-on-whole-pages) have a list of everything that is wrong there, written down **before** a look at the report. The more pages, the better we know where to go on.
 
 1. Take any page of [`accuracy/pages.json`](accuracy/pages.json).
 2. Look at the page and at its tags. Any program that shows tags will do, or this one: `cargo run --release -p pave-core --example page_tags -- document.pdf 3` for page 3. Do not scan it with PAVE yet.
