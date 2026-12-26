@@ -7,13 +7,16 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { totalsOfDocuments } from './accuracy-documents.mjs';
+import { currentReasons } from './accuracy-reasons.mjs';
 
 const docs = fileURLToPath(new URL('../docs', import.meta.url));
 const REPOSITORY = 'https://github.com/nullptrerror/pave-core';
 const VERAPDF = fileURLToPath(new URL('../accuracy/verapdf.json', import.meta.url));
+const TECHNIQUES = fileURLToPath(new URL('../accuracy/techniques.json', import.meta.url));
 const LABELS = { verapdf: 'veraPDF', techniques: 'Techniques' };
 
 const percent = (part, all) => `${((100 * part) / all).toFixed(1)} %`;
+const idOfTechnique = (path) => /UA1_Tpdf-([A-Z]\d?_F\d+)\.pdf$/.exec(path)?.[1];
 const day = (time) => time.slice(0, 10);
 
 function table(columns, rows) {
@@ -52,20 +55,49 @@ function comparison(sets, results, other) {
   return table(['Files', 'PAVE', `veraPDF ${other.version}`], rows);
 }
 
-function openFiles(sets, results) {
-  const parts = Object.entries(results).map(([set, { commit, files }]) => {
-    const { name, source } = sets[set];
-    const title = { other: 'Only another finding', missed: 'Nothing found', alarm: 'Right, but fails' };
-    const open = Object.entries(files).filter(([, [outcome]]) => title[outcome]);
-    if (!open.length) return `**${name}:** none.`;
-    const order = Object.keys(title);
-    open.sort(([, [a]], [, [b]]) => order.indexOf(a) - order.indexOf(b));
-    const rows = open.map(([path, [outcome, ...ids]]) => {
-      return [`[${path.split('/').at(-1)}](${addressOf(source, commit, path)})`, title[outcome], ids.map((id) => (id.includes('/') ? `\`${id}\`` : id)).join(', ')];
+const linkTo = (source, commit, path) => `[${path.split('/').at(-1)}](${addressOf(source, commit, path)})`;
+const NOBODY = 'Nobody has looked at it yet.';
+
+/** Test files that PAVE should judge in another way: those to solve, and those nobody has looked at. */
+export function openFiles(sets, results, { known, unknown }, expected) {
+  const outcomes = { other: 'Only another finding', missed: 'Nothing found', alarm: 'Right, but fails' };
+  const open = [
+    ...unknown.map((place) => [place, { why: NOBODY }]),
+    ...known.filter((reason) => reason.open).flatMap((reason) => reason.places.map((place) => [place, reason])),
+  ];
+  const parts = Object.entries(sets).map(([set, { name, source }]) => {
+    const own = open.filter(([[of]]) => of === set).sort(([[, a]], [[, b]]) => a.localeCompare(b, 'en', { numeric: true }));
+    if (!own.length) return `**${name}:** none.`;
+    const rows = own.map(([[, path, [outcome, ...ids]], { why, issue }]) => {
+      const mistake = expected[idOfTechnique(path)]?.wrong ?? [outcomes[outcome], ...ids.map((id) => `\`${id}\``)].join(', ');
+      return [linkTo(source, results[set].commit, path), mistake, why, issue ? `[#${issue}](${REPOSITORY}/issues/${issue})` : ''];
     });
-    return `**${name}:** ${open.length}\n\n${table(['File', 'Result', 'Findings'], rows)}`;
+    return `**${name}:** ${own.length}\n\n${table(['File', 'What is wrong', 'Why PAVE does not know it', 'Help wanted'], rows)}`;
   });
   return parts.join('\n\n');
+}
+
+/** Test files whose result stays, although it counts as a mistake. */
+export function keptFiles(sets, results, { known }) {
+  const rows = known.filter((reason) => !reason.open).map(({ places, why }) => {
+    return [places.length, places.map(([set, path]) => linkTo(sets[set].source, results[set].commit, path)).join(', '), why];
+  });
+  return table(['Count', 'Files', 'Why'], rows);
+}
+
+const RIGHT = { pave: 'PAVE', verapdf: 'veraPDF', both: 'Depends on how the text is read' };
+
+/** Why the two programs differ, and who is right. */
+export function differencesTable({ known, unknown }) {
+  const all = known.reduce((sum, { places }) => sum + places.length, unknown.length);
+  const rows = [...known, ...unknown.map((place) => ({ ...place, why: NOBODY, places: [place] }))]
+    .sort((a, b) => a.clause.localeCompare(b.clause, 'en', { numeric: true }))
+    .map(({ clause, only, places, why, right }) => {
+      const [{ source, commit, path }] = places;
+      return [clause, RIGHT[only], `${places.length} ([example](${addressOf(source, commit, path)}))`, why, RIGHT[right] ?? ''];
+    });
+  const count = `These are all ${all} differences. ${unknown.length ? `Nobody has looked at ${unknown.length} of them yet.` : 'We have looked at each one.'}`;
+  return `${count}\n\n${table(['Clause', 'Only in', 'Documents', 'Why', 'Who is right, in our view'], rows)}`;
 }
 
 /** The address of a file at the version that was measured. */
@@ -198,12 +230,15 @@ export function pageWith(sets, results, history, documents) {
   const versions = (line) => [...Object.keys(sets), 'documents'].map((set) => line[set]?.set).join();
   const same = history.filter((line) => versions(line) === versions(history.at(-1)));
   const path = join(docs, 'accuracy.md');
+  const reasons = currentReasons(results, documents);
   let page = readFileSync(path, 'utf8');
   page = replacePart(page, 'results', resultsTable(sets, same.at(-1)));
   page = replacePart(page, 'comparison', comparison(sets, results, JSON.parse(readFileSync(VERAPDF, 'utf8'))));
   page = replacePart(page, 'documents', documentsTable(documents));
   page = replacePart(page, 'clauses', clausesTable(documents));
-  page = replacePart(page, 'open files', openFiles(sets, results));
+  page = replacePart(page, 'differences', differencesTable(reasons.documents));
+  page = replacePart(page, 'open files', openFiles(sets, results, reasons.files, JSON.parse(readFileSync(TECHNIQUES, 'utf8'))));
+  page = replacePart(page, 'kept files', keptFiles(sets, results, reasons.files));
   page = replacePart(page, 'history', historyTable(sets, same));
   return [[path, page], [join(docs, 'accuracy.svg'), chart(sets, same)]];
 }

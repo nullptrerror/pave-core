@@ -99,15 +99,37 @@ The files above are made for tests. These are PDFs with tags from the tests of 2
 
 </details>
 
-These are the differences that we have looked at:
+### Why they differ
 
-| Clause | Only in | Why |
-| --- | --- | --- |
-| 7.2 | veraPDF | In 7 documents, a table with rows or columns of different lengths. The Matterhorn Protocol says that PDF/UA-1 does not forbid them, but that they are nearly always a mistake, so PAVE has a warning. In one, descriptions of fields whose language PAVE takes from the structure, and in one, the metadata of an embedded object, which PAVE does not look at. |
-| 7.21.4.2 | veraPDF | `/CIDSet` leaves out glyphs that are empty in the font. PAVE only asks for those with an outline. This was looked at for 10 of the 11 documents. |
-| 5 | PAVE | The document has no metadata at all. veraPDF names only 7.1 for that, and PAVE also the entry for PDF/UA that is missing with it. |
-| 7.3 | PAVE | A figure without `/BBox`, which ISO 32000-1, 14.8.5.4 requires. veraPDF does not look for it. |
-| 7.6 | PAVE | A list with numbers that does not say so in `/ListNumbering`. veraPDF does not look for it. |
+<!-- BEGIN differences -->
+
+These are all 196 differences. We have looked at each one.
+
+| Clause | Only in | Documents | Why | Who is right, in our view |
+| --- | --- | --- | --- | --- |
+| 5 | PAVE | 112 ([example](https://github.com/ajrcarey/pdfium-render/blob/961941930463dd016ccce22014ba46c165da5a5d/test/links-test.pdf)) | The document has no metadata at all, and so it also lacks the entry for PDF/UA. veraPDF names only 7.1 for that. | PAVE |
+| 6.1 | PAVE | 9 ([example](https://github.com/ajrcarey/pdfium-render/blob/961941930463dd016ccce22014ba46c165da5a5d/test/export-clip-crop-test.pdf)) | The structure has content without a page, a loop, or identifiers that are used twice, which ISO 32000-1, 14.7 does not allow. veraPDF has no rule for it. | PAVE |
+| 6.1 | PAVE | 6 ([example](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/merge/PDFBOX-5762-722238.pdf)) | `/OCProperties` has no `/D`, which ISO 32000-1, 8.11.4.2 requires. veraPDF has no rule for it. | PAVE |
+| 6.1 | PAVE | 5 ([example](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox-layout-awt/src/test/resources/pdf/GlyphLayoutDIN91379Form_ActualText.pdf)) | Objects or page contents are damaged. veraPDF repairs or skips them without a word. | PAVE |
+| 7.1 | PAVE | 2 ([example](https://github.com/pdfminer/pdfminer.six/blob/0bd92531dde2a51931503ddfacf26d8c529c0b63/samples/simple4.pdf)) | The title in the metadata is there, but empty. | PAVE |
+| 7.2 | veraPDF | 7 ([example](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/160F-2019.pdf)) | Rows or columns of a table have different lengths. The Matterhorn Protocol says that PDF/UA-1 does not forbid that, but that it is nearly always a mistake, so PAVE has a warning. | Depends on how the text is read |
+| 7.2 | veraPDF | 1 ([example](https://github.com/apache/tika/blob/67c71c1e8724d951ff2190a8f5e9940fcb825a0b/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDF_XFA_govdocs1_258578.pdf)) | The descriptions of fields have no language of their own. PAVE takes the one of their structure element. | Depends on how the text is read |
+| 7.2 | veraPDF | 1 ([example](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/type4psfunc.pdf)) | The title in the metadata of an object inside of the document has no language. PAVE only looks at the metadata of the document. | Depends on how the text is read |
+| 7.2 | PAVE | 4 ([example](https://github.com/apache/xmlgraphics-fop/blob/4029fff9b470f11e8b7b9ee3dedb28888bf261f8/fop/test/pdf/accessibility/pdf/language.pdf)) | The language is `x-unknown`. Its form is valid, but it does not say which language the text has. | PAVE |
+| 7.3 | PAVE | 17 ([example](https://github.com/apache/xmlgraphics-fop/blob/4029fff9b470f11e8b7b9ee3dedb28888bf261f8/fop/test/pdf/1.5/test.pdf)) | A figure has no `/BBox`, which ISO 32000-1, 14.8.5.4 requires. veraPDF has no rule for it. | PAVE |
+| 7.5 | PAVE | 2 ([example](https://github.com/pdf-association/safedocs/blob/68f730ab8c39204844112c499c5707b79878533b/CompactedSyntax/CompactedPDFSyntaxMatrix.pdf)) | Header cells have neither a `/Scope` nor cells that refer to them. veraPDF only asks whether each data cell has a header next to it. | PAVE |
+| 7.6 | PAVE | 14 ([example](https://github.com/apache/tika/blob/67c71c1e8724d951ff2190a8f5e9940fcb825a0b/tika-parsers/tika-parsers-ml/tika-parser-nlp-module/src/test/resources/test-documents/testJournalParser.pdf)) | A list has labels, but no `/ListNumbering`. veraPDF has no rule for it. | PAVE |
+| 7.7 | veraPDF | 1 ([example](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/bug2025674.pdf)) | A formula has MathML, but no `/Alt`. PDF/UA-1 asks for `/Alt` also then. The file is PDF 2.0, where MathML is enough for PDF/UA-2, so PAVE does not ask for more. | veraPDF |
+| 7.18.4 | PAVE | 1 ([example](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/signatures/adbe.pkcs7.detached/usageRights.pdf)) | The structure element of the field is not part of the tree. | PAVE |
+| 7.21.4.1 | veraPDF | 1 ([example](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/SpecificTestDocuments/InvalidCast.pdf)) | The font program is in the file, but its data is damaged. PAVE says that it could not be checked, and veraPDF that it is missing. | Depends on how the text is read |
+| 7.21.4.2 | veraPDF | 10 ([example](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/PDFBOX-4531-bidi-ligature-2.pdf)) | `/CIDSet` leaves out glyphs that are empty in the font program. PAVE only asks for those with an outline. | Depends on how the text is read |
+| 7.21.4.2 | veraPDF | 1 ([example](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/Documents/iron-ore-q2-q3-2013.pdf)) | `/CIDSet` names each glyph of both font programs. We counted them with another program. | PAVE |
+| 7.21.4.2 | PAVE | 1 ([example](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/issue6782.pdf)) | `/CIDSet` leaves out glyphs that have an outline. veraPDF cannot read this font program, because it is of another format than the file says. | PAVE |
+| 7.21.5 | veraPDF | 1 ([example](https://github.com/apache/tika/blob/67c71c1e8724d951ff2190a8f5e9940fcb825a0b/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDFVarious.pdf)) | The width of the `.notdef` glyph is wrong. Both programs report under 7.21.8 that the text uses this glyph, and PAVE leaves it at that. | Depends on how the text is read |
+
+<!-- END differences -->
+
+"Who is right" is what we think after reading the standard, the Matterhorn Protocol and the file. [Tell us](https://github.com/nullptrerror/pave-core/issues/new?template=1-pdf.yml) if you see it in another way.
 
 ## Progress
 
@@ -162,68 +184,42 @@ Every file below is something to solve. [Contributing](../CONTRIBUTING.md#solve-
 
 <!-- BEGIN open files -->
 
-**veraPDF corpus, PDF/UA-1 and PDF/UA-2:** 21
-
-| File | Result | Findings |
-| --- | --- | --- |
-| [7.2-t41-fail-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t41-fail-a.pdf) | Only another finding | `header-cells/no-scope`, `table-shape/irregular-row (warning)` |
-| [7.2-t42-fail-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t42-fail-a.pdf) | Only another finding | `table-shape/irregular-row (warning)` |
-| [7.2-t43-fail-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t43-fail-a.pdf) | Only another finding | `table-shape/irregular-row (warning)` |
-| [7.2-t43-fail-b.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t43-fail-b.pdf) | Only another finding | `table-shape/irregular-row (warning)` |
-| [7.2-t43-fail-c.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t43-fail-c.pdf) | Only another finding | `table-shape/irregular-row (warning)` |
-| [8.6-t01-fail-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-2/8.6%20Text%20string%20objects/8.6-t01-fail-a.pdf) | Only another finding | `bookmark-language/undetermined`, `document-language/malformed`, `metadata-language/undetermined` |
-| [7.21.3.1-t01-fail-c.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.21%20Fonts/7.21.3%20Composite%20fonts/7.21.3.1%20General/7.21.3.1-t01-fail-c.pdf) | Nothing found |  |
-| [7.1-t01-pass-b.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.1%20General/7.1-t01-pass-b.pdf) | Right, but fails | `file-syntax/marked-content-missing` |
-| [7.2-t29-pass-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t29-pass-a.pdf) | Right, but fails | `bookmark-language/undetermined`, `document-language/unknown`, `metadata-language/undetermined` |
-| [7.2-t29-pass-b.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t29-pass-b.pdf) | Right, but fails | `bookmark-language/undetermined`, `document-language/unknown`, `metadata-language/undetermined` |
-| [7.2-t29-pass-c.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t29-pass-c.pdf) | Right, but fails | `bookmark-language/undetermined`, `document-language/unknown`, `metadata-language/undetermined`, `part-language/unknown`, `text-language/undetermined` |
-| [7.2-t29-pass-d.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t29-pass-d.pdf) | Right, but fails | `bookmark-language/undetermined`, `document-language/unknown`, `metadata-language/undetermined`, `part-language/unknown`, `text-language/undetermined` |
-| [7.2-t29-pass-e.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t29-pass-e.pdf) | Right, but fails | `bookmark-language/undetermined`, `document-language/unknown`, `metadata-language/undetermined`, `part-language/unknown`, `text-language/undetermined` |
-| [7.2-t29-pass-f.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t29-pass-f.pdf) | Right, but fails | `bookmark-language/undetermined`, `document-language/unknown`, `metadata-language/undetermined`, `part-language/unknown`, `text-language/undetermined` |
-| [7.21.3.1-t01-pass-d.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.21%20Fonts/7.21.3%20Composite%20fonts/7.21.3.1%20General/7.21.3.1-t01-pass-d.pdf) | Right, but fails | `cid-supplement/too-low` |
-| [8.4.4-t02-pass-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-2/8.4%20Text%20representation%20for%20content/8.4.4%20Declaring%20natural%20language/8.4.4-t02-pass-a.pdf) | Right, but fails | `bookmark-language/undetermined`, `document-language/unknown`, `metadata-language/undetermined` |
-| [8.4.4-t02-pass-b.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-2/8.4%20Text%20representation%20for%20content/8.4.4%20Declaring%20natural%20language/8.4.4-t02-pass-b.pdf) | Right, but fails | `bookmark-language/undetermined`, `document-language/unknown`, `metadata-language/undetermined` |
-| [8.4.4-t02-pass-c.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-2/8.4%20Text%20representation%20for%20content/8.4.4%20Declaring%20natural%20language/8.4.4-t02-pass-c.pdf) | Right, but fails | `bookmark-language/undetermined`, `document-language/unknown`, `metadata-language/undetermined`, `part-language/unknown`, `text-language/undetermined` |
-| [8.4.4-t02-pass-d.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-2/8.4%20Text%20representation%20for%20content/8.4.4%20Declaring%20natural%20language/8.4.4-t02-pass-d.pdf) | Right, but fails | `bookmark-language/undetermined`, `document-language/unknown`, `metadata-language/undetermined`, `part-language/unknown`, `text-language/undetermined` |
-| [8.4.4-t02-pass-e.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-2/8.4%20Text%20representation%20for%20content/8.4.4%20Declaring%20natural%20language/8.4.4-t02-pass-e.pdf) | Right, but fails | `bookmark-language/undetermined`, `document-language/unknown`, `metadata-language/undetermined`, `part-language/unknown`, `text-language/undetermined` |
-| [8.4.4-t02-pass-f.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-2/8.4%20Text%20representation%20for%20content/8.4.4%20Declaring%20natural%20language/8.4.4-t02-pass-f.pdf) | Right, but fails | `bookmark-language/undetermined`, `document-language/unknown`, `metadata-language/undetermined`, `part-language/unknown`, `text-language/undetermined` |
+**veraPDF corpus, PDF/UA-1 and PDF/UA-2:** none.
 
 **Techniques for accessible PDF:** 10
 
-| File | Result | Findings |
-| --- | --- | --- |
-| [UA1_Tpdf-G2_F02.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/fundamentals/2-text/G2_F02-Special-character-with-incorrect-Unicode-mapping/UA1_Tpdf-G2_F02.pdf) | Only another finding | `pdfua-identifier/missing` |
-| [UA1_Tpdf-G2_F03.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/fundamentals/2-text/G2_F03-Graphics-representing-text-incorrectly-tagged-as-figure/UA1_Tpdf-G2_F03.pdf) | Only another finding | `pdfua-identifier/missing` |
-| [UA1_Tpdf-G3_F02.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/fundamentals/3-content/G3_F02-Real-content-incorrectly-tagged/UA1_Tpdf-G3_F02.pdf) | Only another finding | `pdfua-identifier/missing` |
-| [UA1_Tpdf-G3_F03.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/fundamentals/3-content/G3_F03-Decorative-content-incorrectly-tagged-as-figure/UA1_Tpdf-G3_F03.pdf) | Only another finding | `pdfua-identifier/missing` |
-| [UA1_Tpdf-G4_F04.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/fundamentals/4-logical-content-order/G4_F04-Sidebar-incorrectly-located-in-the-document-s-content-order/UA1_Tpdf-G4_F04.pdf) | Only another finding | `pdfua-identifier/missing` |
-| [UA1_Tpdf-G5_F02.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/fundamentals/5-appropriate-semantics/G5_F02-Similar-real-content-inappropriately-tagged/UA1_Tpdf-G5_F02.pdf) | Only another finding | `pdfua-identifier/missing` |
-| [UA1_Tpdf-G5_F03.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/fundamentals/5-appropriate-semantics/G5_F03-Single-semantic-unit-of-content-inappropriately-tagged/UA1_Tpdf-G5_F03.pdf) | Only another finding | `pdfua-identifier/missing` |
-| [UA1_Tpdf-H_F03.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/headings/H_F03-Paragraph-incorrectly-tagged-as-H2/UA1_Tpdf-H_F03.pdf) | Only another finding | `pdfua-identifier/missing` |
-| [UA1_Tpdf-H_F07.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/headings/H_F07-Both-title-and-top-level-headings-incorrectly-tagged-as-H1/UA1_Tpdf-H_F07.pdf) | Only another finding | `pdfua-identifier/missing` |
-| [UA1_Tpdf-L_F08.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/list/L_F08-List-item-substructure-incorrectly-tagged/UA1_Tpdf-L_F08.pdf) | Only another finding | `file-syntax/xmp-date (warning)`, `pdfua-identifier/missing` |
+| File | What is wrong | Why PAVE does not know it | Help wanted |
+| --- | --- | --- | --- |
+| [UA1_Tpdf-G2_F02.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/fundamentals/2-text/G2_F02-Special-character-with-incorrect-Unicode-mapping/UA1_Tpdf-G2_F02.pdf) | A character with the Unicode value of another one | No rule compares the Unicode value of a character with its shape. |  |
+| [UA1_Tpdf-G2_F03.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/fundamentals/2-text/G2_F03-Graphics-representing-text-incorrectly-tagged-as-figure/UA1_Tpdf-G2_F03.pdf) | A drawn word in a sentence that is a figure | No rule compares a figure with the text around it. | [#227](https://github.com/nullptrerror/pave-core/issues/227) |
+| [UA1_Tpdf-G3_F02.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/fundamentals/3-content/G3_F02-Real-content-incorrectly-tagged/UA1_Tpdf-G3_F02.pdf) | A paragraph that is an artifact | `artifact-text` compares an artifact with the other text of the page, and here there is hardly any. |  |
+| [UA1_Tpdf-G3_F03.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/fundamentals/3-content/G3_F03-Decorative-content-incorrectly-tagged-as-figure/UA1_Tpdf-G3_F03.pdf) | A background that is a figure | No rule notices a figure that lies behind the text. | [#225](https://github.com/nullptrerror/pave-core/issues/225) |
+| [UA1_Tpdf-G4_F04.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/fundamentals/4-logical-content-order/G4_F04-Sidebar-incorrectly-located-in-the-document-s-content-order/UA1_Tpdf-G4_F04.pdf) | A sidebar at the wrong place of the order | `reading-order` only notices pages that are read from the bottom to the top, columns that are read across, and paragraphs whose own parts are in the wrong order. |  |
+| [UA1_Tpdf-G5_F02.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/fundamentals/5-appropriate-semantics/G5_F02-Similar-real-content-inappropriately-tagged/UA1_Tpdf-G5_F02.pdf) | Two paragraphs that are tagged as one | No rule looks for two paragraphs in one tag. |  |
+| [UA1_Tpdf-G5_F03.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/fundamentals/5-appropriate-semantics/G5_F03-Single-semantic-unit-of-content-inappropriately-tagged/UA1_Tpdf-G5_F03.pdf) | A paragraph around a picture that is tagged as two | `paragraph-text` looks for a sentence that goes on in the next paragraph, and here each part ends with a full stop. |  |
+| [UA1_Tpdf-H_F03.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/headings/H_F03-Paragraph-incorrectly-tagged-as-H2/UA1_Tpdf-H_F03.pdf) | A paragraph that is a heading | `heading-style` compares headings with each other, and not with the paragraphs. | [#226](https://github.com/nullptrerror/pave-core/issues/226) |
+| [UA1_Tpdf-H_F07.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/headings/H_F07-Both-title-and-top-level-headings-incorrectly-tagged-as-H1/UA1_Tpdf-H_F07.pdf) | A title and the first headings that are all of level 1 | No rule tells the title of a document from its first headings. |  |
+| [UA1_Tpdf-L_F08.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/list/L_F08-List-item-substructure-incorrectly-tagged/UA1_Tpdf-L_F08.pdf) | A list item whose second part is outside the list | No rule looks at the text that follows a list. | [#224](https://github.com/nullptrerror/pave-core/issues/224) |
 
 <!-- END open files -->
 
-## Reasons
+## Results that stay
 
-**Right files of veraPDF that fail:**
+PAVE also judges these files in another way than their authors. We have looked at each one and think that the finding helps, or that the standard says something else. **They still count as mistakes in all figures above.**
 
-- 12 of them declare languages such as `portugue` or `p-pt`. The form of the tag is valid, but no such language is registered (`document-language/unknown`). The other language findings in these files follow from that.
-- For `7.21.3.1-t01-pass-d.pdf`, PDF/UA-1 asks for the opposite of what PDF/UA-2 does. The test set follows the later wording for both. The wrong file without a finding, `7.21.3.1-t01-fail-c.pdf`, is the counterpart.
-- In one, a structure element refers to content that is not on the page (`file-syntax/marked-content-missing`).
+<!-- BEGIN kept files -->
 
-**Wrong files of veraPDF with only another finding:**
+| Count | Files | Why |
+| --- | --- | --- |
+| 12 | [7.2-t29-pass-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t29-pass-a.pdf), [7.2-t29-pass-b.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t29-pass-b.pdf), [7.2-t29-pass-c.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t29-pass-c.pdf), [7.2-t29-pass-d.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t29-pass-d.pdf), [7.2-t29-pass-e.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t29-pass-e.pdf), [7.2-t29-pass-f.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t29-pass-f.pdf), [8.4.4-t02-pass-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-2/8.4%20Text%20representation%20for%20content/8.4.4%20Declaring%20natural%20language/8.4.4-t02-pass-a.pdf), [8.4.4-t02-pass-b.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-2/8.4%20Text%20representation%20for%20content/8.4.4%20Declaring%20natural%20language/8.4.4-t02-pass-b.pdf), [8.4.4-t02-pass-c.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-2/8.4%20Text%20representation%20for%20content/8.4.4%20Declaring%20natural%20language/8.4.4-t02-pass-c.pdf), [8.4.4-t02-pass-d.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-2/8.4%20Text%20representation%20for%20content/8.4.4%20Declaring%20natural%20language/8.4.4-t02-pass-d.pdf), [8.4.4-t02-pass-e.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-2/8.4%20Text%20representation%20for%20content/8.4.4%20Declaring%20natural%20language/8.4.4-t02-pass-e.pdf), [8.4.4-t02-pass-f.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-2/8.4%20Text%20representation%20for%20content/8.4.4%20Declaring%20natural%20language/8.4.4-t02-pass-f.pdf) | They declare languages such as `portugue` or `p-pt`. The form of the tag is valid, but no such language is registered (`document-language/unknown`), so nobody can tell which one is meant. The other findings about languages follow from that. |
+| 5 | [7.2-t41-fail-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t41-fail-a.pdf), [7.2-t42-fail-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t42-fail-a.pdf), [7.2-t43-fail-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t43-fail-a.pdf), [7.2-t43-fail-b.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t43-fail-b.pdf), [7.2-t43-fail-c.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t43-fail-c.pdf) | Rows or columns of a table have different lengths. The Matterhorn Protocol says that PDF/UA-1 does not forbid that, but that it is nearly always a mistake. PAVE warns about it (`table-shape/irregular-row`) and names clause 7.5, while veraPDF names 7.2. |
+| 2 | [7.21.3.1-t01-fail-c.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.21%20Fonts/7.21.3%20Composite%20fonts/7.21.3.1%20General/7.21.3.1-t01-fail-c.pdf), [7.21.3.1-t01-pass-d.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.21%20Fonts/7.21.3%20Composite%20fonts/7.21.3.1%20General/7.21.3.1-t01-pass-d.pdf) | For the supplement of a font, PDF/UA-1 asks for the opposite of what PDF/UA-2 does. The test set follows the later wording for both. |
+| 1 | [7.1-t01-pass-b.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.1%20General/7.1-t01-pass-b.pdf) | A structure element refers to content that is not on the page (`file-syntax/marked-content-missing`). The file is about something else, and this is a second mistake in it. |
+| 1 | [8.6-t01-fail-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-2/8.6%20Text%20string%20objects/8.6-t01-fail-a.pdf) | A text string has a wrong language. PAVE reports it, but names 8.4.4, which is about languages, and not 8.6 about text strings. |
 
-- Five have table rows or columns of different lengths. PAVE warns about that (`table-shape/irregular-row`) and names clause 7.5, and veraPDF names 7.2.
-- `8.6-t01-fail-a.pdf` has a wrong language in a text string. PAVE names 8.4.4, which is about languages, and not 8.6 about text strings.
+<!-- END kept files -->
 
-**Wrong files of the techniques that are not found:**
-
-- A sidebar at the wrong place (`G4_F04`). `reading-order` only notices pages that are read from the bottom to the top, columns that are read across, and paragraphs whose own parts are in the wrong order.
-- A paragraph around a picture that is tagged as two (`G5_F03`). `paragraph-text` looks for a sentence that goes on in the next paragraph, and here each part ends with a full stop.
-- A paragraph that is an artifact (`G3_F02`). `artifact-text` compares with the other text of the page, and here there is hardly any.
-- Seven mistakes that no rule looks for: a character with the Unicode value of another one, a word or a background that is a figure, two paragraphs that are tagged as one, a paragraph or a title that is a heading, and a list item that continues outside its list.
+[`accuracy/reasons.json`](../accuracy/reasons.json) has all reasons of this page.
 
 ## The sets
 

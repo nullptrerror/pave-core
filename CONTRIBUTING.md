@@ -12,7 +12,7 @@ A file that you made, or that has a free licence, can become a test. Put it into
 
 ## Solve something from the list
 
-[What is not right yet](docs/accuracy.md#what-is-not-right-yet) lists every public test file that PAVE judges wrongly, with a link to the file. [Real documents](docs/accuracy.md#real-documents) has the differences between PAVE and veraPDF. Take any of them. You can see whether it worked without asking anybody:
+[What is not right yet](docs/accuracy.md#what-is-not-right-yet) lists the public test files with a mistake that PAVE does not find, and says why. Take any of them. Those with a number have an issue with more help. You can see whether it worked without asking anybody:
 
 ```sh
 cargo build --release -p pave-cli
@@ -20,6 +20,8 @@ node scripts/accuracy.mjs --pave target/release/pave
 ```
 
 This needs Node.js and shows each file whose result is another one than before. If the right ones changed, run it again with `--write --what "what you changed"` and commit the result. Your change is then a line in the [history](docs/accuracy.md#progress), with its date.
+
+If a file or a difference is solved, the program names the line to delete in `accuracy/reasons.json`. If there is a new difference to veraPDF, look at the document and add what you found out to that file. That is useful without any code, too: if you think that one of [the reasons](docs/accuracy.md#why-they-differ) is wrong, open an issue.
 
 [Nothing yet](docs/coverage.md#nothing-yet) lists the ways to break PDF/UA-1 and the criteria of WCAG for which PAVE has no finding at all. For most of them only a person can decide, but a warning about a typical case helps already. Start with a PDF that shows one.
 
