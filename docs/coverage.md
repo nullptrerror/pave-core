@@ -47,7 +47,7 @@ How many entries had a finding after each change. All rows use the list of today
 
 ## Nothing yet
 
-For many of these, a program can still notice a typical case and ask a person to look. If you have an idea for one, or a PDF that shows it, [contributing](../CONTRIBUTING.md) says how to send it.
+For many of these, a program can still notice a typical case and ask a person to look. If you have an idea for one, or a PDF that shows it, [contributing](../CONTRIBUTING.md) says how to send it. "Help wanted" leads to a description of how it could be done.
 
 ### What a program can decide
 
@@ -62,21 +62,21 @@ For many of these, a program can still notice a typical case and ask a person to
 | 03-001 | An action makes something flicker |
 | 04-001 | Colour, contrast, format or layout say something that the tags do not |
 | 08-002 | Recognised text is not tagged |
-| 09-003 | The type of a tag does not fit its content |
+| 09-003 | The type of a tag does not fit its content ([help wanted](https://github.com/nullptrerror/pave-core/issues/226)) |
 | 12-001 | A character made of several pieces, such as a large bracket, is not tagged as one |
 | 13-002 | The text for a link with a picture leaves out the link or the picture |
 | 13-005 | A figure has a replacement text, but needs a description |
 | 13-006 | Parts of one picture are tagged as several |
 | 13-007 | There is a more accessible form of the content, which is not used |
-| 13-008 | A figure that is read as text has no replacement text |
+| 13-008 | A figure that is read as text has no replacement text ([help wanted](https://github.com/nullptrerror/pave-core/issues/227)) |
 | 14-004 | A heading tag has something else than an Arabic numeral |
 | 14-005 | A heading of level 7 or lower does not say so |
 | 15-002 | The header cell of a column is not tagged as one |
 | 17-001 | A formula is not tagged as one |
-| 18-002 | The artifact of a header or footer does not say which of the two it is |
+| 18-002 | The artifact of a header or footer does not say which of the two it is ([help wanted](https://github.com/nullptrerror/pave-core/issues/240)) |
 | 28-001 | An annotation is at a wrong place in the reading order |
 | 28-003 | An annotation is used for its looks, and not tagged as what it is |
-| 31-010 | The licence of a font does not allow embedding |
+| 31-010 | The licence of a font does not allow embedding ([help wanted](https://github.com/nullptrerror/pave-core/issues/241)) |
 
 ### Criteria of WCAG
 
