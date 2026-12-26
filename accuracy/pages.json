@@ -1,0 +1,224 @@
+{
+  "kinds": {
+    "heading-missing": {"is":"A heading has no heading tag.","findings":["heading-text/in-paragraph","headings/none","role-map-meaning/heading"]},
+    "heading-wrong": {"is":"A heading tag has the wrong level, or its text is no heading or only a part of one.","findings":["heading-levels/*","heading-per-section/*","heading-start/*","heading-text/paragraph","heading-text/split","heading-text/title-level"]},
+    "paragraph": {"is":"The tags do not say where the paragraphs are.","findings":["content-placement/*","nesting-P/*","paragraph-text/*"]},
+    "empty": {"is":"Empty elements stand for the space between the lines.","findings":["blank-element/*"]},
+    "list-missing": {"is":"A list has no list tags.","findings":["list-tagging/*"]},
+    "list-cut": {"is":"A list has several list tags, or a list in it is not in its item.","findings":["list-tagging/*","nesting-L/*"]},
+    "list-label": {"is":"The number or sign of an item is part of its text.","findings":["list-label/*"]},
+    "table-headers": {"is":"Header cells are tagged as data, or do not say what they belong to.","findings":["header-cells/*","table-cells/*"]},
+    "table-layout": {"is":"A table only arranges things on the page.","findings":["table-cells/*","table-shape/*"]},
+    "table-rows": {"is":"The rows of a table are not those that the page shows.","findings":["table-shape/*"]},
+    "order": {"is":"The text is read in another order than a person would.","findings":["reading-order/*"]},
+    "hidden-text": {"is":"Text is left out for readers.","findings":["artifact-text/*","content-tagging/untagged-text"]},
+    "read-again": {"is":"The header or footer of the page, or something else that nobody needs, is read as text.","findings":["running-header/*"]},
+    "picture": {"is":"A picture with a meaning has no text.","findings":["alt-quality/*","content-tagging/untagged-image","drawn-text/*","figure-alt/*","tagged-image/*"]},
+    "decoration": {"is":"A decoration is tagged as content.","findings":["figure-alt/*","tagged-image/*"]},
+    "not-tagged": {"is":"Lines, areas or page numbers have no tag and are not marked as artifacts.","findings":["content-tagging/*"]},
+    "characters": {"is":"Readers get other characters than the page shows, or none.","findings":["drawn-text/*","private-use/*","unicode-mapping/*"]},
+    "contrast": {"is":"There is too little contrast to read the text well.","findings":["text-contrast/below-aa","text-contrast/not-checked"]},
+    "language": {"is":"The text is in another language than the tags say.","findings":["part-language/*","text-language/*"]},
+    "field-name": {"is":"The name of a form field does not say what belongs into it.","findings":["field-label/*","field-name-quality/*","field-name/*"]},
+    "field-tag": {"is":"A form field has no tag.","findings":["form-element/*","widget-tagging/*"]},
+    "link-tag": {"is":"A link has no tag.","findings":["link-tagging/*"]},
+    "link-look": {"is":"Nothing shows that a text is a link.","findings":["link-color/*"]},
+    "link-missing": {"is":"A web address, or a text that looks like a link, is none.","findings":["url-text/*"]},
+    "note": {"is":"The tags do not say where a note starts and ends.","findings":["note-*"]},
+    "tag": {"is":"A tag has another meaning than its content, or none.","findings":["role-map-*"]},
+    "looks-only": {"is":"Only the look of a text says something that matters.","findings":[]}
+  },
+  "pages": [
+    {"file":"w3c/wcag/working-examples/pdf-link-alt-text/link-text-oo.pdf","page":1,"mistakes":[
+      {"kind":"language","bounds":[57,635,542,689],"what":"Latin, tagged as French."}
+    ]},
+    {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/503492.pdf","page":1,"mistakes":[
+      {"kind":"heading-missing","bounds":[207,706,408,720],"what":"The title."},
+      {"kind":"heading-missing","bounds":[90,683,448,694],"what":"The name of the study."},
+      {"kind":"empty","bounds":[90,465,93,706],"what":"Five empty paragraphs."}
+    ]},
+    {"file":"apache/xmlgraphics-fop/fop/test/pdf/accessibility/pdf/background-image_png_single.pdf","page":1,"mistakes":[
+      {"kind":"contrast","bounds":[168,139,206,153],"what":"The last word is on a colourful picture."}
+    ]},
+    {"file":"mozilla/pdf.js/test/pdfs/annotation-button-widget.pdf","page":1,"mistakes":[
+      {"kind":"field-name","bounds":[21,598,193,662],"what":"All radio buttons have the same name, a technical one."},
+      {"kind":"not-tagged","bounds":[21,598,193,770],"what":"The frames of the fields."}
+    ]},
+    {"file":"apache/xmlgraphics-fop/fop/test/pdf/accessibility/pdf/hyphenation.pdf","page":1,"mistakes":[]},
+    {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-5792-240045.pdf","page":6,"mistakes":[
+      {"kind":"note","bounds":[90,352,523,704],"what":"One Note element has eleven notes."},
+      {"kind":"empty","bounds":[90,352,93,363],"what":"An empty paragraph."},
+      {"kind":"not-tagged","bounds":[90,711,522,712],"what":"The line above the notes."}
+    ]},
+    {"file":"w3c/wcag/working-examples/pdf-links/links.pdf","page":1,"mistakes":[
+      {"kind":"list-label","bounds":[90,571,102,673],"what":"The number is a part of the link, and the label is blank."},
+      {"kind":"link-look","bounds":[108,571,169,583],"what":"Nothing shows that the last entry is a link."},
+      {"kind":"empty","bounds":[72,674,75,686],"what":"An empty paragraph."}
+    ]},
+    {"file":"pdfcpu/pdfcpu/pkg/testdata/GoForOptimization.pdf","page":10,"mistakes":[
+      {"kind":"decoration","bounds":[0,0,151,540],"what":"The pattern on the left is five figures without a text."},
+      {"kind":"decoration","bounds":[91,443,389,513],"what":"The shadow of the title."},
+      {"kind":"list-cut","bounds":[127,45,683,428],"what":"The inner lists are next to the items, not in them."},
+      {"kind":"list-label","bounds":[127,45,683,428],"what":"The signs are part of the text."},
+      {"kind":"characters","bounds":[127,397,683,428],"what":"The sign of the list has no meaning in Unicode."},
+      {"kind":"contrast","bounds":[457,10,706,24],"what":"Light brown on white."},
+      {"kind":"read-again","bounds":[457,10,706,24],"what":"The footer and the number of the slide."}
+    ]},
+    {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Dla/Documents/complex rotated.pdf","page":1,"mistakes":[]},
+    {"file":"apache/xmlgraphics-fop/fop/test/pdf/accessibility/pdf/complete.pdf","page":5,"mistakes":[
+      {"kind":"read-again","bounds":[10,201,310,211],"what":"The page header."},
+      {"kind":"tag","bounds":[306,201,310,211],"what":"The page number is tagged as a quote."},
+      {"kind":"not-tagged","bounds":[10,103,311,152],"what":"Two lines."}
+    ]},
+    {"file":"apache/pdfbox/pdfbox/src/test/resources/org/apache/pdfbox/pdmodel/documentinterchange/logicalstructure/PDFBOX-6261-085992.pdf","page":2,"mistakes":[
+      {"kind":"empty","bounds":[108,99,111,113],"what":"An empty paragraph."},
+      {"kind":"not-tagged","bounds":[72,431,203,432],"what":"A line under a text."}
+    ]},
+    {"file":"jsvine/pdfplumber/tests/pdfs/2023-06-20-PV.pdf","page":1,"mistakes":[
+      {"kind":"picture","bounds":[254,899,358,973],"what":"The logo has the name of the town and is an artifact."},
+      {"kind":"heading-missing","bounds":[227,867,388,884],"what":"The title."},
+      {"kind":"heading-missing","bounds":[125,823,490,855],"what":"The second title."},
+      {"kind":"heading-missing","bounds":[71,795,133,812],"what":"“Présences”."},
+      {"kind":"heading-missing","bounds":[71,667,214,684],"what":"Tagged as a list with one item."},
+      {"kind":"heading-missing","bounds":[71,601,232,618],"what":"Tagged as a list with one item."},
+      {"kind":"heading-missing","bounds":[71,535,248,552],"what":"Tagged as a list with one item."},
+      {"kind":"heading-missing","bounds":[71,469,451,486],"what":"Tagged as a list with one item."},
+      {"kind":"heading-missing","bounds":[242,443,373,459],"what":"“Résolution DM-2023-001”."},
+      {"kind":"empty","bounds":[71,79,309,900],"what":"An empty paragraph after nearly each line."}
+    ]},
+    {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/160721.pdf","page":1,"mistakes":[
+      {"kind":"heading-missing","bounds":[207,706,408,720],"what":"The title."},
+      {"kind":"heading-missing","bounds":[90,683,383,694],"what":"The name of the study."},
+      {"kind":"empty","bounds":[90,258,93,706],"what":"Five empty paragraphs."}
+    ]},
+    {"file":"jsvine/pdfplumber/tests/pdfs/pr-138-example.pdf","page":2,"mistakes":[
+      {"kind":"heading-missing","bounds":[10,567,356,590],"what":"The title."},
+      {"kind":"hidden-text","bounds":[710,569,825,581],"what":"The date from which the rates apply is an artifact."},
+      {"kind":"table-headers","bounds":[13,509,55,520],"what":"The names of the three groups of rows are data."},
+      {"kind":"table-headers","bounds":[12,175,100,498],"what":"The names of the loans are data."},
+      {"kind":"table-headers","bounds":[36,526,824,563],"what":"Header cells over one, two and more columns without a scope."},
+      {"kind":"heading-missing","bounds":[10,163,93,172],"what":"“Things You Need to Know”."},
+      {"kind":"table-headers","bounds":[432,160,571,169],"what":"The header of the second table is data."},
+      {"kind":"not-tagged","bounds":[9,55,833,564],"what":"The areas and lines of the tables."},
+      {"kind":"picture","bounds":[685,9,832,50],"what":"The logo has no alternative text."}
+    ]},
+    {"file":"pdfcpu/pdfcpu/pkg/testdata/adobeImplOfPDFSpec.pdf","page":7,"mistakes":[
+      {"kind":"heading-missing","bounds":[63,619,159,633],"what":"“9.5.3 3D Views”."},
+      {"kind":"heading-missing","bounds":[106,594,151,604],"what":"“Page 804”."},
+      {"kind":"paragraph","bounds":[63,370,567,713],"what":"Each heading holds all of the text after it, as a paragraph in a paragraph."},
+      {"kind":"looks-only","bounds":[106,691,567,713],"what":"Text that is struck out reads like any other."},
+      {"kind":"contrast","bounds":[106,654,567,713],"what":"Grey text."},
+      {"kind":"contrast","bounds":[63,619,159,633],"what":"Grey heading."},
+      {"kind":"table-headers","bounds":[110,548,315,557],"what":"The header cells have no scope."}
+    ]},
+    {"file":"w3c/wcag/working-examples/pdf-reading-order/reading-order-2cols-oo.pdf","page":1,"mistakes":[
+      {"kind":"language","bounds":[57,552,300,648],"what":"Latin, tagged as French."},
+      {"kind":"list-label","bounds":[75,407,292,487],"what":"The signs are part of the text."},
+      {"kind":"list-label","bounds":[327,470,553,598],"what":"The numbers are part of the text."}
+    ]},
+    {"file":"apache/pdfbox/pdfbox/src/test/resources/org/apache/pdfbox/pdmodel/documentinterchange/logicalstructure/PDFBOX-2725-878725.pdf","page":1,"mistakes":[
+      {"kind":"table-layout","bounds":[72,686,395,755],"what":"A table for the layout of the first lines."},
+      {"kind":"heading-wrong","bounds":[104,655,515,670],"what":"The first heading has level 3."},
+      {"kind":"table-headers","bounds":[144,416,440,478],"what":"The words before the values are data."}
+    ]},
+    {"file":"jsvine/pdfplumber/examples/pdfs/ca-warn-report.pdf","page":4,"mistakes":[
+      {"kind":"order","bounds":[30,27,763,594],"what":"In every second row, the last cell is read after the first one."},
+      {"kind":"decoration","bounds":[28,25,763,594],"what":"The lines and areas of the table are in Span elements."}
+    ]},
+    {"file":"apache/tika/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDF_XFA_govdocs1_258578.pdf","page":1,"mistakes":[
+      {"kind":"picture","bounds":[21,696,74,764],"what":"The logo has no alternative text."},
+      {"kind":"heading-missing","bounds":[124,662,488,688],"what":"The title."},
+      {"kind":"characters","bounds":[124,662,488,688],"what":"Some letters of the title are missing or out of order."},
+      {"kind":"order","bounds":[36,358,504,459],"what":"All fields of the table are read before its rows, from the bottom to the top."},
+      {"kind":"field-name","bounds":[53,360,216,443],"what":"The fields for the names of the teachers are called 1 to 5."},
+      {"kind":"field-name","bounds":[40,100,579,145],"what":"TextField1 is the field for comments."},
+      {"kind":"field-name","bounds":[164,246,440,263],"what":"DropDownList1 is the field for the program."},
+      {"kind":"field-tag","bounds":[40,100,579,145],"what":"The field for comments."},
+      {"kind":"field-tag","bounds":[164,246,440,263],"what":"The field for the program."},
+      {"kind":"not-tagged","bounds":[-46,179,651,799],"what":"The lines for the fields and the bar at the top."}
+    ]},
+    {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/iron-ore-q2-q3-2013.pdf","page":7,"mistakes":[
+      {"kind":"table-headers","bounds":[38,772,481,807],"what":"The header row is data."},
+      {"kind":"table-headers","bounds":[38,189,110,770],"what":"The names of the projects are data."},
+      {"kind":"table-rows","bounds":[38,154,561,807],"what":"Each line of a cell is a row of its own."},
+      {"kind":"heading-wrong","bounds":[34,67,477,136],"what":"Notes below a table."},
+      {"kind":"contrast","bounds":[38,142,149,150],"what":"Light grey on white."}
+    ]},
+    {"file":"apache/xmlgraphics-fop/fop/test/pdf/accessibility/pdf/text_2.pdf","page":1,"mistakes":[]},
+    {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/225189.pdf","page":1,"mistakes":[
+      {"kind":"table-layout","bounds":[116,697,437,748],"what":"A table with one cell is the frame of the title."},
+      {"kind":"heading-wrong","bounds":[116,721,429,735],"what":"The title has level 3, and an empty heading comes before it."},
+      {"kind":"heading-missing","bounds":[54,674,209,684],"what":"“HHS SELECT AGENTS AND TOXINS”."},
+      {"kind":"heading-missing","bounds":[342,674,504,684],"what":"“USDA SELECT AGENTS AND TOXINS”."},
+      {"kind":"heading-missing","bounds":[342,374,574,395],"what":"“USDA PLANT PROTECTION AND QUARANTINE (PPQ)”."},
+      {"kind":"heading-missing","bounds":[54,302,234,312],"what":"“OVERLAP SELECT AGENTS AND TOXINS”."},
+      {"kind":"order","bounds":[54,291,581,684],"what":"Two columns are read line by line across the page."},
+      {"kind":"list-missing","bounds":[54,95,336,674],"what":"Four lists of names."},
+      {"kind":"empty","bounds":[535,691,538,750],"what":"Empty paragraphs next to the title."},
+      {"kind":"characters","bounds":[466,323,478,333],"what":"Two signs without a meaning in Unicode."},
+      {"kind":"not-tagged","bounds":[48,696,526,750],"what":"The frame of the title."}
+    ]},
+    {"file":"LaurenzV/hayro/tests/pdfs/custom/font_truetype_slow_post_lookup.pdf","page":1,"mistakes":[
+      {"kind":"heading-missing","bounds":[194,711,420,720],"what":"The title."},
+      {"kind":"heading-missing","bounds":[72,380,228,389],"what":"Tagged as an item of a list."},
+      {"kind":"list-cut","bounds":[72,87,541,622],"what":"The clauses are three lists, and the clauses 3.1 to 3.6 are not in clause 3."},
+      {"kind":"list-label","bounds":[72,87,541,622],"what":"The numbers are part of the text."},
+      {"kind":"empty","bounds":[72,622,74,631],"what":"Empty paragraphs between the clauses."}
+    ]},
+    {"file":"Hopding/pdf-lib/assets/pdfs/with_update_sections.pdf","page":1,"mistakes":[
+      {"kind":"paragraph","bounds":[35,37,579,763],"what":"All of the page is one element."},
+      {"kind":"heading-missing","bounds":[39,722,348,756],"what":"The title."},
+      {"kind":"heading-missing","bounds":[36,690,154,702],"what":"“What Is Form 1040-V”."},
+      {"kind":"heading-missing","bounds":[36,578,190,590],"what":"“How To Fill In Form 1040-V”."},
+      {"kind":"heading-missing","bounds":[317,690,492,702],"what":"“How To Prepare Your Payment”."},
+      {"kind":"heading-missing","bounds":[317,498,537,523],"what":"“How To Send In Your 2013 Tax Return, Payment, and Form 1040-V”."},
+      {"kind":"heading-missing","bounds":[251,207,369,220],"what":"“Payment Voucher”."},
+      {"kind":"list-missing","bounds":[317,415,575,688],"what":"Paragraphs with a dot before them."},
+      {"kind":"hidden-text","bounds":[36,478,295,571],"what":"Four lines have no tag."},
+      {"kind":"picture","bounds":[360,722,398,757],"what":"The logo has no alternative text."},
+      {"kind":"characters","bounds":[197,243,204,250],"what":"An arrow without a meaning in Unicode."}
+    ]},
+    {"file":"mozilla/pdf.js/test/pdfs/issue8702.pdf","page":1,"mistakes":[
+      {"kind":"picture","bounds":[230,173,484,361],"what":"A figure without an alternative text."},
+      {"kind":"decoration","bounds":[0,0,720,540],"what":"The background is in a Span element."},
+      {"kind":"not-tagged","bounds":[-1,-1,721,541],"what":"The frame of the page."}
+    ]},
+    {"file":"Hopding/pdf-lib/assets/pdfs/with_xfa_fields.pdf","page":1,"mistakes":[
+      {"kind":"field-name","bounds":[36,274,578,727],"what":"No field has a name."},
+      {"kind":"heading-wrong","bounds":[35,732,284,761],"what":"The title is three headings."},
+      {"kind":"order","bounds":[33,296,87,423],"what":"The box on the left is read in the middle of line 9."},
+      {"kind":"table-headers","bounds":[253,517,547,525],"what":"The headers of three columns are not in the table."},
+      {"kind":"read-again","bounds":[115,277,470,453],"what":"The rows of dots."},
+      {"kind":"characters","bounds":[474,574,564,591],"what":"A sign without a meaning in Unicode."},
+      {"kind":"list-label","bounds":[33,296,87,407],"what":"The signs are part of the text."},
+      {"kind":"not-tagged","bounds":[29,264,583,768],"what":"The lines and areas of the form."}
+    ]},
+    {"file":"py-pdf/pypdf/resources/issue-914-xmp-data.pdf","page":1,"mistakes":[
+      {"kind":"table-headers","bounds":[65,881,466,895],"what":"The header row is data."},
+      {"kind":"not-tagged","bounds":[63,209,624,895],"what":"The lines of the table."}
+    ]},
+    {"file":"jsvine/pdfplumber/tests/pdfs/150109DSP-Milw-505-90D.pdf","page":1,"mistakes":[
+      {"kind":"heading-missing","bounds":[85,753,530,769],"what":"The title."},
+      {"kind":"heading-missing","bounds":[24,668,180,680],"what":"“Child Information”."},
+      {"kind":"heading-missing","bounds":[24,578,477,591],"what":"“Description of the incident”."},
+      {"kind":"heading-missing","bounds":[24,467,483,479],"what":"“Findings by agency”."},
+      {"kind":"heading-missing","bounds":[24,311,272,324],"what":"“Children residing at home”."},
+      {"kind":"table-layout","bounds":[24,119,591,741],"what":"Tables for the layout of a form."},
+      {"kind":"picture","bounds":[169,656,330,667],"what":"The check boxes are only drawn, so nobody hears which one has a cross."},
+      {"kind":"empty","bounds":[24,119,44,755],"what":"Empty rows between the lines."},
+      {"kind":"not-tagged","bounds":[52,600,594,690],"what":"The lines under the values."}
+    ]},
+    {"file":"openpreserve/format-corpus/jhove-errors/PDF-HUL-126/drafts_David-Cyberstructure_Washington(Brussels-5)+2figs.pdf","page":5,"mistakes":[
+      {"kind":"heading-missing","bounds":[72,756,255,770],"what":"“Science and cyberinfrastructure”."},
+      {"kind":"heading-missing","bounds":[108,353,491,378],"what":"“The GRID, and the challenge of inter-organizational sharing”."},
+      {"kind":"hidden-text","bounds":[108,182,111,189],"what":"The numbers of the notes have no tag."},
+      {"kind":"not-tagged","bounds":[295,780,301,793],"what":"The page number."},
+      {"kind":"empty","bounds":[108,378,111,392],"what":"An empty paragraph."},
+      {"kind":"tag","bounds":[72,72,483,189],"what":"Footnote is no standard tag, and the file does not say what it means."},
+      {"kind":"not-tagged","bounds":[72,101,216,196],"what":"Two lines above the notes."},
+      {"kind":"link-missing","bounds":[72,135,290,143],"what":"Two web addresses are blue and underlined, and are no links."},
+      {"kind":"link-tag","bounds":[191,209,247,405],"what":"The links to the notes have no tag."}
+    ]},
+    {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Dla/Documents/2559 words.pdf","page":1,"mistakes":[]}
+  ]
+}

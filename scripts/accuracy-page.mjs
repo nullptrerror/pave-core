@@ -8,13 +8,14 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { totalsOfDocuments } from './accuracy-documents.mjs';
 import { totalsOfJudged } from './accuracy-judged.mjs';
+import { OUTCOMES, totalsOfPages } from './accuracy-pages.mjs';
 import { currentReasons } from './accuracy-reasons.mjs';
 
 const docs = fileURLToPath(new URL('../docs', import.meta.url));
 const REPOSITORY = 'https://github.com/nullptrerror/pave-core';
 const VERAPDF = fileURLToPath(new URL('../accuracy/verapdf.json', import.meta.url));
 const TECHNIQUES = fileURLToPath(new URL('../accuracy/techniques.json', import.meta.url));
-const LABELS = { verapdf: 'veraPDF', techniques: 'Techniques' };
+const LABELS = { verapdf: 'veraPDF', techniques: 'Techniques', pages: 'Real pages' };
 
 const percent = (part, all) => `${((100 * part) / all).toFixed(1)} %`;
 const idOfTechnique = (path) => /UA1_Tpdf-([A-Z]\d?_F\d+)\.pdf$/.exec(path)?.[1];
@@ -150,18 +151,55 @@ export function judgedTable(kinds) {
   return `${sentences.join(' ')}\n\n<details>\n<summary>By finding</summary>\n\n${table(columns, rows)}\n\n</details>`;
 }
 
-/** The places where PAVE is wrong, or where the answer is still open, by what is the matter there. */
-export function judgedPlaces(kinds, { sources }) {
+/** Writes a link to a page of a real document. */
+function linksTo({ sources }) {
   const addresses = new Map(sources.flatMap(({ source, commit, files }) => {
     return Object.keys(files).map((path) => [`${new URL(source).pathname.slice(1)}/${path}`, addressOf(source, commit, path)]);
   }));
-  const linkOf = ({ file, page }) => `[${file.split('/').at(-1)}](${addresses.get(file)})${page ? `, p. ${page}` : ''}`;
+  return ({ file, page }) => `[${file.split('/').at(-1)}](${addresses.get(file)})${page ? `, p. ${page}` : ''}`;
+}
+
+/** The places where PAVE is wrong, or where the answer is still open, by what is the matter there. */
+export function judgedPlaces(kinds, documents) {
+  const linkOf = linksTo(documents);
   const says = { wrong: 'Wrong', lost: 'Right, but no longer reported', unclear: 'Unclear', open: 'Not judged yet' };
   const rows = Object.entries(says).flatMap(([part, name]) => kinds.flatMap(({ id, [part]: places }) => {
     const reasons = Map.groupBy(places, ({ why }) => why ?? '');
     return [...reasons].map(([why, own]) => [name, `\`${id}\``, why, own.map(linkOf).join(', ')]);
   }));
   return rows.length ? table(['Judgement', 'Finding', 'Why', 'Where'], rows) : 'None.';
+}
+
+/** The mistakes of each kind with their outcomes: first the kinds of which PAVE misses the most. */
+function mistakesByKind(pages, kinds) {
+  const mistakes = pages.flatMap(({ file, page, mistakes: own }) => own.map((mistake) => ({ file, page, ...mistake })));
+  const count = (own, outcome) => own.filter((mistake) => mistake.outcome === outcome).length;
+  return [...Map.groupBy(mistakes, ({ kind }) => kind)]
+    .map(([kind, own]) => ({ is: kinds[kind].is, own, counts: OUTCOMES.map((outcome) => count(own, outcome)) }))
+    .sort((a, b) => a.counts[0] - a.own.length - (b.counts[0] - b.own.length) || b.own.length - a.own.length || (a.is < b.is ? -1 : 1));
+}
+
+/** How many of the mistakes on whole pages PAVE finds, by what is wrong. */
+export function pagesTable(pages, kinds) {
+  const totals = totalsOfPages(pages);
+  const { found, unplaced, missed, checked } = totals;
+  const all = allMistakes(totals);
+  const sentences = [
+    `**PAVE finds ${found} of ${all} mistakes on ${pages.length} pages at their place (${percent(found, all)}).**`,
+    `For ${unplaced} others, it only says that the document has such a mistake. It misses ${missed}. Pages checked by a person: ${checked}.`,
+  ];
+  const rows = mistakesByKind(pages, kinds).map(({ is, own, counts }) => [is, own.length, ...counts]);
+  return `${sentences.join(' ')}\n\n${table(['What is wrong', 'Mistakes', 'Found', 'Found without the place', 'Missed'], rows)}`;
+}
+
+/** Each mistake without a finding at its place, by what is wrong and by page. */
+export function missedMistakes(pages, kinds, documents) {
+  const linkOf = linksTo(documents);
+  const rows = mistakesByKind(pages, kinds).flatMap(({ is, own }) => {
+    const byPage = Map.groupBy(own.filter(({ outcome }) => outcome !== 'found'), linkOf);
+    return [...byPage].map(([link, mistakes]) => [is, mistakes.length, link, mistakes.map(({ what, bounds }) => `${what} (${bounds.join(' ')})`).join('<br>')]);
+  });
+  return rows.length ? table(['What is wrong', 'Count', 'Where', 'What it is (left, bottom, right, top)'], rows) : 'None.';
 }
 
 function historyTable(sets, history) {
@@ -171,13 +209,14 @@ function historyTable(sets, history) {
     return [totals.found === null ? `(${totals.other})` : totals.found, totals.clean];
   };
   const names = Object.keys(sets);
-  const columns = ['Date', 'Change', ...names.flatMap((set) => [`${LABELS[set]}: found of ${sets[set].wrong}`, `${LABELS[set]}: pass of ${sets[set].right}`]), 'Documents: also in PAVE, of the clauses that fail in veraPDF', 'Documents: only in PAVE', 'Judged places: right ones that are reported', 'Judged places: wrong ones that are reported'];
+  const columns = ['Date', 'Change', ...names.flatMap((set) => [`${LABELS[set]}: found of ${sets[set].wrong}`, `${LABELS[set]}: pass of ${sets[set].right}`]), 'Documents: also in PAVE, of the clauses that fail in veraPDF', 'Documents: only in PAVE', 'Judged places: right ones that are reported', 'Judged places: wrong ones that are reported', 'Whole pages: mistakes found at their place'];
   const rows = [...history].reverse().map((line) => [
     day(line.date),
     line.commit ? `[${line.what}](${REPOSITORY}/commit/${line.commit})` : line.what ?? '',
     ...names.flatMap((set) => cell(line[set])),
     ...(line.documents ? [`${line.documents.both} of ${line.documents.both + line.documents.verapdf}`, line.documents.pave] : ['', '']),
     ...(line.judged ? [`${line.judged.right} of ${line.judged.right + line.judged.lost}`, `${line.judged.wrong} of ${line.judged.wrong + line.judged.solved}`] : ['', '']),
+    line.pages ? `${line.pages.found} of ${allMistakes(line.pages)}` : '',
   ]);
   return table(columns, rows);
 }
@@ -193,7 +232,16 @@ export function daysFor(first, last) {
   return days;
 }
 
-/** Two charts next to each other, with a line for each set. */
+const allMistakes = ({ found, unplaced, missed }) => found + unplaced + missed;
+
+/** The share of the wrong files or of the right ones that a line of the history has for a set, if it does. */
+function shareOf(sets, line, name, part) {
+  const totals = line[name];
+  if (!totals || totals[part] === null) return null;
+  return totals[part] / (name === 'pages' ? allMistakes(totals) : sets[name][part === 'found' ? 'wrong' : 'right']);
+}
+
+/** Two charts next to each other, with a line for each set, and one for the mistakes on whole pages. */
 export function chart(sets, history) {
   const [width, height] = [820, 330];
   const plot = { top: 74, bottom: 282, width: 262 };
@@ -201,12 +249,13 @@ export function chart(sets, history) {
   const days = daysFor(lines[0].time, lines.at(-1).time);
   const [from, to] = [Math.min(days[0], lines[0].time), Math.max(days.at(-1), lines.at(-1).time)];
   const y = (share) => plot.bottom - share * (plot.bottom - plot.top);
-  const panels = [
-    { left: 44, title: 'Wrong files found', part: 'found', all: 'wrong' },
-    { left: 452, title: 'Right files that pass', part: 'clean', all: 'right' },
-  ];
   const names = Object.keys(sets);
-  const drawn = panels.map(({ left, title, part, all }) => {
+  const panels = [
+    { left: 44, title: 'Mistakes found', part: 'found', own: [...names, 'pages'] },
+    { left: 452, title: 'Right files that pass', part: 'clean', own: names },
+  ];
+  const last = lines.at(-1).line;
+  const drawn = panels.map(({ left, title, part, own }) => {
     const x = (time) => left + ((time - from) / (to - from)) * plot.width;
     const right = left + plot.width;
     const grid = [0, 0.25, 0.5, 0.75, 1].map((share) => {
@@ -214,28 +263,24 @@ export function chart(sets, history) {
       return `<path class="${share ? 'grid' : 'axis'}" d="M${left} ${at}H${right}"/><text class="tick" x="${left - 6}" y="${(y(share) + 4).toFixed(1)}" text-anchor="end">${share * 100}</text>`;
     });
     const ticks = days.map((time) => `<text class="tick" x="${x(time).toFixed(1)}" y="${plot.bottom + 18}" text-anchor="middle">${new Date(time).toISOString().slice(5, 10)}</text>`);
-    const ends = names.map((set) => {
-      const last = lines.at(-1).line[set];
-      return { set, share: last[part] / sets[set][all] };
-    });
+    const ends = own.map((set) => ({ set, share: shareOf(sets, last, set, part) }));
     // Names at the ends keep a distance from each other.
     const places = [...ends].sort((a, b) => b.share - a.share).map((end) => ({ ...end, at: y(end.share) + 4 }));
     for (let i = 1; i < places.length; i += 1) places[i].at = Math.max(places[i].at, places[i - 1].at + 32);
-    const series = names.map((set) => {
-      const points = lines.filter(({ line }) => line[set] && line[set][part] !== null).map(({ time, line }) => [x(time), y(line[set][part] / sets[set][all])]);
+    const series = own.map((set) => {
+      const shares = lines.map(({ time, line }) => [time, shareOf(sets, line, set, part)]);
+      const points = shares.filter(([, share]) => share !== null).map(([time, share]) => [x(time), y(share)]);
       const steps = points.map(([a, b], i) => (i ? `H${a.toFixed(1)}V${b.toFixed(1)}` : `M${a.toFixed(1)} ${b.toFixed(1)}`)).join('');
       const [endX, endY] = points.at(-1);
       const place = places.find((one) => one.set === set);
       return `<path class="line ${set}" d="${steps}"/><circle class="ring" cx="${endX.toFixed(1)}" cy="${endY.toFixed(1)}" r="6"/><circle class="dot ${set}" cx="${endX.toFixed(1)}" cy="${endY.toFixed(1)}" r="4"/>`
-        + `<text class="value" x="${right + 12}" y="${place.at.toFixed(1)}">${percent(lines.at(-1).line[set][part], sets[set][all])}</text><text class="tick" x="${right + 12}" y="${(place.at + 14).toFixed(1)}">${LABELS[set]}</text>`;
+        + `<text class="value" x="${right + 12}" y="${place.at.toFixed(1)}">${percent(shareOf(sets, last, set, part), 1)}</text><text class="tick" x="${right + 12}" y="${(place.at + 14).toFixed(1)}">${LABELS[set]}</text>`;
     });
     return `<text class="title" x="${left}" y="54">${title}, %</text>${grid.join('')}${ticks.join('')}${series.join('')}`;
   });
-  const key = names.map((set, i) => `<path class="line ${set}" d="M${44 + i * 110} 22h18"/><text class="name" x="${68 + i * 110}" y="26">${LABELS[set]}</text>`);
-  const text = names.map((set) => {
-    const last = lines.at(-1).line[set];
-    return `${LABELS[set]}: ${percent(last.found, sets[set].wrong)} of the wrong files found, ${percent(last.clean, sets[set].right)} of the right files pass.`;
-  });
+  const key = [...names, 'pages'].map((set, i) => `<path class="line ${set}" d="M${44 + i * 110} 22h18"/><text class="name" x="${68 + i * 110}" y="26">${LABELS[set]}</text>`);
+  const text = names.map((set) => `${LABELS[set]}: ${percent(shareOf(sets, last, set, 'found'), 1)} of the wrong files found, ${percent(shareOf(sets, last, set, 'clean'), 1)} of the right files pass.`);
+  text.push(`${LABELS.pages}: ${percent(shareOf(sets, last, 'pages', 'found'), 1)} of the mistakes found at their place.`);
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-labelledby="title about">
 <title id="title">Accuracy of PAVE by the date of the change</title>
 <desc id="about">On ${day(history.at(-1).date)}: ${text.join(' ')}</desc>
@@ -244,9 +289,9 @@ text{font:12px system-ui,-apple-system,"Segoe UI",sans-serif;fill:#191919}
 .title,.value{font-weight:600}.title{font-size:13px}.tick{fill:#595959;font-size:11px}
 .back{fill:#fff}.ring{fill:#fff}.grid{stroke:#e7e7e7}.axis{stroke:#c2c2c2}
 .line{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
-.line.verapdf{stroke:#257de0}.line.techniques{stroke:#c2500f}.dot.verapdf{fill:#257de0}.dot.techniques{fill:#c2500f}
+.line.verapdf{stroke:#257de0}.line.techniques{stroke:#c2500f}.line.pages{stroke:#1a9a6c}.dot.verapdf{fill:#257de0}.dot.techniques{fill:#c2500f}.dot.pages{fill:#1a9a6c}
 @media(prefers-color-scheme:dark){text{fill:#efefef}.tick{fill:#a8a8a8}.back,.ring{fill:#191919}.grid{stroke:#303030}.axis{stroke:#474747}
-.line.verapdf{stroke:#338ced}.line.techniques{stroke:#e76624}.dot.verapdf{fill:#338ced}.dot.techniques{fill:#e76624}}
+.line.verapdf{stroke:#338ced}.line.techniques{stroke:#e76624}.line.pages{stroke:#00a888}.dot.verapdf{fill:#338ced}.dot.techniques{fill:#e76624}.dot.pages{fill:#00a888}}
 </style>
 <rect class="back" width="${width}" height="${height}" rx="6"/>
 ${key.join('\n')}
@@ -255,8 +300,8 @@ ${drawn.join('\n')}
 `;
 }
 
-/** The files that follow from the results and the history, as pairs of a path and its content. */
-export function pageWith(sets, results, history, documents, judged) {
+/** The files that follow from what was measured and the history, as pairs of a path and its content. */
+export function pageWith({ sets, results, documents, judged, kinds, pages }, history) {
   // Lines about other versions of the sets cannot be compared with these.
   const versions = (line) => [...Object.keys(sets), 'documents'].map((set) => line[set]?.set).join();
   const same = history.filter((line) => versions(line) === versions(history.at(-1)));
@@ -270,6 +315,8 @@ export function pageWith(sets, results, history, documents, judged) {
   page = replacePart(page, 'differences', differencesTable(reasons.documents));
   page = replacePart(page, 'judged', judgedTable(judged));
   page = replacePart(page, 'judged places', judgedPlaces(judged, documents));
+  page = replacePart(page, 'pages', pagesTable(pages, kinds));
+  page = replacePart(page, 'missed mistakes', missedMistakes(pages, kinds, documents));
   page = replacePart(page, 'open files', openFiles(sets, results, reasons.files, JSON.parse(readFileSync(TECHNIQUES, 'utf8'))));
   page = replacePart(page, 'kept files', keptFiles(sets, results, reasons.files));
   page = replacePart(page, 'history', historyTable(sets, same));
