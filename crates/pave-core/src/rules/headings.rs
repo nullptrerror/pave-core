@@ -13,7 +13,7 @@ use crate::models::{Bounds, Occurrence};
 use crate::rules::lists::{start_of_text, trimmed};
 use crate::rules::text::page_by_number;
 use crate::rules::type_names::is_heading_name;
-use crate::rules::untagged_headings::check_untagged_headings;
+use crate::rules::untagged_headings::{check_untagged_headings, starts_of_parts};
 use crate::structure_model::{ContentRef, Kid, StructureModel};
 
 const QUALITY: &[&str] = &["quality"];
@@ -25,6 +25,8 @@ const QUOTED: usize = 40;
 const LONGEST_TITLE: usize = 120;
 /// How much larger than the text of most paragraphs such a heading is at least.
 const LARGER: f64 = 1.15;
+/// A title is on one of the first pages.
+const FIRST_PAGES: u32 = 3;
 /// Text in these elements has a reason to look like a heading.
 const APART: &[&str] = &[
     "P", "Table", "TOC", "TOCI", "L", "Index", "Figure", "Caption", "Formula", "Form", "Annot",
@@ -143,22 +145,38 @@ fn style<'a>(
     style.flatten().filter(|_| is_one)
 }
 
-/// The paragraphs that are set like headings of the document, each with the tag of such a heading.
-fn untagged_headings<'a>(
-    model: &'a StructureModel,
+/// Whether the type of an element has the name of a title. This is a right tag for the title of the
+/// document, also if it is mapped to `P`.
+fn is_title_name(role: &str) -> bool {
+    role.to_lowercase().contains("title")
+}
+
+/// The paragraphs that are set like headings of the document, or as its title, each with what it
+/// looks like.
+fn untagged_headings(
+    model: &StructureModel,
     pages: &[PageContent],
     is_heading: impl Fn(usize) -> bool,
-) -> Vec<(usize, String, &'a str)> {
+) -> Vec<(usize, String)> {
     // How many headings have a style, and the first of them.
     let mut headings: HashMap<Style, (usize, usize)> = HashMap::new();
+    // The first heading with a text, and the height of the largest one.
+    let (mut start, mut largest) = (usize::MAX, 0.0_f64);
     for index in (0..model.elements.len()).filter(|&i| is_heading(i)) {
-        if let Some(style) = style(model, index, pages, |_| {}) {
+        let style = style(model, index, pages, |line| {
+            start = start.min(index);
+            largest = largest.max(line.bounds.height());
+        });
+        if let Some(style) = style {
             headings.entry(style).or_insert((0, index)).0 += 1;
         }
     }
     if headings.is_empty() {
         return Vec::new();
     }
+    // The largest paragraph before all headings, and its height. Of two that are about the same, it
+    // is the first one.
+    let mut title: Option<(usize, f64)> = None;
     let is_apart = |index: usize| {
         let element = &model.elements[index];
         let is_among = |tag| APART.contains(&tag);
@@ -177,11 +195,21 @@ fn untagged_headings<'a>(
         if element.mapped != "P" || is_other {
             continue;
         }
+        let mut own = 0.0_f64;
         let style = style(model, index, pages, |line| {
-            let height = line.bounds.height().round() as i64;
-            *widths.entry(height).or_default() += line.bounds.width().max(0.0);
+            let height = line.bounds.height();
+            own = own.max(height);
+            *widths.entry(height.round() as i64).or_default() += line.bounds.width().max(0.0);
         });
-        let Some((font, tenths)) = style.filter(|_| !inside[index]) else {
+        if inside[index] {
+            continue;
+        }
+        let is_on_top = || (model.first_page(index)).is_some_and(|page| page <= FIRST_PAGES);
+        let is_largest = own > title.map_or(LARGER * largest, |(_, before)| before + 1.0);
+        if index < start && is_largest && is_on_top() {
+            title = Some((index, own));
+        }
+        let Some((font, tenths)) = style else {
             continue;
         };
         // The same size can differ in the last digit.
@@ -196,16 +224,27 @@ fn untagged_headings<'a>(
     }
     let most = widths.iter().max_by(|a, b| a.1.total_cmp(b.1));
     let usual = most.map_or(f64::MAX, |(&height, _)| height as f64);
+    let is_larger = |tenths: i64| tenths as f64 / 10.0 >= LARGER * usual;
+    // Bold letters in the size of the text can also be a name or a term, so there has to be more.
+    let others = titles.iter().filter(|&&(_, tenths, _)| !is_larger(tenths));
+    let others: Vec<usize> = others.map(|&(index, ..)| index).collect();
+    let bold = starts_of_parts(model, pages, &others);
     let titles = titles
         .into_iter()
-        .filter(|&(_, tenths, _)| tenths as f64 / 10.0 >= LARGER * usual);
-    let texts = titles.filter_map(|(index, _, first)| {
+        .filter(|&(index, tenths, _)| is_larger(tenths) || bold.binary_search(&index).is_ok());
+    let titles = titles.map(|(index, _, first)| {
+        let tag = model.elements[first].mapped.as_str();
+        (index, format!("looks like an {tag} heading"))
+    });
+    let title = title.filter(|&(index, _)| !is_title_name(&model.elements[index].role));
+    let title = title.map(|(index, _)| (index, "is larger than all headings".to_string()));
+    let texts = title.into_iter().chain(titles).filter_map(|(index, how)| {
         let text = start_of_text(model, index, pages, 4 * LONGEST_TITLE + 4);
         let text = trimmed(&text);
         let is_title = text.chars().nth(LONGEST_TITLE).is_none()
             && text.chars().filter(|c| c.is_alphabetic()).nth(2).is_some();
-        let tag = model.elements[first].mapped.as_str();
-        is_title.then(|| (index, text.chars().take(QUOTED).collect(), tag))
+        let text: String = text.chars().take(QUOTED).collect();
+        is_title.then(|| (index, format!("\"{text}\" {how}")))
     });
     texts.collect()
 }
@@ -264,12 +303,12 @@ pub fn check_heading_text(
             );
         }
     }
-    for (index, text, tag) in untagged_headings(model, pages, is_heading) {
+    for (index, context) in untagged_headings(model, pages, is_heading) {
         report(
             index,
             "heading-text/in-paragraph",
             "Paragraph looks like a heading but is not tagged as one",
-            format!("\"{text}\" looks like an {tag} heading"),
+            context,
         );
     }
     if !(0..model.elements.len()).any(is_heading) {

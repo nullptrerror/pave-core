@@ -1,8 +1,7 @@
 // Copyright 2026 Matias Miranda Noriega (NullPtrError)
 // SPDX-License-Identifier: MPL-2.0
 
-//! Documents without headings: short lines in large or bold letters that are headings, and some that
-//! are not.
+//! Short lines in large or bold letters that are headings without a tag, and some that are none.
 use super::builder::{name, pdf_str, Doc};
 use super::text_contrast::named_font;
 use lopdf::{dictionary, ObjectId};
@@ -67,6 +66,50 @@ pub fn untagged() -> Vec<u8> {
             d.text(cell, 0, x, y, 12.0, text);
         }
     }
+    d.finish()
+}
+
+/// A title of type `tag` and a paragraph of the size `next` below it, before headings of 20 points.
+pub fn titled(tag: &str, next: f32) -> Vec<u8> {
+    let mut d = Doc::new();
+    if tag != "P" {
+        d.role_map.set(tag, name("P"));
+    }
+    for (tag, y, size, text) in [
+        (tag, 740.0, 30.0, "The trees of our town"),
+        ("P", 700.0, next, "And how to help them"),
+        ("H1", 640.0, 20.0, "How to plant a tree"),
+        ("H1", 580.0, 20.0, "When to water it"),
+    ] {
+        let line = d.elem(None, tag);
+        d.text(line, 0, 72.0, y, size, text);
+        d.para(None, 0, y - 20.0, TEXT);
+    }
+    d.finish()
+}
+
+/// Headings in bold letters of the size of the text, of which one is a paragraph. The other bold
+/// paragraphs are the label of a field, a name, a date and a line without a text below it.
+pub fn bold_like_others() -> Vec<u8> {
+    let mut d = with_bold_font();
+    let title = d.elem(None, "H1");
+    d.text(title, 0, 72.0, 740.0, 20.0, "The trees of our town");
+    let mut y = 700.0;
+    for (tag, text) in [
+        ("H2", "1 How to plant a tree"),
+        ("P", "2 When to water it"),
+        ("H2", "3 Who can help"),
+        ("P", "Your telephone:"),
+        ("P", "Ada Miller, PhD"),
+        ("P", "October 2020"),
+    ] {
+        let line = d.elem(None, tag);
+        bold(&mut d, line, y, text);
+        d.para(None, 0, y - 16.0, TEXT);
+        y -= 50.0;
+    }
+    let last = d.elem(None, "P");
+    bold(&mut d, last, y, "The town hall");
     d.finish()
 }
 

@@ -83,7 +83,9 @@
       {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/SpecificTestDocuments/0000281.pdf","page":1,"bounds":[173,612,422,646],"element":"Document/P[1]","is":"right"},
       {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/495712.pdf","page":8,"bounds":[192,665,415,686],"element":"Sect[10]/TextBox[1]/heading 9[2]","is":"right"},
       {"file":"pdfcpu/pdfcpu/pkg/testdata/go.pdf","page":17,"bounds":[119,522,669,571],"element":"Slide[17]/Textbox[1]/P","is":"right"},
-      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/503492.pdf","page":1,"bounds":[207,706,408,720],"element":"Sect/Normal[1]","is":"right"}
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/503492.pdf","page":1,"bounds":[207,706,408,720],"element":"Sect/Normal[1]","is":"right"},
+      {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Dla/Documents/Random 2 Columns Lists Hyph - Justified.pdf","page":1,"bounds":[54,736,242,764],"element":"Document/P[1]","is":"right"},
+      {"file":"apache/pdfbox/pdfbox/src/test/resources/org/apache/pdfbox/pdmodel/documentinterchange/logicalstructure/PDFBOX-6261-085992.pdf","page":1,"bounds":[242,623,373,637],"element":"Sect/Normal[3]","is":"right"}
     ],
     "heading-text/paragraph": [
       {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/iron-ore-q2-q3-2013.pdf","page":7,"bounds":[34,67,477,136],"element":"Document/Article/Story[4]/NormalParagraphStyle/H3","is":"right"},

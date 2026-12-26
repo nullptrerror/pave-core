@@ -259,6 +259,29 @@ fn has_text(block: &Block, next: &[Block], usual: &Usual) -> bool {
     false
 }
 
+/// Those of `elements`, which are sorted, whose text is bold and starts a part of the document.
+pub(super) fn starts_of_parts(
+    model: &StructureModel,
+    pages: &[PageContent],
+    elements: &[usize],
+) -> Vec<usize> {
+    if elements.is_empty() {
+        return Vec::new();
+    }
+    let (blocks, usual) = blocks(model, pages);
+    let starts = blocks.iter().enumerate().filter(|(at, block)| {
+        elements.binary_search(&block.element).is_ok()
+            && usual.is_less_bold_than(block)
+            && block.is_title()
+            // This can be the label of a field.
+            && !trimmed(&block.text).ends_with(':')
+            && has_text(block, &blocks[at + 1..], &usual)
+    });
+    let mut starts: Vec<usize> = starts.map(|(_, block)| block.element).collect();
+    starts.sort_unstable();
+    starts
+}
+
 pub(super) fn check_untagged_headings(
     model: &StructureModel,
     pages: &[PageContent],
