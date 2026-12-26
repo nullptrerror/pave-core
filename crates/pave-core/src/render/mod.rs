@@ -941,6 +941,11 @@ impl<'a> BackdropScene<'a> {
             .uniform_backdrop_for_box(self.page, before_leaf, rect)
     }
 
+    /// Whether an opaque rectangle that is painted after `leaf` hides all of `rect`.
+    pub fn is_covered_after(&self, leaf: usize, rect: Bounds) -> bool {
+        self.index.is_covered_after(self.page, leaf, rect)
+    }
+
     /// Collects all backdrop entry indices strictly before `before_leaf` whose bounds overlap
     /// `rect`, in ascending paint order without duplicates, so per-glyph queries across a text
     /// run scan only overlapping backdrop objects instead of the full page Y-band.
@@ -1306,6 +1311,29 @@ impl SceneIndex {
             }
         }
         None
+    }
+
+    fn is_covered_after(&self, page: &PageContent, leaf: usize, rect: Bounds) -> bool {
+        let r = bounds_arr(rect);
+        let holds = |area: [f64; 4]| {
+            area[0] <= r[0] && area[1] <= r[1] && area[2] >= r[2] && area[3] >= r[3]
+        };
+        // What covers the text is in each band that the text is in.
+        let band = &self.bands[self.band_index(r[1])];
+        let start = band.partition_point(|&entry| self.entry(entry).leaf_idx <= leaf);
+        self.work.add(band.len() - start);
+        band[start..].iter().any(|&at| {
+            let entry = self.entry(at);
+            if entry.has_groups || !holds(entry.bounds) {
+                return false;
+            }
+            match &self.parsed_entry(page, at).payload {
+                LeafPayload::Path(path) => {
+                    path.solid_axis_rect.is_some_and(|(area, _)| holds(area))
+                }
+                _ => false,
+            }
+        })
     }
 
     fn collect_run_entries(&self, before_leaf: usize, rect: Bounds, out: &mut Vec<u32>) {

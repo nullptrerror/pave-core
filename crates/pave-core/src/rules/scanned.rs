@@ -19,8 +19,12 @@ const COVERED: f64 = 0.8;
 /// this many in each direction.
 const POINTS: usize = 25;
 
+/// How many characters of the artifacts on a page can be a stamp, a header and a footer. More of
+/// them are the text of the page.
+const ON_STAMPS: usize = 150;
+
 /// Reports the pages that images cover and that show no text of the document. Text that is an
-/// artifact, such as a stamp, is none.
+/// artifact, such as a stamp, is none, but a page that shows a lot of it is no scan.
 pub fn check_scanned_pages(doc: &Document, pages: &[PageContent], collector: &mut IssueCollector) {
     for page in pages.iter().filter(|page| page.unread.is_empty()) {
         let Some(area) = page.crop_box.or(page.media_box) else {
@@ -126,10 +130,11 @@ enum PageText {
 
 fn text_on(doc: &Document, page: &PageContent, area: Bounds) -> PageText {
     let mut found = PageText::None;
+    let mut on_artifacts = 0;
     let opaque = shown_images(page).filter(|(_, leaf, _)| is_opaque(doc, leaf));
     let opaque = Grid::new(area, opaque.map(|(at, _, image)| (at, image)));
     for (at, leaf) in page.leaves.iter().enumerate() {
-        if leaf.kind != LeafKind::Text || leaf.artifact || !is_shown(leaf) {
+        if leaf.kind != LeafKind::Text || !is_shown(leaf) {
             continue;
         }
         let is_painted = !matches!(leaf.raw.get_i64("renderMode"), Some(3 | 7))
@@ -140,10 +145,16 @@ fn text_on(doc: &Document, page: &PageContent, area: Bounds) -> PageText {
                 continue;
             }
             let is_under = |text: Bounds| opaque.on(text).is_some_and(|image| image > at);
-            if is_painted && !bounds.is_some_and(is_under) {
+            let is_seen = is_painted && !bounds.is_some_and(is_under);
+            if leaf.artifact && is_seen {
+                on_artifacts += glyphs.iter().filter(|glyph| !glyph.is_blank()).count();
+            }
+            if is_seen && (!leaf.artifact || on_artifacts > ON_STAMPS) {
                 return PageText::Shown;
             }
-            found = PageText::Hidden;
+            if !leaf.artifact {
+                found = PageText::Hidden;
+            }
         }
     }
     found

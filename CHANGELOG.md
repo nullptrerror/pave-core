@@ -9,7 +9,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 - Installation with `pip install pave-cli`, since 0.3.1.
 - [A page with all findings](https://github.com/nullptrerror/pave-core/blob/main/docs/findings.md): what each means, why it matters to a reader, and how to fix it. Programs can read the same from [`findings.json`](https://github.com/nullptrerror/pave-core/blob/main/docs/findings.json).
 - [A page about what PAVE looks for, and what not yet](https://github.com/nullptrerror/pave-core/blob/main/docs/coverage.md): every way in which a file can break PDF/UA-1, and every criterion of WCAG 2.2 AA.
-- [How often the warnings are right](https://github.com/nullptrerror/pave-core/blob/main/docs/accuracy.md#findings-that-only-pave-has) that no other program has: a sample of each kind in 360 public documents was looked at. And [what PAVE misses](https://github.com/nullptrerror/pave-core/blob/main/docs/accuracy.md#mistakes-on-whole-pages): 30 pages have a list of everything that is wrong there. The wrong ones are listed, and we solve them next.
+- [How often the warnings are right](https://github.com/nullptrerror/pave-core/blob/main/docs/accuracy.md#findings-that-only-pave-has) that no other program has: a sample of each kind in about 500 public documents was looked at. And [what PAVE misses](https://github.com/nullptrerror/pave-core/blob/main/docs/accuracy.md#mistakes-on-whole-pages): 30 pages have a list of everything that is wrong there. The wrong ones are listed, and we solve them next.
 - [Laws and standards](https://github.com/nullptrerror/pave-core/blob/main/docs/laws.md): what the ADA, Section 508 and EN 301 549 ask of a PDF.
 - [A guide for AI assistants](https://github.com/nullptrerror/pave-core/blob/main/docs/assistants.md) that check PDFs or report problems.
 - [A form to send a PDF](https://github.com/nullptrerror/pave-core/issues/new?template=1-pdf.yml), and a folder for PDFs that people add to the tests.
@@ -32,6 +32,12 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 - **Lists with empty paragraphs between their items are found** (`list-tagging`). Many programs write an empty paragraph as the space between two lines, and each one hid the list. PAVE now also notices lists with the same bullet that follow each other directly, which are one list. In our public documents, it finds twice as many places as before.
 - **Web addresses in the text are found one by one** (`url-text/no-link`). Each place is that of the address itself and not of the whole paragraph, and a paragraph can have several. An address with a link on it no longer fails only because the link has no tag (`link-tagging` says that), and the namespaces in a piece of XML are no addresses to follow. E-mail addresses with a hyphen after the `@` are found too.
+- **Seven kinds of false alarms less, about something that nobody can see or hear.** We looked at what PAVE says about 142 documents of public agencies that no rule was made with, and these came up:
+  - A blank outside of the page is no longer `off-page-content/tagged`, and a `Note` with only a blank no longer needs a label and a link.
+  - A fully transparent picture, which some programs put behind each box of text, no longer needs an alternative text (`tagged-image/no-alternative`).
+  - Text that an area covers no longer fails for its contrast, and neither does an artifact in the color of the page.
+  - A symbol in a `Figure` is no longer `drawn-text/no-alternative` or `tagged-drawing/no-figure` for the paragraph around it.
+  - A page with a picture as its background is no longer a scan (`scanned-page/no-text`) if its text is an artifact. `artifact-text/in-body` says what is wrong there.
 - **Four kinds of false alarms less,** all from [real documents](https://github.com/nullptrerror/pave-core/blob/main/docs/accuracy.md#places-to-solve):
   - Text on a sign of a font, such as a white number on a black circle, no longer fails for its contrast with what is below the sign. PAVE does not read the shape of the sign, so it says `text-contrast/not-checked`.
   - The header of a table that the next page shows again as an artifact is no hidden text (`artifact-text/in-body`).

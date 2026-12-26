@@ -2388,6 +2388,28 @@ fn look_alikes_are_no_mistakes() {
     assert_eq!(places(addresses, name), [(1, 72, 564), (1, 132, 550)]);
 }
 
+/// Something that nobody can see or hear is no mistake. What people do see next to it still is one.
+#[test]
+fn what_nobody_can_see_is_no_mistake() {
+    let name = "right-nothing-to-see";
+    assert_eq!(places("off-page-content/tagged", name), [(1, 72, 848)]);
+    assert_eq!(places("note-label/missing", name), [(1, 72, 578)]);
+    assert_eq!(places("note-reference/none", name), [(1, 72, 578)]);
+    let images = "tagged-image/no-alternative";
+    assert_eq!(places(images, name), [(1, 172, 500)]);
+    assert_eq!(places("text-contrast/below-aa", name), [(1, 72, 428)]);
+    let artifacts = places("text-contrast/artifact", name);
+    assert_eq!(artifacts, [(1, 272, 428), (1, 500, 378)]);
+
+    let name = "right-symbol-in-figure";
+    assert_eq!(places("drawn-text/no-alternative", name), [(1, 74, 502)]);
+    assert_eq!(findings_of("tagged-drawing", name), []);
+    assert_eq!(places("figure-alt/missing", name).len(), 1);
+
+    let slide = "right-slide-on-picture";
+    assert_eq!(places("scanned-page/no-text", slide), [(2, 0, 0)]);
+}
+
 /// The text, the widths and the glyph lists of a font have to agree with its font program
 /// (ISO 14289-1, 7.21.4 to 7.21.8).
 #[test]

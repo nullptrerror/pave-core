@@ -10,6 +10,7 @@ use crate::context::ValidationContext;
 use crate::fasthash::FastMap;
 use crate::models::{Bounds, Occurrence};
 use crate::pdf_utils::{get_dict, get_dict_entry, get_rect_resolved, get_str};
+use crate::render::image::Transparent;
 use crate::rules::annotations::{is_type, link_address, shown_on_page};
 use crate::rules::text::page_index_by_number;
 use crate::structure_model::{parse_id, ContentRef, Kid, StructureModel};
@@ -146,6 +147,10 @@ fn parts_of(leaf: &Leaf) -> Parts {
     }
 }
 
+fn is_picture(role: &str) -> bool {
+    matches!(role, "Figure" | "Formula")
+}
+
 impl Readable {
     /// Whether the element holds nothing at all or only white space, as far as could be read.
     pub fn is_empty(&self, index: usize) -> bool {
@@ -168,6 +173,13 @@ impl Readable {
             let (mut parts, mut points) = (0, 0u32);
             for kid in &element.kids {
                 match *kid {
+                    // What is drawn in a picture is part of this picture, and no text or line.
+                    Kid::Element(kid) if is_picture(&model.elements[kid].mapped) => {
+                        parts |= match readable.parts[kid] {
+                            drawn if drawn & SHAPES != 0 => drawn & !SHAPES | IMAGES,
+                            other => other,
+                        };
+                    }
                     Kid::Element(kid) => {
                         parts |= readable.parts[kid];
                         points = points.saturating_add(readable.points[kid]);
@@ -218,7 +230,7 @@ impl Readable {
                 parts |= ALT;
                 readable.stands_for[index] |= NAME;
             }
-            if matches!(element.mapped.as_str(), "Figure" | "Formula") {
+            if is_picture(&element.mapped) {
                 readable.stands_for[index] |= PICTURE;
             }
             readable.parts[index] = parts;
@@ -506,6 +518,7 @@ fn check_tagged_images(
     readable: &Readable,
     collector: &mut IssueCollector,
 ) {
+    let mut transparent = Transparent::new();
     for image in &readable.images {
         let index = image.element;
         if readable.stands_for[index] & PICTURE != 0 {
@@ -531,6 +544,10 @@ fn check_tagged_images(
         let page = &pages[image.page];
         let leaf = &page.leaves[image.leaf];
         let object = leaf.raw.get_str("objectId").and_then(parse_id);
+        // Some programs paint such a picture for each box of a text.
+        if object.is_some_and(|id| transparent.is(model.doc, id)) {
+            continue;
+        }
         collector.add_image_issue(
             "tagged-image/no-alternative",
             "Image in the text is not in a Figure and has no alternative text",

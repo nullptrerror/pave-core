@@ -911,13 +911,16 @@ pub fn check_marked_content_position(
     }
 }
 
+/// Whether a text outside of a page is nothing that somebody hears. Some programs put a blank or a
+/// `|` there.
 #[inline]
 fn is_blank_outside_text(leaf: &Leaf) -> bool {
-    leaf.strings.items().all(|g| {
+    let is_bar = |g: &Glyph| {
         g.text
             .as_deref()
-            .is_some_and(|t| t.chars().all(|c| matches!(c, '\r' | '\n' | '|')))
-    })
+            .is_some_and(|t| t.chars().all(|c| c == '|'))
+    };
+    leaf.strings.items().all(|g| g.is_blank() || is_bar(g))
 }
 
 /// Finds the tagged marked-content sequences that lie entirely outside one page.

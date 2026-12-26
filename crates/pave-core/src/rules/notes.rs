@@ -8,12 +8,14 @@ use crate::context::ValidationContext;
 use crate::models::{quoted, Bounds};
 use crate::pdf_utils::{get_array, get_dict, get_dict_entry, string_key, StringKey};
 use crate::rules::destinations::{Destinations, Target};
+use crate::rules::readable::Readable;
 use crate::structure_model::StructureModel;
 use std::collections::{BTreeMap, HashSet};
 
 pub fn check_notes(
     ctx: &ValidationContext,
     model: &StructureModel,
+    readable: &Readable,
     collector: &mut IssueCollector,
 ) {
     if !model
@@ -71,6 +73,10 @@ pub fn check_notes(
                 "failed",
                 &["pdfua"],
             );
+        }
+        // There is no note if it only has a blank.
+        if readable.is_blank(index) {
+            continue;
         }
         if has_lbl(model, index) {
             collector.record_pass(&["quality"]);
