@@ -137,5 +137,14 @@ pub fn others() -> Vec<u8> {
         let number = (page + 1).to_string();
         with_number(&mut d, footer, page, 40.0, "Trees", &number);
     }
+    // The numbers of the lines of another form are on both sides.
+    for at in 0..6 {
+        let line = d.elem(None, "P");
+        let y = 740.0 - 20.0 * at as f32;
+        let number = (at + 1).to_string();
+        for (x, text) in [(72.0, number.as_str()), (110.0, "A can"), (500.0, &number)] {
+            d.text(line, 3, x, y, 12.0, text);
+        }
+    }
     d.finish()
 }

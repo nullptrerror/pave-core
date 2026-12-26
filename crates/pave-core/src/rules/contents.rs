@@ -34,6 +34,8 @@ pub(crate) struct Contents {
     entries: usize,
     /// How many entries with dots or a gap its pages have.
     on_pages: FastMap<u32, usize>,
+    /// How many entries have the same number in front of them.
+    lines_of_form: usize,
     /// The first and the last number.
     numbers: (u32, u32),
     last_page: u32,
@@ -52,6 +54,7 @@ impl Contents {
             text: line.text.clone(),
             entries: 0,
             on_pages: FastMap::default(),
+            lines_of_form: 0,
             numbers: (number, number),
             last_page: line.page,
             elements: Vec::new(),
@@ -90,6 +93,7 @@ impl Contents {
         on_pages().sum::<usize>() >= LEAST
             && on_pages().any(|&on| on >= LEAST_ON_PAGE)
             && self.numbers.0 < self.numbers.1
+            && 2 * self.lines_of_form <= self.entries
     }
 
     /// The text of the first entry, without the dots and the number.
@@ -164,8 +168,14 @@ pub(super) fn contents(model: &StructureModel, lines: &[Line]) -> Vec<Contents> 
     // How many entries with dots or a gap each page has.
     let mut all: FastMap<u32, usize> = FastMap::default();
     let mut lines = lines.iter().map(|line| &line.block).peekable();
+    let mut before: Option<&Block> = None;
     while let Some(line) = lines.next() {
-        // In a form, the number of a line is often in another element, in front of its field.
+        // The lines of a form have a number, and often the same one again in front of their field.
+        // That one can also be in another element.
+        let own = before
+            .replace(line)
+            .filter(|b| is_number(b) && is_beside(line, b));
+        let own = own.and_then(number).map(|(own, _)| own);
         let beside = lines.next_if(|next| {
             next.element == line.element && is_number(next) && is_beside(next, line)
         });
@@ -182,6 +192,7 @@ pub(super) fn contents(model: &StructureModel, lines: &[Line]) -> Vec<Contents> 
                 let contents =
                     open.get_or_insert_with(|| Contents::starting_with(line, bounds, number));
                 contents.add(line, bounds, number);
+                contents.lines_of_form += usize::from(own == Some(number));
                 others = 0;
             }
             Some((number, false)) if open.as_ref().is_some_and(|o| o.numbers.1 <= number) => {

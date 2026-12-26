@@ -4,7 +4,7 @@
   "document": {
     "fileName": "toc-tagging-others.pdf",
     "pages": 6,
-    "sizeBytes": 24808
+    "sizeBytes": 26971
   },
   "scan": {
     "status": "completed",
@@ -15,8 +15,8 @@
     "pdfua": {
       "status": "failed",
       "counts": {
-        "passed": 734,
-        "warned": 0,
+        "passed": 843,
+        "warned": 3,
         "failed": 2
       }
     },
@@ -25,7 +25,7 @@
       "version": "2.2",
       "level": "AA",
       "counts": {
-        "passed": 527,
+        "passed": 612,
         "warned": 0,
         "failed": 0
       },
@@ -96,7 +96,7 @@
     "quality": {
       "status": "warning",
       "counts": {
-        "passed": 123,
+        "passed": 135,
         "warned": 5,
         "failed": 0
       }
@@ -225,6 +225,68 @@
           "element": {
             "path": "Document/TOC/TOCI[5]",
             "objectNumber": 69
+          }
+        }
+      ]
+    },
+    {
+      "id": "running-header/tagged",
+      "caption": "Text in the margin is the same on several pages but is tagged as content; a running header or footer must be an artifact",
+      "status": "warning",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.8",
+        "Matterhorn 18-001"
+      ],
+      "occurrenceCount": 3,
+      "pages": {
+        "1": 1,
+        "2": 1,
+        "4": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 37.6,
+            "right": 507.2,
+            "top": 49.6
+          },
+          "context": "On 3 pages: \"Trees1\"",
+          "element": {
+            "path": "Document/P[49]",
+            "objectNumber": 95
+          }
+        },
+        {
+          "pageNumber": 2,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 37.6,
+            "right": 507.2,
+            "top": 49.6
+          },
+          "context": "On 3 pages: \"Trees2\"",
+          "element": {
+            "path": "Document/P[50]",
+            "objectNumber": 96
+          }
+        },
+        {
+          "pageNumber": 4,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 37.6,
+            "right": 507.2,
+            "top": 49.6
+          },
+          "context": "On 3 pages: \"Trees4\"",
+          "element": {
+            "path": "Document/P[52]",
+            "objectNumber": 100
           }
         }
       ]
