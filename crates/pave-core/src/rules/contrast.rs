@@ -105,6 +105,8 @@ const LOST_PAINT: &str =
     "Text contrast could not be checked: the pattern of the text or its background cannot be read";
 const LOST_COLOR: &str =
     "Text contrast could not be checked: the colour of the text cannot be read";
+const ON_SIGN: &str =
+    "Text contrast could not be checked: the text is on a sign of a font, and its shape is not read";
 const LOST_APPEARANCE: &str =
     "Text contrast could not be checked: the appearance of an annotation cannot be read";
 
@@ -592,6 +594,7 @@ fn evaluate_page_contrast(
         shared_images: Arc::clone(&shared_images),
         work: Rc::clone(&work),
         first_backdrop: page.painted().position(is_backdrop),
+        signs: None,
         scene: None,
         bold_fonts: HashMap::new(),
         run_entries: Vec::new(),
@@ -784,6 +787,62 @@ impl Run<'_> {
     }
 }
 
+/// A glyph that can be the background of a smaller text, such as a black circle below a number.
+struct Sign {
+    /// Its position in `PageContent::painted`.
+    index: usize,
+    cell: Bounds,
+}
+
+impl Sign {
+    /// How many times as high as a text a sign below it is at least, and at most. A text that is
+    /// painted twice is no sign for itself, and a huge letter is no sign for a small text.
+    const HIGHER: [f64; 2] = [1.2, 10.0];
+    /// Compares each text only with so many of the largest signs.
+    const MOST: usize = 1_000;
+
+    /// The strings of a page with one visible glyph, from the largest to the smallest.
+    fn all_of(page: &PageContent) -> Vec<Sign> {
+        let mut signs = Vec::new();
+        for (index, leaf) in page.painted().enumerate() {
+            if leaf.kind != LeafKind::Text || !is_shown(leaf) {
+                continue;
+            }
+            for string in 0..leaf.rects.len() {
+                let glyphs = leaf.strings.get(string).unwrap_or_default();
+                let is_seen = |g: &Glyph| !is_whitespace_glyph(g.text.as_deref(), g.nul);
+                let mut seen = (0..glyphs.len()).filter(|&at| is_seen(&glyphs[at]));
+                let (Some(glyph), None) = (seen.next(), seen.next()) else {
+                    continue;
+                };
+                let cells = leaf.glyph_rects.get(string).unwrap_or_default();
+                let cell = cells.get(glyph).copied().or(leaf.bounds(string));
+                if let Some(cell) = cell.map(Bounds::in_order) {
+                    signs.push(Sign { index, cell });
+                }
+            }
+        }
+        signs.sort_by(|a, b| b.cell.height().total_cmp(&a.cell.height()));
+        signs
+    }
+
+    /// The colour that it is painted with, if it is one that hides what is below.
+    fn color(&self, page: &PageContent) -> Option<[f64; 3]> {
+        let paints = Paint::all_of(page.painted_at(self.index));
+        paints.iter().find_map(|paint| match paint.ink {
+            Ink::Solid(color) if paint.alpha > 0.5 => Some(color),
+            _ => None,
+        })
+    }
+
+    fn holds(&self, text: &Bounds) -> bool {
+        self.cell.left <= text.left
+            && self.cell.right >= text.right
+            && self.cell.bottom <= text.bottom
+            && self.cell.top >= text.top
+    }
+}
+
 /// The contrast of one paint of a string.
 enum Contrast {
     /// It shows nothing.
@@ -800,6 +859,8 @@ struct PageCheck<'a> {
     shared_images: Arc<SharedImageCache>,
     work: Rc<Work>,
     first_backdrop: Option<usize>,
+    /// Found when a text is the first to have too little contrast.
+    signs: Option<Vec<Sign>>,
     /// Built when a text is the first to need it.
     scene: Option<BackdropScene<'a>>,
     bold_fonts: HashMap<usize, bool>,
@@ -879,6 +940,9 @@ impl<'a> PageCheck<'a> {
                 points,
                 is_large,
             });
+            if text.is_some_and(|text| self.is_on_sign(index, &paints, &run, &text)) {
+                unknown = Some(ON_SIGN);
+            }
             // What is unknown does not matter if the rest can be read.
             let is_enough = |text: &Measured| !text.is_below(text.needs()[0]) && !self.out.gave_up;
             let text = text.filter(|text| unknown.is_none() || is_enough(text));
@@ -902,6 +966,31 @@ impl<'a> PageCheck<'a> {
                 return;
             }
         }
+    }
+
+    /// Whether a text with too little contrast is on a glyph with whose colour it has enough.
+    fn is_on_sign(&mut self, at: usize, paints: &[Paint], run: &Run, text: &Measured) -> bool {
+        let least = text.needs()[0];
+        let Some(envelope) = run.envelope().filter(|_| text.is_below(least)) else {
+            return false;
+        };
+        let [least_height, most_height] = Sign::HIGHER.map(|by| by * run.visible.height());
+        let signs = self.signs.get_or_insert_with(|| Sign::all_of(self.page));
+        let mut signs = signs
+            .iter()
+            .skip_while(|sign| sign.cell.height() > most_height)
+            .take(Sign::MOST)
+            .take_while(|sign| sign.cell.height() >= least_height);
+        signs.any(|sign| {
+            let is_below = sign.index < at && sign.holds(&envelope);
+            let Some(below) = is_below.then(|| sign.color(self.page)).flatten() else {
+                return false;
+            };
+            paints.iter().any(|paint| match paint.ink {
+                Ink::Solid(color) => paint.ratio_on(below, color) + RATIO_EPSILON >= least,
+                _ => false,
+            })
+        })
     }
 
     fn contrast(&mut self, index: usize, paint: &Paint, run: &Run) -> Contrast {

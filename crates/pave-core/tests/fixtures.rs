@@ -2265,6 +2265,28 @@ fn several_paragraphs_in_one_element_are_a_warning() {
     assert_eq!(findings_of("paragraph-text", "paragraph-text-one"), []);
 }
 
+/// Each of these files has right content that an older version took for a mistake.
+#[test]
+fn look_alikes_are_no_mistakes() {
+    let ids = |name: &str| {
+        let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+        report.issues.into_iter().map(|issue| issue.id)
+    };
+    assert_eq!(ids("right-page-corners").collect::<Vec<_>>(), [""; 0]);
+
+    let images = "tagged-image/no-alternative";
+    assert_eq!(places(images, "right-shadow-of-blank"), [(1, 140, 490)]);
+
+    let artifacts = places("artifact-text/in-body", "right-table-header-again");
+    assert_eq!(artifacts, [(2, 300, 448), (2, 72, 398)]);
+
+    let signs = "right-digits-on-signs";
+    assert_eq!(places("text-contrast/not-checked", signs), [(1, 78, 606)]);
+    // The light sign itself, the digit on it, and the digit on the same one in black.
+    let light = [(1, 72, 544), (1, 78, 556), (1, 72, 498)];
+    assert_eq!(places("text-contrast/below-aa", signs), light);
+}
+
 /// The text, the widths and the glyph lists of a font have to agree with its font program
 /// (ISO 14289-1, 7.21.4 to 7.21.8).
 #[test]

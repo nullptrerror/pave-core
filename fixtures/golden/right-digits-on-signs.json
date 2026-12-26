@@ -1,0 +1,184 @@
+{
+  "schemaVersion": "2.1",
+  "detail": "compact",
+  "document": {
+    "fileName": "right-digits-on-signs.pdf",
+    "pages": 1,
+    "sizeBytes": 8150
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": false,
+    "durationSeconds": 0.0,
+    "errors": [
+      "Page 1: Text contrast could not be checked: the text is on a sign of a font, and its shape is not read"
+    ]
+  },
+  "results": {
+    "pdfua": {
+      "status": "passed",
+      "counts": {
+        "passed": 68,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "version": "2.2",
+      "level": "AA",
+      "counts": {
+        "passed": 44,
+        "warned": 0,
+        "failed": 3,
+        "notChecked": 1
+      },
+      "coverage": {
+        "partlyChecked": [
+          "1.3.1",
+          "1.3.2",
+          "1.4.3",
+          "2.4.2",
+          "3.1.1",
+          "3.1.2"
+        ],
+        "nothingToCheck": [],
+        "notChecked": [
+          "1.1.1",
+          "1.2.1",
+          "1.2.2",
+          "1.2.3",
+          "1.2.4",
+          "1.2.5",
+          "1.3.3",
+          "1.3.4",
+          "1.3.5",
+          "1.4.1",
+          "1.4.2",
+          "1.4.4",
+          "1.4.5",
+          "1.4.10",
+          "1.4.11",
+          "1.4.12",
+          "1.4.13",
+          "2.1.1",
+          "2.1.2",
+          "2.1.4",
+          "2.2.1",
+          "2.2.2",
+          "2.3.1",
+          "2.4.1",
+          "2.4.3",
+          "2.4.4",
+          "2.4.5",
+          "2.4.6",
+          "2.4.7",
+          "2.4.11",
+          "2.5.1",
+          "2.5.2",
+          "2.5.3",
+          "2.5.4",
+          "2.5.7",
+          "2.5.8",
+          "3.2.1",
+          "3.2.2",
+          "3.2.3",
+          "3.2.4",
+          "3.2.6",
+          "3.3.1",
+          "3.3.2",
+          "3.3.3",
+          "3.3.4",
+          "3.3.7",
+          "3.3.8",
+          "4.1.2",
+          "4.1.3"
+        ]
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 10,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "text-contrast/not-checked",
+      "caption": "Text contrast could not be checked: the text is on a sign of a font, and its shape is not read",
+      "status": "not-checked",
+      "standards": [
+        "wcag"
+      ],
+      "references": [
+        "WCAG 2.2, 1.4.3 (AA)"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 78.0,
+            "bottom": 606.4,
+            "right": 82.8,
+            "top": 614.4
+          },
+          "context": "\"1\""
+        }
+      ]
+    },
+    {
+      "id": "text-contrast/below-aa",
+      "caption": "Text contrast is below the WCAG AA minimum",
+      "status": "failed",
+      "standards": [
+        "wcag"
+      ],
+      "references": [
+        "WCAG 2.2, 1.4.3 (AA)"
+      ],
+      "occurrenceCount": 3,
+      "pages": {
+        "1": 3
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 544.0,
+            "right": 90.0,
+            "top": 574.0
+          },
+          "context": "Contrast ratio 1.25:1 (minimum 3.0:1 for large text, 30.0 pt): \"O\""
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 78.0,
+            "bottom": 556.4,
+            "right": 82.8,
+            "top": 564.4
+          },
+          "context": "Contrast ratio 1.00:1 (minimum 4.5:1 for normal text, 8.0 pt): \"2\""
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 497.6,
+            "right": 79.2,
+            "top": 509.6
+          },
+          "context": "Contrast ratio 1.00:1 (minimum 4.5:1 for normal text, 12.0 pt): \"3\""
+        }
+      ]
+    }
+  ]
+}

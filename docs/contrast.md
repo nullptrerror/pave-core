@@ -18,7 +18,9 @@ Strings beside each other on a line are one place in the report, which quotes th
 
 ## Backgrounds
 
-Everything that the page paints before a text counts: boxes, lines, pictures, gradients, patterns and other texts, with their transparency, blend modes and soft masks. Where nothing is painted, the paper is white.
+Everything that the page paints before a text counts: boxes, lines, pictures, gradients and patterns, with their transparency, blend modes and soft masks. Where nothing is painted, the paper is white.
+
+The shapes of other texts are not read. If a text has too little contrast, but lies on a larger glyph with whose colour it has enough, such as a white number on a black circle of a font, it gives `text-contrast/not-checked`.
 
 If the colour of something visible there cannot be found, the text gives `text-contrast/not-checked` instead of a ratio. This happens with damaged or very large pictures, functions, shadings and patterns.
 

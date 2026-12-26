@@ -25,6 +25,11 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ### What is better
 
+- **Four kinds of false alarms less,** all from [real documents](https://github.com/nullptrerror/pave-core/blob/main/docs/accuracy.md#places-to-solve):
+  - Text on a sign of a font, such as a white number on a black circle, no longer fails for its contrast with what is below the sign. PAVE does not read the shape of the sign, so it says `text-contrast/not-checked`.
+  - The header of a table that the next page shows again as an artifact is no hidden text (`artifact-text/in-body`).
+  - The shadow of a blank is no image without an alternative text (`tagged-image/no-alternative`). Some presentations have one for each word.
+  - A page whose `/MediaBox` starts at another corner was taken for an empty one, so all of its text was off the page (`off-page-content/tagged`).
 - **A language that ends with a zero byte fails PDF/UA** (`part-language/zero-byte`, `document-language/zero-byte`). Files made with Acrobat 8 and 9 can have `EN-GB` this way. It looks right in most programs, but it is not a valid tag. PAVE left out the byte and said nothing. WCAG still passes.
 - **A font program in another format than the file says fails PDF/UA** (`font-program/other-format`), such as an OpenType font that is declared as bare CFF. Some viewers cannot show such a font.
 - **Four mistakes less.** We looked at each document where PAVE and veraPDF disagree, and PAVE was wrong in these:

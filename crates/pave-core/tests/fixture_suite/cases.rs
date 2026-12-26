@@ -5,8 +5,8 @@
 //! with a heading and a paragraph, changed in one way. Names say what is wrong; `about` says how.
 use super::builder::{name, pdf_str, rect, text_string, with_shorter_length, Doc, Fixture};
 use super::{
-    appearances, icc, links, media, notices, paragraphs, part_2, pictures, places, reading_order,
-    text_contrast, type_names,
+    appearances, icc, links, look_alikes, media, notices, paragraphs, part_2, pictures, places,
+    reading_order, text_contrast, type_names,
 };
 use lopdf::{dictionary, Object, Stream};
 
@@ -5145,4 +5145,8 @@ fixtures! { place;
     "place-figure-lines" => "a figure without alternative text and /BBox that consists of two lines", places::figure_of_lines;
     "place-links" => "two links to different addresses that are not tagged, one on top of the other", places::links_in_one_place;
     "place-turned-form" => "a text, a box and an image that are not tagged, in a form that is turned by 45 degrees", places::turned_form;
+    "right-page-corners" => "a page whose /MediaBox names its upper left and lower right corners (ISO 32000-1, 7.9.5); its text is on the page", look_alikes::swapped_page_corners;
+    "right-shadow-of-blank" => "images that are the shadows of a word and of the blank after it, and beside another shadow a picture without an alternative text", look_alikes::shadow_of_a_blank;
+    "right-table-header-again" => "a table on two pages that shows its header again on the second one as an artifact, also in another column, and then a row that is not tagged, with a word that the first page has too", look_alikes::table_header_again;
+    "right-digits-on-signs" => "white digits on signs of a font: what a black one shows below the digit is not known, a light one gives too little contrast anyway, and so does white on the same digit in black", look_alikes::digits_on_signs;
 }
