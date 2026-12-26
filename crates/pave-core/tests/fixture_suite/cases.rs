@@ -1702,6 +1702,10 @@ fixtures! { structure;
         let mut d = basic(); let p = d.para(None, 0, 620.0, "Text with a note."); let n = d.elem(Some(p), "Note"); d.set(n, "ID", text_string("note1"));
         d.text(n, 0, 72.0, 100.0, 9.0, "1 A footnote."); d.finish()
     };
+    "struct-formula-no-unicode" => "a formula with alternate text, in a font whose characters have no Unicode value (ISO 14289-1, 7.7 and 7.21.7)", || {
+        let mut d = basic(); let f = d.type3_font(["g1", "g2", "g3"], false); d.add_font(0, "T3", f);
+        let formula = d.elem(None, "Formula"); d.set(formula, "Alt", text_string("a plus b")); d.text_in(formula, 0, "T3", 72.0, 620.0, 12.0, "(ABC)"); d.finish()
+    };
     "struct-formula-no-alt" => "a Formula without alternate text", || {
         let mut d = basic(); let p = d.elem(None, "P"); let f = d.elem(Some(p), "Formula"); d.text(f, 0, 72.0, 620.0, 12.0, "E = mc2"); d.finish()
     };
@@ -2377,6 +2381,16 @@ fixtures! { annotations;
         }
         d.finish()
     };
+    "annot-type-custom-no-alt" => "an annotation of a type that ISO 32000-1 does not have, without a description (ISO 14289-1, 7.18.2 and 7.18.1)", || {
+        let mut d = basic(); let owner = d.elem(None, "Annot");
+        d.annot(0, dictionary! { "Subtype" => "Custom", "Rect" => rect([72.0, 600.0, 92.0, 620.0]) }, Some(owner)); d.finish()
+    };
+    "annot-file-no-uf" => "a FileAttachment annotation whose file specification has /F but no /UF (ISO 14289-1, 7.18.7 and 7.11)", || {
+        let mut d = basic(); let ef = d.d.add_object(lopdf::Stream::new(dictionary! { "Type" => "EmbeddedFile" }, b"hello".to_vec()));
+        let fs = d.d.add_object(dictionary! { "Type" => "Filespec", "F" => text_string("hello.txt"), "EF" => dictionary! { "F" => ef } });
+        let owner = d.elem(None, "Annot");
+        d.annot(0, dictionary! { "Subtype" => "FileAttachment", "Rect" => rect([72.0, 600.0, 92.0, 620.0]), "Contents" => text_string("A greeting"), "FS" => fs }, Some(owner)); d.finish()
+    };
     "annot-type-wrong" => "an annotation whose /Type is /Annotation", || {
         let mut d = basic(); let id = link(&mut d, 620.0, "Example link", Some("Example link"));
         let _ = id; let a = d.annots[0][0].as_reference().unwrap(); d.d.get_dictionary_mut(a).unwrap().set("Type", "Annotation"); d.finish()
@@ -2602,6 +2616,9 @@ fixtures! { fonts;
     };
     "font-glyph-missing" => "text with a CID above the last glyph of the TrueType program (ISO 14289-1, 7.21.4.1)", || {
         letters(Letters::CidTrueType, "<0022012C0023>", |_, _, _| ())
+    };
+    "font-glyph-missing-in-cmap" => "a letter that the (3,1) cmap of a non-symbolic TrueType font does not have (ISO 14289-1, 7.21.6)", || {
+        let mut d = basic(); let p = d.elem(None, "P"); d.text_in(p, 0, "F1", 72.0, 620.0, 12.0, "(A\\351B)"); d.finish()
     };
     "font-glyph-missing-by-name" => "the letter D in a Type 1 font whose program has A, B and C (ISO 14289-1, 7.21.4.1)", || {
         letters(Letters::Type1, "(ABCD)", |_, _, _| ())

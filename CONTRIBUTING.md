@@ -21,6 +21,8 @@ node scripts/accuracy.mjs --pave target/release/pave
 
 This needs Node.js and shows each file whose result is another one than before. If the right ones changed, run it again with `--write --what "what you changed"` and commit the result. Your change is then a line in the [history](docs/accuracy.md#progress), with its date.
 
+[Nothing yet](docs/coverage.md#nothing-yet) lists the ways to break PDF/UA-1 and the criteria of WCAG for which PAVE has no finding at all. For most of them only a person can decide, but a warning about a typical case helps already. Start with a PDF that shows one.
+
 A change that finds a mistake but fails a right file is not better. If one cannot be had without the other, say so in the pull request, and we look for a way together.
 
 ## Contributions with AI
@@ -60,13 +62,14 @@ node scripts/prepare-npm-pkg.mjs --pkg-dir crates/pave-wasm/pkg
 | `fixtures` | These documents as PDFs, with the report of each, and in `submitted` the files that people sent |
 | `accuracy` | The results for public test files. `node scripts/accuracy.mjs` measures them. |
 | `docs/findings-fixes.json` | How to fix each finding. `node scripts/findings.mjs` writes `docs/findings.md` from it. |
+| `docs/coverage.json` | The conditions of the Matterhorn Protocol and the criteria of WCAG. `node scripts/coverage.mjs` writes `docs/coverage.md` from it and the reports, and adds what is new to `accuracy/coverage.jsonl`. |
 | `vendor` | Changed copies of two libraries |
 
 ## Change a check
 
 1. Add a small document that shows the mistake to `crates/pave-core/tests/fixture_suite`, and one that is right.
 2. Run `cargo run -p pave-core --example fixture_gen`, which writes the PDFs and reports. Look at each changed report: it is a change that users will see.
-3. For a new finding, write how to fix it into `docs/findings-fixes.json`, and run `node scripts/findings.mjs`.
+3. For a new finding, write how to fix it into `docs/findings-fixes.json`, and run `node scripts/findings.mjs` and `node scripts/coverage.mjs`.
 4. Name the clause of the standard behind the check, from ISO 14289, ISO 32000 or WCAG.
 5. Add a line to `Unreleased` in `CHANGELOG.md` if users will notice the change.
 

@@ -256,7 +256,7 @@ Clauses: ISO 14289-1:2014, 6.2; WCAG 2.2, 1.3.1 (A)
 
 **Fix:** Check the tags, then set `/Suspects` in `/MarkInfo` to `false`.
 
-Clauses: ISO 14289-1:2014, 7.1; Matterhorn 08-003
+Clauses: ISO 14289-1:2014, 7.1; Matterhorn 01-007
 
 ### document-element
 
@@ -816,7 +816,7 @@ Clauses: ISO 14289-1:2014, 7.18.4; Matterhorn 28-010; WCAG 2.2, 1.3.1 (A)
 - `form-element/several-widgets` fails PDF/UA: Form element holds more than one form field.
   **Fix:** Give each form field a Form element of its own.
 
-Clauses: ISO 14289-1:2014, 7.18.4; ISO 32000-1:2008, 14.8.4.5; ISO 14289-2:2024, 8.10.1
+Clauses: ISO 14289-1:2014, 7.18.4; Matterhorn 24-001; ISO 32000-1:2008, 14.8.4.5; ISO 14289-2:2024, 8.10.1
 
 ### field-name
 

@@ -59,6 +59,7 @@ A program cannot judge everything. It can tell that a picture has a description,
 | [Laws and standards](docs/laws.md) | ADA, Section 508, EN 301 549 and PDF/UA |
 | [For AI assistants](docs/assistants.md) | When PAVE fits, how to run it, and how to report a problem |
 | [Reading a report](docs/report.md) | The fields of a report and what a result means |
+| [Coverage](docs/coverage.md) | Every way in which a file can break PDF/UA-1, and every criterion of WCAG 2.2 AA, with the findings that PAVE has for it, or that it has none |
 | [Limits](docs/limits.md) | What is not checked, and when a list is not complete |
 | [Accuracy](docs/accuracy.md) | How often the results agree with two public sets of test files, and with veraPDF on 360 real documents, how that changed, and what is still wrong |
 | [Benchmark](docs/benchmark.md) | Time and memory |

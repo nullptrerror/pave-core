@@ -43,6 +43,11 @@ jobs:
       - name: The page with all findings is up to date
         run: node scripts/findings.mjs --check
 
+      - name: The page about what is looked for is up to date
+        run: |
+          node --test scripts/coverage.test.mjs
+          node scripts/coverage.mjs --check
+
   rust:
     name: Rust fmt, clippy, tests, and cargo-deny
     runs-on: ubuntu-latest
