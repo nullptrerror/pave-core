@@ -496,10 +496,11 @@ impl<'a> Widgets<'a> {
         self.page_of.get(&std::ptr::from_ref(widget)).copied()
     }
 
-    /// Whether a page shows `widget`. If no page lists it, nobody knows.
+    /// Whether a page shows `widget`. An annotation that is in the `/Annots` of no page is on none
+    /// (ISO 32000-1, 12.5.2). Signatures that nobody should see are often made this way.
     fn is_shown(&self, ctx: &ValidationContext, widget: &Dictionary) -> bool {
         let page = self.page(widget);
-        page.is_none_or(|(_, page)| shown_on_page(ctx, widget, page))
+        page.is_some_and(|(_, page)| shown_on_page(ctx, widget, page))
     }
 }
 

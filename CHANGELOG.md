@@ -21,6 +21,11 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ### What is better
 
+- **Four mistakes less.** We looked at each document where PAVE and veraPDF disagree, and PAVE was wrong in these:
+  - A form field that no page has, such as an invisible signature, no longer fails for its missing name.
+  - If `/RoleMap` maps a standard type to another one, its elements now count as that type, as ISO 32000-1, 14.7.3 says. A `Note` that is mapped to `P` needs no `/ID`, and the rows of a `Table` that is mapped to `Sect` are not in a table. The mapping itself still fails PDF/UA.
+  - A font that is not embedded no longer fails for a missing `/CIDToGIDMap`. That it is not embedded still fails.
+  - Layers without any settings (`/D`) were reported as settings without a name. They are now `file-syntax/layer-settings-missing`.
 - **Symbols in ZapfDingbats need a Unicode value for PDF/UA** (`unicode-mapping/dingbats`). Many forms use this font for check marks. Its own names say what the marks are, so WCAG still passes, but PDF/UA only accepts names from other lists (ISO 32000-1, 9.10.2).
 - **A PDF 2.0 file fails PDF/UA-1,** which is made for PDF 1.0 to 1.7 (`pdf-version/not-1`). This is also so if the file does not say which part of PDF/UA it follows, because PAVE then checks it against part 1. A file that says it is PDF/UA-2 is checked against part 2, as before.
 - **`Form` tags have to hold one form field and nothing else,** unless they say what kind of field their content shows. `form-element/no-field`, `form-element/other-content` and `form-element/several-widgets` fail PDF/UA-1 (ISO 32000-1, Table 340). The results for WCAG stay the same.

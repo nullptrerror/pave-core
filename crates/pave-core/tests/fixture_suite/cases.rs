@@ -1443,6 +1443,10 @@ fixtures! { structure;
     "struct-standard-remapped" => "the RoleMap maps the standard type P to Span", || {
         let mut d = basic(); d.role_map.set("P", "Span"); d.finish()
     };
+    "struct-note-mapped" => "a Note without an ID, and a RoleMap that maps the standard type Note to P (ISO 32000-1, 14.7.3)", || {
+        let mut d = basic(); d.role_map.set("Note", "P");
+        let note = d.elem(None, "Note"); d.text(note, 0, 72.0, 620.0, 12.0, "A paragraph with the name of a note."); d.finish()
+    };
     "heading-text-long" => "a level-2 heading that holds a paragraph of 260 characters", || {
         let mut d = basic();
         let heading = d.elem(None, "H2");
@@ -2266,6 +2270,14 @@ fixtures! { annotations;
         d.d.get_dictionary_mut(kid).unwrap().set("Parent", person);
         d.finish()
     };
+    "annot-field-on-no-page" => "a text field without TU whose widget is in the /Annots of no page, as in files with an invisible signature", || {
+        let mut d = basic();
+        let mut field = dictionary! { "Type" => "Annot", "Subtype" => "Widget", "FT" => "Sig", "T" => text_string("Signature1"), "F" => 132, "Rect" => rect([0.0, 0.0, 50.0, 50.0]) };
+        field.set("P", d.pages[0]);
+        let field = d.d.add_object(field);
+        d.fields.push(field.into());
+        d.finish()
+    };
     "annot-field-unlisted-named" => "a text field with TU that no /AcroForm lists", || {
         let mut d = basic();
         text_field(&mut d, 600.0, Some("Name"), true);
@@ -2509,6 +2521,15 @@ fixtures! { text;
     };
     "text-type0-no-cidtogidmap" => "a CIDFontType2 without /CIDToGIDMap", || {
         let mut d = basic(); let f = d.type0_font(None); d.add_font(0, "C1", f);
+        let p = d.elem(None, "P"); d.text_in(p, 0, "C1", 72.0, 620.0, 12.0, &cid_hex("CID text")); d.finish()
+    };
+    "text-type0-not-embedded" => "a CIDFontType2 without /CIDToGIDMap that is not embedded, so it needs none (ISO 32000-1, Table 117)", || {
+        let mut d = basic(); let f = d.type0_font(None); d.add_font(0, "C1", f);
+        for object in d.d.objects.values_mut() {
+            if let Ok(descriptor) = object.as_dict_mut() {
+                if descriptor.get(b"FontName").is_ok_and(|name| name.as_name().is_ok_and(|name| name == b"PaveBoxCID")) { descriptor.remove(b"FontFile2"); }
+            }
+        }
         let p = d.elem(None, "P"); d.text_in(p, 0, "C1", 72.0, 620.0, 12.0, &cid_hex("CID text")); d.finish()
     };
     "text-type0-bad-cidtogidmap" => "a CIDFontType2 whose /CIDToGIDMap is the name /Custom", || {
@@ -4703,7 +4724,7 @@ fixtures! { contrast;
         base.extend_from_slice(format!("\nendstream\nendobj\nstartxref\n{xref_off}\n%%EOF\n").as_bytes());
         base
     };
-    "doc-oc-configs-missing-default" => "OCProperties with non-default /Configs array and omitted /D default configuration fails layer-name (ISO 14289-1, 7.10)", || {
+    "doc-oc-configs-missing-default" => "OCProperties with a /Configs array, but without the required /D (ISO 32000-1, Table 100)", || {
         let mut d = basic();
         let ocg = d.d.add_object(dictionary! { "Type" => "OCG", "Name" => text_string("Layer") });
         let alt = dictionary! { "Name" => text_string("Print"), "Order" => vec![ocg.into()] };

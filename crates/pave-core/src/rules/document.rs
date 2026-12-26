@@ -975,23 +975,23 @@ pub fn check_optional_content(ctx: &ValidationContext, collector: &mut IssueColl
         .flatten()
         .filter_map(|c| get_dict(doc, c))
         .collect();
-    let report = |collector: &mut IssueCollector, config: Option<&lopdf::Dictionary>, key: &str| {
+    let report = |collector: &mut IssueCollector, config: &lopdf::Dictionary, key: &str| {
         let place = || Occurrence {
             context: Some(format!("Layer configuration {key} of /OCProperties")),
             ..Occurrence::document()
         };
-        match config {
-            Some(config) if config.has(b"AS") => collector.add_issue(
+        if config.has(b"AS") {
+            collector.add_issue(
                 "layer-auto-state/present",
                 "Layer configuration switches layers automatically (/AS entry)",
                 "failed",
                 &["pdfua"],
                 place(),
-            ),
-            _ => collector.record_pass(&["pdfua"]),
+            );
+        } else {
+            collector.record_pass(&["pdfua"]);
         }
-        let has_name = config
-            .and_then(|config| get_dict_entry(doc, config, b"Name"))
+        let has_name = get_dict_entry(doc, config, b"Name")
             .and_then(get_str)
             .is_some_and(|s| !s.trim().is_empty());
         if has_name {
@@ -1006,13 +1006,18 @@ pub fn check_optional_content(ctx: &ValidationContext, collector: &mut IssueColl
             );
         }
     };
-    report(
-        collector,
-        get_dict_entry(doc, properties, b"D").and_then(|d| get_dict(doc, d)),
-        "/D",
-    );
+    match get_dict_entry(doc, properties, b"D").and_then(|d| get_dict(doc, d)) {
+        Some(config) => report(collector, config, "/D"),
+        None => collector.add_issue(
+            "file-syntax/layer-settings-missing",
+            "Layers without the settings that say which of them are on (/D of /OCProperties) (ISO 32000-1, Table 100)",
+            "failed",
+            UA,
+            Occurrence::document(),
+        ),
+    }
     for (i, config) in configs.into_iter().enumerate() {
-        report(collector, Some(config), &format!("/Configs[{i}]"));
+        report(collector, config, &format!("/Configs[{i}]"));
     }
 }
 

@@ -1233,6 +1233,7 @@ Clauses: ISO 14289-1:2014, 7.20; Matterhorn 30-001
 - `file-syntax/content-stream` fails PDF/UA: Content stream has a syntax error or cannot be decoded.
 - `file-syntax/damaged-object` fails PDF/UA: Object is damaged and was read only in part.
 - `file-syntax/date` is a warning for PDF/UA: Date does not follow the PDF date format (ISO 32000-1, 7.9.4).
+- `file-syntax/layer-settings-missing` fails PDF/UA: Layers without the settings that say which of them are on (/D of /OCProperties) (ISO 32000-1, Table 100).
 - `file-syntax/marked-content-missing` fails PDF/UA: Structure element whose marked content is missing (ISO 32000-1, 14.7.4.2).
 - `file-syntax/marked-content-repeated` fails PDF/UA: Marked-content identifier is used more than once in the same content (ISO 32000-1, 14.7.4.2).
 - `file-syntax/metadata-stream` fails PDF/UA: Metadata stream whose data is no FlateDecode (zlib) data, as its /Filter says (ISO 32000-1, 7.4.4).
