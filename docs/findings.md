@@ -506,9 +506,10 @@ Clauses: ISO 14289-2:2024, 8.2.5.12
 
 ### paragraph-text
 
+- `paragraph-text/several` is a warning: Paragraph element holds more than one paragraph.
+  **Fix:** Give each paragraph a P of its own. In the source document, end a paragraph with the Enter key, not with line breaks.
 - `paragraph-text/split` is a warning: Sentence goes on in the next paragraph element.
-
-**Fix:** Put the whole sentence into one P, also if it goes on in the next column or on the next page.
+  **Fix:** Put the whole sentence into one P, also if it goes on in the next column or on the next page.
 
 Clauses: Matterhorn 01-006; WCAG 2.2, 1.3.1 (A)
 

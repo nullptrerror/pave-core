@@ -255,6 +255,82 @@ pub fn whole() -> Vec<u8> {
     d.finish()
 }
 
+/// Elements that hold two paragraphs, with 22 points between them and 14 between their lines.
+pub fn several() -> Vec<u8> {
+    let mut d = Doc::new();
+    let [first, second] = [
+        [
+            "The oldest trees of the town stand along the river, where the soil",
+            "is deep. People planted them after the great flood.",
+        ],
+        [
+            "In spring, volunteers count the trees. They walk through every",
+            "street with a map and a pencil.",
+        ],
+    ];
+    let mut both = |y: f32, above: &[&str], below: &[&str]| {
+        let element = d.elem(None, "P");
+        lines(&mut d, element, 0, (LEFT, y), 14.0, above);
+        let y = y - 14.0 * above.len() as f32 - 8.0;
+        lines(&mut d, element, 0, (LEFT, y), 14.0, below);
+    };
+    both(700.0, &first, &second);
+    // One of them has a single line.
+    both(
+        600.0,
+        &["What is a lime?"],
+        &[first[0], first[1], second[0]],
+    );
+    let quote = "is deep. An old song calls them \"the guards of the bank.\"";
+    both(
+        500.0,
+        &[first[0], first[0], quote],
+        &["Every child knows it."],
+    );
+    d.finish()
+}
+
+/// Elements that hold one paragraph, although lines are far from each other.
+pub fn one() -> Vec<u8> {
+    let mut d = Doc::new();
+    let long = "The oldest trees of the town stand along the river, where the soil";
+    let end = "is deep. People planted them after the great flood.";
+    let mut y = 720.0;
+    // Each text with its size, and the distance to the line above it
+    let mut paragraph = |texts: &[(f32, f32, &str)]| {
+        let element = d.elem(None, "P");
+        for &(distance, size, text) in texts {
+            y -= distance;
+            d.text(element, 0, LEFT, y, size, text);
+        }
+        y -= 40.0;
+    };
+    // The sentence goes on, or it has no end.
+    let above = [(0.0, 10.0, long), (14.0, 10.0, long)];
+    paragraph(&[above[0], above[1], (22.0, 10.0, end)]);
+    paragraph(&[above[0], above[1], (22.0, 10.0, "People planted them.")]);
+    // All lines have the same distance, or one is only a little further below.
+    let above = [(0.0, 10.0, long), (22.0, 10.0, end)];
+    paragraph(&[above[0], above[1], (22.0, 10.0, "Nobody has cut them.")]);
+    let above = [(0.0, 10.0, long), (14.0, 10.0, long), (14.0, 10.0, end)];
+    paragraph(&[
+        above[0],
+        above[1],
+        above[2],
+        (17.0, 10.0, "Nobody has cut them."),
+    ]);
+    // Two lines do not show which distance is the usual one.
+    paragraph(&[above[0], above[2], (22.0, 10.0, "Nobody has cut them.")]);
+    // A note in smaller type
+    paragraph(&[
+        above[0],
+        above[1],
+        above[2],
+        (22.0, 7.0, "Photo by the Department of trees."),
+    ]);
+    d.finish()
+}
+
 /// Texts of a paragraph that are read after texts that they are above or in front of.
 pub fn wrong_order() -> Vec<u8> {
     let mut d = Doc::new();
