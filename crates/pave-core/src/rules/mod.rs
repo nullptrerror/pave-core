@@ -19,6 +19,7 @@ pub mod marked_ids;
 pub mod media;
 pub mod notes;
 pub mod other_script;
+pub mod other_words;
 pub(crate) mod paragraphs;
 pub mod part_2;
 pub mod placeholder;

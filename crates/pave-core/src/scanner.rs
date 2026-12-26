@@ -26,6 +26,7 @@ use crate::rules::{
     media::check_media,
     notes::check_notes,
     other_script::check_other_scripts,
+    other_words::check_other_words,
     paragraphs::check_paragraphs,
     part_2::check_part_2,
     readable::{check_readable, Readable},
@@ -256,6 +257,10 @@ impl Scanner {
             run!(
                 c,
                 check_other_scripts(model, content, document_lang.as_deref())
+            );
+            run!(
+                c,
+                check_other_words(model, content, document_lang.as_deref())
             );
         };
         let check_contrast = |doc, content, c: &mut IssueCollector| {

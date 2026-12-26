@@ -100,6 +100,18 @@
       {"file":"mozilla/pdf.js/test/pdfs/issue11656.pdf","page":1,"bounds":[236,640,522,653],"is":"right"},
       {"file":"pdfcpu/pdfcpu/pkg/testdata/go.pdf","page":16,"bounds":[40,141,342,454],"is":"right"}
     ],
+    "language-words/other": [
+      {"file":"py-pdf/pypdf/resources/GeoBase_NHNC1_Data_Model_UML_EN.pdf","page":7,"bounds":[72,590,543,693],"is":"right"},
+      {"file":"w3c/wcag/working-examples/pdf-headers-footers/headers-footers-oo.pdf","page":3,"bounds":[57,448,507,470],"is":"right"},
+      {"file":"jsvine/pdfplumber/tests/pdfs/pdf_structure.pdf","page":1,"bounds":[57,334,552,623],"is":"right"},
+      {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Dla/Documents/90 180 270 rotated.pdf","page":1,"bounds":[405,412,518,744],"is":"right"},
+      {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Dla/Documents/Random 2 Columns Lists Hyph - Justified.pdf","page":1,"bounds":[54,75,544,768],"is":"right"},
+      {"file":"w3c/wcag/working-examples/pdf-abbreviation-definitions/pdf-abbreviation-definitions.pdf","page":1,"bounds":[72,125,539,696],"is":"right"},
+      {"file":"openpreserve/format-corpus/variations/variations/application/pdf/lorem-ipsum.oo3.2.export-pdfa.pdf","page":1,"bounds":[57,264,541,737],"is":"right"},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/The_Go_Language_Gigon-Odienne-Wartel.pdf","page":1,"bounds":[82,181,3233,2061],"is":"right"},
+      {"file":"w3c/wcag/working-examples/pdf-link-alt-text/link-text-oo.pdf","page":1,"bounds":[57,676,327,689],"is":"right"},
+      {"file":"foliojs/pdfkit/examples/kitchen-sink-accessible.pdf","page":2,"bounds":[100,144,512,449],"is":"right"}
+    ],
     "link-color/similar": [
       {"file":"apache/xmlgraphics-fop/fop/test/pdf/accessibility/pdf/links.pdf","page":1,"bounds":[171,111,239,122],"element":"Document/Part/Sect/P[3]/Span/Link","is":"right"},
       {"file":"openpreserve/format-corpus/pdfCabinetOfHorrors/webCapture.pdf","page":2,"bounds":[226,526,254,534],"is":"right"},

@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { drawPages } from './accuracy-draw.mjs';
 import { canBeMeasured, changedParts, withFigures } from './accuracy-history.mjs';
 import { chart, missedMistakes, pagesTable } from './accuracy-page.mjs';
-import { figuresOfPages, judgedPages, readPages, totalsOfPages } from './accuracy-pages.mjs';
+import { figuresOfPages, judgedPages, pagesOfLine, readPages, totalsOfPages, whenDrawn } from './accuracy-pages.mjs';
 
 const FILE = 'o/r/a.pdf';
 const kinds = {
@@ -61,9 +61,14 @@ test('the page counts the mistakes, and starts with what PAVE misses the most', 
   ];
   assert.deepEqual(totalsOfPages(pages), { pages: 2, found: 1, unplaced: 1, missed: 1, checked: 1 });
   const earlier = [{ file: FILE, page: 4, mistakes: [picture] }];
-  const lines = pagesTable([{ drawn: '2026-12-01T10:00Z', pages: earlier }, { drawn: '2026-12-26T07:01Z', pages }], kinds).split('\n');
-  assert.match(lines[0], /^\*\*PAVE finds 1 of 3 mistakes on the 2 newest pages at their place \(33\.3 %\)\.\*\* .* It misses 1\. Pages checked by a person: 1\.$/);
-  assert.deepEqual(lines.slice(4, 6), ['| 2026-12-26 07:01 UTC | 2 | 3 | 1 (33.3 %) | 1 | 1 |', '| 2026-12-01 10:00 UTC | 1 | 1 | 1 (100.0 %) | 0 | 0 |']);
+  const history = [
+    { date: '2026-12-01T09:00Z', pages1: { found: 0 }, pages2: { found: 0 } },
+    { date: '2026-12-26T07:01Z', pages1: { found: 1 }, pages2: { found: 0 } },
+    { date: '2026-12-26T07:02Z', pages1: { found: 1 }, pages2: { found: 1 } },
+  ];
+  const lines = pagesTable([{ drawn: '2026-12-01T10:00Z', pages: earlier }, { drawn: '2026-12-26T07:01Z', pages }], kinds, history).split('\n');
+  assert.match(lines[0], /^\*\*PAVE finds 1 of 3 mistakes on the 2 newest pages at their place \(33\.3 %\)\.\*\* It was 0 \(0\.0 %\) when they were drawn, .* It misses 1\. Pages checked by a person: 1\.$/);
+  assert.deepEqual(lines.slice(4, 6), ['| 2026-12-26 07:01 UTC | 2 | 3 | 0 (0.0 %) | 1 (33.3 %) | 1 | 1 |', '| 2026-12-01 10:00 UTC | 1 | 1 | 0 (0.0 %) | 1 (100.0 %) | 0 | 0 |']);
   assert.deepEqual(lines.slice(-2), ['| A heading has no heading tag. | 2 | 0 | 1 | 1 |', '| A picture has no text. | 2 | 2 | 0 | 0 |']);
   const sources = [{ source: 'https://github.com/o/r', commit: 'c1', files: { 'a.pdf': {} } }];
   assert.deepEqual(missedMistakes(pages, kinds, { sources }).split('\n').slice(2), [
@@ -71,15 +76,18 @@ test('the page counts the mistakes, and starts with what PAVE misses the most', 
   ]);
 });
 
-test('the newest pages are counted apart from those before them', () => {
+test('each set of pages is counted apart, also when it was drawn', () => {
   const pageOf = (page, ...outcomes) => ({ file: FILE, page, mistakes: outcomes.map((outcome) => ({ ...heading, what: 'A title.', outcome })) });
-  const sets = [[pageOf(1, 'found')], [pageOf(2, 'missed')], [pageOf(3, 'found', 'missed')]].map((pages) => ({ drawn: '', pages }));
-  const { pages, earlierPages } = figuresOfPages(sets);
-  assert.deepEqual([pages.totals.found, pages.totals.missed], [1, 1]);
-  assert.deepEqual([earlierPages.totals.found, earlierPages.totals.missed], [1, 1]);
-  assert.equal(figuresOfPages(sets.slice(0, 1)).earlierPages, undefined);
+  const figures = figuresOfPages([[pageOf(1, 'found')], [pageOf(3, 'found', 'missed')]].map((pages) => ({ drawn: '', pages })));
+  assert.deepEqual(Object.values(figures).map(({ totals }) => [totals.found, totals.missed]), [[1, 0], [1, 1]]);
   // What PAVE says about the pages does not change which ones they are.
-  assert.equal(figuresOfPages([{ drawn: '', pages: [pageOf(3, 'missed', 'missed')] }]).pages.commit, pages.commit);
+  assert.equal(figuresOfPages([{ drawn: '', pages: [pageOf(3, 'missed', 'missed')] }]).pages1.commit, figures.pages2.commit);
+  const lineOf = (date, ...found) => ({ date, ...Object.fromEntries(found.map((count, i) => [`pages${i + 1}`, { found: count }])) });
+  const history = [lineOf('2026-12-20T00:00Z'), lineOf('2026-12-21T00:00Z', 1, 2), lineOf('2026-12-22T00:00Z', 3, 4)];
+  assert.deepEqual(history.map((line) => pagesOfLine(line).length), [0, 2, 2]);
+  const found = (drawn, set) => whenDrawn(history, drawn, set)?.found;
+  assert.deepEqual([found('2026-12-21T00:00Z', 0), found('2026-12-21T12:00Z', 1), found('2026-12-23T00:00Z', 1)], [1, 2, 4]);
+  assert.deepEqual([found('2026-12-19T00:00Z', 0), found('2026-12-20T12:00Z', 0)], [undefined, undefined]);
 });
 
 test('the next pages are the same for everybody, and none of them is there twice', () => {
@@ -113,7 +121,7 @@ test('an old version keeps its date and name, and gets the figures of today', ()
 
 test('the chart has a line for the pages from the first version that was measured with them', () => {
   const sets = { verapdf: { wrong: 10, right: 10 } };
-  const lineOf = (date, found, pages) => ({ date, verapdf: { found, clean: 5 }, ...(pages && { pages }) });
+  const lineOf = (date, found, pages) => ({ date, verapdf: { found, clean: 5 }, ...(pages && { pages1: pages }) });
   const history = [lineOf('2026-12-20T00:00Z', null), lineOf('2026-12-21T00:00Z', 4, { found: 1, unplaced: 1, missed: 2 }), lineOf('2026-12-22T00:00Z', 5, { found: 2, unplaced: 1, missed: 1 })];
   const svg = chart(sets, history);
   assert.match(svg, /veraPDF: 50\.0 % of the wrong files found, 50\.0 % of the right files pass\. Real pages: 50\.0 % of the mistakes found at their place\./);

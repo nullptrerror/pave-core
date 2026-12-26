@@ -218,7 +218,7 @@ fn turned(b: &Bounds, rotation: i64) -> Bounds {
 }
 
 /// Whether an element of this type is within the text of its parent.
-fn is_in_a_line(role: &str) -> bool {
+pub(super) fn is_in_a_line(role: &str) -> bool {
     matches!(
         role,
         "Span"

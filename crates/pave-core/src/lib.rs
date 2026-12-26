@@ -16,6 +16,7 @@ pub mod fasthash;
 pub mod font_program;
 pub mod font_values;
 pub mod function;
+mod function_words;
 pub mod hooks;
 pub mod icc;
 pub mod issues;
