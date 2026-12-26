@@ -9,6 +9,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 - Installation with `pip install pave-cli`, since 0.3.1.
 - [A page with all findings](https://github.com/nullptrerror/pave-core/blob/main/docs/findings.md), what each means and how to fix it.
 - [A page about what PAVE looks for, and what not yet](https://github.com/nullptrerror/pave-core/blob/main/docs/coverage.md): every way in which a file can break PDF/UA-1, and every criterion of WCAG 2.2 AA.
+- [How often the warnings are right](https://github.com/nullptrerror/pave-core/blob/main/docs/accuracy.md#findings-that-only-pave-has) that no other program has: a sample of each kind in 360 public documents was looked at. The wrong ones are listed, and we solve them next.
 - [Laws and standards](https://github.com/nullptrerror/pave-core/blob/main/docs/laws.md): what the ADA, Section 508 and EN 301 549 ask of a PDF.
 - [A guide for AI assistants](https://github.com/nullptrerror/pave-core/blob/main/docs/assistants.md) that check PDFs or report problems.
 - [A form to send a PDF](https://github.com/nullptrerror/pave-core/issues/new?template=1-pdf.yml), and a folder for PDFs that people add to the tests.

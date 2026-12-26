@@ -10,6 +10,16 @@ Thank you for your help. The most useful things are files with a wrong result, a
 
 A file that you made, or that has a free licence, can become a test. Put it into [`fixtures/submitted`](fixtures/submitted/README.md) with a few lines about it, and open a pull request. You need no Rust, and the mistake does not have to be solved.
 
+## Look at a page
+
+No program can say whether a warning such as "this line looks like a heading" is right. Somebody has to look. An AI assistant did so for [about 240 places](docs/accuracy.md#findings-that-only-pave-has), and the page says how many of them a person has checked.
+
+1. Open [`accuracy/judged.json`](accuracy/judged.json) and take any line. It names a public PDF, a page, and the place as left, bottom, right and top in points from the lower left corner of the page.
+2. Look at the page. Would you change something there to make the document accessible?
+3. If you see it in another way, say so in [this issue](https://github.com/nullptrerror/pave-core/issues/228), or change `is` and `why` in a pull request. If you agree, that helps as well: add `"checked": "your name on GitHub"` to the line.
+
+This takes a few minutes, and no code.
+
 ## Solve something from the list
 
 [What is not right yet](docs/accuracy.md#what-is-not-right-yet) lists the public test files with a mistake that PAVE does not find, and says why. Take any of them. Those with a number have an issue with more help. You can see whether it worked without asking anybody:
@@ -21,6 +31,8 @@ node scripts/check.mjs --accuracy
 This needs Rust and Node.js and shows each file whose result is another one than before. If the right ones changed, run it again with `--what "what you changed"` and commit the result. Your change is then a line in the [history](docs/accuracy.md#progress), with its date.
 
 If a file or a difference is solved, the program names the line to delete in `accuracy/reasons.json`. If there is a new difference to veraPDF, look at the document and add what you found out to that file. That is useful without any code, too: if you think that one of [the reasons](docs/accuracy.md#why-they-differ) is wrong, open an issue.
+
+[Places to solve](docs/accuracy.md#places-to-solve) lists findings that are wrong in real documents. Each one is a false alarm that a user would see, so solving one helps at once.
 
 [Nothing yet](docs/coverage.md#nothing-yet) lists the ways to break PDF/UA-1 and the criteria of WCAG for which PAVE has no finding at all. For most of them only a person can decide, but a warning about a typical case helps already. Start with a PDF that shows one.
 

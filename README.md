@@ -61,7 +61,7 @@ A program cannot judge everything. It can tell that a picture has a description,
 | [Reading a report](docs/report.md) | The fields of a report and what a result means |
 | [Coverage](docs/coverage.md) | Every way in which a file can break PDF/UA-1, and every criterion of WCAG 2.2 AA, with the findings that PAVE has for it, or that it has none |
 | [Limits](docs/limits.md) | What is not checked, and when a list is not complete |
-| [Accuracy](docs/accuracy.md) | How often the results agree with two public sets of test files, and with veraPDF on 360 real documents, how that changed, and what is still wrong |
+| [Accuracy](docs/accuracy.md) | How often the results agree with two public sets of test files, and with veraPDF on 360 real documents, how many of the warnings are right that no other program has, how that changed, and what is still wrong |
 | [Speed](docs/speed.md) | Time and memory of each version, and of veraPDF, for the same real documents on the same computer |
 | [Contrast](docs/contrast.md) | How the contrast of text is measured |
 | [Release](docs/release.md) | How a version is published |
@@ -75,7 +75,7 @@ A program cannot judge everything. It can tell that a picture has a description,
 
 **Do you have a PDF that PAVE judges wrongly, or a finding that you cannot solve? [Send it](https://github.com/nullptrerror/pave-core/issues/new?template=1-pdf.yml).** You do not need to know the cause. Issues are public, so please send no file with personal content.
 
-You can also [add a PDF to the tests](fixtures/submitted/README.md) without writing any code, or take one of the files that [PAVE still judges wrongly](docs/accuracy.md#what-is-not-right-yet). [CONTRIBUTING.md](CONTRIBUTING.md) says how to build and test the project, and [SECURITY.md](SECURITY.md) how to report a file that crashes or blocks a scan.
+You can also [add a PDF to the tests](fixtures/submitted/README.md) without writing any code, [look at a page](CONTRIBUTING.md#look-at-a-page) and say whether a finding is right, or take one of the files that [PAVE still judges wrongly](docs/accuracy.md#what-is-not-right-yet). [CONTRIBUTING.md](CONTRIBUTING.md) says how to build and test the project, and [SECURITY.md](SECURITY.md) how to report a file that crashes or blocks a scan.
 
 If your project checks its PDFs with PAVE, you can show it: [![PDFs checked with PAVE](https://img.shields.io/badge/PDFs_checked_with-PAVE-6f42c1)](https://pave.nxf.ai)
 

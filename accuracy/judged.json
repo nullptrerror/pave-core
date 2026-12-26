@@ -1,0 +1,335 @@
+{
+  "facts": [
+    "blank-element/whitespace",
+    "bookmarks/missing",
+    "content-placement/*",
+    "file-syntax/*",
+    "font-subset/*",
+    "headings/none",
+    "list-body/not-one",
+    "nesting-*",
+    "note-in-paragraph/nested",
+    "page-language/*",
+    "part-language/*",
+    "text-alt/present",
+    "toc-link/*",
+    "unicode-mapping/private-use",
+    "unicode-mapping/replacement"
+  ],
+  "judged": {
+    "alt-quality/looks-generated": [
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/GoForOptimization.pdf","page":16,"bounds":[0,56,720,484],"element":"Slide[16]/Figure[3]","is":"right"},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/The_Go_Language_Gigon-Odienne-Wartel.pdf","page":1,"bounds":[2592,0,3247,412],"element":"Slide/Figure[2]","is":"right"},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/signatures/adbe.pkcs7.detached/sample1.pdf","page":1,"bounds":[47,745,75,792],"element":"Sect/Figure","is":"right"},
+      {"file":"jsvine/pdfplumber/tests/pdfs/issue-90-example.pdf","element":"Part[30]/Figure[1]","is":"right"},
+      {"file":"apache/tika/tika-parsers/tika-parsers-ml/tika-parser-nlp-module/src/test/resources/test-documents/testJournalParser.pdf","page":2,"bounds":[67,437,275,585],"element":"Part/Figure[3]","is":"right"},
+      {"file":"jsvine/pdfplumber/examples/pdfs/ca-warn-report.pdf","page":1,"bounds":[32,527,153,570],"element":"Workbook/Worksheet/Table/Figure","is":"right"},
+      {"file":"jsvine/pdfplumber/tests/pdfs/issue-90-example.pdf","element":"Part[25]/Figure","is":"right"},
+      {"file":"apache/tika/tika-parsers/tika-parsers-ml/tika-parser-nlp-module/src/test/resources/test-documents/testJournalParser.pdf","page":4,"bounds":[373,543,534,711],"element":"Part/Figure[6]","is":"right"},
+      {"file":"apache/tika/tika-parsers/tika-parsers-ml/tika-parser-nlp-module/src/test/resources/test-documents/testJournalParser.pdf","page":5,"bounds":[29,97,314,345],"element":"Part/Figure[8]","is":"right"}
+    ],
+    "artifact-text/in-body": [
+      {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/ClipPathLetterFilter-Test1.pdf","page":8,"bounds":[264,502,278,510],"is":"right"},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/adobeImplOfPDFSpec.pdf","page":1,"bounds":[79,662,124,723],"is":"wrong","why":"These are the glyphs of a logo."},
+      {"file":"mozilla/pdf.js/test/pdfs/annotation-text-widget.pdf","page":1,"bounds":[21,611,108,623],"is":"right"},
+      {"file":"apache/xmlgraphics-fop/fop/test/pdf/1.5/test.pdf","page":2,"bounds":[13,179,143,193],"is":"wrong","why":"The header row of a table, which is repeated on the next page."},
+      {"file":"openpreserve/format-corpus/jhove-errors/PDF-HUL-80/Rosen--Caring-Work.pdf","page":3,"bounds":[72,194,77,204],"is":"right"},
+      {"file":"mozilla/pdf.js/test/pdfs/annotation-choice-widget.pdf","page":1,"bounds":[23,489,99,501],"is":"right"},
+      {"file":"apache/xmlgraphics-fop/fop/test/pdf/accessibility/pdf/markers.pdf","page":2,"bounds":[234,46,268,55],"is":"wrong","why":"A part of the page footer."},
+      {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/ClipPathLetterFilter-Test1.pdf","page":7,"bounds":[264,502,278,510],"is":"right"},
+      {"file":"mozilla/pdf.js/test/pdfs/annotation-text-widget.pdf","page":1,"bounds":[21,647,122,659],"is":"right"},
+      {"file":"openpreserve/format-corpus/jhove-errors/PDF-HUL-80/Rosen--Caring-Work.pdf","page":2,"bounds":[113,182,440,192],"is":"right"}
+    ],
+    "change-on-input/unexpected": [
+      {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/SpecificTestDocuments/0000505.pdf","page":1,"bounds":[165,676,421,694],"is":"unclear","why":"The script sends the form, but only after the Enter key."}
+    ],
+    "drawn-text/no-alternative": [
+      {"file":"mozilla/pdf.js/test/pdfs/bug1703683_page2_reduced.pdf","page":1,"bounds":[394,355,520,553],"is":"right"}
+    ],
+    "field-name-quality/placeholder": [
+      {"file":"mozilla/pdf.js/test/pdfs/issue9972-3.pdf","page":1,"bounds":[13,208,561,312],"element":"Part/Sect/P[8]/Form","is":"right"},
+      {"file":"mozilla/pdf.js/test/pdfs/annotation-choice-widget.pdf","page":1,"bounds":[128,751,348,771],"element":"Document/Page/Sect/Div[1]/Form","is":"wrong","why":"The visible label next to the field has the same words."},
+      {"file":"apache/tika/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDF_XFA_govdocs1_258578.pdf","page":1,"bounds":[40,100,579,145],"is":"right"}
+    ],
+    "heading-text/in-paragraph": [
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/486832.pdf","page":17,"bounds":[100,704,516,720],"element":"Part/Sect[2]/P[26]","is":"right"},
+      {"file":"apache/xmlgraphics-fop/fop/test/pdf/accessibility/pdf/role_non-standard.pdf","page":1,"bounds":[10,169,268,186],"element":"Document/Part/Sect/P[1]","is":"right"},
+      {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-4417-001031.pdf","page":1,"bounds":[146,685,469,701],"element":"Sect[1]/Normal[2]","is":"unclear","why":"A line with amounts below a title. The page content calls it a heading, and the structure does not."},
+      {"file":"py-pdf/pypdf/resources/GeoBase_NHNC1_Data_Model_UML_EN.pdf","page":5,"bounds":[72,688,175,702],"element":"Part/P[96]","is":"right"},
+      {"file":"foliojs/pdfkit/examples/kitchen-sink-accessible.pdf","page":1,"bounds":[100,664,499,692],"element":"Document/P","is":"wrong","why":"Large sample text, and no heading."},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/486832.pdf","page":20,"bounds":[144,676,474,708],"element":"Part/Sect[2]/Sect[2]/P[10]","is":"right"},
+      {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-4417-001031.pdf","page":1,"bounds":[126,669,489,685],"element":"Sect[1]/Normal[3]","is":"unclear","why":"A line with amounts below a title. The page content calls it a heading, and the structure does not."},
+      {"file":"py-pdf/pypdf/resources/GeoBase_NHNC1_Data_Model_UML_EN.pdf","page":5,"bounds":[72,522,226,535],"element":"Part/P[103]","is":"right"},
+      {"file":"foliojs/pdfkit/examples/kitchen-sink-accessible.pdf","page":4,"bounds":[99,664,261,692],"element":"Document/Sect[5]/P","is":"wrong","why":"A link in large type, and no heading."},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/486832.pdf","page":18,"bounds":[188,686,409,701],"element":"Part/Sect[2]/Sect[2]/P[8]","is":"right"}
+    ],
+    "heading-text/paragraph": [
+      {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/iron-ore-q2-q3-2013.pdf","page":7,"bounds":[34,67,477,136],"element":"Document/Article/Story[4]/NormalParagraphStyle/H3","is":"right"},
+      {"file":"apache/tika/tika-parsers/tika-parsers-ml/tika-parser-nlp-module/src/test/resources/test-documents/testJournalParser.pdf","page":2,"bounds":[315,690,570,738],"element":"Part/H2[2]","is":"right"},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/RA_CI.pdf","page":9,"bounds":[36,499,573,544],"element":"Document/Article/Story[6]/H1[8]","is":"right"},
+      {"file":"apache/tika/tika-parsers/tika-parsers-ml/tika-parser-nlp-module/src/test/resources/test-documents/testJournalParser.pdf","page":2,"bounds":[45,82,301,178],"element":"Part/H2[1]","is":"right"}
+    ],
+    "language-script/other": [
+      {"file":"apache/tika/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDFVarious.pdf","page":1,"bounds":[72,183,204,194],"is":"right"},
+      {"file":"mozilla/pdf.js/test/pdfs/issue11656.pdf","page":1,"bounds":[330,684,522,698],"is":"right"},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/go.pdf","page":6,"bounds":[74,212,567,283],"is":"right"},
+      {"file":"mozilla/pdf.js/test/pdfs/issue11656.pdf","page":1,"bounds":[392,707,522,720],"is":"right"},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/go.pdf","page":18,"bounds":[420,277,768,454],"is":"right"},
+      {"file":"mozilla/pdf.js/test/pdfs/issue11656.pdf","page":1,"bounds":[236,640,522,653],"is":"right"},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/go.pdf","page":16,"bounds":[40,141,342,454],"is":"right"}
+    ],
+    "link-color/similar": [
+      {"file":"apache/xmlgraphics-fop/fop/test/pdf/accessibility/pdf/links.pdf","page":1,"bounds":[171,111,239,122],"element":"Document/Part/Sect/P[3]/Span/Link","is":"right"},
+      {"file":"openpreserve/format-corpus/pdfCabinetOfHorrors/webCapture.pdf","page":2,"bounds":[226,526,254,534],"is":"right"},
+      {"file":"ajrcarey/pdfium-render/test/signatures-test.pdf","page":3,"bounds":[512,642,543,651],"is":"right"},
+      {"file":"apache/xmlgraphics-fop/fop/test/pdf/accessibility/pdf/complete.pdf","page":1,"bounds":[53,168,84,179],"element":"Document/Part[1]/Sect[3]/P[1]/Span/Link","is":"right"},
+      {"file":"openpreserve/format-corpus/jhove-errors/PDF-HUL-149/iep-as-published.pdf","page":7,"bounds":[130,180,181,188],"is":"right"},
+      {"file":"apache/xmlgraphics-fop/fop/test/pdf/1.5/test.pdf","page":1,"bounds":[55,12,123,23],"element":".../Part[1]/Sect[3]/P[2]/Note/Sect/P/Span/Link","is":"right"},
+      {"file":"apache/xmlgraphics-fop/fop/test/pdf/accessibility/pdf/links.pdf","page":1,"bounds":[58,197,76,208],"element":"Document/Part/Sect/P[1]/Span/Link","is":"right"},
+      {"file":"openpreserve/format-corpus/pdfCabinetOfHorrors/webCapture.pdf","page":2,"bounds":[17,499,119,507],"is":"right"},
+      {"file":"openpreserve/format-corpus/jhove-errors/PDF-HUL-149/iep-as-published.pdf","page":9,"bounds":[227,534,258,542],"is":"right"},
+      {"file":"openpreserve/format-corpus/pdfCabinetOfHorrors/webCapture.pdf","page":3,"bounds":[163,750,208,758],"is":"unclear","why":"A row of links in the footer. The lines between them also show that they are links."}
+    ],
+    "link-name/missing": [
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/adobeImplOfPDFSpec.pdf","page":10,"bounds":[331,623,532,635],"is":"right"},
+      {"file":"mozilla/pdf.js/test/pdfs/smaskdim.pdf","page":1,"bounds":[96,290,131,299],"is":"right"},
+      {"file":"mozilla/pdf.js/test/pdfs/pdfjs_wikipedia.pdf","page":1,"bounds":[441,591,531,604],"is":"right"},
+      {"file":"mozilla/pdf.js/test/pdfs/bug1868759.pdf","page":1,"bounds":[78,660,254,676],"is":"right"},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/adobe_supplement_iso32000_1.pdf","page":3,"bounds":[36,598,540,614],"is":"right"},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/adobeImplOfPDFSpec.pdf","page":9,"bounds":[401,529,529,541],"is":"right"},
+      {"file":"mozilla/pdf.js/test/pdfs/smaskdim.pdf","page":1,"bounds":[273,268,358,281],"is":"right"},
+      {"file":"mozilla/pdf.js/test/pdfs/pdfjs_wikipedia.pdf","page":1,"bounds":[404,485,569,498],"is":"right"},
+      {"file":"mozilla/pdf.js/test/pdfs/bug1868759.pdf","page":1,"bounds":[265,330,384,345],"is":"right"},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/adobe_supplement_iso32000_1.pdf","page":8,"bounds":[36,63,189,80],"is":"right"}
+    ],
+    "list-label/in-body": [
+      {"file":"LaurenzV/hayro/tests/pdfs/custom/font_truetype_slow_post_lookup.pdf","page":2,"bounds":[72,141,542,269],"element":"Sect/L[11]","is":"right"},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/signatures/adbe.pkcs7.detached/usageRights.pdf","page":3,"bounds":[108,271,392,305],"element":"Document/Page[3]/Sect/L","is":"right"},
+      {"file":"w3c/wcag/working-examples/pdf-reading-order/reading-order-2cols-oo.pdf","page":1,"bounds":[75,407,292,487],"element":"Document/L[1]","is":"right"},
+      {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-4417-001031.pdf","page":3,"bounds":[108,486,520,645],"element":"Sect[3]/L[2]","is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/125619.pdf","page":7,"bounds":[71,630,210,702],"element":"Sect/L[5]","is":"right"},
+      {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/ClipPathLetterFilter-Test1.pdf","page":14,"bounds":[72,92,527,243],"element":"Document/Part[2]/Part/L[2]","is":"right"},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/go.pdf","page":20,"bounds":[40,49,726,454],"element":"Slide[20]/Textbox[2]/L","is":"right"},
+      {"file":"w3c/wcag/working-examples/pdf-bookmarks/bookmarks.pdf","page":2,"bounds":[90,540,439,587],"element":"Document/L[1]","is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/459011.pdf","page":31,"bounds":[108,579,525,695],"element":"Sect[7]/L[15]","is":"right"},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/xdp_2.0.pdf","page":11,"bounds":[60,115,572,187],"element":"Sect[4]/L[7]","is":"right"}
+    ],
+    "list-tagging/paragraphs": [
+      {"file":"apache/tika/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDF_XFA_govdocs1_258578.pdf","page":1,"bounds":[36,425,471,443],"element":"Document/Article/Story[6]/NormalParagraphStyle[7]","is":"unclear","why":"Numbered rows of a form. A table fits better than a list."},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/adobeImplOfPDFSpec.pdf","page":10,"bounds":[106,488,434,498],"element":".../Article_A/TextSection/_1Head/_2Head[3]/_3Head[2]/_4Head/_Note/_Bullet1[1]","is":"right"},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/RA_CI.pdf","page":4,"bounds":[54,377,220,388],"element":"Document/Article/Story[6]/BODY_COPY[58]","is":"right"},
+      {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/ClipPathLetterFilter-Test1.pdf","page":24,"bounds":[72,93,244,105],"element":"Document/Part[2]/Part/P[408]","is":"right"},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/adobeImplOfPDFSpec.pdf","page":9,"bounds":[180,224,484,234],"element":".../_5Head/_TableAnchor/Span/Table/TableBody/TR/TD[2]/_Bullet1[1]","is":"right"},
+      {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/ClipPathLetterFilter-Test1.pdf","page":23,"bounds":[72,118,244,131],"element":"Document/Part[2]/Part/P[390]","is":"right"},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/adobeImplOfPDFSpec.pdf","page":8,"bounds":[252,569,549,604],"element":".../_5Head[2]/_TableAnchor/Span/Table/TableBody/TR/TD[3]/_Bullet1[1]","is":"right"}
+    ],
+    "list-tagging/split": [
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/486832.pdf","page":11,"bounds":[144,357,543,463],"element":"Part/Sect[1]/Sect[4]/L[7]/L[1]","is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/486832.pdf","page":7,"bounds":[72,375,543,568],"element":"Part/Sect[1]/Sect[3]/L[1]/L[1]","is":"right"}
+    ],
+    "note-label/missing": [
+      {"file":"apache/xmlgraphics-fop/fop/test/pdf/accessibility/pdf/complete.pdf","page":4,"bounds":[10,11,234,123],"element":"Document/Part[2]/Sect[3]/P[1]/Note","is":"right"},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/Hybrid-PDF.pdf","page":1,"bounds":[57,100,388,111],"element":"Document/Div/Note[1]","is":"right"},
+      {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-5811-362972.pdf","page":2,"bounds":[112,92,537,159],"element":"Sect/Footnote","is":"right"},
+      {"file":"apache/xmlgraphics-fop/fop/test/pdf/accessibility/pdf/side-regions.pdf","page":2,"bounds":[52,14,98,78],"element":"Document/Part/Sect[12]/P[2]/Note","is":"right"},
+      {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-5792-240045.pdf","page":5,"bounds":[90,84,527,358],"element":"Sect/Endnote","is":"right"},
+      {"file":"openpreserve/format-corpus/jhove-errors/PDF-HUL-80/Rosen--Caring-Work.pdf","page":7,"bounds":[72,109,524,144],"element":"Document/Sect[4]/P[3]/Span[2]/Note","is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/176446.pdf","page":11,"bounds":[79,62,424,76],"element":"Sect/Footnote[6]","is":"right"},
+      {"file":"apache/xmlgraphics-fop/fop/test/pdf/accessibility/pdf/complete.pdf","page":1,"bounds":[10,11,234,195],"element":"Document/Part[1]/Sect[3]/P[2]/Note","is":"right"},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/Hybrid-PDF.pdf","page":1,"bounds":[57,57,533,100],"element":"Document/Div/Note[2]","is":"right"},
+      {"file":"openpreserve/format-corpus/jhove-errors/PDF-HUL-80/Rosen--Caring-Work.pdf","page":8,"bounds":[108,170,476,181],"element":"Document/Sect[4]/P[5]/Span[1]/Note","is":"right"}
+    ],
+    "note-reference/none": [
+      {"file":"apache/xmlgraphics-fop/fop/test/pdf/1.5/test.pdf","page":1,"bounds":[10,11,234,195],"element":"Document/Part[1]/Sect[3]/P[2]/Note","is":"right"},
+      {"file":"apache/xmlgraphics-fop/fop/test/pdf/accessibility/pdf/complete.pdf","page":4,"bounds":[10,11,234,123],"element":"Document/Part[2]/Sect[3]/P[1]/Note","is":"right"},
+      {"file":"openpreserve/format-corpus/jhove-errors/PDF-HUL-80/Rosen--Caring-Work.pdf","page":6,"bounds":[72,133,523,181],"element":"Document/Sect[4]/Note[1]","is":"right"},
+      {"file":"apache/xmlgraphics-fop/fop/test/pdf/accessibility/pdf/side-regions.pdf","page":2,"bounds":[52,14,98,78],"element":"Document/Part/Sect[12]/P[2]/Note","is":"right"},
+      {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-5792-240045.pdf","page":5,"bounds":[90,84,527,358],"element":"Sect/Endnote","is":"right"},
+      {"file":"openpreserve/format-corpus/jhove-errors/PDF-HUL-80/Rosen--Caring-Work.pdf","page":10,"bounds":[108,170,295,181],"element":"Document/Sect[5]/P[5]/Span[2]/Note","is":"right"},
+      {"file":"openpreserve/format-corpus/jhove-errors/PDF-HUL-80/Rosen--Caring-Work.pdf","page":7,"bounds":[108,84,476,95],"element":"Document/Sect[4]/P[4]/Span[2]/Note","is":"right"}
+    ],
+    "off-page-content/tagged": [
+      {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/cropped-and-rotated.pdf","page":1,"bounds":[0,829,2,840],"is":"right"},
+      {"file":"ajrcarey/pdfium-render/test/signatures-test.pdf","page":1,"bounds":[-1485,756,-1424,768],"is":"right"},
+      {"file":"openpreserve/format-corpus/jhove-errors/PDF-HUL-114/MOZILLA-1671648-0.pdf","page":1,"bounds":[72,549,540,725],"is":"wrong","why":"The text is on the page. The page box has its corners in another order."}
+    ],
+    "paragraph-text/several": [
+      {"file":"mozilla/pdf.js/test/pdfs/issue14130.pdf","page":1,"bounds":[72,655,539,669],"element":"Document/Div/P","is":"right"},
+      {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-5809-509329.pdf","page":1,"bounds":[291,342,335,353],"element":"Sect/TextBox[1]/P","is":"right"},
+      {"file":"openpreserve/format-corpus/jhove-errors/PDF-HUL-114/MOZILLA-1671648-0.pdf","page":1,"bounds":[72,629,513,643],"element":"Document/Div/P","is":"right"},
+      {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/iron-ore-q2-q3-2013.pdf","page":8,"bounds":[214,58,217,65],"element":"P","is":"right"}
+    ],
+    "paragraph-text/split": [
+      {"file":"mozilla/pdf.js/test/pdfs/issue9972-1.pdf","page":1,"bounds":[9,597,543,668],"element":"Part/P[1]","is":"right"},
+      {"file":"openpreserve/format-corpus/jhove-errors/PDF-HUL-126/drafts_David-Cyberstructure_Washington(Brussels-5)+2figs.pdf","page":1,"bounds":[126,438,468,450],"element":"Document/Sect[1]/P[24]","is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/495712.pdf","page":3,"bounds":[38,676,367,689],"element":"Sect[1]/TextBox[10]/Normal[1]","is":"right"},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/RA_CI.pdf","page":10,"bounds":[45,68,291,76],"element":"Document/Article/Story[7]/BODY_COPY[3]","is":"right"},
+      {"file":"apache/tika/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDF_XFA_govdocs1_258578.pdf","page":1,"bounds":[62,562,553,579],"element":"Document/Article/Story[5]/NormalParagraphStyle[3]","is":"right"},
+      {"file":"apache/tika/tika-parsers/tika-parsers-ml/tika-parser-nlp-module/src/test/resources/test-documents/testJournalParser.pdf","page":2,"bounds":[315,77,570,100],"element":"Part/P[31]","is":"right"},
+      {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-4417-054080.pdf","page":1,"bounds":[54,538,545,544],"element":"Document/Article_A/TextSection/_Txt[29]","is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/459011.pdf","page":39,"bounds":[109,691,487,702],"element":"Sect[7]/Normal[227]","is":"right"},
+      {"file":"openpreserve/format-corpus/jhove-errors/PDF-HUL-80/Rosen--Caring-Work.pdf","page":8,"bounds":[72,72,536,309],"element":"Document/Sect[4]/P[8]","is":"right"},
+      {"file":"openpreserve/format-corpus/jhove-errors/PDF-HUL-126/drafts_David-Cyberstructure_Washington(Brussels-5)+2figs.pdf","page":1,"bounds":[157,413,437,426],"element":"Document/Sect[1]/P[26]","is":"right"}
+    ],
+    "reading-order/across-columns": [
+      {"file":"mozilla/pdf.js/test/pdfs/issue9972-2.pdf","page":1,"bounds":[11,300,564,310],"element":"Part/Sect/P[7]","is":"wrong","why":"Questions with the answers \"yes\" and \"no\" next to them are read row by row."},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/225189.pdf","page":1,"bounds":[54,405,477,415],"element":"Sect/Normal[27]","is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/225188.pdf","page":1,"bounds":[81,642,509,652],"element":"Sect/Normal[6]","is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/225189.pdf","page":1,"bounds":[54,674,506,684],"element":"Sect/Body Text 2[5]","is":"right"}
+    ],
+    "reading-order/upwards": [
+      {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/path_ext_oddeven.pdf","page":1,"bounds":[467,653,496,664],"element":"Document/Textbox[3]/P","is":"wrong","why":"Labels in a drawing, which have no order from the top to the bottom."}
+    ],
+    "role-map-meaning/caption": [
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/459011.pdf","page":32,"bounds":[126,543,479,556],"element":"Sect[7]/Table Caption[2]","is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/459011.pdf","page":16,"bounds":[180,426,327,438],"element":"Sect[5]/Table Caption","is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/459011.pdf","page":31,"bounds":[145,541,471,553],"element":"Sect[7]/Table Caption[1]","is":"right"}
+    ],
+    "role-map-meaning/heading": [
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/495712.pdf","page":6,"bounds":[43,560,338,573],"element":"Sect[6]/heading 2","is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/436840.pdf","page":3,"bounds":[90,345,303,360],"element":"Sect/h2-LMS[2]","is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/436857.pdf","page":1,"bounds":[90,120,295,135],"element":"Sect[1]/Sect[2]/h3-LMS-TASK[4]","is":"right"},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/adobe_supplement_iso32000_1.pdf","page":7,"bounds":[36,315,124,332],"element":"Document/Article/Story[7]/Heading_3_-_numbered[1]","is":"right"},
+      {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-5762-722238.pdf","page":1,"bounds":[206,694,409,708],"element":"Sect[1]/heading 1","is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/495712.pdf","page":1,"bounds":[468,478,536,490],"element":"Sect[1]/TextBox[1]/heading 6","is":"wrong","why":"The heading style is used for its looks. The text is no heading."},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/436840.pdf","page":10,"bounds":[98,604,519,626],"element":"Sect/h1-LMS[2]","is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/436857.pdf","page":1,"bounds":[90,203,284,218],"element":"Sect[1]/Sect[2]/h3-LMS-TASK[3]","is":"right"},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/adobe_supplement_iso32000_1.pdf","page":4,"bounds":[36,723,97,742],"element":"Document/Article/Story[5]/Heading_1_-_Numbered","is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/495712.pdf","page":1,"bounds":[425,711,521,724],"element":"Sect[1]/TextBox[2]/heading 1","is":"wrong","why":"The heading style is used for its looks. The text is an address."}
+    ],
+    "running-header/tagged": [
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/RA_CI.pdf","page":2,"bounds":[362,770,576,778],"element":"Document/Article/Story[1]/Putting_It_All_/Span","is":"right"},
+      {"file":"apache/xmlgraphics-fop/fop/test/pdf/accessibility/pdf/side-regions.pdf","page":4,"bounds":[58,91,92,96],"element":"Document/Part/Sect[3]/P","is":"right"},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/signatures/adbe.pkcs7.detached/usageRights.pdf","page":2,"bounds":[552,746,576,758],"element":"Document/Page[2]/Sect/Sect[1]/Div[2]/P","is":"right"},
+      {"file":"apache/xmlgraphics-fop/fop/test/pdf/accessibility/pdf/complete.pdf","page":1,"bounds":[10,201,305,211],"element":"Document/Part[1]/Sect[1]/P","is":"right"},
+      {"file":"apache/xmlgraphics-fop/fop/test/pdf/1.5/test.pdf","page":3,"bounds":[10,201,305,211],"element":"Document/Part[1]/Sect[1]/P","is":"right"},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/GoForOptimization.pdf","page":14,"bounds":[457,10,576,24],"element":"Slide[14]/Textbox[3]","is":"right"},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/RA_CI.pdf","page":10,"bounds":[362,770,576,778],"element":"Document/Article/Story[1]/Putting_It_All_/Span","is":"right"},
+      {"file":"apache/xmlgraphics-fop/fop/test/pdf/accessibility/pdf/side-regions.pdf","page":2,"bounds":[58,91,92,96],"element":"Document/Part/Sect[3]/P","is":"right"},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/signatures/adbe.pkcs7.detached/usageRights.pdf","page":4,"bounds":[552,746,576,758],"element":"Document/Page[4]/Sect/Sect[1]/Div[2]/P","is":"right"},
+      {"file":"apache/xmlgraphics-fop/fop/test/pdf/accessibility/pdf/complete.pdf","page":2,"bounds":[306,201,310,211],"element":"Document/Part[1]/Sect[1]/P/Quote","is":"right"}
+    ],
+    "scanned-page/hidden-text": [
+      {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/SmallCropbox.pdf","page":1,"bounds":[0,0,680,433],"is":"right"},
+      {"file":"w3c/wcag/working-examples/pdf-ocr/ocr-example-tagged.pdf","page":1,"bounds":[0,0,2176,1118],"is":"right"}
+    ],
+    "scanned-page/no-text": [
+      {"file":"apache/tika/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDF_Version.11.x.PDFA-1b.pdf","page":1,"bounds":[0,0,612,792],"is":"wrong","why":"The picture is all white, so there is no text to recognize."},
+      {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/ClipPathLetterFilter-Test1.pdf","page":3,"bounds":[0,0,842,596],"is":"right"},
+      {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/ClipPathLetterFilter-Test1.pdf","page":2,"bounds":[0,0,842,596],"is":"right"}
+    ],
+    "table-cells/missing": [
+      {"file":"jsvine/pdfplumber/tests/pdfs/issue-90-example.pdf","element":"Part[27]/Table[2]","is":"unclear","why":"The element has no content on a page, so nobody can see what it stands for."},
+      {"file":"jsvine/pdfplumber/examples/pdfs/ca-warn-report.pdf","page":1,"bounds":[28,18,763,592],"element":"Workbook/Worksheet/Table","is":"right"},
+      {"file":"apache/xmlgraphics-fop/fop/test/pdf/accessibility/pdf/table_row-col-span.pdf","page":1,"bounds":[12,220,356,307],"element":"Document/Part/Sect/Table[1]","is":"wrong","why":"A table that was made for tests and has no text for a header."},
+      {"file":"mozilla/pdf.js/test/pdfs/160F-2019.pdf","page":1,"bounds":[35,30,525,839],"element":"Document/Workbook/Worksheet/Table","is":"right"},
+      {"file":"mozilla/pdf.js/test/pdfs/issue16500.pdf","page":1,"bounds":[72,636,540,720],"element":"Document/Table","is":"right"},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/adobe_supplement_iso32000_1.pdf","page":8,"bounds":[77,157,537,282],"element":"Document/Article/Story[7]/Normal[10]/Table","is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/421197.pdf","page":46,"bounds":[148,109,437,597],"element":"Sect[46]/Table","is":"right"},
+      {"file":"mozilla/pdf.js/test/pdfs/chrome-text-selection-markedContent.pdf","page":1,"bounds":[670,171,917,362],"element":"Document/Sect/Table","is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/176446.pdf","page":6,"bounds":[79,312,509,592],"element":"Sect/Table","is":"right"},
+      {"file":"py-pdf/pypdf/resources/issue-914-xmp-data.pdf","page":1,"bounds":[65,210,607,895],"element":"Workbook/Worksheet/Table","is":"right"}
+    ],
+    "table-cells/one-line": [
+      {"file":"mozilla/pdf.js/test/pdfs/smaskdim.pdf","element":"Part/Table[1]","is":"unclear","why":"The element has no content on a page, so nobody can see what it stands for."},
+      {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/iron-ore-q2-q3-2013.pdf","element":"Document/Article/Story[3]/Table_Text/Table","is":"unclear","why":"The element has no content on a page, so nobody can see what it stands for."},
+      {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/SpecificTestDocuments/0000281.pdf","page":1,"bounds":[40,240,526,304],"element":"Document/Table[5]","is":"right"},
+      {"file":"mozilla/pdf.js/test/pdfs/structure_no_parent_tree.pdf","page":1,"bounds":[72,697,93,711],"element":"Document/Table","is":"unclear","why":"The element has no content on a page, so nobody can see what it stands for."},
+      {"file":"pdf-rs/pdf/files/ep.pdf","page":14,"bounds":[315,647,527,785],"element":"Part/Table[33]","is":"right"},
+      {"file":"mozilla/pdf.js/test/pdfs/type4psfunc.pdf","element":"Document/Article/Story[3]/_No_paragraph_style_/Table","is":"unclear","why":"The element has no content on a page, so nobody can see what it stands for."},
+      {"file":"jsvine/pdfplumber/tests/pdfs/issue-90-example.pdf","element":"Part[13]/Table","is":"unclear","why":"The element has no content on a page, so nobody can see what it stands for."},
+      {"file":"mozilla/pdf.js/test/pdfs/issue10301.pdf","page":1,"bounds":[491,733,542,786],"element":"Workbook/Worksheet/Table","is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/459011.pdf","page":14,"bounds":[97,299,471,326],"element":"Sect[4]/Table[4]","is":"right"},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/The_Go_Language_Gigon-Odienne-Wartel.pdf","page":1,"bounds":[53,1483,718,2224],"element":"Slide/Table[2]","is":"right"}
+    ],
+    "table-shape/irregular-row": [
+      {"file":"jsvine/pdfplumber/tests/pdfs/issue-90-example.pdf","element":"Sect[2]/Table[1]/TBody/TR[10]","is":"unclear","why":"The element has no content on a page, so nobody can see what it stands for."},
+      {"file":"jsvine/pdfplumber/examples/pdfs/ca-warn-report.pdf","page":16,"bounds":[30,528,761,540],"element":"Workbook/Worksheet/Table/TR[646]","is":"right"},
+      {"file":"w3c/wcag/working-examples/pdf-complex-table/complex-table.pdf","page":1,"bounds":[90,579,540,643],"element":"Document/Table/TBody/TR[1]","is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/495712.pdf","page":2,"bounds":[107,472,532,483],"element":"Sect[1]/TextBox[6]/Table/TBody/TR[6]","is":"right"},
+      {"file":"jsvine/pdfplumber/tests/pdfs/150109DSP-Milw-505-90D.pdf","page":2,"bounds":[42,613,44,625],"element":"Sect/Table[4]/TR[7]","is":"right"},
+      {"file":"mozilla/pdf.js/test/pdfs/chrome-text-selection-markedContent.pdf","page":1,"bounds":[670,171,734,182],"element":"Document/Sect/Table/TBody/TR[14]","is":"right"},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/The_Go_Language_Gigon-Odienne-Wartel.pdf","page":1,"bounds":[808,1512,3218,2061],"element":"Slide/Table[3]/TR[2]","is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/176446.pdf","page":6,"bounds":[185,504,509,533],"element":"Sect/Table/TBody/TR[2]","is":"right"},
+      {"file":"pdf-association/safedocs/CompactedSyntax/CompactedPDFSyntaxMatrix.pdf","page":1,"bounds":[42,926,225,1027],"element":"Document/Table/THead/TR[1]","is":"right"},
+      {"file":"pdf-rs/pdf/files/ep.pdf","page":22,"bounds":[71,406,74,419],"element":"Part/Table[57]/TR[1]","is":"right"}
+    ],
+    "tagged-image/no-alternative": [
+      {"file":"mozilla/pdf.js/test/pdfs/chrome-text-selection-markedContent.pdf","page":1,"bounds":[671,424,723,439],"element":"Document/Sect/Textbox[6]/P/Span","is":"right"},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/GoForOptimization.pdf","page":7,"bounds":[245,454,314,525],"element":"Slide[7]/Textbox[1]/Span","is":"wrong","why":"The shadow of the blank after a word."},
+      {"file":"pdf-rs/pdf/files/ep.pdf","page":1,"bounds":[433,734,525,785],"element":"Part/Table[1]/TR/TD[2]/P/InlineShape","is":"right"},
+      {"file":"Hopding/pdf-lib/assets/pdfs/examples/modify_document.pdf","page":1,"bounds":[360,722,398,756],"element":"Document/Part[2]/Part","is":"right"},
+      {"file":"py-pdf/pypdf/resources/GeoBase_NHNC1_Data_Model_UML_EN.pdf","page":9,"bounds":[72,254,540,634],"element":"Part/P[136]/InlineShape","is":"right"},
+      {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/SpecificTestDocuments/0000505.pdf","page":1,"bounds":[11,716,279,765],"element":"Article","is":"right"},
+      {"file":"ajrcarey/pdfium-render/test/annotations-test.pdf","page":3,"bounds":[429,614,441,625],"element":"Document/Article","is":"right"},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/signatures/adbe.x509.rsa_sha1/sample01.pdf","page":1,"bounds":[15,582,90,647],"element":"Document/Article","is":"right"},
+      {"file":"openpreserve/format-corpus/pdfCabinetOfHorrors/webCapture.pdf","page":2,"bounds":[456,718,467,729],"element":"Document/Article","is":"right"},
+      {"file":"mozilla/pdf.js/test/pdfs/chrome-text-selection-markedContent.pdf","page":1,"bounds":[671,438,734,453],"element":"Document/Sect/Textbox[13]/P/Span","is":"right"}
+    ],
+    "text-contrast/artifact": [
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/421197.pdf","page":23,"bounds":[532,97,545,695],"is":"right"},
+      {"file":"Hopding/pdf-lib/assets/pdfs/dod_character.pdf","page":1,"bounds":[173,12,439,18],"is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/436840.pdf","page":5,"bounds":[90,36,522,59],"is":"right"},
+      {"file":"pdf-rs/pdf/files/ep.pdf","page":1,"bounds":[254,43,341,55],"is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/436857.pdf","page":2,"bounds":[90,36,525,59],"is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/421197.pdf","page":7,"bounds":[532,97,545,695],"is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/436840.pdf","page":4,"bounds":[90,745,393,756],"is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/436857.pdf","page":2,"bounds":[90,745,366,756],"is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/421197.pdf","page":27,"bounds":[532,97,545,695],"is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/436840.pdf","page":3,"bounds":[90,745,393,756],"is":"right"}
+    ],
+    "text-contrast/below-aa": [
+      {"file":"w3c/wcag/working-examples/pdf-bookmarks/bookmarks.pdf","page":2,"bounds":[72,515,167,527],"is":"right"},
+      {"file":"mozilla/pdf.js/test/pdfs/issue17069.pdf","page":1,"bounds":[180,251,432,541],"is":"unclear","why":"A watermark. It can be meant as decoration."},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/GoForOptimization.pdf","page":18,"bounds":[690,10,702,24],"is":"right"},
+      {"file":"mozilla/pdf.js/test/pdfs/issue16500.pdf","page":1,"bounds":[311,706,446,717],"is":"right"},
+      {"file":"openpreserve/format-corpus/pdfCabinetOfHorrors/webCapture.pdf","page":2,"bounds":[210,486,380,495],"is":"right"},
+      {"file":"Hopding/pdf-lib/assets/pdfs/sample_form.pdf","page":1,"bounds":[355,34,407,46],"is":"right"},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/signatures/adbe.pkcs7.detached/usageRights.pdf","page":2,"bounds":[326,531,331,548],"is":"wrong","why":"A black sign on a white triangle that is a glyph itself. The text is easy to read."},
+      {"file":"Hopding/pdf-lib/assets/pdfs/dod_character.pdf","page":1,"bounds":[480,489,505,495],"is":"right"},
+      {"file":"py-pdf/pypdf/resources/GeoBase_NHNC1_Data_Model_UML_EN.pdf","page":6,"bounds":[185,417,199,424],"is":"right"}
+    ],
+    "text-contrast/below-aaa": [
+      {"file":"py-pdf/fpdf2/test/outline/last_gstate_leaking_into_toc.pdf","page":6,"bounds":[60,765,156,788],"is":"right"},
+      {"file":"py-pdf/fpdf2/test/outline/toc_with_right_aligned_page_numbers.pdf","page":5,"bounds":[60,765,156,788],"is":"right"},
+      {"file":"py-pdf/fpdf2/test/outline/2_pages_outline.pdf","page":6,"bounds":[31,150,109,178],"is":"right"},
+      {"file":"w3c/wcag/working-examples/pdf-interactive-form-fields/form-fields-keybd.pdf","page":1,"bounds":[170,570,174,582],"is":"right"},
+      {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/path_ext_oddeven.pdf","page":1,"bounds":[446,621,468,632],"is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/421197.pdf","page":34,"bounds":[378,169,442,612],"is":"right"},
+      {"file":"mozilla/pdf.js/test/pdfs/bug1868759.pdf","page":1,"bounds":[90,467,495,482],"is":"right"},
+      {"file":"w3c/wcag/working-examples/pdf-links/links.pdf","page":1,"bounds":[108,615,185,627],"is":"right"},
+      {"file":"mozilla/pdf.js/test/pdfs/issue6782.pdf","page":1,"bounds":[72,705,503,720],"is":"right"},
+      {"file":"mozilla/pdf.js/test/pdfs/paragraph_and_link.pdf","page":1,"bounds":[72,680,197,695],"is":"right"}
+    ],
+    "title-quality/looks-generated": [
+      {"file":"openpreserve/format-corpus/jhove-errors/PDF-HUL-80/Rosen--Caring-Work.pdf","is":"right"},
+      {"file":"mozilla/pdf.js/test/pdfs/issue16176.pdf","is":"right"},
+      {"file":"mozilla/pdf.js/test/pdfs/bug1974436.pdf","is":"right"},
+      {"file":"jsvine/pdfplumber/tests/pdfs/scotus-transcript-p1.pdf","is":"right"},
+      {"file":"mozilla/pdf.js/test/pdfs/issue15262.pdf","is":"right"}
+    ],
+    "toc-target/not-a-heading": [
+      {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-5762-722238.pdf","page":1,"bounds":[72,648,543,664],"element":"Sect[1]/TOC/TOCI[2]","is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/459011.pdf","page":5,"bounds":[126,505,526,521],"element":"Sect[3]/TOC/TOCI[13]","is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/436840.pdf","page":1,"bounds":[102,154,525,169],"element":"Sect/TOC/TOC[2]/TOCI[3]","is":"right"},
+      {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-5762-722238.pdf","page":1,"bounds":[82,632,543,648],"element":"Sect[1]/TOC/TOCI[3]","is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/459011.pdf","page":6,"bounds":[126,702,526,718],"element":"Sect[3]/TOC/TOCI[43]","is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/436840.pdf","page":1,"bounds":[102,250,525,266],"element":"Sect/TOC/TOC[1]/TOCI[3]","is":"right"},
+      {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-5762-722238.pdf","page":1,"bounds":[82,618,543,634],"element":"Sect[1]/TOC/TOCI[4]","is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/459011.pdf","page":6,"bounds":[126,588,526,604],"element":"Sect[3]/TOC/TOCI[52]","is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/436840.pdf","page":1,"bounds":[102,167,525,183],"element":"Sect/TOC/TOC[2]/TOCI[2]","is":"right"}
+    ],
+    "url-text/no-link": [
+      {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-5792-240045.pdf","page":6,"bounds":[96,472,502,506],"is":"right"},
+      {"file":"Hopding/pdf-lib/assets/pdfs/with_xfa_fields.pdf","page":2,"bounds":[36,295,260,303],"is":"right"},
+      {"file":"mozilla/pdf.js/test/pdfs/xfa_issue14315.pdf","page":1,"bounds":[72,642,539,722],"is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/486832.pdf","page":3,"bounds":[64,103,532,114],"is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/436840.pdf","page":11,"bounds":[108,423,387,450],"is":"unclear","why":"The same address is a link just before it."},
+      {"file":"Hopding/pdf-lib/assets/pdfs/with_update_sections.pdf","page":1,"bounds":[35,37,579,763],"is":"right"},
+      {"file":"apache/tika/tika-parsers/tika-parsers-ml/tika-parser-nlp-module/src/test/resources/test-documents/testJournalParser.pdf","page":1,"bounds":[42,51,297,72],"is":"right"},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/xdp_2.0.pdf","page":13,"bounds":[66,475,378,520],"is":"wrong","why":"The name of an XML namespace in a piece of code."},
+      {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-5840-410609.pdf","page":4,"bounds":[10,51,602,745],"is":"wrong","why":"There is a link on this address."},
+      {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/SpecificTestDocuments/0000505.pdf","page":1,"bounds":[11,63,596,765],"is":"right"}
+    ]
+  }
+}
