@@ -15,6 +15,7 @@ use crate::collector::IssueCollector;
 use crate::content_model::PageContent;
 use crate::models::Occurrence;
 use crate::pdf_utils::get_name_string;
+use crate::rules::readable::Readable;
 use crate::rules::text::{page_by_number, sequence_text, Extent};
 use crate::structure_model::{ContentRef, Kid, StructureModel};
 
@@ -530,6 +531,20 @@ fn is_bullet(c: char) -> bool {
     )
 }
 
+/// The bullet that all items of the list `index` start with.
+fn bullet(model: &StructureModel, index: usize, pages: &[PageContent]) -> Option<char> {
+    let items = model.kid_elements(index);
+    let mut items = items.filter(|&kid| model.elements[kid].mapped == "LI");
+    let bullet = |item: usize| {
+        let text = opening_text(model, item, pages);
+        trimmed(&text).chars().next().filter(|&c| is_bullet(c))
+    };
+    let first = bullet(items.next()?)?;
+    items
+        .all(|item| bullet(item) == Some(first))
+        .then_some(first)
+}
+
 /// What shows that neighbours in the structure tree belong to one list.
 enum Mark {
     /// The paragraph starts with this bullet.
@@ -538,6 +553,8 @@ enum Mark {
     Number(Label),
     /// The labels of a list.
     List(Vec<Label>),
+    /// All items of the list start with this bullet.
+    BulletList(char),
 }
 
 impl Mark {
@@ -551,7 +568,10 @@ impl Mark {
                     _ => Label::untagged(text).map(Mark::Number),
                 }
             }
-            "L" => labels(model, index, pages).map(Mark::List),
+            "L" => match bullet(model, index, pages) {
+                Some(bullet) => Some(Mark::BulletList(bullet)),
+                None => labels(model, index, pages).map(Mark::List),
+            },
             _ => None,
         }
     }
@@ -571,7 +591,7 @@ struct Run {
 impl Run {
     fn starting_with(first: usize, mark: Mark) -> Option<Run> {
         let count = match &mark {
-            Mark::Bullet(_) => None,
+            Mark::Bullet(_) | Mark::BulletList(_) => None,
             Mark::Number(label) => Some(Count::starting_with(label)?),
             Mark::List(labels) => Some(Count::of(labels)?),
         };
@@ -588,7 +608,12 @@ impl Run {
     /// same list.
     fn add(&mut self, mark: &Mark) -> bool {
         let labels = match (&self.mark, mark) {
-            (Mark::Bullet(first), Mark::Bullet(next)) if first == next => &[],
+            (Mark::Bullet(first), Mark::Bullet(next))
+            | (Mark::BulletList(first), Mark::BulletList(next))
+                if first == next =>
+            {
+                &[]
+            }
             (Mark::Number(_), Mark::Number(label)) => std::slice::from_ref(label),
             (Mark::List(_), Mark::List(labels)) if !labels.is_empty() => labels,
             _ => return false,
@@ -628,6 +653,10 @@ impl Run {
                 PARAGRAPHS,
                 format!("The first of {members} paragraphs start with {text} and {next}"),
             ),
+            Mark::BulletList(_) if *members >= 2 => (
+                SPLIT,
+                format!("{members} lists in a row have the same bullet"),
+            ),
             Mark::List(_) if is_numbered && *members >= 2 => (
                 SPLIT,
                 format!("The second of {members} lists in a row goes on with {next}"),
@@ -639,10 +668,12 @@ impl Run {
 }
 
 /// Reports lists that are not tagged as one: paragraphs with bullets or with numbers that count
-/// upwards, and lists that go on counting where the list before them ends.
+/// upwards, and lists that go on counting where the list before them ends. Blank elements between
+/// them are only space.
 pub fn check_list_tagging(
     model: &StructureModel,
     pages: &[PageContent],
+    readable: &Readable,
     collector: &mut IssueCollector,
 ) {
     let mut report = |run: Option<Run>| {
@@ -663,6 +694,7 @@ pub fn check_list_tagging(
         let mut run: Option<Run> = None;
         for kid in kids {
             let marked = match *kid {
+                Kid::Element(kid) if readable.is_blank(kid) => continue,
                 Kid::Element(kid) => Mark::of(model, kid, pages).map(|mark| (kid, mark)),
                 Kid::Content(_) => None,
             };

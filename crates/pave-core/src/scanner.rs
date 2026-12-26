@@ -235,7 +235,7 @@ impl Scanner {
             let readable = &Readable::new(model, content);
             run!(c, check_tags(model, readable, ctx.part));
             run!(c, check_list_numbering(model, content, ctx.part));
-            run!(c, check_list_tagging(model, content));
+            run!(c, check_list_tagging(model, content, readable));
             run!(c, check_heading_text(model, content));
             run!(c, check_type_names(model, content, ctx.part));
             run!(c, check_toci_destinations(model, ctx.catalog, content));
