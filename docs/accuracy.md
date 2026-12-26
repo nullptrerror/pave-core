@@ -54,8 +54,8 @@ The files above are made for tests. These are PDFs with tags from the tests of 2
 | --- | --- |
 | Clauses that fail in both | 1454 |
 | Clauses that only fail in veraPDF 1.30.4 | 37 |
-| Clauses that only fail in PAVE | 180 |
-| Documents without a difference | 169 of 360 |
+| Clauses that only fail in PAVE | 173 |
+| Documents without a difference | 175 of 360 |
 
 <!-- END documents -->
 
@@ -67,7 +67,7 @@ The files above are made for tests. These are PDFs with tags from the tests of 2
 | Clause | Both | Only veraPDF | Only PAVE |
 | --- | --- | --- | --- |
 | 5 | 238 | 0 | 112 ([example](https://github.com/ajrcarey/pdfium-render/blob/961941930463dd016ccce22014ba46c165da5a5d/test/links-test.pdf)) |
-| 6.1 | 8 | 0 | 14 ([example](https://github.com/ajrcarey/pdfium-render/blob/961941930463dd016ccce22014ba46c165da5a5d/test/export-clip-crop-test.pdf)) |
+| 6.1 | 8 | 0 | 20 ([example](https://github.com/ajrcarey/pdfium-render/blob/961941930463dd016ccce22014ba46c165da5a5d/test/export-clip-crop-test.pdf)) |
 | 6.2 | 44 | 0 | 0 |
 | 7.1 | 335 | 0 | 2 ([example](https://github.com/pdfminer/pdfminer.six/blob/0bd92531dde2a51931503ddfacf26d8c529c0b63/samples/simple4.pdf)) |
 | 7.2 | 115 | 22 ([example](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/rendering/test-landscape2.pdf)) | 4 ([example](https://github.com/apache/xmlgraphics-fop/blob/4029fff9b470f11e8b7b9ee3dedb28888bf261f8/fop/test/pdf/accessibility/pdf/language.pdf)) |
@@ -77,17 +77,17 @@ The files above are made for tests. These are PDFs with tags from the tests of 2
 | 7.5 | 15 | 0 | 2 ([example](https://github.com/pdf-association/safedocs/blob/68f730ab8c39204844112c499c5707b79878533b/CompactedSyntax/CompactedPDFSyntaxMatrix.pdf)) |
 | 7.6 | 0 | 0 | 14 ([example](https://github.com/apache/tika/blob/67c71c1e8724d951ff2190a8f5e9940fcb825a0b/tika-parsers/tika-parsers-ml/tika-parser-nlp-module/src/test/resources/test-documents/testJournalParser.pdf)) |
 | 7.7 | 0 | 1 ([example](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/bug2025674.pdf)) | 0 |
-| 7.9 | 8 | 0 | 1 ([example](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/adobe_supplement_iso32000_1.pdf)) |
-| 7.10 | 17 | 0 | 6 ([example](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/merge/PDFBOX-5762-722238.pdf)) |
+| 7.9 | 8 | 0 | 0 |
+| 7.10 | 17 | 0 | 0 |
 | 7.11 | 1 | 0 | 0 |
 | 7.15 | 4 | 0 | 0 |
 | 7.16 | 1 | 0 | 0 |
-| 7.18.1 | 83 | 0 | 5 ([example](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/signatures/ETSI.CAdES.detached/testPAdES_BB.pdf)) |
+| 7.18.1 | 83 | 0 | 0 |
 | 7.18.3 | 104 | 0 | 0 |
 | 7.18.4 | 66 | 0 | 1 ([example](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/signatures/adbe.pkcs7.detached/usageRights.pdf)) |
 | 7.18.5 | 70 | 0 | 0 |
 | 7.20 | 1 | 0 | 0 |
-| 7.21.3.2 | 14 | 0 | 1 ([example](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/bug1365930.pdf)) |
+| 7.21.3.2 | 14 | 0 | 0 |
 | 7.21.4.1 | 175 | 2 ([example](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/issue6782.pdf)) | 0 |
 | 7.21.4.2 | 8 | 11 ([example](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/PDFBOX-4531-bidi-ligature-2.pdf)) | 1 ([example](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/issue6782.pdf)) |
 | 7.21.5 | 0 | 1 ([example](https://github.com/apache/tika/blob/67c71c1e8724d951ff2190a8f5e9940fcb825a0b/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDFVarious.pdf)) | 0 |
@@ -122,9 +122,10 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-26 | Symbols of ZapfDingbats need a Unicode value for PDF/UA | 233 | 181 | 29 | 42 | 1454 of 1491 | 180 |
-| 2026-12-26 | PDF/UA-1 needs a file of PDF 1.0 to 1.7 | 233 | 181 | 29 | 42 | 1410 of 1491 | 180 |
-| 2026-12-26 | Form elements hold one field and nothing else | 233 | 181 | 29 | 42 | 1404 of 1491 | 180 |
+| 2026-12-26 | Fields that no page has, mapped standard types, fonts without a glyph map, layers without settings | 233 | 181 | 29 | 42 | 1454 of 1491 | 173 |
+| 2026-12-26 | [Symbols of ZapfDingbats need a Unicode value for PDF/UA](https://github.com/nullptrerror/pave-core/commit/57ae520) | 233 | 181 | 29 | 42 | 1454 of 1491 | 180 |
+| 2026-12-26 | [PDF/UA-1 needs a file of PDF 1.0 to 1.7](https://github.com/nullptrerror/pave-core/commit/8b40df2) | 233 | 181 | 29 | 42 | 1410 of 1491 | 180 |
+| 2026-12-26 | [Form elements hold one field and nothing else](https://github.com/nullptrerror/pave-core/commit/8875247) | 233 | 181 | 29 | 42 | 1404 of 1491 | 180 |
 | 2026-12-25 | [fix(fonts): check the fonts that only annotations use](https://github.com/nullptrerror/pave-core/commit/5fc9622) | 233 | 181 | 29 | 42 | 1392 of 1491 | 180 |
 | 2026-12-25 | [Columns that are read across are a warning](https://github.com/nullptrerror/pave-core/commit/077ab82) | 233 | 181 | 29 | 42 | 1337 of 1491 | 180 |
 | 2026-12-25 | [Each finding for PDF/UA names its clause](https://github.com/nullptrerror/pave-core/commit/3710f9a) | 233 | 181 | 28 | 42 | 1337 of 1491 | 180 |

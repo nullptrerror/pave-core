@@ -206,9 +206,11 @@ pub fn check_fonts(
                     );
                 }
             }
+            // Only an embedded font has glyphs that the map can lead to (ISO 32000-1, Table 117).
             if let Some(descendant) = font_dict
                 .filter(|_| check_type2)
                 .and_then(|f| type2_descendant(doc, f))
+                .filter(|descendant| font_embedded(doc, descendant))
             {
                 let map = get_dict_entry(doc, descendant, b"CIDToGIDMap");
                 if matches!(map, Some(lopdf::Object::Stream(_)))

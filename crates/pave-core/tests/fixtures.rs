@@ -1179,12 +1179,11 @@ fn iso14289_public_parity_fixtures_enforce_spec_rules() {
     let xref2 = scan("xref-stream-two-byte-records");
     assert_eq!(xref2.results.pdfua.status, "passed");
 
-    // ISO 14289-1 7.10 & ISO 32000-1 Table 98: Missing /D when /Configs is non-empty fails
-    // layer-name/missing.
-    let oc_no_d = scan("doc-oc-configs-missing-default");
-    assert!(
-        oc_no_d.issues.iter().any(|i| i.id == "layer-name/missing"),
-        "OCProperties with /Configs and omitted /D must fail layer-name/missing"
+    // ISO 32000-1, Table 100: /OCProperties has to have a /D. ISO 14289-1, 7.10 asks for a name in
+    // the one that is there.
+    assert_eq!(
+        failures("doc-oc-configs-missing-default", "pdfua"),
+        ["file-syntax/layer-settings-missing"]
     );
 
     // ISO 32000-1 8.5.2.1 Table 59: Consecutive `m` overrides the previous `m` with zero vestige.
@@ -4326,6 +4325,7 @@ fn every_form_field_needs_its_own_description() {
     assert_eq!(unnamed("annot-field-unlisted").len(), 2);
     assert_eq!(unnamed("annot-fields-inherit-type").len(), 2);
     for name in [
+        "annot-field-on-no-page",
         "annot-field-unlisted-named",
         "annot-fields-inherit-type-named",
         "annot-field-two-widgets",
@@ -4333,6 +4333,21 @@ fn every_form_field_needs_its_own_description() {
         assert_eq!(failures(name, "pdfua"), [""; 0], "{name}");
         assert_eq!(failures(name, "wcag"), [""; 0], "{name}");
     }
+}
+
+/// Only an embedded font needs a `/CIDToGIDMap` (ISO 32000-1, Table 117).
+#[test]
+fn a_font_that_is_not_embedded_needs_no_map_to_its_glyphs() {
+    let failed = failures("text-type0-not-embedded", "pdfua");
+    assert_eq!(failed, ["font-embedding/not-embedded"]);
+}
+
+/// `/RoleMap` also gives standard types another meaning, which PDF/UA forbids, but which programs
+/// follow (ISO 32000-1, 14.7.3). A `Note` that is a `P` needs no `/ID`.
+#[test]
+fn mapped_standard_types_have_the_meaning_that_the_file_gives_them() {
+    let failed = failures("struct-note-mapped", "pdfua");
+    assert_eq!(failed, ["role-map-standard/remapped"]);
 }
 
 /// Only a value that names a language declares one (ISO 32000-1, 14.9.2; BCP 47).
