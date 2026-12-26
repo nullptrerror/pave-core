@@ -568,6 +568,212 @@
       {"kind":"annotation-tag","bounds":[59,577,535,823],"what":"The comment has no tag."}
     ]},
     {"file":"apache/xmlgraphics-fop/fop/test/pdf/accessibility/pdf/text_font-embedding.pdf","page":1,"mistakes":[]}
+   ]},
+   {"drawn":"2026-12-26T11:16Z","pages":[
+    {"file":"SuffolkLITLab/massaccess/html_output/2020-09-02_13.30/pdfs/Temporary_Restraining_Order.pdf","page":3,"mistakes":[
+      {"kind":"list-label","bounds":[54,581,469,734],"what":"The numbers are part of the text."}
+    ]},
+    {"file":"canada-ca/PCTF-CCP/docs/pctf-key-concepts-lexicon.pdf","page":5,"mistakes":[
+      {"kind":"table-headers","bounds":[76,270,164,688],"what":"The names of the rows are data."},
+      {"kind":"paragraph","bounds":[181,327,522,715],"what":"Two or three paragraphs of a cell are one element."},
+      {"kind":"decoration","bounds":[72,231,524,720],"what":"The lines of the table are in Span elements."}
+    ]},
+    {"file":"GSA/CFO.gov/assets/files/Revised-American-Rescue-Plan-Assistance-Listings_10-29-2021.pdf","page":6,"mistakes":[
+      {"kind":"table-headers","bounds":[72,83,527,718],"what":"The header cells have no scope."},
+      {"kind":"empty","bounds":[347,328,350,338],"what":"An empty paragraph in a cell."}
+    ]},
+    {"file":"SuffolkLITLab/massaccess/html_output/2021-07-20_30.00/pdfs/Motion_to_Dismiss_CRA_JV.pdf","page":1,"mistakes":[
+      {"kind":"heading-missing","bounds":[162,642,450,655],"what":"“MOTION TO DISMISS APPLICATION FOR ASSISTANCE”."},
+      {"kind":"heading-missing","bounds":[247,283,366,295],"what":"“AFFIDAVIT OF SERVICE”."},
+      {"kind":"heading-missing","bounds":[243,149,371,174],"what":"“ORDER OF THE COURT”."},
+      {"kind":"list-missing","bounds":[48,513,504,630],"what":"The statements 1 to 4."},
+      {"kind":"order","bounds":[28,23,581,763],"what":"The end of the form is read before its start, and the title comes last."},
+      {"kind":"decoration","bounds":[48,442,555,513],"what":"The lines to write on are read as underscores."},
+      {"kind":"field-name","bounds":[39,345,579,762],"what":"Fields without a name, or called “TextField1”."},
+      {"kind":"not-tagged","bounds":[26,35,587,768],"what":"The lines and areas of the form."}
+    ]},
+    {"file":"worldbank/budget-and-expenditure-documents/Malawi/Budget/Initial/2021/Budget in Brief 2020-21 (1).pdf","page":1,"mistakes":[
+      {"kind":"heading-wrong","bounds":[90,715,93,729],"what":"The only heading is empty."},
+      {"kind":"heading-missing","bounds":[110,664,272,708],"what":"The title."},
+      {"kind":"heading-missing","bounds":[89,640,225,652],"what":"“The Malawian Economy”, tagged as a list with one item."},
+      {"kind":"heading-missing","bounds":[89,241,242,253],"what":"“2020-21 Budget Framework”, tagged as a list with one item."},
+      {"kind":"heading-missing","bounds":[90,213,184,225],"what":"“2.1 Total Resources”."},
+      {"kind":"heading-missing","bounds":[324,176,404,188],"what":"“2.2 Expenditure”."},
+      {"kind":"picture","bounds":[324,488,520,668],"what":"The chart of the revenue has no alternative text."},
+      {"kind":"empty","bounds":[90,189,329,680],"what":"Empty paragraphs."}
+    ]},
+    {"file":"GSA/CFO.gov/_unpublished/resources/assets-files/CA-23-02 Broadband Reporting.pdf","page":1,"mistakes":[
+      {"kind":"heading-missing","bounds":[90,621,474,648],"what":"The title."},
+      {"kind":"picture","bounds":[79,696,135,752],"what":"The seal has no alternative text."},
+      {"kind":"empty","bounds":[68,138,309,710],"what":"Empty paragraphs."}
+    ]},
+    {"file":"worldbank/budget-and-expenditure-documents/Kiribati/Budget/Initial/2022/AS APPROVED DB2022_30.11.21.pdf","page":55,"mistakes":[
+      {"kind":"table-missing","bounds":[72,67,767,523],"what":"The table is a figure with one text."},
+      {"kind":"empty","bounds":[768,63,771,76],"what":"An empty paragraph."}
+    ]},
+    {"file":"worldbank/budget-and-expenditure-documents/Madagascar/Budget/Revised/revised 2021/TOME 1 LFR2021.pdf","page":19,"mistakes":[
+      {"kind":"heading-missing","bounds":[80,331,260,347],"what":"“Compte en capital et financier”, tagged as a list with one item."},
+      {"kind":"table-headers","bounds":[47,556,557,779],"what":"The header cells have no scope."},
+      {"kind":"empty","bounds":[42,524,560,543],"what":"An empty paragraph."}
+    ]},
+    {"file":"WorldHealthOrganization/who-iris/uploads/9789240101197-eng/9789240101197-eng.pdf","page":44,"mistakes":[
+      {"kind":"heading-missing","bounds":[198,618,536,732],"what":"The title of the chapter."},
+      {"kind":"heading-missing","bounds":[69,298,146,310],"what":"“Guiding principles”."},
+      {"kind":"heading-missing","bounds":[362,298,397,310],"what":"“Outputs”."},
+      {"kind":"order","bounds":[263,435,422,577],"what":"The texts of the steps are read before “Step” and their numbers."},
+      {"kind":"list-missing","bounds":[263,435,422,577],"what":"The four steps."},
+      {"kind":"contrast","bounds":[62,382,534,403],"what":"Grey text on a light grey area."},
+      {"kind":"picture","bounds":[273,289,303,319],"what":"The sign has no alternative text."},
+      {"kind":"link-tag","bounds":[34,808,562,821],"what":"The links at the top of the page."},
+      {"kind":"not-tagged","bounds":[0,0,595,842],"what":"The background and other areas."}
+    ]},
+    {"file":"GSA/CFO.gov/_unpublished/resources/assets-files/Controller Alert Acknowledging Inconsistent Records_2017.04.03.pdf","page":1,"mistakes":[
+      {"kind":"heading-missing","bounds":[72,691,497,720],"what":"The title."}
+    ]},
+    {"file":"GSA/idmanagement.gov/docs/apl-10036-rs2.pdf","page":1,"mistakes":[
+      {"kind":"picture","bounds":[220,598,392,717],"what":"The logo has no alternative text."},
+      {"kind":"empty","bounds":[90,124,395,608],"what":"Empty paragraphs."}
+    ]},
+    {"file":"GSA/CFO.gov/wp-content-2/Supplemental-Data-Call-2020/NRC.pdf","page":5,"mistakes":[
+      {"kind":"contrast","bounds":[50,528,552,741],"what":"Light blue text."},
+      {"kind":"table-headers","bounds":[55,584,549,661],"what":"The header cells have no scope, and “YES” is one of them."},
+      {"kind":"empty","bounds":[50,445,702,470],"what":"An empty table beside the page, and an empty paragraph."}
+    ]},
+    {"file":"cfpb/regulation-b-form-files/print/Form_C-5_english.pdf","page":2,"mistakes":[
+      {"kind":"not-tagged","bounds":[33,389,576,750],"what":"The lines to write on."}
+    ]},
+    {"file":"GSA/idmanagement.gov/docs/apl-10001-tyco.pdf","page":2,"mistakes":[
+      {"kind":"heading-missing","bounds":[90,689,436,720],"what":"The title."},
+      {"kind":"contrast","bounds":[90,479,295,641],"what":"Light blue headings."},
+      {"kind":"list-label","bounds":[108,500,403,614],"what":"The signs are part of the text."},
+      {"kind":"list-cut","bounds":[108,500,403,614],"what":"The inner list is not in the item that it belongs to."},
+      {"kind":"characters","bounds":[108,599,116,614],"what":"The sign of the first item has no meaning in Unicode."},
+      {"kind":"table-headers","bounds":[90,142,241,467],"what":"The words before the values are data."},
+      {"kind":"empty","bounds":[90,126,93,375],"what":"Empty paragraphs."},
+      {"kind":"decoration","bounds":[90,142,521,467],"what":"The lines and areas of the tables are in Span elements."}
+    ]},
+    {"file":"worldbank/budget-and-expenditure-documents/Tanzania/Budget/Initial/2022/en-1646133327-The Citizens Budget for the Financial year 2021_21 FINAL.pdf","page":13,"mistakes":[
+      {"kind":"heading-missing","bounds":[170,731,449,745],"what":"The title."},
+      {"kind":"list-label","bounds":[30,84,577,673],"what":"The numbers and letters are part of the text."},
+      {"kind":"list-cut","bounds":[30,84,577,673],"what":"The items of the inner lists are items of the outer one."},
+      {"kind":"order","bounds":[30,544,577,673],"what":"“a)” is read after its items."},
+      {"kind":"empty","bounds":[50,619,53,720],"what":"Empty paragraphs."},
+      {"kind":"decoration","bounds":[30,-2,581,750],"what":"The frame is in a Span element."}
+    ]},
+    {"file":"SuffolkLITLab/massaccess/html_output/2021-07-22_17.10/pdfs/Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf","page":2,"mistakes":[
+      {"kind":"field-name","bounds":[122,113,567,641],"what":"No field has a name."},
+      {"kind":"order","bounds":[29,35,595,772],"what":"All fields are read before all texts."},
+      {"kind":"heading-missing","bounds":[162,404,520,416],"what":"“LIST OF ATTORNEYS AND GUARDIANS AD LITEM/INVESTIGATORS”."},
+      {"kind":"heading-missing","bounds":[49,569,84,590],"what":"“Section 10”."},
+      {"kind":"heading-missing","bounds":[49,435,84,455],"what":"“Section 11”."},
+      {"kind":"heading-missing","bounds":[49,209,84,230],"what":"“Section 12”."},
+      {"kind":"paragraph","bounds":[104,320,523,416],"what":"The heading, the sentence after it and “1.” are one paragraph."},
+      {"kind":"table-missing","bounds":[100,473,573,670],"what":"The table of the children is several texts."},
+      {"kind":"list-missing","bounds":[104,161,548,372],"what":"The numbers 1 to 4."},
+      {"kind":"characters","bounds":[29,470,38,772],"what":"“ADDRESSES TO BE KEPT CONFIDENTIAL” is read letter by letter."},
+      {"kind":"empty","bounds":[122,169,124,363],"what":"Empty paragraphs."},
+      {"kind":"not-tagged","bounds":[39,24,581,775],"what":"The lines of the form."}
+    ]},
+    {"file":"SuffolkLITLab/massaccess/html_output/2020-10-31_22.43/pdfs/Notice_of_Limited_Appearance.pdf","page":1,"mistakes":[
+      {"kind":"heading-missing","bounds":[206,741,448,773],"what":"The title."},
+      {"kind":"heading-missing","bounds":[253,259,361,270],"what":"“ATTORNEY CERTIFICATION”."},
+      {"kind":"field-name","bounds":[22,28,592,660],"what":"Fields are called “AttyNameField” or “DocketField”."},
+      {"kind":"order","bounds":[38,418,575,469],"what":"The first three events are read after the address at the end of the form."},
+      {"kind":"picture","bounds":[19,744,44,772],"what":"The seal has no alternative text."},
+      {"kind":"link-missing","bounds":[250,13,363,25],"what":"The web address is no link."},
+      {"kind":"read-again","bounds":[19,13,588,25],"what":"The page footer."},
+      {"kind":"not-tagged","bounds":[17,25,596,774],"what":"The lines of the form."}
+    ]},
+    {"file":"GSA/idmanagement.gov/docs/archived/fpki-common-cp-2501.pdf","page":3,"mistakes":[
+      {"kind":"heading-missing","bounds":[72,520,190,534],"what":"“3.1.1.1 Subject Names”."},
+      {"kind":"table-layout","bounds":[72,154,541,720],"what":"Two tables with one cell are frames."},
+      {"kind":"paragraph","bounds":[78,645,490,714],"what":"Each line of the first note is a paragraph of its own."},
+      {"kind":"looks-only","bounds":[72,426,542,615],"what":"Only lines through and under the text say what was removed and added."},
+      {"kind":"empty","bounds":[72,625,75,639],"what":"An empty paragraph."}
+    ]},
+    {"file":"italia/ansc/docs/Caratteristiche_servizi/R005_consultazione_ansc.pdf","page":1,"mistakes":[
+      {"kind":"table-headers","bounds":[29,195,754,209],"what":"The header row is data."},
+      {"kind":"tag","bounds":[10,60,832,587],"what":"The headings, the lists and the table are all in one paragraph."}
+    ]},
+    {"file":"GSA/idmanagement.gov/docs/apl-10108-tyco-validation.pdf","page":2,"mistakes":[
+      {"kind":"heading-missing","bounds":[90,689,437,720],"what":"The title."},
+      {"kind":"contrast","bounds":[90,300,295,567],"what":"Light blue headings."},
+      {"kind":"list-label","bounds":[108,576,483,638],"what":"The signs are part of the text."},
+      {"kind":"table-headers","bounds":[90,279,522,528],"what":"The words before the values and the header row are data."},
+      {"kind":"empty","bounds":[90,183,237,548],"what":"Empty paragraphs."}
+    ]},
+    {"file":"GSA/USSM/assets/files/downloads/fm/Financial-Business-Use-Cases-2024/FMCF-2_FFM Business Use Cases 090 Hire-to-Retire_FY 2024 Release.pdf","page":10,"mistakes":[
+      {"kind":"table-headers","bounds":[75,121,720,489],"what":"The header cells have no scope."},
+      {"kind":"empty","bounds":[60,103,717,489],"what":"Empty rows and an empty column stand for the space between the cells."}
+    ]},
+    {"file":"WorldHealthOrganization/who-iris/uploads/9789240093362-eng/9789240093362-eng.pdf","page":36,"mistakes":[
+      {"kind":"heading-missing","bounds":[57,794,263,810],"what":"“3.3.1 Workflow mapping conventions”."},
+      {"kind":"contrast","bounds":[57,794,263,810],"what":"A light blue heading."},
+      {"kind":"table-headers","bounds":[62,521,262,544],"what":"The header cells have no scope."},
+      {"kind":"table-rows","bounds":[57,84,539,376],"what":"Four rows have no cell for the symbol, so the name is below “Symbol”."},
+      {"kind":"picture","bounds":[71,128,144,516],"what":"The symbols have no alternative text."},
+      {"kind":"not-tagged","bounds":[0,45,539,806],"what":"Four symbols, and lines and areas."},
+      {"kind":"link-tag","bounds":[-8,43,30,808],"what":"The links at the side of the page."},
+      {"kind":"link-look","bounds":[262,687,276,700],"what":"Nothing shows that the numbers of the references are links."}
+    ]},
+    {"file":"GSA/Assets.Section508.gov/assets/files/IAAF 2023 Call for Proposals.pdf","page":1,"mistakes":[
+      {"kind":"list-label","bounds":[90,98,540,212],"what":"The signs are part of the text."},
+      {"kind":"empty","bounds":[72,348,77,670],"what":"Empty paragraphs."}
+    ]},
+    {"file":"GSA/USSM/assets/files/Phase 1 Tollgate Review8.30.18.pdf","page":16,"mistakes":[
+      {"kind":"heading-missing","bounds":[29,484,161,515],"what":"The title."},
+      {"kind":"contrast","bounds":[29,484,161,515],"what":"Light green on white."},
+      {"kind":"order","bounds":[29,431,630,515],"what":"The title is read after the page number and the text below it."},
+      {"kind":"read-again","bounds":[342,20,353,29],"what":"The page number."},
+      {"kind":"table-headers","bounds":[130,402,644,414],"what":"The header row is data."},
+      {"kind":"table-layout","bounds":[508,14,712,78],"what":"A table with one column is the frame of a list."},
+      {"kind":"list-label","bounds":[516,19,693,54],"what":"The signs are part of the text."},
+      {"kind":"decoration","bounds":[29,155,691,418],"what":"The lines and areas of the table are in a Span element."}
+    ]},
+    {"file":"canada-ca/PCTF-CCP/Version1_1/Previous_Doc_Versions/FOR-PUBLIC-REVIEW-PSP-PCTF-Version 1.1.pdf","page":22,"mistakes":[
+      {"kind":"read-again","bounds":[54,305,525,704],"what":"The numbers of the lines are read in the middle of the sentences."},
+      {"kind":"list-label","bounds":[54,376,525,704],"what":"The numbers are part of the text."},
+      {"kind":"table-headers","bounds":[95,155,516,299],"what":"The header cells have no scope, and the names of the rows are data."},
+      {"kind":"decoration","bounds":[95,155,516,299],"what":"The lines of the table are in Span elements."}
+    ]},
+    {"file":"uscensusbureau/the-opportunity-project/files/2018-opioids.pdf","page":1,"mistakes":[
+      {"kind":"heading-wrong","bounds":[44,683,309,705],"what":"The heading is only the second line of the title."},
+      {"kind":"heading-wrong","bounds":[26,218,128,231],"what":"Level 5 comes after level 1."},
+      {"kind":"characters","bounds":[26,183,577,651],"what":"The ligatures are lost: “efective”, “Afairs”."},
+      {"kind":"read-again","bounds":[570,34,578,49],"what":"The page number."}
+    ]},
+    {"file":"GSA/Assets.Section508.gov/assets/files/508_Leadership_Core_Competency_Model.pdf","page":1,"mistakes":[
+      {"kind":"hidden-text","bounds":[72,538,410,559],"what":"The title is an artifact."},
+      {"kind":"table-headers","bounds":[73,245,604,524],"what":"The header cells have no scope, and the names of the roles are data."},
+      {"kind":"list-label","bounds":[140,58,722,508],"what":"The signs are part of the text."},
+      {"kind":"not-tagged","bounds":[66,56,725,508],"what":"The lines of the table."}
+    ]},
+    {"file":"CDCgov/influenza-resources/docs/laboratory/LP-519Rev01D - Manual Procedure Illumina DNA Prep Library SOP.pdf","page":7,"mistakes":[
+      {"kind":"heading-missing","bounds":[36,651,169,662],"what":"“Related Procedures”, tagged as an item of a list."},
+      {"kind":"heading-missing","bounds":[36,557,129,568],"what":"“References”, tagged as an item of a list."},
+      {"kind":"heading-missing","bounds":[36,463,135,474],"what":"“Attachments”, tagged as an item of a list."},
+      {"kind":"list-label","bounds":[36,439,524,662],"what":"The numbers are part of the text."},
+      {"kind":"empty","bounds":[36,381,39,427],"what":"Empty paragraphs."}
+    ]},
+    {"file":"codeforamerica/court.atlantaga.gov/pdfs/ModI-(webversion).pdf","page":1,"mistakes":[
+      {"kind":"heading-missing","bounds":[230,735,439,748],"what":"The title."},
+      {"kind":"heading-missing","bounds":[234,501,422,514],"what":"“MODULE ONE REQUIREMENTS”."},
+      {"kind":"heading-missing","bounds":[90,401,260,414],"what":"“Please understand the following:”."},
+      {"kind":"heading-missing","bounds":[108,222,357,235],"what":"“DRESS CODE WILL BE STRICTLY ENFORCED”."},
+      {"kind":"order","bounds":[90,653,545,721],"what":"Three columns are read line by line across the page."},
+      {"kind":"link-missing","bounds":[249,653,545,666],"what":"Two of three e-mail addresses are no links."},
+      {"kind":"list-label","bounds":[108,154,562,472],"what":"The signs and numbers are part of the text."},
+      {"kind":"list-cut","bounds":[144,428,562,472],"what":"The list is directly in another list."},
+      {"kind":"characters","bounds":[144,428,152,472],"what":"The signs of the first list have no meaning in Unicode."},
+      {"kind":"decoration","bounds":[348,85,579,98],"what":"The line for the signature is read as underscores."},
+      {"kind":"empty","bounds":[90,140,336,735],"what":"Empty paragraphs."}
+    ]},
+    {"file":"usds/techfar-hub-website-v3/tech-far-hub/static/assets/files/TechFAR Handbook_2014-08-07.pdf","page":27,"mistakes":[
+      {"kind":"heading-missing","bounds":[72,691,181,704],"what":"“Use of Competition”, tagged as a list with one item."},
+      {"kind":"table-rows","bounds":[66,124,543,679],"what":"The cells with the numbers do not say that they are for two rows."},
+      {"kind":"decoration","bounds":[66,124,543,679],"what":"The lines and areas of the tables are in Span elements."},
+      {"kind":"empty","bounds":[72,110,111,718],"what":"Empty paragraphs."}
+    ]}
    ]}
   ]
 }
