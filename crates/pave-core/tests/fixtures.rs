@@ -7,7 +7,7 @@
 mod fixture_suite;
 
 use pave_core::icc::Profile;
-use pave_core::models::Occurrence;
+use pave_core::models::{IssueGroup, Occurrence};
 use pave_core::Scanner;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -1475,6 +1475,27 @@ fn fonts_that_only_annotations_use_are_checked() {
     let is_about_fonts = |id: &str| id.starts_with("font-") || id.starts_with("unicode-");
     let ids = scan("font-in-appearance-not-shown").issues.into_iter();
     let found: Vec<String> = ids.map(|i| i.id).filter(|id| is_about_fonts(id)).collect();
+    assert_eq!(found, [""; 0]);
+}
+
+/// ISO 32000-1, Table 340: a `Form` element without a `Role` attribute has one child, its field.
+#[test]
+fn form_elements_hold_one_field_or_say_what_they_show() {
+    let scan = |name| Scanner::scan_bytes(&build(name), name, None).expect("scan");
+    let report = scan("tree-form-children");
+    let about_forms = |issue: &&IssueGroup| issue.id.starts_with("form-element/");
+    let found = report.issues.iter().filter(about_forms);
+    let found: Vec<_> = found
+        .map(|i| (i.id.as_str(), i.occurrences.len()))
+        .collect();
+    let expected = [
+        ("form-element/no-field", 3),
+        ("form-element/other-content", 1),
+        ("form-element/several-widgets", 1),
+    ];
+    assert_eq!(found, expected);
+    let ids = scan("tree-form-role").issues.into_iter().map(|i| i.id);
+    let found: Vec<String> = ids.filter(|id| id.contains("orm")).collect();
     assert_eq!(found, [""; 0]);
 }
 

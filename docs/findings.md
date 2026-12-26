@@ -808,11 +808,14 @@ Clauses: ISO 14289-1:2014, 7.18.4; Matterhorn 28-010; WCAG 2.2, 1.3.1 (A)
 
 ### form-element
 
+- `form-element/no-field` fails PDF/UA: Form element has no form field.
+  **Fix:** If people can fill in the field, refer to it from the Form element (`/OBJR`). If the page only shows a filled field, say which kind it is with the attribute `Role` of `PrintField`: `rb`, `cb`, `pb` or `tv`. Delete a Form element that is empty, and tag text that is no field as P.
+- `form-element/other-content` fails PDF/UA: Form element holds more than its form field.
+  **Fix:** Leave only the field in the Form element, and tag the text beside it, such as its label, as P or Span.
 - `form-element/several-widgets` fails PDF/UA: Form element holds more than one form field.
+  **Fix:** Give each form field a Form element of its own.
 
-**Fix:** Give each form field a Form element of its own.
-
-Clauses: ISO 14289-2:2024, 8.10.1
+Clauses: ISO 14289-1:2014, 7.18.4; ISO 32000-1:2008, 14.8.4.5; ISO 14289-2:2024, 8.10.1
 
 ### field-name
 

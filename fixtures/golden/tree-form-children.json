@@ -1,0 +1,283 @@
+{
+  "schemaVersion": "2.1",
+  "detail": "compact",
+  "document": {
+    "fileName": "tree-form-children.pdf",
+    "pages": 1,
+    "sizeBytes": 9425
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 76,
+        "warned": 0,
+        "failed": 7
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "version": "2.2",
+      "level": "AA",
+      "counts": {
+        "passed": 44,
+        "warned": 0,
+        "failed": 1
+      },
+      "coverage": {
+        "partlyChecked": [
+          "1.3.1",
+          "1.3.2",
+          "1.4.3",
+          "1.4.11",
+          "2.4.2",
+          "2.4.3",
+          "3.1.1",
+          "3.1.2",
+          "4.1.2"
+        ],
+        "nothingToCheck": [
+          "1.1.1",
+          "2.4.4",
+          "3.2.1"
+        ],
+        "notChecked": [
+          "1.2.1",
+          "1.2.2",
+          "1.2.3",
+          "1.2.4",
+          "1.2.5",
+          "1.3.3",
+          "1.3.4",
+          "1.3.5",
+          "1.4.1",
+          "1.4.2",
+          "1.4.4",
+          "1.4.5",
+          "1.4.10",
+          "1.4.12",
+          "1.4.13",
+          "2.1.1",
+          "2.1.2",
+          "2.1.4",
+          "2.2.1",
+          "2.2.2",
+          "2.3.1",
+          "2.4.1",
+          "2.4.5",
+          "2.4.6",
+          "2.4.7",
+          "2.4.11",
+          "2.5.1",
+          "2.5.2",
+          "2.5.3",
+          "2.5.4",
+          "2.5.7",
+          "2.5.8",
+          "3.2.2",
+          "3.2.3",
+          "3.2.4",
+          "3.2.6",
+          "3.3.1",
+          "3.3.2",
+          "3.3.3",
+          "3.3.4",
+          "3.3.7",
+          "3.3.8",
+          "4.1.3"
+        ]
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 7,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "link-tagging/wrong-element",
+      "caption": "Link is outside any Link structure element",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.18.5",
+        "Matterhorn 28-011",
+        "WCAG 2.2, 1.3.1 (A)"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 508.0,
+            "right": 120.0,
+            "top": 522.0
+          },
+          "context": "Link to \"https://example.com/\", in element Form"
+        }
+      ]
+    },
+    {
+      "id": "link-description/missing",
+      "caption": "Link has no description (/Contents)",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.18.5",
+        "Matterhorn 28-012",
+        "ISO 32000-1:2008, 14.9.3"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 508.0,
+            "right": 120.0,
+            "top": 522.0
+          },
+          "context": "Link to \"https://example.com/\""
+        }
+      ]
+    },
+    {
+      "id": "form-element/no-field",
+      "caption": "Form element has no form field",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.18.4",
+        "ISO 32000-1:2008, 14.8.4.5"
+      ],
+      "occurrenceCount": 3,
+      "pages": {
+        "1": 2
+      },
+      "documentOccurrences": 1,
+      "occurrences": [
+        {
+          "context": "The element is empty (Document/Form[1])",
+          "element": {
+            "path": "Document/Form[1]",
+            "objectNumber": 10
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 657.6,
+            "right": 129.6,
+            "top": 669.6
+          },
+          "context": "No attribute says what kind of field it shows (/Role)",
+          "element": {
+            "path": "Document/Form[2]",
+            "objectNumber": 11
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 508.0,
+            "right": 120.0,
+            "top": 522.0
+          },
+          "context": "No attribute says what kind of field it shows (/Role)",
+          "element": {
+            "path": "Document/Form[5]",
+            "objectNumber": 20
+          }
+        }
+      ]
+    },
+    {
+      "id": "form-element/other-content",
+      "caption": "Form element holds more than its form field",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.18.4",
+        "ISO 32000-1:2008, 14.8.4.5"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 600.0,
+            "right": 272.0,
+            "top": 639.6
+          },
+          "context": "The element has 2 parts",
+          "element": {
+            "path": "Document/Form[3]",
+            "objectNumber": 12
+          }
+        }
+      ]
+    },
+    {
+      "id": "form-element/several-widgets",
+      "caption": "Form element holds more than one form field",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.18.4"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 540.0,
+            "right": 272.0,
+            "top": 590.0
+          },
+          "context": "The element has 2 fields",
+          "element": {
+            "path": "Document/Form[4]",
+            "objectNumber": 15
+          }
+        }
+      ]
+    }
+  ]
+}

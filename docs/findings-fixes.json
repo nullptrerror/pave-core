@@ -121,6 +121,8 @@
   "Forms": {
     "widget-tagging": "Put the form field into a Form element, with an object reference (`/OBJR`) to it.",
     "form-element": "Give each form field a Form element of its own.",
+    "form-element/no-field": "If people can fill in the field, refer to it from the Form element (`/OBJR`). If the page only shows a filled field, say which kind it is with the attribute `Role` of `PrintField`: `rb`, `cb`, `pb` or `tv`. Delete a Form element that is empty, and tag text that is no field as P.",
+    "form-element/other-content": "Leave only the field in the Form element, and tag the text beside it, such as its label, as P or Span.",
     "field-name": "Write what to fill in into the tooltip of the field (`/TU`), such as \"Date of birth\".",
     "field-name-quality": "Replace the tooltip (`/TU`) by one that says what to fill in, such as \"Date of birth\".",
     "field-label/missing": "Put the visible label into a Lbl inside the Form element, or write a description into `/Contents` of the field.",

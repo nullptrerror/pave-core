@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **500**
+Total fixtures: **502**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -474,6 +474,8 @@ Total fixtures: **500**
 | `pdfs/tree-bare-mcid-tr.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a bare MCID kid (no /Pg on it or above) in a table row |
 | `pdfs/tree-bare-mcids-mixed.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | bare MCID kids (no /Pg on them or above) in the Document element, a Sect, a Figure, a Span, a list item and a row |
 | `pdfs/tree-entry-not-found.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a page whose /StructParents key is not in the parent tree |
+| `pdfs/tree-form-children.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | five Form elements without a Role attribute that hold more or less than one form field (ISO 32000-1, Table 340): nothing, only text, a field with its label, two fields, and a link |
+| `pdfs/tree-form-role.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Form element with one field, and Form elements whose Role attribute says what kind of field their text shows (ISO 32000-1, Tables 340 and 348) |
 | `pdfs/tree-grandparent-type-wrong.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a paragraph in a Div in a Sect whose /Type is /Sect |
 | `pdfs/tree-heading-objr-missing-page.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a heading whose Form kid refers to a text field with /Pg naming a non-existent object |
 | `pdfs/tree-inconsistent-entry.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | the parent tree gives the paragraph's MCID to the heading |

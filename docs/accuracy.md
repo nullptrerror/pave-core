@@ -52,10 +52,10 @@ The files above are made for tests. These are PDFs with tags from the tests of 2
 
 | Real documents | Count |
 | --- | --- |
-| Clauses that fail in both | 1392 |
-| Clauses that only fail in veraPDF 1.30.4 | 99 |
+| Clauses that fail in both | 1404 |
+| Clauses that only fail in veraPDF 1.30.4 | 87 |
 | Clauses that only fail in PAVE | 180 |
-| Documents without a difference | 152 of 360 |
+| Documents without a difference | 156 of 360 |
 
 <!-- END documents -->
 
@@ -84,7 +84,7 @@ The files above are made for tests. These are PDFs with tags from the tests of 2
 | 7.16 | 1 | 0 | 0 |
 | 7.18.1 | 83 | 0 | 5 ([example](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/signatures/ETSI.CAdES.detached/testPAdES_BB.pdf)) |
 | 7.18.3 | 104 | 0 | 0 |
-| 7.18.4 | 54 | 12 ([example](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/issue9972-1.pdf)) | 1 ([example](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/signatures/adbe.pkcs7.detached/usageRights.pdf)) |
+| 7.18.4 | 66 | 0 | 1 ([example](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/signatures/adbe.pkcs7.detached/usageRights.pdf)) |
 | 7.18.5 | 70 | 0 | 0 |
 | 7.20 | 1 | 0 | 0 |
 | 7.21.3.2 | 14 | 0 | 1 ([example](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/bug1365930.pdf)) |
@@ -105,7 +105,6 @@ These are the differences that we have looked at:
 | --- | --- | --- |
 | 7.21.7 | veraPDF | Marks in ZapfDingbats without `/ToUnicode`, mostly in check boxes. PAVE takes the characters from Adobe's list for this font. ISO 32000-1, 9.10.2 does not name that list, so veraPDF is closer to the text. |
 | 7.2 | veraPDF | In 13 documents, a language in upper case, such as `EN-GB`. Upper and lower case mean the same in a language tag (RFC 5646, 2.1.1), so **PAVE is right**. In 7, a table with rows or columns of different lengths, for which PAVE only has a warning. In one, descriptions of fields whose language PAVE takes from the structure, and in one, the metadata of an embedded object, which PAVE does not look at. |
-| 7.18.4 | veraPDF | A `Form` element with more than its field. **PAVE has no rule for that yet.** |
 | 7.21.4.2 | veraPDF | `/CIDSet` leaves out glyphs that are empty in the font. PAVE only asks for those with an outline. This was looked at for 10 of the 11 documents. |
 | 6.1 | veraPDF | The file starts with a version that PDF 1.7 does not have, such as `%PDF-2.0`. **PAVE has no rule for that yet.** |
 | 5 | PAVE | The document has no metadata at all. veraPDF names only 7.1 for that, and PAVE also the entry for PDF/UA that is missing with it. |
@@ -125,6 +124,7 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-26 | Form elements hold one field and nothing else | 233 | 181 | 29 | 42 | 1404 of 1491 | 180 |
 | 2026-12-25 | [fix(fonts): check the fonts that only annotations use](https://github.com/nullptrerror/pave-core/commit/5fc9622) | 233 | 181 | 29 | 42 | 1392 of 1491 | 180 |
 | 2026-12-25 | [Columns that are read across are a warning](https://github.com/nullptrerror/pave-core/commit/077ab82) | 233 | 181 | 29 | 42 | 1337 of 1491 | 180 |
 | 2026-12-25 | [Each finding for PDF/UA names its clause](https://github.com/nullptrerror/pave-core/commit/3710f9a) | 233 | 181 | 28 | 42 | 1337 of 1491 | 180 |

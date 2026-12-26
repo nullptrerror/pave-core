@@ -15,7 +15,7 @@ use crate::rules::annotations::is_type;
 use crate::rules::placeholder::is_no_description;
 use crate::rules::readable::Readable;
 use crate::rules::tag_use::kids_of;
-use crate::structure_model::{ContentRef, Kid, StructureModel};
+use crate::structure_model::{kids, ContentRef, Kid, StructureModel};
 use lopdf::Object;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::Range;
@@ -40,6 +40,7 @@ pub fn check_tags(
             "Figure" => check_figure(model, index, collector),
             "TOCI" => check_toci_links(model, index, collector),
             "Table" => check_table(model, readable, index, part, collector),
+            "Form" => check_form(model, index, part, collector),
             _ => {}
         }
         if element.mapped != "Figure" {
@@ -134,6 +135,55 @@ fn check_figure(model: &StructureModel, index: usize, collector: &mut IssueColle
             UA_WCAG,
         ),
     }
+}
+
+/// Checks `form-element`: a `Form` element has one form field (ISO 14289-2, 8.10.1). Before PDF 2.0
+/// it has nothing else, unless a `Role` attribute says what kind of field its content shows
+/// (ISO 32000-1, Table 340).
+fn check_form(model: &StructureModel, index: usize, part: u32, collector: &mut IssueCollector) {
+    let annotations = model.annotations(index);
+    let fields = annotations
+        .filter(|a| is_type(model.doc, a, b"Widget"))
+        .count();
+    let parts = model.elements[index].kids.len();
+    let has_role = || {
+        let role = model.owned_attribute(index, "PrintField", b"Role");
+        role.is_some()
+    };
+    let is_right = match part {
+        2 => fields <= 1,
+        _ => (fields, parts) == (1, 1) || has_role(),
+    };
+    if is_right {
+        return collector.record_pass(UA);
+    }
+    // A child that cannot be read is a finding of its own.
+    if parts == 0 && !kids(model.doc, model.node_of(index).dict).is_empty() {
+        return;
+    }
+    let (id, message, context) = match (fields, parts) {
+        (2.., _) => (
+            "form-element/several-widgets",
+            "Form element holds more than one form field",
+            format!("The element has {fields} fields"),
+        ),
+        (1, _) => (
+            "form-element/other-content",
+            "Form element holds more than its form field",
+            format!("The element has {parts} parts"),
+        ),
+        (_, 0) => (
+            "form-element/no-field",
+            "Form element has no form field",
+            "The element is empty".to_string(),
+        ),
+        _ => (
+            "form-element/no-field",
+            "Form element has no form field",
+            "No attribute says what kind of field it shows (/Role)".to_string(),
+        ),
+    };
+    collector.add_element_issue_with(model, index, id, message, "failed", UA, context);
 }
 
 /// Checks `toc-link`: every `TOCI` should contain exactly one `Link` descendant

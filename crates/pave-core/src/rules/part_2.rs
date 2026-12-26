@@ -35,7 +35,7 @@ pub fn check_part_2(
     for index in 0..model.elements.len() {
         check_type(model, index, collector);
         check_namespace(model, index, collector);
-        check_annotations_inside(model, index, collector);
+        check_links_inside(model, index, collector);
         check_private_use(model, index, collector);
     }
     let destinations = Openings::new(ctx);
@@ -210,48 +210,25 @@ fn check_namespace(model: &StructureModel, index: usize, collector: &mut IssueCo
     }
 }
 
-/// form-element (8.10.1): a `Form` has one widget. link-target (8.2.5.20): links to different
-/// targets are in different elements.
-fn check_annotations_inside(model: &StructureModel, index: usize, collector: &mut IssueCollector) {
-    let element = &model.elements[index];
-    let (is_form, is_link) = match element.mapped.as_str() {
-        "Form" => (true, false),
-        "Link" | "Reference" => (false, true),
-        _ => return,
-    };
-    let annotations = model.annotations(index);
-    if is_form {
-        let widgets = annotations
-            .clone()
-            .filter(|a| is_type(model.doc, a, b"Widget"))
-            .count();
-        if widgets > 1 {
-            collector.add_element_issue_with(
-                model,
-                index,
-                "form-element/several-widgets",
-                "Form element holds more than one form field",
-                "failed",
-                UA,
-                format!("The element has {widgets} fields"),
-            );
-        }
+/// link-target (8.2.5.20): links to different targets are in different elements.
+fn check_links_inside(model: &StructureModel, index: usize, collector: &mut IssueCollector) {
+    if !matches!(model.elements[index].mapped.as_str(), "Link" | "Reference") {
+        return;
     }
-    if is_link {
-        let mut targets = annotations
-            .filter(|a| is_type(model.doc, a, b"Link"))
-            .map(|link| target(model.doc, link));
-        let first = targets.next();
-        if first.is_some_and(|first| targets.any(|other| !is_same_target(&other, &first))) {
-            collector.add_element_issue(
-                model,
-                index,
-                "link-target/mixed",
-                "Links to different targets share one element",
-                "failed",
-                UA,
-            );
-        }
+    let links = model.annotations(index);
+    let mut targets = links
+        .filter(|a| is_type(model.doc, a, b"Link"))
+        .map(|link| target(model.doc, link));
+    let first = targets.next();
+    if first.is_some_and(|first| targets.any(|other| !is_same_target(&other, &first))) {
+        collector.add_element_issue(
+            model,
+            index,
+            "link-target/mixed",
+            "Links to different targets share one element",
+            "failed",
+            UA,
+        );
     }
 }
 
