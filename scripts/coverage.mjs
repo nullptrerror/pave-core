@@ -17,6 +17,7 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
+const ISSUES = 'https://github.com/nullptrerror/pave-core/issues';
 
 /** How a finding shows: a failure of the standard, or a warning that asks a person to look. */
 const strongest = (a, b) => (a === 'failed' || b === 'failed' ? 'failed' : 'warning');
@@ -50,19 +51,21 @@ export function findingsByClause(reports, examples = {}) {
 }
 
 /** Adds the findings to the entries of docs/coverage.json: `[{ group, number, by, text, findings }]`. */
-export function entriesOf({ matterhorn, wcag, notes = {} }, found) {
+export function entriesOf({ matterhorn, wcag, notes = {}, issues = {} }, found) {
   const own = (clause) => Object.entries(found[clause] ?? {}).sort(([a], [b]) => (a < b ? -1 : 1));
   const conditions = Object.entries(matterhorn).flatMap(([group, all]) =>
     Object.entries(all).map(([number, [by, text]]) => ({
-      group, number, by, text, note: notes[number], findings: own(`Matterhorn ${number}`),
+      group, number, by, text, note: notes[number], issue: issues[number], findings: own(`Matterhorn ${number}`),
     })));
   const criteria = Object.entries(wcag).map(([number, [level, text]]) => ({
-    group: 'WCAG', number, by: level, text, note: notes[number], findings: own(`WCAG 2.2, ${number}`),
+    group: 'WCAG', number, by: level, text, note: notes[number], issue: issues[number], findings: own(`WCAG 2.2, ${number}`),
   }));
   const known = new Set([...conditions.map((c) => `Matterhorn ${c.number}`), ...criteria.map((c) => `WCAG 2.2, ${c.number}`)]);
   // The enhanced contrast of level AAA is advice, and not part of the result.
   const unknown = Object.keys(found).filter((clause) => /^(Matterhorn|WCAG)/.test(clause) && !known.has(clause) && clause !== 'WCAG 2.2, 1.4.6');
   if (unknown.length) throw new Error(`docs/coverage.json does not have ${unknown.join(', ')}`);
+  const done = [...conditions, ...criteria].filter(({ issue, findings }) => issue && findings.length);
+  if (done.length) throw new Error(`${done[0].number} has a finding now. Delete its line under "issues" in docs/coverage.json`);
   return { conditions, criteria };
 }
 
@@ -128,7 +131,8 @@ export function pageWith({ conditions, criteria }, history = []) {
   const missing = (entries) => entries.filter(({ findings }) => !findings.length);
   const found = (entries) => entries.filter(({ findings }) => findings.length);
   const findingRows = (entries) => found(entries).map(({ number, text, findings }) => [number, text, findings.map(link).join(', ')]);
-  const missingRows = (entries) => missing(entries).map(({ number, text, note }) => [number, note ? `${text}. ${note}` : text]);
+  const wanted = ({ text, note, issue }) => [note ? `${text}. ${note}` : text, issue && `([help wanted](${ISSUES}/${issue}))`].filter(Boolean).join(' ');
+  const missingRows = (entries) => missing(entries).map((entry) => [entry.number, wanted(entry)]);
   return `${[
     '# What PAVE looks for, and what not yet',
     '',
@@ -157,7 +161,7 @@ export function pageWith({ conditions, criteria }, history = []) {
     '',
     '## Nothing yet',
     '',
-    'For many of these, a program can still notice a typical case and ask a person to look. If you have an idea for one, or a PDF that shows it, [contributing](../CONTRIBUTING.md) says how to send it.',
+    'For many of these, a program can still notice a typical case and ask a person to look. If you have an idea for one, or a PDF that shows it, [contributing](../CONTRIBUTING.md) says how to send it. "Help wanted" leads to a description of how it could be done.',
     '',
     '### What a program can decide',
     '',
@@ -169,7 +173,7 @@ export function pageWith({ conditions, criteria }, history = []) {
     '',
     '### Criteria of WCAG',
     '',
-    ...table(['WCAG', 'Criterion', 'Level'], missing(criteria).map(({ number, text, by }) => [number, text, by])),
+    ...table(['WCAG', 'Criterion', 'Level'], missing(criteria).map((entry) => [entry.number, wanted(entry), entry.by])),
     '',
     '## With a finding',
     '',
