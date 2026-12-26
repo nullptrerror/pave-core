@@ -24,11 +24,11 @@ const isOnlyInPave = ({ status, standards }) => status === 'warning' || (status 
 
 const nameOf = (source, path) => `${new URL(source).pathname.slice(1)}/${path}`;
 
+/** The names of all documents, in the order of `sources`. */
+export const namesOf = (sources) => sources.flatMap(({ source, files }) => Object.keys(files).map((path) => nameOf(source, path)));
+
 /** All documents as names with their findings. `reports` has the order of `sources`. */
-export function reportsByName(sources, reports) {
-  const names = sources.flatMap(({ source, files }) => Object.keys(files).map((path) => nameOf(source, path)));
-  return new Map(names.map((name, i) => [name, reports[i] ?? []]));
-}
+export const reportsByName = (sources, reports) => new Map(namesOf(sources).map((name, i) => [name, reports[i] ?? []]));
 
 /** The place of an occurrence. Its box has the left, bottom, right and top side. */
 export function placeOf(file, { pageNumber, bounds, element, context }) {

@@ -22,11 +22,13 @@ This takes a few minutes, and no code.
 
 ### What does PAVE miss?
 
-Nobody can ask a program what it does not see. So [30 pages](docs/accuracy.md#mistakes-on-whole-pages) have a list of everything that is wrong there, written down **before** a look at the report. The more pages, the better we know where to go on.
+Nobody can ask a program what it does not see. So [60 pages](docs/accuracy.md#mistakes-on-whole-pages) have a list of everything that is wrong there, written down **before** a look at the report. The more pages, the better we know where to go on.
 
-1. Take a page of [`accuracy/pages.json`](accuracy/pages.json), or any other page of a document in [`accuracy/documents.json`](accuracy/documents.json).
+1. Take any page of [`accuracy/pages.json`](accuracy/pages.json).
 2. Look at the page and at its tags. Any program that shows tags will do, or this one: `cargo run --release -p pave-core --example page_tags -- document.pdf 3` for page 3. Do not scan it with PAVE yet.
 3. Is something missing in the list, or is something in it no mistake? Change it. Then add `"checked": "your name on GitHub"` to the page.
+
+For new pages, `node scripts/accuracy-draw.mjs` says which ones are next, so that nobody chooses those that PAVE is good at.
 
 Each mistake has a `kind`, which the start of the file explains, and its place as left, bottom, right and top. GitHub counts what PAVE finds as soon as you open the pull request.
 

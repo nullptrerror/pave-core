@@ -11,9 +11,12 @@
 //!
 //! The numbers are the left, bottom, right and top side of a place, as in `accuracy/judged.json`.
 
+use lopdf::{Dictionary, Document, ObjectId};
 use pave_core::content_model::{self, union, union_all, Leaf, LeafKind, PageContent};
 use pave_core::context::ValidationContext;
-use pave_core::pdf_utils::{get_dict, get_dict_entry, get_str, load_document_bounded};
+use pave_core::pdf_utils::{
+    get_dict, get_dict_entry, get_rect_resolved, get_str, load_document_bounded,
+};
 use pave_core::structure_model::{ContentRef, Kid, StructureModel};
 use pave_core::Bounds;
 use std::collections::HashMap;
@@ -29,6 +32,42 @@ struct Page<'a> {
 fn place(bounds: Option<Bounds>) -> String {
     let sides = |b: Bounds| [b.left, b.bottom, b.right, b.top].map(|side| side.round() as i64);
     bounds.map_or(String::new(), |bounds| format!(" {:?}", sides(bounds)))
+}
+
+/// The dictionary above a field.
+fn parent<'a>(doc: &'a Document, dict: &'a Dictionary) -> Option<&'a Dictionary> {
+    get_dict(doc, get_dict_entry(doc, dict, b"Parent")?)
+}
+
+/// The kind of a link, field or comment with its texts and its place.
+fn annotation(doc: &Document, dict: &Dictionary) -> String {
+    let name = |key| get_dict_entry(doc, dict, key).and_then(|name| name.as_name().ok());
+    let kind = String::from_utf8_lossy(name(b"Subtype").unwrap_or(b"object"));
+    let text = |dict, key: &str| get_dict_entry(doc, dict, key.as_bytes()).and_then(get_str);
+    // A button of a group has its names in the field above it.
+    let inherited = |key| {
+        let mut fields = std::iter::successors(Some(dict), |dict| parent(doc, dict)).take(8);
+        fields.find_map(|field| text(field, key))
+    };
+    let action = get_dict_entry(doc, dict, b"A").and_then(|action| get_dict(doc, action));
+    let texts = [
+        ("Contents", text(dict, "Contents")),
+        ("TU", inherited("TU")),
+        ("T", inherited("T")),
+        ("URI", action.and_then(|action| text(action, "URI"))),
+    ];
+    let texts = texts
+        .into_iter()
+        .filter_map(|(key, text)| Some(format!(" {key} {:?}", text?)));
+    let rect = dict.get(b"Rect").ok();
+    let sides = rect.and_then(|rect| get_rect_resolved(doc, rect));
+    let bounds = sides.map(|[left, bottom, right, top]| Bounds {
+        left: left.min(right),
+        bottom: bottom.min(top),
+        right: left.max(right),
+        top: bottom.max(top),
+    });
+    format!("{kind}{}{}", texts.collect::<String>(), place(bounds))
 }
 
 /// What some leaves show, as a text in quotation marks and the numbers of pictures and drawings.
@@ -107,18 +146,32 @@ impl Page<'_> {
         }
         let doc = self.model.doc;
         let dict = get_dict(doc, doc.get_object(*object).ok()?)?;
-        let name = |key| get_dict_entry(doc, dict, key).and_then(|name| name.as_name().ok());
-        let kind = String::from_utf8_lossy(name(b"Subtype").unwrap_or(b"object"));
-        let texts = [("Contents", dict), ("TU", dict), ("T", dict)];
-        let action = get_dict_entry(doc, dict, b"A").and_then(|action| get_dict(doc, action));
-        let texts = texts
-            .into_iter()
-            .chain(action.map(|action| ("URI", action)));
-        let texts = texts.filter_map(|(key, dict)| {
-            let text = get_dict_entry(doc, dict, key.as_bytes()).and_then(get_str)?;
-            Some(format!(" {key} {text:?}"))
+        Some(format!("-> {}", annotation(doc, dict)))
+    }
+
+    /// The links, fields and comments of the page that are in no element.
+    fn untagged_annotations(&self, page: ObjectId) -> Vec<String> {
+        let doc = self.model.doc;
+        let contents = self.model.elements.iter().flat_map(|e| &e.content);
+        let tagged: Vec<ObjectId> = contents
+            .filter_map(|content| match content {
+                ContentRef::Objr { object, .. } => Some(*object),
+                _ => None,
+            })
+            .collect();
+        let page = doc
+            .get_object(page)
+            .ok()
+            .and_then(|page| get_dict(doc, page));
+        let list = page.and_then(|page| get_dict_entry(doc, page, b"Annots"));
+        let list = list.and_then(|list| list.as_array().ok());
+        let others = list.into_iter().flatten().filter(|one| {
+            let id = one.as_reference().ok();
+            !id.is_some_and(|id| tagged.contains(&id))
         });
-        Some(format!("-> {kind}{}", texts.collect::<String>()))
+        others
+            .filter_map(|one| Some(format!("  {}", annotation(doc, get_dict(doc, one)?))))
+            .collect()
     }
 
     /// The lines for the element `index` and those in it, or none if it has nothing on this page.
@@ -247,6 +300,8 @@ fn main() -> Result<(), String> {
     }
     println!("\nTags\n\n{}", lines.join("\n"));
     println!("\nArtifacts\n\n{}", page.others(true).join("\n"));
-    println!("\nNot tagged\n\n{}", page.others(false).join("\n"));
+    let mut others = page.others(false);
+    others.extend(page.untagged_annotations(ctx.pages[&number]));
+    println!("\nNot tagged\n\n{}", others.join("\n"));
     Ok(())
 }

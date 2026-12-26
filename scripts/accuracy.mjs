@@ -25,7 +25,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { changedDocuments, idOf, measureDocuments, totalsOfDocuments, writtenDocuments } from './accuracy-documents.mjs';
 import { idOfJudged, judgedKinds, readJudged, reportsByName, totalsOfJudged } from './accuracy-judged.mjs';
 import { pageWith } from './accuracy-page.mjs';
-import { idOfPages, judgedPages, readPages, totalsOfPages } from './accuracy-pages.mjs';
+import { figuresOfPages, judgedPages, readPages, totalsOfPages } from './accuracy-pages.mjs';
 import { readReasons, reasonsOfDocuments } from './accuracy-reasons.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -266,13 +266,16 @@ function judgedSummary(kinds) {
 }
 
 /** What PAVE says about the mistakes on whole pages. */
-function pagesSummary(pages) {
-  const { found, unplaced, missed } = totalsOfPages(pages);
-  const rest = Map.groupBy(pages.flatMap((page) => page.rest), ({ id }) => id);
+function pagesSummary(pageSets) {
+  const totals = [...pageSets].reverse().map(({ drawn, pages }) => {
+    const { found, unplaced, missed } = totalsOfPages(pages);
+    return [drawn, pages.length, found, unplaced, missed];
+  });
+  const rest = Map.groupBy(pageSets.flatMap(({ pages }) => pages).flatMap((page) => page.rest), ({ id }) => id);
   const rows = [...rest].map(([id, places]) => [`\`${id}\``, places.length, places[0].file, places[0].page]).sort(([a], [b]) => (a < b ? -1 : 1));
   return [
     '## Mistakes on whole pages',
-    table(['Found', 'Found without the place', 'Missed'], [[found, unplaced, missed]]),
+    table(['Drawn', 'Pages', 'Found', 'Found without the place', 'Missed'], totals),
     `<details>\n<summary>What PAVE reports there besides</summary>\n\n${table(['Finding', 'Places', 'Example', 'Page'], rows)}\n\n</details>`,
   ].join('\n\n');
 }
@@ -288,15 +291,15 @@ export function measureAll(pave, folder) {
   const named = reportsByName(documents.sources, reports);
   const judgements = readJudged();
   const judged = judgedKinds(judgements, named);
-  const { kinds, pages: ofPages } = readPages();
-  const pages = judgedPages({ kinds, pages: ofPages }, named);
+  const { kinds, sets: drawings } = readPages();
+  const pageSets = drawings.map(({ drawn, pages }) => ({ drawn, pages: judgedPages(kinds, pages, named) }));
   const figures = {
     ...results,
     documents: { commit: idOf(documents), totals: totalsOfDocuments(documents.sources) },
     judged: { commit: idOfJudged(judgements), totals: totalsOfJudged(judged) },
-    pages: { commit: idOfPages(ofPages), totals: totalsOfPages(pages) },
+    ...figuresOfPages(pageSets),
   };
-  return { sets, results, documents, judged, kinds, pages, figures };
+  return { sets, results, documents, judged, kinds, pageSets, figures };
 }
 
 function summary(results, before) {
@@ -321,12 +324,12 @@ function main() {
   }
   if (!options.pave) throw new Error('--pave is needed: the path of the program.');
   const measured = measureAll(resolve(options.pave), resolve(options.sets));
-  const { results, documents, judged, pages } = measured;
+  const { results, documents, judged, pageSets } = measured;
   const earlier = (path) => {
     const file = options.before ? join(options.before, basename(path)) : path;
     return existsSync(file) ? read(file) : {};
   };
-  const text = `${summary(results, earlier(RESULTS))}\n\n${documentsSummary(earlier(DOCUMENTS), documents)}\n\n${judgedSummary(judged)}\n\n${pagesSummary(pages)}`;
+  const text = `${summary(results, earlier(RESULTS))}\n\n${documentsSummary(earlier(DOCUMENTS), documents)}\n\n${judgedSummary(judged)}\n\n${pagesSummary(pageSets)}`;
   console.log(text);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text}\n`);
 

@@ -4,9 +4,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { drawPages } from './accuracy-draw.mjs';
 import { canBeMeasured, changedParts, withFigures } from './accuracy-history.mjs';
 import { chart, missedMistakes, pagesTable } from './accuracy-page.mjs';
-import { judgedPages, readPages, totalsOfPages } from './accuracy-pages.mjs';
+import { figuresOfPages, judgedPages, readPages, totalsOfPages } from './accuracy-pages.mjs';
 
 const FILE = 'o/r/a.pdf';
 const kinds = {
@@ -18,7 +19,7 @@ const at = (pageNumber, bounds) => {
   return { pageNumber, ...(bounds && { bounds: { left, bottom, right, top } }), element: { path: 'Document/P' } };
 };
 const issue = (id, ...occurrences) => ({ id, status: 'warning', standards: ['quality'], occurrences });
-const judge = (mistakes, ...issues) => judgedPages({ kinds, pages: [{ file: FILE, page: 2, mistakes }] }, new Map([[FILE, issues]]))[0];
+const judge = (mistakes, ...issues) => judgedPages(kinds, [{ file: FILE, page: 2, mistakes }], new Map([[FILE, issues]]))[0];
 const heading = { kind: 'heading', bounds: [10, 100, 110, 120] };
 
 test('a finding counts if it says the same about the same place', () => {
@@ -59,13 +60,44 @@ test('the page counts the mistakes, and starts with what PAVE misses the most', 
     { file: FILE, page: 3, checked: 'somebody', mistakes: [] },
   ];
   assert.deepEqual(totalsOfPages(pages), { pages: 2, found: 1, unplaced: 1, missed: 1, checked: 1 });
-  const lines = pagesTable(pages, kinds).split('\n');
-  assert.match(lines[0], /^\*\*PAVE finds 1 of 3 mistakes on 2 pages at their place \(33\.3 %\)\.\*\* .* It misses 1\. Pages checked by a person: 1\.$/);
-  assert.deepEqual(lines.slice(-2), ['| A heading has no heading tag. | 2 | 0 | 1 | 1 |', '| A picture has no text. | 1 | 1 | 0 | 0 |']);
+  const earlier = [{ file: FILE, page: 4, mistakes: [picture] }];
+  const lines = pagesTable([{ drawn: '2026-12-01T10:00Z', pages: earlier }, { drawn: '2026-12-26T07:01Z', pages }], kinds).split('\n');
+  assert.match(lines[0], /^\*\*PAVE finds 1 of 3 mistakes on the 2 newest pages at their place \(33\.3 %\)\.\*\* .* It misses 1\. Pages checked by a person: 1\.$/);
+  assert.deepEqual(lines.slice(4, 6), ['| 2026-12-26 07:01 UTC | 2 | 3 | 1 (33.3 %) | 1 | 1 |', '| 2026-12-01 10:00 UTC | 1 | 1 | 1 (100.0 %) | 0 | 0 |']);
+  assert.deepEqual(lines.slice(-2), ['| A heading has no heading tag. | 2 | 0 | 1 | 1 |', '| A picture has no text. | 2 | 2 | 0 | 0 |']);
   const sources = [{ source: 'https://github.com/o/r', commit: 'c1', files: { 'a.pdf': {} } }];
   assert.deepEqual(missedMistakes(pages, kinds, { sources }).split('\n').slice(2), [
     '| A heading has no heading tag. | 2 | [a.pdf](https://github.com/o/r/blob/c1/a.pdf), p. 2 | The title. (10 100 110 120)<br>“One”. (10 100 110 120) |',
   ]);
+});
+
+test('the newest pages are counted apart from those before them', () => {
+  const pageOf = (page, ...outcomes) => ({ file: FILE, page, mistakes: outcomes.map((outcome) => ({ ...heading, what: 'A title.', outcome })) });
+  const sets = [[pageOf(1, 'found')], [pageOf(2, 'missed')], [pageOf(3, 'found', 'missed')]].map((pages) => ({ drawn: '', pages }));
+  const { pages, earlierPages } = figuresOfPages(sets);
+  assert.deepEqual([pages.totals.found, pages.totals.missed], [1, 1]);
+  assert.deepEqual([earlierPages.totals.found, earlierPages.totals.missed], [1, 1]);
+  assert.equal(figuresOfPages(sets.slice(0, 1)).earlierPages, undefined);
+  // What PAVE says about the pages does not change which ones they are.
+  assert.equal(figuresOfPages([{ drawn: '', pages: [pageOf(3, 'missed', 'missed')] }]).pages.commit, pages.commit);
+});
+
+test('the next pages are the same for everybody, and none of them is there twice', () => {
+  const treeOf = (words) => `Document\n  P "${'word '.repeat(words)}"`;
+  const files = Array.from({ length: 30 }, (_, i) => `o/${i % 3 ? 'many' : 'few'}/${i}.pdf`);
+  const trees = new Map(files.map((file, i) => [file, i === 7 ? treeOf(3) : `${treeOf(50)} ${i === 9 ? 0 : i}`]));
+  const tagsOf = (file, page) => (file.endsWith('/4.pdf') ? null : `Page ${page} of 1\n\nTags\n\n${trees.get(file)}\n\nArtifacts\n\n`);
+  const names = (drawn, list = files) => drawPages(list, drawn, 30, tagsOf).map(({ file }) => file);
+  const first = names([]);
+  assert.deepEqual(names([], [...files].reverse()), first);
+  // Four of each project, without the file that cannot be read, the page with few words and the copy.
+  assert.equal(first.length, 8);
+  const second = names(first.map((file) => ({ file, page: 1 })));
+  assert.ok(second.length > 0 && !second.some((file) => first.includes(file)));
+  const all = [...first, ...second];
+  assert.ok(!all.includes('o/many/4.pdf') && !all.includes('o/many/7.pdf'));
+  // One of the two pages with the same tags is enough, also in another set.
+  assert.deepEqual(names([{ file: 'o/few/0.pdf', page: 1 }], ['o/few/0.pdf', 'o/few/9.pdf']), []);
 });
 
 test('an old version keeps its date and name, and gets the figures of today', () => {
@@ -89,7 +121,11 @@ test('the chart has a line for the pages from the first version that was measure
 });
 
 test('each mistake has a kind, a place and a description, and each kind names findings that exist', () => {
-  const { kinds: all, pages } = readPages();
+  const { kinds: all, sets } = readPages();
+  const pages = sets.flatMap((set) => set.pages);
+  const times = sets.map(({ drawn }) => drawn);
+  assert.deepEqual(times, [...times].sort());
+  for (const time of times) assert.match(time, /^\d{4}-\d\d-\d\dT\d\d:\d\dZ$/);
   const text = readFileSync(new URL('../docs/findings.md', import.meta.url), 'utf8');
   // The page has one part for all rules about elements in the wrong place, such as `nesting-P`.
   const exists = (id) => text.includes(id.endsWith('*') ? `### ${id.replace(/(-[A-Z]\w*)?\/?\*$/, '')}` : `\`${id}\``);
