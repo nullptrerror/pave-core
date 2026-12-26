@@ -8,6 +8,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 - Installation with `pip install pave-cli`, since 0.3.1.
 - [A page with all findings](https://github.com/nullptrerror/pave-core/blob/main/docs/findings.md), what each means and how to fix it.
+- [A page about what PAVE looks for, and what not yet](https://github.com/nullptrerror/pave-core/blob/main/docs/coverage.md): every way in which a file can break PDF/UA-1, and every criterion of WCAG 2.2 AA.
 - [Laws and standards](https://github.com/nullptrerror/pave-core/blob/main/docs/laws.md): what the ADA, Section 508 and EN 301 549 ask of a PDF.
 - [A guide for AI assistants](https://github.com/nullptrerror/pave-core/blob/main/docs/assistants.md) that check PDFs or report problems.
 - [A form to send a PDF](https://github.com/nullptrerror/pave-core/issues/new?template=1-pdf.yml), and a folder for PDFs that people add to the tests.
@@ -22,7 +23,6 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 - **The fonts of form fields and other annotations are checked,** not only those of the pages: whether they are embedded, their encoding, and whether their characters have a Unicode value. Many forms use ZapfDingbats for check marks without embedding it. PDF/UA does not allow that, and these files now fail it. The results for WCAG stay the same.
 - **Text with too little contrast is listed once for each line** instead of once for each piece that the file paints, and the finding quotes the text. In PDFs from browsers, a piece is often a single letter: one pale sentence was 32 findings and is one now. The same goes for text whose contrast is unknown.
 - **Each finding for PDF/UA names the clause behind it.** Those about elements at a place where they may not be, such as a paragraph right inside a table, named none of PDF/UA-1. Findings about fonts also name their own condition of the Matterhorn Protocol instead of a shared one or none.
-- The finding about `/Suspects` names condition 08-003, its number in version 1.1 of the Matterhorn Protocol.
 
 ## 0.3.1
 

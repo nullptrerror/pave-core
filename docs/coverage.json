@@ -1,0 +1,263 @@
+{
+  "matterhorn": {
+    "01 Content and artifacts": {
+      "01-001": ["person", "Something that is no content, such as a decoration, is tagged"],
+      "01-002": ["person", "Content is marked as an artifact"],
+      "01-003": ["program", "An artifact is inside tagged content"],
+      "01-004": ["program", "Tagged content is inside an artifact"],
+      "01-005": ["program", "Content is neither tagged nor an artifact"],
+      "01-006": ["person", "A tag or its attributes do not fit the content"],
+      "01-007": ["program", "The file says that its tags may be wrong"]
+    },
+    "02 Role mapping": {
+      "02-001": ["program", "A custom type leads to no standard type"],
+      "02-002": ["person", "A custom type is mapped to a type with another meaning"],
+      "02-003": ["program", "Mappings go in a circle"],
+      "02-004": ["program", "A standard type is mapped to another one"]
+    },
+    "03 Flickering": {
+      "03-001": ["person", "An action makes something flicker"],
+      "03-002": ["person", "A film or another medium flickers"],
+      "03-003": ["person", "A script makes something flicker"]
+    },
+    "04 Colour and layout": {
+      "04-001": ["person", "Colour, contrast, format or layout say something that the tags do not"]
+    },
+    "05 Sound": {
+      "05-001": ["person", "The sound of a film has no other form, such as a transcript"],
+      "05-002": ["person", "A sound has no other form, such as a transcript"],
+      "05-003": ["person", "A script beeps, and nothing else says the same"]
+    },
+    "06 Metadata": {
+      "06-001": ["program", "The document has no XMP metadata"],
+      "06-002": ["program", "The metadata do not say that the file is PDF/UA"],
+      "06-003": ["program", "The metadata have no title"],
+      "06-004": ["person", "The title does not say what the document is"]
+    },
+    "07 Title in the window": {
+      "07-001": ["program", "The file does not ask for the title to be shown"],
+      "07-002": ["program", "The file asks for its name to be shown instead of the title"]
+    },
+    "08 Scanned pages": {
+      "08-001": ["person", "Text recognition made many mistakes"],
+      "08-002": ["person", "Recognised text is not tagged"]
+    },
+    "09 Fitting tags": {
+      "09-001": ["person", "The tags are in the wrong order"],
+      "09-002": ["person", "A tag is inside one where it makes no sense, such as a table in a heading"],
+      "09-003": ["person", "The type of a tag does not fit its content"],
+      "09-004": ["program", "A part of a table is at a wrong place"],
+      "09-005": ["program", "A part of a list is at a wrong place"],
+      "09-006": ["program", "A part of a table of contents is at a wrong place"],
+      "09-007": ["program", "A part of a Ruby element is at a wrong place"],
+      "09-008": ["program", "A part of a Warichu element is at a wrong place"]
+    },
+    "10 Characters": {
+      "10-001": ["program", "A character has no Unicode value"]
+    },
+    "11 Language": {
+      "11-001": ["program", "Text has no language"],
+      "11-002": ["program", "An alternative or replacement text or an expansion has no language"],
+      "11-003": ["program", "A bookmark has no language"],
+      "11-004": ["program", "The description of an annotation has no language"],
+      "11-005": ["program", "The name of a form field has no language"],
+      "11-006": ["program", "The metadata have no language"],
+      "11-007": ["person", "The language is not the one of the text"]
+    },
+    "12 Stretched characters": {
+      "12-001": ["person", "A character made of several pieces, such as a large bracket, is not tagged as one"]
+    },
+    "13 Graphics": {
+      "13-001": ["person", "A picture or drawing is not tagged as a figure"],
+      "13-002": ["person", "The text for a link with a picture leaves out the link or the picture"],
+      "13-003": ["person", "A caption is not tagged as one"],
+      "13-004": ["program", "A figure has no alternative or replacement text"],
+      "13-005": ["person", "A figure has a replacement text, but needs a description"],
+      "13-006": ["person", "Parts of one picture are tagged as several"],
+      "13-007": ["person", "There is a more accessible form of the content, which is not used"],
+      "13-008": ["person", "A figure that is read as text has no replacement text"]
+    },
+    "14 Headings": {
+      "14-001": ["person", "Headings are not tagged"],
+      "14-002": ["program", "The first heading is not H1"],
+      "14-003": ["program", "A heading level is skipped"],
+      "14-004": ["person", "A heading tag has something else than an Arabic numeral"],
+      "14-005": ["person", "A heading of level 7 or lower does not say so"],
+      "14-006": ["program", "One part has more than one H"],
+      "14-007": ["program", "The document has both H and numbered headings"]
+    },
+    "15 Tables": {
+      "15-001": ["person", "The header cell of a row is not tagged as one"],
+      "15-002": ["person", "The header cell of a column is not tagged as one"],
+      "15-003": ["program", "A header cell does not say whether it is for a row or a column"],
+      "15-004": ["person", "Something without rows and columns is tagged as a table"],
+      "15-005": ["person", "It is not clear which header a cell belongs to"]
+    },
+    "16 Lists": {
+      "16-001": ["person", "A list with numbers does not say that it has them"],
+      "16-002": ["person", "A list with numbers names a style without numbers"],
+      "16-003": ["person", "A list is not tagged as one"]
+    },
+    "17 Formulas": {
+      "17-001": ["person", "A formula is not tagged as one"],
+      "17-002": ["program", "A formula has no alternative text"],
+      "17-003": ["program", "A character of a formula has no Unicode value"]
+    },
+    "18 Headers and footers": {
+      "18-001": ["person", "A header or footer is not an artifact"],
+      "18-002": ["person", "The artifact of a header or footer does not say which of the two it is"]
+    },
+    "19 Notes": {
+      "19-001": ["person", "A footnote or endnote is not tagged as a note"],
+      "19-002": ["person", "The reference to a note is not tagged as one"],
+      "19-003": ["program", "A note has no identifier"],
+      "19-004": ["program", "Two notes have the same identifier"]
+    },
+    "20 Layers": {
+      "20-001": ["program", "Another set of layers has no name"],
+      "20-002": ["program", "The default set of layers has no name"],
+      "20-003": ["program", "Layers change by themselves"]
+    },
+    "21 Attached files": {
+      "21-001": ["program", "An attached file does not have both of its names"]
+    },
+    "22 Threads": {
+      "22-001": ["person", "A thread of articles leads through the text in the wrong order"]
+    },
+    "24 Forms on paper": {
+      "24-001": ["person", "A form that nobody can fill in on the screen does not say which fields it shows"]
+    },
+    "25 XFA": {
+      "25-001": ["program", "The form is made by XFA while it is open"]
+    },
+    "26 Security": {
+      "26-001": ["program", "The file is encrypted and does not say what is allowed"],
+      "26-002": ["program", "The security settings keep assistive technology out"]
+    },
+    "28 Annotations": {
+      "28-001": ["person", "An annotation is at a wrong place in the reading order"],
+      "28-002": ["program", "An annotation is not in an Annot element"],
+      "28-003": ["person", "An annotation is used for its looks, and not tagged as what it is"],
+      "28-004": ["program", "An annotation has no description"],
+      "28-005": ["program", "A form field has no name for readers"],
+      "28-006": ["program", "An annotation of an unknown type breaks the rules for annotations"],
+      "28-007": ["program", "The file has a trap network"],
+      "28-008": ["program", "A page with annotations does not say in which order the Tab key goes"],
+      "28-009": ["program", "The Tab key goes in another order than that of the tags"],
+      "28-010": ["program", "A form field is not in a Form element"],
+      "28-011": ["program", "A link is not in a Link element"],
+      "28-012": ["program", "A link has no description"],
+      "28-013": ["person", "A link depends on where in it somebody clicks, and nothing else does the same"],
+      "28-014": ["program", "A film or sound does not say what type of data it is"],
+      "28-015": ["program", "A film or sound has no alternative text"],
+      "28-016": ["program", "The file of an attachment on the page does not have both of its names"],
+      "28-017": ["program", "A printer's mark is tagged"],
+      "28-018": ["program", "What a printer's mark paints is no artifact"]
+    },
+    "29 Scripts": {
+      "29-001": ["person", "A script needs keys to be pressed at a certain time"]
+    },
+    "30 XObjects": {
+      "30-001": ["program", "The page takes content from another file"],
+      "30-002": ["program", "Tagged content is painted more than once from one form"]
+    },
+    "31 Fonts": {
+      "31-001": ["program", "A font and its CMap are for characters of different registries"],
+      "31-002": ["program", "A font and its CMap are for different sets of characters"],
+      "31-003": ["program", "A font is for an older version of the characters than its CMap"],
+      "31-004": ["program", "The entry that leads from characters to glyphs is wrong"],
+      "31-005": ["program", "The entry that leads from characters to glyphs is missing"],
+      "31-006": ["program", "A CMap that is not one of the standard ones is not embedded"],
+      "31-007": ["program", "A CMap and its data have different writing directions"],
+      "31-008": ["program", "A CMap uses one that is not one of the standard ones"],
+      "31-009": ["program", "A font is not embedded"],
+      "31-010": ["person", "The licence of a font does not allow embedding"],
+      "31-011": ["program", "A glyph is missing in an embedded font"],
+      "31-012": ["program", "The list of glyphs of a Type 1 font leaves some out"],
+      "31-013": ["program", "The list of glyphs of a Type 1 font has some that the font does not have"],
+      "31-014": ["program", "The list of glyphs of a CID font leaves some out"],
+      "31-015": ["program", "The list of glyphs of a CID font has some that the font does not have"],
+      "31-016": ["program", "The widths in the file and in the font are different"],
+      "31-017": ["program", "A TrueType font for letters has no character map for them"],
+      "31-018": ["program", "A letter is not in the character map of a TrueType font"],
+      "31-019": ["program", "A TrueType font for letters has no encoding"],
+      "31-020": ["program", "The encoding of a TrueType font for letters names no base"],
+      "31-021": ["program", "The encoding of a TrueType font for letters is not one of the two allowed ones"],
+      "31-022": ["program", "A changed encoding has names that are not in the Adobe Glyph List"],
+      "31-023": ["program", "A changed encoding needs a Unicode character map, which the font does not have"],
+      "31-024": ["program", "A TrueType font for symbols has an encoding"],
+      "31-025": ["program", "A TrueType font for symbols has no character map"],
+      "31-026": ["program", "A TrueType font for symbols has several character maps, and none for symbols"],
+      "31-027": ["program", "A font does not say which characters it has, and its names or encoding do not either"],
+      "31-028": ["program", "A character has the Unicode value 0"],
+      "31-029": ["program", "A character has a Unicode value that stands for none (U+FEFF or U+FFFE)"],
+      "31-030": ["program", "Text uses the glyph for unknown characters"]
+    }
+  },
+  "examples": {
+    "17-003": ["struct-formula-no-unicode", "unicode-mapping/unmapped"],
+    "28-006": ["annot-type-custom-no-alt", "annotation-alt/missing"],
+    "28-016": ["annot-file-no-uf", "embedded-file-name/missing"],
+    "31-018": ["font-glyph-missing-in-cmap", "font-glyphs/missing"]
+  },
+  "notes": {
+    "26-001": "The scan stops with an error that names the missing entry. Nobody can decrypt such a file, because the key depends on that entry."
+  },
+  "wcag": {
+    "1.1.1": ["A", "Non-text Content"],
+    "1.2.1": ["A", "Audio-only and Video-only (Prerecorded)"],
+    "1.2.2": ["A", "Captions (Prerecorded)"],
+    "1.2.3": ["A", "Audio Description or Media Alternative (Prerecorded)"],
+    "1.2.4": ["AA", "Captions (Live)"],
+    "1.2.5": ["AA", "Audio Description (Prerecorded)"],
+    "1.3.1": ["A", "Info and Relationships"],
+    "1.3.2": ["A", "Meaningful Sequence"],
+    "1.3.3": ["A", "Sensory Characteristics"],
+    "1.3.4": ["AA", "Orientation"],
+    "1.3.5": ["AA", "Identify Input Purpose"],
+    "1.4.1": ["A", "Use of Color"],
+    "1.4.2": ["A", "Audio Control"],
+    "1.4.3": ["AA", "Contrast (Minimum)"],
+    "1.4.4": ["AA", "Resize Text"],
+    "1.4.5": ["AA", "Images of Text"],
+    "1.4.10": ["AA", "Reflow"],
+    "1.4.11": ["AA", "Non-text Contrast"],
+    "1.4.12": ["AA", "Text Spacing"],
+    "1.4.13": ["AA", "Content on Hover or Focus"],
+    "2.1.1": ["A", "Keyboard"],
+    "2.1.2": ["A", "No Keyboard Trap"],
+    "2.1.4": ["A", "Character Key Shortcuts"],
+    "2.2.1": ["A", "Timing Adjustable"],
+    "2.2.2": ["A", "Pause, Stop, Hide"],
+    "2.3.1": ["A", "Three Flashes or Below Threshold"],
+    "2.4.1": ["A", "Bypass Blocks"],
+    "2.4.2": ["A", "Page Titled"],
+    "2.4.3": ["A", "Focus Order"],
+    "2.4.4": ["A", "Link Purpose (In Context)"],
+    "2.4.5": ["AA", "Multiple Ways"],
+    "2.4.6": ["AA", "Headings and Labels"],
+    "2.4.7": ["AA", "Focus Visible"],
+    "2.4.11": ["AA", "Focus Not Obscured (Minimum)"],
+    "2.5.1": ["A", "Pointer Gestures"],
+    "2.5.2": ["A", "Pointer Cancellation"],
+    "2.5.3": ["A", "Label in Name"],
+    "2.5.4": ["A", "Motion Actuation"],
+    "2.5.7": ["AA", "Dragging Movements"],
+    "2.5.8": ["AA", "Target Size (Minimum)"],
+    "3.1.1": ["A", "Language of Page"],
+    "3.1.2": ["AA", "Language of Parts"],
+    "3.2.1": ["A", "On Focus"],
+    "3.2.2": ["A", "On Input"],
+    "3.2.3": ["AA", "Consistent Navigation"],
+    "3.2.4": ["AA", "Consistent Identification"],
+    "3.2.6": ["A", "Consistent Help"],
+    "3.3.1": ["A", "Error Identification"],
+    "3.3.2": ["A", "Labels or Instructions"],
+    "3.3.3": ["AA", "Error Suggestion"],
+    "3.3.4": ["AA", "Error Prevention (Legal, Financial, Data)"],
+    "3.3.7": ["A", "Redundant Entry"],
+    "3.3.8": ["AA", "Accessible Authentication (Minimum)"],
+    "4.1.2": ["A", "Name, Role, Value"],
+    "4.1.3": ["AA", "Status Messages"]
+  }
+}
