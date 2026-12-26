@@ -5,7 +5,7 @@
 //! with a heading and a paragraph, changed in one way. Names say what is wrong; `about` says how.
 use super::builder::{name, pdf_str, rect, text_string, with_shorter_length, Doc, Fixture};
 use super::{
-    appearances, icc, links, notices, paragraphs, part_2, pictures, places, reading_order,
+    appearances, icc, links, media, notices, paragraphs, part_2, pictures, places, reading_order,
     text_contrast,
 };
 use lopdf::{dictionary, Object, Stream};
@@ -5010,6 +5010,10 @@ fixtures! { place;
     "notice-form-copies" => "four copies of a form, whose first line is no running header", notices::copies_of_a_form;
     "notice-scope-contradictory" => "a table with two header rows, of which the second has /Scope /Row, and a row whose header cell has /Scope /Column; a form in a table with an empty data cell", notices::contradictory_scopes;
     "notice-server-map" => "links with /IsMap true, with /IsMap false and without it", notices::server_maps;
+    "media-films-and-sounds" => "films and sounds that wait for the reader: Screen annotations with clips, one of which names no type, a Movie, a Sound, and RichMedia; the same clip twice; a model in three dimensions", media::films_and_sounds;
+    "media-starts-by-itself" => "films and sounds that start when the document or a page opens or an annotation can be seen, and one that stops then", media::starting;
+    "threads-other-order" => "two threads of articles, of which one goes back to a column that the tags have before", media::threads_in_another_order;
+    "threads-in-order" => "three threads of articles that leave columns out, but follow the tags", media::threads_in_order;
     "reading-order-upwards" => "three pages whose tags lead from the bottom to the top: a heading with paragraphs, a list, and lines on a page with /Rotate 90", reading_order::upwards;
     "reading-order-other" => "pages with columns, a box in the margin, a footer that comes first, a table, four boxes, and lines that run up the page, all in a good order", reading_order::other_orders;
     "reading-order-across" => "two columns that are tagged across: each row of the page as a paragraph, and all rows as one paragraph", reading_order::across_columns;

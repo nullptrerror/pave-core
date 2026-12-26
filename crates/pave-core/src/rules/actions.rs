@@ -11,6 +11,7 @@ use crate::context::ValidationContext;
 use crate::models::{quoted, Bounds, Occurrence};
 use crate::pdf_utils::*;
 use crate::rules::annotations::is_type;
+use crate::rules::media::FILM;
 use lopdf::{Dictionary, Object};
 use std::collections::{HashMap, HashSet};
 
@@ -74,13 +75,19 @@ struct Effects {
     may_leave: Option<Act>,
     /// The first script that starts a timer.
     timer: Option<Act>,
+    /// The first script that beeps, and the first one that plays a film or a sound.
+    beep: Option<Act>,
+    player: Option<Act>,
 }
 
-/// What a script calls: a function that changes where the reader is, and one that starts a timer.
+/// What a script calls: a function that changes where the reader is, and those that start a timer,
+/// beep, or play a film or a sound.
 #[derive(Clone, Copy, Default, Debug, PartialEq)]
 struct Calls {
     moves: Option<&'static str>,
     timer: Option<&'static str>,
+    beep: Option<&'static str>,
+    player: Option<&'static str>,
 }
 
 /// The functions and the property that open something else, send the form, or move the focus or the
@@ -101,6 +108,8 @@ const MOVES: [&str; 13] = [
     "submitForm",
 ];
 const TIMERS: [&str; 2] = ["setInterval", "setTimeOut"];
+const BEEPS: [&str; 1] = ["beep"];
+const PLAYERS: [&str; 3] = ["createPlayer", "openPlayer", "startPlayer"];
 
 /// Reads what `code` calls. Comments, texts in quotation marks and definitions do not count. What
 /// a function of the document does is not followed.
@@ -143,6 +152,8 @@ fn calls_of(code: &[u8]) -> Calls {
                 if is_used {
                     calls.moves = calls.moves.or(MOVES.iter().find(is_named).copied());
                     calls.timer = calls.timer.or(TIMERS.iter().find(is_named).copied());
+                    calls.beep = calls.beep.or(BEEPS.iter().find(is_named).copied());
+                    calls.player = calls.player.or(PLAYERS.iter().find(is_named).copied());
                 }
                 last_word = word;
                 word.len()
@@ -235,9 +246,11 @@ impl<'a> Actions<'_, 'a> {
             effects.leaves = effects.leaves.or(known(&LEAVING));
             effects.may_leave = effects.may_leave.or(known(&MOVING));
             if kind == b"JavaScript" {
-                let Calls { moves, timer } = self.calls(action);
-                effects.may_leave = effects.may_leave.or(moves.map(Act::Call));
-                effects.timer = effects.timer.or(timer.map(Act::Call));
+                let calls = self.calls(action);
+                effects.may_leave = effects.may_leave.or(calls.moves.map(Act::Call));
+                effects.timer = effects.timer.or(calls.timer.map(Act::Call));
+                effects.beep = effects.beep.or(calls.beep.map(Act::Call));
+                effects.player = effects.player.or(calls.player.map(Act::Call));
             }
         }
         self.effects.insert(first, effects);
@@ -258,9 +271,28 @@ impl<'a> Actions<'_, 'a> {
         if let Some(act) = effects.timer {
             collector.add_issue(
                 "time-limit/script",
-                "Script starts a timer, which may be a time limit",
+                "Script starts a timer, which may be a time limit or make something flicker",
                 "warning",
                 QUALITY,
+                about(act),
+            );
+        }
+        let is_part_1 = self.ctx.part == 1;
+        if let Some(act) = effects.beep {
+            collector.add_issue(
+                "media/beep",
+                "Script beeps; a person has to check that something else says the same",
+                "warning",
+                if is_part_1 { &["pdfua"] } else { QUALITY },
+                about(act),
+            );
+        }
+        if let Some(act) = effects.player {
+            collector.add_issue(
+                "media/film",
+                FILM,
+                "warning",
+                if is_part_1 { &["pdfua", "wcag"] } else { WCAG },
                 about(act),
             );
         }
@@ -439,10 +471,17 @@ mod tests {
         }
         let timer = calls_of(b"t = app.setTimeOut('this.closeDoc()', 20000)");
         let expected = Calls {
-            moves: None,
             timer: Some("setTimeOut"),
+            ..Calls::default()
         };
         assert_eq!(timer, expected);
+        let sounds = calls_of(b"app.beep(3); app.media.openPlayer({ rendition: r });");
+        let expected = Calls {
+            beep: Some("beep"),
+            player: Some("openPlayer"),
+            ..Calls::default()
+        };
+        assert_eq!(sounds, expected);
     }
 
     #[test]

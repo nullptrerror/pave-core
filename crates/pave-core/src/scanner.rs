@@ -23,7 +23,7 @@ use crate::rules::{
     headings::check_heading_text,
     link_color::check_link_colors,
     lists::{check_list_numbering, check_list_tagging},
-    media::check_media_clips,
+    media::check_media,
     notes::check_notes,
     other_script::check_other_scripts,
     paragraphs::check_paragraphs,
@@ -38,6 +38,7 @@ use crate::rules::{
         check_content_outside_page, check_languages, check_link_text,
         check_marked_content_position, check_text,
     },
+    threads::check_threads,
     toci::check_toci_destinations,
     untagged::check_untagged_content,
 };
@@ -204,7 +205,7 @@ impl Scanner {
         run!(&mut collector, check_damaged_objects(doc));
         run!(&mut collector, check_catalog_and_metadata(ctx));
         run!(&mut collector, check_optional_content(ctx));
-        run!(&mut collector, check_media_clips(ctx));
+        run!(&mut collector, check_media(ctx));
         run!(&mut collector, check_encryption(doc));
 
         let document_lang = crate::language::entry(doc, ctx.catalog);
@@ -241,6 +242,7 @@ impl Scanner {
             run!(c, check_artifacted_body_paragraphs(model, content));
             run!(c, check_running_headers(model, content, ctx.part));
             run!(c, check_reading_order(model, content, ctx.part));
+            run!(c, check_threads(ctx, model, content));
             run!(c, check_paragraphs(model, content, ctx.part));
             run!(c, check_artifacts_in_tagged_content(model, content));
             run!(c, check_parent_tree(ctx, model, content));

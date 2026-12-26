@@ -100,11 +100,11 @@ Clauses: ISO 14289-1:2014, 7.16; Matterhorn 26-002; WCAG 2.2, 1.3.1 (A)
 ### time-limit
 
 - `time-limit/page` is a warning: Presentation goes on to the next page by itself (/Dur).
-- `time-limit/script` is a warning: Script starts a timer, which may be a time limit.
+- `time-limit/script` is a warning: Script starts a timer, which may be a time limit or make something flicker.
 
 **Fix:** Let readers go on by themselves: remove `/Dur` from the page or the timer from the script, or let them turn it off.
 
-Clauses: WCAG 2.2, 2.2.1 (A)
+Clauses: WCAG 2.2, 2.2.1 (A); Matterhorn 03-003; Matterhorn 29-001
 
 ### scanned-page
 
@@ -370,6 +370,14 @@ Clauses: ISO 14289-1:2014, 7.1; Matterhorn 02-004
 
 Clauses: ISO 14289-2:2024, 8.2.4
 
+### article-thread
+
+- `article-thread/other-order` is a warning for PDF/UA: Thread of an article has another order than the tags; a person has to check which one is right.
+
+**Fix:** Look at the order of the thread and of the tags, and correct the one that a person would not follow.
+
+Clauses: ISO 14289-1:2014, 7.12; Matterhorn 22-001
+
 ### reading-order
 
 - `reading-order/across-columns` is a warning for PDF/UA and WCAG: Lines go on after a gap like the one between two columns or in a table; a person has to check the reading order.
@@ -632,6 +640,19 @@ Clauses: ISO 14289-1:2014, 7.7; Matterhorn 17-002; WCAG 2.2, 1.1.1 (A)
 **Fix:** Put the MathML elements into a Formula element.
 
 Clauses: ISO 14289-2:2024, 8.2.5.29
+
+### media
+
+- `media/beep` is a warning for PDF/UA: Script beeps; a person has to check that something else says the same.
+  **Fix:** Say the same in words, for example in a message or in the text of the page.
+- `media/film` is a warning for PDF/UA and WCAG: Film; a person has to check that it has captions and a description, and that nothing in it flickers.
+  **Fix:** Give the film captions and an audio description, or put a transcript next to it that also says what it shows. Nothing may flash more than three times in a second.
+- `media/sound` is a warning for PDF/UA and WCAG: Sound; a person has to check that what it says is there in another form, such as a transcript.
+  **Fix:** Put a transcript next to the sound.
+- `media/starts-by-itself` is a warning for WCAG: Film or sound starts by itself; a person has to check that readers can stop it.
+  **Fix:** Let readers start it. Remove the action for opening the page, or set the condition of `/Activation` to `XA`.
+
+Clauses: ISO 14289-1:2014, 7.1; Matterhorn 05-003; Matterhorn 03-002; Matterhorn 05-001; WCAG 2.2, 1.2.1 (A); WCAG 2.2, 1.2.2 (A); WCAG 2.2, 1.2.3 (A); WCAG 2.2, 1.2.5 (AA); WCAG 2.2, 2.3.1 (A); Matterhorn 05-002; WCAG 2.2, 1.4.2 (A); WCAG 2.2, 2.2.2 (A)
 
 ### media-clip-alt
 

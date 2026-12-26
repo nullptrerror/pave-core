@@ -12,8 +12,8 @@ An entry only counts if one of the [example files](../fixtures) shows it: the fi
 |  | Entries | Fail the file | Only ask a person to look | Nothing yet |
 | --- | --- | --- | --- | --- |
 | PDF/UA-1, what a program can decide | 87 | 85 | 1 | 1 |
-| PDF/UA-1, what only a person can decide | 48 | 4 | 16 | 28 |
-| WCAG 2.2, A and AA | 55 | 13 | 5 | 37 |
+| PDF/UA-1, what only a person can decide | 48 | 4 | 23 | 21 |
+| WCAG 2.2, A and AA | 55 | 13 | 12 | 30 |
 
 An entry with a finding is not solved. Most criteria of WCAG are about much more than one finding can notice, and what only a person can decide stays open even if PAVE has nothing to say. [Accuracy](accuracy.md) has how often the findings are right.
 
@@ -23,6 +23,7 @@ How many entries had a finding after each change. All rows use the list of today
 
 | Date | A program, of 87 | A person, of 48 | WCAG, of 55 | New |
 | --- | --- | --- | --- | --- |
+| 2026-12-26 | 86 | 27 | 25 | 03-002, 03-003, 05-001, 05-002, 05-003, 22-001, 29-001, 1.2.1, 1.2.2, 1.2.3, 1.2.5, 1.4.2, 2.2.2, 2.3.1 |
 | 2026-12-26 | 86 | 20 | 18 | 17-003, 28-006, 28-016, 31-018 |
 | 2026-12-26 | 82 | 20 | 18 | 24-001 |
 | 2026-12-23 | 82 | 19 | 18 | 09-001, 1.3.2 |
@@ -58,12 +59,7 @@ For many of these, a program can still notice a typical case and ask a person to
 | --- | --- |
 | 02-002 | A custom type is mapped to a type with another meaning |
 | 03-001 | An action makes something flicker |
-| 03-002 | A film or another medium flickers |
-| 03-003 | A script makes something flicker |
 | 04-001 | Colour, contrast, format or layout say something that the tags do not |
-| 05-001 | The sound of a film has no other form, such as a transcript |
-| 05-002 | A sound has no other form, such as a transcript |
-| 05-003 | A script beeps, and nothing else says the same |
 | 08-002 | Recognised text is not tagged |
 | 09-003 | The type of a tag does not fit its content |
 | 12-001 | A character made of several pieces, such as a large bracket, is not tagged as one |
@@ -79,25 +75,18 @@ For many of these, a program can still notice a typical case and ask a person to
 | 15-004 | Something without rows and columns is tagged as a table |
 | 17-001 | A formula is not tagged as one |
 | 18-002 | The artifact of a header or footer does not say which of the two it is |
-| 22-001 | A thread of articles leads through the text in the wrong order |
 | 28-001 | An annotation is at a wrong place in the reading order |
 | 28-003 | An annotation is used for its looks, and not tagged as what it is |
-| 29-001 | A script needs keys to be pressed at a certain time |
 | 31-010 | The licence of a font does not allow embedding |
 
 ### Criteria of WCAG
 
 | WCAG | Criterion | Level |
 | --- | --- | --- |
-| 1.2.1 | Audio-only and Video-only (Prerecorded) | A |
-| 1.2.2 | Captions (Prerecorded) | A |
-| 1.2.3 | Audio Description or Media Alternative (Prerecorded) | A |
 | 1.2.4 | Captions (Live) | AA |
-| 1.2.5 | Audio Description (Prerecorded) | AA |
 | 1.3.3 | Sensory Characteristics | A |
 | 1.3.4 | Orientation | AA |
 | 1.3.5 | Identify Input Purpose | AA |
-| 1.4.2 | Audio Control | A |
 | 1.4.4 | Resize Text | AA |
 | 1.4.10 | Reflow | AA |
 | 1.4.12 | Text Spacing | AA |
@@ -105,8 +94,6 @@ For many of these, a program can still notice a typical case and ask a person to
 | 2.1.1 | Keyboard | A |
 | 2.1.2 | No Keyboard Trap | A |
 | 2.1.4 | Character Key Shortcuts | A |
-| 2.2.2 | Pause, Stop, Hide | A |
-| 2.3.1 | Three Flashes or Below Threshold | A |
 | 2.4.1 | Bypass Blocks | A |
 | 2.4.7 | Focus Visible | AA |
 | 2.4.11 | Focus Not Obscured (Minimum) | AA |
@@ -231,6 +218,11 @@ For many of these, a program can still notice a typical case and ask a person to
 | 01-001 | Something that is no content, such as a decoration, is tagged | [`off-page-content/tagged`](findings.md#off-page-content) (warning) |
 | 01-002 | Content is marked as an artifact | [`artifact-text/in-body`](findings.md#artifact-text) (warning) |
 | 01-006 | A tag or its attributes do not fit the content | [`blank-element/whitespace`](findings.md#blank-element) (warning), [`heading-text/in-paragraph`](findings.md#heading-text) (warning), [`heading-text/paragraph`](findings.md#heading-text) (warning), [`heading-text/split`](findings.md#heading-text) (warning), [`list-label/in-body`](findings.md#list-label) (warning), [`paragraph-text/split`](findings.md#paragraph-text) (warning) |
+| 03-002 | A film or another medium flickers | [`media/film`](findings.md#media) (warning) |
+| 03-003 | A script makes something flicker | [`time-limit/script`](findings.md#time-limit) (warning) |
+| 05-001 | The sound of a film has no other form, such as a transcript | [`media/film`](findings.md#media) (warning) |
+| 05-002 | A sound has no other form, such as a transcript | [`media/sound`](findings.md#media) (warning) |
+| 05-003 | A script beeps, and nothing else says the same | [`media/beep`](findings.md#media) (warning) |
 | 06-004 | The title does not say what the document is | [`title-quality/looks-generated`](findings.md#title-quality) (warning) |
 | 08-001 | Text recognition made many mistakes | [`scanned-page/hidden-text`](findings.md#scanned-page) (warning), [`scanned-page/no-text`](findings.md#scanned-page) (warning) |
 | 09-001 | The tags are in the wrong order | [`reading-order/across-columns`](findings.md#reading-order) (warning), [`reading-order/in-paragraph`](findings.md#reading-order) (warning), [`reading-order/upwards`](findings.md#reading-order) (warning) |
@@ -246,8 +238,10 @@ For many of these, a program can still notice a typical case and ask a person to
 | 18-001 | A header or footer is not an artifact | [`running-header/tagged`](findings.md#running-header) (warning) |
 | 19-001 | A footnote or endnote is not tagged as a note | [`note-label/missing`](findings.md#note-label) (warning) |
 | 19-002 | The reference to a note is not tagged as one | [`note-reference/none`](findings.md#note-reference) (warning) |
+| 22-001 | A thread of articles leads through the text in the wrong order | [`article-thread/other-order`](findings.md#article-thread) (warning) |
 | 24-001 | A form that nobody can fill in on the screen does not say which fields it shows | [`form-element/no-field`](findings.md#form-element) |
 | 28-013 | A link depends on where in it somebody clicks, and nothing else does the same | [`link-map/on-server`](findings.md#link-map) (warning) |
+| 29-001 | A script needs keys to be pressed at a certain time | [`time-limit/script`](findings.md#time-limit) (warning) |
 
 </details>
 
@@ -257,13 +251,20 @@ For many of these, a program can still notice a typical case and ask a person to
 | WCAG | Criterion | Findings |
 | --- | --- | --- |
 | 1.1.1 | Non-text Content | [`alt-quality/looks-generated`](findings.md#alt-quality) (warning), [`alt-quality/placeholder`](findings.md#alt-quality) (warning), [`annotation-alt/blank`](findings.md#annotation-alt), [`annotation-alt/missing`](findings.md#annotation-alt), [`drawn-text/no-alternative`](findings.md#drawn-text) (warning), [`figure-alt/blank-replacement`](findings.md#figure-alt), [`figure-alt/missing`](findings.md#figure-alt), [`formula-alt/blank-replacement`](findings.md#formula-alt), [`formula-alt/missing`](findings.md#formula-alt), [`scanned-page/hidden-text`](findings.md#scanned-page) (warning), [`scanned-page/no-text`](findings.md#scanned-page) (warning), [`tagged-image/no-alternative`](findings.md#tagged-image) (warning), [`text-alt/present`](findings.md#text-alt) (warning), [`unicode-mapping/invalid`](findings.md#unicode-mapping), [`unicode-mapping/other-letters`](findings.md#unicode-mapping), [`unicode-mapping/private-use`](findings.md#unicode-mapping) (warning), [`unicode-mapping/replacement`](findings.md#unicode-mapping), [`unicode-mapping/unmapped`](findings.md#unicode-mapping) |
+| 1.2.1 | Audio-only and Video-only (Prerecorded) | [`media/film`](findings.md#media) (warning), [`media/sound`](findings.md#media) (warning) |
+| 1.2.2 | Captions (Prerecorded) | [`media/film`](findings.md#media) (warning) |
+| 1.2.3 | Audio Description or Media Alternative (Prerecorded) | [`media/film`](findings.md#media) (warning) |
+| 1.2.5 | Audio Description (Prerecorded) | [`media/film`](findings.md#media) (warning) |
 | 1.3.1 | Info and Relationships | [`annotation-tagging/untagged`](findings.md#annotation-tagging), [`annotation-tagging/wrong-element`](findings.md#annotation-tagging), [`artifact-text/in-body`](findings.md#artifact-text) (warning), [`content-tagging/untagged-image`](findings.md#content-tagging), [`content-tagging/untagged-path`](findings.md#content-tagging), [`content-tagging/untagged-shading`](findings.md#content-tagging), [`content-tagging/untagged-text`](findings.md#content-tagging), [`encryption-access/blocked`](findings.md#encryption-access), [`header-cells/contradictory-scope`](findings.md#header-cells) (warning), [`header-cells/unassociated`](findings.md#header-cells), [`header-cells/unknown`](findings.md#header-cells), [`heading-levels/skipped`](findings.md#heading-levels) (warning), [`heading-text/in-paragraph`](findings.md#heading-text) (warning), [`heading-text/paragraph`](findings.md#heading-text) (warning), [`heading-text/split`](findings.md#heading-text) (warning), [`link-tagging/untagged`](findings.md#link-tagging), [`link-tagging/wrong-element`](findings.md#link-tagging), [`list-label/in-body`](findings.md#list-label) (warning), [`list-tagging/paragraphs`](findings.md#list-tagging) (warning), [`list-tagging/split`](findings.md#list-tagging) (warning), [`nesting`](findings.md#nesting), [`paragraph-text/split`](findings.md#paragraph-text) (warning), [`role-map-custom/unmapped`](findings.md#role-map-custom), [`role-map-cycle/circular`](findings.md#role-map-cycle), [`structure-tree/missing`](findings.md#structure-tree), [`table-cells/missing`](findings.md#table-cells) (warning), [`table-shape/irregular-row`](findings.md#table-shape) (warning), [`tagged-flag/off`](findings.md#tagged-flag), [`widget-tagging/untagged`](findings.md#widget-tagging), [`widget-tagging/wrong-element`](findings.md#widget-tagging) |
 | 1.3.2 | Meaningful Sequence | [`reading-order/across-columns`](findings.md#reading-order) (warning), [`reading-order/in-paragraph`](findings.md#reading-order) (warning), [`reading-order/upwards`](findings.md#reading-order) (warning) |
 | 1.4.1 | Use of Color | [`link-color/similar`](findings.md#link-color) |
+| 1.4.2 | Audio Control | [`media/starts-by-itself`](findings.md#media) (warning) |
 | 1.4.3 | Contrast (Minimum) | [`text-contrast/artifact`](findings.md#text-contrast) (warning), [`text-contrast/below-aa`](findings.md#text-contrast) |
 | 1.4.5 | Images of Text | [`drawn-text/no-alternative`](findings.md#drawn-text) (warning), [`scanned-page/hidden-text`](findings.md#scanned-page) (warning), [`scanned-page/no-text`](findings.md#scanned-page) (warning) |
 | 1.4.11 | Non-text Contrast | [`field-outline/low-contrast`](findings.md#field-outline) |
 | 2.2.1 | Timing Adjustable | [`time-limit/page`](findings.md#time-limit) (warning), [`time-limit/script`](findings.md#time-limit) (warning) |
+| 2.2.2 | Pause, Stop, Hide | [`media/starts-by-itself`](findings.md#media) (warning) |
+| 2.3.1 | Three Flashes or Below Threshold | [`media/film`](findings.md#media) (warning) |
 | 2.4.2 | Page Titled | [`document-title/missing`](findings.md#document-title), [`title-display/off`](findings.md#title-display), [`title-quality/looks-generated`](findings.md#title-quality) (warning) |
 | 2.4.3 | Focus Order | [`tab-order/not-stated`](findings.md#tab-order), [`tab-order/not-structure`](findings.md#tab-order) |
 | 2.4.4 | Link Purpose (In Context) | [`link-name/missing`](findings.md#link-name), [`note-reference/none`](findings.md#note-reference) (warning), [`toc-target/invalid`](findings.md#toc-target) (warning), [`toc-target/not-a-heading`](findings.md#toc-target) (warning), [`toc-target/wrong-heading`](findings.md#toc-target) (warning), [`url-text/no-link`](findings.md#url-text) |

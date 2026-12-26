@@ -12,6 +12,7 @@ pub mod icc;
 pub mod jpeg;
 pub mod large;
 pub mod links;
+pub mod media;
 pub mod notices;
 pub mod paragraphs;
 pub mod part_2;
