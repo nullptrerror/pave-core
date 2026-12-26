@@ -139,7 +139,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**247 of 259 judged places are right (95.4 %).** Unclear: 14. Not judged yet: 1. No longer reported: 6 wrong and 0 right ones. Checked by a person: 0.
+**257 of 269 judged places are right (95.5 %).** Unclear: 14. Not judged yet: 1. No longer reported: 6 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -176,6 +176,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `table-cells/missing` | 26 | 160 | 8 | 1 | 1 | 0 | 0 | 0 |
 | `table-cells/one-line` | 11 | 56 | 5 | 0 | 5 | 0 | 0 | 0 |
 | `table-shape/irregular-row` | 15 | 243 | 9 | 0 | 1 | 0 | 0 | 0 |
+| `tagged-drawing/no-figure` | 30 | 88 | 10 | 0 | 0 | 0 | 0 | 0 |
 | `tagged-image/no-alternative` | 10 | 22 | 10 | 0 | 0 | 1 | 0 | 0 |
 | `text-contrast/artifact` | 5 | 81 | 10 | 0 | 0 | 0 | 0 | 0 |
 | `text-contrast/below-aa` | 32 | 697 | 8 | 0 | 1 | 1 | 0 | 1 |
@@ -230,12 +231,12 @@ The figures above say how often a finding is right. These say how much of what i
 
 <!-- BEGIN pages -->
 
-**PAVE finds 72 of 115 mistakes on the 30 newest pages at their place (62.6 %).** It was 69 (60.0 %) when they were drawn, before a rule could be made for them. For 7 others, it only says that the document has such a mistake. It misses 36. Pages checked by a person: 0.
+**PAVE finds 74 of 115 mistakes on the 30 newest pages at their place (64.3 %).** It was 69 (60.0 %) when they were drawn, before a rule could be made for them. For 7 others, it only says that the document has such a mistake. It misses 34. Pages checked by a person: 0.
 
 | Pages drawn on | Pages | Mistakes | Found when they were drawn | Found now | Found without the place | Missed |
 | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 72 (62.6 %) | 7 | 36 |
-| 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 88 (65.2 %) | 14 | 33 |
+| 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 74 (64.3 %) | 7 | 34 |
+| 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 89 (65.9 %) | 14 | 32 |
 
 On all these pages:
 
@@ -246,7 +247,6 @@ On all these pages:
 | A picture with a meaning has no text. | 12 | 6 | 0 | 6 |
 | Readers get other characters than the page shows, or none. | 11 | 5 | 0 | 6 |
 | A heading tag has the wrong level, or its text is no heading or only a part of one. | 8 | 2 | 0 | 6 |
-| A decoration is tagged as content. | 8 | 4 | 0 | 4 |
 | Header cells are tagged as data, or do not say what they belong to. | 16 | 13 | 0 | 3 |
 | The number or sign of an item is part of its text. | 14 | 11 | 0 | 3 |
 | The name of a form field does not say what belongs into it. | 8 | 5 | 0 | 3 |
@@ -255,6 +255,7 @@ On all these pages:
 | A list has several list tags, or a list in it is not in its item. | 3 | 0 | 0 | 3 |
 | The text is in another language than the tags say. | 8 | 6 | 0 | 2 |
 | The tags do not say where a note starts and ends. | 2 | 0 | 0 | 2 |
+| A decoration is tagged as content. | 8 | 7 | 0 | 1 |
 | A tag has another meaning than its content, or none. | 5 | 4 | 0 | 1 |
 | Text is left out for readers. | 4 | 3 | 0 | 1 |
 | The header or footer of the page, or something else that nobody needs, is read as text. | 3 | 2 | 0 | 1 |
@@ -329,10 +330,6 @@ This is the list for the next rules.
 | A heading tag has the wrong level, or its text is no heading or only a part of one. | 1 | [with_xfa_fields.pdf](https://github.com/Hopding/pdf-lib/blob/93dd36e85aa659a3bca09867d2d8fac172501fbe/assets/pdfs/with_xfa_fields.pdf), p. 1 | The title is three headings. (35 732 284 761) |
 | A heading tag has the wrong level, or its text is no heading or only a part of one. | 2 | [issue9972-2.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/issue9972-2.pdf), p. 1 | “C.” is not in its heading. (11 191 117 201)<br>“D.” is not in its heading. (11 105 132 115) |
 | A heading tag has the wrong level, or its text is no heading or only a part of one. | 2 | [submit-button-js.pdf](https://github.com/w3c/wcag/blob/d319a6c62f7fd585e4bbbf549f07a15bdeadcd71/working-examples/pdf-submit-button/submit-button-js.pdf), p. 1 | “* = required” is no heading. (72 681 127 692)<br>“You will be contacted within a week.” is no heading. (144 452 312 463) |
-| A decoration is tagged as content. | 1 | [ca-warn-report.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/examples/pdfs/ca-warn-report.pdf), p. 4 | The lines and areas of the table are in Span elements. (28 25 763 594) |
-| A decoration is tagged as content. | 1 | [issue8702.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/issue8702.pdf), p. 1 | The background is in a Span element. (0 0 720 540) |
-| A decoration is tagged as content. | 1 | [ag-energy-round-up-2017-02-24.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/examples/pdfs/ag-energy-round-up-2017-02-24.pdf), p. 1 | The lines of the table are in a Span element. (14 21 778 579) |
-| A decoration is tagged as content. | 1 | [testPDFVarious.pdf](https://github.com/apache/tika/blob/67c71c1e8724d951ff2190a8f5e9940fcb825a0b/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDFVarious.pdf), p. 1 | The lines of the table are in Span elements. (66 246 546 275) |
 | Header cells are tagged as data, or do not say what they belong to. | 2 | [pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2 | The names of the three groups of rows are data. (13 509 55 520)<br>The names of the loans are data. (12 175 100 498) |
 | Header cells are tagged as data, or do not say what they belong to. | 1 | [with_xfa_fields.pdf](https://github.com/Hopding/pdf-lib/blob/93dd36e85aa659a3bca09867d2d8fac172501fbe/assets/pdfs/with_xfa_fields.pdf), p. 1 | The headers of three columns are not in the table. (253 517 547 525) |
 | The number or sign of an item is part of its text. | 1 | [links.pdf](https://github.com/w3c/wcag/blob/d319a6c62f7fd585e4bbbf549f07a15bdeadcd71/working-examples/pdf-links/links.pdf), p. 1 | The number is a part of the link, and the label is blank. (90 571 102 673) |
@@ -353,6 +350,7 @@ This is the list for the next rules.
 | The text is in another language than the tags say. | 1 | [GeoBase_NHNC1_Data_Model_UML_EN.pdf](https://github.com/py-pdf/pypdf/blob/4b6ca7cbc4ff90ddd5280053afe364cba9db25d9/resources/GeoBase_NHNC1_Data_Model_UML_EN.pdf), p. 11 | English, tagged as French. (73 327 539 720) |
 | The tags do not say where a note starts and ends. | 1 | [PDFBOX-5792-240045.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/merge/PDFBOX-5792-240045.pdf), p. 6 | One Note element has eleven notes. (90 352 523 704) |
 | The tags do not say where a note starts and ends. | 1 | [0000281.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/SpecificTestDocuments/0000281.pdf), p. 1 | The note is a paragraph. (36 316 168 326) |
+| A decoration is tagged as content. | 1 | [issue8702.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/issue8702.pdf), p. 1 | The background is in a Span element. (0 0 720 540) |
 | A tag has another meaning than its content, or none. | 1 | [complete.pdf](https://github.com/apache/xmlgraphics-fop/blob/4029fff9b470f11e8b7b9ee3dedb28888bf261f8/fop/test/pdf/accessibility/pdf/complete.pdf), p. 5 | The page number is tagged as a quote. (306 201 310 211) |
 | Text is left out for readers. | 1 | [pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2 | The date from which the rates apply is an artifact. (710 569 825 581) |
 | The header or footer of the page, or something else that nobody needs, is read as text. | 1 | [with_xfa_fields.pdf](https://github.com/Hopding/pdf-lib/blob/93dd36e85aa659a3bca09867d2d8fac172501fbe/assets/pdfs/with_xfa_fields.pdf), p. 1 | The rows of dots. (115 277 470 453) |
@@ -378,41 +376,42 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-26 | Text in another language than the tags say (`language-words`) | 233 | 181 | 32 | 42 | 1468 of 1491 | 173 | 247 of 247 | 12 of 18 | 72 of 115 | 88 of 135 |
-| 2026-12-26 | [Headings of documents that have no heading tags (`heading-text`)](https://github.com/nullptrerror/pave-core/commit/c13e43c) | 233 | 181 | 32 | 42 | 1468 of 1491 | 173 | 237 of 247 | 12 of 18 | 69 of 115 | 86 of 135 |
-| 2026-12-26 | [Each web address in the text has a place of its own, and one with a link on it is no finding](https://github.com/nullptrerror/pave-core/commit/556a43c) | 233 | 181 | 32 | 42 | 1468 of 1491 | 173 | 218 of 247 | 12 of 18 | 64 of 115 | 68 of 135 |
-| 2026-12-26 | [Signs of a font, headers that pages repeat, shadows of blanks, corners of pages](https://github.com/nullptrerror/pave-core/commit/6992190) | 233 | 181 | 32 | 42 | 1468 of 1491 | 173 | 209 of 247 | 13 of 18 | 64 of 115 | 68 of 135 |
-| 2026-12-26 | [Judgements for the findings that only PAVE has](https://github.com/nullptrerror/pave-core/commit/3b44846) | 233 | 181 | 32 | 42 | 1468 of 1491 | 173 | 209 of 247 | 17 of 18 | 64 of 115 | 68 of 135 |
-| 2026-12-26 | [Two paragraphs in one element (`paragraph-text/several`)](https://github.com/nullptrerror/pave-core/commit/ea66bfc) | 233 | 181 | 32 | 42 | 1468 of 1491 | 173 | 209 of 247 | 17 of 18 | 64 of 115 | 68 of 135 |
-| 2026-12-26 | [A title with the level of the main headings](https://github.com/nullptrerror/pave-core/commit/6a519e3) | 233 | 181 | 31 | 42 | 1468 of 1491 | 173 | 205 of 247 | 17 of 18 | 64 of 115 | 68 of 135 |
-| 2026-12-26 | [Characters that the font knows as other ones](https://github.com/nullptrerror/pave-core/commit/ea4cbd4) | 233 | 181 | 30 | 42 | 1468 of 1491 | 173 | 205 of 247 | 17 of 18 | 64 of 115 | 68 of 135 |
-| 2026-12-26 | [Languages that end with a zero byte, and font programs of another format](https://github.com/nullptrerror/pave-core/commit/b117c68) | 233 | 181 | 29 | 42 | 1468 of 1491 | 173 | 205 of 247 | 17 of 18 | 64 of 115 | 68 of 135 |
-| 2026-12-26 | [Fields that no page has, mapped standard types, fonts without a glyph map, layers without settings](https://github.com/nullptrerror/pave-core/commit/0750642) | 233 | 181 | 29 | 42 | 1454 of 1491 | 173 | 205 of 247 | 17 of 18 | 64 of 115 | 68 of 135 |
-| 2026-12-26 | [Symbols of ZapfDingbats need a Unicode value for PDF/UA](https://github.com/nullptrerror/pave-core/commit/57ae520) | 233 | 181 | 29 | 42 | 1454 of 1491 | 180 | 189 of 247 | 15 of 18 | 63 of 115 | 68 of 135 |
-| 2026-12-26 | [PDF/UA-1 needs a file of PDF 1.0 to 1.7](https://github.com/nullptrerror/pave-core/commit/8b40df2) | 233 | 181 | 29 | 42 | 1410 of 1491 | 180 | 189 of 247 | 15 of 18 | 63 of 115 | 68 of 135 |
-| 2026-12-26 | [Form elements hold one field and nothing else](https://github.com/nullptrerror/pave-core/commit/8875247) | 233 | 181 | 29 | 42 | 1404 of 1491 | 180 | 189 of 247 | 15 of 18 | 63 of 115 | 68 of 135 |
-| 2026-12-25 | [fix(fonts): check the fonts that only annotations use](https://github.com/nullptrerror/pave-core/commit/5fc9622) | 233 | 181 | 29 | 42 | 1392 of 1491 | 180 | 189 of 247 | 15 of 18 | 63 of 115 | 68 of 135 |
-| 2026-12-25 | [Columns that are read across are a warning](https://github.com/nullptrerror/pave-core/commit/077ab82) | 233 | 181 | 29 | 42 | 1337 of 1491 | 180 | 189 of 247 | 15 of 18 | 63 of 115 | 68 of 135 |
-| 2026-12-25 | [Each finding for PDF/UA names its clause](https://github.com/nullptrerror/pave-core/commit/3710f9a) | 233 | 181 | 28 | 42 | 1337 of 1491 | 180 | 186 of 247 | 14 of 18 | 63 of 115 | 67 of 135 |
-| 2026-12-23 | [feat(reading-order): notice paragraphs whose text is split or in the wrong order](https://github.com/nullptrerror/pave-core/commit/712eddd) | 205 | 181 | 28 | 42 | 1329 of 1491 | 182 | 174 of 247 | 13 of 18 | 63 of 115 | 67 of 135 |
-| 2026-12-23 | [feat(core): ask for a look at pages whose tags lead from the bottom to the top](https://github.com/nullptrerror/pave-core/commit/3025c90) | 205 | 181 | 25 | 42 | 1329 of 1491 | 182 | 164 of 247 | 13 of 18 | 62 of 115 | 67 of 135 |
-| 2026-12-23 | [fix(core): tell what was not checked from what fails](https://github.com/nullptrerror/pave-core/commit/c5374d8) | 205 | 181 | 24 | 42 | 1329 of 1491 | 182 | 122 of 247 | 11 of 18 | 48 of 115 | 51 of 135 |
-| 2026-12-23 | [feat(core): check files that declare PDF/UA-2 against PDF/UA-2](https://github.com/nullptrerror/pave-core/commit/0a185c6) | 205 | 181 | 24 | 42 | 1329 of 1491 | 183 | 97 of 247 | 9 of 18 | 47 of 115 | 49 of 135 |
-| 2026-12-23 | [feat(core): read the namespaces of structure types](https://github.com/nullptrerror/pave-core/commit/e82fe00) | 128 | 133 | 24 | 42 | 1329 of 1491 | 183 | 97 of 247 | 9 of 18 | 47 of 115 | 49 of 135 |
-| 2026-12-23 | [feat(core): report identifiers and forms that stand for more than one piece of content](https://github.com/nullptrerror/pave-core/commit/38b6591) | 128 | 133 | 24 | 42 | 1330 of 1491 | 183 | 91 of 247 | 7 of 18 | 46 of 115 | 49 of 135 |
-| 2026-12-23 | [feat(core): report headings that hold a paragraph or only one of their lines](https://github.com/nullptrerror/pave-core/commit/8812be5) | 127 | 133 | 24 | 42 | 1327 of 1491 | 181 | 91 of 247 | 7 of 18 | 46 of 115 | 49 of 135 |
-| 2026-12-23 | [fix(core): warn about wrong dates instead of failing the document](https://github.com/nullptrerror/pave-core/commit/bd6c94a) | 127 | 133 | 22 | 42 | 1327 of 1491 | 181 | 87 of 247 | 7 of 18 | 46 of 115 | 48 of 135 |
-| 2026-12-23 | [feat(core): report list labels that are not tagged or have the wrong style](https://github.com/nullptrerror/pave-core/commit/ba609fb) | 127 | 133 | 22 | 31 | 1329 of 1491 | 181 | 87 of 247 | 7 of 18 | 46 of 115 | 48 of 135 |
-| 2026-12-22 | [feat(core): check how lists are numbered and tagged](https://github.com/nullptrerror/pave-core/commit/1939a33) | 127 | 133 | 20 | 31 | 1329 of 1491 | 181 | 64 of 247 | 7 of 18 | 40 of 115 | 43 of 135 |
-| 2026-12-22 | [fix(core): read damaged objects in part and report them](https://github.com/nullptrerror/pave-core/commit/88f2d79) | 127 | 133 | 16 | 31 | 1329 of 1491 | 167 | 56 of 247 | 7 of 18 | 40 of 115 | 43 of 135 |
-| 2026-12-22 | [feat(core): compare fonts with their embedded programs](https://github.com/nullptrerror/pave-core/commit/b5ba986) | 127 | 133 | 16 | 31 | 1327 of 1491 | 166 | 56 of 247 | 7 of 18 | 40 of 115 | 43 of 135 |
-| 2026-12-22 | [fix(core): give each structure element one place in the tree](https://github.com/nullptrerror/pave-core/commit/8c3dacb) | 122 | 133 | 16 | 31 | 1317 of 1491 | 163 | 56 of 247 | 7 of 18 | 40 of 115 | 43 of 135 |
-| 2026-12-22 | [fix(core): report pages that could not be checked](https://github.com/nullptrerror/pave-core/commit/55ddd84) | 122 | 133 | 16 | 31 | 1317 of 1491 | 162 | 56 of 247 | 7 of 18 | 40 of 115 | 43 of 135 |
-| 2026-12-22 | [fix(rules): bound table spans and tighten list, header, and Unicode rules](https://github.com/nullptrerror/pave-core/commit/f8992c6) | 122 | 133 | 16 | 31 | 1317 of 1491 | 161 | 56 of 247 | 7 of 18 | 40 of 115 | 43 of 135 |
-| 2026-12-22 | [feat(rules): check the document entries PDF/UA-1 requires](https://github.com/nullptrerror/pave-core/commit/cf4b2ad) | 119 | 131 | 15 | 31 | 1317 of 1491 | 161 | 56 of 247 | 7 of 18 | 40 of 115 | 43 of 135 |
-| 2026-12-22 | [fix(rules): judge annotation, link, and field descriptions by PDF/UA-1](https://github.com/nullptrerror/pave-core/commit/991daf4) | 104 | 173 | 15 | 31 | 1304 of 1491 | 155 | 56 of 247 | 7 of 18 | 40 of 115 | 43 of 135 |
-| 2026-12-22 | [fix(rules): judge document language by what each standard asks for](https://github.com/nullptrerror/pave-core/commit/e1a6f38) | 99 | 172 | 15 | 31 | 1272 of 1491 | 159 | 56 of 247 | 7 of 18 | 40 of 115 | 43 of 135 |
-| 2026-12-22 | [feat(core)!: name issues by rule and cite the clause behind each one](https://github.com/nullptrerror/pave-core/commit/df8ecf0) | 99 | 154 | 15 | 31 | 1275 of 1491 | 164 | 56 of 247 | 7 of 18 | 40 of 115 | 43 of 135 |
+| 2026-12-26 | Lines and areas that are tagged as content (`tagged-drawing`) | 233 | 181 | 32 | 42 | 1468 of 1491 | 173 | 257 of 257 | 12 of 18 | 74 of 115 | 89 of 135 |
+| 2026-12-26 | [Text in another language than the tags say (`language-words`)](https://github.com/nullptrerror/pave-core/commit/7917686) | 233 | 181 | 32 | 42 | 1468 of 1491 | 173 | 247 of 257 | 12 of 18 | 72 of 115 | 88 of 135 |
+| 2026-12-26 | [Headings of documents that have no heading tags (`heading-text`)](https://github.com/nullptrerror/pave-core/commit/c13e43c) | 233 | 181 | 32 | 42 | 1468 of 1491 | 173 | 237 of 257 | 12 of 18 | 69 of 115 | 86 of 135 |
+| 2026-12-26 | [Each web address in the text has a place of its own, and one with a link on it is no finding](https://github.com/nullptrerror/pave-core/commit/556a43c) | 233 | 181 | 32 | 42 | 1468 of 1491 | 173 | 218 of 257 | 12 of 18 | 64 of 115 | 68 of 135 |
+| 2026-12-26 | [Signs of a font, headers that pages repeat, shadows of blanks, corners of pages](https://github.com/nullptrerror/pave-core/commit/6992190) | 233 | 181 | 32 | 42 | 1468 of 1491 | 173 | 209 of 257 | 13 of 18 | 64 of 115 | 68 of 135 |
+| 2026-12-26 | [Judgements for the findings that only PAVE has](https://github.com/nullptrerror/pave-core/commit/3b44846) | 233 | 181 | 32 | 42 | 1468 of 1491 | 173 | 209 of 257 | 17 of 18 | 64 of 115 | 68 of 135 |
+| 2026-12-26 | [Two paragraphs in one element (`paragraph-text/several`)](https://github.com/nullptrerror/pave-core/commit/ea66bfc) | 233 | 181 | 32 | 42 | 1468 of 1491 | 173 | 209 of 257 | 17 of 18 | 64 of 115 | 68 of 135 |
+| 2026-12-26 | [A title with the level of the main headings](https://github.com/nullptrerror/pave-core/commit/6a519e3) | 233 | 181 | 31 | 42 | 1468 of 1491 | 173 | 205 of 257 | 17 of 18 | 64 of 115 | 68 of 135 |
+| 2026-12-26 | [Characters that the font knows as other ones](https://github.com/nullptrerror/pave-core/commit/ea4cbd4) | 233 | 181 | 30 | 42 | 1468 of 1491 | 173 | 205 of 257 | 17 of 18 | 64 of 115 | 68 of 135 |
+| 2026-12-26 | [Languages that end with a zero byte, and font programs of another format](https://github.com/nullptrerror/pave-core/commit/b117c68) | 233 | 181 | 29 | 42 | 1468 of 1491 | 173 | 205 of 257 | 17 of 18 | 64 of 115 | 68 of 135 |
+| 2026-12-26 | [Fields that no page has, mapped standard types, fonts without a glyph map, layers without settings](https://github.com/nullptrerror/pave-core/commit/0750642) | 233 | 181 | 29 | 42 | 1454 of 1491 | 173 | 205 of 257 | 17 of 18 | 64 of 115 | 68 of 135 |
+| 2026-12-26 | [Symbols of ZapfDingbats need a Unicode value for PDF/UA](https://github.com/nullptrerror/pave-core/commit/57ae520) | 233 | 181 | 29 | 42 | 1454 of 1491 | 180 | 189 of 257 | 15 of 18 | 63 of 115 | 68 of 135 |
+| 2026-12-26 | [PDF/UA-1 needs a file of PDF 1.0 to 1.7](https://github.com/nullptrerror/pave-core/commit/8b40df2) | 233 | 181 | 29 | 42 | 1410 of 1491 | 180 | 189 of 257 | 15 of 18 | 63 of 115 | 68 of 135 |
+| 2026-12-26 | [Form elements hold one field and nothing else](https://github.com/nullptrerror/pave-core/commit/8875247) | 233 | 181 | 29 | 42 | 1404 of 1491 | 180 | 189 of 257 | 15 of 18 | 63 of 115 | 68 of 135 |
+| 2026-12-25 | [fix(fonts): check the fonts that only annotations use](https://github.com/nullptrerror/pave-core/commit/5fc9622) | 233 | 181 | 29 | 42 | 1392 of 1491 | 180 | 189 of 257 | 15 of 18 | 63 of 115 | 68 of 135 |
+| 2026-12-25 | [Columns that are read across are a warning](https://github.com/nullptrerror/pave-core/commit/077ab82) | 233 | 181 | 29 | 42 | 1337 of 1491 | 180 | 189 of 257 | 15 of 18 | 63 of 115 | 68 of 135 |
+| 2026-12-25 | [Each finding for PDF/UA names its clause](https://github.com/nullptrerror/pave-core/commit/3710f9a) | 233 | 181 | 28 | 42 | 1337 of 1491 | 180 | 186 of 257 | 14 of 18 | 63 of 115 | 67 of 135 |
+| 2026-12-23 | [feat(reading-order): notice paragraphs whose text is split or in the wrong order](https://github.com/nullptrerror/pave-core/commit/712eddd) | 205 | 181 | 28 | 42 | 1329 of 1491 | 182 | 174 of 257 | 13 of 18 | 63 of 115 | 67 of 135 |
+| 2026-12-23 | [feat(core): ask for a look at pages whose tags lead from the bottom to the top](https://github.com/nullptrerror/pave-core/commit/3025c90) | 205 | 181 | 25 | 42 | 1329 of 1491 | 182 | 164 of 257 | 13 of 18 | 62 of 115 | 67 of 135 |
+| 2026-12-23 | [fix(core): tell what was not checked from what fails](https://github.com/nullptrerror/pave-core/commit/c5374d8) | 205 | 181 | 24 | 42 | 1329 of 1491 | 182 | 122 of 257 | 11 of 18 | 48 of 115 | 51 of 135 |
+| 2026-12-23 | [feat(core): check files that declare PDF/UA-2 against PDF/UA-2](https://github.com/nullptrerror/pave-core/commit/0a185c6) | 205 | 181 | 24 | 42 | 1329 of 1491 | 183 | 97 of 257 | 9 of 18 | 47 of 115 | 49 of 135 |
+| 2026-12-23 | [feat(core): read the namespaces of structure types](https://github.com/nullptrerror/pave-core/commit/e82fe00) | 128 | 133 | 24 | 42 | 1329 of 1491 | 183 | 97 of 257 | 9 of 18 | 47 of 115 | 49 of 135 |
+| 2026-12-23 | [feat(core): report identifiers and forms that stand for more than one piece of content](https://github.com/nullptrerror/pave-core/commit/38b6591) | 128 | 133 | 24 | 42 | 1330 of 1491 | 183 | 91 of 257 | 7 of 18 | 46 of 115 | 49 of 135 |
+| 2026-12-23 | [feat(core): report headings that hold a paragraph or only one of their lines](https://github.com/nullptrerror/pave-core/commit/8812be5) | 127 | 133 | 24 | 42 | 1327 of 1491 | 181 | 91 of 257 | 7 of 18 | 46 of 115 | 49 of 135 |
+| 2026-12-23 | [fix(core): warn about wrong dates instead of failing the document](https://github.com/nullptrerror/pave-core/commit/bd6c94a) | 127 | 133 | 22 | 42 | 1327 of 1491 | 181 | 87 of 257 | 7 of 18 | 46 of 115 | 48 of 135 |
+| 2026-12-23 | [feat(core): report list labels that are not tagged or have the wrong style](https://github.com/nullptrerror/pave-core/commit/ba609fb) | 127 | 133 | 22 | 31 | 1329 of 1491 | 181 | 87 of 257 | 7 of 18 | 46 of 115 | 48 of 135 |
+| 2026-12-22 | [feat(core): check how lists are numbered and tagged](https://github.com/nullptrerror/pave-core/commit/1939a33) | 127 | 133 | 20 | 31 | 1329 of 1491 | 181 | 64 of 257 | 7 of 18 | 40 of 115 | 43 of 135 |
+| 2026-12-22 | [fix(core): read damaged objects in part and report them](https://github.com/nullptrerror/pave-core/commit/88f2d79) | 127 | 133 | 16 | 31 | 1329 of 1491 | 167 | 56 of 257 | 7 of 18 | 40 of 115 | 43 of 135 |
+| 2026-12-22 | [feat(core): compare fonts with their embedded programs](https://github.com/nullptrerror/pave-core/commit/b5ba986) | 127 | 133 | 16 | 31 | 1327 of 1491 | 166 | 56 of 257 | 7 of 18 | 40 of 115 | 43 of 135 |
+| 2026-12-22 | [fix(core): give each structure element one place in the tree](https://github.com/nullptrerror/pave-core/commit/8c3dacb) | 122 | 133 | 16 | 31 | 1317 of 1491 | 163 | 56 of 257 | 7 of 18 | 40 of 115 | 43 of 135 |
+| 2026-12-22 | [fix(core): report pages that could not be checked](https://github.com/nullptrerror/pave-core/commit/55ddd84) | 122 | 133 | 16 | 31 | 1317 of 1491 | 162 | 56 of 257 | 7 of 18 | 40 of 115 | 43 of 135 |
+| 2026-12-22 | [fix(rules): bound table spans and tighten list, header, and Unicode rules](https://github.com/nullptrerror/pave-core/commit/f8992c6) | 122 | 133 | 16 | 31 | 1317 of 1491 | 161 | 56 of 257 | 7 of 18 | 40 of 115 | 43 of 135 |
+| 2026-12-22 | [feat(rules): check the document entries PDF/UA-1 requires](https://github.com/nullptrerror/pave-core/commit/cf4b2ad) | 119 | 131 | 15 | 31 | 1317 of 1491 | 161 | 56 of 257 | 7 of 18 | 40 of 115 | 43 of 135 |
+| 2026-12-22 | [fix(rules): judge annotation, link, and field descriptions by PDF/UA-1](https://github.com/nullptrerror/pave-core/commit/991daf4) | 104 | 173 | 15 | 31 | 1304 of 1491 | 155 | 56 of 257 | 7 of 18 | 40 of 115 | 43 of 135 |
+| 2026-12-22 | [fix(rules): judge document language by what each standard asks for](https://github.com/nullptrerror/pave-core/commit/e1a6f38) | 99 | 172 | 15 | 31 | 1272 of 1491 | 159 | 56 of 257 | 7 of 18 | 40 of 115 | 43 of 135 |
+| 2026-12-22 | [feat(core)!: name issues by rule and cite the clause behind each one](https://github.com/nullptrerror/pave-core/commit/df8ecf0) | 99 | 154 | 15 | 31 | 1275 of 1491 | 164 | 56 of 257 | 7 of 18 | 40 of 115 | 43 of 135 |
 
 <!-- END history -->
 

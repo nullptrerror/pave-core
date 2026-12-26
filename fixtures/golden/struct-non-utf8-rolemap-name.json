@@ -97,7 +97,7 @@
       "status": "warning",
       "counts": {
         "passed": 1,
-        "warned": 1,
+        "warned": 2,
         "failed": 0
       }
     }
@@ -180,6 +180,38 @@
           "element": {
             "path": "Document/Box�",
             "objectNumber": 8
+          }
+        }
+      ]
+    },
+    {
+      "id": "tagged-drawing/no-figure",
+      "caption": "Lines or areas are tagged as content, but not as a Figure",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 01-001",
+        "WCAG 2.2, 1.1.1 (A)"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 50.0,
+            "bottom": 700.0,
+            "right": 100.0,
+            "top": 750.0
+          },
+          "context": "In element Document",
+          "element": {
+            "path": "Document",
+            "objectNumber": 6
           }
         }
       ]

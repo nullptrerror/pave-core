@@ -1332,6 +1332,10 @@ pub const RULES: &[(&str, &[&str])] = &[
         &["ISO 14289-1:2014, 7.1", "Matterhorn 01-007"],
     ),
     (
+        "tagged-drawing",
+        &["Matterhorn 01-001", "WCAG 2.2, 1.1.1 (A)"],
+    ),
+    (
         "tagged-flag",
         &[
             "ISO 14289-1:2014, 6.2",

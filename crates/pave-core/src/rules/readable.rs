@@ -15,6 +15,7 @@ use crate::rules::text::page_index_by_number;
 use crate::structure_model::{parse_id, ContentRef, Kid, StructureModel};
 use crate::text::Glyph;
 use lopdf::Dictionary;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// The parts of the content of an element, one bit for each.
@@ -335,7 +336,8 @@ pub fn check_readable(
     check_blank_elements(model, readable, collector);
     check_link_names(ctx, model, readable, collector);
     check_tagged_images(ctx, model, pages, readable, collector);
-    check_drawn_text(model, pages, readable, collector);
+    let is_told = check_drawn_text(model, pages, readable, collector);
+    check_tagged_drawings(model, readable, &is_told, collector);
 }
 
 /// Structure types whose elements should hold text.
@@ -587,13 +589,13 @@ fn drawn_shapes(model: &StructureModel, pages: &[PageContent], index: usize) -> 
 }
 
 /// `drawn-text` (Quality): a heading or paragraph that consists of shapes may be text that was
-/// turned into outlines, which nothing can read.
+/// turned into outlines, which nothing can read. Returns which elements have such shapes in them.
 fn check_drawn_text(
     model: &StructureModel,
     pages: &[PageContent],
     readable: &Readable,
     collector: &mut IssueCollector,
-) {
+) -> Vec<bool> {
     let mut found = Vec::new();
     let mut is_told = vec![false; model.elements.len()];
     for (index, element) in model.elements.iter().enumerate().rev() {
@@ -607,8 +609,9 @@ fn check_drawn_text(
             && !readable.has(index, TEXT | ALT | IMAGES | OBJECTS | UNREAD)
             && readable.stands_for[index] == 0;
         let place = looks_drawn.then(|| drawn_shapes(model, pages, index));
+        is_told[index] |= looks_drawn;
         if let Some(parent) = element.parent {
-            is_told[parent] |= is_told[index] || looks_drawn;
+            is_told[parent] |= is_told[index];
         }
         found.extend(place.flatten().map(|place| (index, place)));
     }
@@ -619,6 +622,66 @@ fn check_drawn_text(
             "warning",
             &["quality"],
             place.about(model.in_element(index)),
+        );
+    }
+    is_told
+}
+
+/// Elements of a page with nothing but lines and areas.
+struct TaggedLines {
+    first: usize,
+    count: usize,
+    bounds: Option<Bounds>,
+}
+
+/// `tagged-drawing` (Quality): lines and areas that are tagged, but not as a `Figure`, are a
+/// decoration, which belongs in an artifact, or a picture without a text. All of a page are one
+/// place, because some programs tag the lines of each table cell. `is_told` has the elements that
+/// `drawn-text` is about.
+fn check_tagged_drawings(
+    model: &StructureModel,
+    readable: &Readable,
+    is_told: &[bool],
+    collector: &mut IssueCollector,
+) {
+    let is_drawing = |index: usize| {
+        readable.has(index, SHAPES)
+            && !readable.has(index, TEXT | ALT | IMAGES | OBJECTS | UNREAD)
+            && readable.stands_for[index] == 0
+    };
+    let mut lines: BTreeMap<u32, TaggedLines> = BTreeMap::new();
+    for (index, element) in model.elements.iter().enumerate() {
+        // The outermost element stands for those in it. A label can be a drawn dot, and
+        // `form-element` checks what is in a `Form`.
+        let is_other = matches!(element.mapped.as_str(), "Lbl" | "Form") || is_told[index];
+        if is_other || !is_drawing(index) || element.parent.is_some_and(is_drawing) {
+            continue;
+        }
+        let place = model.location(index);
+        let Some(page) = place.page_number else {
+            continue;
+        };
+        let lines = lines.entry(page).or_insert(TaggedLines {
+            first: index,
+            count: 0,
+            bounds: None,
+        });
+        lines.count += 1;
+        lines.bounds = union_all(lines.bounds.into_iter().chain(place.bounds));
+    }
+    for (page, lines) in lines {
+        let about = match lines.count {
+            1 => model.in_element(lines.first),
+            count => format!("In {count} elements"),
+        };
+        collector.add_issue(
+            "tagged-drawing/no-figure",
+            "Lines or areas are tagged as content, but not as a Figure",
+            "warning",
+            &["quality"],
+            Occurrence::at(Some(page), lines.bounds)
+                .in_element(lines.first)
+                .about(about),
         );
     }
 }

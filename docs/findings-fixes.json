@@ -99,6 +99,7 @@
     "figure-alt/blank-replacement": "Write the text of the picture into `/ActualText`. If it has none, remove this entry and write an `/Alt`.",
     "alt-quality": "Write what the figure tells readers, not the name of the file. If it tells them nothing, mark it as an artifact.",
     "figure-bbox": "Give the Figure a Layout attribute `/BBox` with its box on the page.",
+    "tagged-drawing": "Mark them as an artifact, if they only decorate the page. If they show something, put them into a Figure with an `/Alt`.",
     "tagged-image": "Put the image into a Figure with an `/Alt`, or mark it as an artifact.",
     "formula-alt/missing": "Write the formula in words into `/Alt`.",
     "formula-alt/blank-replacement": "Write the formula into `/ActualText`, or remove this entry and write an `/Alt`.",

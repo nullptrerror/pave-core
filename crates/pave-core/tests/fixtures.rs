@@ -1603,6 +1603,25 @@ fn images_and_outlines_in_the_text_ask_for_a_review() {
     }
 }
 
+/// Lines and areas are a decoration or need a text. Those of a page are one place, so that a table
+/// has not one for each cell.
+#[test]
+fn drawings_are_a_figure_or_an_artifact() {
+    let name = "content-drawings-in-text";
+    let places_of = listed("tagged-drawing/no-figure", name);
+    let found = places_of
+        .iter()
+        .map(|place| (whole(place), place["context"].as_str().unwrap()));
+    // The first is a sign, a box and a table cell, the second a line. The outlines are a text.
+    let expected = [
+        ([1, 72, 440, 401, 589], "In 3 elements"),
+        ([2, 72, 600, 272, 601], "In element P"),
+    ];
+    assert_eq!(found.collect::<Vec<_>>(), expected);
+    assert_eq!(places("drawn-text/no-alternative", name).len(), 1);
+    assert_eq!(findings_of("tagged-drawing", &format!("{name}-ok")), []);
+}
+
 /// A page that shows nothing but an image may be a scan, with recognised text or without.
 #[test]
 fn pages_that_are_an_image_ask_for_a_review() {
