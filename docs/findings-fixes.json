@@ -160,6 +160,7 @@
     "toc-link/missing": "Link the entry to its section. Word, LibreOffice and InDesign do this in tables of contents that they make.",
     "toc-link/multiple": "Use one link for the whole entry.",
     "toc-reference": "Name the structure element of the section in `/Ref` of the TOCI.",
+    "toc-tagging/paragraphs": "Let your program make the table of contents, or tag it as TOC with a TOCI for each entry.",
     "toc-target": "Let the entry lead to the heading with the same text, and tag this as H1 to H6. Updating the table of contents in the source document usually does this."
   },
   "Contrast": {

@@ -1237,6 +1237,16 @@ Clauses: WCAG 2.2, 2.4.5 (AA)
 
 Clauses: ISO 14289-2:2024, 8.2.5.8
 
+### toc-tagging
+
+**Table of contents without its tags.** With them, a screen reader says that a table of contents starts, and people can skip it or go through it entry by entry. Without them, they hear a row of short paragraphs that end with numbers.
+
+- `toc-tagging/paragraphs` is a warning: Table of contents is not tagged as one.
+
+**Fix:** Let your program make the table of contents, or tag it as TOC with a TOCI for each entry.
+
+Clauses: ISO 14289-1:2014, 7.1; Matterhorn 01-006; WCAG 2.2, 1.3.1 (A)
+
 ### toc-target
 
 **Entry of the contents that leads to the wrong place.** People trust the entry. If it opens another chapter, those who do not see the page may notice it only after a while.
