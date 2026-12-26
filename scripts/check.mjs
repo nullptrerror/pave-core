@@ -35,6 +35,7 @@ const steps = [
   [REPORTS, cargo('run', '--quiet', '-p', 'pave-core', '--example', 'fixture_gen'), 'needed'],
   ['Write docs/findings.md', node('findings.mjs')],
   ['Write docs/coverage.md', node('coverage.mjs')],
+  ['Write docs/speed.md', node('speed.mjs')],
   ['Look for mistakes with Clippy', cargo('clippy', '--quiet', '--workspace', '--all-targets', '--', '-D', 'warnings')],
   ['Run all tests', cargo('test', '--quiet', '--workspace')],
   ...(options.accuracy || options.what ? [
