@@ -6,6 +6,9 @@
 // accuracy/pages.json has pages with everything that somebody saw there, written down without a look
 // at a report. Each kind of mistake names the findings that say the same. A finding about something
 // else on the same page does not count.
+//
+// The pages were drawn in sets. Rules are written with a look at what PAVE misses, so the newest set
+// is the fair measure for all versions before its drawing: no rule can have been made for it.
 
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -35,7 +38,7 @@ function findingsOn(page, file, issues) {
  * mistake. `unplaced` has one that is about the whole page or document, such as "no headings", so
  * somebody still has to look for the place. `rest` are the findings that match no mistake.
  */
-export function judgedPages({ kinds, pages }, documents) {
+export function judgedPages(kinds, pages, documents) {
   return pages.map(({ file, page, mistakes, ...rest }) => {
     if (!documents.has(file)) throw new Error(`accuracy/pages.json has ${file}, which is not in accuracy/documents.json`);
     const findings = findingsOn(page, file, documents.get(file));
@@ -58,6 +61,13 @@ export function judgedPages({ kinds, pages }, documents) {
   });
 }
 
+/** The figures of the newest set, and of all pages before it, if there are any. */
+export function figuresOfPages(sets) {
+  const figureOf = (pages) => ({ commit: idOfPages(pages), totals: totalsOfPages(pages) });
+  const earlier = sets.slice(0, -1).flatMap(({ pages }) => pages);
+  return { pages: figureOf(sets.at(-1).pages), ...(earlier.length && { earlierPages: figureOf(earlier) }) };
+}
+
 export function totalsOfPages(pages) {
   const mistakes = pages.flatMap((page) => page.mistakes);
   const count = (outcome) => mistakes.filter((mistake) => mistake.outcome === outcome).length;
@@ -66,4 +76,6 @@ export function totalsOfPages(pages) {
 }
 
 /** Changes with each page and mistake, so that a line of the history says which ones it counts. */
-export const idOfPages = (pages) => orderOf(pages).slice(0, 7);
+export const idOfPages = (pages) => orderOf(pages.map(({ file, page, mistakes, checked }) => ({
+  file, page, mistakes: mistakes.map(({ kind, bounds, what }) => ({ kind, bounds, what })), ...(checked && { checked }),
+}))).slice(0, 7);

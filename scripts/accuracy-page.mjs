@@ -179,17 +179,30 @@ function mistakesByKind(pages, kinds) {
     .sort((a, b) => a.counts[0] - a.own.length - (b.counts[0] - b.own.length) || b.own.length - a.own.length || (a.is < b.is ? -1 : 1));
 }
 
-/** How many of the mistakes on whole pages PAVE finds, by what is wrong. */
-export function pagesTable(pages, kinds) {
-  const totals = totalsOfPages(pages);
-  const { found, unplaced, missed, checked } = totals;
-  const all = allMistakes(totals);
+const minute = (time) => time.replace('T', ' ').replace('Z', ' UTC');
+
+/** How many of the mistakes on whole pages PAVE finds, by the drawing of the pages and by what is wrong. */
+export function pagesTable(pageSets, kinds) {
+  const sets = [...pageSets].reverse().map(({ drawn, pages }) => {
+    const totals = totalsOfPages(pages);
+    return { drawn, totals, all: allMistakes(totals) };
+  });
+  const [{ totals, all }] = sets;
+  const checked = sets.reduce((sum, set) => sum + set.totals.checked, 0);
   const sentences = [
-    `**PAVE finds ${found} of ${all} mistakes on ${pages.length} pages at their place (${percent(found, all)}).**`,
-    `For ${unplaced} others, it only says that the document has such a mistake. It misses ${missed}. Pages checked by a person: ${checked}.`,
+    `**PAVE finds ${totals.found} of ${all} mistakes on the ${totals.pages} newest pages at their place (${percent(totals.found, all)}).**`,
+    `For ${totals.unplaced} others, it only says that the document has such a mistake. It misses ${totals.missed}. Pages checked by a person: ${checked}.`,
   ];
-  const rows = mistakesByKind(pages, kinds).map(({ is, own, counts }) => [is, own.length, ...counts]);
-  return `${sentences.join(' ')}\n\n${table(['What is wrong', 'Mistakes', 'Found', 'Found without the place', 'Missed'], rows)}`;
+  const columns = ['Mistakes', 'Found', 'Found without the place', 'Missed'];
+  const rows = sets.map(({ drawn, totals: own, all: count }) => {
+    return [minute(drawn), own.pages, count, `${own.found} (${percent(own.found, count)})`, own.unplaced, own.missed];
+  });
+  const byKind = mistakesByKind(pageSets.flatMap(({ pages }) => pages), kinds).map(({ is, own, counts }) => [is, own.length, ...counts]);
+  return [
+    sentences.join(' '),
+    table(['Pages drawn on', 'Pages', ...columns], rows),
+    `On all these pages:\n\n${table(['What is wrong', ...columns], byKind)}`,
+  ].join('\n\n');
 }
 
 /** Each mistake without a finding at its place, by what is wrong and by page. */
@@ -209,14 +222,14 @@ function historyTable(sets, history) {
     return [totals.found === null ? `(${totals.other})` : totals.found, totals.clean];
   };
   const names = Object.keys(sets);
-  const columns = ['Date', 'Change', ...names.flatMap((set) => [`${LABELS[set]}: found of ${sets[set].wrong}`, `${LABELS[set]}: pass of ${sets[set].right}`]), 'Documents: also in PAVE, of the clauses that fail in veraPDF', 'Documents: only in PAVE', 'Judged places: right ones that are reported', 'Judged places: wrong ones that are reported', 'Whole pages: mistakes found at their place'];
+  const columns = ['Date', 'Change', ...names.flatMap((set) => [`${LABELS[set]}: found of ${sets[set].wrong}`, `${LABELS[set]}: pass of ${sets[set].right}`]), 'Documents: also in PAVE, of the clauses that fail in veraPDF', 'Documents: only in PAVE', 'Judged places: right ones that are reported', 'Judged places: wrong ones that are reported', 'Newest pages: mistakes found at their place', 'Earlier pages: the same'];
   const rows = [...history].reverse().map((line) => [
     day(line.date),
     line.commit ? `[${line.what}](${REPOSITORY}/commit/${line.commit})` : line.what ?? '',
     ...names.flatMap((set) => cell(line[set])),
     ...(line.documents ? [`${line.documents.both} of ${line.documents.both + line.documents.verapdf}`, line.documents.pave] : ['', '']),
     ...(line.judged ? [`${line.judged.right} of ${line.judged.right + line.judged.lost}`, `${line.judged.wrong} of ${line.judged.wrong + line.judged.solved}`] : ['', '']),
-    line.pages ? `${line.pages.found} of ${allMistakes(line.pages)}` : '',
+    ...['pages', 'earlierPages'].map((part) => (line[part] ? `${line[part].found} of ${allMistakes(line[part])}` : '')),
   ]);
   return table(columns, rows);
 }
@@ -301,7 +314,7 @@ ${drawn.join('\n')}
 }
 
 /** The files that follow from what was measured and the history, as pairs of a path and its content. */
-export function pageWith({ sets, results, documents, judged, kinds, pages }, history) {
+export function pageWith({ sets, results, documents, judged, kinds, pageSets }, history) {
   // Lines about other versions of the sets cannot be compared with these.
   const versions = (line) => [...Object.keys(sets), 'documents'].map((set) => line[set]?.set).join();
   const same = history.filter((line) => versions(line) === versions(history.at(-1)));
@@ -315,8 +328,8 @@ export function pageWith({ sets, results, documents, judged, kinds, pages }, his
   page = replacePart(page, 'differences', differencesTable(reasons.documents));
   page = replacePart(page, 'judged', judgedTable(judged));
   page = replacePart(page, 'judged places', judgedPlaces(judged, documents));
-  page = replacePart(page, 'pages', pagesTable(pages, kinds));
-  page = replacePart(page, 'missed mistakes', missedMistakes(pages, kinds, documents));
+  page = replacePart(page, 'pages', pagesTable(pageSets, kinds));
+  page = replacePart(page, 'missed mistakes', missedMistakes(pageSets.flatMap(({ pages }) => pages), kinds, documents));
   page = replacePart(page, 'open files', openFiles(sets, results, reasons.files, JSON.parse(readFileSync(TECHNIQUES, 'utf8'))));
   page = replacePart(page, 'kept files', keptFiles(sets, results, reasons.files));
   page = replacePart(page, 'history', historyTable(sets, same));
