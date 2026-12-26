@@ -2716,6 +2716,10 @@ fixtures! { fonts;
             let desc = d.d.get_dictionary_mut(desc).unwrap(); desc.set("FontName", "PaveLetters"); desc.set("CharSet", text_string("/A"));
         })
     };
+    "font-program-other-format" => "a font whose program is a bare CFF, although its /Subtype says OpenType (ISO 32000-1, Table 126)", || letters(Letters::Cff, "(ABC)", |d, _, descriptor| {
+        let program = d.d.get_dictionary(descriptor).unwrap().get(b"FontFile3").unwrap().as_reference().unwrap();
+        d.d.get_object_mut(program).unwrap().as_stream_mut().unwrap().dict.set("Subtype", "OpenType");
+    });
     "font-program-damaged" => "a Type 1 font whose program is cut off after its clear part", || {
         letters(Letters::Type1, "(ABC)", |d, _, desc| {
             let file = d.d.get_dictionary(desc).unwrap().get(b"FontFile").unwrap().as_reference().unwrap();

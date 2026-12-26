@@ -154,6 +154,7 @@ Clauses: WCAG 2.2, 3.1.1 (A)
 - `part-language/malformed` fails PDF/UA and WCAG: Language of part of the content is not a valid language tag.
 - `part-language/private` is a warning for PDF/UA and WCAG: Language of part of the content is a private code that other software cannot interpret.
 - `part-language/unknown` fails PDF/UA and WCAG: Language of part of the content is not a registered language code.
+- `part-language/zero-byte` fails PDF/UA: Language of part of the content ends with a zero byte, which a language tag may not have.
 
 **Fix:** Correct the `/Lang` of the structure element or of the marked content to a registered language tag, such as `fr`.
 
@@ -1051,8 +1052,9 @@ Clauses: ISO 14289-1:2014, 7.21.4.2; Matterhorn 31-013; ISO 32000-1:2008, 9.8; M
 ### font-program
 
 - `font-program/not-checked` was not checked for PDF/UA: Embedded font program cannot be read and was not checked.
+- `font-program/other-format` fails PDF/UA: Embedded font program is not of the format that the file says.
 
-**Fix:** Embed the font again. The one in the file is damaged, too large or of an unknown kind.
+**Fix:** Embed the font again. The one in the file is damaged, too large, of an unknown kind, or not of the format that its `/Subtype` says.
 
 Clauses: ISO 14289-1:2014, 7.21.4.1; ISO 32000-1:2008, 9.9
 

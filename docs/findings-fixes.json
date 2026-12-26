@@ -166,7 +166,7 @@
     "font-glyphs": "Use a font that has this character, and export the file again.",
     "font-widths": "Write the widths of the embedded font program into `/Widths` or `/W`. Exporting the file again usually does this.",
     "font-subset": "Remove the `/CIDSet` or `/CharSet`, or embed the font again with a program that writes it completely.",
-    "font-program": "Embed the font again. The one in the file is damaged, too large or of an unknown kind.",
+    "font-program": "Embed the font again. The one in the file is damaged, too large, of an unknown kind, or not of the format that its `/Subtype` says.",
     "unicode-mapping/dingbats": "Give the font a `/ToUnicode` map that says which characters its symbols are, such as U+2714 for a check mark. If the program that makes the form cannot do that, let it draw the marks as lines.",
     "unicode-mapping": "Export the file again with a `/ToUnicode` map for the font, or write the right text into `/ActualText`.",
     "private-use/in-content": "Write what the symbol means into `/ActualText` or `/Alt`.",

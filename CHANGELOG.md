@@ -21,6 +21,8 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ### What is better
 
+- **A language that ends with a zero byte fails PDF/UA** (`part-language/zero-byte`, `document-language/zero-byte`). Files made with Acrobat 8 and 9 can have `EN-GB` this way. It looks right in most programs, but it is not a valid tag. PAVE left out the byte and said nothing. WCAG still passes.
+- **A font program in another format than the file says fails PDF/UA** (`font-program/other-format`), such as an OpenType font that is declared as bare CFF. Some viewers cannot show such a font.
 - **Four mistakes less.** We looked at each document where PAVE and veraPDF disagree, and PAVE was wrong in these:
   - A form field that no page has, such as an invisible signature, no longer fails for its missing name.
   - If `/RoleMap` maps a standard type to another one, its elements now count as that type, as ISO 32000-1, 14.7.3 says. A `Note` that is mapped to `P` needs no `/ID`, and the rows of a `Table` that is mapped to `Sect` are not in a table. The mapping itself still fails PDF/UA.
