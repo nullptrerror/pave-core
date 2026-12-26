@@ -48,6 +48,12 @@ jobs:
           node --test scripts/coverage.test.mjs
           node scripts/coverage.mjs --check
 
+      - name: Show which reports of test documents change
+        if: github.event_name == 'pull_request'
+        run: |
+          node --test scripts/changed-reports.test.mjs
+          node scripts/changed-reports.mjs
+
   rust:
     name: Rust fmt, clippy, tests, and cargo-deny
     runs-on: ubuntu-latest

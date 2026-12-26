@@ -6,6 +6,7 @@
 
 ## How it was checked
 
+- [ ] `node scripts/check.mjs` says that everything is right
 - [ ] There is a test that fails without the change
 - [ ] A new finding has a fix in `docs/findings-fixes.json`
 - [ ] Each changed report in `fixtures/golden` is explained
