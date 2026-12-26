@@ -2285,6 +2285,16 @@ fn look_alikes_are_no_mistakes() {
     // The light sign itself, the digit on it, and the digit on the same one in black.
     let light = [(1, 72, 544), (1, 78, 556), (1, 72, 498)];
     assert_eq!(places("text-contrast/below-aa", signs), light);
+
+    let (addresses, name) = ("url-text/no-link", "right-addresses");
+    let found = [
+        "http://www.example.org/council",
+        "trees@old-town.example.org",
+    ];
+    let found = found.map(|address| (1, format!("\"{address}\"")));
+    assert_eq!(contexts(addresses, name), found);
+    // Each place is that of the address and not of the paragraph.
+    assert_eq!(places(addresses, name), [(1, 72, 564), (1, 132, 550)]);
 }
 
 /// The text, the widths and the glyph lists of a font have to agree with its font program

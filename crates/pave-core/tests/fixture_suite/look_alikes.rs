@@ -3,7 +3,7 @@
 
 //! Right content that looks like a mistake. Each file comes from a false alarm in a real document,
 //! and has a real mistake of the same kind next to it where that is possible.
-use super::builder::Doc;
+use super::builder::{rect, text_string, Doc};
 use super::cases::basic;
 use lopdf::{dictionary, Object};
 
@@ -105,6 +105,39 @@ pub fn digits_on_signs() -> Vec<u8> {
     d.draw(
         0,
         &format!("/P <</MCID {mcid}>> BDC {} 0 g EMC", twice.join(" ")),
+    );
+    d.finish()
+}
+
+/// Web addresses in a text: one with a link that has no tag, the name of a namespace in a piece of
+/// code, and two that follow other words without a blank, on the next line and after a gap.
+pub fn addresses() -> Vec<u8> {
+    let mut d = basic();
+    d.para(None, 0, 620.0, "Read https://example.com/a first.");
+    let link = dictionary! {
+        "Type" => "Annot", "Subtype" => "Link", "Contents" => text_string("First page"),
+        "Rect" => rect([100.0, 615.0, 240.0, 632.0]),
+        "A" => dictionary! { "S" => "URI", "URI" => text_string("https://example.com/a") },
+    };
+    d.annot(0, link, None);
+    d.para(
+        None,
+        0,
+        600.0,
+        "<form xmlns=\"http://www.example.com/ns/\">",
+    );
+    let p = d.elem(None, "P");
+    let mcid = d.mcid(p, 0);
+    let strings = [
+        (72, 580, "The Town Council"),
+        (72, 566, "http://www.example.org/council"),
+        (72, 552, "Write to"),
+        (125, 552, "\\(trees@old-town.example.org\\)."),
+    ];
+    let strings = strings.map(|(x, y, text)| format!("BT /F1 12 Tf {x} {y} Td ({text}) Tj ET"));
+    d.draw(
+        0,
+        &format!("/P <</MCID {mcid}>> BDC {} EMC", strings.join(" ")),
     );
     d.finish()
 }

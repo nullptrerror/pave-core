@@ -5149,4 +5149,5 @@ fixtures! { place;
     "right-shadow-of-blank" => "images that are the shadows of a word and of the blank after it, and beside another shadow a picture without an alternative text", look_alikes::shadow_of_a_blank;
     "right-table-header-again" => "a table on two pages that shows its header again on the second one as an artifact, also in another column, and then a row that is not tagged, with a word that the first page has too", look_alikes::table_header_again;
     "right-digits-on-signs" => "white digits on signs of a font: what a black one shows below the digit is not known, a light one gives too little contrast anyway, and so does white on the same digit in black", look_alikes::digits_on_signs;
+    "right-addresses" => "web addresses in a text: one with a link that has no tag, a namespace in a piece of code, and two that follow other words without a blank, on the next line and after a gap", look_alikes::addresses;
 }

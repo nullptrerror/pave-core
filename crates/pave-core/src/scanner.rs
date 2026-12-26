@@ -35,13 +35,13 @@ use crate::rules::{
     structure::{check_structure_tree, enumerate_structure},
     tags::{check_parent_tree, check_tags},
     text::{
-        check_content_outside_page, check_languages, check_link_text,
-        check_marked_content_position, check_text,
+        check_content_outside_page, check_languages, check_marked_content_position, check_text,
     },
     threads::check_threads,
     toci::check_toci_destinations,
     type_names::check_type_names,
     untagged::check_untagged_content,
+    web_addresses::check_web_addresses,
 };
 use crate::structure_model::StructureModel;
 use lopdf::Document;
@@ -250,7 +250,7 @@ impl Scanner {
             run!(c, check_parent_tree(ctx, model, content));
             run!(c, check_text(model, content, document_has_lang, ctx.part));
             run!(c, check_readable(ctx, model, content, readable));
-            run!(c, check_link_text(model, content));
+            run!(c, check_web_addresses(ctx, model, content));
             run!(c, check_link_colors(ctx, model, content));
             run!(c, check_languages(model, content, document_has_lang));
             run!(

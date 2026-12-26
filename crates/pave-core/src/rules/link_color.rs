@@ -93,6 +93,37 @@ pub fn check_link_colors(
     }
 }
 
+/// The link annotations that `page` shows, each with its box.
+fn shown_links<'d>(
+    ctx: &ValidationContext<'d>,
+    page: &PageContent,
+) -> Vec<(&'d Dictionary, Bounds)> {
+    let doc = ctx.doc;
+    let Some(&page_id) = ctx.pages.get(&page.page_number) else {
+        return Vec::new();
+    };
+    let dict = (doc.get_object(page_id).ok()).and_then(|page| get_dict(doc, page));
+    let annotations = dict.map_or(&[][..], |dict| ctx.page_annotations(dict));
+    let links = annotations.iter().filter_map(|item| {
+        let link = get_dict(doc, item)?;
+        if !is_type(doc, link, b"Link") || !shown_on_page(ctx, link, page_id) {
+            return None;
+        }
+        let rect = get_dict_entry(doc, link, b"Rect").and_then(|r| get_rect_resolved(doc, r))?;
+        let rect = Bounds::new(rect[0], rect[1], rect[2], rect[3]).in_order();
+        Some((link, rect))
+    });
+    links.collect()
+}
+
+/// Where links of `page` can be clicked.
+pub(super) fn link_areas(ctx: &ValidationContext, page: &PageContent) -> Vec<Bounds> {
+    let links = shown_links(ctx, page).into_iter();
+    links
+        .flat_map(|(link, rect)| areas(ctx.doc, link, rect))
+        .collect()
+}
+
 /// The links that `page` shows, if there are any.
 fn links_of<'d>(
     ctx: &ValidationContext<'d>,
@@ -100,16 +131,7 @@ fn links_of<'d>(
     page: &PageContent,
 ) -> Option<Vec<Link<'d>>> {
     let doc = ctx.doc;
-    let page_id = *ctx.pages.get(&page.page_number)?;
-    let dict = get_dict(doc, doc.get_object(page_id).ok()?)?;
-    let annotations = ctx.page_annotations(dict).iter();
-    let links = annotations.filter_map(|item| {
-        let link = get_dict(doc, item)?;
-        if !is_type(doc, link, b"Link") || !shown_on_page(ctx, link, page_id) {
-            return None;
-        }
-        let rect = get_dict_entry(doc, link, b"Rect").and_then(|r| get_rect_resolved(doc, r))?;
-        let rect = Bounds::new(rect[0], rect[1], rect[2], rect[3]).in_order();
+    let links = shown_links(ctx, page).into_iter().map(|(link, rect)| {
         let key = get_dict_entry(doc, link, b"StructParent").and_then(|key| key.as_i64().ok());
         let node = key.and_then(|key| model.node(ctx.parent_tree_get(key)?));
         let element = node.and_then(|node| node.index);
@@ -118,14 +140,14 @@ fn links_of<'d>(
             around.any(|e| matches!(model.elements[e].mapped.as_str(), "TOC" | "TOCI" | "Index"))
         });
         let action = get_dict_entry(doc, link, b"A").and_then(|action| get_dict(doc, action));
-        Some(Link {
+        Link {
             areas: areas(doc, link, rect),
             rect,
             has_border: has_border(doc, link),
             address: action.and_then(|action| get_dict_entry(doc, action, b"URI")),
             element,
             is_entry,
-        })
+        }
     });
     let links: Vec<Link<'d>> = links.collect();
     (!links.is_empty()).then_some(links)
