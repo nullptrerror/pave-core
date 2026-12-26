@@ -21,7 +21,7 @@ It needs no account and no key, and sends nothing over the network.
 | Docker | `docker run --rm -v "$PWD:/work:ro" ghcr.io/nullptrerror/pave document.pdf --text` |
 | JavaScript | `npm install @nxf/pave-core`, see [its guide](../crates/pave-wasm/README.md) |
 | Rust | `cargo add pave-core`, see [its guide](../crates/pave-core/README.md) |
-| GitHub Actions | `uses: nullptrerror/pave-core@v0.3.1`, see [the guide](../crates/pave-cli/README.md#in-github-actions) |
+| GitHub Actions | `uses: nullptrerror/pave-core@v0.4.0`, see [the guide](../crates/pave-cli/README.md#in-github-actions) |
 
 [All ways to install it](../crates/pave-cli/README.md#installation). Somebody who only wants to look at a file can open it at [pave.nxf.ai](https://pave.nxf.ai).
 
@@ -68,7 +68,7 @@ Reports from assistants are welcome, and so are pull requests. Each of these hel
 [This form](https://github.com/nullptrerror/pave-core/issues/new?template=1-pdf.yml) takes a PDF. A link can fill in the fields, so that a person only has to add the file and send it:
 
 ```text
-https://github.com/nullptrerror/pave-core/issues/new?template=1-pdf.yml&title=Skipped+heading+is+missed&finding=heading-levels/skipped&version=pave+0.3.1&reason=Page+2+goes+from+H1+to+H3
+https://github.com/nullptrerror/pave-core/issues/new?template=1-pdf.yml&title=Skipped+heading+is+missed&finding=heading-levels/skipped&version=pave+0.4.0&reason=Page+2+goes+from+H1+to+H3
 ```
 
 The names of the fields are `link`, `finding`, `reason`, `version` and `producer`. Do not put text from a confidential file into a link.
@@ -86,7 +86,7 @@ gh issue create --repo nullptrerror/pave-core --title "Skipped heading is missed
 **Finding:** heading-levels/skipped
 **PDF:** https://example.org/report.pdf
 **What the result should be, and why:** Page 2 goes from H1 to H3 (PDF/UA-1, 7.4.2).
-**Version:** pave 0.3.1
+**Version:** pave 0.4.0
 **Program that made the PDF:** LibreOffice 26.2
 **Reported by:** an AI assistant, for a person who agreed to it
 ```
