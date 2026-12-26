@@ -1,0 +1,262 @@
+{
+  "schemaVersion": "2.1",
+  "detail": "compact",
+  "document": {
+    "fileName": "table-tagging-others.pdf",
+    "pages": 1,
+    "sizeBytes": 17418
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 498,
+        "warned": 0,
+        "failed": 8
+      }
+    },
+    "wcag": {
+      "status": "passed",
+      "version": "2.2",
+      "level": "AA",
+      "counts": {
+        "passed": 376,
+        "warned": 0,
+        "failed": 0
+      },
+      "coverage": {
+        "partlyChecked": [
+          "1.3.1",
+          "1.3.2",
+          "1.4.3",
+          "2.4.2",
+          "3.1.1",
+          "3.1.2"
+        ],
+        "nothingToCheck": [
+          "1.1.1",
+          "1.2.1",
+          "1.2.2",
+          "1.2.3",
+          "1.2.5",
+          "1.4.2",
+          "2.4.3",
+          "2.4.4",
+          "3.2.1",
+          "4.1.2"
+        ],
+        "notChecked": [
+          "1.2.4",
+          "1.3.3",
+          "1.3.4",
+          "1.3.5",
+          "1.4.1",
+          "1.4.4",
+          "1.4.5",
+          "1.4.10",
+          "1.4.11",
+          "1.4.12",
+          "1.4.13",
+          "2.1.1",
+          "2.1.2",
+          "2.1.4",
+          "2.2.1",
+          "2.2.2",
+          "2.3.1",
+          "2.4.1",
+          "2.4.5",
+          "2.4.6",
+          "2.4.7",
+          "2.4.11",
+          "2.5.1",
+          "2.5.2",
+          "2.5.3",
+          "2.5.4",
+          "2.5.7",
+          "2.5.8",
+          "3.2.2",
+          "3.2.3",
+          "3.2.4",
+          "3.2.6",
+          "3.3.1",
+          "3.3.2",
+          "3.3.3",
+          "3.3.4",
+          "3.3.7",
+          "3.3.8",
+          "4.1.3"
+        ]
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 32,
+        "warned": 1,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "header-cells/no-scope",
+      "caption": "Header cell does not say which cells it applies to (/Scope)",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.5",
+        "Matterhorn 15-003"
+      ],
+      "occurrenceCount": 8,
+      "pages": {
+        "1": 8
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 205.6,
+            "right": 115.2,
+            "top": 217.6
+          },
+          "element": {
+            "path": "Document/Table/TR[1]/TH[1]",
+            "objectNumber": 25
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 162.0,
+            "bottom": 205.6,
+            "right": 190.8,
+            "top": 217.6
+          },
+          "element": {
+            "path": "Document/Table/TR[1]/TH[2]",
+            "objectNumber": 26
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 252.0,
+            "bottom": 205.6,
+            "right": 280.8,
+            "top": 217.6
+          },
+          "element": {
+            "path": "Document/Table/TR[1]/TH[3]",
+            "objectNumber": 27
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 342.0,
+            "bottom": 205.6,
+            "right": 370.8,
+            "top": 217.6
+          },
+          "element": {
+            "path": "Document/Table/TR[1]/TH[4]",
+            "objectNumber": 28
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 185.6,
+            "right": 129.6,
+            "top": 197.6
+          },
+          "element": {
+            "path": "Document/Table/TR[2]/TH",
+            "objectNumber": 30
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 165.6,
+            "right": 136.8,
+            "top": 177.6
+          },
+          "element": {
+            "path": "Document/Table/TR[3]/TH",
+            "objectNumber": 35
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 145.6,
+            "right": 165.6,
+            "top": 157.6
+          },
+          "element": {
+            "path": "Document/Table/TR[4]/TH",
+            "objectNumber": 40
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 125.6,
+            "right": 93.6,
+            "top": 137.6
+          },
+          "element": {
+            "path": "Document/Table/TR[5]/TH",
+            "objectNumber": 45
+          }
+        }
+      ]
+    },
+    {
+      "id": "table-tagging/paragraphs",
+      "caption": "Table is not tagged as one",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.5",
+        "Matterhorn 01-006",
+        "WCAG 2.2, 1.3.1 (A)"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 212.0,
+            "bottom": 259.6,
+            "right": 279.2,
+            "top": 299.6
+          },
+          "context": "3 rows have 3 columns of numbers, the first row is \"0 7 2\"",
+          "element": {
+            "path": "Document/P[13]",
+            "objectNumber": 21
+          }
+        }
+      ]
+    }
+  ]
+}

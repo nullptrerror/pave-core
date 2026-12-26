@@ -6,7 +6,7 @@
 use super::builder::{name, pdf_str, rect, text_string, with_shorter_length, Doc, Fixture};
 use super::{
     appearances, contents, headings, icc, links, look_alikes, media, notices, paragraphs, part_2,
-    pictures, places, reading_order, text_contrast, type_names,
+    pictures, places, reading_order, tables, text_contrast, type_names,
 };
 use lopdf::{dictionary, Object, Stream};
 
@@ -1561,6 +1561,8 @@ fixtures! { structure;
     "heading-text-title-above-labels" => "a form without headings: its title has only labels below it, and a line in the same element", headings::title_above_labels;
     "heading-text-headers-beside" => "no heading, and the headers of a table without tags beside each other at the top of the page", headings::headers_beside;
     "heading-text-small-capitals" => "small bold capital letters on three pages: a page header, a heading, and the name of a box with small text; and a bold line above a web address", headings::small_capitals;
+    "table-tagging-paragraphs" => "three tables without their tags: one with a paragraph for each row, one with a paragraph for each cell beside a text, and one in a single paragraph", tables::paragraphs;
+    "table-tagging-others" => "numbers beside each other that are no table without tags: the lines of a form, two rows, one column of numbers, a matrix, numbers with commas, and a table with its tags", tables::others;
     "toc-tagging-paragraphs" => "three tables of contents without their tags: numbered paragraphs with dots on two pages, paragraphs with a gap before the number, and one paragraph with all lines", contents::paragraphs;
     "toc-tagging-others" => "lines that end with a number but are no table of contents: names that count, prices, three lines with dots, years, a table, the lines of a form, an index, and footers; and a table of contents with its tags", contents::others;
     "heading-text-title" => "a title in large type and three headings of its parts in smaller type, all of level 1", || {

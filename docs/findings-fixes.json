@@ -94,7 +94,8 @@
     "header-cells/not-checked": "Give each TH a `/Scope`.",
     "table-cells/one-line": "If it is only a box around a text, or things beside each other, do not tag it as a table. Tag what is in it, for example as P. If it is a table, tag its header cells as TH.",
     "table-cells": "Tag header cells as TH and the others as TD. If the table only arranges things on the page, do not tag it as a table.",
-    "table-shape": "Give each row the same number of columns. Cells over several columns or rows need `/ColSpan` or `/RowSpan`."
+    "table-shape": "Give each row the same number of columns. Cells over several columns or rows need `/ColSpan` or `/RowSpan`.",
+    "table-tagging/paragraphs": "Make the table with the table function of your program, not with tabs or blanks. In the PDF, tag it as Table with TR, TH and TD."
   },
   "Figures, formulas and media": {
     "figure-alt/missing": "Write an `/Alt` that says what the figure tells readers. If it only decorates the page, mark it as an artifact.",

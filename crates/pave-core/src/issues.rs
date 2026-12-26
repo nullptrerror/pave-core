@@ -1329,6 +1329,14 @@ pub const RULES: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "table-tagging",
+        &[
+            "ISO 14289-1:2014, 7.5",
+            "Matterhorn 01-006",
+            "WCAG 2.2, 1.3.1 (A)",
+        ],
+    ),
+    (
         "tag-suspects",
         &["ISO 14289-1:2014, 7.1", "Matterhorn 01-007"],
     ),

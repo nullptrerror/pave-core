@@ -2116,6 +2116,17 @@ fn a_table_of_contents_has_its_tags() {
     assert_eq!(findings_of("toc-tagging", "toc-tagging-others"), []);
 }
 
+/// Numbers that are below and beside each other are a table, whatever holds them: a paragraph for
+/// each row, for each cell, or for all of it.
+#[test]
+fn a_table_has_its_tags() {
+    let first = "\"Street 2024 2025 2026\"";
+    let context = format!("5 rows have 3 columns of numbers, the first row is {first}");
+    let found = contexts("table-tagging/paragraphs", "table-tagging-paragraphs");
+    assert_eq!(found, vec![(1, context); 3]);
+    assert_eq!(findings_of("table-tagging", "table-tagging-others"), []);
+}
+
 /// ISO 14289-1, 7.21.7: a character maps to a real Unicode value, not to 0, U+FEFF, or U+FFFE
 /// (Matterhorn 31-028 and 31-029). `/ActualText` replaces the text for readers, but does not
 /// change the font.

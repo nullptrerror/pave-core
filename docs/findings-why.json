@@ -69,6 +69,7 @@
   "header-cells": ["Header cells without the cells that they belong to", "In a table, a screen reader reads the header with each cell: “March, 412”. It can only do that if the header says whether it is for its row or its column."],
   "table-cells": ["Table without header cells", "Without headers, a table is a row of numbers. The eye finds the top of the column, but somebody who hears “412” does not know of what."],
   "table-shape": ["Table with rows of different lengths", "If a cell is missing, all cells after it move by one. A screen reader then reads the header of the wrong column with them."],
+  "table-tagging": ["Table without its tags", "With the tags, a screen reader says the row and the column of each number, and people can go up and down in the table. Without them, they hear only one number after the other."],
 
   "figure-alt": ["Picture without alternative text", "A screen reader can only say “graphic”. Whatever the picture shows, a chart, a map or a warning, is lost for people who do not see it."],
   "alt-quality": ["Alternative text that says nothing", "“IMG_2041.jpg” or “image” is read aloud, but tells nobody what the picture shows. For a check by a program it looks solved, so it is rarely noticed."],

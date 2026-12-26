@@ -28,6 +28,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 - **More headings that are only a paragraph** (`heading-text/in-paragraph`). In a document that has headings, PAVE now also notices bold or larger lines above a paragraph, those that look just like the tagged headings, and a title that is larger than all of them. In one public guideline, 64 numbered headings are paragraphs. Labels, references, lines of a title page and the terms of a glossary are left out.
 - **A warning about headings that are in one element with their text** (`heading-text/in-text`). Many authors end a bold line with a line break and go on with the text, and some programs put a whole page into one element. The heading is there for the eyes, but nobody can go to it.
 - **A warning about a table of contents that is tagged as paragraphs** (`toc-tagging/paragraphs`). PAVE knows it from lines that end with a page number, one after the other. A screen reader reads all of them as short paragraphs, and nobody can skip them. They are no longer reported as a list without tags.
+- **A warning about a table that is tagged as paragraphs** (`table-tagging/paragraphs`): at least three rows with at least two columns of numbers. Without the tags, a screen reader reads one number after the other, and nobody knows what they belong to. Tables that have only words are not found yet.
 - **A warning about threads of articles** (`article-thread/other-order`) that lead through the text in another order than the tags.
 
 ### What is better

@@ -40,4 +40,5 @@ pub mod toci;
 pub mod type_names;
 pub mod untagged;
 mod untagged_headings;
+pub(crate) mod untagged_tables;
 pub mod web_addresses;

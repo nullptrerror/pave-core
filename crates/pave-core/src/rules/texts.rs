@@ -14,6 +14,7 @@ use crate::rules::contents::{contents, Contents};
 use crate::rules::contrast::{effective_font_size_pt, is_bold_font, is_drawn_bold};
 use crate::rules::reading_order::each_sequence;
 use crate::rules::text_runs::neighbours;
+use crate::rules::untagged_tables::{tables, Table};
 use crate::structure_model::StructureModel;
 
 /// How much larger than most of the text a heading is at least if it is not bold.
@@ -165,6 +166,7 @@ pub(crate) struct Texts {
     /// The tables of contents that are tagged as such a text, and the elements that are in one.
     pub(super) contents: Vec<Contents>,
     pub(super) entries: FastSet<usize>,
+    pub(super) tables: Vec<Table>,
 }
 
 pub(crate) fn texts(model: &StructureModel, pages: &[PageContent]) -> Texts {
@@ -172,6 +174,7 @@ pub(crate) fn texts(model: &StructureModel, pages: &[PageContent]) -> Texts {
     let contents = contents(model, &lines);
     let entries = contents.iter().flat_map(|c| &c.elements);
     let entries = entries.copied().collect();
+    let tables = tables(model, &lines);
     let mut blocks: Vec<Block> = Vec::new();
     for line in lines {
         let last = blocks.last_mut().filter(|_| line.goes_on);
@@ -195,6 +198,7 @@ pub(crate) fn texts(model: &StructureModel, pages: &[PageContent]) -> Texts {
         usual,
         contents,
         entries,
+        tables,
     }
 }
 

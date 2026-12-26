@@ -22,6 +22,7 @@ pub mod part_2;
 pub mod pictures;
 pub mod places;
 pub mod reading_order;
+pub mod tables;
 pub mod text_contrast;
 pub mod type_names;
 
