@@ -129,6 +129,8 @@ function inContainer(task, processors, sets, work) {
 
 function measure(folder, runs) {
   const git = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).trim();
+  // A pull request is checked out as merged, in a commit that nobody can find later. Its first parent is on main.
+  const measured = process.env.GITHUB_EVENT_NAME === 'pull_request' ? 'HEAD^1' : 'HEAD';
   const sets = join(folder, 'sets');
   const all = fetchDocuments(sets, JSON.parse(readFileSync(join(root, 'accuracy/documents.json'), 'utf8'))).flat();
   const versions = readdirSync(join(folder, 'programs')).sort(byVersion);
@@ -145,8 +147,8 @@ function measure(folder, runs) {
     const turns = takeTurns(versions, runs, (version) => scanAll(programOf(version), documents, work));
     const about = versions.map((version, i) => ({
       version,
-      date: git('log', '-1', '--format=%cs', /^\d/.test(version) ? `v${version}` : 'HEAD'),
-      ...(!/^\d/.test(version) && { commit: git('rev-parse', '--short=7', 'HEAD') }),
+      date: git('log', '-1', '--format=%cs', /^\d/.test(version) ? `v${version}` : measured),
+      ...(!/^\d/.test(version) && { commit: git('rev-parse', '--short=7', measured) }),
       read: read[i].length,
       ...turns[i],
     }));
