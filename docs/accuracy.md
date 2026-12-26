@@ -11,7 +11,7 @@ The results are measured again for each pull request, with the same files and th
 | Set | Wrong files found | By a failure | Only another finding | Nothing found | Right files that pass |
 | --- | --- | --- | --- | --- | --- |
 | veraPDF corpus, PDF/UA-1 and PDF/UA-2 | **233 of 240** (97.1 %) | 233 | 6 | 1 | **181 of 195** (92.8 %) |
-| Techniques for accessible PDF | **30 of 39** (76.9 %) | 12 | 9 | 0 | **42 of 42** (100.0 %) |
+| Techniques for accessible PDF | **31 of 39** (79.5 %) | 12 | 8 | 0 | **42 of 42** (100.0 %) |
 
 <!-- END results -->
 
@@ -31,7 +31,7 @@ The first set tests rules that a program can check. The second one also has mist
 | veraPDF: the same with warnings and advice | 233 of 240 | 240 of 240 |
 | veraPDF: right files that pass | 181 of 195 | 195 of 195 |
 | Techniques: wrong files that fail for their mistake | 12 of 39 | 10 of 39 |
-| Techniques: the same with warnings and advice | 30 of 39 | 10 of 39 |
+| Techniques: the same with warnings and advice | 31 of 39 | 10 of 39 |
 | Techniques: right files that pass | 42 of 42 | 42 of 42 |
 
 <!-- END comparison -->
@@ -144,6 +144,7 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-26 | A title with the level of the main headings | 233 | 181 | 31 | 42 | 1468 of 1491 | 173 |
 | 2026-12-26 | Characters that the font knows as other ones | 233 | 181 | 30 | 42 | 1468 of 1491 | 173 |
 | 2026-12-26 | [Languages that end with a zero byte, and font programs of another format](https://github.com/nullptrerror/pave-core/commit/b117c68) | 233 | 181 | 29 | 42 | 1468 of 1491 | 173 |
 | 2026-12-26 | [Fields that no page has, mapped standard types, fonts without a glyph map, layers without settings](https://github.com/nullptrerror/pave-core/commit/0750642) | 233 | 181 | 29 | 42 | 1454 of 1491 | 173 |
@@ -187,7 +188,7 @@ Every file below is something to solve. [Contributing](../CONTRIBUTING.md#solve-
 
 **veraPDF corpus, PDF/UA-1 and PDF/UA-2:** none.
 
-**Techniques for accessible PDF:** 9
+**Techniques for accessible PDF:** 8
 
 | File | What is wrong | Why PAVE does not know it | Help wanted |
 | --- | --- | --- | --- |
@@ -198,7 +199,6 @@ Every file below is something to solve. [Contributing](../CONTRIBUTING.md#solve-
 | [UA1_Tpdf-G5_F02.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/fundamentals/5-appropriate-semantics/G5_F02-Similar-real-content-inappropriately-tagged/UA1_Tpdf-G5_F02.pdf) | Two paragraphs that are tagged as one | No rule looks for two paragraphs in one tag. |  |
 | [UA1_Tpdf-G5_F03.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/fundamentals/5-appropriate-semantics/G5_F03-Single-semantic-unit-of-content-inappropriately-tagged/UA1_Tpdf-G5_F03.pdf) | A paragraph around a picture that is tagged as two | `paragraph-text` looks for a sentence that goes on in the next paragraph, and here each part ends with a full stop. |  |
 | [UA1_Tpdf-H_F03.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/headings/H_F03-Paragraph-incorrectly-tagged-as-H2/UA1_Tpdf-H_F03.pdf) | A paragraph that is a heading | `heading-style` compares headings with each other, and not with the paragraphs. | [#226](https://github.com/nullptrerror/pave-core/issues/226) |
-| [UA1_Tpdf-H_F07.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/headings/H_F07-Both-title-and-top-level-headings-incorrectly-tagged-as-H1/UA1_Tpdf-H_F07.pdf) | A title and the first headings that are all of level 1 | No rule tells the title of a document from its first headings. |  |
 | [UA1_Tpdf-L_F08.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/list/L_F08-List-item-substructure-incorrectly-tagged/UA1_Tpdf-L_F08.pdf) | A list item whose second part is outside the list | No rule looks at the text that follows a list. | [#224](https://github.com/nullptrerror/pave-core/issues/224) |
 
 <!-- END open files -->

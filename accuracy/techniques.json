@@ -27,7 +27,7 @@
   "H_F04": { "wrong": "Headings in place of the header cells of a table", "rules": ["table-cells"] },
   "H_F05": { "skip": "The heading has level 1 in the published file, although its name says 3." },
   "H_F06": { "wrong": "Headings with and without a level", "rules": ["heading-style"] },
-  "H_F07": { "wrong": "A title and the first headings that are all of level 1", "rules": [] },
+  "H_F07": { "wrong": "A title and the first headings that are all of level 1", "rules": ["heading-text"] },
   "H_F08": { "wrong": "A heading level that is left out", "rules": ["heading-levels"] },
   "L_F01": { "wrong": "A list with bullets that says that it has numbers", "rules": ["list-numbering"] },
   "L_F02": { "wrong": "List items with labels that are not tagged as such", "rules": ["list-label"] },

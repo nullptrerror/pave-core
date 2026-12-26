@@ -459,6 +459,8 @@ Clauses: Matterhorn 14-001; WCAG 2.2, 2.4.6 (AA)
   **Fix:** Tag the text as P. Only the title of a section is a heading.
 - `heading-text/split` is a warning: Heading goes on in a separate heading element.
   **Fix:** Put the whole heading into one element.
+- `heading-text/title-level` is a warning: Title has the same heading level as the parts of the document.
+  **Fix:** Keep H1 for the title, and move each other heading one level down: H1 to H2, H2 to H3. In a document for PDF/UA-2, you can also tag the title as Title and leave the headings as they are.
 
 Clauses: Matterhorn 01-006; WCAG 2.2, 1.3.1 (A); WCAG 2.2, 2.4.6 (AA)
 

@@ -51,7 +51,8 @@ export function changesOf(before, after) {
   const [old, now] = [findingsOf(before), findingsOf(after)];
   lines.push(...old.filter((line) => !now.includes(line)).map((line) => `gone: ${line}`));
   lines.push(...now.filter((line) => !old.includes(line)).map((line) => `new: ${line}`));
-  if (!lines.length && JSON.stringify(before) !== JSON.stringify(after)) lines.push('other fields of the report');
+  if (!lines.length && !before && after) lines.push('no findings');
+  else if (!lines.length && JSON.stringify(before) !== JSON.stringify(after)) lines.push('other fields of the report');
   return lines;
 }
 

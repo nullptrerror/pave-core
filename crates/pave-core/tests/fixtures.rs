@@ -1961,6 +1961,15 @@ fn a_heading_element_holds_one_heading() {
     assert_eq!(findings_of("heading-text", "heading-text-ok"), []);
 }
 
+/// If the title is larger than all other headings of level 1, those are parts of what it names.
+#[test]
+fn a_title_has_a_level_of_its_own() {
+    let context = "\"ADA fixture\" is larger than the 3 other H1 headings";
+    let expected = [("title-level".to_string(), context.to_string())];
+    assert_eq!(findings_of("heading-text", "heading-text-title"), expected);
+    assert_eq!(findings_of("heading-text", "heading-text-no-title"), []);
+}
+
 /// A paragraph in the font and size of the headings of a document is a heading without its tag.
 #[test]
 fn a_title_is_tagged_as_a_heading() {
