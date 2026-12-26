@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **530**
+Total fixtures: **532**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -256,6 +256,8 @@ Total fixtures: **530**
 | `pdfs/heading-text-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a level-2 heading of three lines and 150 characters, and headings that follow each other: with a gap, in another size, with a number, at another level, after a paragraph |
 | `pdfs/heading-text-split.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a heading of two lines that is tagged as two level-2 headings |
 | `pdfs/heading-text-title.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a title in large type and three headings of its parts in smaller type, all of level 1 |
+| `pdfs/heading-text-untagged-other.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no heading, and lines in large or bold letters that are none: the text of a figure, a term, a source, a date, names, a sentence, a number, a list, and a line above an address |
+| `pdfs/heading-text-untagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no heading, but a title in large letters and headings in bold ones: a paragraph, a list with one item, and an element that also has the text of its part; and a large one above a table |
 | `pdfs/headings-first-h2.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | the first heading is H2 |
 | `pdfs/headings-h-and-hn.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an H element beside numbered headings |
 | `pdfs/headings-h7-mapped-to-h2.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | H1 followed by an element of type H7 whose RoleMap maps to H2 (no skipped level) |

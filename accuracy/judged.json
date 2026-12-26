@@ -52,6 +52,18 @@
       {"file":"mozilla/pdf.js/test/pdfs/annotation-choice-widget.pdf","page":1,"bounds":[128,751,348,771],"element":"Document/Page/Sect/Div[1]/Form","is":"wrong","why":"The visible label next to the field has the same words."},
       {"file":"apache/tika/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDF_XFA_govdocs1_258578.pdf","page":1,"bounds":[40,100,579,145],"is":"right"}
     ],
+    "heading-text/in-list": [
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/176446.pdf","page":13,"bounds":[103,459,505,473],"element":"Sect/L[14]/L/LI","is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/459011.pdf","page":36,"bounds":[90,180,336,194],"element":"Sect[7]/L[39]/LI","is":"right"},
+      {"file":"jsvine/pdfplumber/tests/pdfs/2023-06-20-PV.pdf","page":1,"bounds":[71,668,211,684],"element":"Sect/L[1]/LI","is":"right"},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/xdp_2.0.pdf","page":7,"bounds":[42,112,163,127],"element":"Sect[4]/L[3]/LI","is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/176446.pdf","page":11,"bounds":[103,174,400,187],"element":"Sect/L[13]/LI","is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/459011.pdf","page":29,"bounds":[90,505,234,522],"element":"Sect[7]/L[3]/LI","is":"right"},
+      {"file":"jsvine/pdfplumber/tests/pdfs/2023-06-20-PV.pdf","page":1,"bounds":[71,602,229,618],"element":"Sect/L[2]/LI","is":"right"},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/xdp_2.0.pdf","page":7,"bounds":[42,672,230,687],"element":"Sect[4]/L[1]/L/LI","is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/176446.pdf","page":10,"bounds":[103,455,446,468],"element":"Sect/L[12]/LI","is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/459011.pdf","page":11,"bounds":[90,115,230,128],"element":"Sect[4]/L[7]/LI","is":"right"}
+    ],
     "heading-text/in-paragraph": [
       {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/486832.pdf","page":17,"bounds":[100,704,516,720],"element":"Part/Sect[2]/P[26]","is":"right"},
       {"file":"apache/xmlgraphics-fop/fop/test/pdf/accessibility/pdf/role_non-standard.pdf","page":1,"bounds":[10,169,268,186],"element":"Document/Part/Sect/P[1]","is":"right"},
@@ -62,7 +74,16 @@
       {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-4417-001031.pdf","page":1,"bounds":[126,669,489,685],"element":"Sect[1]/Normal[3]","is":"unclear","why":"A line with amounts below a title. The page content calls it a heading, and the structure does not."},
       {"file":"py-pdf/pypdf/resources/GeoBase_NHNC1_Data_Model_UML_EN.pdf","page":5,"bounds":[72,522,226,535],"element":"Part/P[103]","is":"right"},
       {"file":"foliojs/pdfkit/examples/kitchen-sink-accessible.pdf","page":4,"bounds":[99,664,261,692],"element":"Document/Sect[5]/P","is":"wrong","why":"A link in large type, and no heading."},
-      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/486832.pdf","page":18,"bounds":[188,686,409,701],"element":"Part/Sect[2]/Sect[2]/P[8]","is":"right"}
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/486832.pdf","page":18,"bounds":[188,686,409,701],"element":"Part/Sect[2]/Sect[2]/P[8]","is":"right"},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/xdp_2.0.pdf","page":14,"bounds":[42,638,246,649],"element":"Sect[4]/Normal (Web)[37]","is":"right"},
+      {"file":"LaurenzV/hayro/tests/pdfs/custom/font_truetype_slow_post_lookup.pdf","page":1,"bounds":[194,711,420,720],"element":"Sect/Body Text 2","is":"right"},
+      {"file":"apache/tika/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testMicrosoftIRMServices.pdf","page":1,"bounds":[72,581,360,618],"element":"Part/P[5]","is":"right"},
+      {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-5762-722238.pdf","page":1,"bounds":[206,694,409,708],"element":"Sect[1]/heading 1","is":"right"},
+      {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-5809-509329.pdf","page":1,"bounds":[72,720,429,738],"element":"Sect/LRI Heading 1[1]","is":"right"},
+      {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/SpecificTestDocuments/0000281.pdf","page":1,"bounds":[173,612,422,646],"element":"Document/P[1]","is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/495712.pdf","page":8,"bounds":[192,665,415,686],"element":"Sect[10]/TextBox[1]/heading 9[2]","is":"right"},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/go.pdf","page":17,"bounds":[119,522,669,571],"element":"Slide[17]/Textbox[1]/P","is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/503492.pdf","page":1,"bounds":[207,706,408,720],"element":"Sect/Normal[1]","is":"right"}
     ],
     "heading-text/paragraph": [
       {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/iron-ore-q2-q3-2013.pdf","page":7,"bounds":[34,67,477,136],"element":"Document/Article/Story[4]/NormalParagraphStyle/H3","is":"right"},

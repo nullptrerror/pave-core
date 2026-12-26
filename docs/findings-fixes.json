@@ -60,8 +60,9 @@
     "structure-destination": "Let the link, the bookmark or the opening action name a structure element: `/SD` of the action, or a structure destination."
   },
   "Headings and paragraphs": {
-    "headings": "Use the heading styles of your program for titles and sections, then export the file with tags.",
+    "headings": "Use the heading styles of your program for titles and sections, then export the file with tags. If the report has `heading-text` findings, they show the lines that look like headings.",
     "heading-text/in-paragraph": "Tag the paragraph as a heading, H1 to H6. In the source document, use a heading style instead of bold text.",
+    "heading-text/in-list": "Tag the item as a heading, H1 to H6, without L, LI and LBody. Its number belongs to the text. In the source document, use a heading style with numbers instead of a numbered list.",
     "heading-text/paragraph": "Tag the text as P. Only the title of a section is a heading.",
     "heading-text/split": "Put the whole heading into one element.",
     "heading-text/title-level": "Keep H1 for the title, and move each other heading one level down: H1 to H2, H2 to H3. In a document for PDF/UA-2, you can also tag the title as Title and leave the headings as they are.",

@@ -447,12 +447,14 @@ Clauses: ISO 14289-2:2024, 8.8
 
 - `headings/none` is a warning: Document has no headings.
 
-**Fix:** Use the heading styles of your program for titles and sections, then export the file with tags.
+**Fix:** Use the heading styles of your program for titles and sections, then export the file with tags. If the report has `heading-text` findings, they show the lines that look like headings.
 
 Clauses: Matterhorn 14-001; WCAG 2.2, 2.4.6 (AA)
 
 ### heading-text
 
+- `heading-text/in-list` is a warning: List with one item looks like a heading but is not tagged as one.
+  **Fix:** Tag the item as a heading, H1 to H6, without L, LI and LBody. Its number belongs to the text. In the source document, use a heading style with numbers instead of a numbered list.
 - `heading-text/in-paragraph` is a warning: Paragraph looks like a heading but is not tagged as one.
   **Fix:** Tag the paragraph as a heading, H1 to H6. In the source document, use a heading style instead of bold text.
 - `heading-text/paragraph` is a warning: Heading holds a whole paragraph of text.

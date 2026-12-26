@@ -1992,6 +1992,29 @@ fn a_title_is_tagged_as_a_heading() {
     }
 }
 
+/// Without any heading, large or bold lines with text below them are likely to be some.
+#[test]
+fn a_document_without_headings_shows_its_untagged_ones() {
+    let name = "heading-text-untagged";
+    assert_eq!(
+        contexts("heading-text/in-paragraph", name),
+        [
+            "\"The trees of our town\" is larger than most of the text",
+            "\"How to plant a tree\" is bold",
+            "\"Who can help\" is bold",
+            "\"Water for each month\" is larger than most of the text",
+        ]
+        .map(|context| (1, context.to_string()))
+    );
+    assert_eq!(
+        contexts("heading-text/in-list", name),
+        [(1, "\"2. When to water it\" is bold".to_string())]
+    );
+    let other = "heading-text-untagged-other";
+    assert_eq!(contexts("heading-text/in-paragraph", other), []);
+    assert_eq!(contexts("heading-text/in-list", other), []);
+}
+
 /// ISO 14289-1, 7.21.7: a character maps to a real Unicode value, not to 0, U+FEFF, or U+FFFE
 /// (Matterhorn 31-028 and 31-029). `/ActualText` replaces the text for readers, but does not
 /// change the font.

@@ -7,6 +7,7 @@ pub mod benchmark;
 pub mod builder;
 pub mod cases;
 pub mod font;
+pub mod headings;
 pub mod hostile;
 pub mod icc;
 pub mod jpeg;
