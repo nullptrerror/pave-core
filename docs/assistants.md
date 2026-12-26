@@ -98,7 +98,7 @@ Any of these is a complete contribution. You do not have to know the solution:
 | What | Where |
 | --- | --- |
 | A PDF with what PAVE should say about it | [`fixtures/submitted`](../fixtures/submitted/README.md). It needs a file and an entry in a list, but no Rust. |
-| A better explanation or fix for a finding | [`docs/findings-fixes.json`](findings-fixes.json), then `node scripts/findings.mjs` |
+| A better fix for a finding, or a better reason why it matters | [`docs/findings-fixes.json`](findings-fixes.json) or [`docs/findings-why.json`](findings-why.json), then `node scripts/findings.mjs` |
 | A correction of a check | [CONTRIBUTING.md](../CONTRIBUTING.md#change-a-check) |
 
 Say in the pull request what you tested and what you did not.

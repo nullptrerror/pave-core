@@ -92,7 +92,7 @@ node scripts/prepare-npm-pkg.mjs --pkg-dir crates/pave-wasm/pkg
 | `crates/pave-core/tests/fixture_suite` | The test documents, written in Rust |
 | `fixtures` | These documents as PDFs, with the report of each, and in `submitted` the files that people sent |
 | `accuracy` | The results for public test files. `node scripts/accuracy.mjs` measures them. |
-| `docs/findings-fixes.json` | How to fix each finding. `node scripts/findings.mjs` writes `docs/findings.md` from it. |
+| `docs/findings-fixes.json`, `docs/findings-why.json` | How to fix each finding, and why it matters to a reader. `node scripts/findings.mjs` writes `docs/findings.md` from both. |
 | `docs/coverage.json` | The conditions of the Matterhorn Protocol and the criteria of WCAG. `node scripts/coverage.mjs` writes `docs/coverage.md` from it and the reports, and adds what is new to `accuracy/coverage.jsonl`. |
 | `vendor` | Changed copies of two libraries |
 
@@ -100,7 +100,7 @@ node scripts/prepare-npm-pkg.mjs --pkg-dir crates/pave-wasm/pkg
 
 1. Add a small document that shows the mistake to `crates/pave-core/tests/fixture_suite`, and one that is right.
 2. Change the rule. Name the clause of the standard behind it, from ISO 14289, ISO 32000 or WCAG.
-3. For a new finding, add its name to `RULES` in `src/issues.rs`, and write how to fix it into `docs/findings-fixes.json`.
+3. For a new finding, add its name to `RULES` in `src/issues.rs`, and write how to fix it into `docs/findings-fixes.json`. A new rule also needs a title and a reason in `docs/findings-why.json`.
 4. Run `node scripts/check.mjs --accuracy`. It says what is missing. Look at each changed report: it is a change that users will see. If the figures for the public test files changed, and for the better, `--what "what you changed"` records them.
 5. Add a line to `Unreleased` in `CHANGELOG.md` if users will notice the change.
 

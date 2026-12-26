@@ -41,7 +41,9 @@ jobs:
         run: node tools/pave/neutral-check.mjs --repo . --check-sync --check-adapt
 
       - name: The page with all findings is up to date
-        run: node scripts/findings.mjs --check
+        run: |
+          node --test scripts/findings.test.mjs
+          node scripts/findings.mjs --check
 
       - name: The page about what is looked for is up to date
         run: |
