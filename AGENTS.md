@@ -56,7 +56,7 @@ The shared rules above are for the maintainers' own workspace. If you work on a 
 
 - Read [CONTRIBUTING.md](CONTRIBUTING.md), and [docs/assistants.md](docs/assistants.md) if you want to use PAVE or report a problem.
 - A pull request may have only a PDF and an entry in `fixtures/submitted/files.json`, or only a better text in `docs/findings-fixes.json`.
-- Run `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` before you open it.
+- Run `node scripts/check.mjs` before you open it. It writes all generated files, runs the checks, and lists the reports that change. Without Node.js, run `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace`.
 - Ask the person you work for before you send a PDF or text from it.
 
 ## Status
@@ -65,6 +65,8 @@ The core validation engine (`crates/pave-core`), CLI binary (`crates/pave-cli`, 
 
 ## Commands
 
+- `node scripts/check.mjs` — prepare a change for a pull request: format, write all generated files, run Clippy and the tests, and list the reports that change. `--accuracy` adds the public test files, and `--what "…"` records new figures.
+- `node scripts/changed-reports.mjs` — only that list, compared with where the branch left main.
 - `cargo fmt --check` — verify Rust formatting across the workspace. Do not add `--all`: it formats `vendor/` too.
 - `cargo clippy --workspace --all-targets -- -D warnings` — lint all workspace crates with warnings treated as errors.
 - `cargo test --workspace` — run all `pave-core`, `pave-cli`, and `pave-wasm` unit tests.

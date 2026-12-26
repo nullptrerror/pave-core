@@ -12,14 +12,15 @@ A file that you made, or that has a free licence, can become a test. Put it into
 
 ## Solve something from the list
 
-[What is not right yet](docs/accuracy.md#what-is-not-right-yet) lists every public test file that PAVE judges wrongly, with a link to the file. [Real documents](docs/accuracy.md#real-documents) has the differences between PAVE and veraPDF. Take any of them. You can see whether it worked without asking anybody:
+[What is not right yet](docs/accuracy.md#what-is-not-right-yet) lists the public test files with a mistake that PAVE does not find, and says why. Take any of them. Those with a number have an issue with more help. You can see whether it worked without asking anybody:
 
 ```sh
-cargo build --release -p pave-cli
-node scripts/accuracy.mjs --pave target/release/pave
+node scripts/check.mjs --accuracy
 ```
 
-This needs Node.js and shows each file whose result is another one than before. If the right ones changed, run it again with `--write --what "what you changed"` and commit the result. Your change is then a line in the [history](docs/accuracy.md#progress), with its date.
+This needs Rust and Node.js and shows each file whose result is another one than before. If the right ones changed, run it again with `--what "what you changed"` and commit the result. Your change is then a line in the [history](docs/accuracy.md#progress), with its date.
+
+If a file or a difference is solved, the program names the line to delete in `accuracy/reasons.json`. If there is a new difference to veraPDF, look at the document and add what you found out to that file. That is useful without any code, too: if you think that one of [the reasons](docs/accuracy.md#why-they-differ) is wrong, open an issue.
 
 [Nothing yet](docs/coverage.md#nothing-yet) lists the ways to break PDF/UA-1 and the criteria of WCAG for which PAVE has no finding at all. For most of them only a person can decide, but a warning about a typical case helps already. Start with a PDF that shows one.
 
@@ -38,11 +39,15 @@ You need [Rust](https://rustup.rs). The version in `rust-toolchain.toml` is inst
 ```sh
 cargo build --release -p pave-cli
 ./target/release/pave document.pdf --text
-
-cargo fmt --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
 ```
+
+With [Node.js](https://nodejs.org) 22 or later, one command prepares a change for a pull request:
+
+```sh
+node scripts/check.mjs
+```
+
+It formats the code, writes all generated files, runs Clippy and all tests, and shows which reports change. It does not matter where you start it, and it can run as often as you like. `--accuracy` also compares with the [public test files](docs/accuracy.md), which are a download of about 90 MB.
 
 The WebAssembly package also needs [wasm-pack](https://github.com/wasm-bindgen/wasm-pack) and Node.js:
 
@@ -68,9 +73,9 @@ node scripts/prepare-npm-pkg.mjs --pkg-dir crates/pave-wasm/pkg
 ## Change a check
 
 1. Add a small document that shows the mistake to `crates/pave-core/tests/fixture_suite`, and one that is right.
-2. Run `cargo run -p pave-core --example fixture_gen`, which writes the PDFs and reports. Look at each changed report: it is a change that users will see.
-3. For a new finding, write how to fix it into `docs/findings-fixes.json`, and run `node scripts/findings.mjs` and `node scripts/coverage.mjs`.
-4. Name the clause of the standard behind the check, from ISO 14289, ISO 32000 or WCAG.
+2. Change the rule. Name the clause of the standard behind it, from ISO 14289, ISO 32000 or WCAG.
+3. For a new finding, add its name to `RULES` in `src/issues.rs`, and write how to fix it into `docs/findings-fixes.json`.
+4. Run `node scripts/check.mjs --accuracy`. It says what is missing. Look at each changed report: it is a change that users will see. If the figures for the public test files changed, and for the better, `--what "what you changed"` records them.
 5. Add a line to `Unreleased` in `CHANGELOG.md` if users will notice the change.
 
 Please keep these rules:

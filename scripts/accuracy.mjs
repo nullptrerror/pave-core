@@ -23,6 +23,7 @@ import { basename, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { changedDocuments, idOf, measureDocuments, totalsOfDocuments, writtenDocuments } from './accuracy-documents.mjs';
 import { pageWith } from './accuracy-page.mjs';
+import { readReasons, reasonsOfDocuments } from './accuracy-reasons.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const read = (path) => JSON.parse(readFileSync(path, 'utf8'));
@@ -229,6 +230,11 @@ function documentsSummary(before, after) {
   const SHOWN = 100;
   const rows = changes.slice(0, SHOWN).map(([source, path, what]) => [source.split('/').slice(-2).join('/'), path, what]);
   parts.push(changes.length ? `### Changed: ${changes.length}\n\n${table(['Source', 'File', 'What changed'], rows)}` : 'Each document has the same result as before.');
+  const { unknown } = reasonsOfDocuments(readReasons().documents, after);
+  if (unknown.length) {
+    const places = unknown.slice(0, SHOWN).map(({ only, clause, findings, path }) => [clause, only === 'pave' ? 'PAVE' : 'veraPDF', path, findings.join(', ')]);
+    parts.push(`### Differences that nobody has looked at: ${unknown.length}`, 'What you find out belongs into `accuracy/reasons.json`.', table(['Clause', 'Only in', 'File', 'Findings'], places));
+  }
   return parts.join('\n\n');
 }
 
