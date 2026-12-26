@@ -20,5 +20,6 @@ pub mod pictures;
 pub mod places;
 pub mod reading_order;
 pub mod text_contrast;
+pub mod type_names;
 
 pub use cases::all;

@@ -12,6 +12,7 @@ use crate::content_model::{LeafKind, PageContent};
 use crate::models::{Bounds, Occurrence};
 use crate::rules::lists::{start_of_text, trimmed};
 use crate::rules::text::page_by_number;
+use crate::rules::type_names::is_heading_name;
 use crate::structure_model::{ContentRef, Kid, StructureModel};
 
 const QUALITY: &[&str] = &["quality"];
@@ -170,7 +171,9 @@ fn untagged_headings<'a>(
         let parent = model.elements[index].parent;
         inside[index] = parent.is_some_and(|p| inside[p] || is_apart(p));
         let element = &model.elements[index];
-        if element.mapped != "P" || element.pdf2_type() == Some("Title") {
+        // `role-map-meaning` reports those whose type has the name of a heading.
+        let is_other = element.pdf2_type() == Some("Title") || is_heading_name(&element.role);
+        if element.mapped != "P" || is_other {
             continue;
         }
         let style = style(model, index, pages, |line| {

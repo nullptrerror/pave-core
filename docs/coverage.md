@@ -12,7 +12,7 @@ An entry only counts if one of the [example files](../fixtures) shows it: the fi
 |  | Entries | Fail the file | Only ask a person to look | Nothing yet |
 | --- | --- | --- | --- | --- |
 | PDF/UA-1, what a program can decide | 87 | 85 | 1 | 1 |
-| PDF/UA-1, what only a person can decide | 48 | 4 | 23 | 21 |
+| PDF/UA-1, what only a person can decide | 48 | 4 | 25 | 19 |
 | WCAG 2.2, A and AA | 55 | 13 | 12 | 30 |
 
 An entry with a finding is not solved. Most criteria of WCAG are about much more than one finding can notice, and what only a person can decide stays open even if PAVE has nothing to say. [Accuracy](accuracy.md) has how often the findings are right.
@@ -23,6 +23,7 @@ How many entries had a finding after each change. All rows use the list of today
 
 | Date | A program, of 87 | A person, of 48 | WCAG, of 55 | New |
 | --- | --- | --- | --- | --- |
+| 2026-12-26 | 86 | 29 | 25 | 02-002, 13-003 |
 | 2026-12-26 | 86 | 27 | 25 | 03-002, 03-003, 05-001, 05-002, 05-003, 22-001, 29-001, 1.2.1, 1.2.2, 1.2.3, 1.2.5, 1.4.2, 2.2.2, 2.3.1 |
 | 2026-12-26 | 86 | 20 | 18 | 17-003, 28-006, 28-016, 31-018 |
 | 2026-12-26 | 82 | 20 | 18 | 24-001 |
@@ -57,14 +58,12 @@ For many of these, a program can still notice a typical case and ask a person to
 
 | Matterhorn | What is wrong with the file |
 | --- | --- |
-| 02-002 | A custom type is mapped to a type with another meaning |
 | 03-001 | An action makes something flicker |
 | 04-001 | Colour, contrast, format or layout say something that the tags do not |
 | 08-002 | Recognised text is not tagged |
 | 09-003 | The type of a tag does not fit its content |
 | 12-001 | A character made of several pieces, such as a large bracket, is not tagged as one |
 | 13-002 | The text for a link with a picture leaves out the link or the picture |
-| 13-003 | A caption is not tagged as one |
 | 13-005 | A figure has a replacement text, but needs a description |
 | 13-006 | Parts of one picture are tagged as several |
 | 13-007 | There is a more accessible form of the content, which is not used |
@@ -218,6 +217,7 @@ For many of these, a program can still notice a typical case and ask a person to
 | 01-001 | Something that is no content, such as a decoration, is tagged | [`off-page-content/tagged`](findings.md#off-page-content) (warning) |
 | 01-002 | Content is marked as an artifact | [`artifact-text/in-body`](findings.md#artifact-text) (warning) |
 | 01-006 | A tag or its attributes do not fit the content | [`blank-element/whitespace`](findings.md#blank-element) (warning), [`heading-text/in-paragraph`](findings.md#heading-text) (warning), [`heading-text/paragraph`](findings.md#heading-text) (warning), [`heading-text/split`](findings.md#heading-text) (warning), [`list-label/in-body`](findings.md#list-label) (warning), [`paragraph-text/split`](findings.md#paragraph-text) (warning) |
+| 02-002 | A custom type is mapped to a type with another meaning | [`role-map-meaning/caption`](findings.md#role-map-meaning) (warning), [`role-map-meaning/heading`](findings.md#role-map-meaning) (warning) |
 | 03-002 | A film or another medium flickers | [`media/film`](findings.md#media) (warning) |
 | 03-003 | A script makes something flicker | [`time-limit/script`](findings.md#time-limit) (warning) |
 | 05-001 | The sound of a film has no other form, such as a transcript | [`media/film`](findings.md#media) (warning) |
@@ -229,6 +229,7 @@ For many of these, a program can still notice a typical case and ask a person to
 | 09-002 | A tag is inside one where it makes no sense, such as a table in a heading | [`content-placement/not-allowed`](findings.md#content-placement), [`content-placement/questionable`](findings.md#content-placement) (warning), [`nesting`](findings.md#nesting), [`note-in-paragraph/nested`](findings.md#note-in-paragraph) (warning) |
 | 11-007 | The language is not the one of the text | [`language-script/other`](findings.md#language-script) (warning) |
 | 13-001 | A picture or drawing is not tagged as a figure | [`drawn-text/no-alternative`](findings.md#drawn-text) (warning), [`tagged-image/no-alternative`](findings.md#tagged-image) (warning) |
+| 13-003 | A caption is not tagged as one | [`role-map-meaning/caption`](findings.md#role-map-meaning) (warning) |
 | 14-001 | Headings are not tagged | [`headings/none`](findings.md#headings) (warning) |
 | 15-001 | The header cell of a row is not tagged as one | [`table-cells/missing`](findings.md#table-cells) (warning) |
 | 15-005 | It is not clear which header a cell belongs to | [`header-cells/contradictory-scope`](findings.md#header-cells) (warning) |
@@ -255,7 +256,7 @@ For many of these, a program can still notice a typical case and ask a person to
 | 1.2.2 | Captions (Prerecorded) | [`media/film`](findings.md#media) (warning) |
 | 1.2.3 | Audio Description or Media Alternative (Prerecorded) | [`media/film`](findings.md#media) (warning) |
 | 1.2.5 | Audio Description (Prerecorded) | [`media/film`](findings.md#media) (warning) |
-| 1.3.1 | Info and Relationships | [`annotation-tagging/untagged`](findings.md#annotation-tagging), [`annotation-tagging/wrong-element`](findings.md#annotation-tagging), [`artifact-text/in-body`](findings.md#artifact-text) (warning), [`content-tagging/untagged-image`](findings.md#content-tagging), [`content-tagging/untagged-path`](findings.md#content-tagging), [`content-tagging/untagged-shading`](findings.md#content-tagging), [`content-tagging/untagged-text`](findings.md#content-tagging), [`encryption-access/blocked`](findings.md#encryption-access), [`header-cells/contradictory-scope`](findings.md#header-cells) (warning), [`header-cells/unassociated`](findings.md#header-cells), [`header-cells/unknown`](findings.md#header-cells), [`heading-levels/skipped`](findings.md#heading-levels) (warning), [`heading-text/in-paragraph`](findings.md#heading-text) (warning), [`heading-text/paragraph`](findings.md#heading-text) (warning), [`heading-text/split`](findings.md#heading-text) (warning), [`link-tagging/untagged`](findings.md#link-tagging), [`link-tagging/wrong-element`](findings.md#link-tagging), [`list-label/in-body`](findings.md#list-label) (warning), [`list-tagging/paragraphs`](findings.md#list-tagging) (warning), [`list-tagging/split`](findings.md#list-tagging) (warning), [`nesting`](findings.md#nesting), [`paragraph-text/split`](findings.md#paragraph-text) (warning), [`role-map-custom/unmapped`](findings.md#role-map-custom), [`role-map-cycle/circular`](findings.md#role-map-cycle), [`structure-tree/missing`](findings.md#structure-tree), [`table-cells/missing`](findings.md#table-cells) (warning), [`table-shape/irregular-row`](findings.md#table-shape) (warning), [`tagged-flag/off`](findings.md#tagged-flag), [`widget-tagging/untagged`](findings.md#widget-tagging), [`widget-tagging/wrong-element`](findings.md#widget-tagging) |
+| 1.3.1 | Info and Relationships | [`annotation-tagging/untagged`](findings.md#annotation-tagging), [`annotation-tagging/wrong-element`](findings.md#annotation-tagging), [`artifact-text/in-body`](findings.md#artifact-text) (warning), [`content-tagging/untagged-image`](findings.md#content-tagging), [`content-tagging/untagged-path`](findings.md#content-tagging), [`content-tagging/untagged-shading`](findings.md#content-tagging), [`content-tagging/untagged-text`](findings.md#content-tagging), [`encryption-access/blocked`](findings.md#encryption-access), [`header-cells/contradictory-scope`](findings.md#header-cells) (warning), [`header-cells/unassociated`](findings.md#header-cells), [`header-cells/unknown`](findings.md#header-cells), [`heading-levels/skipped`](findings.md#heading-levels) (warning), [`heading-text/in-paragraph`](findings.md#heading-text) (warning), [`heading-text/paragraph`](findings.md#heading-text) (warning), [`heading-text/split`](findings.md#heading-text) (warning), [`link-tagging/untagged`](findings.md#link-tagging), [`link-tagging/wrong-element`](findings.md#link-tagging), [`list-label/in-body`](findings.md#list-label) (warning), [`list-tagging/paragraphs`](findings.md#list-tagging) (warning), [`list-tagging/split`](findings.md#list-tagging) (warning), [`nesting`](findings.md#nesting), [`paragraph-text/split`](findings.md#paragraph-text) (warning), [`role-map-custom/unmapped`](findings.md#role-map-custom), [`role-map-cycle/circular`](findings.md#role-map-cycle), [`role-map-meaning/caption`](findings.md#role-map-meaning) (warning), [`role-map-meaning/heading`](findings.md#role-map-meaning) (warning), [`structure-tree/missing`](findings.md#structure-tree), [`table-cells/missing`](findings.md#table-cells) (warning), [`table-shape/irregular-row`](findings.md#table-shape) (warning), [`tagged-flag/off`](findings.md#tagged-flag), [`widget-tagging/untagged`](findings.md#widget-tagging), [`widget-tagging/wrong-element`](findings.md#widget-tagging) |
 | 1.3.2 | Meaningful Sequence | [`reading-order/across-columns`](findings.md#reading-order) (warning), [`reading-order/in-paragraph`](findings.md#reading-order) (warning), [`reading-order/upwards`](findings.md#reading-order) (warning) |
 | 1.4.1 | Use of Color | [`link-color/similar`](findings.md#link-color) |
 | 1.4.2 | Audio Control | [`media/starts-by-itself`](findings.md#media) (warning) |

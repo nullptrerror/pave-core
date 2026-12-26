@@ -40,6 +40,7 @@ use crate::rules::{
     },
     threads::check_threads,
     toci::check_toci_destinations,
+    type_names::check_type_names,
     untagged::check_untagged_content,
 };
 use crate::structure_model::StructureModel;
@@ -235,6 +236,7 @@ impl Scanner {
             run!(c, check_list_numbering(model, content, ctx.part));
             run!(c, check_list_tagging(model, content));
             run!(c, check_heading_text(model, content));
+            run!(c, check_type_names(model, content, ctx.part));
             run!(c, check_toci_destinations(model, ctx.catalog, content));
             run!(c, check_notes(ctx, model));
             run!(c, check_element_extras(model));

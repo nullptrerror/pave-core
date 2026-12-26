@@ -1,0 +1,232 @@
+{
+  "schemaVersion": "2.1",
+  "detail": "compact",
+  "document": {
+    "fileName": "type-names-hidden.pdf",
+    "pages": 1,
+    "sizeBytes": 8670
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "warning",
+      "counts": {
+        "passed": 76,
+        "warned": 6,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "warning",
+      "version": "2.2",
+      "level": "AA",
+      "counts": {
+        "passed": 49,
+        "warned": 6,
+        "failed": 0
+      },
+      "coverage": {
+        "partlyChecked": [
+          "1.3.1",
+          "1.3.2",
+          "1.4.3",
+          "2.4.2",
+          "3.1.1",
+          "3.1.2"
+        ],
+        "nothingToCheck": [
+          "1.1.1",
+          "1.2.1",
+          "1.2.2",
+          "1.2.3",
+          "1.2.5",
+          "1.4.2",
+          "2.4.3",
+          "2.4.4",
+          "3.2.1",
+          "4.1.2"
+        ],
+        "notChecked": [
+          "1.2.4",
+          "1.3.3",
+          "1.3.4",
+          "1.3.5",
+          "1.4.1",
+          "1.4.4",
+          "1.4.5",
+          "1.4.10",
+          "1.4.11",
+          "1.4.12",
+          "1.4.13",
+          "2.1.1",
+          "2.1.2",
+          "2.1.4",
+          "2.2.1",
+          "2.2.2",
+          "2.3.1",
+          "2.4.1",
+          "2.4.5",
+          "2.4.6",
+          "2.4.7",
+          "2.4.11",
+          "2.5.1",
+          "2.5.2",
+          "2.5.3",
+          "2.5.4",
+          "2.5.7",
+          "2.5.8",
+          "3.2.2",
+          "3.2.3",
+          "3.2.4",
+          "3.2.6",
+          "3.3.1",
+          "3.3.2",
+          "3.3.3",
+          "3.3.4",
+          "3.3.7",
+          "3.3.8",
+          "4.1.3"
+        ]
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 14,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "role-map-meaning/heading",
+      "caption": "Type with the name of a heading is mapped to a paragraph",
+      "status": "warning",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.1",
+        "Matterhorn 02-002",
+        "WCAG 2.2, 1.3.1 (A)"
+      ],
+      "occurrenceCount": 4,
+      "pages": {
+        "1": 4
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 673.6,
+            "right": 187.2,
+            "top": 685.6
+          },
+          "context": "\"heading 1\" is a P: \"Before you start\"",
+          "element": {
+            "path": "Document/heading 1",
+            "objectNumber": 9
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 649.6,
+            "right": 158.4,
+            "top": 661.6
+          },
+          "context": "\"Heading_2_-_Numbered\" is a P: \"1. The tools\"",
+          "element": {
+            "path": "Document/Heading_2_-_Numbered",
+            "objectNumber": 10
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 625.6,
+            "right": 136.8,
+            "top": 637.6
+          },
+          "context": "\"Überschrift 3\" is a P: \"The spade\"",
+          "element": {
+            "path": "Document/Überschrift 3",
+            "objectNumber": 11
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 601.6,
+            "right": 129.6,
+            "top": 613.6
+          },
+          "context": "\"h4-tasks\" is a P: \"Clean it\"",
+          "element": {
+            "path": "Document/h4-tasks",
+            "objectNumber": 12
+          }
+        }
+      ]
+    },
+    {
+      "id": "role-map-meaning/caption",
+      "caption": "Type with the name of a caption is mapped to a paragraph",
+      "status": "warning",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.3",
+        "Matterhorn 02-002",
+        "Matterhorn 13-003",
+        "WCAG 2.2, 1.3.1 (A)"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 577.6,
+            "right": 194.4,
+            "top": 589.6
+          },
+          "context": "\"Caption,Figure\" is a P: \"Figure 1: A spade\"",
+          "element": {
+            "path": "Document/Caption,Figure",
+            "objectNumber": 13
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 553.6,
+            "right": 187.2,
+            "top": 565.6
+          },
+          "context": "\"Figure_Caption\" is a P: \"Figure 2: A tree\"",
+          "element": {
+            "path": "Document/Figure_Caption",
+            "objectNumber": 14
+          }
+        }
+      ]
+    }
+  ]
+}

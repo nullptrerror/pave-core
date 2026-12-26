@@ -362,6 +362,15 @@ Clauses: ISO 14289-1:2014, 7.1; Matterhorn 02-003; WCAG 2.2, 1.3.1 (A)
 
 Clauses: ISO 14289-1:2014, 7.1; Matterhorn 02-004
 
+### role-map-meaning
+
+- `role-map-meaning/caption` is a warning for PDF/UA and WCAG: Type with the name of a caption is mapped to a paragraph.
+  **Fix:** Map the type to `/Caption` in `/RoleMap`, and put it next to or into the Figure or the Table that it belongs to.
+- `role-map-meaning/heading` is a warning for PDF/UA and WCAG: Type with the name of a heading is mapped to a paragraph.
+  **Fix:** Map the type to its level in `/RoleMap`, for example `/Heading#201` to `/H1`. In InDesign: Paragraph Style Options, Export Tagging, PDF. If the text is no heading, use another style for it.
+
+Clauses: ISO 14289-1:2014, 7.3; Matterhorn 02-002; Matterhorn 13-003; WCAG 2.2, 1.3.1 (A); ISO 14289-1:2014, 7.1
+
 ### role-map-namespace
 
 - `role-map-namespace/same` fails PDF/UA: Structure type is mapped to another type of its own namespace.

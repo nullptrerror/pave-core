@@ -4187,6 +4187,29 @@ fn films_and_sounds_are_for_a_person_to_judge() {
     }
 }
 
+/// Matterhorn 02-002. The name of a style says what its author meant.
+#[test]
+fn types_mean_what_their_names_say() {
+    let name = "type-names-hidden";
+    let found = |finding: &str| -> Vec<String> {
+        let found = contexts(&format!("role-map-meaning/{finding}"), name);
+        found.into_iter().map(|(_, context)| context).collect()
+    };
+    let headings = [
+        "\"heading 1\" is a P: \"Before you start\"",
+        "\"Heading_2_-_Numbered\" is a P: \"1. The tools\"",
+        "\"Überschrift 3\" is a P: \"The spade\"",
+        "\"h4-tasks\" is a P: \"Clean it\"",
+    ];
+    assert_eq!(found("heading"), headings);
+    let captions = [
+        "\"Caption,Figure\" is a P: \"Figure 1: A spade\"",
+        "\"Figure_Caption\" is a P: \"Figure 2: A tree\"",
+    ];
+    assert_eq!(found("caption"), captions);
+    assert_eq!(findings_of("role-map-meaning", "type-names-right"), []);
+}
+
 /// Matterhorn 22-001. The tags have one order, so a thread that contradicts it may be wrong, or
 /// the tags are.
 #[test]

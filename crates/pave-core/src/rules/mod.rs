@@ -33,4 +33,5 @@ pub mod text;
 mod text_runs;
 pub mod threads;
 pub mod toci;
+pub mod type_names;
 pub mod untagged;

@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **513**
+Total fixtures: **515**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -500,6 +500,8 @@ Total fixtures: **513**
 | `pdfs/tree-text-in-list.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | text directly in a list element and in a Sect |
 | `pdfs/tree-widget-in-p.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a text field whose widget's OBJR is in a paragraph, not a Form element |
 | `pdfs/tree-widget-objr-no-pg.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a text field without /TU whose OBJR in a Form element has no /Pg and whose Form has no /Pg (ISO 32000-1, Table 325) |
+| `pdfs/type-names-hidden.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | custom types that a role map turns into paragraphs: four headings, of which one has a German name and leads there by another type, and two captions |
+| `pdfs/type-names-right.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | custom types with the names of headings and captions that are mapped right, stand for something else, have no text or a sentence, or are inside a Caption or a line |
 | `pdfs/ua2-annotation-texts.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a PDF/UA-2 file with a Stamp whose icon has a name, a Stamp without a name, and a Highlight, all without /Contents (ISO 14289-2, 8.9.2.4) |
 | `pdfs/ua2-annotations.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a PDF/UA-2 file with a hidden Highlight, a Popup and a Sound in Annot elements, a description that differs from /Alt, rich text that differs from the plain text, and no /Tabs (ISO 14289-2, 8.9) |
 | `pdfs/ua2-destinations.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a PDF/UA-2 file whose opening action, bookmark and link lead to a place on a page, a Link element with two targets, and one with one target on two lines (ISO 14289-2, 8.2.5.20 and 8.8) |

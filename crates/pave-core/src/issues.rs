@@ -1225,6 +1225,23 @@ pub const RULES: &[(&str, &[&str])] = &[
             "WCAG 2.2, 1.3.1 (A)",
         ],
     ),
+    (
+        "role-map-meaning",
+        &[
+            "ISO 14289-1:2014, 7.1",
+            "Matterhorn 02-002",
+            "WCAG 2.2, 1.3.1 (A)",
+        ],
+    ),
+    (
+        "role-map-meaning/caption",
+        &[
+            "ISO 14289-1:2014, 7.3",
+            "Matterhorn 02-002",
+            "Matterhorn 13-003",
+            "WCAG 2.2, 1.3.1 (A)",
+        ],
+    ),
     ("role-map-namespace", &["ISO 14289-2:2024, 8.2.4"]),
     (
         "role-map-standard",
