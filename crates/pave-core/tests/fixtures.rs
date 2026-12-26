@@ -2001,6 +2001,15 @@ fn a_title_is_tagged_as_a_heading() {
             ],
         ),
         ("heading-text-not-in-paragraph", vec![]),
+        (
+            "heading-text-title-in-paragraph",
+            vec!["\"The trees of our town\" is larger than all headings"],
+        ),
+        ("heading-text-title-ok", vec![]),
+        (
+            "heading-text-bold-in-paragraph",
+            vec!["\"2 When to water it\" looks like an H2 heading"],
+        ),
     ] {
         let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
         let mut issues = report.issues.iter();
