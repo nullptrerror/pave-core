@@ -53,7 +53,7 @@
       "files": {
         "tika-parsers/tika-parsers-ml/tika-parser-nlp-module/src/test/resources/test-documents/testJournalParser.pdf": {"both":["7.1","7.2","7.3","7.4.2","7.21.4.1"],"verapdf":[],"pave":["5 pdfua-identifier/missing","7.6 list-numbering/missing"]},
         "tika-parsers/tika-parsers-standard/tika-parsers-standard-integration-tests/src/test/resources/test-documents/testComment.pdf": {"both":["7.1"],"verapdf":[],"pave":["5 pdfua-identifier/missing"]},
-        "tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testMicrosoftIRMServices.pdf": {"both":["5","7.1","7.18.5"],"verapdf":["6.1"],"pave":[]},
+        "tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testMicrosoftIRMServices.pdf": {"both":["5","6.1","7.1","7.18.5"],"verapdf":[],"pave":[]},
         "tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testOptionalHyphen.pdf": {"both":["7.1","7.21.4.1"],"verapdf":[],"pave":["5 pdfua-identifier/missing"]},
         "tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDFFileEmbInAnnotation.pdf": {"both":["5","7.1","7.18.1"],"verapdf":[],"pave":[]},
         "tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDFTwoTextBoxes.pdf": {"both":["7.1"],"verapdf":[],"pave":["5 pdfua-identifier/missing"]},
@@ -171,7 +171,7 @@
       "commit": "901028623eabe97a7bd611627200d4a3659de4aa",
       "files": {
         "test/pdfs/160F-2019.pdf": {"both":["5","6.2","7.1","7.18.1","7.18.3","7.18.4"],"verapdf":["7.2"],"pave":[]},
-        "test/pdfs/actual.pdf": {"both":["5","7.1"],"verapdf":["6.1"],"pave":[]},
+        "test/pdfs/actual.pdf": {"both":["5","6.1","7.1"],"verapdf":[],"pave":[]},
         "test/pdfs/annotation-border-styles.pdf": {"both":["5","7.1","7.18.5"],"verapdf":[],"pave":[]},
         "test/pdfs/annotation-button-widget.pdf": {"both":["5","7.1","7.2","7.18.3"],"verapdf":[],"pave":[]},
         "test/pdfs/annotation-caret-ink.pdf": {"both":["7.1","7.18.1"],"verapdf":[],"pave":["5 pdfua-identifier/missing"]},
@@ -199,7 +199,7 @@
         "test/pdfs/bug2004951.pdf": {"both":["5","7.1"],"verapdf":[],"pave":[]},
         "test/pdfs/bug2013793.pdf": {"both":["5","7.1"],"verapdf":[],"pave":[]},
         "test/pdfs/bug2014080.pdf": {"both":["5","7.1","7.5"],"verapdf":[],"pave":[]},
-        "test/pdfs/bug2025674.pdf": {"both":["5","7.1"],"verapdf":["6.1","7.7"],"pave":[]},
+        "test/pdfs/bug2025674.pdf": {"both":["5","6.1","7.1"],"verapdf":["7.7"],"pave":[]},
         "test/pdfs/bug793632.pdf": {"both":["5","7.1","7.2"],"verapdf":[],"pave":[]},
         "test/pdfs/bug816075.pdf": {"both":["5","7.1","7.2"],"verapdf":[],"pave":[]},
         "test/pdfs/chrome-text-selection-markedContent.pdf": {"both":["7.1","7.3"],"verapdf":["7.2"],"pave":["5 pdfua-identifier/missing"]},
@@ -282,7 +282,7 @@
         "pdfCabinetOfHorrors/externalLink.pdf": {"both":["5","7.1","7.18.5"],"verapdf":["7.2"],"pave":[]},
         "pdfCabinetOfHorrors/fileAttachment.pdf": {"both":["5","7.1"],"verapdf":["7.2"],"pave":[]},
         "pdfCabinetOfHorrors/fileAttachment_fileAttachmentAnnotation.pdf": {"both":["5","7.1","7.18.1","7.18.3"],"verapdf":[],"pave":[]},
-        "pdfCabinetOfHorrors/pdf-17-header18.pdf": {"both":["5","7.1","7.21.4.1"],"verapdf":["6.1"],"pave":[]},
+        "pdfCabinetOfHorrors/pdf-17-header18.pdf": {"both":["5","6.1","7.1","7.21.4.1"],"verapdf":[],"pave":[]},
         "pdfCabinetOfHorrors/text_only_fontsEmbeddedAll.pdf": {"both":["5","7.1"],"verapdf":["7.2"],"pave":[]},
         "pdfCabinetOfHorrors/text_only_fontsEmbeddedSubset.pdf": {"both":["5","7.1"],"verapdf":["7.2"],"pave":[]},
         "pdfCabinetOfHorrors/text_only_fontsNotEmbedded.pdf": {"both":["5","7.1","7.21.4.1"],"verapdf":["7.2"],"pave":[]},
@@ -382,7 +382,7 @@
       "commit": "ef81aaf7595f8662f063375a9cd5cb6671ffb295",
       "files": {
         "028-image-references-deduplication/wrong-references.pdf": {"both":["5","7.1","7.3"],"verapdf":[],"pave":[]},
-        "030-tagged-pdf/tagged.pdf": {"both":["7.1","7.21.4.1"],"verapdf":["6.1"],"pave":["5 pdfua-identifier/missing"]}
+        "030-tagged-pdf/tagged.pdf": {"both":["6.1","7.1","7.21.4.1"],"verapdf":[],"pave":["5 pdfua-identifier/missing"]}
       }
     },
     {
@@ -417,7 +417,7 @@
         "qpdf/qtest/qpdf/need-appearances-more2.pdf": {"both":["7.1","7.18.1","7.18.3","7.18.4","7.21.4.1"],"verapdf":["7.21.7"],"pave":["5 pdfua-identifier/missing"]},
         "qpdf/qtest/qpdf/need-appearances-more3.pdf": {"both":["7.1","7.18.1","7.18.3","7.18.4","7.21.4.1"],"verapdf":["7.21.7"],"pave":["5 pdfua-identifier/missing"]},
         "qpdf/qtest/qpdf/need-appearances-out.pdf": {"both":["7.1","7.18.1","7.18.3","7.18.4","7.21.4.1"],"verapdf":["7.21.7"],"pave":["5 pdfua-identifier/missing"]},
-        "qpdf/qtest/qpdf/need-appearances-utf8.pdf": {"both":["7.1","7.18.1","7.18.3","7.18.4","7.21.4.1"],"verapdf":["6.1","7.21.7"],"pave":["5 pdfua-identifier/missing"]},
+        "qpdf/qtest/qpdf/need-appearances-utf8.pdf": {"both":["6.1","7.1","7.18.1","7.18.3","7.18.4","7.21.4.1"],"verapdf":["7.21.7"],"pave":["5 pdfua-identifier/missing"]},
         "qpdf/qtest/qpdf/need-appearances.pdf": {"both":["7.1","7.18.1","7.18.3","7.18.4","7.21.4.1"],"verapdf":["7.21.7"],"pave":["5 pdfua-identifier/missing"]},
         "qpdf/qtest/qpdf/need-appearances2.pdf": {"both":["7.1","7.18.1","7.18.3","7.18.4","7.21.4.1"],"verapdf":["7.21.7"],"pave":["5 pdfua-identifier/missing"]},
         "qpdf/qtest/qpdf/remove-structure.pdf": {"both":["6.2","7.1","7.2","7.21.4.1"],"verapdf":[],"pave":["5 pdfua-identifier/missing"]},

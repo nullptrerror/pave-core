@@ -74,11 +74,12 @@ Clauses: ISO 14289-2:2024, 5; ISO 14289-1:2014, 5; Matterhorn 06-002
 
 ### pdf-version
 
+- `pdf-version/not-1` fails PDF/UA: File is not PDF 1.0 to 1.7, which PDF/UA-1 requires.
+  **Fix:** Save the file as PDF 1.7, or declare PDF/UA-2, which is made for PDF 2.0, and meet its rules.
 - `pdf-version/not-2` fails PDF/UA: File is not PDF 2.0, which PDF/UA-2 requires.
+  **Fix:** Save the file as PDF 2.0, or declare PDF/UA-1 instead of PDF/UA-2.
 
-**Fix:** Save the file as PDF 2.0, or declare PDF/UA-1 instead of PDF/UA-2.
-
-Clauses: ISO 14289-2:2024, 6.1
+Clauses: ISO 14289-1:2014, 6.1; ISO 14289-2:2024, 6.1
 
 ### bookmarks
 

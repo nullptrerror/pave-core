@@ -30,7 +30,6 @@ pub fn check_part_2(
     if ctx.part != 2 {
         return;
     }
-    check_version(ctx, collector);
     check_top_elements(model, collector);
     for index in 0..model.elements.len() {
         check_type(model, index, collector);
@@ -46,24 +45,6 @@ pub fn check_part_2(
 
 fn fail(collector: &mut IssueCollector, id: &str, caption: &str, place: Occurrence) {
     collector.add_issue(id, caption, "failed", UA, place);
-}
-
-/// pdf-version (6.1): the file is PDF 2.0. The catalog can name a later version than the header.
-fn check_version(ctx: &ValidationContext, collector: &mut IssueCollector) {
-    let later = get_dict_entry(ctx.doc, ctx.catalog, b"Version").and_then(get_name_string);
-    let header = &ctx.doc.version;
-    let version = later.filter(|later| later > header);
-    let version = version.as_deref().unwrap_or(header);
-    if version.starts_with("2.") {
-        collector.record_pass(UA);
-    } else {
-        fail(
-            collector,
-            "pdf-version/not-2",
-            "File is not PDF 2.0, which PDF/UA-2 requires",
-            Occurrence::document().about(format!("The version is {}", quoted(version))),
-        );
-    }
 }
 
 /// document-element (8.2.5.2): the structure tree has one element at its top, a `Document` of the

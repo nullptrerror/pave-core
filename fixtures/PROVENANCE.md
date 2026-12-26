@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **502**
+Total fixtures: **504**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -193,6 +193,8 @@ Total fixtures: **502**
 | `pdfs/doc-title-path.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | title is a Windows path in Info and XMP |
 | `pdfs/doc-type-boolean-in-form-resources.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a property list whose /Type is boolean true inside a Form XObject's resources (ISO 32000-1, 7.3.7) |
 | `pdfs/doc-untagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no structure tree: content not marked |
+| `pdfs/doc-version-2-undeclared.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a file that says PDF 2.0 in its catalog, after a header that says PDF 1.7, and no part of PDF/UA (ISO 32000-1, 7.5.2) |
+| `pdfs/doc-version-2.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a file whose header says PDF 2.0 and whose metadata says PDF/UA-1 (ISO 14289-1, 6.1) |
 | `pdfs/doc-xmp-date-invalid.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | XMP xmp:CreateDate that is not a valid date |
 | `pdfs/doc-xmp-modifydate-invalid.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | XMP xmp:ModifyDate with a day of 266 and a minute of 31703 |
 | `pdfs/doubled-detached-elements.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a blank paragraph whose /P names an element outside the tree, above 40 levels of elements that list the next one twice |

@@ -105,24 +105,6 @@
   },
   "issues": [
     {
-      "id": "pdfua-identifier/edition",
-      "caption": "Document does not name the edition of PDF/UA-2 that it follows (pdfuaid:rev 2024)",
-      "status": "failed",
-      "standards": [
-        "pdfua"
-      ],
-      "references": [
-        "ISO 14289-2:2024, 5"
-      ],
-      "occurrenceCount": 1,
-      "documentOccurrences": 1,
-      "occurrences": [
-        {
-          "context": "pdfuaid:rev not found in XMP metadata"
-        }
-      ]
-    },
-    {
       "id": "pdf-version/not-2",
       "caption": "File is not PDF 2.0, which PDF/UA-2 requires",
       "status": "failed",
@@ -137,6 +119,24 @@
       "occurrences": [
         {
           "context": "The version is \"1.7\""
+        }
+      ]
+    },
+    {
+      "id": "pdfua-identifier/edition",
+      "caption": "Document does not name the edition of PDF/UA-2 that it follows (pdfuaid:rev 2024)",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-2:2024, 5"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {
+          "context": "pdfuaid:rev not found in XMP metadata"
         }
       ]
     },

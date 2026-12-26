@@ -12,7 +12,35 @@ const UA: &[&str] = &["pdfua"];
 const WCAG: &[&str] = &["wcag"];
 const UA_WCAG: &[&str] = &["pdfua", "wcag"];
 
+/// Checks `pdf-version`: PDF/UA-1 is about PDF 1.0 to 1.7 (ISO 14289-1, 6.1; ISO 32000-1, 7.5.2), and
+/// PDF/UA-2 about PDF 2.0 (ISO 14289-2, 6.1). The catalog can name a later version than the header.
+fn check_version(ctx: &ValidationContext, collector: &mut IssueCollector) {
+    let later = get_dict_entry(ctx.doc, ctx.catalog, b"Version").and_then(get_name_string);
+    let header = &ctx.doc.version;
+    let version = later.filter(|later| later > header);
+    let version = version.as_deref().unwrap_or(header);
+    let (is_right, id, caption) = match ctx.part {
+        2 => (
+            version.starts_with("2."),
+            "pdf-version/not-2",
+            "File is not PDF 2.0, which PDF/UA-2 requires",
+        ),
+        _ => (
+            matches!(version.as_bytes(), [b'1', b'.', b'0'..=b'7']),
+            "pdf-version/not-1",
+            "File is not PDF 1.0 to 1.7, which PDF/UA-1 requires",
+        ),
+    };
+    if is_right {
+        return collector.record_pass(UA);
+    }
+    let place = Occurrence::document().about(format!("The version is {}", quoted(version)));
+    collector.add_issue(id, caption, "failed", UA, place);
+}
+
 pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut IssueCollector) {
+    check_version(ctx, collector);
+
     // 1. MarkInfo / Marked
     let mut marked_valid = false;
     if let Some(mark_info_obj) = get_dict_entry(ctx.doc, ctx.catalog, b"MarkInfo") {

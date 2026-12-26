@@ -997,6 +997,12 @@ fixtures! { basics;
     "doc-display-doc-title-missing" => "no ViewerPreferences", || { let mut d = basic(); d.meta.display_doc_title = None; d.finish() };
     "doc-no-pdfua-id" => "XMP without pdfuaid:part", || { let mut d = basic(); d.meta.pdfua_part = None; d.finish() };
     "doc-pdfua-part-2" => "XMP pdfuaid:part 2", || { let mut d = basic(); d.meta.pdfua_part = Some(2); d.finish() };
+    "doc-version-2" => "a file whose header says PDF 2.0 and whose metadata says PDF/UA-1 (ISO 14289-1, 6.1)", || {
+        let mut d = basic(); d.d.version = "2.0".to_string(); d.finish()
+    };
+    "doc-version-2-undeclared" => "a file that says PDF 2.0 in its catalog, after a header that says PDF 1.7, and no part of PDF/UA (ISO 32000-1, 7.5.2)", || {
+        let mut d = basic(); d.meta.pdfua_part = None; d.catalog_extra.set("Version", name("2.0")); d.finish()
+    };
     "doc-pdfua-part-3" => "XMP pdfuaid:part 3", || { let mut d = basic(); d.meta.pdfua_part = Some(3); d.finish() };
     "doc-not-marked" => "MarkInfo /Marked false", || { let mut d = basic(); d.meta.marked = Some(false); d.finish() };
     "doc-suspects" => "MarkInfo /Suspects true (ISO 14289-1, 7.1)", || {
