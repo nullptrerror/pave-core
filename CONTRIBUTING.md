@@ -12,7 +12,7 @@ A file that you made, or that has a free licence, can become a test. Put it into
 
 ## Solve something from the list
 
-[What is not right yet](docs/accuracy.md#what-is-not-right-yet) lists every public test file that PAVE judges wrongly, with a link to the file. Take any of them. You can see whether it worked without asking anybody:
+[What is not right yet](docs/accuracy.md#what-is-not-right-yet) lists every public test file that PAVE judges wrongly, with a link to the file. [Real documents](docs/accuracy.md#real-documents) has the differences between PAVE and veraPDF. Take any of them. You can see whether it worked without asking anybody:
 
 ```sh
 cargo build --release -p pave-cli

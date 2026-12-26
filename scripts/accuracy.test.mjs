@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { addToHistory, citesClause, difference, judgeTechnique, judgeVeraPdf, totalsOf, withCommits } from './accuracy.mjs';
 import { issuesOf, isAboutMore } from './accuracy-verapdf.mjs';
+import { clausesOfVeraPdf, compareClauses, patternOf, referenceOf, totalsOfDocuments } from './accuracy-documents.mjs';
 import { daysFor, replacePart } from './accuracy-page.mjs';
 
 const finding = (id, status, references = [], standards = ['pdfua']) => ({ id, status, references, standards });
@@ -132,4 +133,58 @@ test('a line of the history keeps its commit, or gets it once there is one', () 
   const lines = [{ date: 'a', commit: '1111111', what: 'x' }, { date: 'b', what: 'y' }, { date: 'c' }];
   const commits = { '"date":"a"': '9999999', '"date":"b"': '2222222' };
   assert.deepEqual(withCommits(lines, (text) => commits[text]), [lines[0], { date: 'b', commit: '2222222', what: 'y' }, lines[2]]);
+});
+
+test('a real document is compared by the clauses that fail', () => {
+  const issues = [
+    finding('font-embedding/not-embedded', 'failed', ['ISO 14289-1:2014, 7.21.4.1', 'Matterhorn 31-009']),
+    finding('list-numbering/missing', 'failed', ['ISO 14289-1:2014, 7.6']),
+    finding('table-shape/irregular-row', 'warning', ['ISO 14289-1:2014, 7.5']),
+    finding('text-contrast/below-aa', 'failed', ['WCAG 2.2, 1.4.3 (AA)'], ['wcag']),
+  ];
+  assert.deepEqual(compareClauses(['7.21.4.1', '7.5'], issues), {
+    both: ['7.21.4.1'],
+    verapdf: ['7.5'],
+    pave: ['7.6 list-numbering/missing'],
+  });
+});
+
+test('a real document that PAVE cannot scan has nothing in common', () => {
+  assert.deepEqual(compareClauses(['5', '7.1'], null), { both: [], verapdf: ['5', '7.1'], pave: ['not scanned'] });
+});
+
+test('clauses are in the order of the standard', () => {
+  const issues = ['7.18.1', '7.2', '5'].map((clause) => finding(`x-${clause}/y`, 'failed', [`ISO 14289-1:2014, ${clause}`]));
+  assert.deepEqual(compareClauses([], issues).pave, ['5 x-5/y', '7.2 x-7.2/y', '7.18.1 x-7.18.1/y']);
+});
+
+test('what veraPDF says about a document stays when PAVE is measured again', () => {
+  const file = compareClauses(['5', '7.1', '7.2'], [finding('a/b', 'failed', ['ISO 14289-1:2014, 7.1'])]);
+  assert.deepEqual(referenceOf(file), ['5', '7.1', '7.2']);
+  assert.deepEqual(referenceOf(compareClauses(referenceOf(file), [])), ['5', '7.1', '7.2']);
+});
+
+test('documents are counted by clauses, and by those without a difference', () => {
+  const files = {
+    a: { both: ['5', '7.1'], verapdf: [], pave: [] },
+    b: { both: ['7.1'], verapdf: ['7.2'], pave: ['7.6 a/b', '7.9 c/d'] },
+  };
+  assert.deepEqual(totalsOfDocuments([{ files }]), { files: 2, same: 1, both: 3, verapdf: 1, pave: 2 });
+});
+
+test('veraPDF names 7.18.1 for links too, which have a clause of their own', () => {
+  const summary = (clause, testNumber, kinds, failedChecks = kinds.length) => ({
+    clause, testNumber, failedChecks, checks: kinds.map((kind) => ({ errorMessage: `${kind} annotation whose hidden flag is not set has neither Contents key nor an Alt entry` })),
+  });
+  const of = (...ruleSummaries) => clausesOfVeraPdf({ details: { ruleSummaries } });
+  assert.deepEqual(of(summary('7.18.1', 2, ['Link', 'Link']), summary('7.18.5', 2, ['Link'])), ['7.18.5']);
+  assert.deepEqual(of(summary('7.18.1', 2, ['Link', 'Stamp'])), ['7.18.1']);
+  // Not all are shown, so nobody knows what the others are.
+  assert.deepEqual(of(summary('7.18.1', 2, ['Link'], 2)), ['7.18.1']);
+  assert.deepEqual(of(summary('7.18.1', 3, ['Link'])), ['7.18.1']);
+});
+
+test('paths are taken literally when files are chosen', () => {
+  assert.equal(patternOf('test/a [1]*.pdf'), '/test/a \\[1\\]\\*.pdf');
+  assert.equal(patternOf('a?b\\c.pdf'), '/a\\?b\\\\c.pdf');
 });

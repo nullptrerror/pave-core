@@ -60,7 +60,7 @@ A program cannot judge everything. It can tell that a picture has a description,
 | [For AI assistants](docs/assistants.md) | When PAVE fits, how to run it, and how to report a problem |
 | [Reading a report](docs/report.md) | The fields of a report and what a result means |
 | [Limits](docs/limits.md) | What is not checked, and when a list is not complete |
-| [Accuracy](docs/accuracy.md) | How often the results agree with two public sets of test files, how that changed, and what is still wrong |
+| [Accuracy](docs/accuracy.md) | How often the results agree with two public sets of test files, and with veraPDF on 360 real documents, how that changed, and what is still wrong |
 | [Benchmark](docs/benchmark.md) | Time and memory |
 | [Contrast](docs/contrast.md) | How the contrast of text is measured |
 | [Release](docs/release.md) | How a version is published |

@@ -54,7 +54,9 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/accuracy
-          key: accuracy-${{ hashFiles('accuracy/sets.json') }}
+          key: accuracy-${{ hashFiles('accuracy/sets.json', 'accuracy/documents.json') }}
+          # A file with older results still belongs to nearly the same test files.
+          restore-keys: accuracy-
 
       - name: Test the counting
         run: node --test scripts/accuracy.test.mjs
@@ -64,5 +66,8 @@ jobs:
 
       - name: The written results are up to date
         run: |
-          git show HEAD^1:accuracy/results.json > "$RUNNER_TEMP/before.json" || echo '{}' > "$RUNNER_TEMP/before.json"
-          node scripts/accuracy.mjs --pave target/release/pave --sets "$RUNNER_TEMP/accuracy" --before "$RUNNER_TEMP/before.json" --check
+          mkdir "$RUNNER_TEMP/before"
+          for file in results.json documents.json; do
+            git show "HEAD^1:accuracy/$file" > "$RUNNER_TEMP/before/$file" || echo '{}' > "$RUNNER_TEMP/before/$file"
+          done
+          node scripts/accuracy.mjs --pave target/release/pave --sets "$RUNNER_TEMP/accuracy" --before "$RUNNER_TEMP/before" --check

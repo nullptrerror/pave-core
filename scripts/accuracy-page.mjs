@@ -6,6 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { totalsOfDocuments } from './accuracy-documents.mjs';
 
 const docs = fileURLToPath(new URL('../docs', import.meta.url));
 const REPOSITORY = 'https://github.com/nullptrerror/pave-core';
@@ -60,12 +61,45 @@ function openFiles(sets, results) {
     const order = Object.keys(title);
     open.sort(([, [a]], [, [b]]) => order.indexOf(a) - order.indexOf(b));
     const rows = open.map(([path, [outcome, ...ids]]) => {
-      const address = `${source}/blob/${commit}/${path.split('/').map(encodeURIComponent).join('/')}`;
-      return [`[${path.split('/').at(-1)}](${address})`, title[outcome], ids.map((id) => (id.includes('/') ? `\`${id}\`` : id)).join(', ')];
+      return [`[${path.split('/').at(-1)}](${addressOf(source, commit, path)})`, title[outcome], ids.map((id) => (id.includes('/') ? `\`${id}\`` : id)).join(', ')];
     });
     return `**${name}:** ${open.length}\n\n${table(['File', 'Result', 'Findings'], rows)}`;
   });
   return parts.join('\n\n');
+}
+
+/** The address of a file at the version that was measured. */
+const addressOf = (source, commit, path) => `${source}/blob/${commit}/${path.split('/').map(encodeURIComponent).join('/')}`;
+
+function documentsTable({ veraPDF, sources }) {
+  const { files, same, both, verapdf, pave } = totalsOfDocuments(sources);
+  const rows = [
+    ['Clauses that fail in both', both],
+    [`Clauses that only fail in veraPDF ${veraPDF}`, verapdf],
+    ['Clauses that only fail in PAVE', pave],
+    ['Documents without a difference', `${same} of ${files}`],
+  ];
+  return table(['Real documents', 'Count'], rows);
+}
+
+/** For each clause, how many documents fail it in which program, with an example for a difference. */
+export function clausesTable({ sources }) {
+  const clauses = new Map();
+  for (const { source, commit, files } of sources) {
+    for (const [path, file] of Object.entries(files)) {
+      for (const part of ['both', 'verapdf', 'pave']) {
+        for (const entry of file[part]) {
+          const clause = entry.split(' ')[0];
+          const row = clauses.get(clause) ?? { both: [], verapdf: [], pave: [] };
+          clauses.set(clause, row);
+          row[part].push(addressOf(source, commit, path));
+        }
+      }
+    }
+  }
+  const cell = (addresses) => (addresses.length ? `${addresses.length} ([example](${addresses[0]}))` : '0');
+  const rows = [...clauses].sort(([a], [b]) => a.localeCompare(b, 'en', { numeric: true }));
+  return table(['Clause', 'Both', 'Only veraPDF', 'Only PAVE'], rows.map(([clause, row]) => [clause, row.both.length, cell(row.verapdf), cell(row.pave)]));
 }
 
 function historyTable(sets, history) {
@@ -75,11 +109,12 @@ function historyTable(sets, history) {
     return [totals.found === null ? `(${totals.other})` : totals.found, totals.clean];
   };
   const names = Object.keys(sets);
-  const columns = ['Date', 'Change', ...names.flatMap((set) => [`${LABELS[set]}: found of ${sets[set].wrong}`, `${LABELS[set]}: pass of ${sets[set].right}`])];
+  const columns = ['Date', 'Change', ...names.flatMap((set) => [`${LABELS[set]}: found of ${sets[set].wrong}`, `${LABELS[set]}: pass of ${sets[set].right}`]), 'Documents: also in PAVE, of the clauses that fail in veraPDF', 'Documents: only in PAVE'];
   const rows = [...history].reverse().map((line) => [
     day(line.date),
     line.commit ? `[${line.what}](${REPOSITORY}/commit/${line.commit})` : line.what ?? '',
     ...names.flatMap((set) => cell(line[set])),
+    ...(line.documents ? [`${line.documents.both} of ${line.documents.both + line.documents.verapdf}`, line.documents.pave] : ['', '']),
   ]);
   return table(columns, rows);
 }
@@ -158,14 +193,16 @@ ${drawn.join('\n')}
 }
 
 /** The files that follow from the results and the history, as pairs of a path and its content. */
-export function pageWith(sets, results, history) {
+export function pageWith(sets, results, history, documents) {
   // Lines about other versions of the sets cannot be compared with these.
-  const versions = (line) => Object.keys(sets).map((set) => line[set]?.set).join();
+  const versions = (line) => [...Object.keys(sets), 'documents'].map((set) => line[set]?.set).join();
   const same = history.filter((line) => versions(line) === versions(history.at(-1)));
   const path = join(docs, 'accuracy.md');
   let page = readFileSync(path, 'utf8');
   page = replacePart(page, 'results', resultsTable(sets, same.at(-1)));
   page = replacePart(page, 'comparison', comparison(sets, results, JSON.parse(readFileSync(VERAPDF, 'utf8'))));
+  page = replacePart(page, 'documents', documentsTable(documents));
+  page = replacePart(page, 'clauses', clausesTable(documents));
   page = replacePart(page, 'open files', openFiles(sets, results));
   page = replacePart(page, 'history', historyTable(sets, same));
   return [[path, page], [join(docs, 'accuracy.svg'), chart(sets, same)]];
