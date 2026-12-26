@@ -277,11 +277,19 @@ function main() {
   const before = lines.map((line) => JSON.parse(line));
   const measured = { ...results, documents: { commit: idOf(documents), totals: totalsOfDocuments(documents.sources) } };
   const history = addToHistory(options.write ? withCommits(before, commitOnMain) : before, measured, `${new Date().toISOString().slice(0, 16)}Z`, options.what);
+  let pages;
+  try {
+    pages = pageWith(sets, results, history, documents);
+  } catch (error) {
+    console.error(`\n${error.message}`);
+    process.exitCode = 1;
+    return;
+  }
   const outputs = [
     [RESULTS, written(results)],
     [DOCUMENTS, writtenDocuments(documents)],
     [HISTORY, history.map((line) => `${JSON.stringify(line)}\n`).join('')],
-    ...pageWith(sets, results, history, documents),
+    ...pages,
   ];
   const old = outputs.filter(([path, content]) => !existsSync(path) || readFileSync(path, 'utf8') !== content);
   if (options.write) for (const [path, content] of old) writeFileSync(path, content);

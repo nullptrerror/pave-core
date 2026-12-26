@@ -442,7 +442,7 @@
   },
   "techniques": {
     "commit": "3e31095d8aeea941eccbbb766a23369374c2e9a6",
-    "totals": {"found":29,"byFailure":12,"other":10,"missed":0,"clean":42,"alarm":0},
+    "totals": {"found":30,"byFailure":12,"other":9,"missed":0,"clean":42,"alarm":0},
     "files": {
       "fundamentals/1-basic-technical-rules/G1_01-Custom-tag-correctly-role-mapped/UA1_Tpdf-G1_01.pdf": ["clean"],
       "fundamentals/1-basic-technical-rules/G1_F01-Custom-tag-role-map-missing/UA1_Tpdf-G1_F01.pdf": ["found","role-map-custom/unmapped"],
@@ -453,7 +453,7 @@
       "fundamentals/2-text/G2_05-Graphics-representing-text-correctly-tagged/UA1_Tpdf-G2_05.pdf": ["clean"],
       "fundamentals/2-text/G2_06-ActualText-provides-correct-extractable-characters-in-place-of-OCR-errors/UA1_Tpdf-G2_06.pdf": ["clean"],
       "fundamentals/2-text/G2_F01-Special-character-missing-Unicode-mapping/UA1_Tpdf-G2_F01.pdf": ["found","unicode-mapping/unmapped"],
-      "fundamentals/2-text/G2_F02-Special-character-with-incorrect-Unicode-mapping/UA1_Tpdf-G2_F02.pdf": ["other","pdfua-identifier/missing"],
+      "fundamentals/2-text/G2_F02-Special-character-with-incorrect-Unicode-mapping/UA1_Tpdf-G2_F02.pdf": ["found","unicode-mapping/other-character (warning)"],
       "fundamentals/2-text/G2_F03-Graphics-representing-text-incorrectly-tagged-as-figure/UA1_Tpdf-G2_F03.pdf": ["other","pdfua-identifier/missing"],
       "fundamentals/2-text/G2_F04-Extractable-characters-are-not-present-in-a-document-with-visible-text/UA1_Tpdf-G2_F04.pdf": ["found","figure-alt/missing"],
       "fundamentals/3-content/G3_01-Real-content-correctly-tagged/UA1_Tpdf-G3_01.pdf": ["clean"],

@@ -3,26 +3,28 @@
 
 //! Checks that compare a font dictionary with the embedded font program (ISO 14289-1, 7.21.4 to
 //! 7.21.8): the glyphs that the text needs, their widths, the lists of glyphs in a subset, and the
-//! character maps of TrueType fonts. Also whether `/ToUnicode` gives glyphs the letters that the
+//! character maps of TrueType fonts. Also whether `/ToUnicode` gives glyphs the characters that the
 //! program has for them.
 //!
 //! A finding needs proof. What a program, an encoding or a character map does not answer in a way
 //! that is read here is left out, and a font whose program cannot be read gives a warning.
 
 use super::fonts::{invisible, resolve_direct_font};
+use super::part_2::is_private_use;
 use crate::collector::{IssueCollector, NOT_CHECKED};
 use crate::content_model::{LeafKind, PageContent};
 use crate::fasthash::{FastMap, FastSet};
 use crate::font_program::truetype::{Cmap, TrueType};
 use crate::font_program::{cff::Cff, FontProgram, Format};
 use crate::font_values::FontValues;
+use crate::letters::{fits, is_evidence};
 use crate::models::{quoted, Occurrence};
 use crate::pdf_utils::*;
 use crate::standard_fonts::{MAC_ROMAN_ENCODING, STANDARD_ENCODING, WIN_ANSI_ENCODING};
 use crate::structure_model::StructureModel;
 use crate::text::GlyphText;
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream};
-use std::cell::{LazyCell, OnceCell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::sync::Arc;
 use unicode_normalization::UnicodeNormalization;
 
@@ -34,6 +36,10 @@ const MAX_PROGRAM_BYTES: usize = 512 << 20;
 const WIDTH_TOLERANCE: f64 = 1.;
 /// Character codes that a finding names.
 const NAMED_CODES: usize = 5;
+/// Codes in the character maps of one font program, and of all programs of a scan, that are read to
+/// find the characters of its glyphs. Large fonts have 65,535 glyphs.
+const MAX_MAPPED_CODES: usize = 1 << 18;
+const MAX_MAPPED_CODES_OF_SCAN: usize = 1 << 24;
 
 /// Where a text string is: page, leaf and string.
 type Place = (usize, usize, usize);
@@ -83,6 +89,23 @@ struct WrongLetters {
     own: Arc<str>,
     /// What `/ToUnicode` says.
     given: GlyphText,
+    /// Whether `given` cannot be right. Otherwise a person has to look.
+    is_certain: bool,
+}
+
+/// What a font program says about a glyph by its name.
+#[derive(Default)]
+struct Named {
+    text: Option<Arc<str>>,
+    letters: Option<Letters>,
+}
+
+/// A code whose text the font program does not confirm.
+struct Unconfirmed {
+    code: u32,
+    glyph: u32,
+    name: Option<Arc<str>>,
+    given: GlyphText,
 }
 
 /// What a glyph stands for that has a certain kind of wrong letters.
@@ -130,6 +153,11 @@ impl Letters {
     }
 }
 
+/// A character that no reader can make sense of.
+fn says_nothing(c: char) -> bool {
+    is_private_use(c) || matches!(c, '\0' | '\u{FFFD}' | '\u{FEFF}' | '\u{FFFE}' | '\u{FFFF}')
+}
+
 /// The text with its ligatures and other compatibility characters taken apart.
 fn plain(text: &str) -> String {
     text.nfkd().collect()
@@ -141,7 +169,12 @@ pub fn check_font_programs(
     values: &FontValues,
     collector: &mut IssueCollector,
 ) -> Vec<OtherLetters> {
-    let scan = &Scan { doc, values };
+    let codes_left = Cell::new(MAX_MAPPED_CODES_OF_SCAN);
+    let scan = &Scan {
+        doc,
+        values,
+        codes_left,
+    };
     let fonts = used_fonts(doc, pages);
     let sources: Vec<Option<Source>> = fonts.iter().map(|f| Source::of(doc, f.font)).collect();
     // Fonts that share a program follow each other, so that it is read once.
@@ -243,7 +276,8 @@ pub fn check_other_letters(
         found: Vec<&'a WrongLetters>,
         first: Option<Occurrence>,
     }
-    let mut read: Vec<Read> = fonts.iter().map(|_| Read::default()).collect();
+    // Those that a person has to look at, and those that are certain.
+    let mut read: Vec<[Read; 2]> = fonts.iter().map(|_| Default::default()).collect();
     let by_id: FastMap<&str, usize> = fonts.iter().map(|f| &*f.font).zip(0..).collect();
     for page in pages {
         let mut last = None;
@@ -252,8 +286,8 @@ pub fn check_other_letters(
             let Some(&font) = font.filter(|_| !leaf.artifact) else {
                 continue;
             };
-            let (codes, Read { found, first }) = (&fonts[font].codes, &mut read[font]);
-            if found.len() == NAMED_CODES {
+            let (codes, read) = (&fonts[font].codes, &mut read[font]);
+            if read.iter().all(|read| read.found.len() == NAMED_CODES) {
                 continue;
             }
             let marks = Arc::as_ptr(&leaf.marks);
@@ -270,6 +304,7 @@ pub fn check_other_letters(
                     let Some(wrong) = codes.get(&glyph.code) else {
                         continue;
                     };
+                    let Read { found, first } = &mut read[usize::from(wrong.is_certain)];
                     first.get_or_insert_with(|| {
                         Occurrence::at(Some(page.page_number), leaf.bounds(string))
                     });
@@ -282,23 +317,45 @@ pub fn check_other_letters(
             }
         }
     }
-    for (font, Read { found, first }) in fonts.iter().zip(read) {
-        let Some(first) = first else {
-            continue;
-        };
-        let named = found.iter().enumerate().map(|(i, wrong)| {
-            let is_given = if i == 0 { "is given as" } else { "as" };
-            format!("{} {is_given} {}", quoted(&wrong.own), quoted(&wrong.given))
-        });
-        let named: Vec<String> = named.collect();
-        collector.add_issue(
-            "unicode-mapping/other-letters",
-            "Text has letters with the Unicode values of other ones, so it is read aloud and searched wrongly",
-            "failed",
-            &["wcag"],
-            first.about(format!("{}: {}", font.label, named.join(", "))),
-        );
+    for (font, read) in fonts.iter().zip(read) {
+        for (Read { found, first }, is_certain) in read.into_iter().zip([false, true]) {
+            let Some(first) = first else {
+                continue;
+            };
+            let named = found.iter().enumerate().map(|(i, wrong)| {
+                let is_given = if i == 0 { "is given as" } else { "as" };
+                format!("{} {is_given} {}", quoted(&wrong.own), value(&wrong.given))
+            });
+            let named: Vec<String> = named.collect();
+            let (id, caption, status) = if is_certain {
+                (
+                    "unicode-mapping/other-letters",
+                    "Text has letters with the Unicode values of other ones, so it is read aloud and searched wrongly",
+                    "failed",
+                )
+            } else {
+                (
+                    "unicode-mapping/other-character",
+                    "Embedded font has another character for a glyph than /ToUnicode, so the text may be read aloud wrongly",
+                    "warning",
+                )
+            };
+            let about = first.about(format!("{}: {}", font.label, named.join(", ")));
+            collector.add_issue(id, caption, status, &["wcag"], about);
+        }
     }
+}
+
+/// A text for a report. What cannot be seen is named by its code.
+fn value(text: &str) -> String {
+    if text.chars().any(|c| !c.is_whitespace() && !c.is_control()) {
+        return quoted(text);
+    }
+    let codes = text
+        .chars()
+        .take(NAMED_CODES)
+        .map(|c| format!("U+{:04X}", u32::from(c)));
+    codes.collect::<Vec<_>>().join(" ")
 }
 
 /// Every font that text is shown with, and the codes it is used for, in the order of the document.
@@ -457,7 +514,9 @@ struct Program<'a> {
     /// The names of a TrueType program.
     names: OnceCell<Vec<Option<&'a [u8]>>>,
     /// What the glyphs stand for that were looked at.
-    letters: OnceCell<RefCell<FastMap<u32, Option<Letters>>>>,
+    letters: OnceCell<RefCell<FastMap<u32, Named>>>,
+    /// Glyphs with their characters in the maps for Unicode, sorted.
+    characters: OnceCell<Vec<(u32, char)>>,
 }
 
 impl<'a> Program<'a> {
@@ -471,38 +530,84 @@ impl<'a> Program<'a> {
             cids: OnceCell::new(),
             names: OnceCell::new(),
             letters: OnceCell::new(),
+            characters: OnceCell::new(),
         }
     }
 
-    /// The ligatures that a TrueType program has in a character map for Unicode.
-    fn mapped_ligatures(&self) -> FastMap<u32, Option<Letters>> {
-        let mut found = FastMap::default();
-        let FontProgram::TrueType(font) = &self.program else {
-            return found;
+    /// The character maps for Unicode, which only TrueType programs have.
+    fn unicode_maps(&self) -> impl Iterator<Item = &Cmap<'a>> {
+        let maps = match &self.program {
+            FontProgram::TrueType(font) => &font.cmaps[..],
+            _ => &[],
         };
-        let is_unicode = |c: &&Cmap| matches!((c.platform, c.encoding), (0, _) | (3, 1 | 10));
-        for map in font.cmaps.iter().filter(is_unicode) {
+        maps.iter().filter(|map| map.is_unicode())
+    }
+
+    /// The ligatures that a TrueType program has in a character map for Unicode.
+    fn mapped_ligatures(&self) -> FastMap<u32, Named> {
+        let mut found = FastMap::default();
+        for map in self.unicode_maps() {
             for ligature in '\u{FB00}'..='\u{FB06}' {
                 if let Some(glyph) = map.glyph(ligature.into()).filter(|&g| g != 0) {
-                    found.insert(glyph, Letters::of(ligature.encode_utf8(&mut [0; 4])));
+                    let letters = Letters::of(ligature.encode_utf8(&mut [0; 4]));
+                    found.insert(
+                        glyph,
+                        Named {
+                            text: None,
+                            letters,
+                        },
+                    );
                 }
             }
         }
         found
     }
 
+    /// The characters of a glyph in the maps for Unicode that say what it shows.
+    fn characters(&self, scan: &Scan, glyph: u32) -> impl Iterator<Item = char> + '_ {
+        let all = self.characters.get_or_init(|| {
+            let mut found = Vec::new();
+            let mut left = MAX_MAPPED_CODES;
+            for map in self.unicode_maps() {
+                let limit = left.min(scan.codes_left.get());
+                let read = map.each(limit, |code, glyph| {
+                    let character = char::from_u32(code).filter(|&c| is_evidence(c));
+                    found.extend(character.map(|c| (glyph, c)));
+                });
+                left -= read;
+                scan.codes_left.set(scan.codes_left.get() - read);
+            }
+            found.sort_unstable();
+            found.dedup();
+            found
+        });
+        let own = &all[all.partition_point(|&(g, _)| g < glyph)..];
+        own.iter()
+            .take_while(move |&&(g, _)| g == glyph)
+            .map(|&(_, c)| c)
+    }
+
     /// What a glyph stands for by its name.
-    fn named_letters(&self, glyph: u32) -> Option<Letters> {
-        let name = match &self.program {
+    fn named(&self, glyph: u32) -> Named {
+        let text = self.name(glyph).and_then(|name| {
+            let name = std::str::from_utf8(name).ok()?;
+            crate::text::agl_unicode(name, false)
+        });
+        Named {
+            letters: text.as_deref().and_then(Letters::of),
+            text: text.map(Arc::from),
+        }
+    }
+
+    fn name(&self, glyph: u32) -> Option<&[u8]> {
+        match &self.program {
             FontProgram::Type1(font) => font.name(glyph),
             FontProgram::Cff(font) => font.name(glyph),
             FontProgram::TrueType(font) => {
                 let names = self.names.get_or_init(|| font.names());
                 names.get(glyph as usize).copied().flatten()
             }
-        };
-        let name = std::str::from_utf8(name?).ok()?;
-        Letters::of(&crate::text::agl_unicode(name, false)?)
+        }
     }
 
     /// Glyphs of a CFF program by CID.
@@ -515,7 +620,7 @@ impl<'a> Program<'a> {
     }
 
     /// The glyph with a name in a program that is not TrueType, 0 if there is none.
-    fn named(&self, name: &[u8]) -> Option<u32> {
+    fn glyph_named(&self, name: &[u8]) -> Option<u32> {
         let found = match &self.program {
             FontProgram::Type1(font) => font.glyph_names().get(name),
             FontProgram::Cff(font) => self.cff_names(font)?.get(name),
@@ -563,6 +668,8 @@ enum Shown {
 struct Scan<'a> {
     doc: &'a Document,
     values: &'a FontValues,
+    /// How many codes of character maps can still be read.
+    codes_left: Cell<usize>,
 }
 
 fn check_font(scan: &Scan, font: &UsedFont, source: &Source, program: &Program) -> Outcome {
@@ -627,7 +734,7 @@ impl Outcome {
         }));
     }
 
-    /// Compares the letters that glyphs stand for with those that `/ToUnicode` gives them.
+    /// Compares the characters that glyphs stand for with those that `/ToUnicode` gives them.
     fn check_letters(
         &mut self,
         scan: &Scan,
@@ -635,24 +742,100 @@ impl Outcome {
         program: &Program,
         shown: impl Fn(u32) -> Shown,
     ) {
-        // Only read when it is needed, because it can be large.
-        let given = LazyCell::new(|| scan.values.cmaps.to_unicode(scan.doc, font.font));
+        let Some(map) = scan.values.cmaps.to_unicode(scan.doc, font.font) else {
+            return;
+        };
         let known = || RefCell::new(program.mapped_ligatures());
         let mut known = program.letters.get_or_init(known).borrow_mut();
+        let mut unconfirmed = Vec::new();
+        let mut names = 0;
         for &UsedCode { code, .. } in &font.codes {
             let Shown::Glyph(glyph) = shown(code) else {
                 continue;
             };
-            let own = known.entry(glyph);
-            let own = own.or_insert_with(|| program.named_letters(glyph));
-            let Some(own) = own else { continue };
-            let Some(given) = given.as_ref().and_then(|map| map.unicode(code)) else {
+            let Some(given) = map.unicode(code) else {
                 continue;
             };
-            if own.differ_from(&given) {
-                let own = Arc::clone(own.text());
-                self.wrong_codes.insert(code, WrongLetters { own, given });
+            let own = known.entry(glyph).or_insert_with(|| program.named(glyph));
+            if let Some(letters) = own.letters.as_ref().filter(|l| l.differ_from(&given)) {
+                let own = Arc::clone(letters.text());
+                let is_certain = true;
+                self.wrong_codes.insert(
+                    code,
+                    WrongLetters {
+                        own,
+                        given,
+                        is_certain,
+                    },
+                );
+                continue;
             }
+            // Values that say nothing have findings of their own.
+            if given.is_empty() || given.chars().any(says_nothing) {
+                continue;
+            }
+            names += usize::from(own.text.is_some());
+            let mut characters = given.chars();
+            let first = characters.next().filter(|_| characters.next().is_none());
+            let is_mapped = |c: char| {
+                let mut maps = program.unicode_maps();
+                maps.any(|map| map.glyph(c.into()) == Some(glyph))
+            };
+            let is_confirmed = first.is_some_and(is_mapped)
+                || own.text.as_ref().is_some_and(|name| fits(name, &given));
+            if !is_confirmed {
+                let name = own.text.clone();
+                unconfirmed.push(Unconfirmed {
+                    code,
+                    glyph,
+                    name,
+                    given,
+                });
+            }
+        }
+        self.compare_characters(scan, program, unconfirmed, names);
+    }
+
+    /// Finds codes whose text is another one than each character that the program has for the glyph.
+    /// `names` is the number of glyphs with a name that stands for a character.
+    fn compare_characters(
+        &mut self,
+        scan: &Scan,
+        program: &Program,
+        unconfirmed: Vec<Unconfirmed>,
+        names: usize,
+    ) {
+        let mut only_named = Vec::new();
+        for Unconfirmed {
+            code,
+            glyph,
+            name,
+            given,
+        } in unconfirmed
+        {
+            let mut characters = program.characters(scan, glyph).peekable();
+            let mut buffer = [0; 4];
+            let wrong = |own: &str| WrongLetters {
+                own: own.into(),
+                given: given.clone(),
+                is_certain: false,
+            };
+            match characters.peek().copied() {
+                Some(own) => {
+                    if !characters.any(|c| fits(c.encode_utf8(&mut [0; 4]), &given)) {
+                        let own = own.encode_utf8(&mut buffer);
+                        self.wrong_codes.insert(code, wrong(own));
+                    }
+                }
+                None => {
+                    let name = name.filter(|name| name.chars().all(is_evidence));
+                    only_named.extend(name.map(|name| (code, wrong(&name))));
+                }
+            }
+        }
+        // Some programs make up names for the glyphs. Then most of them are wrong.
+        if only_named.len() * 2 <= names {
+            self.wrong_codes.extend(only_named);
         }
     }
 
@@ -739,7 +922,7 @@ fn check_composite(
     program: &Program,
     outcome: &mut Outcome,
 ) {
-    let Scan { doc, values } = *scan;
+    let &Scan { doc, values, .. } = scan;
     // A CMap that builds on an embedded one is not followed.
     let own_parent = get_dict_entry(doc, font.font, b"Encoding")
         .and_then(|e| e.as_stream().ok())
@@ -896,7 +1079,7 @@ fn check_simple(
                 };
                 match names.get(code as usize).unwrap_or(&CodeName::Unnamed) {
                     CodeName::Unnamed | CodeName::Name(b".notdef") => Shown::Notdef,
-                    CodeName::Name(name) => glyph(program.named(name), Shown::Missing),
+                    CodeName::Name(name) => glyph(program.glyph_named(name), Shown::Missing),
                     CodeName::BuiltIn => glyph(
                         match &program.program {
                             FontProgram::Type1(own) => own.encoded(code as u8),

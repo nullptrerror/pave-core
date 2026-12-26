@@ -1064,6 +1064,8 @@ Clauses: ISO 14289-1:2014, 7.21.4.1; ISO 32000-1:2008, 9.9
   **Fix:** Give the font a `/ToUnicode` map that says which characters its symbols are, such as U+2714 for a check mark. If the program that makes the form cannot do that, let it draw the marks as lines.
 - `unicode-mapping/invalid` fails PDF/UA and WCAG: Text maps to a Unicode value that stands for no character (U+0000, U+FEFF, or U+FFFE).
   **Fix:** Export the file again with a `/ToUnicode` map for the font, or write the right text into `/ActualText`.
+- `unicode-mapping/other-character` is a warning for WCAG: Embedded font has another character for a glyph than /ToUnicode, so the text may be read aloud wrongly.
+  **Fix:** Copy the text from the PDF and paste it into a text editor. If other characters appear than on the page, export the file again, or write the right text into `/ActualText`. If the text is right, nothing has to be done.
 - `unicode-mapping/other-letters` fails WCAG: Text has letters with the Unicode values of other ones, so it is read aloud and searched wrongly.
   **Fix:** Export the file again with a `/ToUnicode` map for the font, or write the right text into `/ActualText`.
 - `unicode-mapping/private-use` is a warning for WCAG: Text has a symbol without a standard meaning (private use area); if it says something, it needs a text.

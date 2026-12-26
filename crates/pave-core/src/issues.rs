@@ -1472,6 +1472,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "WCAG 2.2, 1.1.1 (A)",
         ],
     ),
+    ("unicode-mapping/other-character", &["WCAG 2.2, 1.1.1 (A)"]),
     ("unicode-mapping/other-letters", &["WCAG 2.2, 1.1.1 (A)"]),
     ("unicode-mapping/private-use", &["WCAG 2.2, 1.1.1 (A)"]),
     ("unicode-mapping/replacement", &["WCAG 2.2, 1.1.1 (A)"]),

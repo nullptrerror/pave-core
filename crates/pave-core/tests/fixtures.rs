@@ -2024,6 +2024,25 @@ fn glyphs_stand_for_their_own_letters() {
     assert_eq!(listed(ID, &replaced).len(), 0);
 }
 
+/// If the embedded font has another character for a glyph than `/ToUnicode`, a person has to look
+/// which one is right. Characters that look the same are no difference.
+#[test]
+fn glyphs_have_the_characters_of_their_font() {
+    let name = "text-tounicode-other-characters";
+    let found = listed("unicode-mapping/other-character", name);
+    let [place] = &found[..] else {
+        panic!("one font: {found:?}");
+    };
+    let context = place["context"].as_str().unwrap();
+    assert_eq!(
+        context,
+        r#"Font PaveBoxCID: ">" is given as "A", "1" as U+0018"#
+    );
+    assert_eq!(whole(place)[2], 594);
+    assert_eq!(failures(name, "wcag"), Vec::<String>::new());
+    assert_eq!(failures(name, "pdfua"), Vec::<String>::new());
+}
+
 /// Readers cannot make sense of U+FFFD and of the characters of private use areas. Bullets and
 /// other labels need no text, and neither does what another text stands for.
 #[test]
