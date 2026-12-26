@@ -4187,6 +4187,21 @@ fn films_and_sounds_are_for_a_person_to_judge() {
     }
 }
 
+/// Matterhorn 15-004. A box around a text is often made with a table.
+#[test]
+fn tables_with_one_line_may_be_none() {
+    let name = "struct-table-one-line";
+    let found = contexts("table-cells/one-line", name);
+    let found: Vec<&str> = found.iter().map(|(_, context)| context.as_str()).collect();
+    let expected = [
+        "One cell",
+        "One row with 3 cells",
+        "One column with 2 cells",
+    ];
+    assert_eq!(found, expected);
+    assert_eq!(listed("table-cells/missing", name).len(), 1);
+}
+
 /// Matterhorn 02-002. The name of a style says what its author meant.
 #[test]
 fn types_mean_what_their_names_say() {
