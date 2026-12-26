@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**452 of 474 judged places are right (95.4 %).** Unclear: 22. Not judged yet: 10. No longer reported: 46 wrong and 0 right ones. Checked by a person: 0.
+**460 of 483 judged places are right (95.2 %).** Unclear: 23. Not judged yet: 0. No longer reported: 46 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -166,7 +166,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `header-cells/contradictory-scope` | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 |
 | `heading-text/in-list` | 12 | 76 | 16 | 0 | 0 | 0 | 0 | 0 |
 | `heading-text/in-paragraph` | 106 | 1033 | 24 | 3 | 4 | 0 | 0 | 0 |
-| `heading-text/paragraph` | 9 | 14 | 9 | 0 | 0 | 1 | 0 | 1 |
+| `heading-text/paragraph` | 9 | 14 | 9 | 1 | 0 | 1 | 0 | 0 |
 | `heading-text/split` | 3 | 3 | 1 | 1 | 1 | 1 | 0 | 0 |
 | `heading-text/title-level` | 3 | 3 | 3 | 0 | 0 | 0 | 0 | 0 |
 | `language-script/other` | 3 | 53 | 7 | 0 | 0 | 0 | 0 | 0 |
@@ -182,10 +182,10 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `paragraph-text/several` | 19 | 43 | 14 | 0 | 0 | 0 | 0 | 0 |
 | `paragraph-text/split` | 34 | 109 | 18 | 0 | 0 | 0 | 0 | 0 |
 | `reading-order/across-columns` | 5 | 6 | 3 | 1 | 0 | 0 | 0 | 0 |
-| `reading-order/upwards` | 8 | 13 | 7 | 1 | 0 | 2 | 0 | 2 |
+| `reading-order/upwards` | 8 | 13 | 9 | 1 | 0 | 2 | 0 | 0 |
 | `role-map-meaning/caption` | 1 | 5 | 3 | 0 | 0 | 3 | 0 | 0 |
-| `role-map-meaning/heading` | 8 | 119 | 11 | 2 | 0 | 1 | 0 | 1 |
-| `running-header/tagged` | 20 | 325 | 14 | 2 | 0 | 1 | 0 | 1 |
+| `role-map-meaning/heading` | 8 | 119 | 11 | 2 | 1 | 1 | 0 | 0 |
+| `running-header/tagged` | 20 | 325 | 15 | 2 | 0 | 1 | 0 | 0 |
 | `scanned-page/hidden-text` | 2 | 2 | 2 | 0 | 0 | 0 | 0 | 0 |
 | `scanned-page/no-text` | 3 | 6 | 2 | 4 | 0 | 5 | 0 | 0 |
 | `table-cells/missing` | 73 | 643 | 12 | 1 | 3 | 0 | 0 | 0 |
@@ -197,8 +197,8 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `text-contrast/below-aa` | 75 | 3918 | 12 | 0 | 1 | 1 | 0 | 0 |
 | `text-contrast/below-aaa` | 101 | 2989 | 14 | 0 | 0 | 0 | 0 | 0 |
 | `title-quality/looks-generated` | 6 | 6 | 6 | 0 | 0 | 0 | 0 | 0 |
-| `toc-target/not-a-heading` | 15 | 291 | 16 | 0 | 0 | 0 | 0 | 1 |
-| `toc-target/wrong-heading` | 5 | 10 | 4 | 0 | 0 | 6 | 0 | 4 |
+| `toc-target/not-a-heading` | 15 | 291 | 17 | 0 | 0 | 0 | 0 | 0 |
+| `toc-target/wrong-heading` | 5 | 10 | 8 | 0 | 0 | 6 | 0 | 0 |
 | `unicode-mapping/other-letters` | 2 | 3 | 3 | 0 | 0 | 0 | 0 | 0 |
 | `url-text/no-link` | 66 | 184 | 13 | 2 | 1 | 2 | 0 | 0 |
 
@@ -224,6 +224,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | Wrong | `heading-text/in-paragraph` | Large sample text, and no heading. | [kitchen-sink-accessible.pdf](https://github.com/foliojs/pdfkit/blob/db4c2b7fb85bc59a5371931aedda4e41a567bbc2/examples/kitchen-sink-accessible.pdf), p. 1 |
 | Wrong | `heading-text/in-paragraph` | A link in large type, and no heading. | [kitchen-sink-accessible.pdf](https://github.com/foliojs/pdfkit/blob/db4c2b7fb85bc59a5371931aedda4e41a567bbc2/examples/kitchen-sink-accessible.pdf), p. 4 |
 | Wrong | `heading-text/in-paragraph` | The name of the agency that sends the notice. The title is three lines below. | [PDFBOX-6261-085992.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/org/apache/pdfbox/pdmodel/documentinterchange/logicalstructure/PDFBOX-6261-085992.pdf), p. 1 |
+| Wrong | `heading-text/paragraph` | A question of a list of questions and answers, with an example. It is long, and still the heading of its answer. | [2 CFR Revised FAQs.pdf](https://github.com/GSA/COFFA.gov/blob/b565b609bbaf5dc5879118af9c53dfd8f8a69107/assets/files/2%20CFR%20Revised%20FAQs.pdf), p. 16 |
 | Wrong | `heading-text/split` | Two labels of a form. The first belongs to one field, and the second to the columns below it. | [md502CR-TY2023.pdf](https://github.com/codeforamerica/vita-min/blob/bdfa953b96219dd8d854a8861a03d5efd85cab4c/app/lib/pdfs/md502CR-TY2023.pdf), p. 2 |
 | Wrong | `list-tagging/paragraphs` | A table of contents, and no list. It needs a `TOC`. | [cgu_api_sfip_r2p_bac_a_sable_2025_v3.0.pdf](https://github.com/etalab/data_pass/blob/19658fc0a744de42bbde669d51625afe1e1583fb/public/cgus/dgfip/cgu_api_sfip_r2p_bac_a_sable_2025_v3.0.pdf), p. 3 |
 | Wrong | `reading-order/across-columns` | Questions with the answers "yes" and "no" next to them are read row by row. | [issue9972-2.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/issue9972-2.pdf), p. 1 |
@@ -246,18 +247,13 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | Unclear | `heading-text/split` | The names of a country and of its ministry. They can be one heading or two. | [en-1646133327-The Citizens Budget for the Financial year 2021_21 FINAL.pdf](https://github.com/worldbank/budget-and-expenditure-documents/blob/5ce0a8966d6ab4ec3d2cfa933060d8a6922ed6b1/Tanzania/Budget/Initial/2022/en-1646133327-The%20Citizens%20Budget%20for%20the%20Financial%20year%202021_21%20FINAL.pdf), p. 1 |
 | Unclear | `link-color/similar` | A row of links in the footer. The lines between them also show that they are links. | [webCapture.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/pdfCabinetOfHorrors/webCapture.pdf), p. 3 |
 | Unclear | `list-tagging/paragraphs` | Numbered rows of a form. A table fits better than a list. | [testPDF_XFA_govdocs1_258578.pdf](https://github.com/apache/tika/blob/67c71c1e8724d951ff2190a8f5e9940fcb825a0b/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDF_XFA_govdocs1_258578.pdf), p. 1 |
+| Unclear | `role-map-meaning/heading` | A term of a glossary. It looks like a heading, and could also be the term of a list. All others on the page have another style. | [NIST.SP.800-63-3.pdf](https://github.com/canada-ca/PCTF-CCP/blob/52a70f4a845ccd28c5fe4abe2eed23654b026b14/docs/RelatedPolicies/NIST.SP.800-63-3.pdf), p. 59 |
 | Unclear | `table-cells/missing` | The element has no content on a page, so nobody can see what it stands for. | [issue-90-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/issue-90-example.pdf), [TOME 1 LFR2021.pdf](https://github.com/worldbank/budget-and-expenditure-documents/blob/5ce0a8966d6ab4ec3d2cfa933060d8a6922ed6b1/Madagascar/Budget/Revised/revised%202021/TOME%201%20LFR2021.pdf) |
 | Unclear | `table-cells/missing` | A table in a cell of another table, whose header cells also apply here. | [fpki-profiles-pivi-13.pdf](https://github.com/GSA/idmanagement.gov/blob/b52f7abb3180c3b1beee0c088aaca10cf5989e30/docs/archived/fpki-profiles-pivi-13.pdf), p. 46 |
 | Unclear | `table-cells/one-line` | The element has no content on a page, so nobody can see what it stands for. | [smaskdim.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/smaskdim.pdf), [iron-ore-q2-q3-2013.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/Documents/iron-ore-q2-q3-2013.pdf), [structure_no_parent_tree.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/structure_no_parent_tree.pdf), p. 1, [type4psfunc.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/type4psfunc.pdf), [issue-90-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/issue-90-example.pdf), [Model_form_A-10(a).pdf](https://github.com/cfpb/prepaid-disclosure-files/blob/d42490a54a9620d757b0d6502be862780f42080e/print/cfpb_GovtCardShortForm_(A-10(a))/Model_form_A-10(a).pdf), [Sample_form_A-10(f).pdf](https://github.com/cfpb/prepaid-disclosure-files/blob/d42490a54a9620d757b0d6502be862780f42080e/print/cfpb_LongForm_(A-10(f))/Sample_form_A-10(f).pdf) |
 | Unclear | `table-shape/irregular-row` | The element has no content on a page, so nobody can see what it stands for. | [issue-90-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/issue-90-example.pdf) |
 | Unclear | `text-contrast/below-aa` | A watermark. It can be meant as decoration. | [issue17069.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/issue17069.pdf), p. 1 |
 | Unclear | `url-text/no-link` | The same address is a link just before it. | [436840.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/436840.pdf), p. 11 |
-| Not judged yet | `heading-text/paragraph` |  | [2 CFR Revised FAQs.pdf](https://github.com/GSA/COFFA.gov/blob/b565b609bbaf5dc5879118af9c53dfd8f8a69107/assets/files/2%20CFR%20Revised%20FAQs.pdf), p. 16 |
-| Not judged yet | `reading-order/upwards` |  | [Phase 1 Tollgate Review8.30.18.pdf](https://github.com/GSA/USSM/blob/f6d2006b3870440cc26f962cb1997819865561fd/assets/files/Phase%201%20Tollgate%20Review8.30.18.pdf), p. 15, [Public Sector Profile of the PCTF Version 1.0 Recommendation Deck v0.6 (2019-07-04).pdf](https://github.com/canada-ca/PCTF-CCP/blob/52a70f4a845ccd28c5fe4abe2eed23654b026b14/Version1_0/Public%20Sector%20Profile%20of%20the%20PCTF%20Version%201.0%20Recommendation%20Deck%20v0.6%20(2019-07-04).pdf), p. 9 |
-| Not judged yet | `role-map-meaning/heading` |  | [NIST.SP.800-63-3.pdf](https://github.com/canada-ca/PCTF-CCP/blob/52a70f4a845ccd28c5fe4abe2eed23654b026b14/docs/RelatedPolicies/NIST.SP.800-63-3.pdf), p. 59 |
-| Not judged yet | `running-header/tagged` |  | [Infographics_Guide.pdf](https://github.com/alphagov/government-service-design-manual/blob/4efa105e0dde7beb862f99253f118e140da8d487/service-manual/assets/documents/Infographics_Guide.pdf), p. 7 |
-| Not judged yet | `toc-target/not-a-heading` |  | [FOR-PUBLIC-REVIEW-PSP-PCTF-Version 1.1.pdf](https://github.com/canada-ca/PCTF-CCP/blob/52a70f4a845ccd28c5fe4abe2eed23654b026b14/Version1_1/Previous_Doc_Versions/FOR-PUBLIC-REVIEW-PSP-PCTF-Version%201.1.pdf), p. 7 |
-| Not judged yet | `toc-target/wrong-heading` |  | [2018 Final Budget Outcome (1).pdf](https://github.com/worldbank/budget-and-expenditure-documents/blob/5ce0a8966d6ab4ec3d2cfa933060d8a6922ed6b1/Papua%20Nueva%20Guinea/Execution/2018%20Final%20Budget%20Outcome%20(1).pdf), p. 4, [PSP-PCTF-V1.1-Consultation-Draft-FR.pdf](https://github.com/canada-ca/PCTF-CCP/blob/52a70f4a845ccd28c5fe4abe2eed23654b026b14/Version1_1/PSP-PCTF-V1.1-Consultation-Draft-FR.pdf), p. 6, [2019-09-00 IMSC-Public-Policy-Paper.pdf](https://github.com/canada-ca/PCTF-CCP/blob/52a70f4a845ccd28c5fe4abe2eed23654b026b14/docs/2019-09-00%20IMSC-Public-Policy-Paper.pdf), p. 2, [PSP-PCTF-V1.1-Consultation-Draft-FR.pdf](https://github.com/canada-ca/PCTF-CCP/blob/52a70f4a845ccd28c5fe4abe2eed23654b026b14/Version1_1/PSP-PCTF-V1.1-Consultation-Draft-FR.pdf), p. 5 |
 
 <!-- END judged places -->
 
@@ -553,6 +549,7 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-26 |  | 233 | 181 | 32 | 42 | 2089 of 2157 | 257 | 460 of 460 | 23 of 69 | 88 of 144 | 237 of 364 |
 | 2026-12-26 | No false alarms about captions in contents, titles of slides, and styles chosen for their looks | 233 | 181 | 32 | 42 | 2089 of 2157 | 257 | 452 of 452 | 22 of 68 | 88 of 144 | 237 of 364 |
 | 2026-12-26 | [Nothing about what nobody can see or hear: blanks, transparent pictures, covered text](https://github.com/nullptrerror/pave-core/commit/6978886) | 233 | 181 | 32 | 42 | 2089 of 2157 | 257 | 452 of 452 | 38 of 68 | 88 of 144 | 237 of 364 |
 | 2026-12-26 | [Silent words, and several paragraphs in any element (`actual-text`, `paragraph-text`)](https://github.com/nullptrerror/pave-core/commit/2c7c575) | 233 | 181 | 32 | 42 | 2089 of 2157 | 257 | 452 of 452 | 62 of 68 | 88 of 144 | 237 of 364 |
