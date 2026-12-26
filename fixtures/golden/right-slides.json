@@ -97,7 +97,7 @@
       "status": "warning",
       "counts": {
         "passed": 33,
-        "warned": 1,
+        "warned": 2,
         "failed": 0
       }
     }
@@ -118,6 +118,39 @@
       "documentOccurrences": 1,
       "occurrences": [
         {}
+      ]
+    },
+    {
+      "id": "heading-text/in-paragraph",
+      "caption": "Paragraph looks like a heading but is not tagged as one",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 01-006",
+        "WCAG 2.2, 1.3.1 (A)",
+        "WCAG 2.2, 2.4.6 (AA)"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 725.2,
+            "right": 259.2,
+            "top": 749.2
+          },
+          "context": "\"Tree number 1\" is larger than most of the text",
+          "element": {
+            "path": "Document/Sect[1]/P[1]",
+            "objectNumber": 9
+          }
+        }
       ]
     },
     {

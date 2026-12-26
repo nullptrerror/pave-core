@@ -26,6 +26,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 - **A warning about words that are silent** (`actual-text/blank`): a text that everybody sees has a blank as its replacement text (`/ActualText`), so a screen reader says nothing there. In one public form, this hides a hint about what to write. Labels that the name of their field repeats are left out.
 - **The headings of a document without heading tags.** So far, the report only said that there are none. Now `heading-text/in-paragraph` lists the lines that look like one: short, in larger or bold letters, with text or a table below them. `heading-text/in-list` does so for a numbered heading that is tagged as a list with one item, as many programs do. Captions, terms, dates, names and addresses are left out.
 - **More headings that are only a paragraph** (`heading-text/in-paragraph`). In a document that has headings, PAVE now also notices bold or larger lines above a paragraph, those that look just like the tagged headings, and a title that is larger than all of them. In one public guideline, 64 numbered headings are paragraphs. Labels, references, lines of a title page and the terms of a glossary are left out.
+- **A warning about headings that are in one element with their text** (`heading-text/in-text`). Many authors end a bold line with a line break and go on with the text, and some programs put a whole page into one element. The heading is there for the eyes, but nobody can go to it.
 - **A warning about threads of articles** (`article-thread/other-order`) that lead through the text in another order than the tags.
 
 ### What is better
@@ -38,6 +39,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
   - Text that an area covers no longer fails for its contrast, and neither does an artifact in the color of the page.
   - A symbol in a `Figure` is no longer `drawn-text/no-alternative` or `tagged-drawing/no-figure` for the paragraph around it.
   - A page with a picture as its background is no longer a scan (`scanned-page/no-text`) if its text is an artifact. `artifact-text/in-body` says what is wrong there.
+- **More headings of documents without heading tags are found** (`heading-text/in-paragraph`): the title of a first page that has only fields, a table or a picture below it, small bold capital letters as on many forms, and lines above a web address.
 - **Seven more kinds of false alarms less, about texts that look like something else,** from the same documents:
   - An entry of a list of figures that leads to its caption no longer leads to a wrong heading (`toc-target/wrong-heading`). If the caption is only a paragraph, `toc-target/not-a-heading` says so.
   - The large title that several slides share is no running header (`running-header/tagged`).

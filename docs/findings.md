@@ -563,6 +563,8 @@ Clauses: Matterhorn 14-001; WCAG 2.2, 2.4.6 (AA)
   **Fix:** Tag the item as a heading, H1 to H6, without L, LI and LBody. Its number belongs to the text. In the source document, use a heading style with numbers instead of a numbered list.
 - `heading-text/in-paragraph` is a warning: Paragraph looks like a heading but is not tagged as one.
   **Fix:** Tag the paragraph as a heading, H1 to H6. In the source document, use a heading style instead of bold text.
+- `heading-text/in-text` is a warning: Heading is in one element with other text.
+  **Fix:** Put the heading into an element of its own, H1 to H6, before the P with the text. In the source document, use a heading style, and end the heading with Enter and not with a line break (Shift+Enter).
 - `heading-text/paragraph` is a warning: Heading holds a whole paragraph of text.
   **Fix:** Tag the text as P. Only the title of a section is a heading.
 - `heading-text/split` is a warning: Heading goes on in a separate heading element.
