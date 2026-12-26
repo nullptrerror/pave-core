@@ -17,7 +17,7 @@
       "counts": {
         "passed": 204,
         "warned": 28,
-        "failed": 2
+        "failed": 3
       }
     },
     "wcag": {
@@ -830,6 +830,38 @@
             "right": 126.0,
             "top": 358.0
           },
+          "element": {
+            "path": "Form",
+            "objectNumber": 30
+          }
+        }
+      ]
+    },
+    {
+      "id": "form-element/no-field",
+      "caption": "Form element has no form field",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.18.4",
+        "ISO 32000-1:2008, 14.8.4.5"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 348.0,
+            "right": 126.0,
+            "top": 358.0
+          },
+          "context": "No attribute says what kind of field it shows (/Role)",
           "element": {
             "path": "Form",
             "objectNumber": 30

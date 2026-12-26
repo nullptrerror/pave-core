@@ -16,7 +16,7 @@
     "pdfua": {
       "status": "failed",
       "counts": {
-        "passed": 95,
+        "passed": 98,
         "warned": 0,
         "failed": 4
       }
@@ -105,37 +105,6 @@
   },
   "issues": [
     {
-      "id": "form-element/several-widgets",
-      "caption": "Form element holds more than one form field",
-      "status": "failed",
-      "standards": [
-        "pdfua"
-      ],
-      "references": [
-        "ISO 14289-2:2024, 8.10.1"
-      ],
-      "occurrenceCount": 1,
-      "pages": {
-        "1": 1
-      },
-      "occurrences": [
-        {
-          "pageNumber": 1,
-          "bounds": {
-            "left": 72.0,
-            "bottom": 506.0,
-            "right": 300.0,
-            "top": 524.0
-          },
-          "context": "The element has 2 fields",
-          "element": {
-            "path": "Document/Form[4]",
-            "objectNumber": 19
-          }
-        }
-      ]
-    },
-    {
       "id": "field-label/missing",
       "caption": "Form field has neither a label (Lbl) nor a description (/Contents)",
       "status": "failed",
@@ -209,6 +178,37 @@
             "bottom": 540.0,
             "right": 120.0,
             "top": 540.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "form-element/several-widgets",
+      "caption": "Form element holds more than one form field",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-2:2024, 8.10.1"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 506.0,
+            "right": 300.0,
+            "top": 524.0
+          },
+          "context": "The element has 2 fields",
+          "element": {
+            "path": "Document/Form[4]",
+            "objectNumber": 19
           }
         }
       ]

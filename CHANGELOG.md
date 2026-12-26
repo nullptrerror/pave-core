@@ -16,6 +16,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ### What is better
 
+- **`Form` tags have to hold one form field and nothing else,** unless they say what kind of field their content shows. `form-element/no-field`, `form-element/other-content` and `form-element/several-widgets` fail PDF/UA-1 (ISO 32000-1, Table 340). The results for WCAG stay the same.
 - **The fonts of form fields and other annotations are checked,** not only those of the pages: whether they are embedded, their encoding, and whether their characters have a Unicode value. Many forms use ZapfDingbats for check marks without embedding it. PDF/UA does not allow that, and these files now fail it. The results for WCAG stay the same.
 - **Text with too little contrast is listed once for each line** instead of once for each piece that the file paints, and the finding quotes the text. In PDFs from browsers, a piece is often a single letter: one pale sentence was 32 findings and is one now. The same goes for text whose contrast is unknown.
 - **Each finding for PDF/UA names the clause behind it.** Those about elements at a place where they may not be, such as a paragraph right inside a table, named none of PDF/UA-1. Findings about fonts also name their own condition of the Matterhorn Protocol instead of a shared one or none.

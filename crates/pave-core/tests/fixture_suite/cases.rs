@@ -2157,6 +2157,20 @@ fixtures! { tree;
         if let Some(Object::Dictionary(objr)) = d.kids.get_mut(&form).and_then(|k| k.last_mut()) { objr.remove(b"Pg"); }
         d.finish()
     };
+    "tree-form-children" => "five Form elements without a Role attribute that hold more or less than one form field (ISO 32000-1, Table 340): nothing, only text, a field with its label, two fields, and a link", || {
+        let mut d = basic(); d.elem(None, "Form");
+        let form = d.elem(None, "Form"); d.text(form, 0, 72.0, 660.0, 12.0, "Jane Doe");
+        let form = d.elem(None, "Form"); d.text(form, 0, 72.0, 630.0, 12.0, "Your name:"); text_field_in(&mut d, 600.0, Some("Your name"), Some(form));
+        let form = d.elem(None, "Form"); text_field_in(&mut d, 570.0, Some("Your street"), Some(form)); text_field_in(&mut d, 540.0, Some("Your city"), Some(form));
+        let form = d.elem(None, "Form"); link_annotation(&mut d, form, 510.0); d.finish()
+    };
+    "tree-form-role" => "a Form element with one field, and Form elements whose Role attribute says what kind of field their text shows (ISO 32000-1, Tables 340 and 348)", || {
+        let mut d = basic(); let form = d.elem(None, "Form"); text_field_in(&mut d, 640.0, Some("Your name"), Some(form));
+        let role = |kind: &str| dictionary! { "O" => name("PrintField"), "Role" => name(kind) };
+        let form = d.elem(None, "Form"); d.text(form, 0, 72.0, 610.0, 12.0, "Jane Doe"); d.set(form, "A", role("tv"));
+        let form = d.elem(None, "Form"); d.text(form, 0, 72.0, 580.0, 12.0, "Your city:"); text_field_in(&mut d, 550.0, Some("Your city"), Some(form)); d.set(form, "A", role("tv"));
+        d.finish()
+    };
     "tree-heading-objr-missing-page" => "a heading whose Form kid refers to a text field with /Pg naming a non-existent object", || {
         let mut d = basic(); let h = d.elem(None, "H1"); d.text(h, 0, 72.0, 680.0, 18.0, "Heading");
         let form = d.elem(Some(h), "Form"); text_field_in(&mut d, 600.0, Some("Name"), Some(form));

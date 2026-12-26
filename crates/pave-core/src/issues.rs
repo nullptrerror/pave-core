@@ -399,7 +399,14 @@ pub const RULES: &[(&str, &[&str])] = &[
             "ISO 14289-2:2024, 8.4.5.6",
         ],
     ),
-    ("form-element", &["ISO 14289-2:2024, 8.10.1"]),
+    (
+        "form-element",
+        &["ISO 14289-1:2014, 7.18.4", "ISO 32000-1:2008, 14.8.4.5"],
+    ),
+    (
+        "form-element/several-widgets",
+        &["ISO 14289-1:2014, 7.18.4", "ISO 14289-2:2024, 8.10.1"],
+    ),
     (
         "formula-alt",
         &[
