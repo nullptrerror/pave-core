@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { totalsOfDocuments } from './accuracy-documents.mjs';
 import { totalsOfJudged } from './accuracy-judged.mjs';
-import { OUTCOMES, pagesOfLine, totalsOfPages, whenDrawn } from './accuracy-pages.mjs';
+import { OUTCOMES, namedMistakes, pagesOfLine, totalsOfPages, whenDrawn } from './accuracy-pages.mjs';
 import { currentReasons } from './accuracy-reasons.mjs';
 
 const docs = fileURLToPath(new URL('../docs', import.meta.url));
@@ -208,6 +208,26 @@ export function pagesTable(pageSets, kinds, history) {
   ].join('\n\n');
 }
 
+/** The same question for PAVE and veraPDF about the mistakes of each set, of which the last one is the newest. */
+export function namedTable(sets, kinds, version, documents) {
+  const all = sets.flat();
+  const count = (mistakes, by) => mistakes.filter((mistake) => mistake[by]).length;
+  const rowsOf = (pages, mistakes) => [['a failure of PDF/UA', 'fails'], ['any finding', 'names']].map(([what, by]) => {
+    return [`${pages}: ${what}`, ...[by, 'veraPDF'].map((one) => `${count(mistakes, one)} of ${mistakes.length}`)];
+  });
+  const byKind = [...Map.groupBy(all, ({ kind }) => kind)]
+    .map(([kind, own]) => [kinds[kind].is, own.length, ...['fails', 'names', 'veraPDF'].map((by) => count(own, by))])
+    .sort((a, b) => b[4] - a[4] || b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+  const linkOf = linksTo(documents);
+  const other = all.filter((mistake) => mistake.veraPDF && !mistake.names);
+  const columns = ['What is wrong', 'Mistakes', 'PAVE: a failure of PDF/UA', 'PAVE: any finding', 'veraPDF'];
+  return [
+    table(['Mistakes that the report names', 'PAVE', `veraPDF ${version}`], [...rowsOf('The newest pages', sets.at(-1)), ...rowsOf('All pages', all)]),
+    `Only veraPDF names ${other.length} of them${other.length ? `: ${other.map((mistake) => `${mistake.what} (${linkOf(mistake)})`).join(' ')}` : '.'}`,
+    `<details>\n<summary>By what is wrong, on all pages</summary>\n\n${table(columns, byKind)}\n\n</details>`,
+  ].join('\n\n');
+}
+
 /** Each mistake without a finding at its place, by what is wrong and by page. */
 export function missedMistakes(pages, kinds, documents) {
   const linkOf = linksTo(documents);
@@ -325,21 +345,24 @@ ${drawn.join('\n')}
 }
 
 /** The files that follow from what was measured and the history, as pairs of a path and its content. */
-export function pageWith({ sets, results, documents, judged, kinds, pageSets }, history) {
+export function pageWith({ sets, results, documents, judged, kinds, pageSets, named }, history) {
   // Lines about other versions of the sets cannot be compared with these.
   const versions = (line) => [...Object.keys(sets), 'documents'].map((set) => line[set]?.set).join();
   const same = history.filter((line) => versions(line) === versions(history.at(-1)));
   const path = join(docs, 'accuracy.md');
   const reasons = currentReasons(results, documents);
+  const veraPDF = JSON.parse(readFileSync(VERAPDF, 'utf8'));
   let page = readFileSync(path, 'utf8');
   page = replacePart(page, 'results', resultsTable(sets, same.at(-1)));
-  page = replacePart(page, 'comparison', comparison(sets, results, JSON.parse(readFileSync(VERAPDF, 'utf8'))));
+  page = replacePart(page, 'comparison', comparison(sets, results, veraPDF));
   page = replacePart(page, 'documents', documentsTable(documents));
   page = replacePart(page, 'clauses', clausesTable(documents));
   page = replacePart(page, 'differences', differencesTable(reasons.documents));
   page = replacePart(page, 'judged', judgedTable(judged));
   page = replacePart(page, 'judged places', judgedPlaces(judged, documents));
   page = replacePart(page, 'pages', pagesTable(pageSets, kinds, same));
+  const mistakes = pageSets.map(({ pages }) => namedMistakes(kinds, pages, named, veraPDF.documents));
+  page = replacePart(page, 'pages compared', namedTable(mistakes, kinds, veraPDF.version, documents));
   page = replacePart(page, 'missed mistakes', missedMistakes(pageSets.flatMap(({ pages }) => pages), kinds, documents));
   page = replacePart(page, 'open files', openFiles(sets, results, reasons.files, JSON.parse(readFileSync(TECHNIQUES, 'utf8'))));
   page = replacePart(page, 'kept files', keptFiles(sets, results, reasons.files));

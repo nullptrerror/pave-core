@@ -6,8 +6,9 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { drawPages } from './accuracy-draw.mjs';
 import { canBeMeasured, changedParts, withFigures } from './accuracy-history.mjs';
-import { chart, missedMistakes, pagesTable } from './accuracy-page.mjs';
-import { figuresOfPages, judgedPages, pagesOfLine, readPages, totalsOfPages, whenDrawn } from './accuracy-pages.mjs';
+import { nameOf, namesOf } from './accuracy-judged.mjs';
+import { chart, missedMistakes, namedTable, pagesTable } from './accuracy-page.mjs';
+import { figuresOfPages, judgedPages, namedMistakes, pagesOfLine, readPages, totalsOfPages, whenDrawn } from './accuracy-pages.mjs';
 
 const FILE = 'o/r/a.pdf';
 const kinds = {
@@ -51,6 +52,33 @@ test('a finding that fits one mistake does not count for another one around it',
 test('what matches no mistake is listed', () => {
   const { rest } = judge([heading], issue('figure-alt/missing', at(2, [0, 0, 5, 5]), at(3, [0, 0, 5, 5])), issue('headings/none', {}));
   assert.deepEqual(rest.map(({ id, page }) => [id, page]), [['figure-alt/missing', 2]]);
+});
+
+test('both programs are asked the same: whether the report about the document names such a mistake', () => {
+  const both = { heading: { ...kinds.heading, veraPDF: ['7.4.2/1'] }, picture: kinds.picture };
+  const picture = { kind: 'picture', bounds: [0, 0, 9, 9], what: 'A logo.' };
+  const pages = [{ file: FILE, page: 2, mistakes: [heading, picture] }];
+  const named = (issues, rules) => namedMistakes(both, pages, new Map([[FILE, issues]]), { [FILE]: rules })
+    .map(({ fails, names, veraPDF }) => [fails, names, veraPDF]);
+  const failure = (id, standard, ...occurrences) => ({ ...issue(id, ...occurrences), status: 'failed', standards: [standard] });
+  assert.deepEqual(named([], []), [[false, false, false], [false, false, false]]);
+  // The place does not matter, because veraPDF has none.
+  assert.deepEqual(named([issue('headings/none', {}), failure('figure-alt/missing', 'pdfua', at(7, [1, 1, 2, 2]))], ['7.4.2/1', '7.3/1']), [[false, true, true], [true, true, false]]);
+  assert.deepEqual(named([failure('figure-alt/missing', 'wcag', at(2))], [])[1], [false, true, false]);
+  assert.deepEqual(named([{ ...issue('headings/none', {}), status: 'not-checked' }], ['7.4.2/2'])[0], [false, false, false]);
+  assert.throws(() => namedMistakes(both, pages, new Map([[FILE, []]]), {}), /accuracy-verapdf\.mjs/);
+
+  const one = (fails, names, veraPDF, kind = 'heading') => ({ file: FILE, page: 2, kind, what: 'A title.', bounds: [1, 2, 3, 4], fails, names, veraPDF });
+  const sets = [[one(false, true, false), one(true, true, true)], [one(false, false, true), one(true, true, false, 'picture')]];
+  const lines = namedTable(sets, both, '1.0', { sources: [{ source: 'https://github.com/o/r', commit: 'c1', files: { 'a.pdf': {} } }] }).split('\n');
+  assert.deepEqual(lines.slice(2, 6), [
+    '| The newest pages: a failure of PDF/UA | 1 of 2 | 1 of 2 |',
+    '| The newest pages: any finding | 1 of 2 | 1 of 2 |',
+    '| All pages: a failure of PDF/UA | 2 of 4 | 2 of 4 |',
+    '| All pages: any finding | 3 of 4 | 2 of 4 |',
+  ]);
+  assert.ok(lines.includes('| A heading has no heading tag. | 3 | 1 | 2 | 2 |'));
+  assert.ok(lines.includes('Only veraPDF names 1 of them: A title. ([a.pdf](https://github.com/o/r/blob/c1/a.pdf), p. 2)'));
 });
 
 test('the page counts the mistakes, and starts with what PAVE misses the most', () => {
@@ -137,8 +165,9 @@ test('each mistake has a kind, a place and a description, and each kind names fi
   const text = readFileSync(new URL('../docs/findings.md', import.meta.url), 'utf8');
   // The page has one part for all rules about elements in the wrong place, such as `nesting-P`.
   const exists = (id) => text.includes(id.endsWith('*') ? `### ${id.replace(/(-[A-Z]\w*)?\/?\*$/, '')}` : `\`${id}\``);
-  for (const [kind, { is, findings: own }] of Object.entries(all)) {
+  for (const [kind, { is, findings: own, veraPDF = [] }] of Object.entries(all)) {
     assert.match(is, /\.$/, kind);
+    for (const rule of veraPDF) assert.match(rule, /^7(\.\d+)+\/\d+$/, kind);
     assert.deepEqual(own, [...own].sort(), kind);
     for (const id of own) assert.ok(exists(id), `${kind}: ${id}`);
   }
@@ -150,6 +179,21 @@ test('each mistake has a kind, a place and a description, and each kind names fi
       assert.ok(all[kind], `${file}: ${kind}`);
       assert.ok(bounds.length === 4 && bounds.every(Number.isInteger) && bounds[0] < bounds[2] && bounds[1] < bounds[3], `${file}: ${bounds}`);
       assert.match(what, /[.)”]$/, `${file}: ${bounds}`);
+    }
+  }
+});
+
+test('veraPDF says the same about a document in both files that have its results', () => {
+  const read = (name) => JSON.parse(readFileSync(new URL(`../accuracy/${name}.json`, import.meta.url), 'utf8'));
+  const [{ version, documents: rules }, { veraPDF, sources }] = [read('verapdf'), read('documents')];
+  assert.equal(version, veraPDF);
+  assert.deepEqual(Object.keys(rules), namesOf(sources));
+  for (const { source, files } of sources) {
+    for (const [path, { both, verapdf }] of Object.entries(files)) {
+      const clauses = new Set(rules[nameOf(source, path)].map((rule) => rule.split('/')[0]));
+      const others = [...clauses].filter((clause) => ![...both, ...verapdf].includes(clause));
+      // Only one clause is left out: a link has a clause of its own.
+      assert.ok(others.every((clause) => clause === '7.18.1') && [...both, ...verapdf].every((clause) => clauses.has(clause)), `${path}: ${others}`);
     }
   }
 });

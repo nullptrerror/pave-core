@@ -15,6 +15,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { clausesOfVeraPdf, fetchDocuments, writtenDocuments } from './accuracy-documents.mjs';
+import { nameOf } from './accuracy-judged.mjs';
 import { fetchSet, measure, writtenResults } from './accuracy.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -43,6 +44,9 @@ export function isAboutMore(expected) {
   const rules = { includes: (clause) => clause !== '5' };
   return Object.fromEntries(Object.entries(expected).map(([id, about]) => [id, { ...about, rules }]));
 }
+
+/** veraPDF lists the rules in another order each time. */
+const byNumber = (a, b) => a.localeCompare(b, 'en', { numeric: true });
 
 /** What `read` makes of the result for each file, of which `shown` failures are listed for a rule. */
 function scanAll(folder, paths, read, shown) {
@@ -83,15 +87,19 @@ function main() {
   const expected = isAboutMore(read(join(root, 'accuracy/techniques.json')));
   const results = measure(sets, folder, (paths) => scanAll(folder, paths, issuesOf, 1), expected);
   const head = `{\n  "version": "${VERSION}",\n  "image": "${IMAGE}",\n`;
-  writeFileSync(join(root, 'accuracy/verapdf.json'), head + writtenResults(results).slice(2));
-
   const documents = { ...read(join(root, 'accuracy/documents.json')), veraPDF: VERSION };
   // Whether all failures of a rule are about links is only known if all of them are listed.
-  const clauses = scanAll(folder, fetchDocuments(folder, documents).flat(), clausesOfVeraPdf, 1000);
-  let next = 0;
-  for (const { files } of documents.sources) {
-    for (const path of Object.keys(files)) files[path] = { both: [], verapdf: clauses[next++], pave: [] };
+  const found = scanAll(folder, fetchDocuments(folder, documents).flat(), (result) => [clausesOfVeraPdf(result), issuesOf(result)], 1000);
+  const rules = [];
+  for (const { source, files } of documents.sources) {
+    for (const path of Object.keys(files)) {
+      const [clauses, issues] = found[rules.length];
+      files[path] = { both: [], verapdf: clauses, pave: [] };
+      rules.push(`    ${JSON.stringify(nameOf(source, path))}: ${JSON.stringify(issues.map(({ id }) => id).sort(byNumber))}`);
+    }
   }
+  const tail = `,\n  "documents": {\n${rules.join(',\n')}\n  }\n}\n`;
+  writeFileSync(join(root, 'accuracy/verapdf.json'), head + writtenResults(results).slice(2, -3) + tail);
   writeFileSync(join(root, 'accuracy/documents.json'), writtenDocuments(documents));
 }
 

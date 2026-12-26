@@ -42,7 +42,7 @@ The first set tests rules that a program can check. The second one also has mist
 - veraPDF is told which part of PDF/UA to check. PAVE reads it from the file.
 - There is no comparison of the time, because the two do not do the same work: PAVE also checks WCAG, for which it draws the pages.
 
-[`accuracy/verapdf.json`](../accuracy/verapdf.json) has the result for each file and the exact version, and `node scripts/accuracy-verapdf.mjs` measures it again.
+[`accuracy/verapdf.json`](../accuracy/verapdf.json) has the result for each file and the exact version, and `node scripts/accuracy-verapdf.mjs` measures it again. What veraPDF says about the mistakes on real pages is [further down](#the-same-mistakes-in-verapdf).
 
 ## Real documents
 
@@ -281,11 +281,73 @@ On all these pages:
 
 - **The pages were judged without a look at the report:** from a picture of the page and from its tags, before PAVE scanned it. An AI assistant that works on PAVE did this, so it is not independent. [Look at a page](../CONTRIBUTING.md#look-at-a-page) yourself, or add one: it needs no code.
 - **Nobody chose the pages.** [A script](../scripts/accuracy-draw.mjs) draws them: a hash of the names gives the order of the documents, and one page of each. At most 4 documents of a drawing come from one project, a page has at least 40 words with tags, and a copy of a page counts once.
-- **Found** means that a finding says the same about the same place. Each kind in `pages.json` names the findings that do. A finding about something else on the page does not count. For the first pages, this was decided after the first comparison, and one judgement was corrected then: a title that has a tag, but the wrong level. For the second drawing, two findings were added after the comparison: `language-script` for a text in another language, and `text-contrast/artifact` for a grey page header. The third drawing has a new kind, a formula without a tag, whose findings were named before PAVE scanned the pages. `actual-text` was added later, when that rule was made: a blank replacement text leaves words without characters. All versions are counted with the same findings.
+- **Found** means that a finding says the same about the same place. Each kind in `pages.json` names the findings that do. A finding about something else on the page does not count. For the first pages, this was decided after the first comparison, and one judgement was corrected then: a title that has a tag, but the wrong level. For the second drawing, two findings were added after the comparison: `language-script` for a text in another language, and `text-contrast/artifact` for a grey page header. Two were added for the [comparison with veraPDF](#the-same-mistakes-in-verapdf), whose rules ask for the same: `link-description` for a link without a text, and `font-glyphs/notdef` for wrong characters. The third drawing has a new kind, a formula without a tag, whose findings were named before PAVE scanned the pages. `actual-text` was added later, when that rule was made: a blank replacement text leaves words without characters. All versions are counted with the same findings.
 - **The newest pages are the fair measure.** Rules are written with a look at what PAVE misses, so they fit the pages that were there before. The rule for headings without a tag shows how much that matters: it brought 13 points on the pages it was written with, and 4 on the pages that were drawn after it. So the figure on top, the chart and the history use the newest pages. No version before their drawing can know them, though single findings in some of these documents were looked at before. Later versions can, and so the table also says what was found when the pages were drawn. After a few new rules, we draw new pages, and measure all versions with them.
 - **Found without the place** means that PAVE only says it about the document, such as "no headings". Somebody still has to look for them.
 - Mistakes that no page shows are left out, such as a document without a title. If a page has the same mistake many times, such as empty paragraphs, it counts once.
 - The pages are few, so a figure of one kind says little. What PAVE reports there and is not in the list counts neither for nor against it.
+
+### The same mistakes in veraPDF
+
+Does the report about the document name such a mistake, at any place in it? That is the same question for both programs, because veraPDF names objects of the file and no places on a page.
+
+<!-- BEGIN pages compared -->
+
+| Mistakes that the report names | PAVE | veraPDF 1.30.4 |
+| --- | --- | --- |
+| The newest pages: a failure of PDF/UA | 28 of 114 | 30 of 114 |
+| The newest pages: any finding | 95 of 114 | 30 of 114 |
+| All pages: a failure of PDF/UA | 90 of 364 | 100 of 364 |
+| All pages: any finding | 297 of 364 | 100 of 364 |
+
+Only veraPDF names 2 of them: The date from which the rates apply is an artifact. ([pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2) The check boxes are only drawn, so nobody hears which one has a cross. ([150109DSP-Milw-505-90D.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/150109DSP-Milw-505-90D.pdf), p. 1)
+
+<details>
+<summary>By what is wrong, on all pages</summary>
+
+| What is wrong | Mistakes | PAVE: a failure of PDF/UA | PAVE: any finding | veraPDF |
+| --- | --- | --- | --- | --- |
+| Lines, areas or page numbers have no tag and are not marked as artifacts. | 27 | 27 | 27 | 27 |
+| A picture with a meaning has no text. | 19 | 13 | 15 | 15 |
+| Header cells are tagged as data, or do not say what they belong to. | 19 | 10 | 18 | 9 |
+| Readers get other characters than the page shows, or none. | 15 | 7 | 9 | 7 |
+| A decoration is tagged as content. | 9 | 6 | 9 | 6 |
+| A table only arranges things on the page. | 7 | 0 | 7 | 5 |
+| A heading tag has the wrong level, or its text is no heading or only a part of one. | 9 | 4 | 4 | 4 |
+| A tag has another meaning than its content, or none. | 5 | 4 | 4 | 4 |
+| Text is left out for readers. | 5 | 3 | 4 | 4 |
+| A form field has no tag. | 4 | 4 | 4 | 4 |
+| The name of a form field does not say what belongs into it. | 10 | 3 | 9 | 3 |
+| The rows or columns of a table are not those that the page shows. | 4 | 0 | 3 | 3 |
+| A comment or an attached file has no tag. | 3 | 3 | 3 | 3 |
+| A link has no text. | 3 | 3 | 3 | 3 |
+| A link has no tag. | 2 | 2 | 2 | 2 |
+| The tags do not say where a note starts and ends. | 3 | 1 | 1 | 1 |
+| A heading has no heading tag. | 89 | 0 | 78 | 0 |
+| Empty elements stand for the space between the lines. | 31 | 0 | 31 | 0 |
+| The number or sign of an item is part of its text. | 18 | 0 | 15 | 0 |
+| There is too little contrast to read the text well. | 16 | 0 | 16 | 0 |
+| The tags do not say where the paragraphs are. | 13 | 0 | 10 | 0 |
+| The text is read in another order than a person would. | 13 | 0 | 2 | 0 |
+| The text is in another language than the tags say. | 11 | 0 | 11 | 0 |
+| The header or footer of the page, or something else that nobody needs, is read as text. | 7 | 0 | 3 | 0 |
+| A list has no list tags. | 4 | 0 | 1 | 0 |
+| A list has several list tags, or a list in it is not in its item. | 4 | 0 | 2 | 0 |
+| A web address, or a text that looks like a link, is none. | 4 | 0 | 4 | 0 |
+| Nothing, or only the colour, shows that a text is a link. | 4 | 0 | 2 | 0 |
+| A table has no table tags. | 3 | 0 | 0 | 0 |
+| Only the look of a text says something that matters. | 2 | 0 | 0 | 0 |
+| A formula has no Formula tag. | 1 | 0 | 0 | 0 |
+
+</details>
+
+<!-- END pages compared -->
+
+- **veraPDF does what it is made for:** it only reports what a program can decide for PDF/UA, and each result is a failure. PAVE also has WCAG, and warnings for what a person has to look at. So the first line for each group of pages compares the same thing, and the second one says what the warnings add.
+- **More findings are not better if they are wrong.** [How often PAVE is right with those that veraPDF does not have](#findings-that-only-pave-has) is above.
+- Each kind of mistake in `pages.json` names the rules of veraPDF that ask for the same as its findings. In doubt, a rule counts: veraPDF has one rule for all content without a tag, and it counts for a picture, a line and a text, although it may be about something else in the document. For PAVE, only a finding about a picture counts for a picture. The mistakes that only veraPDF names come from this rule, and what has no tag there are lines.
+- **Where only veraPDF has a failure,** it is mostly for tables with rows of different lengths. PAVE has a warning for them, because the Matterhorn Protocol says that PDF/UA-1 does not ask for equal lengths.
+- "At any place" is easier than "at its place", which the figures above ask for: in a long document, the report may be about another mistake of the same kind.
 
 ### What PAVE misses
 
@@ -408,7 +470,7 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-26 | Silent words, and several paragraphs in any element (`actual-text`, `paragraph-text`) | 233 | 181 | 32 | 42 | 1468 of 1491 | 173 | 277 of 277 | 13 of 19 | 72 of 114 | 165 of 250 |
+| 2026-12-26 | [Silent words, and several paragraphs in any element (`actual-text`, `paragraph-text`)](https://github.com/nullptrerror/pave-core/commit/2c7c575) | 233 | 181 | 32 | 42 | 1468 of 1491 | 173 | 277 of 277 | 13 of 19 | 72 of 114 | 165 of 250 |
 | 2026-12-26 | [Lists with empty paragraphs between their items (`list-tagging`)](https://github.com/nullptrerror/pave-core/commit/fa82f48) | 233 | 181 | 32 | 42 | 1468 of 1491 | 173 | 270 of 277 | 13 of 19 | 68 of 114 | 165 of 250 |
 | 2026-12-26 | [Headings that look unlike the tagged ones (`heading-text`)](https://github.com/nullptrerror/pave-core/commit/c41e75e) | 233 | 181 | 32 | 42 | 1468 of 1491 | 173 | 260 of 277 | 13 of 19 | 68 of 114 | 163 of 250 |
 | 2026-12-26 | [Bold headings and titles that are only paragraphs (`heading-text`)](https://github.com/nullptrerror/pave-core/commit/617b916) | 233 | 181 | 32 | 42 | 1468 of 1491 | 173 | 259 of 277 | 12 of 19 | 66 of 114 | 163 of 250 |
@@ -431,21 +493,21 @@ Each line is a change that altered a figure. All versions were measured with the
 | 2026-12-25 | [Each finding for PDF/UA names its clause](https://github.com/nullptrerror/pave-core/commit/3710f9a) | 233 | 181 | 28 | 42 | 1337 of 1491 | 180 | 186 of 277 | 14 of 19 | 51 of 114 | 130 of 250 |
 | 2026-12-23 | [feat(reading-order): notice paragraphs whose text is split or in the wrong order](https://github.com/nullptrerror/pave-core/commit/712eddd) | 205 | 181 | 28 | 42 | 1329 of 1491 | 182 | 174 of 277 | 13 of 19 | 51 of 114 | 130 of 250 |
 | 2026-12-23 | [feat(core): ask for a look at pages whose tags lead from the bottom to the top](https://github.com/nullptrerror/pave-core/commit/3025c90) | 205 | 181 | 25 | 42 | 1329 of 1491 | 182 | 164 of 277 | 13 of 19 | 50 of 114 | 129 of 250 |
-| 2026-12-23 | [fix(core): tell what was not checked from what fails](https://github.com/nullptrerror/pave-core/commit/c5374d8) | 205 | 181 | 24 | 42 | 1329 of 1491 | 182 | 122 of 277 | 11 of 19 | 40 of 114 | 99 of 250 |
-| 2026-12-23 | [feat(core): check files that declare PDF/UA-2 against PDF/UA-2](https://github.com/nullptrerror/pave-core/commit/0a185c6) | 205 | 181 | 24 | 42 | 1329 of 1491 | 183 | 97 of 277 | 9 of 19 | 36 of 114 | 96 of 250 |
-| 2026-12-23 | [feat(core): read the namespaces of structure types](https://github.com/nullptrerror/pave-core/commit/e82fe00) | 128 | 133 | 24 | 42 | 1329 of 1491 | 183 | 97 of 277 | 9 of 19 | 36 of 114 | 96 of 250 |
-| 2026-12-23 | [feat(core): report identifiers and forms that stand for more than one piece of content](https://github.com/nullptrerror/pave-core/commit/38b6591) | 128 | 133 | 24 | 42 | 1330 of 1491 | 183 | 91 of 277 | 7 of 19 | 36 of 114 | 95 of 250 |
-| 2026-12-23 | [feat(core): report headings that hold a paragraph or only one of their lines](https://github.com/nullptrerror/pave-core/commit/8812be5) | 127 | 133 | 24 | 42 | 1327 of 1491 | 181 | 91 of 277 | 7 of 19 | 36 of 114 | 95 of 250 |
-| 2026-12-23 | [fix(core): warn about wrong dates instead of failing the document](https://github.com/nullptrerror/pave-core/commit/bd6c94a) | 127 | 133 | 22 | 42 | 1327 of 1491 | 181 | 87 of 277 | 7 of 19 | 36 of 114 | 94 of 250 |
-| 2026-12-23 | [feat(core): report list labels that are not tagged or have the wrong style](https://github.com/nullptrerror/pave-core/commit/ba609fb) | 127 | 133 | 22 | 31 | 1329 of 1491 | 181 | 87 of 277 | 7 of 19 | 36 of 114 | 94 of 250 |
-| 2026-12-22 | [feat(core): check how lists are numbered and tagged](https://github.com/nullptrerror/pave-core/commit/1939a33) | 127 | 133 | 20 | 31 | 1329 of 1491 | 181 | 64 of 277 | 7 of 19 | 31 of 114 | 83 of 250 |
-| 2026-12-22 | [fix(core): read damaged objects in part and report them](https://github.com/nullptrerror/pave-core/commit/88f2d79) | 127 | 133 | 16 | 31 | 1329 of 1491 | 167 | 56 of 277 | 7 of 19 | 29 of 114 | 83 of 250 |
-| 2026-12-22 | [feat(core): compare fonts with their embedded programs](https://github.com/nullptrerror/pave-core/commit/b5ba986) | 127 | 133 | 16 | 31 | 1327 of 1491 | 166 | 56 of 277 | 7 of 19 | 29 of 114 | 83 of 250 |
-| 2026-12-22 | [fix(core): give each structure element one place in the tree](https://github.com/nullptrerror/pave-core/commit/8c3dacb) | 122 | 133 | 16 | 31 | 1317 of 1491 | 163 | 56 of 277 | 7 of 19 | 29 of 114 | 83 of 250 |
-| 2026-12-22 | [fix(core): report pages that could not be checked](https://github.com/nullptrerror/pave-core/commit/55ddd84) | 122 | 133 | 16 | 31 | 1317 of 1491 | 162 | 56 of 277 | 7 of 19 | 29 of 114 | 83 of 250 |
-| 2026-12-22 | [fix(rules): bound table spans and tighten list, header, and Unicode rules](https://github.com/nullptrerror/pave-core/commit/f8992c6) | 122 | 133 | 16 | 31 | 1317 of 1491 | 161 | 56 of 277 | 7 of 19 | 29 of 114 | 83 of 250 |
-| 2026-12-22 | [feat(rules): check the document entries PDF/UA-1 requires](https://github.com/nullptrerror/pave-core/commit/cf4b2ad) | 119 | 131 | 15 | 31 | 1317 of 1491 | 161 | 56 of 277 | 7 of 19 | 29 of 114 | 83 of 250 |
-| 2026-12-22 | [fix(rules): judge annotation, link, and field descriptions by PDF/UA-1](https://github.com/nullptrerror/pave-core/commit/991daf4) | 104 | 173 | 15 | 31 | 1304 of 1491 | 155 | 56 of 277 | 7 of 19 | 29 of 114 | 83 of 250 |
+| 2026-12-23 | [fix(core): tell what was not checked from what fails](https://github.com/nullptrerror/pave-core/commit/c5374d8) | 205 | 181 | 24 | 42 | 1329 of 1491 | 182 | 122 of 277 | 11 of 19 | 40 of 114 | 100 of 250 |
+| 2026-12-23 | [feat(core): check files that declare PDF/UA-2 against PDF/UA-2](https://github.com/nullptrerror/pave-core/commit/0a185c6) | 205 | 181 | 24 | 42 | 1329 of 1491 | 183 | 97 of 277 | 9 of 19 | 38 of 114 | 98 of 250 |
+| 2026-12-23 | [feat(core): read the namespaces of structure types](https://github.com/nullptrerror/pave-core/commit/e82fe00) | 128 | 133 | 24 | 42 | 1329 of 1491 | 183 | 97 of 277 | 9 of 19 | 38 of 114 | 98 of 250 |
+| 2026-12-23 | [feat(core): report identifiers and forms that stand for more than one piece of content](https://github.com/nullptrerror/pave-core/commit/38b6591) | 128 | 133 | 24 | 42 | 1330 of 1491 | 183 | 91 of 277 | 7 of 19 | 38 of 114 | 97 of 250 |
+| 2026-12-23 | [feat(core): report headings that hold a paragraph or only one of their lines](https://github.com/nullptrerror/pave-core/commit/8812be5) | 127 | 133 | 24 | 42 | 1327 of 1491 | 181 | 91 of 277 | 7 of 19 | 38 of 114 | 97 of 250 |
+| 2026-12-23 | [fix(core): warn about wrong dates instead of failing the document](https://github.com/nullptrerror/pave-core/commit/bd6c94a) | 127 | 133 | 22 | 42 | 1327 of 1491 | 181 | 87 of 277 | 7 of 19 | 38 of 114 | 96 of 250 |
+| 2026-12-23 | [feat(core): report list labels that are not tagged or have the wrong style](https://github.com/nullptrerror/pave-core/commit/ba609fb) | 127 | 133 | 22 | 31 | 1329 of 1491 | 181 | 87 of 277 | 7 of 19 | 38 of 114 | 96 of 250 |
+| 2026-12-22 | [feat(core): check how lists are numbered and tagged](https://github.com/nullptrerror/pave-core/commit/1939a33) | 127 | 133 | 20 | 31 | 1329 of 1491 | 181 | 64 of 277 | 7 of 19 | 33 of 114 | 85 of 250 |
+| 2026-12-22 | [fix(core): read damaged objects in part and report them](https://github.com/nullptrerror/pave-core/commit/88f2d79) | 127 | 133 | 16 | 31 | 1329 of 1491 | 167 | 56 of 277 | 7 of 19 | 31 of 114 | 85 of 250 |
+| 2026-12-22 | [feat(core): compare fonts with their embedded programs](https://github.com/nullptrerror/pave-core/commit/b5ba986) | 127 | 133 | 16 | 31 | 1327 of 1491 | 166 | 56 of 277 | 7 of 19 | 31 of 114 | 85 of 250 |
+| 2026-12-22 | [fix(core): give each structure element one place in the tree](https://github.com/nullptrerror/pave-core/commit/8c3dacb) | 122 | 133 | 16 | 31 | 1317 of 1491 | 163 | 56 of 277 | 7 of 19 | 31 of 114 | 84 of 250 |
+| 2026-12-22 | [fix(core): report pages that could not be checked](https://github.com/nullptrerror/pave-core/commit/55ddd84) | 122 | 133 | 16 | 31 | 1317 of 1491 | 162 | 56 of 277 | 7 of 19 | 31 of 114 | 84 of 250 |
+| 2026-12-22 | [fix(rules): bound table spans and tighten list, header, and Unicode rules](https://github.com/nullptrerror/pave-core/commit/f8992c6) | 122 | 133 | 16 | 31 | 1317 of 1491 | 161 | 56 of 277 | 7 of 19 | 31 of 114 | 84 of 250 |
+| 2026-12-22 | [feat(rules): check the document entries PDF/UA-1 requires](https://github.com/nullptrerror/pave-core/commit/cf4b2ad) | 119 | 131 | 15 | 31 | 1317 of 1491 | 161 | 56 of 277 | 7 of 19 | 31 of 114 | 84 of 250 |
+| 2026-12-22 | [fix(rules): judge annotation, link, and field descriptions by PDF/UA-1](https://github.com/nullptrerror/pave-core/commit/991daf4) | 104 | 173 | 15 | 31 | 1304 of 1491 | 155 | 56 of 277 | 7 of 19 | 31 of 114 | 84 of 250 |
 | 2026-12-22 | [fix(rules): judge document language by what each standard asks for](https://github.com/nullptrerror/pave-core/commit/e1a6f38) | 99 | 172 | 15 | 31 | 1272 of 1491 | 159 | 56 of 277 | 7 of 19 | 29 of 114 | 83 of 250 |
 | 2026-12-22 | [feat(core)!: name issues by rule and cite the clause behind each one](https://github.com/nullptrerror/pave-core/commit/df8ecf0) | 99 | 154 | 15 | 31 | 1275 of 1491 | 164 | 56 of 277 | 7 of 19 | 29 of 114 | 83 of 250 |
 

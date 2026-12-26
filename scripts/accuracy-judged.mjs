@@ -22,7 +22,8 @@ export const readJudged = () => JSON.parse(readFileSync(JUDGED, 'utf8'));
 /** Whether veraPDF cannot say anything about it: a warning, advice, or only about WCAG. */
 const isOnlyInPave = ({ status, standards }) => status === 'warning' || (status === 'failed' && !standards.includes('pdfua'));
 
-const nameOf = (source, path) => `${new URL(source).pathname.slice(1)}/${path}`;
+/** The name of a document in the files of `accuracy`. */
+export const nameOf = (source, path) => `${new URL(source).pathname.slice(1)}/${path}`;
 
 /** The names of all documents, in the order of `sources`. */
 export const namesOf = (sources) => sources.flatMap(({ source, files }) => Object.keys(files).map((path) => nameOf(source, path)));
