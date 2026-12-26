@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **533**
+Total fixtures: **535**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -66,6 +66,8 @@ Total fixtures: **533**
 | `pdfs/content-artifact-text-each-page.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | three pages, each with another sentence of body text that is marked as an artifact, in the same place |
 | `pdfs/content-comment-between-operands.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Comments and form feeds between operands are white space, so the page has no defect (ISO 32000-1, 7.2.2) |
 | `pdfs/content-decompression-bomb.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page /Contents stream with an 8-layer RunLengthDecode amplification chain is rejected cleanly under the bounded decompression limit without hanging or exhausting memory (ISO 32000-1, 7.4.5) |
+| `pdfs/content-drawings-in-text-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | drawings that are tagged in the right way: the dot of a list, one in a Figure, one with /ActualText, one with /Alt on the marked content, a line under a text, and a line in an artifact |
+| `pdfs/content-drawings-in-text.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | drawings that are tagged as text: a sign in a Span, lines and boxes in three elements, a line in a paragraph on the next page, and a paragraph whose letters are outlines |
 | `pdfs/content-drawn-text-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | outlines in paragraphs that are no unreadable text: beside a text, with /ActualText, with /Alt on the marked content, a line, a brace, a frame around the page |
 | `pdfs/content-drawn-text.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a heading and a paragraph whose letters are outlines without a text |
 | `pdfs/content-image-behind-page.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a text on an image that covers the page, and an image on half of a page with invisible text |

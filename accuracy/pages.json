@@ -14,7 +14,7 @@
     "hidden-text": {"is":"Text is left out for readers.","findings":["artifact-text/*","content-tagging/untagged-text"]},
     "read-again": {"is":"The header or footer of the page, or something else that nobody needs, is read as text.","findings":["running-header/*"]},
     "picture": {"is":"A picture with a meaning has no text.","findings":["alt-quality/*","content-tagging/untagged-image","drawn-text/*","figure-alt/*","tagged-image/*"]},
-    "decoration": {"is":"A decoration is tagged as content.","findings":["figure-alt/*","tagged-image/*"]},
+    "decoration": {"is":"A decoration is tagged as content.","findings":["figure-alt/*","tagged-drawing/*","tagged-image/*"]},
     "not-tagged": {"is":"Lines, areas or page numbers have no tag and are not marked as artifacts.","findings":["content-tagging/*"]},
     "characters": {"is":"Readers get other characters than the page shows, or none.","findings":["drawn-text/*","private-use/*","unicode-mapping/*"]},
     "contrast": {"is":"There is too little contrast to read the text well.","findings":["text-contrast/artifact","text-contrast/below-aa","text-contrast/not-checked"]},

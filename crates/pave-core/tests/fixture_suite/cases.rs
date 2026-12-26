@@ -1891,6 +1891,26 @@ fixtures! { structure;
         }
         d.finish()
     };
+    "content-drawings-in-text" => "drawings that are tagged as text: a sign in a Span, lines and boxes in three elements, a line in a paragraph on the next page, and a paragraph whose letters are outlines", || {
+        let mut d = basic(); let next = d.add_page(); d.para(None, next, 700.0, "The next page.");
+        let table = d.elem(None, "Table"); let row = d.elem(Some(table), "TR"); let cell = d.elem(Some(row), "TD"); let p = d.elem(None, "P");
+        let (sign, box_, letters) = (d.elem(Some(p), "Span"), d.elem(None, "Span"), d.elem(None, "P")); let line = d.elem(None, "P");
+        for (e, page, ops) in [(sign, 0, drawn_letters(72.0, 560.0, 30.0, 1)), (box_, 0, "72 500 200 20 re S".to_string()), (cell, 0, "72 480 200 1 re f 72 460 200 1 re f".to_string()),
+            (letters, 0, drawn_letters(72.0, 400.0, 12.0, 6)), (line, next, "72 600 200 1 re f".to_string()), (p, 0, "300 440 m 400 440 l S".to_string())] {
+            let mcid = d.mcid(e, page); d.draw(page, &format!("/Span <</MCID {mcid}>> BDC {ops} EMC"));
+        }
+        d.finish()
+    };
+    "content-drawings-in-text-ok" => "drawings that are tagged in the right way: the dot of a list, one in a Figure, one with /ActualText, one with /Alt on the marked content, a line under a text, and a line in an artifact", || {
+        let mut d = basic(); let list = d.elem(None, "L"); let item = d.elem(Some(list), "LI"); let dot = d.elem(Some(item), "Lbl"); let body = d.elem(Some(item), "LBody");
+        d.text(body, 0, 90.0, 600.0, 12.0, "One item."); let figure = d.figure(None, 0, 72.0, 450.0, Some("A blue square"));
+        let named = d.elem(None, "Span"); d.set(named, "ActualText", text_string("Two circles")); let marked = d.elem(None, "Span"); let text = d.para(None, 0, 400.0, "Underlined");
+        for (e, more, ops) in [(dot, "", drawn_letters(72.0, 600.0, 8.0, 2)), (figure, "", drawn_letters(200.0, 450.0, 30.0, 2)), (named, "", drawn_letters(72.0, 380.0, 30.0, 2)),
+            (marked, "/Alt (Two circles)", drawn_letters(72.0, 340.0, 30.0, 2)), (text, "", "72 398 60 1 re f".to_string())] {
+            let mcid = d.mcid(e, 0); d.draw(0, &format!("/Span <</MCID {mcid} {more}>> BDC {ops} EMC"));
+        }
+        d.draw(0, "/Artifact BMC 72 300 200 1 re f EMC"); d.finish()
+    };
     "content-scan-no-text" => "a page that shows nothing but an image, which is an artifact", || {
         let mut d = Doc::new(); page_image(&mut d, "/Artifact BMC"); d.finish()
     };

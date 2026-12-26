@@ -640,6 +640,14 @@ Clauses: WCAG 2.2, 1.1.1 (A)
 
 Clauses: ISO 14289-1:2014, 7.3; ISO 32000-1:2008, 14.8.5.4.3
 
+### tagged-drawing
+
+- `tagged-drawing/no-figure` is a warning: Lines or areas are tagged as content, but not as a Figure.
+
+**Fix:** Mark them as an artifact, if they only decorate the page. If they show something, put them into a Figure with an `/Alt`.
+
+Clauses: Matterhorn 01-001; WCAG 2.2, 1.1.1 (A)
+
 ### tagged-image
 
 - `tagged-image/no-alternative` is a warning: Image in the text is not in a Figure and has no alternative text.

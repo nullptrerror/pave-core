@@ -288,6 +288,18 @@
       {"file":"pdf-association/safedocs/CompactedSyntax/CompactedPDFSyntaxMatrix.pdf","page":1,"bounds":[42,926,225,1027],"element":"Document/Table/THead/TR[1]","is":"right"},
       {"file":"pdf-rs/pdf/files/ep.pdf","page":22,"bounds":[71,406,74,419],"element":"Part/Table[57]/TR[1]","is":"right"}
     ],
+    "tagged-drawing/no-figure": [
+      {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-5809-509329.pdf","page":2,"bounds":[72,103,543,263],"element":"Sect/LRI bodytext[14]","is":"right"},
+      {"file":"pdf-rs/pdf/files/ep.pdf","page":1,"bounds":[71,680,524,714],"element":"Part/P[1]","is":"right"},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/GoForOptimization.pdf","page":3,"bounds":[0,0,720,540],"element":"Slide[3]/Span","is":"right"},
+      {"file":"LibrePDF/OpenPDF/openpdf-core/src/test/resources/openpdf_bug_test.pdf","page":1,"bounds":[35,777,561,778],"element":"Part/TOC/TOCI[1]/Span[3]","is":"right"},
+      {"file":"mozilla/pdf.js/test/pdfs/issue8702.pdf","page":2,"bounds":[0,0,720,540],"element":"Slide[2]/Span","is":"right"},
+      {"file":"mozilla/pdf.js/test/pdfs/issue16263.pdf","page":1,"bounds":[0,0,960,540],"element":"Slide/Span","is":"right"},
+      {"file":"jsvine/pdfplumber/examples/pdfs/ag-energy-round-up-2017-02-24.pdf","page":1,"bounds":[14,21,778,579],"element":"Workbook/Worksheet/Table/Span","is":"right"},
+      {"file":"w3c/wcag/working-examples/pdf-links/links.pdf","page":1,"bounds":[108,594,239,661],"element":"Document/L/LI[1]/LBody/Span[2]","is":"right"},
+      {"file":"py-pdf/pypdf/resources/missing_info.pdf","page":1,"bounds":[139,714,174,714],"element":"Document/P[3]/Span[3]","is":"right"},
+      {"file":"qpdf/qpdf/qpdf/qtest/qpdf/manual-appearances-print-out.pdf","page":1,"bounds":[127,428,370,705],"element":"Document","is":"right"}
+    ],
     "tagged-image/no-alternative": [
       {"file":"mozilla/pdf.js/test/pdfs/chrome-text-selection-markedContent.pdf","page":1,"bounds":[671,424,723,439],"element":"Document/Sect/Textbox[6]/P/Span","is":"right"},
       {"file":"pdfcpu/pdfcpu/pkg/testdata/GoForOptimization.pdf","page":7,"bounds":[245,454,314,525],"element":"Slide[7]/Textbox[1]/Span","is":"wrong","why":"The shadow of the blank after a word."},
