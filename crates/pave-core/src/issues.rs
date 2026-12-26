@@ -1107,7 +1107,10 @@ pub const RULES: &[(&str, &[&str])] = &[
             "ISO 14289-2:2024, 8.4.4",
         ],
     ),
-    ("pdf-version", &["ISO 14289-2:2024, 6.1"]),
+    (
+        "pdf-version",
+        &["ISO 14289-1:2014, 6.1", "ISO 14289-2:2024, 6.1"],
+    ),
     (
         "pdfua-identifier",
         &[

@@ -15,7 +15,7 @@
     "pdfua": {
       "status": "passed",
       "counts": {
-        "passed": 333,
+        "passed": 334,
         "warned": 0,
         "failed": 0
       }

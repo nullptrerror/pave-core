@@ -1758,6 +1758,11 @@ fn required_document_entries_are_checked() {
             vec!["media-clip-type/missing", "media-clip-alt/missing"],
         ),
         ("annot-media-clip-type-empty", vec![]),
+        ("doc-version-2", vec!["pdf-version/not-1"]),
+        (
+            "doc-version-2-undeclared",
+            vec!["pdf-version/not-1", "pdfua-identifier/missing"],
+        ),
         ("annot-media-clip-alt-empty", vec!["media-clip-alt/blank"]),
     ] {
         assert_eq!(failures(name, "pdfua"), expected, "{name}");
