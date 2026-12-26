@@ -1989,7 +1989,8 @@ fn a_title_has_a_level_of_its_own() {
     assert_eq!(findings_of("heading-text", "heading-text-no-title"), []);
 }
 
-/// A paragraph in the font and size of the headings of a document is a heading without its tag.
+/// A paragraph that looks like the headings of a document, or that starts a part in larger or bold
+/// letters, is a heading without its tag.
 #[test]
 fn a_title_is_tagged_as_a_heading() {
     for (name, expected) in [
@@ -2009,6 +2010,17 @@ fn a_title_is_tagged_as_a_heading() {
         (
             "heading-text-bold-in-paragraph",
             vec!["\"2 When to water it\" looks like an H2 heading"],
+        ),
+        (
+            "heading-text-bold-unlike-others",
+            vec![
+                "\"How to plant a tree\" is bold",
+                "\"2.1 When to water it\" is bold",
+            ],
+        ),
+        (
+            "heading-text-blank-heading",
+            vec!["\"How to plant a tree\" is bold"],
         ),
     ] {
         let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
