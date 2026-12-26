@@ -4,8 +4,9 @@
 // Compares PAVE with veraPDF on real documents, clause by clause, for docs/accuracy.md.
 //
 // accuracy/documents.json has the documents of each source, and for each one the clauses of PDF/UA-1
-// that fail in both programs, only in veraPDF, or only in PAVE. scripts/accuracy.mjs measures PAVE,
-// and scripts/accuracy-verapdf.mjs veraPDF.
+// that fail in both programs, only in veraPDF, or only in PAVE. `unread` are those for which veraPDF
+// has no result, so there is nothing to compare. scripts/accuracy.mjs measures PAVE, and
+// scripts/accuracy-verapdf.mjs veraPDF.
 
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
@@ -26,8 +27,9 @@ function failedClauses(issues) {
   return clauses;
 }
 
-/** What both programs say about a document. `reference` has the clauses that fail in veraPDF. */
+/** What both programs say about a document. `reference` has the clauses that fail in veraPDF, or null without a result. */
 export function compareClauses(reference, issues) {
+  if (!reference) return { both: [], verapdf: [], pave: [], unread: true };
   if (!issues) return { both: [], verapdf: [...reference].sort(byClause), pave: ['not scanned'] };
   const clauses = failedClauses(issues);
   const own = [...clauses].filter(([clause]) => !reference.includes(clause));
@@ -38,13 +40,15 @@ export function compareClauses(reference, issues) {
   };
 }
 
-/** The clauses that fail in veraPDF. */
-export const referenceOf = ({ both, verapdf }) => [...both, ...verapdf].sort(byClause);
+/** The clauses that fail in veraPDF, or null if it cannot read the document. */
+export const referenceOf = ({ both, verapdf, unread }) => (unread ? null : [...both, ...verapdf].sort(byClause));
 
+/** `files` are the documents that can be compared. */
 export function totalsOfDocuments(sources) {
-  const totals = { files: 0, same: 0, both: 0, verapdf: 0, pave: 0 };
+  const totals = { files: 0, unread: 0, same: 0, both: 0, verapdf: 0, pave: 0 };
   for (const file of sources.flatMap(({ files }) => Object.values(files))) {
-    totals.files += 1;
+    totals[file.unread ? 'unread' : 'files'] += 1;
+    if (file.unread) continue;
     totals.same += Number(!file.verapdf.length && !file.pave.length);
     for (const part of ['both', 'verapdf', 'pave']) totals[part] += file[part].length;
   }

@@ -29,7 +29,13 @@
       {"file":"jsvine/pdfplumber/examples/pdfs/ca-warn-report.pdf","page":1,"bounds":[32,527,153,570],"element":"Workbook/Worksheet/Table/Figure","is":"right"},
       {"file":"jsvine/pdfplumber/tests/pdfs/issue-90-example.pdf","element":"Part[25]/Figure","is":"right"},
       {"file":"apache/tika/tika-parsers/tika-parsers-ml/tika-parser-nlp-module/src/test/resources/test-documents/testJournalParser.pdf","page":4,"bounds":[373,543,534,711],"element":"Part/Figure[6]","is":"right"},
-      {"file":"apache/tika/tika-parsers/tika-parsers-ml/tika-parser-nlp-module/src/test/resources/test-documents/testJournalParser.pdf","page":5,"bounds":[29,97,314,345],"element":"Part/Figure[8]","is":"right"}
+      {"file":"apache/tika/tika-parsers/tika-parsers-ml/tika-parser-nlp-module/src/test/resources/test-documents/testJournalParser.pdf","page":5,"bounds":[29,97,314,345],"element":"Part/Figure[8]","is":"right"},
+      {"file":"etalab/site-aic-v2/site/static/img/aac-eig6-reglement.pdf","page":11,"bounds":[141,331,344,347],"element":"Sect/P[97]/Link","is":"right"},
+      {"file":"GSA/idmanagement.gov/docs/archived/fpki-common-cp-2501.pdf","page":1,"bounds":[139,628,467,688],"element":"Document/Figure","is":"right"},
+      {"file":"canada-ca/ucvdcc/docs/isc_call_for_proposals_en578-170003_c_call_002.pdf","page":1,"bounds":[72,536,539,700],"element":"Part/Figure","is":"right"},
+      {"file":"canada-ca/ucvdcc/final/SecureKey-UCVDCC-showcase.pdf","page":10,"bounds":[145,72,815,449],"element":"Sect[10]/Figure","is":"right"},
+      {"file":"CDCgov/influenza-resources/docs/laboratory/LP-517Rev00D - Performing a MiSeq Next Generation Sequencing Run.pdf","page":5,"bounds":[202,551,493,690],"element":".../LBody/L/LI[6]/LBody/L/LI[5]/LBody/Figure","is":"right"},
+      {"file":"italia/pianotriennale-ict.italia.it/assets/pdf/2017-2019/all_2-Strumenti_e_risorse_per_l_attuazionedel_Piano.pdf","page":5,"bounds":[57,328,539,630],"element":"Document/Figure[1]","is":"right"}
     ],
     "artifact-text/in-body": [
       {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/ClipPathLetterFilter-Test1.pdf","page":8,"bounds":[264,502,278,510],"is":"right"},
@@ -42,18 +48,39 @@
       {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/ClipPathLetterFilter-Test1.pdf","page":7,"bounds":[264,502,278,510],"is":"right"},
       {"file":"mozilla/pdf.js/test/pdfs/annotation-text-widget.pdf","page":1,"bounds":[21,647,122,659],"is":"right"},
       {"file":"openpreserve/format-corpus/jhove-errors/PDF-HUL-80/Rosen--Caring-Work.pdf","page":2,"bounds":[113,182,440,192],"is":"right"},
-      {"file":"mozilla/pdf.js/test/pdfs/annotation-choice-widget.pdf","page":1,"bounds":[23,588,134,600],"is":"right"}
+      {"file":"mozilla/pdf.js/test/pdfs/annotation-choice-widget.pdf","page":1,"bounds":[23,588,134,600],"is":"right"},
+      {"file":"GSA/Assets.Section508.gov/assets/files/assessment/2019-2023/2021 Spring Section 508 Program Maturity Report - Executive Summary.pdf","page":14,"bounds":[139,232,384,248],"is":"right"},
+      {"file":"SuffolkLITLab/massaccess/html_output/2020-10-31_22.43/pdfs/Notice_of_Limited_Appearance.pdf","page":1,"bounds":[265,557,348,570],"is":"unclear","why":"The label of a field. The name of the field (`/TU`) says the same, so people hear it."},
+      {"file":"GSA/COFFA.gov/_unpublished/wp-content/2021/11/November Innovation Exchange UEI - Nov 18 2021.pdf","page":31,"bounds":[63,288,289,306],"is":"right"},
+      {"file":"GSA/COFFA.gov/_unpublished/wp-content/2021/10-24-reducing-administrative-burden-a-states-perspective.pdf","page":26,"bounds":[331,400,624,422],"is":"right"},
+      {"file":"CDCgov/influenza-resources/docs/epidemiology/summer-2026-influenza-surveillance-guidance-final.pdf","page":17,"bounds":[67,242,404,255],"is":"right"},
+      {"file":"GSA/CFO.gov/assets/files/M_23-06-Appendix-D_final.pdf","page":9,"bounds":[86,456,203,466],"is":"right"}
     ],
     "change-on-input/unexpected": [
       {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/SpecificTestDocuments/0000505.pdf","page":1,"bounds":[165,676,421,694],"is":"unclear","why":"The script sends the form, but only after the Enter key."}
     ],
     "drawn-text/no-alternative": [
-      {"file":"mozilla/pdf.js/test/pdfs/bug1703683_page2_reduced.pdf","page":1,"bounds":[394,355,520,553],"is":"right"}
+      {"file":"mozilla/pdf.js/test/pdfs/bug1703683_page2_reduced.pdf","page":1,"bounds":[394,355,520,553],"is":"right"},
+      {"file":"WorldHealthOrganization/who-iris/uploads/9789240093362-eng/9789240093362-eng.pdf","page":77,"bounds":[54,229,107,275],"is":"wrong","why":"A symbol in a `Figure`, and no text that was turned into shapes. The finding about the missing `/Alt` is enough."},
+      {"file":"WorldHealthOrganization/who-iris/uploads/9789240101197-eng/9789240101197-eng.pdf","page":25,"bounds":[505,481,527,504],"is":"wrong","why":"A symbol in a `Figure`, and no text that was turned into shapes. The finding about the missing `/Alt` is enough."},
+      {"file":"italia/designers.italia.it/static/files/resources/community/materiali-di-disseminazione/insegnare-design-per-la-pa/DI-Progettare-servizi-pubblici-virtuosi---presentazione.pdf","page":2,"bounds":[-86,211,193,421],"is":"right"},
+      {"file":"WorldHealthOrganization/who-iris/uploads/9789240093362-eng/9789240093362-eng.pdf","page":77,"bounds":[75,682,97,706],"is":"wrong","why":"A symbol in a `Figure`, and no text that was turned into shapes. The finding about the missing `/Alt` is enough."},
+      {"file":"WorldHealthOrganization/who-iris/uploads/9789240101197-eng/9789240101197-eng.pdf","page":66,"bounds":[55,701,76,725],"is":"wrong","why":"A symbol in a `Figure`, and no text that was turned into shapes. The finding about the missing `/Alt` is enough."},
+      {"file":"italia/designers.italia.it/static/files/resources/community/materiali-di-disseminazione/insegnare-design-per-la-pa/DI-Progettare-servizi-pubblici-virtuosi---presentazione.pdf","page":16,"bounds":[-86,211,227,421],"is":"right"},
+      {"file":"WorldHealthOrganization/who-iris/uploads/9789240101197-eng/9789240101197-eng.pdf","page":32,"bounds":[500,447,522,469],"is":"wrong","why":"A symbol in a `Figure`, and no text that was turned into shapes. The finding about the missing `/Alt` is enough."},
+      {"file":"italia/designers.italia.it/static/files/resources/community/materiali-di-disseminazione/insegnare-design-per-la-pa/DI-Progettare-servizi-pubblici-virtuosi---presentazione.pdf","page":23,"bounds":[-86,211,227,421],"is":"right"}
     ],
     "field-name-quality/placeholder": [
       {"file":"mozilla/pdf.js/test/pdfs/issue9972-3.pdf","page":1,"bounds":[13,208,561,312],"element":"Part/Sect/P[8]/Form","is":"right"},
       {"file":"mozilla/pdf.js/test/pdfs/annotation-choice-widget.pdf","page":1,"bounds":[128,751,348,771],"element":"Document/Page/Sect/Div[1]/Form","is":"wrong","why":"The visible label next to the field has the same words."},
-      {"file":"apache/tika/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDF_XFA_govdocs1_258578.pdf","page":1,"bounds":[40,100,579,145],"is":"right"}
+      {"file":"apache/tika/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDF_XFA_govdocs1_258578.pdf","page":1,"bounds":[40,100,579,145],"is":"right"},
+      {"file":"codeforamerica/vita-min/app/lib/pdfs/md502SU-TY2024.pdf","page":1,"bounds":[210,685,225,708],"is":"right"},
+      {"file":"SuffolkLITLab/massaccess/html_output/2020-10-31_22.43/pdfs/Notice_of_Limited_Appearance.pdf","page":1,"bounds":[126,351,436,375],"element":"Document/Page/Sect[2]/Div[16]/Form","is":"right"},
+      {"file":"SuffolkLITLab/massaccess/html_output/2021-07-20_30.00/pdfs/Motion_to_Dismiss_CRA_JV.pdf","page":1,"bounds":[449,730,579,750],"element":"Document/Page/Sect[3]/Sect/Div[2]/Form","is":"right"},
+      {"file":"codeforamerica/vita-min/app/lib/pdfs/md502SU-TY2024.pdf","page":1,"bounds":[210,648,225,671],"is":"right"}
+    ],
+    "header-cells/contradictory-scope": [
+      {"file":"GSA/Assets.Section508.gov/assets/files/assessment/2019-2023/2020 Autumn Section 508 Program Maturity Report - Executive Summary.pdf","page":18,"bounds":[76,303,135,314],"element":"Document/Slide[17]/Table/TR[1]/TH[1]","is":"wrong","why":"The cell above the names of the rows, and its `/Scope` is right. The mistake is in the last cell of the row, which is a `TD`."}
     ],
     "heading-text/in-list": [
       {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/176446.pdf","page":13,"bounds":[103,459,505,473],"element":"Sect/L[14]/L/LI","is":"right"},
@@ -65,7 +92,13 @@
       {"file":"jsvine/pdfplumber/tests/pdfs/2023-06-20-PV.pdf","page":1,"bounds":[71,602,229,618],"element":"Sect/L[2]/LI","is":"right"},
       {"file":"pdfcpu/pdfcpu/pkg/testdata/xdp_2.0.pdf","page":7,"bounds":[42,672,230,687],"element":"Sect[4]/L[1]/L/LI","is":"right"},
       {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/176446.pdf","page":10,"bounds":[103,455,446,468],"element":"Sect/L[12]/LI","is":"right"},
-      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/459011.pdf","page":11,"bounds":[90,115,230,128],"element":"Sect[4]/L[7]/LI","is":"right"}
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/459011.pdf","page":11,"bounds":[90,115,230,128],"element":"Sect[4]/L[7]/LI","is":"right"},
+      {"file":"worldbank/budget-and-expenditure-documents/Malawi/Budget/Initial/2021/Budget in Brief 2020-21 (1).pdf","page":3,"bounds":[90,658,288,683],"element":"Part/L[3]/LI","is":"right"},
+      {"file":"worldbank/budget-and-expenditure-documents/Madagascar/Budget/Revised/revised 2021/TOME 1 LFR2021.pdf","page":22,"bounds":[80,339,196,352],"element":"Document[2]/L[8]/LI","is":"right"},
+      {"file":"GSA/COFFA.gov/assets/files/3-11-2025 COFFA Memo - Single Audit Extension.pdf","page":2,"bounds":[90,692,211,706],"element":"Document/Sect/L[2]/LI","is":"right"},
+      {"file":"CDCgov/influenza-resources/docs/laboratory/LP-520Rev00D - QIAxcel Sample Preparation and Quality Control Procedure.pdf","page":5,"bounds":[77,632,362,643],"element":"Document/L[4]/LI","is":"right"},
+      {"file":"SuffolkLITLab/massaccess/html_output/2020-06-09_11.35/pdfs/Housing_Stay_of_Execution.pdf","page":1,"bounds":[72,716,273,734],"element":"Part/L[2]/LI","is":"right"},
+      {"file":"usds/techfar-hub-website-v3/tech-far-hub/static/assets/files/TechFAR Handbook_2014-08-07.pdf","page":5,"bounds":[72,656,209,667],"element":"Part/L[2]/LI","is":"right"}
     ],
     "heading-text/in-paragraph": [
       {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/486832.pdf","page":17,"bounds":[100,704,516,720],"element":"Part/Sect[2]/P[26]","is":"right"},
@@ -90,13 +123,38 @@
       {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Dla/Documents/Random 2 Columns Lists Hyph - Justified.pdf","page":1,"bounds":[54,736,242,764],"element":"Document/P[1]","is":"right"},
       {"file":"apache/pdfbox/pdfbox/src/test/resources/org/apache/pdfbox/pdmodel/documentinterchange/logicalstructure/PDFBOX-6261-085992.pdf","page":1,"bounds":[242,623,373,637],"element":"Sect/Normal[3]","is":"right"},
       {"file":"apache/pdfbox/pdfbox/src/test/resources/org/apache/pdfbox/pdmodel/documentinterchange/logicalstructure/PDFBOX-6261-085992.pdf","page":1,"bounds":[195,706,420,720],"element":"Sect/Normal[1]","is":"wrong","why":"The name of the agency that sends the notice. The title is three lines below."},
-      {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/ClipPathLetterFilter-Test1.pdf","page":18,"bounds":[72,684,401,696],"element":"Document/Part[2]/Part/P[256]","is":"right"}
+      {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/ClipPathLetterFilter-Test1.pdf","page":18,"bounds":[72,684,401,696],"element":"Document/Part[2]/Part/P[256]","is":"right"},
+      {"file":"codeforamerica/court.atlantaga.gov/pdfs/fyi class description 2-28-2011.pdf","page":1,"bounds":[36,480,219,493],"element":"Sect/P[8]","is":"right"},
+      {"file":"canada-ca/PCTF-CCP/Version1_1/Previous_Doc_Versions/FOR-PUBLIC-REVIEW-PSP-PCTF-Version 1.1.pdf","page":1,"bounds":[66,537,508,563],"element":"Part/P[6]","is":"right"},
+      {"file":"canada-ca/ucvdcc/docs/DHS.ST.SVIP-Call-Preventing-Forgery-Interop-Test-Plan-Phase-1.pdf","page":7,"bounds":[66,255,195,268],"element":"Sect/P[75]","is":"right"},
+      {"file":"codeforamerica/court.atlantaga.gov/pdfs/ModuleIIIwebrev.3.27.17.pdf","page":1,"bounds":[36,379,203,392],"element":"Part/P[21]","is":"unclear","why":"A bold sentence that leads to a list. It can be a heading or a paragraph."},
+      {"file":"canada-ca/PCTF-CCP/Version1_0/Public Sector Profile of the PCTF Version 1.0 Recommendation Deck v0.6 (2019-07-04).pdf","page":21,"bounds":[172,497,549,521],"element":"Slide[21]/Textbox/P","is":"right"},
+      {"file":"GSA/COFFA.gov/assets/files/Uniform Guidance _Reference Guides FINAL 4-2024.pdf","page":1,"bounds":[65,602,111,613],"element":"Document/P[4]","is":"right"},
+      {"file":"canada-ca/ucvdcc/docs/2020-08-13 Tell-Us-Once-Prototype-Summary-Report (EN).pdf","page":38,"bounds":[60,496,497,524],"element":"Sect[38]/Textbox[1]/P","is":"right"},
+      {"file":"GSA/idmanagement.gov/docs/archived/fpki-fbca-cp-2305.pdf","page":1,"bounds":[90,525,342,538],"element":"Document/P[9]","is":"unclear","why":"A bold line of a form with a label and its value. It can be a heading or a paragraph."}
     ],
     "heading-text/paragraph": [
       {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/iron-ore-q2-q3-2013.pdf","page":7,"bounds":[34,67,477,136],"element":"Document/Article/Story[4]/NormalParagraphStyle/H3","is":"right"},
       {"file":"apache/tika/tika-parsers/tika-parsers-ml/tika-parser-nlp-module/src/test/resources/test-documents/testJournalParser.pdf","page":2,"bounds":[315,690,570,738],"element":"Part/H2[2]","is":"right"},
       {"file":"pdfcpu/pdfcpu/pkg/testdata/RA_CI.pdf","page":9,"bounds":[36,499,573,544],"element":"Document/Article/Story[6]/H1[8]","is":"right"},
-      {"file":"apache/tika/tika-parsers/tika-parsers-ml/tika-parser-nlp-module/src/test/resources/test-documents/testJournalParser.pdf","page":2,"bounds":[45,82,301,178],"element":"Part/H2[1]","is":"right"}
+      {"file":"apache/tika/tika-parsers/tika-parsers-ml/tika-parser-nlp-module/src/test/resources/test-documents/testJournalParser.pdf","page":2,"bounds":[45,82,301,178],"element":"Part/H2[1]","is":"right"},
+      {"file":"canada-ca/PCTF-CCP/docs/2019-09-00 IMSC-Public-Policy-Paper.pdf","page":12,"bounds":[72,608,542,696],"element":"Document/H1[9]","is":"right"},
+      {"file":"WorldHealthOrganization/smart-trust/input/images/PH4H_Letter_of_Application_SPANISH.pdf","page":5,"bounds":[72,618,504,656],"element":"Document/H3[1]","is":"right"},
+      {"file":"GSA/COFFA.gov/assets/files/Uniform Guidance _Reference Guides FINAL 4-2024.pdf","page":11,"bounds":[83,179,546,246],"element":"Document/H2[2]","is":"right"},
+      {"file":"GSA/COFFA.gov/assets/files/2 CFR Revised FAQs.pdf","page":21,"bounds":[72,596,541,678],"element":"Document/H4[84]","is":"wrong","why":"A question of a list of questions and answers. It is long, and still the heading of its answer."},
+      {"file":"canada-ca/PCTF-CCP/docs/RelatedPolicies/NIST.SP.800-63-3.pdf","page":21,"bounds":[71,413,542,604],"element":"Sect/List Paragraph[3]","is":"right"},
+      {"file":"WorldHealthOrganization/who-iris/uploads/9789240101197-eng/9789240101197-eng.pdf","page":42,"bounds":[55,468,535,518],"element":"Document/Article/Story[548]/H1","is":"right"}
+    ],
+    "heading-text/split": [
+      {"file":"etalab/site-aic-v2/site/static/img/suivi-et-évaluation-du-programme-eig.pdf","page":26,"bounds":[57,505,519,537],"element":"Document/H1[19]","is":"right"},
+      {"file":"codeforamerica/vita-min/app/lib/pdfs/md502CR-TY2023.pdf","page":2,"bounds":[389,624,538,633],"element":"Document/Article/Story[5]/Subhead_-_Chad_w_Rule[2]/Story/H3_[1]","is":"wrong","why":"Two labels of a form. The first belongs to one field, and the second to the columns below it."},
+      {"file":"worldbank/budget-and-expenditure-documents/Tanzania/Budget/Initial/2022/en-1646133327-The Citizens Budget for the Financial year 2021_21 FINAL.pdf","page":1,"bounds":[194,581,430,596],"element":"Document/H1[1]","is":"unclear","why":"The names of a country and of its ministry. They can be one heading or two."},
+      {"file":"codeforamerica/vita-min/app/lib/pdfs/md502CR-TY2023.pdf","page":8,"bounds":[37,150,131,160],"element":"Document/Article/Story[19]/Instructions_Subhead_-_Chad[7]","is":"wrong","why":"Two headings: part G, which is reserved, and part H."}
+    ],
+    "heading-text/title-level": [
+      {"file":"GSA/USSM/assets/files/downloads/fm/Financial-Business-Use-Cases-2024/FMCF-1_ FFM Functions and Activities_FY 2024 Release.pdf","page":1,"bounds":[61,423,425,454],"element":"Document/Title","is":"right"},
+      {"file":"GSA/USSM/assets/files/downloads/fm/Financial-Business-Use-Cases-2024/FMCF-2_FFM Business Use Cases 080 Apply-to-Perform_FY 2024 Release.pdf","page":1,"bounds":[60,350,636,381],"element":"Document/Title","is":"right"},
+      {"file":"GSA/USSM/assets/files/downloads/fm/Financial-Business-Use-Cases-2024/FMCF-2_FFM Business Use Cases 090 Hire-to-Retire_FY 2024 Release.pdf","page":1,"bounds":[53,352,586,383],"element":"Document/Title","is":"right"}
     ],
     "language-script/other": [
       {"file":"apache/tika/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDFVarious.pdf","page":1,"bounds":[72,183,204,194],"is":"right"},
@@ -117,7 +175,11 @@
       {"file":"openpreserve/format-corpus/variations/variations/application/pdf/lorem-ipsum.oo3.2.export-pdfa.pdf","page":1,"bounds":[57,264,541,737],"is":"right"},
       {"file":"pdfcpu/pdfcpu/pkg/testdata/The_Go_Language_Gigon-Odienne-Wartel.pdf","page":1,"bounds":[82,181,3233,2061],"is":"right"},
       {"file":"w3c/wcag/working-examples/pdf-link-alt-text/link-text-oo.pdf","page":1,"bounds":[57,676,327,689],"is":"right"},
-      {"file":"foliojs/pdfkit/examples/kitchen-sink-accessible.pdf","page":2,"bounds":[100,144,512,449],"is":"right"}
+      {"file":"foliojs/pdfkit/examples/kitchen-sink-accessible.pdf","page":2,"bounds":[100,144,512,449],"is":"right"},
+      {"file":"italia/pianotriennale-ict.italia.it/assets/pdf/2017-2019/all_3-Quadro_sinottico_spesa_PAC.pdf","page":34,"bounds":[57,283,536,732],"is":"right"},
+      {"file":"etalab/site-aic-v2/site/static/img/dinum_schemapluriannuel_2020.pdf","page":6,"bounds":[71,541,525,687],"is":"right"},
+      {"file":"italia/pianotriennale-ict.italia.it/assets/pdf/2017-2019/all_2-Strumenti_e_risorse_per_l_attuazionedel_Piano.pdf","page":3,"bounds":[57,155,538,719],"is":"right"},
+      {"file":"alphagov/government-service-design-manual/service-manual/assets/documents/print-forms/template-form.pdf","page":4,"bounds":[40,147,406,256],"is":"right"}
     ],
     "link-color/similar": [
       {"file":"apache/xmlgraphics-fop/fop/test/pdf/accessibility/pdf/links.pdf","page":1,"bounds":[171,111,239,122],"element":"Document/Part/Sect/P[3]/Span/Link","is":"right"},
@@ -129,7 +191,8 @@
       {"file":"apache/xmlgraphics-fop/fop/test/pdf/accessibility/pdf/links.pdf","page":1,"bounds":[58,197,76,208],"element":"Document/Part/Sect/P[1]/Span/Link","is":"right"},
       {"file":"openpreserve/format-corpus/pdfCabinetOfHorrors/webCapture.pdf","page":2,"bounds":[17,499,119,507],"is":"right"},
       {"file":"openpreserve/format-corpus/jhove-errors/PDF-HUL-149/iep-as-published.pdf","page":9,"bounds":[227,534,258,542],"is":"right"},
-      {"file":"openpreserve/format-corpus/pdfCabinetOfHorrors/webCapture.pdf","page":3,"bounds":[163,750,208,758],"is":"unclear","why":"A row of links in the footer. The lines between them also show that they are links."}
+      {"file":"openpreserve/format-corpus/pdfCabinetOfHorrors/webCapture.pdf","page":3,"bounds":[163,750,208,758],"is":"unclear","why":"A row of links in the footer. The lines between them also show that they are links."},
+      {"file":"canada-ca/PCTF-CCP/docs/RelatedPolicies/NIST.SP.800-63-3.pdf","page":38,"bounds":[440,383,542,397],"element":"Sect/Normal[145]/Link","is":"right"}
     ],
     "link-name/missing": [
       {"file":"pdfcpu/pdfcpu/pkg/testdata/adobeImplOfPDFSpec.pdf","page":10,"bounds":[331,623,532,635],"is":"right"},
@@ -141,7 +204,13 @@
       {"file":"mozilla/pdf.js/test/pdfs/smaskdim.pdf","page":1,"bounds":[273,268,358,281],"is":"right"},
       {"file":"mozilla/pdf.js/test/pdfs/pdfjs_wikipedia.pdf","page":1,"bounds":[404,485,569,498],"is":"right"},
       {"file":"mozilla/pdf.js/test/pdfs/bug1868759.pdf","page":1,"bounds":[265,330,384,345],"is":"right"},
-      {"file":"pdfcpu/pdfcpu/pkg/testdata/adobe_supplement_iso32000_1.pdf","page":8,"bounds":[36,63,189,80],"is":"right"}
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/adobe_supplement_iso32000_1.pdf","page":8,"bounds":[36,63,189,80],"is":"right"},
+      {"file":"etalab/site-aic-v2/site/static/img/quelques-chiffres-clés-des-défis-eig.pdf","page":1,"bounds":[42,439,160,507],"is":"right"},
+      {"file":"GSA/Assets.Section508.gov/assets/files/assessment/2019-2023/2021 Spring Section 508 Program Maturity Report - Executive Summary.pdf","page":9,"bounds":[392,39,481,49],"is":"right"},
+      {"file":"alphagov/government-service-design-manual/service-manual/assets/documents/Infographics_Guide.pdf","page":16,"bounds":[427,167,461,186],"is":"right"},
+      {"file":"usds/techfar-hub-website-v3/tech-far-hub/static/assets/8(a)/USDS-HowTo8a.pdf","page":3,"bounds":[144,632,224,647],"is":"right"},
+      {"file":"italia/designers.italia.it/static/files/resources/community/materiali-di-disseminazione/insegnare-design-per-la-pa/DI-Progettare-servizi-pubblici-virtuosi---presentazione.pdf","page":36,"bounds":[659,275,819,291],"is":"right"},
+      {"file":"WorldHealthOrganization/who-iris/uploads/9789241548960-eng/iris-capture/WHO-handbook-for-guideline-development-info.pdf","page":3,"bounds":[446,656,473,684],"is":"right"}
     ],
     "list-label/in-body": [
       {"file":"LaurenzV/hayro/tests/pdfs/custom/font_truetype_slow_post_lookup.pdf","page":2,"bounds":[72,141,542,269],"element":"Sect/L[11]","is":"right"},
@@ -153,7 +222,15 @@
       {"file":"pdfcpu/pdfcpu/pkg/testdata/go.pdf","page":20,"bounds":[40,49,726,454],"element":"Slide[20]/Textbox[2]/L","is":"right"},
       {"file":"w3c/wcag/working-examples/pdf-bookmarks/bookmarks.pdf","page":2,"bounds":[90,540,439,587],"element":"Document/L[1]","is":"right"},
       {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/459011.pdf","page":31,"bounds":[108,579,525,695],"element":"Sect[7]/L[15]","is":"right"},
-      {"file":"pdfcpu/pdfcpu/pkg/testdata/xdp_2.0.pdf","page":11,"bounds":[60,115,572,187],"element":"Sect[4]/L[7]","is":"right"}
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/xdp_2.0.pdf","page":11,"bounds":[60,115,572,187],"element":"Sect[4]/L[7]","is":"right"},
+      {"file":"CDCgov/influenza-resources/docs/laboratory/LP-516Rev00D - DNA Quantification with Qubit ds DNA High Sensitivity Kit.pdf","page":3,"bounds":[41,557,571,684],"element":"Document/L[3]","is":"right"},
+      {"file":"GSA/COFFA.gov/_unpublished/wp-content/2021/11/November Innovation Exchange UEI - Nov 18 2021.pdf","page":4,"bounds":[384,123,661,220],"element":"Slide[4]/TextBox[3]/L","is":"right"},
+      {"file":"codeforamerica/vita-min/app/lib/pdfs/f1040-TY2021.pdf","page":1,"bounds":[33,231,85,357],"element":"Document/Page[1]/Sect/Sect[9]/L","is":"right"},
+      {"file":"italia/pianotriennale-ict.italia.it/assets/pdf/2017-2019/all_3-Quadro_sinottico_spesa_PAC.pdf","page":6,"bounds":[71,602,537,695],"element":"Document/L[2]","is":"right"},
+      {"file":"canada-ca/ucvdcc/docs/isc_call_for_proposals_en578-170003_c_call_002.pdf","page":22,"bounds":[132,81,487,215],"element":"Part/Table[9]/TR[2]/TD[1]/L","is":"right"},
+      {"file":"usds/techfar-hub-website-v3/tech-far-hub/static/assets/files/CreateAnInspritingProductVisionF.pdf","page":2,"bounds":[72,269,308,326],"element":"Sect/L[2]","is":"right"},
+      {"file":"etalab/site-aic-v2/site/static/img/quelques-chiffres-clés-des-défis-eig.pdf","page":10,"bounds":[82,64,868,350],"element":"Slide[10]/Textbox[2]/L","is":"right"},
+      {"file":"italia/ansc/docs/Note/SpecificheTecnicheServiziCooperativiJWT/SpecificheTecnicheServiziCooperativiJWT_v1.1.0.pdf","page":27,"bounds":[120,626,528,771],"element":"Document/Table[16]/TBody/TR[1]/TD[2]/L","is":"right"}
     ],
     "list-tagging/paragraphs": [
       {"file":"apache/tika/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDF_XFA_govdocs1_258578.pdf","page":1,"bounds":[36,425,471,443],"element":"Document/Article/Story[6]/NormalParagraphStyle[7]","is":"unclear","why":"Numbered rows of a form. A table fits better than a list."},
@@ -164,7 +241,16 @@
       {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/ClipPathLetterFilter-Test1.pdf","page":23,"bounds":[72,118,244,131],"element":"Document/Part[2]/Part/P[390]","is":"right"},
       {"file":"pdfcpu/pdfcpu/pkg/testdata/adobeImplOfPDFSpec.pdf","page":8,"bounds":[252,569,549,604],"element":".../_5Head[2]/_TableAnchor/Span/Table/TableBody/TR/TD[3]/_Bullet1[1]","is":"right"},
       {"file":"LaurenzV/hayro/tests/pdfs/custom/font_truetype_slow_post_lookup.pdf","page":6,"bounds":[90,604,542,686],"element":"Sect/Normal[43]","is":"right"},
-      {"file":"apache/pdfbox/tools/src/test/resources/org/apache/pdfbox/testPDFPackage.pdf","page":1,"bounds":[94,216,282,232],"element":"Document[1]/Article[1]/Story/NormalParagraphStyle[5]","is":"right"}
+      {"file":"apache/pdfbox/tools/src/test/resources/org/apache/pdfbox/testPDFPackage.pdf","page":1,"bounds":[94,216,282,232],"element":"Document[1]/Article[1]/Story/NormalParagraphStyle[5]","is":"right"},
+      {"file":"worldbank/budget-and-expenditure-documents/Kiribati/Budget/Initial/2022/AS APPROVED DB2022_30.11.21.pdf","page":26,"bounds":[72,295,539,306],"element":"Document/P[183]","is":"right"},
+      {"file":"canada-ca/ucvdcc/docs/2020-08-13 Tell-Us-Once-Prototype-Summary-Report (EN).pdf","page":31,"bounds":[163,377,199,419],"element":"Sect[31]/Textbox[3]/P[1]","is":"right"},
+      {"file":"codeforamerica/vita-min/app/lib/pdfs/md502CR-TY2023.pdf","page":3,"bounds":[36,538,554,552],"element":"Document/Article/Story[16]/Normal[8]","is":"right"},
+      {"file":"worldbank/budget-and-expenditure-documents/Papua Nueva Guinea/Execution/2018 Final Budget Outcome (1).pdf","page":47,"bounds":[78,399,406,408],"element":"Part/Table[32]/TR[24]/TD/P[1]","is":"right"},
+      {"file":"usds/techfar-hub-website-v3/tech-far-hub/static/assets/files/TechFAR Handbook_2014-08-07.pdf","page":23,"bounds":[72,379,283,390],"element":"Part/P[252]","is":"right"},
+      {"file":"etalab/data_pass/public/cgus/dgfip/cgu_api_sfip_r2p_bac_a_sable_2025_v3.0.pdf","page":3,"bounds":[63,281,540,311],"element":"Document/P[45]","is":"wrong","why":"A table of contents, and no list. It needs a `TOC`."},
+      {"file":"codeforamerica/court.atlantaga.gov/pdfs/ModuleIIIwebrev.3.27.17.pdf","page":1,"bounds":[72,365,374,378],"element":"Part/P[22]","is":"right"},
+      {"file":"canada-ca/ucvdcc/docs/isc_call_for_proposals_en578-170003_c_call_002.pdf","page":46,"bounds":[476,158,923,223],"element":"Part/Table[20]/TR[5]/TD[2]/P[7]","is":"right"},
+      {"file":"SuffolkLITLab/massaccess/html_output/2020-09-02_13.30/pdfs/Temporary_Restraining_Order.pdf","page":6,"bounds":[72,559,448,571],"element":"Part/P[39]","is":"right"}
     ],
     "list-tagging/split": [
       {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/486832.pdf","page":11,"bounds":[144,357,543,463],"element":"Part/Sect[1]/Sect[4]/L[7]/L[1]","is":"right"},
@@ -176,7 +262,15 @@
       {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/459011.pdf","page":16,"bounds":[90,609,502,623],"element":"Sect[5]/L[12]","is":"right"},
       {"file":"LaurenzV/hayro/tests/pdfs/custom/font_truetype_slow_post_lookup.pdf","page":3,"bounds":[94,343,542,444],"element":"Sect/L[15]","is":"right"},
       {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/459011.pdf","page":15,"bounds":[90,318,512,373],"element":"Sect[5]/L[6]","is":"right"},
-      {"file":"LaurenzV/hayro/tests/pdfs/custom/font_truetype_slow_post_lookup.pdf","page":1,"bounds":[72,472,542,622],"element":"Sect/L[1]","is":"right"}
+      {"file":"LaurenzV/hayro/tests/pdfs/custom/font_truetype_slow_post_lookup.pdf","page":1,"bounds":[72,472,542,622],"element":"Sect/L[1]","is":"right"},
+      {"file":"GSA/idmanagement.gov/docs/apl-10108-tyco-validation.pdf","page":3,"bounds":[112,563,392,640],"element":"Document/L[2]","is":"right"},
+      {"file":"etalab/site-aic-v2/site/static/img/suivi-et-évaluation-du-programme-eig.pdf","page":9,"bounds":[74,235,556,308],"element":"Document/L[5]","is":"right"},
+      {"file":"GSA/Assets.Section508.gov/assets/files/IAAF 2023 Call for Proposals.pdf","page":2,"bounds":[90,78,532,533],"element":"Sect/L[2]","is":"right"},
+      {"file":"italia/pianotriennale-ict.italia.it/assets/pdf/2017-2019/all_3-Quadro_sinottico_spesa_PAC.pdf","page":6,"bounds":[71,178,536,223],"element":"Document/L[3]","is":"right"},
+      {"file":"GSA/COFFA.gov/_unpublished/wp-content/2021/10-24-reducing-administrative-burden-a-states-perspective.pdf","page":24,"bounds":[55,365,888,411],"element":"Slide[24]/TextBox[1]/L[1]","is":"right"},
+      {"file":"italia/designers.italia.it/static/files/resources/DTD-webinar-informativa-trattamento-dati.pdf","page":1,"bounds":[72,327,527,412],"element":"Document/L[1]","is":"right"},
+      {"file":"GSA/COFFA.gov/assets/files/Uniform Guidance _Reference Guides FINAL 4-2024.pdf","page":11,"bounds":[83,121,538,179],"element":"Document/L[23]","is":"right"},
+      {"file":"canada-ca/PCTF-CCP/Version1_1/Previous_Doc_Versions/FOR-PUBLIC-REVIEW-PSP-PCTF-Version 1.1.pdf","page":17,"bounds":[54,177,524,222],"element":"Part/L[11]","is":"right"}
     ],
     "note-label/missing": [
       {"file":"apache/xmlgraphics-fop/fop/test/pdf/accessibility/pdf/complete.pdf","page":4,"bounds":[10,11,234,123],"element":"Document/Part[2]/Sect[3]/P[1]/Note","is":"right"},
@@ -188,7 +282,16 @@
       {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/176446.pdf","page":11,"bounds":[79,62,424,76],"element":"Sect/Footnote[6]","is":"right"},
       {"file":"apache/xmlgraphics-fop/fop/test/pdf/accessibility/pdf/complete.pdf","page":1,"bounds":[10,11,234,195],"element":"Document/Part[1]/Sect[3]/P[2]/Note","is":"right"},
       {"file":"pdfcpu/pdfcpu/pkg/testdata/Hybrid-PDF.pdf","page":1,"bounds":[57,57,533,100],"element":"Document/Div/Note[2]","is":"right"},
-      {"file":"openpreserve/format-corpus/jhove-errors/PDF-HUL-80/Rosen--Caring-Work.pdf","page":8,"bounds":[108,170,476,181],"element":"Document/Sect[4]/P[5]/Span[1]/Note","is":"right"}
+      {"file":"openpreserve/format-corpus/jhove-errors/PDF-HUL-80/Rosen--Caring-Work.pdf","page":8,"bounds":[108,170,476,181],"element":"Document/Sect[4]/P[5]/Span[1]/Note","is":"right"},
+      {"file":"italia/ansc/docs/Note/SpecificheTecnicheServiziCooperativiJWT/SpecificheTecnicheServiziCooperativiJWT_v1.1.0.pdf","page":12,"bounds":[78,83,521,178],"element":"Document/Footnote[2]","is":"right"},
+      {"file":"uscensusbureau/the-opportunity-project/files/2016-ed.pdf","page":1,"bounds":[102,742,267,756],"element":"Note","is":"wrong","why":"The `Note` has nothing but blanks, so there is no note."},
+      {"file":"usds/techfar-hub-website-v3/tech-far-hub/static/assets/DITAP.mdx/FAC_C_Digital_Services_Update_8-2021.pdf","page":1,"bounds":[70,37,520,147],"element":"Sect/Footnote","is":"right"},
+      {"file":"italia/pianotriennale-ict.italia.it/assets/pdf/2017-2019/all_1-Il_contesto_di_riferimento_del_Piano_Triennale.pdf","page":6,"bounds":[57,58,535,159],"element":"Document/Footnote[3]","is":"right"},
+      {"file":"canada-ca/PCTF-CCP/Version1_1/Previous_Doc_Versions/FOR-PUBLIC-REVIEW-PSP-PCTF-Version 1.1.pdf","page":17,"bounds":[90,78,524,138],"element":"Part/Footnote[3]","is":"right"},
+      {"file":"italia/pianotriennale-ict.italia.it/assets/pdf/2017-2019/all_3-Quadro_sinottico_spesa_PAC.pdf","page":11,"bounds":[57,73,409,128],"element":"Document/Footnote[3]","is":"right"},
+      {"file":"WorldHealthOrganization/who-iris/uploads/9789240101197-eng/9789240101197-eng.pdf","page":65,"bounds":[36,334,45,346],"element":"Document/Article/Story[948]/Endnotes[38]/Note","is":"right"},
+      {"file":"SuffolkLITLab/massaccess/html_output/2020-06-09_11.35/pdfs/Housing_Stay_of_Execution.pdf","page":2,"bounds":[72,69,559,103],"element":"Part/Footnote","is":"right"},
+      {"file":"GSA/COFFA.gov/assets/files/3-11-2025 COFFA Memo - Single Audit Extension.pdf","page":1,"bounds":[72,72,542,164],"element":"Document/Sect/Footnote","is":"right"}
     ],
     "note-reference/none": [
       {"file":"apache/xmlgraphics-fop/fop/test/pdf/1.5/test.pdf","page":1,"bounds":[10,11,234,195],"element":"Document/Part[1]/Sect[3]/P[2]/Note","is":"right"},
@@ -197,12 +300,25 @@
       {"file":"apache/xmlgraphics-fop/fop/test/pdf/accessibility/pdf/side-regions.pdf","page":2,"bounds":[52,14,98,78],"element":"Document/Part/Sect[12]/P[2]/Note","is":"right"},
       {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-5792-240045.pdf","page":5,"bounds":[90,84,527,358],"element":"Sect/Endnote","is":"right"},
       {"file":"openpreserve/format-corpus/jhove-errors/PDF-HUL-80/Rosen--Caring-Work.pdf","page":10,"bounds":[108,170,295,181],"element":"Document/Sect[5]/P[5]/Span[2]/Note","is":"right"},
-      {"file":"openpreserve/format-corpus/jhove-errors/PDF-HUL-80/Rosen--Caring-Work.pdf","page":7,"bounds":[108,84,476,95],"element":"Document/Sect[4]/P[4]/Span[2]/Note","is":"right"}
+      {"file":"openpreserve/format-corpus/jhove-errors/PDF-HUL-80/Rosen--Caring-Work.pdf","page":7,"bounds":[108,84,476,95],"element":"Document/Sect[4]/P[4]/Span[2]/Note","is":"right"},
+      {"file":"italia/pianotriennale-ict.italia.it/assets/pdf/2017-2019/all_4-Quadro_sinottico_progetti_PAC.pdf","page":5,"bounds":[57,99,511,135],"element":"Document/Footnote[2]","is":"right"},
+      {"file":"italia/ansc/docs/Note/SpecificheTecnicheServiziCooperativiJWT/SpecificheTecnicheServiziCooperativiJWT_v1.1.0.pdf","page":18,"bounds":[78,83,481,96],"element":"Document/Footnote[4]","is":"right"},
+      {"file":"italia/pianotriennale-ict.italia.it/assets/pdf/2017-2019/all_1-Il_contesto_di_riferimento_del_Piano_Triennale.pdf","page":7,"bounds":[57,58,514,77],"element":"Document/Footnote[4]","is":"right"},
+      {"file":"canada-ca/PCTF-CCP/Version1_1/Previous_Doc_Versions/FOR-PUBLIC-REVIEW-PSP-PCTF-Version 1.1.pdf","page":22,"bounds":[90,78,524,126],"element":"Part/Footnote[5]","is":"right"},
+      {"file":"usds/techfar-hub-website-v3/tech-far-hub/static/assets/files/TechFAR Handbook_2014-08-07.pdf","page":20,"bounds":[72,86,516,148],"element":"Part/Footnote[10]","is":"right"},
+      {"file":"canada-ca/PCTF-CCP/Version1_1/PSP-PCTF-V1.1-Consultation-Draft-FR.pdf","page":13,"bounds":[90,103,348,115],"element":"Document/Footnote[3]","is":"right"},
+      {"file":"SuffolkLITLab/massaccess/html_output/2020-06-09_11.35/pdfs/Housing_Stay_of_Execution.pdf","page":2,"bounds":[72,69,559,103],"element":"Part/Footnote","is":"right"},
+      {"file":"uscensusbureau/the-opportunity-project/files/2016-ed.pdf","page":1,"bounds":[102,742,267,756],"element":"Note","is":"wrong","why":"The `Note` has nothing but blanks, so there is no note."}
     ],
     "off-page-content/tagged": [
       {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/cropped-and-rotated.pdf","page":1,"bounds":[0,829,2,840],"is":"right"},
       {"file":"ajrcarey/pdfium-render/test/signatures-test.pdf","page":1,"bounds":[-1485,756,-1424,768],"is":"right"},
-      {"file":"openpreserve/format-corpus/jhove-errors/PDF-HUL-114/MOZILLA-1671648-0.pdf","page":1,"bounds":[72,549,540,725],"is":"wrong","why":"The text is on the page. The page box has its corners in another order."}
+      {"file":"openpreserve/format-corpus/jhove-errors/PDF-HUL-114/MOZILLA-1671648-0.pdf","page":1,"bounds":[72,549,540,725],"is":"wrong","why":"The text is on the page. The page box has its corners in another order."},
+      {"file":"codeforamerica/court.atlantaga.gov/pdfs/ModuleIIIwebrev.3.27.17.pdf","page":1,"bounds":[-54,130,-51,144],"is":"wrong","why":"Only a blank lies outside of the page. Nobody hears it."},
+      {"file":"GSA/CFO.gov/wp-content-2/Supplemental-Data-Call-2020/NRC.pdf","page":5,"bounds":[699,457,702,470],"is":"wrong","why":"Only a blank lies outside of the page. Nobody hears it."},
+      {"file":"italia/pianotriennale-ict.italia.it/assets/pdf/2017-2019/all_5-Paniere_dataset_open_data.pdf","page":20,"bounds":[728,-110,730,-99],"is":"wrong","why":"Only a blank lies outside of the page. Nobody hears it."},
+      {"file":"GSA/CFO.gov/wp-content-2/Supplemental-Data-Call-2020/DOE.pdf","page":7,"bounds":[699,159,702,172],"is":"wrong","why":"Only a blank lies outside of the page. Nobody hears it."},
+      {"file":"codeforamerica/court.atlantaga.gov/pdfs/ModuleIIIwebrev.3.27.17.pdf","page":1,"bounds":[-54,117,-51,130],"is":"wrong","why":"Only a blank lies outside of the page. Nobody hears it."}
     ],
     "paragraph-text/several": [
       {"file":"mozilla/pdf.js/test/pdfs/issue14130.pdf","page":1,"bounds":[72,655,539,669],"element":"Document/Div/P","is":"right"},
@@ -214,7 +330,11 @@
       {"file":"pdfcpu/pdfcpu/pkg/testdata/go.pdf","page":22,"bounds":[40,133,96,155],"element":"Slide[22]/Textbox[2]","is":"right"},
       {"file":"openpreserve/format-corpus/pdfCabinetOfHorrors/webCapture.pdf","page":2,"bounds":[17,477,55,487],"element":"Document/Article","is":"right"},
       {"file":"pdfcpu/pdfcpu/pkg/testdata/signatures/adbe.x509.rsa_sha1/sample01.pdf","page":3,"bounds":[485,626,592,638],"element":"Document/Article","is":"right"},
-      {"file":"ajrcarey/pdfium-render/test/annotations-test.pdf","page":6,"bounds":[69,218,519,229],"element":"Document/Article","is":"right"}
+      {"file":"ajrcarey/pdfium-render/test/annotations-test.pdf","page":6,"bounds":[69,218,519,229],"element":"Document/Article","is":"right"},
+      {"file":"WorldHealthOrganization/who-iris/uploads/9789240120747-eng/9789240120747-eng.pdf","page":4,"bounds":[74,136,340,149],"element":"Document/Article/Story[3]/Bodycopy[11]","is":"right"},
+      {"file":"GSA/Assets.Section508.gov/assets/files/assessment/2019-2023/2021 Spring Section 508 Program Maturity Report - Executive Summary.pdf","page":2,"bounds":[72,110,96,125],"element":"Document/Slide[2]/TextBox[2]/P[2]","is":"right"},
+      {"file":"usds/techfar-hub-website-v3/tech-far-hub/static/assets/files/rainbo-case-study.pdf","page":2,"bounds":[72,373,260,386],"element":"Document/NonStruct/Div[2]/NonStruct","is":"right"},
+      {"file":"GSA/Assets.Section508.gov/assets/files/assessment/2019-2023/2019 Autumn Section 508 Program Maturity Report - Executive Summary.pdf","page":6,"bounds":[90,618,108,630],"element":"Document/L[3]/LI[4]/LBody","is":"right"}
     ],
     "paragraph-text/split": [
       {"file":"mozilla/pdf.js/test/pdfs/issue9972-1.pdf","page":1,"bounds":[9,597,543,668],"element":"Part/P[1]","is":"right"},
@@ -226,7 +346,15 @@
       {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-4417-054080.pdf","page":1,"bounds":[54,538,545,544],"element":"Document/Article_A/TextSection/_Txt[29]","is":"right"},
       {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/459011.pdf","page":39,"bounds":[109,691,487,702],"element":"Sect[7]/Normal[227]","is":"right"},
       {"file":"openpreserve/format-corpus/jhove-errors/PDF-HUL-80/Rosen--Caring-Work.pdf","page":8,"bounds":[72,72,536,309],"element":"Document/Sect[4]/P[8]","is":"right"},
-      {"file":"openpreserve/format-corpus/jhove-errors/PDF-HUL-126/drafts_David-Cyberstructure_Washington(Brussels-5)+2figs.pdf","page":1,"bounds":[157,413,437,426],"element":"Document/Sect[1]/P[26]","is":"right"}
+      {"file":"openpreserve/format-corpus/jhove-errors/PDF-HUL-126/drafts_David-Cyberstructure_Washington(Brussels-5)+2figs.pdf","page":1,"bounds":[157,413,437,426],"element":"Document/Sect[1]/P[26]","is":"right"},
+      {"file":"italia/pianotriennale-ict.italia.it/assets/pdf/2017-2019/all_3-Quadro_sinottico_spesa_PAC.pdf","page":13,"bounds":[57,77,533,90],"element":"Document/P[68]","is":"right"},
+      {"file":"usds/techfar-hub-website-v3/tech-far-hub/static/assets/files/TechFAR Handbook_2014-08-07.pdf","page":17,"bounds":[72,133,538,190],"element":"Part/P[187]","is":"right"},
+      {"file":"GSA/idmanagement.gov/docs/archived/fpki-common-cp-2501.pdf","page":2,"bounds":[72,475,522,488],"element":"Document/P[40]","is":"right"},
+      {"file":"alphagov/government-service-design-manual/service-manual/assets/documents/digital-service-standard.pdf","page":1,"bounds":[489,582,754,615],"element":"Document/Article/Story[15]/NormalParagraphStyle[1]","is":"right"},
+      {"file":"cfpb/regulation-b-form-files/print_es/Form C-4_es.pdf","page":1,"bounds":[36,706,528,721],"element":"Document/Article/Story[1]/body_[2]","is":"right"},
+      {"file":"canada-ca/ucvdcc/docs/isc_call_for_proposals_en578-170003_c_call_002.pdf","page":41,"bounds":[108,97,533,120],"element":"Part/P[684]","is":"right"},
+      {"file":"worldbank/budget-and-expenditure-documents/Malawi/Budget/Initial/2021/Budget in Brief 2020-21 (1).pdf","page":1,"bounds":[324,66,525,176],"element":"Part/P[21]","is":"right"},
+      {"file":"worldbank/budget-and-expenditure-documents/Papua Nueva Guinea/Execution/2018 Final Budget Outcome (1).pdf","page":6,"bounds":[72,76,542,126],"element":"Part/P[89]","is":"right"}
     ],
     "reading-order/across-columns": [
       {"file":"mozilla/pdf.js/test/pdfs/issue9972-2.pdf","page":1,"bounds":[11,300,564,310],"element":"Part/Sect/P[7]","is":"wrong","why":"Questions with the answers \"yes\" and \"no\" next to them are read row by row."},
@@ -235,12 +363,24 @@
       {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/225189.pdf","page":1,"bounds":[54,674,506,684],"element":"Sect/Body Text 2[5]","is":"right"}
     ],
     "reading-order/upwards": [
-      {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/path_ext_oddeven.pdf","page":1,"bounds":[467,653,496,664],"element":"Document/Textbox[3]/P","is":"wrong","why":"Labels in a drawing, which have no order from the top to the bottom."}
+      {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/path_ext_oddeven.pdf","page":1,"bounds":[467,653,496,664],"element":"Document/Textbox[3]/P","is":"wrong","why":"Labels in a drawing, which have no order from the top to the bottom."},
+      {"file":"etalab/site-aic-v2/site/static/img/quelques-chiffres-clés-des-défis-eig.pdf","page":6,"bounds":[535,172,549,186],"element":"Slide[6]/Chart/Textbox[8]/P","is":"wrong","why":"The values of a bar chart, which have no order from the top to the bottom."},
+      {"file":"canada-ca/ucvdcc/docs/2020-08-13 Tell-Us-Once-Prototype-Summary-Report (EN).pdf","page":9,"bounds":[140,275,243,293],"element":"Sect[9]/Textbox[2]/P","is":"right"},
+      {"file":"GSA/COFFA.gov/_unpublished/wp-content/2021/10-24-reducing-administrative-burden-a-states-perspective.pdf","page":23,"bounds":[307,492,598,523],"element":"Slide[23]/TextBox[2]/P","is":"right"},
+      {"file":"etalab/site-aic-v2/site/static/img/suivi-et-évaluation-du-programme-eig.pdf","page":13,"bounds":[367,202,379,215],"element":"Document/Textbox[22]/P","is":"right"},
+      {"file":"canada-ca/ucvdcc/docs/DHS.ST.SVIP-Call-Preventing-Forgery-Interop-Test-Plan-Phase-1.pdf","page":1,"bounds":[149,309,540,455],"element":"Sect/TextBox[2]/P[1]","is":"right"},
+      {"file":"WorldHealthOrganization/who-iris/uploads/9789240101197-eng/9789240101197-eng.pdf","page":32,"bounds":[93,752,279,770],"element":"Document/Article/Story[300]/Step_title","is":"right"},
+      {"file":"GSA/USSM/assets/files/Phase 1 Tollgate Review8.30.18.pdf","page":17,"bounds":[29,455,650,477],"element":"Slide[17]/Textbox[2]/P","is":"right"},
+      {"file":"canada-ca/PCTF-CCP/Version1_0/Public Sector Profile of the PCTF Version 1.0 Recommendation Deck v0.6 (2019-07-04).pdf","page":6,"bounds":[96,245,324,259],"element":"Slide[6]/Textbox[10]/P","is":"right"},
+      {"file":"etalab/site-aic-v2/site/static/img/quelques-chiffres-clés-des-défis-eig.pdf","page":3,"bounds":[722,94,729,108],"element":"Slide[3]/Chart/Textbox[3]/P","is":"wrong","why":"The values of a bar chart, which have no order from the top to the bottom."}
     ],
     "role-map-meaning/caption": [
       {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/459011.pdf","page":32,"bounds":[126,543,479,556],"element":"Sect[7]/Table Caption[2]","is":"right"},
       {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/459011.pdf","page":16,"bounds":[180,426,327,438],"element":"Sect[5]/Table Caption","is":"right"},
-      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/459011.pdf","page":31,"bounds":[145,541,471,553],"element":"Sect[7]/Table Caption[1]","is":"right"}
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/459011.pdf","page":31,"bounds":[145,541,471,553],"element":"Sect[7]/Table Caption[1]","is":"right"},
+      {"file":"canada-ca/PCTF-CCP/docs/RelatedPolicies/NIST.SP.800-63-3.pdf","page":55,"bounds":[72,499,130,512],"element":"Sect/Caption,Figure,Caption Char3,Cap[10]","is":"wrong","why":"The style is used for its looks. The text is a term of a glossary, and no caption."},
+      {"file":"canada-ca/PCTF-CCP/docs/RelatedPolicies/NIST.SP.800-63-3.pdf","page":35,"bounds":[72,265,205,277],"element":"Sect/Caption,Figure,Caption Char3,Cap[5]","is":"wrong","why":"The style is used for its looks. The text is a heading, and no caption."},
+      {"file":"canada-ca/PCTF-CCP/docs/RelatedPolicies/NIST.SP.800-63-3.pdf","page":54,"bounds":[72,196,210,209],"element":"Sect/Caption,Figure,Caption Char3,Cap[9]","is":"wrong","why":"The style is used for its looks. The text is a term of a glossary, and no caption."}
     ],
     "role-map-meaning/heading": [
       {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/495712.pdf","page":6,"bounds":[43,560,338,573],"element":"Sect[6]/heading 2","is":"right"},
@@ -252,7 +392,11 @@
       {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/436840.pdf","page":10,"bounds":[98,604,519,626],"element":"Sect/h1-LMS[2]","is":"right"},
       {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/436857.pdf","page":1,"bounds":[90,203,284,218],"element":"Sect[1]/Sect[2]/h3-LMS-TASK[3]","is":"right"},
       {"file":"pdfcpu/pdfcpu/pkg/testdata/adobe_supplement_iso32000_1.pdf","page":4,"bounds":[36,723,97,742],"element":"Document/Article/Story[5]/Heading_1_-_Numbered","is":"right"},
-      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/495712.pdf","page":1,"bounds":[425,711,521,724],"element":"Sect[1]/TextBox[2]/heading 1","is":"wrong","why":"The heading style is used for its looks. The text is an address."}
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/495712.pdf","page":1,"bounds":[425,711,521,724],"element":"Sect[1]/TextBox[2]/heading 1","is":"wrong","why":"The heading style is used for its looks. The text is an address."},
+      {"file":"canada-ca/PCTF-CCP/docs/RelatedPolicies/NIST.SP.800-63-3.pdf","page":37,"bounds":[170,523,445,534],"element":"Sect/Heading 2[9]","is":"wrong","why":"The heading style is used for its looks. The text is the caption of a table."},
+      {"file":"WorldHealthOrganization/who-iris/uploads/9789240120747-eng/9789240120747-eng.pdf","page":20,"bounds":[116,688,155,704],"element":"Document/Article/Story[28]/heading_2[1]","is":"right"},
+      {"file":"alphagov/government-service-design-manual/service-manual/assets/documents/print-forms/template-form.pdf","page":11,"bounds":[40,762,201,806],"element":"Document/Article/Story[67]/Heading_2","is":"right"},
+      {"file":"canada-ca/PCTF-CCP/docs/RelatedPolicies/NIST.SP.800-63-3.pdf","page":26,"bounds":[72,482,234,495],"element":"Sect/Heading 1[5]","is":"right"}
     ],
     "running-header/tagged": [
       {"file":"pdfcpu/pdfcpu/pkg/testdata/RA_CI.pdf","page":2,"bounds":[362,770,576,778],"element":"Document/Article/Story[1]/Putting_It_All_/Span","is":"right"},
@@ -264,7 +408,14 @@
       {"file":"pdfcpu/pdfcpu/pkg/testdata/RA_CI.pdf","page":10,"bounds":[362,770,576,778],"element":"Document/Article/Story[1]/Putting_It_All_/Span","is":"right"},
       {"file":"apache/xmlgraphics-fop/fop/test/pdf/accessibility/pdf/side-regions.pdf","page":2,"bounds":[58,91,92,96],"element":"Document/Part/Sect[3]/P","is":"right"},
       {"file":"pdfcpu/pdfcpu/pkg/testdata/signatures/adbe.pkcs7.detached/usageRights.pdf","page":4,"bounds":[552,746,576,758],"element":"Document/Page[4]/Sect/Sect[1]/Div[2]/P","is":"right"},
-      {"file":"apache/xmlgraphics-fop/fop/test/pdf/accessibility/pdf/complete.pdf","page":2,"bounds":[306,201,310,211],"element":"Document/Part[1]/Sect[1]/P/Quote","is":"right"}
+      {"file":"apache/xmlgraphics-fop/fop/test/pdf/accessibility/pdf/complete.pdf","page":2,"bounds":[306,201,310,211],"element":"Document/Part[1]/Sect[1]/P/Quote","is":"right"},
+      {"file":"GSA/COFFA.gov/_unpublished/wp-content/2021/11/November Innovation Exchange UEI - Nov 18 2021.pdf","page":15,"bounds":[16,366,446,387],"element":"Slide[15]/TextBox/P","is":"wrong","why":"The title of the slide. The titles of the next slides only differ in a number."},
+      {"file":"canada-ca/ucvdcc/docs/2020-08-13 Tell-Us-Once-Prototype-Summary-Report (EN).pdf","page":24,"bounds":[232,496,328,524],"element":"Sect[24]/Textbox[1]/P/Span[3]","is":"wrong","why":"The end of the title of the slide."},
+      {"file":"canada-ca/ucvdcc/final/SecureKey-UCVDCC-showcase.pdf","page":9,"bounds":[920,14,926,27],"element":"Sect[9]/Textbox[2]/P/Span","is":"right"},
+      {"file":"italia/designers.italia.it/static/files/resources/community/materiali-di-disseminazione/insegnare-design-per-la-pa/DI-Progettare-servizi-pubblici-virtuosi---presentazione.pdf","page":32,"bounds":[36,479,250,506],"element":"Document/Sect[32]/Textbox[1]/P/Span","is":"right"},
+      {"file":"etalab/site-aic-v2/site/static/img/livretevcloture.pdf","page":11,"bounds":[37,539,63,564],"element":"Document/Article/Story[78]/NormalParagraphStyle/Span","is":"wrong","why":"The number of the project that the page is about. Each page has another one."},
+      {"file":"GSA/COFFA.gov/_unpublished/wp-content/2021/10-24-reducing-administrative-burden-a-states-perspective.pdf","page":6,"bounds":[915,2,920,16],"element":"Slide[6]/TextBox[2]/P","is":"right"},
+      {"file":"etalab/site-aic-v2/site/static/img/quelques-chiffres-clés-des-défis-eig.pdf","page":7,"bounds":[23,459,95,481],"element":"Slide[7]/Textbox[2]/P[1]/Span","is":"right"}
     ],
     "scanned-page/hidden-text": [
       {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/SmallCropbox.pdf","page":1,"bounds":[0,0,680,433],"is":"right"},
@@ -273,7 +424,10 @@
     "scanned-page/no-text": [
       {"file":"apache/tika/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDF_Version.11.x.PDFA-1b.pdf","page":1,"bounds":[0,0,612,792],"is":"wrong","why":"The picture is all white, so there is no text to recognize."},
       {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/ClipPathLetterFilter-Test1.pdf","page":3,"bounds":[0,0,842,596],"is":"right"},
-      {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/ClipPathLetterFilter-Test1.pdf","page":2,"bounds":[0,0,842,596],"is":"right"}
+      {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/ClipPathLetterFilter-Test1.pdf","page":2,"bounds":[0,0,842,596],"is":"right"},
+      {"file":"GSA/COFFA.gov/_unpublished/wp-content/2021/11/November Innovation Exchange UEI - Nov 18 2021.pdf","page":37,"bounds":[0,0,720,405],"is":"wrong","why":"The page has text. It is marked as an artifact, which another finding says."},
+      {"file":"GSA/COFFA.gov/_unpublished/wp-content/2021/11/November Innovation Exchange UEI - Nov 18 2021.pdf","page":27,"bounds":[0,0,720,405],"is":"wrong","why":"The page has text. It is marked as an artifact, which another finding says."},
+      {"file":"GSA/COFFA.gov/_unpublished/wp-content/2021/11/November Innovation Exchange UEI - Nov 18 2021.pdf","page":29,"bounds":[0,0,720,405],"is":"wrong","why":"The page has text. It is marked as an artifact, which another finding says."}
     ],
     "table-cells/missing": [
       {"file":"jsvine/pdfplumber/tests/pdfs/issue-90-example.pdf","element":"Part[27]/Table[2]","is":"unclear","why":"The element has no content on a page, so nobody can see what it stands for."},
@@ -285,7 +439,13 @@
       {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/421197.pdf","page":46,"bounds":[148,109,437,597],"element":"Sect[46]/Table","is":"right"},
       {"file":"mozilla/pdf.js/test/pdfs/chrome-text-selection-markedContent.pdf","page":1,"bounds":[670,171,917,362],"element":"Document/Sect/Table","is":"right"},
       {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/176446.pdf","page":6,"bounds":[79,312,509,592],"element":"Sect/Table","is":"right"},
-      {"file":"py-pdf/pypdf/resources/issue-914-xmp-data.pdf","page":1,"bounds":[65,210,607,895],"element":"Workbook/Worksheet/Table","is":"right"}
+      {"file":"py-pdf/pypdf/resources/issue-914-xmp-data.pdf","page":1,"bounds":[65,210,607,895],"element":"Workbook/Worksheet/Table","is":"right"},
+      {"file":"canada-ca/ucvdcc/docs/isc_call_for_proposals_en578-170003_c_call_002.pdf","page":48,"bounds":[108,90,944,386],"element":"Part/Table[24]","is":"right"},
+      {"file":"GSA/idmanagement.gov/docs/archived/fpki-profiles-pivi-13.pdf","page":46,"bounds":[285,487,569,523],"element":"Part/Table[37]/TR[11]/TD[3]/Table","is":"unclear","why":"A table in a cell of another table, whose header cells also apply here."},
+      {"file":"italia/ansc/docs/Caratteristiche_servizi/R007_firma_usc.pdf","page":2,"bounds":[29,21,802,63],"element":"Document/Part/Sect/P/Table[4]","is":"right"},
+      {"file":"worldbank/budget-and-expenditure-documents/Madagascar/Budget/Revised/revised 2021/TOME 1 LFR2021.pdf","element":"Document[3]/Table[1]","is":"unclear","why":"The element has no content on a page, so nobody can see what it stands for."},
+      {"file":"canada-ca/PCTF-CCP/Version1_1/PSP-PCTF-V1.1-Consultation-Draft-FR.pdf","page":39,"bounds":[95,318,527,439],"element":"Document/Table[19]","is":"right"},
+      {"file":"usds/techfar-hub-website-v3/tech-far-hub/static/assets/files/TechFAR Handbook_2014-08-07.pdf","page":18,"bounds":[66,473,543,643],"element":"Part/Table[12]","is":"right"}
     ],
     "table-cells/one-line": [
       {"file":"mozilla/pdf.js/test/pdfs/smaskdim.pdf","element":"Part/Table[1]","is":"unclear","why":"The element has no content on a page, so nobody can see what it stands for."},
@@ -297,7 +457,13 @@
       {"file":"jsvine/pdfplumber/tests/pdfs/issue-90-example.pdf","element":"Part[13]/Table","is":"unclear","why":"The element has no content on a page, so nobody can see what it stands for."},
       {"file":"mozilla/pdf.js/test/pdfs/issue10301.pdf","page":1,"bounds":[491,733,542,786],"element":"Workbook/Worksheet/Table","is":"right"},
       {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/459011.pdf","page":14,"bounds":[97,299,471,326],"element":"Sect[4]/Table[4]","is":"right"},
-      {"file":"pdfcpu/pdfcpu/pkg/testdata/The_Go_Language_Gigon-Odienne-Wartel.pdf","page":1,"bounds":[53,1483,718,2224],"element":"Slide/Table[2]","is":"right"}
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/The_Go_Language_Gigon-Odienne-Wartel.pdf","page":1,"bounds":[53,1483,718,2224],"element":"Slide/Table[2]","is":"right"},
+      {"file":"cfpb/prepaid-disclosure-files/print/cfpb_GovtCardShortForm_(A-10(a))/Model_form_A-10(a).pdf","element":"Document/Article/Story[8]/_14_pt_body_copy/Table","is":"unclear","why":"The element has no content on a page, so nobody can see what it stands for."},
+      {"file":"canada-ca/ucvdcc/docs/isc_call_for_proposals_en578-170003_c_call_002.pdf","page":48,"bounds":[108,431,936,507],"element":"Part/Table[23]","is":"right"},
+      {"file":"usds/techfar-hub-website-v3/tech-far-hub/static/assets/files/CreateAnInspritingProductVisionF.pdf","page":1,"bounds":[39,211,576,457],"element":"Sect/TextBox[1]/Table","is":"right"},
+      {"file":"GSA/idmanagement.gov/docs/archived/fpki-common-cp-2501.pdf","page":3,"bounds":[78,161,527,215],"element":"Document/Table[3]","is":"right"},
+      {"file":"GSA/idmanagement.gov/docs/archived/fpki-fbca-cp-2305.pdf","page":4,"bounds":[96,583,487,707],"element":"Document/Table[4]","is":"right"},
+      {"file":"cfpb/prepaid-disclosure-files/print/cfpb_LongForm_(A-10(f))/Sample_form_A-10(f).pdf","element":"Document/Article/Story[1]/_14_pt_body_copy/Table","is":"unclear","why":"The element has no content on a page, so nobody can see what it stands for."}
     ],
     "table-shape/irregular-row": [
       {"file":"jsvine/pdfplumber/tests/pdfs/issue-90-example.pdf","element":"Sect[2]/Table[1]/TBody/TR[10]","is":"unclear","why":"The element has no content on a page, so nobody can see what it stands for."},
@@ -309,7 +475,13 @@
       {"file":"pdfcpu/pdfcpu/pkg/testdata/The_Go_Language_Gigon-Odienne-Wartel.pdf","page":1,"bounds":[808,1512,3218,2061],"element":"Slide/Table[3]/TR[2]","is":"right"},
       {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/176446.pdf","page":6,"bounds":[185,504,509,533],"element":"Sect/Table/TBody/TR[2]","is":"right"},
       {"file":"pdf-association/safedocs/CompactedSyntax/CompactedPDFSyntaxMatrix.pdf","page":1,"bounds":[42,926,225,1027],"element":"Document/Table/THead/TR[1]","is":"right"},
-      {"file":"pdf-rs/pdf/files/ep.pdf","page":22,"bounds":[71,406,74,419],"element":"Part/Table[57]/TR[1]","is":"right"}
+      {"file":"pdf-rs/pdf/files/ep.pdf","page":22,"bounds":[71,406,74,419],"element":"Part/Table[57]/TR[1]","is":"right"},
+      {"file":"canada-ca/PCTF-CCP/docs/RelatedPolicies/NIST.SP.800-63-3.pdf","page":37,"bounds":[72,488,540,511],"element":"Sect/Table[7]/TR[1]","is":"right"},
+      {"file":"canada-ca/ucvdcc/docs/isc_call_for_proposals_en578-170003_c_call_002.pdf","page":21,"bounds":[102,411,944,453],"element":"Part/Table[7]/TR[1]","is":"right"},
+      {"file":"italia/ansc/docs/Caratteristiche_servizi/R005_consultazione_ansc.pdf","page":4,"bounds":[29,440,406,469],"element":"Document/Part/Sect/P/Table[3]/TBody/TR[5]","is":"right"},
+      {"file":"GSA/USSM/assets/files/ussm_fin_mgmt/FFM Business Use Cases 110 Apply-to-Repay.pdf","page":22,"bounds":[66,487,187,499],"element":"Document/Sect/Table[5]/TR[23]","is":"right"},
+      {"file":"canada-ca/PCTF-CCP/Version1_1/Previous_Doc_Versions/FOR-PUBLIC-REVIEW-PSP-PCTF-Version 1.1.pdf","page":72,"bounds":[90,321,522,351],"element":"Part/Table[44]/TR[1]","is":"right"},
+      {"file":"codeforamerica/court.atlantaga.gov/pdfs/Court of Atlanta Bond Schedule revised 2015.pdf","page":4,"bounds":[25,311,888,323],"element":"Workbook/Worksheet/Table/TR[148]","is":"right"}
     ],
     "tagged-drawing/no-figure": [
       {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-5809-509329.pdf","page":2,"bounds":[72,103,543,263],"element":"Sect/LRI bodytext[14]","is":"right"},
@@ -321,7 +493,14 @@
       {"file":"jsvine/pdfplumber/examples/pdfs/ag-energy-round-up-2017-02-24.pdf","page":1,"bounds":[14,21,778,579],"element":"Workbook/Worksheet/Table/Span","is":"right"},
       {"file":"w3c/wcag/working-examples/pdf-links/links.pdf","page":1,"bounds":[108,594,239,661],"element":"Document/L/LI[1]/LBody/Span[2]","is":"right"},
       {"file":"py-pdf/pypdf/resources/missing_info.pdf","page":1,"bounds":[139,714,174,714],"element":"Document/P[3]/Span[3]","is":"right"},
-      {"file":"qpdf/qpdf/qpdf/qtest/qpdf/manual-appearances-print-out.pdf","page":1,"bounds":[127,428,370,705],"element":"Document","is":"right"}
+      {"file":"qpdf/qpdf/qpdf/qtest/qpdf/manual-appearances-print-out.pdf","page":1,"bounds":[127,428,370,705],"element":"Document","is":"right"},
+      {"file":"CDCgov/influenza-resources/docs/laboratory/LP-516Rev00D - DNA Quantification with Qubit ds DNA High Sensitivity Kit.pdf","page":3,"bounds":[89,604,394,644],"element":"Document/L[3]/LI[1]/LBody/L/LI[1]/LBody/Span[2]","is":"right"},
+      {"file":"WorldHealthOrganization/who-iris/uploads/9789240101197-eng/9789240101197-eng.pdf","page":66,"bounds":[37,313,84,605],"element":"Document/Article/Story[951]/Body/Table/TR[3]/TD[1]","is":"right"},
+      {"file":"SuffolkLITLab/massaccess/html_output/2020-06-09_11.35/pdfs/Housing_Stay_of_Execution.pdf","page":1,"bounds":[74,174,556,715],"element":"Part/Table[1]/TR[1]/Span","is":"right"},
+      {"file":"GSA/idmanagement.gov/docs/apl-10108-tyco-validation.pdf","page":2,"bounds":[89,685,524,686],"element":"Document/P[18]/Span[3]","is":"right"},
+      {"file":"etalab/data_pass/public/cgus/cgu_api_declaration_cesu_v1.pdf","page":8,"bounds":[69,444,526,737],"element":"Document/P[61]/Span[1]","is":"right"},
+      {"file":"canada-ca/ucvdcc/final/SecureKey-UCVDCC-showcase.pdf","page":4,"bounds":[72,72,557,159],"element":"Sect[4]/Textbox[3]/L[2]/LI/LBody/Link/Span[2]","is":"right"},
+      {"file":"etalab/site-aic-v2/site/static/img/dinum_schemapluriannuel_2020.pdf","page":6,"bounds":[381,447,519,475],"element":"Document/Table[1]/TBody/TR[2]/TD[2]","is":"right"}
     ],
     "tagged-image/no-alternative": [
       {"file":"mozilla/pdf.js/test/pdfs/chrome-text-selection-markedContent.pdf","page":1,"bounds":[671,424,723,439],"element":"Document/Sect/Textbox[6]/P/Span","is":"right"},
@@ -334,7 +513,12 @@
       {"file":"pdfcpu/pdfcpu/pkg/testdata/signatures/adbe.x509.rsa_sha1/sample01.pdf","page":1,"bounds":[15,582,90,647],"element":"Document/Article","is":"right"},
       {"file":"openpreserve/format-corpus/pdfCabinetOfHorrors/webCapture.pdf","page":2,"bounds":[456,718,467,729],"element":"Document/Article","is":"right"},
       {"file":"mozilla/pdf.js/test/pdfs/chrome-text-selection-markedContent.pdf","page":1,"bounds":[671,438,734,453],"element":"Document/Sect/Textbox[13]/P/Span","is":"right"},
-      {"file":"py-pdf/pypdf/resources/GeoBase_NHNC1_Data_Model_UML_EN.pdf","page":1,"bounds":[464,119,536,139],"is":"right"}
+      {"file":"py-pdf/pypdf/resources/GeoBase_NHNC1_Data_Model_UML_EN.pdf","page":1,"bounds":[464,119,536,139],"is":"right"},
+      {"file":"etalab/site-aic-v2/site/static/img/suivi-et-évaluation-du-programme-eig.pdf","page":16,"bounds":[610,96,781,110],"element":"Document/Span[8]","is":"wrong","why":"The picture is fully transparent, so there is nothing to describe."},
+      {"file":"canada-ca/ucvdcc/docs/2020-08-13 Tell-Us-Once-Prototype-Summary-Report (EN).pdf","page":25,"bounds":[92,11,580,283],"element":"Sect[25]/Chart/Span[2]","is":"right"},
+      {"file":"worldbank/budget-and-expenditure-documents/Tanzania/Budget/Initial/2022/en-1646133327-The Citizens Budget for the Financial year 2021_21 FINAL.pdf","page":7,"bounds":[338,88,595,199],"element":"Document/P[81]/InlineShape","is":"right"},
+      {"file":"italia/pianotriennale-ict.italia.it/assets/pdf/2017-2019/all_3-Quadro_sinottico_spesa_PAC.pdf","page":6,"bounds":[57,747,74,757],"element":"Document/H2[1]","is":"right"},
+      {"file":"canada-ca/ucvdcc/docs/DHS.ST.SVIP-Call-Preventing-Forgery-Interop-Test-Plan-Phase-1.pdf","page":1,"bounds":[515,615,536,637],"element":"Sect/TextBox[3]/P","is":"wrong","why":"The picture is fully transparent, so there is nothing to describe."}
     ],
     "text-contrast/artifact": [
       {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/421197.pdf","page":23,"bounds":[532,97,545,695],"is":"right"},
@@ -346,7 +530,16 @@
       {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/436840.pdf","page":4,"bounds":[90,745,393,756],"is":"right"},
       {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/436857.pdf","page":2,"bounds":[90,745,366,756],"is":"right"},
       {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/421197.pdf","page":27,"bounds":[532,97,545,695],"is":"right"},
-      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/436840.pdf","page":3,"bounds":[90,745,393,756],"is":"right"}
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/436840.pdf","page":3,"bounds":[90,745,393,756],"is":"right"},
+      {"file":"WorldHealthOrganization/who-iris/uploads/9789240093362-eng/9789240093362-eng.pdf","page":8,"bounds":[13,615,26,678],"is":"right"},
+      {"file":"GSA/USSM/assets/files/rpm/020.RPM.L2.01 Business Use Case.pdf","page":1,"bounds":[700,18,725,27],"is":"right"},
+      {"file":"etalab/site-aic-v2/site/static/img/suivi-et-évaluation-du-programme-eig.pdf","page":5,"bounds":[219,807,372,826],"is":"wrong","why":"An area covers the text, so nobody sees it."},
+      {"file":"canada-ca/PCTF-CCP/docs/2019-09-00 IMSC-Public-Policy-Paper.pdf","page":18,"bounds":[72,75,83,89],"is":"right"},
+      {"file":"GSA/COFFA.gov/_unpublished/wp-content/2021/10-24-reducing-administrative-burden-a-states-perspective.pdf","page":24,"bounds":[804,4,813,13],"is":"wrong","why":"The number has nearly the color of its background. It was hidden on purpose."},
+      {"file":"CDCgov/influenza-resources/docs/epidemiology/summer-2026-influenza-surveillance-guidance-final.pdf","page":17,"bounds":[61,99,88,112],"is":"right"},
+      {"file":"usds/techfar-hub-website-v3/tech-far-hub/static/assets/8(a)/USDS-HowTo8a.pdf","page":2,"bounds":[87,49,537,71],"is":"right"},
+      {"file":"usds/techfar-hub-website-v3/tech-far-hub/static/assets/files/CreateAnInspritingProductVisionF.pdf","page":6,"bounds":[499,743,537,754],"is":"right"},
+      {"file":"italia/designers.italia.it/static/files/resources/community/materiali-di-disseminazione/insegnare-design-per-la-pa/DI-Progettare-servizi-pubblici-virtuosi---presentazione.pdf","page":28,"bounds":[907,19,928,47],"is":"right"}
     ],
     "text-contrast/below-aa": [
       {"file":"w3c/wcag/working-examples/pdf-bookmarks/bookmarks.pdf","page":2,"bounds":[72,515,167,527],"is":"right"},
@@ -358,7 +551,11 @@
       {"file":"pdfcpu/pdfcpu/pkg/testdata/signatures/adbe.pkcs7.detached/usageRights.pdf","page":2,"bounds":[326,531,331,548],"is":"wrong","why":"A black sign on a white triangle that is a glyph itself. The text is easy to read."},
       {"file":"Hopding/pdf-lib/assets/pdfs/dod_character.pdf","page":1,"bounds":[480,489,505,495],"is":"right"},
       {"file":"py-pdf/pypdf/resources/GeoBase_NHNC1_Data_Model_UML_EN.pdf","page":6,"bounds":[185,417,199,424],"is":"right"},
-      {"file":"pdfcpu/pdfcpu/pkg/testdata/RA_CI.pdf","page":5,"bounds":[36,608,275,621],"is":"right"}
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/RA_CI.pdf","page":5,"bounds":[36,608,275,621],"is":"right"},
+      {"file":"GSA/Assets.Section508.gov/assets/files/assessment/2019-2023/2021 Spring Section 508 Program Maturity Report - Executive Summary.pdf","page":17,"bounds":[83,72,95,88],"is":"right"},
+      {"file":"alphagov/government-service-design-manual/service-manual/assets/documents/Infographics_Guide.pdf","page":1,"bounds":[36,11,122,26],"is":"right"},
+      {"file":"alphagov/government-service-design-manual/service-manual/assets/documents/print-forms/template-form.pdf","page":2,"bounds":[444,763,508,776],"is":"right"},
+      {"file":"codeforamerica/vita-min/app/lib/pdfs/f8812-TY2021.pdf","page":1,"bounds":[437,709,461,722],"is":"right"}
     ],
     "text-contrast/below-aaa": [
       {"file":"py-pdf/fpdf2/test/outline/last_gstate_leaking_into_toc.pdf","page":6,"bounds":[60,765,156,788],"is":"right"},
@@ -370,14 +567,19 @@
       {"file":"mozilla/pdf.js/test/pdfs/bug1868759.pdf","page":1,"bounds":[90,467,495,482],"is":"right"},
       {"file":"w3c/wcag/working-examples/pdf-links/links.pdf","page":1,"bounds":[108,615,185,627],"is":"right"},
       {"file":"mozilla/pdf.js/test/pdfs/issue6782.pdf","page":1,"bounds":[72,705,503,720],"is":"right"},
-      {"file":"mozilla/pdf.js/test/pdfs/paragraph_and_link.pdf","page":1,"bounds":[72,680,197,695],"is":"right"}
+      {"file":"mozilla/pdf.js/test/pdfs/paragraph_and_link.pdf","page":1,"bounds":[72,680,197,695],"is":"right"},
+      {"file":"bcgov/House-Policy-STRDSS/database/model/STR_DSS_Logical_Data_Model_Sprint_9.pdf","page":1,"bounds":[469,518,520,524],"is":"right"},
+      {"file":"alphagov/government-service-design-manual/service-manual/assets/documents/print-forms/template-form.pdf","page":3,"bounds":[531,766,549,809],"is":"right"},
+      {"file":"GSA/CFO.gov/assets/files/M_23-06-Appendix-D_final.pdf","page":21,"bounds":[188,491,261,504],"is":"right"},
+      {"file":"GSA/Assets.Section508.gov/assets/files/assessment/2019-2023/2021 Spring Section 508 Program Maturity Report - Executive Summary.pdf","page":3,"bounds":[560,302,631,313],"is":"right"}
     ],
     "title-quality/looks-generated": [
       {"file":"openpreserve/format-corpus/jhove-errors/PDF-HUL-80/Rosen--Caring-Work.pdf","is":"right"},
       {"file":"mozilla/pdf.js/test/pdfs/issue16176.pdf","is":"right"},
       {"file":"mozilla/pdf.js/test/pdfs/bug1974436.pdf","is":"right"},
       {"file":"jsvine/pdfplumber/tests/pdfs/scotus-transcript-p1.pdf","is":"right"},
-      {"file":"mozilla/pdf.js/test/pdfs/issue15262.pdf","is":"right"}
+      {"file":"mozilla/pdf.js/test/pdfs/issue15262.pdf","is":"right"},
+      {"file":"WorldHealthOrganization/smart-trust/input/images/C.L.38.2023 (Global Digital Health Certification Network) French.pdf","is":"right"}
     ],
     "toc-target/not-a-heading": [
       {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-5762-722238.pdf","page":1,"bounds":[72,648,543,664],"element":"Sect[1]/TOC/TOCI[2]","is":"right"},
@@ -388,7 +590,31 @@
       {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/436840.pdf","page":1,"bounds":[102,250,525,266],"element":"Sect/TOC/TOC[1]/TOCI[3]","is":"right"},
       {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-5762-722238.pdf","page":1,"bounds":[82,618,543,634],"element":"Sect[1]/TOC/TOCI[4]","is":"right"},
       {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/459011.pdf","page":6,"bounds":[126,588,526,604],"element":"Sect[3]/TOC/TOCI[52]","is":"right"},
-      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/436840.pdf","page":1,"bounds":[102,167,525,183],"element":"Sect/TOC/TOC[2]/TOCI[2]","is":"right"}
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/436840.pdf","page":1,"bounds":[102,167,525,183],"element":"Sect/TOC/TOC[2]/TOCI[2]","is":"right"},
+      {"file":"canada-ca/PCTF-CCP/Version1_1/Previous_Doc_Versions/FOR-PUBLIC-REVIEW-PSP-PCTF-Version 1.1.pdf","page":7,"bounds":[54,459,524,474],"element":"Part/TOC[4]/TOCI[6]","is":"right"},
+      {"file":"canada-ca/PCTF-CCP/docs/2019-09-00 IMSC-Public-Policy-Paper.pdf","page":2,"bounds":[70,163,542,191],"element":"Document/TOC/TOCI[16]","is":"right"},
+      {"file":"GSA/USSM/assets/files/downloads/fm/Financial-Business-Use-Cases-2024/FMCF-2_FFM Business Use Cases 080 Apply-to-Perform_FY 2024 Release.pdf","page":2,"bounds":[105,398,734,418],"element":"Document/TOC/TOCI[6]","is":"right"},
+      {"file":"italia/ansc/docs/Note/SpecificheTecnicheServiziCooperativiJWT/SpecificheTecnicheServiziCooperativiJWT_v1.1.0.pdf","page":2,"bounds":[76,240,527,254],"element":"Document/TOC[1]/TOCI[23]","is":"right"},
+      {"file":"canada-ca/ucvdcc/docs/isc_call_for_proposals_en578-170003_c_call_002.pdf","page":3,"bounds":[81,244,542,264],"element":"Part/TOC[2]/TOCI[22]","is":"right"},
+      {"file":"GSA/USSM/assets/files/downloads/fm/Financial-Business-Use-Cases-2024/FMCF-2_FFM Business Use Cases 090 Hire-to-Retire_FY 2024 Release.pdf","page":2,"bounds":[112,423,734,443],"element":"Document/TOC/TOCI[4]","is":"right"},
+      {"file":"worldbank/budget-and-expenditure-documents/Papua Nueva Guinea/Execution/2018 Final Budget Outcome (1).pdf","page":5,"bounds":[70,584,541,598],"element":"Part/TOC[3]/TOCI[9]","is":"right"}
+    ],
+    "toc-target/wrong-heading": [
+      {"file":"worldbank/budget-and-expenditure-documents/Papua Nueva Guinea/Execution/2018 Final Budget Outcome (1).pdf","page":5,"bounds":[70,303,541,318],"element":"Part/TOC[3]/TOCI[26]","is":"wrong","why":"The entry leads to the matching caption. The mistake is that the caption is tagged as a `P`."},
+      {"file":"italia/ansc/docs/Note/SpecificheTecnicheServiziCooperativiJWT/SpecificheTecnicheServiziCooperativiJWT_v1.1.0.pdf","page":2,"bounds":[76,174,527,187],"element":"Document/TOC[1]/TOCI[27]","is":"wrong","why":"The entry leads to the matching caption. The mistake is that the caption is tagged as a `P`."},
+      {"file":"italia/pianotriennale-ict.italia.it/assets/pdf/2017-2019/all_3-Quadro_sinottico_spesa_PAC.pdf","page":4,"bounds":[54,542,537,555],"element":"Document/TOC[3]/TOCI[13]","is":"wrong","why":"The entry leads to the matching caption. The mistake is that the caption is tagged as a `P`."},
+      {"file":"canada-ca/PCTF-CCP/Version1_1/PSP-PCTF-V1.1-Consultation-Draft-FR.pdf","page":6,"bounds":[112,676,524,691],"element":"Document/TOC[1]/TOCI[42]","is":"right"},
+      {"file":"WorldHealthOrganization/who-iris/uploads/9789240101197-eng/9789240101197-eng.pdf","page":5,"bounds":[45,460,552,474],"element":"Document/Article/Story[4]/TOC/TOCI[6]/TOC/TOCI[6]","is":"right"},
+      {"file":"canada-ca/PCTF-CCP/Version1_1/Previous_Doc_Versions/FOR-PUBLIC-REVIEW-PSP-PCTF-Version 1.1.pdf","page":7,"bounds":[54,503,524,518],"element":"Part/TOC[4]/TOCI[3]","is":"wrong","why":"The entry leads to the matching caption. The mistake is that the caption is tagged as a `P`."},
+      {"file":"canada-ca/PCTF-CCP/docs/2019-09-00 IMSC-Public-Policy-Paper.pdf","page":2,"bounds":[70,191,542,218],"element":"Document/TOC/TOCI[15]","is":"right"},
+      {"file":"etalab/site-aic-v2/site/static/img/dinum_schemapluriannuel_2020.pdf","page":2,"bounds":[69,327,526,349],"element":"Document/TOC/TOCI[17]","is":"right"},
+      {"file":"worldbank/budget-and-expenditure-documents/Papua Nueva Guinea/Execution/2018 Final Budget Outcome (1).pdf","page":5,"bounds":[70,261,541,275],"element":"Part/TOC[3]/TOCI[29]","is":"wrong","why":"The entry leads to the matching caption. The mistake is that the caption is tagged as a `P`."},
+      {"file":"italia/ansc/docs/Note/SpecificheTecnicheServiziCooperativiJWT/SpecificheTecnicheServiziCooperativiJWT_v1.1.0.pdf","page":2,"bounds":[76,160,527,174],"element":"Document/TOC[1]/TOCI[28]","is":"wrong","why":"The entry leads to the matching caption. The mistake is that the caption is tagged as a `P`."}
+    ],
+    "unicode-mapping/other-letters": [
+      {"file":"uscensusbureau/the-opportunity-project/files/2018-environ.pdf","page":1,"bounds":[559,639,564,651],"is":"right"},
+      {"file":"uscensusbureau/the-opportunity-project/files/2018-opioids.pdf","page":1,"bounds":[257,741,269,755],"is":"right"},
+      {"file":"uscensusbureau/the-opportunity-project/files/2018-opioids.pdf","page":1,"bounds":[335,567,340,579],"is":"right"}
     ],
     "url-text/no-link": [
       {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-5792-240045.pdf","page":6,"bounds":[144,484,400,495],"is":"right"},
@@ -403,7 +629,12 @@
       {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/SpecificTestDocuments/0000505.pdf","page":1,"bounds":[16,171,117,184],"is":"right"},
       {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-5792-240045.pdf","page":5,"bounds":[99,334,343,345],"is":"right"},
       {"file":"pdfcpu/pdfcpu/pkg/testdata/xdp_2.0.pdf","page":9,"bounds":[271,480,415,491],"is":"wrong","why":"The name of an XML namespace, in a sentence about it."},
-      {"file":"pdfcpu/pdfcpu/pkg/testdata/adobeImplOfPDFSpec.pdf","page":11,"bounds":[112,455,237,465],"is":"right"}
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/adobeImplOfPDFSpec.pdf","page":11,"bounds":[112,455,237,465],"is":"right"},
+      {"file":"italia/ansc/docs/Caratteristiche_servizi/R010_anteprima.pdf","page":1,"bounds":[276,326,788,340],"is":"right"},
+      {"file":"codeforamerica/vita-min/app/lib/pdfs/f1040-TY2021.pdf","page":2,"bounds":[55,157,128,165],"is":"right"},
+      {"file":"etalab/site-aic-v2/site/static/img/suivi-et-évaluation-du-programme-eig.pdf","page":48,"bounds":[387,183,544,197],"is":"right"},
+      {"file":"GSA/COFFA.gov/assets/files/2 CFR Revised FAQs.pdf","page":1,"bounds":[341,353,470,366],"is":"right"},
+      {"file":"GSA/idmanagement.gov/docs/archived/fpki-profiles-pivi-13.pdf","page":9,"bounds":[100,354,463,365],"is":"wrong","why":"An example of an address, which does not exist."}
     ]
   }
 }

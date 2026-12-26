@@ -14,7 +14,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { clausesOfVeraPdf, fetchDocuments, writtenDocuments } from './accuracy-documents.mjs';
+import { clausesOfVeraPdf, compareClauses, fetchDocuments, writtenDocuments } from './accuracy-documents.mjs';
 import { nameOf } from './accuracy-judged.mjs';
 import { fetchSet, measure, writtenResults } from './accuracy.mjs';
 
@@ -48,7 +48,10 @@ export function isAboutMore(expected) {
 /** veraPDF lists the rules in another order each time. */
 const byNumber = (a, b) => a.localeCompare(b, 'en', { numeric: true });
 
-/** What `read` makes of the result for each file, of which `shown` failures are listed for a rule. */
+/**
+ * What `read` makes of the result for each file, of which `shown` failures are listed for a rule, or
+ * null if veraPDF cannot read the file.
+ */
 function scanAll(folder, paths, read, shown) {
   const names = paths.map((path) => `/data/${relative(folder, path).replaceAll('\\', '/')}`);
   const found = new Map();
@@ -68,9 +71,11 @@ function scanAll(folder, paths, read, shown) {
       failures += 1;
       if (failures > TRIES) throw new Error(run.stderr);
     }
-    for (const { itemDetails, validationResult } of jobs) {
-      if (!validationResult?.[0]) throw new Error(`No result for ${itemDetails.name}`);
-      found.set(itemDetails.name, read(validationResult[0]));
+    for (const { itemDetails, validationResult, taskException } of jobs) {
+      const result = validationResult?.[0];
+      if (!result && taskException?.type !== 'PARSE') throw new Error(`No result for ${itemDetails.name}: ${taskException?.exceptionMessage}`);
+      if (!result) console.error(`veraPDF cannot read ${itemDetails.name}: ${taskException.exceptionMessage}`);
+      found.set(itemDetails.name, result ? read(result) : null);
       open.delete(itemDetails.name);
     }
     console.error(`${names.length - open.size} of ${names.length}`);
@@ -89,13 +94,13 @@ function main() {
   const head = `{\n  "version": "${VERSION}",\n  "image": "${IMAGE}",\n`;
   const documents = { ...read(join(root, 'accuracy/documents.json')), veraPDF: VERSION };
   // Whether all failures of a rule are about links is only known if all of them are listed.
-  const found = scanAll(folder, fetchDocuments(folder, documents).flat(), (result) => [clausesOfVeraPdf(result), issuesOf(result)], 1000);
+  const found = scanAll(folder, fetchDocuments(folder, documents).flat(), (result) => [clausesOfVeraPdf(result), issuesOf(result)], 100000);
   const rules = [];
   for (const { source, files } of documents.sources) {
     for (const path of Object.keys(files)) {
-      const [clauses, issues] = found[rules.length];
-      files[path] = { both: [], verapdf: clauses, pave: [] };
-      rules.push(`    ${JSON.stringify(nameOf(source, path))}: ${JSON.stringify(issues.map(({ id }) => id).sort(byNumber))}`);
+      const [clauses, issues] = found[rules.length] ?? [null, null];
+      files[path] = compareClauses(clauses, []);
+      rules.push(`    ${JSON.stringify(nameOf(source, path))}: ${JSON.stringify(issues?.map(({ id }) => id).sort(byNumber) ?? null)}`);
     }
   }
   const tail = `,\n  "documents": {\n${rules.join(',\n')}\n  }\n}\n`;

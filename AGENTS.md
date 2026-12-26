@@ -85,6 +85,7 @@ The core validation engine (`crates/pave-core`), CLI binary (`crates/pave-cli`, 
 - `node --test scripts/accuracy.test.mjs scripts/accuracy-*.test.mjs` — test how the files are counted.
 - `accuracy/judged.json` — judgements of places that only PAVE reports. If a change of a rule brings new places, look at the page before you add one, and never judge from the finding alone.
 - `accuracy/pages.json` — everything that is wrong on some pages, to measure what PAVE misses. Judge a new page from its picture and from `cargo run --release -p pave-core --example page_tags -- <file> <page>`, before you see a report about it. Never change a judgement to match a report. The newest set is the fair measure, because no rule was written with it.
+- `node scripts/accuracy-source.mjs <owner/repository>` — add real documents of a repository on GitHub, chosen by a hash of their names. Do this if `accuracy-draw.mjs` finds too few pages. Judge the new pages before PAVE or veraPDF scans the documents.
 - `node scripts/accuracy-draw.mjs` — draw the next set of pages for it, after a few new rules. Then measure all versions with `scripts/accuracy-history.mjs`.
 - `node tools/pave/boundary-scan.mjs --tree .` — verify zero denylisted terms in the working tree.
 - `node tools/pave/neutral-check.mjs --repo . --check-sync --check-adapt` — verify neutrality, shared rules, and adapters.

@@ -106,12 +106,13 @@ export function differencesTable({ known, unknown }) {
 const addressOf = (source, commit, path) => `${source}/blob/${commit}/${path.split('/').map(encodeURIComponent).join('/')}`;
 
 function documentsTable({ veraPDF, sources }) {
-  const { files, same, both, verapdf, pave } = totalsOfDocuments(sources);
+  const { files, unread, same, both, verapdf, pave } = totalsOfDocuments(sources);
   const rows = [
     ['Clauses that fail in both', both],
     [`Clauses that only fail in veraPDF ${veraPDF}`, verapdf],
     ['Clauses that only fail in PAVE', pave],
     ['Documents without a difference', `${same} of ${files}`],
+    ['Documents that veraPDF cannot read, so nothing is compared', unread],
   ];
   return table(['Real documents', 'Count'], rows);
 }
@@ -220,10 +221,12 @@ export function namedTable(sets, kinds, version, documents) {
     .sort((a, b) => b[4] - a[4] || b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
   const linkOf = linksTo(documents);
   const other = all.filter((mistake) => mistake.veraPDF && !mistake.names);
+  const unread = all.filter(({ isUnread }) => isUnread);
   const columns = ['What is wrong', 'Mistakes', 'PAVE: a failure of PDF/UA', 'PAVE: any finding', 'veraPDF'];
   return [
     table(['Mistakes that the report names', 'PAVE', `veraPDF ${version}`], [...rowsOf('The newest pages', sets.at(-1)), ...rowsOf('All pages', all)]),
     `Only veraPDF names ${other.length} of them${other.length ? `: ${other.map((mistake) => `${mistake.what} (${linkOf(mistake)})`).join(' ')}` : '.'}`,
+    ...(unread.length ? [`veraPDF cannot read ${[...new Set(unread.map(linkOf))].join(' and ')}, so it names none of the ${unread.length} mistakes there.`] : []),
     `<details>\n<summary>By what is wrong, on all pages</summary>\n\n${table(columns, byKind)}\n\n</details>`,
   ].join('\n\n');
 }

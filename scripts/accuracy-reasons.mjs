@@ -50,7 +50,8 @@ function differencesOf({ sources }) {
 
 /**
  * The same for the differences to veraPDF. A clause that only fails in veraPDF is known by the
- * document, and one that only fails in PAVE by its findings.
+ * document, and one that only fails in PAVE by its findings. If its reason also names documents, it
+ * only holds for these.
  */
 export function reasonsOfDocuments(reasons, documents) {
   const differences = differencesOf(documents);
@@ -59,11 +60,12 @@ export function reasonsOfDocuments(reasons, documents) {
   const same = (a, b) => a.only === b.only && a.clause === b.clause;
   for (const difference of differences) {
     const { path, findings } = difference;
-    const own = known.filter((reason) => same(reason, difference));
+    const isOfFile = ({ files }) => files.some((name) => isNamed(path, name));
+    const own = known.filter((reason) => same(reason, difference) && (!reason.files.length || isOfFile(reason)));
     const isKnown = findings.every((id) => own.some((reason) => reason.findings.includes(id)));
     const reason = findings.length
       ? isKnown && own.find((one) => one.findings.includes(findings[0]))
-      : own.find((one) => one.files.some((name) => isNamed(path, name)));
+      : own.find(isOfFile);
     (reason ? reason.places : unknown).push(difference);
   }
   const old = known.flatMap((reason) => {

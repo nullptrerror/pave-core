@@ -491,292 +491,292 @@
       "source": "https://github.com/GSA/CFO.gov",
       "commit": "df9e99861dce40be9bb32dcbcbb106182100ca02",
       "files": {
-        "assets/files/Revised-American-Rescue-Plan-Assistance-Listings_10-29-2021.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "_unpublished/resources/assets-files/CA-23-02 Broadband Reporting.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "_unpublished/resources/assets-files/Controller Alert Acknowledging Inconsistent Records_2017.04.03.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "wp-content-2/Supplemental-Data-Call-2020/NRC.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "wp-content-2/Supplemental-Data-Call-2020/DOE.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "assets/files/M_23-06-Appendix-D_final.pdf": {"both":[],"verapdf":[],"pave":[]}
+        "assets/files/Revised-American-Rescue-Plan-Assistance-Listings_10-29-2021.pdf": {"both":["5","7.1","7.5","7.18.5"],"verapdf":[],"pave":[]},
+        "_unpublished/resources/assets-files/CA-23-02 Broadband Reporting.pdf": {"both":["5","7.1","7.3","7.18.5"],"verapdf":["7.21.4.2"],"pave":[]},
+        "_unpublished/resources/assets-files/Controller Alert Acknowledging Inconsistent Records_2017.04.03.pdf": {"both":["5","7.1","7.18.5","7.21.4.1"],"verapdf":[],"pave":[]},
+        "wp-content-2/Supplemental-Data-Call-2020/NRC.pdf": {"both":["5","7.1","7.5","7.18.5","7.21.4.1"],"verapdf":[],"pave":[]},
+        "wp-content-2/Supplemental-Data-Call-2020/DOE.pdf": {"both":["5","7.1","7.5","7.18.5","7.21.4.1"],"verapdf":[],"pave":[]},
+        "assets/files/M_23-06-Appendix-D_final.pdf": {"both":["5","7.2","7.4.2","7.5","7.18.4","7.18.5","7.21.4.1"],"verapdf":["7.21.4.2"],"pave":[]}
       }
     },
     {
       "source": "https://github.com/GSA/COFFA.gov",
       "commit": "b565b609bbaf5dc5879118af9c53dfd8f8a69107",
       "files": {
-        "assets/files/3-11-2025 COFFA Memo - Single Audit Extension.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "_unpublished/wp-content/2021/10-24-reducing-administrative-burden-a-states-perspective.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "_unpublished/resources-hidden/CA-23-06_Enhancing Transparency Through Use of the Investing in America Emblem on Signs.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "assets/files/Uniform Guidance _Reference Guides FINAL 4-2024.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "_unpublished/wp-content/2021/11/November Innovation Exchange UEI - Nov 18 2021.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "assets/files/2 CFR Revised FAQs.pdf": {"both":[],"verapdf":[],"pave":[]}
+        "assets/files/3-11-2025 COFFA Memo - Single Audit Extension.pdf": {"both":["5","7.1","7.9","7.18.5"],"verapdf":["7.21.4.2"],"pave":[]},
+        "_unpublished/wp-content/2021/10-24-reducing-administrative-burden-a-states-perspective.pdf": {"both":["5","7.1","7.3","7.4.2","7.5","7.10","7.18.1","7.18.5","7.21.4.1"],"verapdf":["7.21.4.2"],"pave":[]},
+        "_unpublished/resources-hidden/CA-23-06_Enhancing Transparency Through Use of the Investing in America Emblem on Signs.pdf": {"both":["5","7.1","7.3","7.9","7.18.5"],"verapdf":[],"pave":[]},
+        "assets/files/Uniform Guidance _Reference Guides FINAL 4-2024.pdf": {"both":["5","7.1","7.3","7.18.5","7.21.4.1"],"verapdf":[],"pave":[]},
+        "_unpublished/wp-content/2021/11/November Innovation Exchange UEI - Nov 18 2021.pdf": {"both":["5","7.1","7.3","7.10","7.18.5","7.21.4.2"],"verapdf":[],"pave":["6.1 file-syntax/marked-content-missing"]},
+        "assets/files/2 CFR Revised FAQs.pdf": {"both":["7.21.4.2"],"verapdf":[],"pave":[]}
       }
     },
     {
       "source": "https://github.com/GSA/Assets.Section508.gov",
       "commit": "c1d8f46b9cca483e744772229b91bbfcb8665381",
       "files": {
-        "assets/files/Using-DevTools-for-Manual-Accessibility-Inspection-2024-AUG-ITACM.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "assets/files/IAAF 2023 Call for Proposals.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "assets/files/508_Leadership_Core_Competency_Model.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "assets/files/assessment/2019-2023/2020 Autumn Section 508 Program Maturity Report - Executive Summary.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "assets/files/assessment/2019-2023/2019 Autumn Section 508 Program Maturity Report - Executive Summary.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "assets/files/assessment/2019-2023/2021 Spring Section 508 Program Maturity Report - Executive Summary.pdf": {"both":[],"verapdf":[],"pave":[]}
+        "assets/files/Using-DevTools-for-Manual-Accessibility-Inspection-2024-AUG-ITACM.pdf": {"both":["5"],"verapdf":[],"pave":["7.6 list-numbering/missing"]},
+        "assets/files/IAAF 2023 Call for Proposals.pdf": {"both":["5","7.18.5"],"verapdf":["7.21.4.2"],"pave":[]},
+        "assets/files/508_Leadership_Core_Competency_Model.pdf": {"both":["5","7.1","7.5","7.21.4.1","7.21.4.2"],"verapdf":[],"pave":[]},
+        "assets/files/assessment/2019-2023/2020 Autumn Section 508 Program Maturity Report - Executive Summary.pdf": {"both":["5","7.1","7.10","7.18.5"],"verapdf":["7.21.4.2"],"pave":["7.6 list-numbering/missing"]},
+        "assets/files/assessment/2019-2023/2019 Autumn Section 508 Program Maturity Report - Executive Summary.pdf": {"both":["5","7.1","7.2","7.5","7.9","7.18.5","7.21.4.1","7.21.4.2"],"verapdf":[],"pave":["7.3 figure-bbox/missing","7.6 list-numbering/missing"]},
+        "assets/files/assessment/2019-2023/2021 Spring Section 508 Program Maturity Report - Executive Summary.pdf": {"both":["5","7.1","7.10","7.18.5"],"verapdf":["7.21.4.2"],"pave":[]}
       }
     },
     {
       "source": "https://github.com/GSA/idmanagement.gov",
       "commit": "b52f7abb3180c3b1beee0c088aaca10cf5989e30",
       "files": {
-        "docs/apl-10036-rs2.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "docs/apl-10001-tyco.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "docs/archived/fpki-common-cp-2501.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "docs/apl-10108-tyco-validation.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "docs/archived/fpki-fbca-cp-2305.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "docs/archived/fpki-profiles-pivi-13.pdf": {"both":[],"verapdf":[],"pave":[]}
+        "docs/apl-10036-rs2.pdf": {"both":["5","7.1","7.3","7.18.1","7.18.4","7.21.4.1","7.21.5"],"verapdf":[],"pave":[]},
+        "docs/apl-10001-tyco.pdf": {"both":["5","7.1","7.2","7.3","7.5","7.18.1","7.18.4","7.21.4.1","7.21.5"],"verapdf":[],"pave":[]},
+        "docs/archived/fpki-common-cp-2501.pdf": {"both":["5","7.1","7.21.4.1"],"verapdf":[],"pave":["7.3 figure-bbox/missing"]},
+        "docs/apl-10108-tyco-validation.pdf": {"both":["5","7.1","7.3","7.18.1","7.18.4","7.21.4.1","7.21.5"],"verapdf":[],"pave":[]},
+        "docs/archived/fpki-fbca-cp-2305.pdf": {"both":["5","7.1","7.21.4.1"],"verapdf":["7.2"],"pave":["7.3 figure-bbox/missing","7.5 header-cells/no-scope"]},
+        "docs/archived/fpki-profiles-pivi-13.pdf": {"both":["5","7.1","7.2","7.3","7.5","7.18.5","7.21.4.1"],"verapdf":[],"pave":["7.6 list-numbering/missing"]}
       }
     },
     {
       "source": "https://github.com/GSA/USSM",
       "commit": "f6d2006b3870440cc26f962cb1997819865561fd",
       "files": {
-        "assets/files/downloads/fm/Financial-Business-Use-Cases-2024/FMCF-2_FFM Business Use Cases 090 Hire-to-Retire_FY 2024 Release.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "assets/files/Phase 1 Tollgate Review8.30.18.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "assets/files/downloads/fm/Financial-Business-Use-Cases-2024/FMCF-1_ FFM Functions and Activities_FY 2024 Release.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "assets/files/downloads/fm/Financial-Business-Use-Cases-2024/FMCF-2_FFM Business Use Cases 080 Apply-to-Perform_FY 2024 Release.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "assets/files/ussm_fin_mgmt/FFM Business Use Cases 110 Apply-to-Repay.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "assets/files/rpm/020.RPM.L2.01 Business Use Case.pdf": {"both":[],"verapdf":[],"pave":[]}
+        "assets/files/downloads/fm/Financial-Business-Use-Cases-2024/FMCF-2_FFM Business Use Cases 090 Hire-to-Retire_FY 2024 Release.pdf": {"both":["5","7.3","7.5","7.18.5","7.21.4.1"],"verapdf":["7.2"],"pave":[]},
+        "assets/files/Phase 1 Tollgate Review8.30.18.pdf": {"both":["7.1","7.2","7.3","7.18.5","7.21.4.1"],"verapdf":[],"pave":["5 pdfua-identifier/missing","7.6 list-numbering/missing"]},
+        "assets/files/downloads/fm/Financial-Business-Use-Cases-2024/FMCF-1_ FFM Functions and Activities_FY 2024 Release.pdf": {"both":["5","7.1","7.5","7.18.5","7.21.4.1"],"verapdf":[],"pave":["7.3 figure-bbox/missing"]},
+        "assets/files/downloads/fm/Financial-Business-Use-Cases-2024/FMCF-2_FFM Business Use Cases 080 Apply-to-Perform_FY 2024 Release.pdf": {"both":["5","7.3","7.5","7.18.5","7.21.4.1"],"verapdf":["7.2"],"pave":[]},
+        "assets/files/ussm_fin_mgmt/FFM Business Use Cases 110 Apply-to-Repay.pdf": {"both":["5","7.1","7.2","7.3","7.18.5"],"verapdf":["7.21.4.2"],"pave":["7.5 header-cells/no-scope, header-cells/unassociated","7.6 list-numbering/missing"]},
+        "assets/files/rpm/020.RPM.L2.01 Business Use Case.pdf": {"both":["5","7.1","7.21.4.1"],"verapdf":["7.2"],"pave":["7.5 header-cells/no-scope"]}
       }
     },
     {
       "source": "https://github.com/usds/techfar-hub-website-v3",
       "commit": "963cb7aa835bff3556c555f657e73877cd1116f4",
       "files": {
-        "tech-far-hub/static/assets/files/TechFAR Handbook_2014-08-07.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "tech-far-hub/static/assets/DITAP.mdx/FAC_C_Digital_Services_Update_8-2021.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "tech-far-hub/static/assets/files/rainbo-case-study.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "tech-far-hub/static/assets/8(a)/USDS-HowTo8a.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "tech-far-hub/static/assets/files/CreateAnInspritingProductVisionF.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "tech-far-hub/static/assets/files/FAC_C_Digital_Services_Memo_Update_10-2022.pdf": {"both":[],"verapdf":[],"pave":[]}
+        "tech-far-hub/static/assets/files/TechFAR Handbook_2014-08-07.pdf": {"both":["7.1","7.2","7.3","7.9","7.18.5","7.21.4.1"],"verapdf":[],"pave":["5 pdfua-identifier/missing"]},
+        "tech-far-hub/static/assets/DITAP.mdx/FAC_C_Digital_Services_Update_8-2021.pdf": {"both":["5","7.1","7.3","7.9","7.18.5"],"verapdf":[],"pave":[]},
+        "tech-far-hub/static/assets/files/rainbo-case-study.pdf": {"both":["5","7.1","7.18.3","7.18.5"],"verapdf":[],"pave":[]},
+        "tech-far-hub/static/assets/8(a)/USDS-HowTo8a.pdf": {"both":["5","7.1","7.3","7.4.2","7.18.5","7.21.4.1"],"verapdf":["7.21.4.2"],"pave":["7.6 list-numbering/missing"]},
+        "tech-far-hub/static/assets/files/CreateAnInspritingProductVisionF.pdf": {"both":["5","7.3","7.18.5","7.21.4.1"],"verapdf":["7.21.4.2"],"pave":["7.6 list-numbering/missing"]},
+        "tech-far-hub/static/assets/files/FAC_C_Digital_Services_Memo_Update_10-2022.pdf": {"both":["5","7.1","7.3","7.18.5","7.21.4.1"],"verapdf":[],"pave":[]}
       }
     },
     {
       "source": "https://github.com/cfpb/regulation-b-form-files",
       "commit": "45b0470a6420018a04892041c16592fca15a9489",
       "files": {
-        "print/Form_C-5_english.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "print_es/Form C-6_es.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "print_es/Form C-8_es.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "print_es/Form C-4_es.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "print_es/Form C-1_es.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "print/Form_C-4_english.pdf": {"both":[],"verapdf":[],"pave":[]}
+        "print/Form_C-5_english.pdf": {"both":["5","7.1","7.2"],"verapdf":["7.21.4.2"],"pave":[]},
+        "print_es/Form C-6_es.pdf": {"both":["5","7.1","7.2"],"verapdf":["7.21.4.2"],"pave":[]},
+        "print_es/Form C-8_es.pdf": {"both":["5","7.1"],"verapdf":["7.21.4.2"],"pave":["7.2 text-language/undetermined"]},
+        "print_es/Form C-4_es.pdf": {"both":["5","7.1","7.2"],"verapdf":["7.21.4.2"],"pave":[]},
+        "print_es/Form C-1_es.pdf": {"both":["5","7.1","7.2","7.4.2"],"verapdf":["7.21.4.2"],"pave":[]},
+        "print/Form_C-4_english.pdf": {"both":["5","7.1","7.2"],"verapdf":["7.21.4.2"],"pave":[]}
       }
     },
     {
       "source": "https://github.com/cfpb/prepaid-disclosure-files",
       "commit": "d42490a54a9620d757b0d6502be862780f42080e",
       "files": {
-        "print/cfpb_SinglePlanShortFormWithoutOverdraft_(A-10(d))/Model_form_A-10(d).pdf": {"both":[],"verapdf":[],"pave":[]},
-        "print/cfpb_LongForm_(A-10(f))/Sample_form_A-10(f).pdf": {"both":[],"verapdf":[],"pave":[]},
-        "print/cfpb_MultiplePlanShortForm_(A-10(e))/Model_form_A-10(e).pdf": {"both":[],"verapdf":[],"pave":[]},
-        "print/cfpb_SinglePlanShortFormWithOverdraft_(A-10(c))/Model_form_A-10(c).pdf": {"both":[],"verapdf":[],"pave":[]},
-        "print/cfpb_GovtCardShortForm_(A-10(a))/Model_form_A-10(a).pdf": {"both":[],"verapdf":[],"pave":[]},
-        "print/cfpb_PayrollCardShortForm_(A-10(b))/Model_form_A-10(b).pdf": {"both":[],"verapdf":[],"pave":[]}
+        "print/cfpb_SinglePlanShortFormWithoutOverdraft_(A-10(d))/Model_form_A-10(d).pdf": {"both":["5","7.1","7.2","7.5"],"verapdf":[],"pave":[]},
+        "print/cfpb_LongForm_(A-10(f))/Sample_form_A-10(f).pdf": {"both":["5","7.1"],"verapdf":["7.21.4.2"],"pave":[]},
+        "print/cfpb_MultiplePlanShortForm_(A-10(e))/Model_form_A-10(e).pdf": {"both":["5","7.1","7.2"],"verapdf":[],"pave":[]},
+        "print/cfpb_SinglePlanShortFormWithOverdraft_(A-10(c))/Model_form_A-10(c).pdf": {"both":["5","7.1","7.2","7.5"],"verapdf":[],"pave":[]},
+        "print/cfpb_GovtCardShortForm_(A-10(a))/Model_form_A-10(a).pdf": {"both":["5","7.1","7.5"],"verapdf":["7.2","7.21.4.2"],"pave":[]},
+        "print/cfpb_PayrollCardShortForm_(A-10(b))/Model_form_A-10(b).pdf": {"both":["5","7.1","7.2","7.5"],"verapdf":[],"pave":[]}
       }
     },
     {
       "source": "https://github.com/CDCgov/influenza-resources",
       "commit": "4eae18542a57d4162450f76442058ad1a8536e1f",
       "files": {
-        "docs/laboratory/LP-519Rev01D - Manual Procedure Illumina DNA Prep Library SOP.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "docs/laboratory/LP-520Rev00D - QIAxcel Sample Preparation and Quality Control Procedure.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "docs/laboratory/LP-513Rev00D - Multi-segment Reverse Transcription-PCR (M-RTPCR) of Inf A and B.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "docs/laboratory/LP-516Rev00D - DNA Quantification with Qubit ds DNA High Sensitivity Kit.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "docs/epidemiology/summer-2026-influenza-surveillance-guidance-final.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "docs/laboratory/LP-517Rev00D - Performing a MiSeq Next Generation Sequencing Run.pdf": {"both":[],"verapdf":[],"pave":[]}
+        "docs/laboratory/LP-519Rev01D - Manual Procedure Illumina DNA Prep Library SOP.pdf": {"both":["5","7.1","7.18.5","7.21.4.2"],"verapdf":["7.2"],"pave":["7.5 header-cells/unassociated"]},
+        "docs/laboratory/LP-520Rev00D - QIAxcel Sample Preparation and Quality Control Procedure.pdf": {"both":["5","7.1","7.3","7.5","7.18.5","7.21.4.1"],"verapdf":[],"pave":[]},
+        "docs/laboratory/LP-513Rev00D - Multi-segment Reverse Transcription-PCR (M-RTPCR) of Inf A and B.pdf": {"both":["5","7.1","7.3","7.5","7.18.5","7.21.4.1"],"verapdf":[],"pave":[]},
+        "docs/laboratory/LP-516Rev00D - DNA Quantification with Qubit ds DNA High Sensitivity Kit.pdf": {"both":["5","7.1","7.18.5","7.21.4.1"],"verapdf":[],"pave":[]},
+        "docs/epidemiology/summer-2026-influenza-surveillance-guidance-final.pdf": {"both":["5","7.1","7.3","7.4.2","7.5","7.18.5","7.21.8"],"verapdf":["7.21.4.2"],"pave":["7.6 list-numbering/missing"]},
+        "docs/laboratory/LP-517Rev00D - Performing a MiSeq Next Generation Sequencing Run.pdf": {"both":["5","7.1","7.18.5","7.21.4.1"],"verapdf":[],"pave":["7.3 figure-bbox/missing"]}
       }
     },
     {
       "source": "https://github.com/uscensusbureau/the-opportunity-project",
       "commit": "ae38f64261284bf861098b19f4a609de9dc686c2",
       "files": {
-        "files/2018-opioids.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "files/2025-cfpb.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "files/2016-ed.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "files/2018-environ.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "files/2025-doc-cb.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "files/2018-accountability.pdf": {"both":[],"verapdf":[],"pave":[]}
+        "files/2018-opioids.pdf": {"both":["5","7.4.2","7.18.5"],"verapdf":[],"pave":[]},
+        "files/2025-cfpb.pdf": {"both":["7.1","7.4.2","7.18.5"],"verapdf":[],"pave":["5 pdfua-identifier/missing","7.5 header-cells/no-scope"]},
+        "files/2016-ed.pdf": {"both":["5","7.1","7.4.2"],"verapdf":[],"pave":[]},
+        "files/2018-environ.pdf": {"both":["5","7.18.5"],"verapdf":[],"pave":[]},
+        "files/2025-doc-cb.pdf": {"both":["7.1","7.4.2","7.18.5"],"verapdf":[],"pave":["5 pdfua-identifier/missing","7.5 header-cells/no-scope"]},
+        "files/2018-accountability.pdf": {"both":["5","7.4.2","7.18.5"],"verapdf":[],"pave":[]}
       }
     },
     {
       "source": "https://github.com/codeforamerica/court.atlantaga.gov",
       "commit": "91087df926deb079ac1e132db5b19df6893d55da",
       "files": {
-        "pdfs/ModI-(webversion).pdf": {"both":[],"verapdf":[],"pave":[]},
-        "pdfs/fyi class description 2-28-2011.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "pdfs/FailuretoAppearGuidelines.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "pdfs/ModuleIIIwebrev.3.27.17.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "pdfs/TLCPROGRAMASSESSMENTrevised3.27.17.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "pdfs/Court of Atlanta Bond Schedule revised 2015.pdf": {"both":[],"verapdf":[],"pave":[]}
+        "pdfs/ModI-(webversion).pdf": {"both":["7.1","7.18.5","7.21.4.1"],"verapdf":[],"pave":["5 pdfua-identifier/missing","7.6 list-numbering/missing"]},
+        "pdfs/fyi class description 2-28-2011.pdf": {"both":["7.1","7.21.4.1"],"verapdf":[],"pave":["5 pdfua-identifier/missing"]},
+        "pdfs/FailuretoAppearGuidelines.pdf": {"both":["7.1","7.21.4.1"],"verapdf":[],"pave":["5 pdfua-identifier/missing"]},
+        "pdfs/ModuleIIIwebrev.3.27.17.pdf": {"both":["7.1","7.18.5","7.21.4.1"],"verapdf":[],"pave":["5 pdfua-identifier/missing","7.6 list-numbering/missing"]},
+        "pdfs/TLCPROGRAMASSESSMENTrevised3.27.17.pdf": {"both":["7.1","7.21.4.1"],"verapdf":[],"pave":["5 pdfua-identifier/missing"]},
+        "pdfs/Court of Atlanta Bond Schedule revised 2015.pdf": {"both":["5","7.1","7.2","7.21.4.1"],"verapdf":[],"pave":[]}
       }
     },
     {
       "source": "https://github.com/codeforamerica/vita-min",
       "commit": "bdfa953b96219dd8d854a8861a03d5efd85cab4c",
       "files": {
-        "app/lib/pdfs/f8812-TY2021.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "app/lib/pdfs/f8879.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "app/lib/pdfs/md502SU-TY2024.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "app/lib/pdfs/mdEL101-TY2023.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "app/lib/pdfs/f1040-TY2021.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "app/lib/pdfs/md502CR-TY2023.pdf": {"both":[],"verapdf":[],"pave":[]}
+        "app/lib/pdfs/f8812-TY2021.pdf": {"both":["7.1","7.2","7.18.1","7.18.3","7.21.4.1","7.21.4.2","7.21.7"],"verapdf":[],"pave":["7.6 list-numbering/missing"]},
+        "app/lib/pdfs/f8879.pdf": {"both":["5","7.1","7.2","7.18.1","7.18.3","7.21.4.1","7.21.4.2","7.21.7"],"verapdf":[],"pave":["7.6 list-numbering/missing"]},
+        "app/lib/pdfs/md502SU-TY2024.pdf": {"both":["5","7.1","7.10","7.18.3","7.18.4"],"verapdf":[],"pave":[]},
+        "app/lib/pdfs/mdEL101-TY2023.pdf": {"both":["5","7.1","7.5","7.18.4","7.21.4.1","7.21.7"],"verapdf":["7.21.4.2"],"pave":[]},
+        "app/lib/pdfs/f1040-TY2021.pdf": {"both":["7.1","7.2","7.18.1","7.18.3","7.18.4","7.21.4.1","7.21.4.2","7.21.7"],"verapdf":[],"pave":[]},
+        "app/lib/pdfs/md502CR-TY2023.pdf": {"both":["5","7.1","7.2","7.5"],"verapdf":["7.21.4.2"],"pave":["7.6 list-numbering/missing"]}
       }
     },
     {
       "source": "https://github.com/SuffolkLITLab/massaccess",
       "commit": "54cdb25ae2be264f63b069742bd11965c10d4abc",
       "files": {
-        "html_output/2020-09-02_13.30/pdfs/Temporary_Restraining_Order.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "html_output/2021-07-20_30.00/pdfs/Motion_to_Dismiss_CRA_JV.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "html_output/2020-06-09_11.35/pdfs/Housing_Stay_of_Execution.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "html_output/2021-04-22_17.00/pdfs/Blank_Affidavit_Form.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "html_output/2021-07-22_17.10/pdfs/Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "html_output/2020-10-31_22.43/pdfs/Notice_of_Limited_Appearance.pdf": {"both":[],"verapdf":[],"pave":[]}
+        "html_output/2020-09-02_13.30/pdfs/Temporary_Restraining_Order.pdf": {"both":["7.1","7.21.4.1"],"verapdf":[],"pave":["5 pdfua-identifier/missing","7.6 list-numbering/missing"]},
+        "html_output/2021-07-20_30.00/pdfs/Motion_to_Dismiss_CRA_JV.pdf": {"both":[],"verapdf":[],"pave":[],"unread":true},
+        "html_output/2020-06-09_11.35/pdfs/Housing_Stay_of_Execution.pdf": {"both":["5","7.1","7.2","7.9","7.21.4.1"],"verapdf":[],"pave":["7.6 list-numbering/missing"]},
+        "html_output/2021-04-22_17.00/pdfs/Blank_Affidavit_Form.pdf": {"both":["5","7.1","7.21.4.1","7.21.5"],"verapdf":[],"pave":[]},
+        "html_output/2021-07-22_17.10/pdfs/Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf": {"both":["5","7.1","7.2","7.18.3"],"verapdf":[],"pave":["7.18.1 field-name/missing"]},
+        "html_output/2020-10-31_22.43/pdfs/Notice_of_Limited_Appearance.pdf": {"both":["5","7.1","7.2","7.3","7.10","7.18.3","7.21.4.1"],"verapdf":[],"pave":[]}
       }
     },
     {
       "source": "https://github.com/alphagov/government-service-design-manual",
       "commit": "4efa105e0dde7beb862f99253f118e140da8d487",
       "files": {
-        "service-manual/assets/documents/print-forms/template-form.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "service-manual/assets/documents/Infographics_Guide.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "service-manual/assets/documents/digital-service-standard.pdf": {"both":[],"verapdf":[],"pave":[]}
+        "service-manual/assets/documents/print-forms/template-form.pdf": {"both":["5","7.1","7.2","7.3","7.20"],"verapdf":[],"pave":[]},
+        "service-manual/assets/documents/Infographics_Guide.pdf": {"both":["5","7.1","7.2","7.3","7.18.3","7.18.5","7.21.4.2"],"verapdf":[],"pave":[]},
+        "service-manual/assets/documents/digital-service-standard.pdf": {"both":["5","7.1","7.3"],"verapdf":["7.2"],"pave":[]}
       }
     },
     {
       "source": "https://github.com/canada-ca/PCTF-CCP",
       "commit": "52a70f4a845ccd28c5fe4abe2eed23654b026b14",
       "files": {
-        "docs/pctf-key-concepts-lexicon.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "Version1_0/Public Sector Profile of the PCTF Version 1.0 Recommendation Deck v0.6 (2019-07-04).pdf": {"both":[],"verapdf":[],"pave":[]},
-        "Version1_1/Previous_Doc_Versions/FOR-PUBLIC-REVIEW-PSP-PCTF-Version 1.1.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "Version1_1/PSP-PCTF-V1.1-Consultation-Draft-FR.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "docs/2019-09-00 IMSC-Public-Policy-Paper.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "docs/RelatedPolicies/NIST.SP.800-63-3.pdf": {"both":[],"verapdf":[],"pave":[]}
+        "docs/pctf-key-concepts-lexicon.pdf": {"both":["7.1","7.2","7.21.4.1"],"verapdf":[],"pave":["5 pdfua-identifier/missing"]},
+        "Version1_0/Public Sector Profile of the PCTF Version 1.0 Recommendation Deck v0.6 (2019-07-04).pdf": {"both":["7.1","7.2","7.3"],"verapdf":[],"pave":["5 pdfua-identifier/missing","7.6 list-numbering/missing"]},
+        "Version1_1/Previous_Doc_Versions/FOR-PUBLIC-REVIEW-PSP-PCTF-Version 1.1.pdf": {"both":["7.1","7.2","7.3","7.5","7.9","7.18.5","7.21.4.1"],"verapdf":[],"pave":["5 pdfua-identifier/missing","7.6 list-numbering/missing"]},
+        "Version1_1/PSP-PCTF-V1.1-Consultation-Draft-FR.pdf": {"both":["5","7.3","7.5","7.18.5","7.21.4.1"],"verapdf":["7.2"],"pave":[]},
+        "docs/2019-09-00 IMSC-Public-Policy-Paper.pdf": {"both":["5","7.1","7.3","7.18.5","7.21.4.1"],"verapdf":[],"pave":[]},
+        "docs/RelatedPolicies/NIST.SP.800-63-3.pdf": {"both":["5","7.1","7.2","7.3","7.5","7.18.5"],"verapdf":["7.21.4.2"],"pave":["7.6 list-numbering/missing"]}
       }
     },
     {
       "source": "https://github.com/canada-ca/ucvdcc",
       "commit": "eb172fd073c76ef646e5f3eacc49cbcc29267fd3",
       "files": {
-        "docs/2020-08-13 Tell-Us-Once-Prototype-Summary-Report (EN).pdf": {"both":[],"verapdf":[],"pave":[]},
-        "docs/DHS.ST.SVIP-Call-Preventing-Forgery-Interop-Test-Plan-Phase-1.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "final/SecureKey-UCVDCC-showcase.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "docs/isc_call_for_proposals_en578-170003_c_call_002.pdf": {"both":[],"verapdf":[],"pave":[]}
+        "docs/2020-08-13 Tell-Us-Once-Prototype-Summary-Report (EN).pdf": {"both":["5","7.3","7.18.5"],"verapdf":["7.2"],"pave":["7.5 header-cells/no-scope","7.6 list-numbering/unnumbered"]},
+        "docs/DHS.ST.SVIP-Call-Preventing-Forgery-Interop-Test-Plan-Phase-1.pdf": {"both":["5","7.1","7.2","7.3","7.18.5"],"verapdf":["7.21.4.2"],"pave":["7.6 list-numbering/missing"]},
+        "final/SecureKey-UCVDCC-showcase.pdf": {"both":["5","7.3","7.18.5","7.21.4.1"],"verapdf":[],"pave":["7.1 content-tagging/untagged-path"]},
+        "docs/isc_call_for_proposals_en578-170003_c_call_002.pdf": {"both":["7.1","7.2","7.18.5","7.21.4.1"],"verapdf":[],"pave":["5 pdfua-identifier/missing","7.3 figure-bbox/missing","7.6 list-numbering/missing"]}
       }
     },
     {
       "source": "https://github.com/bcgov/House-Policy-STRDSS",
       "commit": "fc56ff332b0c3c861c02ddfcc2d89b5e504888dd",
       "files": {
-        "database/model/STR_DSS_Logical_Data_Model_Sprint_5.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "database/model/STR_DSS_Logical_Data_Model_Sprint_4.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "database/model/STR_DSS_Logical_Data_Model_Sprint_2.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "database/model/STR_DSS_Logical_Data_Model_Sprint_11.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "database/model/STR_DSS_Logical_Data_Model_Sprint_9.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "database/model/STR_DSS_Conceptual_Data_Model.pdf": {"both":[],"verapdf":[],"pave":[]}
+        "database/model/STR_DSS_Logical_Data_Model_Sprint_5.pdf": {"both":["7.1"],"verapdf":[],"pave":["5 pdfua-identifier/missing"]},
+        "database/model/STR_DSS_Logical_Data_Model_Sprint_4.pdf": {"both":["7.1"],"verapdf":[],"pave":["5 pdfua-identifier/missing"]},
+        "database/model/STR_DSS_Logical_Data_Model_Sprint_2.pdf": {"both":["7.1"],"verapdf":[],"pave":["5 pdfua-identifier/missing"]},
+        "database/model/STR_DSS_Logical_Data_Model_Sprint_11.pdf": {"both":["7.1"],"verapdf":[],"pave":["5 pdfua-identifier/missing"]},
+        "database/model/STR_DSS_Logical_Data_Model_Sprint_9.pdf": {"both":["7.1"],"verapdf":[],"pave":["5 pdfua-identifier/missing"]},
+        "database/model/STR_DSS_Conceptual_Data_Model.pdf": {"both":["7.1"],"verapdf":[],"pave":["5 pdfua-identifier/missing"]}
       }
     },
     {
       "source": "https://github.com/italia/designers.italia.it",
       "commit": "08838b6e706b19fbcb821ba77a9112cc86b34a8b",
       "files": {
-        "static/files/resources/community/materiali-di-disseminazione/insegnare-design-per-la-pa/DI-Progettare-servizi-pubblici-virtuosi---presentazione.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "static/files/resources/risorse-per-progettare/progettare/processi-e-servizi/rappresenta-i-flussi-di-servizio/Readme-Istruzioni-Lavagne-Collaborative.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "static/files/resources/DTD-webinar-informativa-trattamento-dati.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "static/files/resources/community/materiali-di-disseminazione/insegnare-design-per-la-pa/DI-Trasformazione-digitale-della-PA---presentazione.pdf": {"both":[],"verapdf":[],"pave":[]}
+        "static/files/resources/community/materiali-di-disseminazione/insegnare-design-per-la-pa/DI-Progettare-servizi-pubblici-virtuosi---presentazione.pdf": {"both":["5","7.1","7.18.5"],"verapdf":["7.2","7.21.4.2"],"pave":["7.3 figure-bbox/missing","7.6 list-numbering/unnumbered"]},
+        "static/files/resources/risorse-per-progettare/progettare/processi-e-servizi/rappresenta-i-flussi-di-servizio/Readme-Istruzioni-Lavagne-Collaborative.pdf": {"both":["5","7.1","7.3","7.18.5","7.21.4.1"],"verapdf":[],"pave":[]},
+        "static/files/resources/DTD-webinar-informativa-trattamento-dati.pdf": {"both":["5","7.1","7.18.5","7.21.5"],"verapdf":[],"pave":[]},
+        "static/files/resources/community/materiali-di-disseminazione/insegnare-design-per-la-pa/DI-Trasformazione-digitale-della-PA---presentazione.pdf": {"both":["5","7.1","7.2","7.18.5"],"verapdf":["7.21.4.2"],"pave":["7.3 figure-bbox/missing"]}
       }
     },
     {
       "source": "https://github.com/italia/pianotriennale-ict.italia.it",
       "commit": "e104d6a3ca021273db3a4e435381d08fa23d567a",
       "files": {
-        "assets/pdf/2017-2019/all_2-Strumenti_e_risorse_per_l_attuazionedel_Piano.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "assets/pdf/2017-2019/all_5-Paniere_dataset_open_data.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "assets/pdf/2024-2026/DPCM_12_gennaio_2024.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "assets/pdf/2017-2019/all_3-Quadro_sinottico_spesa_PAC.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "assets/pdf/2017-2019/all_1-Il_contesto_di_riferimento_del_Piano_Triennale.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "assets/pdf/2017-2019/all_4-Quadro_sinottico_progetti_PAC.pdf": {"both":[],"verapdf":[],"pave":[]}
+        "assets/pdf/2017-2019/all_2-Strumenti_e_risorse_per_l_attuazionedel_Piano.pdf": {"both":["5","7.1","7.3","7.18.5","7.21.4.1"],"verapdf":[],"pave":[]},
+        "assets/pdf/2017-2019/all_5-Paniere_dataset_open_data.pdf": {"both":["5","7.1","7.9","7.18.5"],"verapdf":[],"pave":[]},
+        "assets/pdf/2024-2026/DPCM_12_gennaio_2024.pdf": {"both":["5","7.1","7.18.1","7.18.4","7.21.4.1"],"verapdf":[],"pave":[]},
+        "assets/pdf/2017-2019/all_3-Quadro_sinottico_spesa_PAC.pdf": {"both":["5","7.1","7.3","7.18.5","7.21.4.1"],"verapdf":["7.2"],"pave":[]},
+        "assets/pdf/2017-2019/all_1-Il_contesto_di_riferimento_del_Piano_Triennale.pdf": {"both":["5","7.1","7.18.5","7.21.4.1"],"verapdf":[],"pave":["7.3 figure-bbox/missing"]},
+        "assets/pdf/2017-2019/all_4-Quadro_sinottico_progetti_PAC.pdf": {"both":["5","7.1","7.18.5","7.21.4.1"],"verapdf":[],"pave":[]}
       }
     },
     {
       "source": "https://github.com/italia/ansc",
       "commit": "852a4564b85a45cdb5f25da24e5df4e18011d619",
       "files": {
-        "docs/Caratteristiche_servizi/R005_consultazione_ansc.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "docs/Caratteristiche_servizi/R010_anteprima.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "docs/Note/SpecificheTecnicheServiziCooperativiJWT/SpecificheTecnicheServiziCooperativiJWT_v1.1.0.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "docs/Caratteristiche_servizi/R014_evento_validita.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "docs/Caratteristiche_servizi/R021_reminder.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "docs/Caratteristiche_servizi/R007_firma_usc.pdf": {"both":[],"verapdf":[],"pave":[]}
+        "docs/Caratteristiche_servizi/R005_consultazione_ansc.pdf": {"both":["5","7.1","7.21.4.1"],"verapdf":["7.2"],"pave":["7.6 list-numbering/missing"]},
+        "docs/Caratteristiche_servizi/R010_anteprima.pdf": {"both":["5","7.1","7.21.4.1"],"verapdf":["7.2"],"pave":["7.6 list-numbering/missing"]},
+        "docs/Note/SpecificheTecnicheServiziCooperativiJWT/SpecificheTecnicheServiziCooperativiJWT_v1.1.0.pdf": {"both":["5","7.3","7.5","7.18.5","7.21.4.1"],"verapdf":[],"pave":[]},
+        "docs/Caratteristiche_servizi/R014_evento_validita.pdf": {"both":["5","7.1","7.21.4.1"],"verapdf":["7.2"],"pave":[]},
+        "docs/Caratteristiche_servizi/R021_reminder.pdf": {"both":["5","7.1","7.21.4.1"],"verapdf":["7.2"],"pave":[]},
+        "docs/Caratteristiche_servizi/R007_firma_usc.pdf": {"both":["5","7.1","7.21.4.1"],"verapdf":["7.2"],"pave":["7.6 list-numbering/missing"]}
       }
     },
     {
       "source": "https://github.com/etalab/data_pass",
       "commit": "19658fc0a744de42bbde669d51625afe1e1583fb",
       "files": {
-        "public/cgus/cgu_proactivite_CNOUS.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "public/cgus/cgu_datapass.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "public/cgus/cgu_api_ingres.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "public/cgus/cgu_api_declaration_cesu_v1.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "public/cgus/dgfip/cgu_api_sfip_r2p_bac_a_sable_2025_v3.0.pdf": {"both":[],"verapdf":[],"pave":[]}
+        "public/cgus/cgu_proactivite_CNOUS.pdf": {"both":["7.1","7.3","7.5","7.18.5"],"verapdf":[],"pave":["5 pdfua-identifier/missing"]},
+        "public/cgus/cgu_datapass.pdf": {"both":["7.1","7.18.5"],"verapdf":[],"pave":["5 pdfua-identifier/missing"]},
+        "public/cgus/cgu_api_ingres.pdf": {"both":["5","7.18.5","7.21.4.1"],"verapdf":[],"pave":[]},
+        "public/cgus/cgu_api_declaration_cesu_v1.pdf": {"both":["5","7.1","7.18.5","7.21.4.1"],"verapdf":[],"pave":[]},
+        "public/cgus/dgfip/cgu_api_sfip_r2p_bac_a_sable_2025_v3.0.pdf": {"both":["5","7.1","7.2","7.3","7.5","7.18.5"],"verapdf":[],"pave":[]}
       }
     },
     {
       "source": "https://github.com/etalab/site-aic-v2",
       "commit": "6c0fea967ca285d25128777fd39772502db78478",
       "files": {
-        "site/static/img/livretevcloture.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "site/static/img/suivi-et-évaluation-du-programme-eig.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "site/static/img/aac-eig6-reglement.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "site/static/img/les-entrepreneurs-d-intérêt-général-recrutent-un.e-data-scientist-pour-le-projet-datarh.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "site/static/img/quelques-chiffres-clés-des-défis-eig.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "site/static/img/dinum_schemapluriannuel_2020.pdf": {"both":[],"verapdf":[],"pave":[]}
+        "site/static/img/livretevcloture.pdf": {"both":["5","7.1","7.2","7.3","7.18.3","7.18.5"],"verapdf":[],"pave":["7.6 list-numbering/missing"]},
+        "site/static/img/suivi-et-évaluation-du-programme-eig.pdf": {"both":["5","7.1","7.3","7.5","7.18.5","7.21.4.1"],"verapdf":["7.2"],"pave":[]},
+        "site/static/img/aac-eig6-reglement.pdf": {"both":["5","7.1","7.2","7.3","7.4.2","7.5","7.18.5"],"verapdf":["7.21.4.2"],"pave":[]},
+        "site/static/img/les-entrepreneurs-d-intérêt-général-recrutent-un.e-data-scientist-pour-le-projet-datarh.pdf": {"both":["5","7.1","7.18.5","7.21.4.1"],"verapdf":[],"pave":[]},
+        "site/static/img/quelques-chiffres-clés-des-défis-eig.pdf": {"both":["7.1","7.3","7.18.5","7.21.4.1"],"verapdf":[],"pave":["5 pdfua-identifier/missing","7.6 list-numbering/missing"]},
+        "site/static/img/dinum_schemapluriannuel_2020.pdf": {"both":["5","7.5","7.18.5","7.21.4.1"],"verapdf":[],"pave":[]}
       }
     },
     {
       "source": "https://github.com/worldbank/budget-and-expenditure-documents",
       "commit": "5ce0a8966d6ab4ec3d2cfa933060d8a6922ed6b1",
       "files": {
-        "Malawi/Budget/Initial/2021/Budget in Brief 2020-21 (1).pdf": {"both":[],"verapdf":[],"pave":[]},
-        "Kiribati/Budget/Initial/2022/AS APPROVED DB2022_30.11.21.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "Madagascar/Budget/Revised/revised 2021/TOME 1 LFR2021.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "Tanzania/Budget/Initial/2022/en-1646133327-The Citizens Budget for the Financial year 2021_21 FINAL.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "Papua Nueva Guinea/Execution/2018 Final Budget Outcome (1).pdf": {"both":[],"verapdf":[],"pave":[]},
-        "Egypt/Budget/Fiscal operations 2020.pdf": {"both":[],"verapdf":[],"pave":[]}
+        "Malawi/Budget/Initial/2021/Budget in Brief 2020-21 (1).pdf": {"both":["7.1","7.2","7.3","7.5","7.18.5","7.21.4.1"],"verapdf":[],"pave":["5 pdfua-identifier/missing"]},
+        "Kiribati/Budget/Initial/2022/AS APPROVED DB2022_30.11.21.pdf": {"both":["5","7.1","7.3","7.18.5","7.21.4.1"],"verapdf":[],"pave":[]},
+        "Madagascar/Budget/Revised/revised 2021/TOME 1 LFR2021.pdf": {"both":["5","6.2","7.1","7.3","7.4.2","7.5","7.21.4.1","7.21.4.2"],"verapdf":["7.2"],"pave":[]},
+        "Tanzania/Budget/Initial/2022/en-1646133327-The Citizens Budget for the Financial year 2021_21 FINAL.pdf": {"both":["5","7.1","7.3","7.18.5","7.21.4.1"],"verapdf":[],"pave":["7.5 header-cells/no-scope"]},
+        "Papua Nueva Guinea/Execution/2018 Final Budget Outcome (1).pdf": {"both":["7.1","7.2","7.3","7.5","7.9","7.18.5","7.21.4.1"],"verapdf":[],"pave":["5 pdfua-identifier/missing","7.6 list-numbering/missing"]},
+        "Egypt/Budget/Fiscal operations 2020.pdf": {"both":["5","6.2","7.1","7.2","7.21.4.1","7.21.4.2"],"verapdf":[],"pave":[]}
       }
     },
     {
       "source": "https://github.com/WorldHealthOrganization/who-iris",
       "commit": "bc7e22c3f6ee56bcf59b4f9a24edfa34df8ab707",
       "files": {
-        "uploads/9789240101197-eng/9789240101197-eng.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "uploads/9789240093362-eng/9789240093362-eng.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "uploads/who-pub-tps-931/iris-capture/WHO-editorial-style-manual-info.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "uploads/9789240120747-eng/9789240120747-eng.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "uploads/9789241548960-eng/iris-capture/WHO-handbook-for-guideline-development-info.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "uploads/wpr-rdo-2020-003-eng/iris-capture/Publication-and-information-products-style-guide.pdf": {"both":[],"verapdf":[],"pave":[]}
+        "uploads/9789240101197-eng/9789240101197-eng.pdf": {"both":["5","7.1","7.2","7.3","7.5","7.9","7.18.3","7.18.5"],"verapdf":["7.21.4.2"],"pave":["7.6 list-numbering/missing"]},
+        "uploads/9789240093362-eng/9789240093362-eng.pdf": {"both":["5","7.1","7.2","7.3","7.5","7.18.5","7.21.4.2"],"verapdf":[],"pave":["7.6 list-numbering/missing"]},
+        "uploads/who-pub-tps-931/iris-capture/WHO-editorial-style-manual-info.pdf": {"both":["7.1","7.2","7.4.2","7.18.5"],"verapdf":[],"pave":["5 pdfua-identifier/missing","7.3 figure-bbox/missing"]},
+        "uploads/9789240120747-eng/9789240120747-eng.pdf": {"both":["5","7.1","7.2","7.3","7.5","7.18.3","7.18.5","7.21.4.2"],"verapdf":[],"pave":["7.6 list-numbering/missing"]},
+        "uploads/9789241548960-eng/iris-capture/WHO-handbook-for-guideline-development-info.pdf": {"both":["7.1","7.2","7.4.2","7.18.5"],"verapdf":[],"pave":["5 pdfua-identifier/missing","7.3 figure-bbox/missing"]},
+        "uploads/wpr-rdo-2020-003-eng/iris-capture/Publication-and-information-products-style-guide.pdf": {"both":["7.1","7.2","7.4.2","7.18.5"],"verapdf":[],"pave":["5 pdfua-identifier/missing","7.3 figure-bbox/missing"]}
       }
     },
     {
       "source": "https://github.com/WorldHealthOrganization/smart-trust",
       "commit": "dd60f67729d45e5d5139c91b596ee657995b3f7c",
       "files": {
-        "input/images/C.L.38.2023 (Global Digital Health Certification Network) English.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "input/images/C.L.38.2023 (Global Digital Health Certification Network) Russian.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "input/images/PH4H_Letter_of_Application_SPANISH.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "input/images/GDHCN_Administrative_and_Operational_Framework.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "input/images/C.L.38.2023 (Global Digital Health Certification Network) French.pdf": {"both":[],"verapdf":[],"pave":[]},
-        "input/images/C.L.38.2023 (Global Digital Health Certification Network) Spanish.pdf": {"both":[],"verapdf":[],"pave":[]}
+        "input/images/C.L.38.2023 (Global Digital Health Certification Network) English.pdf": {"both":["5","7.18.5","7.21.4.1"],"verapdf":[],"pave":[]},
+        "input/images/C.L.38.2023 (Global Digital Health Certification Network) Russian.pdf": {"both":["5","7.1","7.2","7.9","7.18.5","7.21.4.1","7.21.4.2"],"verapdf":[],"pave":[]},
+        "input/images/PH4H_Letter_of_Application_SPANISH.pdf": {"both":["5","7.1","7.4.2","7.5","7.18.5","7.21.4.1"],"verapdf":[],"pave":[]},
+        "input/images/GDHCN_Administrative_and_Operational_Framework.pdf": {"both":["5","7.1","7.5","7.18.5"],"verapdf":[],"pave":[]},
+        "input/images/C.L.38.2023 (Global Digital Health Certification Network) French.pdf": {"both":["5","7.1","7.2","7.9","7.18.5"],"verapdf":[],"pave":[]},
+        "input/images/C.L.38.2023 (Global Digital Health Certification Network) Spanish.pdf": {"both":["5","7.1","7.2","7.9","7.18.5","7.21.4.1"],"verapdf":[],"pave":[]}
       }
     }
   ]
