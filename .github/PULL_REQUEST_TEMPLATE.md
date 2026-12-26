@@ -8,6 +8,6 @@
 
 - [ ] `node scripts/check.mjs` says that everything is right
 - [ ] There is a test that fails without the change
-- [ ] A new finding has a fix in `docs/findings-fixes.json`
+- [ ] A new finding has a fix in `docs/findings-fixes.json`, and a new rule a reason in `docs/findings-why.json`
 - [ ] Each changed report in `fixtures/golden` is explained
 - [ ] `CHANGELOG.md` has a line, if users will notice the change

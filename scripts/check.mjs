@@ -33,7 +33,7 @@ const REPORTS = 'Write the test documents and their reports';
 const steps = [
   ['Format the code', cargo('fmt')],
   [REPORTS, cargo('run', '--quiet', '-p', 'pave-core', '--example', 'fixture_gen'), 'needed'],
-  ['Write docs/findings.md', node('findings.mjs')],
+  ['Write docs/findings.md and docs/findings.json', node('findings.mjs')],
   ['Write docs/coverage.md', node('coverage.mjs')],
   ['Write docs/speed.md', node('speed.mjs')],
   ['Look for mistakes with Clippy', cargo('clippy', '--quiet', '--workspace', '--all-targets', '--', '-D', 'warnings')],

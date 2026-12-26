@@ -15,7 +15,7 @@
 // accuracy/sets.json names the sets and the version of each, accuracy/documents.json the real
 // documents, accuracy/judged.json what somebody saw at places in them, and accuracy/pages.json what is
 // wrong on whole pages. All versions of PAVE are measured with the same files and counted in the same
-// way, so their figures can be compared.
+// way, so their figures can be compared. accuracy/common.json gets how common each finding is.
 
 import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -27,12 +27,15 @@ import { idOfJudged, judgedKinds, readJudged, reportsByName, totalsOfJudged } fr
 import { pageWith } from './accuracy-page.mjs';
 import { figuresOfPages, judgedPages, readPages, totalsOfPages } from './accuracy-pages.mjs';
 import { readReasons, reasonsOfDocuments } from './accuracy-reasons.mjs';
+import { commonFindings } from './findings.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const read = (path) => JSON.parse(readFileSync(path, 'utf8'));
 const RESULTS = join(root, 'accuracy/results.json');
 export const HISTORY = join(root, 'accuracy/history.jsonl');
 const DOCUMENTS = join(root, 'accuracy/documents.json');
+/** In how many of the real documents each finding is, for docs/findings.json and the website. */
+const COMMON = join(root, 'accuracy/common.json');
 
 /** What can happen to a file, from the best to the worst for each kind. */
 const OF_WRONG = ['found', 'other', 'missed'];
@@ -299,7 +302,7 @@ export function measureAll(pave, folder) {
     judged: { commit: idOfJudged(judgements), totals: totalsOfJudged(judged) },
     ...figuresOfPages(pageSets),
   };
-  return { sets, results, documents, judged, kinds, pageSets, figures };
+  return { sets, results, documents, judged, kinds, pageSets, common: commonFindings(reports), figures };
 }
 
 function summary(results, before) {
@@ -346,6 +349,7 @@ function main() {
   const outputs = [
     [RESULTS, writtenResults(results)],
     [DOCUMENTS, writtenDocuments(documents)],
+    [COMMON, `${JSON.stringify(measured.common, null, 2)}\n`],
     [HISTORY, writtenHistory(history)],
     ...written,
   ];

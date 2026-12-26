@@ -411,7 +411,7 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-26 | Lists with empty paragraphs between their items (`list-tagging`) | 233 | 181 | 32 | 42 | 1468 of 1491 | 173 | 270 of 270 | 13 of 19 | 68 of 114 | 165 of 250 |
+| 2026-12-26 | [Lists with empty paragraphs between their items (`list-tagging`)](https://github.com/nullptrerror/pave-core/commit/fa82f48) | 233 | 181 | 32 | 42 | 1468 of 1491 | 173 | 270 of 270 | 13 of 19 | 68 of 114 | 165 of 250 |
 | 2026-12-26 | [Headings that look unlike the tagged ones (`heading-text`)](https://github.com/nullptrerror/pave-core/commit/c41e75e) | 233 | 181 | 32 | 42 | 1468 of 1491 | 173 | 260 of 270 | 13 of 19 | 68 of 114 | 163 of 250 |
 | 2026-12-26 | [Bold headings and titles that are only paragraphs (`heading-text`)](https://github.com/nullptrerror/pave-core/commit/617b916) | 233 | 181 | 32 | 42 | 1468 of 1491 | 173 | 259 of 270 | 12 of 19 | 66 of 114 | 163 of 250 |
 | 2026-12-26 | [Lines and areas that are tagged as content (`tagged-drawing`)](https://github.com/nullptrerror/pave-core/commit/a259978) | 233 | 181 | 32 | 42 | 1468 of 1491 | 173 | 257 of 270 | 12 of 19 | 65 of 114 | 163 of 250 |
