@@ -145,6 +145,28 @@ fn table(rows: &[&[(&str, lopdf::Dictionary)]]) -> Vec<u8> {
     d.finish()
 }
 
+/// Tables below each other, each as rows of tags of cells.
+fn small_tables(tables: &[&[&[&str]]]) -> Vec<u8> {
+    let mut d = basic();
+    let mut y = 640.0;
+    for rows in tables {
+        let table = d.elem(None, "Table");
+        for cells in *rows {
+            let row = d.elem(Some(table), "TR");
+            for (x, tag) in [72.0, 192.0, 312.0].into_iter().zip(*cells) {
+                let cell = d.elem(Some(row), tag);
+                if *tag == "TH" {
+                    d.set(cell, "A", dictionary! { "O" => "Table", "Scope" => "Both" });
+                }
+                d.text(cell, 0, x, y, 12.0, "Cell");
+            }
+            y -= 20.0;
+        }
+        y -= 20.0;
+    }
+    d.finish()
+}
+
 /// A paragraph with one glyph that `/ToUnicode` maps to `value`, given as UTF-16BE hex digits.
 fn glyph_mapped_to(value: &str, actual_text: Option<&str>) -> Vec<u8> {
     let mut d = basic();
@@ -1558,6 +1580,14 @@ fixtures! { structure;
         let inner = d.elem(Some(li), "L"); let li = d.elem(Some(inner), "LI"); let b = d.elem(Some(li), "LBody"); d.text(b, 0, 108.0, 540.0, 12.0, "Nested item");
         d.finish()
     };
+    "struct-table-one-line" => "tables without header cells: with one cell, one row and one column, and with two rows and columns; with a header cell: one row and one column", || small_tables(&[
+        &[&["TD"]],
+        &[&["TD", "TD", "TD"]],
+        &[&["TD"], &["TD"]],
+        &[&["TD", "TD"], &["TD", "TD"]],
+        &[&["TH", "TD"]],
+        &[&["TH"], &["TD"], &["TD"]],
+    ]);
     "struct-table-headers-ids" => "a table whose data cells all name their headers, with an unused corner header cell (ISO 14289-1, 7.5)", || table(&[
         &[("TH", dictionary! { "ID" => text_string("corner") }), ("TH", dictionary! { "ID" => text_string("column") })],
         &[("TH", dictionary! { "ID" => text_string("row") }), ("TD", dictionary! { "Headers" => vec![text_string("column"), text_string("row")] })],

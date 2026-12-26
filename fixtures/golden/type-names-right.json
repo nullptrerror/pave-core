@@ -136,14 +136,14 @@
       ]
     },
     {
-      "id": "table-cells/missing",
-      "caption": "Table has no header cells or no data cells",
+      "id": "table-cells/one-line",
+      "caption": "Table has only one row or column and no header cells; a person has to check that it is a table",
       "status": "warning",
       "standards": [
         "quality"
       ],
       "references": [
-        "Matterhorn 15-001",
+        "Matterhorn 15-004",
         "WCAG 2.2, 1.3.1 (A)"
       ],
       "occurrenceCount": 1,
@@ -159,6 +159,7 @@
             "right": 172.8,
             "top": 421.6
           },
+          "context": "One cell",
           "element": {
             "path": "Document/Table",
             "objectNumber": 21

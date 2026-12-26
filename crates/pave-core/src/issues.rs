@@ -1308,6 +1308,10 @@ pub const RULES: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "table-cells/one-line",
+        &["Matterhorn 15-004", "WCAG 2.2, 1.3.1 (A)"],
+    ),
+    (
         "table-shape",
         &[
             "ISO 14289-1:2014, 7.5",

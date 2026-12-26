@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **515**
+Total fixtures: **516**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -381,6 +381,7 @@ Total fixtures: **515**
 | `pdfs/struct-table-headers-unknown.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table whose data cell names a header that does not exist |
 | `pdfs/struct-table-irregular.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table whose second row has one cell fewer |
 | `pdfs/struct-table-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a 2 x 2 table with a header row (TH /Scope /Column) |
+| `pdfs/struct-table-one-line.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | tables without header cells: with one cell, one row and one column, and with two rows and columns; with a header cell: one row and one column |
 | `pdfs/struct-table-one-row.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table of one row of data cells |
 | `pdfs/struct-table-rowspan-huge.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table cell that spans four billion rows |
 | `pdfs/struct-table-spans-overflow.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | table cells whose spans are the largest and smallest integers |
