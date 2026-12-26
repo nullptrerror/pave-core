@@ -66,6 +66,7 @@ test('both programs are asked the same: whether the report about the document na
   assert.deepEqual(named([issue('headings/none', {}), failure('figure-alt/missing', 'pdfua', at(7, [1, 1, 2, 2]))], ['7.4.2/1', '7.3/1']), [[false, true, true], [true, true, false]]);
   assert.deepEqual(named([failure('figure-alt/missing', 'wcag', at(2))], [])[1], [false, true, false]);
   assert.deepEqual(named([{ ...issue('headings/none', {}), status: 'not-checked' }], ['7.4.2/2'])[0], [false, false, false]);
+  assert.deepEqual(named([issue('headings/none', {})], null)[0], [false, true, false]);
   assert.throws(() => namedMistakes(both, pages, new Map([[FILE, []]]), {}), /accuracy-verapdf\.mjs/);
 
   const one = (fails, names, veraPDF, kind = 'heading') => ({ file: FILE, page: 2, kind, what: 'A title.', bounds: [1, 2, 3, 4], fails, names, veraPDF });
@@ -79,6 +80,11 @@ test('both programs are asked the same: whether the report about the document na
   ]);
   assert.ok(lines.includes('| A heading has no heading tag. | 3 | 1 | 2 | 2 |'));
   assert.ok(lines.includes('Only veraPDF names 1 of them: A title. ([a.pdf](https://github.com/o/r/blob/c1/a.pdf), p. 2)'));
+  assert.ok(!lines.some((line) => line.includes('cannot read')));
+
+  sets[1].push({ ...one(false, true, false), isUnread: true });
+  const unread = namedTable(sets, both, '1.0', { sources: [{ source: 'https://github.com/o/r', commit: 'c1', files: { 'a.pdf': {} } }] });
+  assert.match(unread, /veraPDF cannot read \[a\.pdf\]\(\S+\), p\. 2, so it names none of the 1 mistakes there\./);
 });
 
 test('the page counts the mistakes, and starts with what PAVE misses the most', () => {
@@ -189,7 +195,9 @@ test('veraPDF says the same about a document in both files that have its results
   assert.equal(version, veraPDF);
   assert.deepEqual(Object.keys(rules), namesOf(sources));
   for (const { source, files } of sources) {
-    for (const [path, { both, verapdf }] of Object.entries(files)) {
+    for (const [path, { both, verapdf, unread }] of Object.entries(files)) {
+      assert.equal(rules[nameOf(source, path)] === null, Boolean(unread), path);
+      if (unread) continue;
       const clauses = new Set(rules[nameOf(source, path)].map((rule) => rule.split('/')[0]));
       const others = [...clauses].filter((clause) => ![...both, ...verapdf].includes(clause));
       // Only one clause is left out: a link has a clause of its own.

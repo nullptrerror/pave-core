@@ -32,7 +32,7 @@
     {
       "only": "verapdf",
       "clause": "7.2",
-      "files": ["160F-2019.pdf", "chrome-text-selection-markedContent.pdf", "459011.pdf", "CompactedPDFSyntaxMatrix.pdf", "ep.pdf", "0000281.pdf", "complex-table.pdf"],
+      "files": ["160F-2019.pdf", "chrome-text-selection-markedContent.pdf", "459011.pdf", "CompactedPDFSyntaxMatrix.pdf", "ep.pdf", "0000281.pdf", "complex-table.pdf", "fpki-fbca-cp-2305.pdf", "FMCF-2_FFM Business Use Cases 090 Hire-to-Retire_FY 2024 Release.pdf", "FMCF-2_FFM Business Use Cases 080 Apply-to-Perform_FY 2024 Release.pdf", "020.RPM.L2.01 Business Use Case.pdf", "Model_form_A-10(a).pdf", "LP-519Rev01D - Manual Procedure Illumina DNA Prep Library SOP.pdf", "PSP-PCTF-V1.1-Consultation-Draft-FR.pdf", "2020-08-13 Tell-Us-Once-Prototype-Summary-Report (EN).pdf", "all_3-Quadro_sinottico_spesa_PAC.pdf", "R005_consultazione_ansc.pdf", "R010_anteprima.pdf", "R014_evento_validita.pdf", "R021_reminder.pdf", "R007_firma_usc.pdf", "suivi-et-évaluation-du-programme-eig.pdf", "TOME 1 LFR2021.pdf"],
       "right": "both",
       "why": "Rows or columns of a table have different lengths. The Matterhorn Protocol says that PDF/UA-1 does not forbid that, but that it is nearly always a mistake, so PAVE has a warning."
     },
@@ -46,9 +46,16 @@
     {
       "only": "verapdf",
       "clause": "7.2",
-      "files": ["type4psfunc.pdf"],
+      "files": ["type4psfunc.pdf", "digital-service-standard.pdf"],
       "right": "both",
       "why": "The title in the metadata of an object inside of the document has no language. PAVE only looks at the metadata of the document."
+    },
+    {
+      "only": "verapdf",
+      "clause": "7.2",
+      "files": ["DI-Progettare-servizi-pubblici-virtuosi---presentazione.pdf"],
+      "right": "both",
+      "why": "Three drawings without text have an empty `/Lang`. ISO 32000-1, 14.9.2 allows that for an unknown language, and PAVE only asks for the language of text."
     },
     {
       "only": "verapdf",
@@ -67,7 +74,7 @@
     {
       "only": "verapdf",
       "clause": "7.21.4.2",
-      "files": ["PDFBOX-4531-bidi-ligature-2.pdf", "accessible-links.pdf", "issue15372.pdf", "page_with_number_and_link.pdf", "RA_CI.pdf", "adobe_supplement_iso32000_1.pdf", "issue-914-xmp-data.pdf", "form-fields-keybd.pdf", "form.pdf", "required-fields.pdf"],
+      "files": ["PDFBOX-4531-bidi-ligature-2.pdf", "accessible-links.pdf", "issue15372.pdf", "page_with_number_and_link.pdf", "RA_CI.pdf", "adobe_supplement_iso32000_1.pdf", "issue-914-xmp-data.pdf", "form-fields-keybd.pdf", "form.pdf", "required-fields.pdf", "CA-23-02 Broadband Reporting.pdf", "M_23-06-Appendix-D_final.pdf", "3-11-2025 COFFA Memo - Single Audit Extension.pdf", "10-24-reducing-administrative-burden-a-states-perspective.pdf", "IAAF 2023 Call for Proposals.pdf", "2020 Autumn Section 508 Program Maturity Report - Executive Summary.pdf", "2021 Spring Section 508 Program Maturity Report - Executive Summary.pdf", "FFM Business Use Cases 110 Apply-to-Repay.pdf", "USDS-HowTo8a.pdf", "CreateAnInspritingProductVisionF.pdf", "Form_C-5_english.pdf", "Form C-6_es.pdf", "Form C-8_es.pdf", "Form C-4_es.pdf", "Form C-1_es.pdf", "Form_C-4_english.pdf", "Sample_form_A-10(f).pdf", "Model_form_A-10(a).pdf", "summer-2026-influenza-surveillance-guidance-final.pdf", "mdEL101-TY2023.pdf", "md502CR-TY2023.pdf", "NIST.SP.800-63-3.pdf", "DHS.ST.SVIP-Call-Preventing-Forgery-Interop-Test-Plan-Phase-1.pdf", "DI-Progettare-servizi-pubblici-virtuosi---presentazione.pdf", "DI-Trasformazione-digitale-della-PA---presentazione.pdf", "aac-eig6-reglement.pdf", "9789240101197-eng.pdf"],
       "right": "both",
       "why": "`/CIDSet` leaves out glyphs that are empty in the font program. PAVE only asks for those with an outline."
     },
@@ -122,6 +129,22 @@
     },
     {
       "only": "pave",
+      "clause": "7.1",
+      "findings": ["content-tagging/untagged-path"],
+      "files": ["SecureKey-UCVDCC-showcase.pdf"],
+      "right": "pave",
+      "why": "The same form draws the sign in front of each point of a list. It is first drawn inside of a tag, and then outside of any. veraPDF does not report the later ones."
+    },
+    {
+      "only": "pave",
+      "clause": "7.2",
+      "findings": ["text-language/undetermined"],
+      "files": ["Form C-8_es.pdf"],
+      "right": "both",
+      "why": "Only the marks in the page content have a language. ISO 32000-1, 14.9.2 allows that for a `Span` that is not part of the structure, and these are paragraphs of it. The language is also wrong: it is English, and the text is Spanish."
+    },
+    {
+      "only": "pave",
       "clause": "7.2",
       "findings": ["document-language/private", "text-language/undetermined"],
       "right": "pave",
@@ -137,7 +160,7 @@
     {
       "only": "pave",
       "clause": "7.5",
-      "findings": ["header-cells/no-scope"],
+      "findings": ["header-cells/no-scope", "header-cells/unassociated"],
       "right": "pave",
       "why": "Header cells have neither a `/Scope` nor cells that refer to them. veraPDF only asks whether each data cell has a header next to it."
     },
@@ -147,6 +170,21 @@
       "findings": ["list-numbering/missing"],
       "right": "pave",
       "why": "A list has labels, but no `/ListNumbering`. veraPDF has no rule for it."
+    },
+    {
+      "only": "pave",
+      "clause": "7.6",
+      "findings": ["list-numbering/unnumbered"],
+      "right": "pave",
+      "why": "The labels of a list are numbers, but its `/ListNumbering` says that it has none. veraPDF has no rule for it."
+    },
+    {
+      "only": "pave",
+      "clause": "7.18.1",
+      "findings": ["field-name/missing"],
+      "files": ["Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf"],
+      "right": "pave",
+      "why": "The name of a field is only a space, so a screen reader has nothing to say. veraPDF only asks whether there is a name."
     },
     {
       "only": "pave",

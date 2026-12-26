@@ -10,14 +10,23 @@ Thank you for your help. The most useful things are files with a wrong result, a
 
 A file that you made, or that has a free licence, can become a test. Put it into [`fixtures/submitted`](fixtures/submitted/README.md) with a few lines about it, and open a pull request. You need no Rust, and the mistake does not have to be solved.
 
+## Add documents
+
+PAVE is only as good as the documents that it is measured with. [About 500 real ones](docs/accuracy.md#real-documents) are public files on GitHub, and most are in English. Do you know a repository in which an agency, a school or an organisation publishes PDFs, best of all in another language? Name it in [an issue](https://github.com/nullptrerror/pave-core/issues/new/choose), or add its documents yourself:
+
+1. `cargo build --release -p pave-core --example page_tags`
+2. `node scripts/accuracy-source.mjs owner/repository` puts six of its documents into [`accuracy/documents.json`](accuracy/documents.json). A hash of the names chooses them, so that nobody takes those that PAVE is good at. The files stay where they are: we only keep their addresses.
+3. Look at each one. Delete the line of a document that is about private persons.
+4. Open a pull request. The checks fail until veraPDF has looked at the documents as well. With Docker, `node scripts/accuracy-verapdf.mjs` does that. Without it, leave it to us.
+
 ## Look at a page
 
-No program can say whether a warning such as "this line looks like a heading" is right. Somebody has to look. An AI assistant did so for [more than 250 places](docs/accuracy.md#findings-that-only-pave-has), and the page says how many of them a person has checked.
+No program can say whether a warning such as "this line looks like a heading" is right. Somebody has to look. An AI assistant did so for [more than 500 places](docs/accuracy.md#findings-that-only-pave-has), and the page says how many of them a person has checked.
 
 **The shortest way:** answer one of the seven questions in [this issue](https://github.com/nullptrerror/pave-core/issues/256). Or take a place yourself:
 
 1. Open [`accuracy/judged.json`](accuracy/judged.json) and take any line. It names a public PDF, a page, and the place as left, bottom, right and top in points from the lower left corner of the page.
-2. Look at the page. Would you change something there to make the document accessible?
+2. Look at the page. Would you change something there to make the document accessible, and does the finding say what?
 3. If you see it in another way, say so in [this issue](https://github.com/nullptrerror/pave-core/issues/228), or change `is` and `why` in a pull request. If you agree, that helps as well: add `"checked": "your name on GitHub"` to the line.
 
 This takes a few minutes, and no code.

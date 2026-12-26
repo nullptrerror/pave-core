@@ -153,6 +153,12 @@ test('a real document that PAVE cannot scan has nothing in common', () => {
   assert.deepEqual(compareClauses(['5', '7.1'], null), { both: [], verapdf: ['5', '7.1'], pave: ['not scanned'] });
 });
 
+test('a real document that veraPDF cannot read is not compared, and stays so', () => {
+  const file = compareClauses(null, [finding('a/b', 'failed', ['ISO 14289-1:2014, 7.1'])]);
+  assert.deepEqual(file, { both: [], verapdf: [], pave: [], unread: true });
+  assert.deepEqual(compareClauses(referenceOf(file), []), file);
+});
+
 test('clauses are in the order of the standard', () => {
   const issues = ['7.18.1', '7.2', '5'].map((clause) => finding(`x-${clause}/y`, 'failed', [`ISO 14289-1:2014, ${clause}`]));
   assert.deepEqual(compareClauses([], issues).pave, ['5 x-5/y', '7.2 x-7.2/y', '7.18.1 x-7.18.1/y']);
@@ -168,8 +174,9 @@ test('documents are counted by clauses, and by those without a difference', () =
   const files = {
     a: { both: ['5', '7.1'], verapdf: [], pave: [] },
     b: { both: ['7.1'], verapdf: ['7.2'], pave: ['7.6 a/b', '7.9 c/d'] },
+    c: { both: [], verapdf: [], pave: [], unread: true },
   };
-  assert.deepEqual(totalsOfDocuments([{ files }]), { files: 2, same: 1, both: 3, verapdf: 1, pave: 2 });
+  assert.deepEqual(totalsOfDocuments([{ files }]), { files: 2, unread: 1, same: 1, both: 3, verapdf: 1, pave: 2 });
 });
 
 test('veraPDF names 7.18.1 for links too, which have a clause of their own', () => {

@@ -20,6 +20,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { HISTORY, commitOnMain, figuresOfLine, measureAll, readHistory, withCommits, writtenHistory } from './accuracy.mjs';
+import { idOf } from './accuracy-documents.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 
@@ -42,7 +43,9 @@ function idOfCounting() {
     ...['accuracy', 'accuracy-documents', 'accuracy-judged', 'accuracy-pages'].map((name) => `scripts/${name}.mjs`),
     ...['sets', 'techniques', 'judged', 'pages'].map((name) => `accuracy/${name}.json`),
   ];
-  const hash = createHash('sha1');
+  // Only the documents themselves: accuracy/documents.json also has what the newest version finds in them.
+  const documents = idOf(JSON.parse(readFileSync(join(root, 'accuracy/documents.json'), 'utf8')));
+  const hash = createHash('sha1').update(documents);
   for (const file of files) hash.update(readFileSync(join(root, file)));
   return hash.digest('hex').slice(0, 12);
 }

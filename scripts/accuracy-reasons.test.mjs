@@ -50,6 +50,16 @@ test('a difference is known by the document in veraPDF, and by the findings in P
   assert.deepEqual(old, []);
 });
 
+test('a reason with findings and documents only holds for these documents', () => {
+  const reasons = [
+    { only: 'pave', clause: '6.1', findings: ['b/two'], files: ['a.pdf'] },
+    { only: 'pave', clause: '6.1', findings: ['b/one', 'b/two'], files: ['b.pdf'] },
+  ];
+  const { known, unknown } = reasonsOfDocuments(reasons, DOCUMENTS);
+  assert.deepEqual(known.map(({ places }) => places.map(({ path }) => path)), [[], ['x/b.pdf']]);
+  assert.ok(unknown.some(({ path, clause }) => path === 'x/a.pdf' && clause === '6.1'));
+});
+
 test('the reason of a difference that is gone is old', () => {
   const reasons = [
     { only: 'verapdf', clause: '7.2', files: ['a.pdf', 'c.pdf'] },

@@ -19,7 +19,7 @@ use pave_core::pdf_utils::{
 };
 use pave_core::structure_model::{ContentRef, Kid, StructureModel};
 use pave_core::Bounds;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// A wider gap, in heights of the text, stands for a space.
 const SPACE: f64 = 0.15;
@@ -114,18 +114,21 @@ fn shown<'l>(leaves: impl Iterator<Item = &'l Leaf>) -> String {
 }
 
 impl Page<'_> {
-    /// The leaves of a sequence of element `index`, if it is on this page.
-    fn sequence(&self, content: &ContentRef) -> Option<(String, Option<Bounds>)> {
+    /// The name of a sequence of an element, if it is on this page.
+    fn key(&self, content: &ContentRef) -> Option<(Option<String>, i64)> {
         let ContentRef::Mcid {
             page, stream, mcid, ..
         } = content
         else {
             return None;
         };
-        if *page != Some(self.content.page_number) {
-            return None;
-        }
-        let key = (stream.map(|(n, g)| format!("{n}:{g}")), *mcid);
+        let is_here = *page == Some(self.content.page_number);
+        is_here.then(|| (stream.map(|(n, g)| format!("{n}:{g}")), *mcid))
+    }
+
+    /// What a sequence of an element shows, if it is on this page.
+    fn sequence(&self, content: &ContentRef) -> Option<(String, Option<Bounds>)> {
+        let key = self.key(content)?;
         let leaves = self.content.sequences.get(&key);
         let leaves = leaves
             .into_iter()
@@ -241,12 +244,19 @@ impl Page<'_> {
         true
     }
 
-    /// The leaves that are in no element, line by line.
+    /// The leaves that are in no element, line by line. A sequence can have a number that no
+    /// element uses.
     fn others(&self, are_artifacts: bool) -> Vec<String> {
-        let leaves = self.content.leaves.iter().filter(|leaf| {
-            let is_tagged = leaf.marks.iter().any(|mark| mark.mcid.is_some());
-            leaf.kind != LeafKind::Form && !is_tagged && leaf.artifact == are_artifacts
+        let contents = self.model.elements.iter().flat_map(|e| &e.content);
+        let keys = contents.filter_map(|content| self.key(content));
+        let sequences = keys.filter_map(|key| self.content.sequences.get(&key));
+        let tagged: HashSet<usize> = sequences.flatten().copied().collect();
+        let leaves = self.content.leaves.iter().enumerate();
+        let leaves = leaves.filter(|(index, leaf)| {
+            let is_kind = leaf.kind != LeafKind::Form && leaf.artifact == are_artifacts;
+            is_kind && !tagged.contains(index)
         });
+        let leaves = leaves.map(|(_, leaf)| leaf);
         let mut rows: Vec<(Option<Bounds>, Vec<&Leaf>)> = Vec::new();
         let mut row_of: HashMap<Option<i64>, usize> = HashMap::new();
         for leaf in leaves {
