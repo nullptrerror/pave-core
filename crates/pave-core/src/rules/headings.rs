@@ -209,6 +209,30 @@ fn untagged_headings<'a>(
     texts.collect()
 }
 
+/// The first heading of level 1 and the number of the others, if it is larger than all of them.
+fn title_among_headings(model: &StructureModel, pages: &[PageContent]) -> Option<(usize, usize)> {
+    let height = |index: usize| {
+        let mut height = 0.0_f64;
+        style(model, index, pages, |line| {
+            height = height.max(line.bounds.height());
+        });
+        height
+    };
+    let mut first = (0..model.elements.len()).filter(|&i| model.elements[i].mapped == "H1");
+    let title = first.next()?;
+    let limit = height(title) / LARGER;
+    let mut others = 0;
+    for index in first {
+        let height = height(index);
+        if height > limit {
+            return None;
+        }
+        others += usize::from(height > 0.0);
+    }
+    // One other heading can be a second title, or a name for a part that the document has twice.
+    (others > 1).then_some((title, others))
+}
+
 pub fn check_heading_text(
     model: &StructureModel,
     pages: &[PageContent],
@@ -245,6 +269,16 @@ pub fn check_heading_text(
             "heading-text/in-paragraph",
             "Paragraph looks like a heading but is not tagged as one",
             format!("\"{text}\" looks like an {tag} heading"),
+        );
+    }
+    if let Some((title, others)) = title_among_headings(model, pages) {
+        let text = start_of_text(model, title, pages, 4 * QUOTED);
+        let text: String = trimmed(&text).chars().take(QUOTED).collect();
+        report(
+            title,
+            "heading-text/title-level",
+            "Title has the same heading level as the parts of the document",
+            format!("\"{text}\" is larger than the {others} other H1 headings"),
         );
     }
     let roots: Vec<Kid> = model.roots.iter().map(|&r| Kid::Element(r)).collect();

@@ -1534,6 +1534,16 @@ fixtures! { structure;
         for i in 0..8 { d.para(None, 0, 370.0 - 14.0 * i as f32, "This is a line of the text that most of this page consists of."); }
         d.finish()
     };
+    "heading-text-title" => "a title in large type and three headings of its parts in smaller type, all of level 1", || {
+        let mut d = basic();
+        for (text, y) in [("First part", 620.0), ("Second part", 560.0), ("Third part", 500.0)] { let e = d.elem(None, "H1"); d.text(e, 0, 72.0, y, 16.0, text); d.para(None, 0, y - 20.0, "This is the text of a part."); }
+        d.finish()
+    };
+    "heading-text-no-title" => "headings of level 1 in the size of the first one, and one that is smaller", || {
+        let mut d = basic();
+        for (text, y, size) in [("First part", 620.0, 24.0), ("Second part", 560.0, 24.0), ("Third part", 500.0, 16.0)] { let e = d.elem(None, "H1"); d.text(e, 0, 72.0, y, size, text); d.para(None, 0, y - 20.0, "This is the text of a part."); }
+        d.finish()
+    };
     "struct-list-ok" => "a list: L, LI with Lbl and LBody", || {
         let mut d = basic(); let l = labelled_list(&mut d, None, 620.0, &["1.", "2."]); d.set(l, "A", list_numbering("Decimal")); d.finish()
     };

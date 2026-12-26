@@ -442,7 +442,7 @@
   },
   "techniques": {
     "commit": "3e31095d8aeea941eccbbb766a23369374c2e9a6",
-    "totals": {"found":30,"byFailure":12,"other":9,"missed":0,"clean":42,"alarm":0},
+    "totals": {"found":31,"byFailure":12,"other":8,"missed":0,"clean":42,"alarm":0},
     "files": {
       "fundamentals/1-basic-technical-rules/G1_01-Custom-tag-correctly-role-mapped/UA1_Tpdf-G1_01.pdf": ["clean"],
       "fundamentals/1-basic-technical-rules/G1_F01-Custom-tag-role-map-missing/UA1_Tpdf-G1_F01.pdf": ["found","role-map-custom/unmapped"],
@@ -498,7 +498,7 @@
       "headings/H_F03-Paragraph-incorrectly-tagged-as-H2/UA1_Tpdf-H_F03.pdf": ["other","pdfua-identifier/missing"],
       "headings/H_F04-Incorrect-use-of-headings-instead-of-table-header-cells/UA1_Tpdf-H_F04.pdf": ["found","table-cells/missing (advice)"],
       "headings/H_F06-Incorrect-combined-use-of-Hn-and-H-tags-for-headings/UA1_Tpdf-H_F06.pdf": ["found","heading-style/mixed"],
-      "headings/H_F07-Both-title-and-top-level-headings-incorrectly-tagged-as-H1/UA1_Tpdf-H_F07.pdf": ["other","pdfua-identifier/missing"],
+      "headings/H_F07-Both-title-and-top-level-headings-incorrectly-tagged-as-H1/UA1_Tpdf-H_F07.pdf": ["found","heading-text/title-level (advice)"],
       "headings/H_F08-Heading-level-incorrectly-skipped/UA1_Tpdf-H_F08.pdf": ["found","heading-levels/skipped"],
       "list/L_01-Unordered-list/UA1_Tpdf-L_01.pdf": ["clean"],
       "list/L_02-Ordered-list-with-correctly-set-ListNumbering-attribute-UpperRoman/UA1_Tpdf-L_02.pdf": ["clean"],

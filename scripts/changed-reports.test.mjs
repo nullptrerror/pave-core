@@ -22,6 +22,10 @@ test('a change that no finding shows is not left out', () => {
   assert.deepEqual(changesOf(report('passed'), { ...report('passed'), document: { pages: 2 } }), ['other fields of the report']);
 });
 
+test('a new document without findings says so', () => {
+  assert.deepEqual(changesOf(undefined, report('passed')), ['no findings']);
+});
+
 test('new and deleted test documents are named', () => {
   const text = describe([['one', undefined, report('failed', issue('a/b', ['x']))], ['two', report('passed'), undefined], ['three', report('passed'), report('passed')]]);
   assert.match(text, /change: 2\n/);
