@@ -29,6 +29,7 @@
     "table-missing": {"is":"A table has no table tags.","findings":[]},
     "link-text": {"is":"A link has no text.","findings":["link-name/*"]},
     "annotation-tag": {"is":"A comment or an attached file has no tag.","findings":["annotation-tagging/*"]},
+    "formula": {"is":"A formula has no Formula tag.","findings":["formula-alt/*","math-tagging/*"]},
     "looks-only": {"is":"Only the look of a text says something that matters.","findings":[]}
   },
   "sets": [
@@ -397,6 +398,176 @@
       {"kind":"heading-missing","bounds":[72,581,367,618],"what":"The title."},
       {"kind":"empty","bounds":[72,630,75,718],"what":"Empty paragraphs."}
     ]}
+   ]},
+   {"drawn":"2026-12-26T08:33Z","pages":[
+    {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/125619.pdf","page":14,"mistakes":[
+      {"kind":"empty","bounds":[71,81,74,702],"what":"Empty paragraphs."},
+      {"kind":"not-tagged","bounds":[193,302,402,531],"what":"“Draft”, which is drawn across the page."}
+    ]},
+    {"file":"w3c/wcag/working-examples/pdf-name-role-value-form-fields/form.pdf","page":1,"mistakes":[
+      {"kind":"characters","bounds":[68,489,307,676],"what":"Three labels, such as “Telephone”, are replaced by a blank."}
+    ]},
+    {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/495712.pdf","page":8,"mistakes":[
+      {"kind":"heading-missing","bounds":[157,665,454,706],"what":"“MONETARY AND MATERIAL NEEDS FOR VETERAN PROGRAMS”."},
+      {"kind":"heading-missing","bounds":[75,199,261,220],"what":"“The Volunteer Promise”."},
+      {"kind":"empty","bounds":[43,53,65,736],"what":"Empty paragraphs."},
+      {"kind":"read-again","bounds":[48,746,560,760],"what":"The page header."},
+      {"kind":"not-tagged","bounds":[37,64,574,766],"what":"The frames of the texts."}
+    ]},
+    {"file":"mozilla/pdf.js/test/pdfs/160F-2019.pdf","page":1,"mistakes":[
+      {"kind":"heading-missing","bounds":[52,763,514,804],"what":"The title is a cell of the table."},
+      {"kind":"table-layout","bounds":[35,30,525,839],"what":"A table for the layout of the form."},
+      {"kind":"note","bounds":[42,38,525,151],"what":"Each line of the notes is a row of the table."},
+      {"kind":"field-name","bounds":[33,158,527,842],"what":"Nearly no field has a name."},
+      {"kind":"field-tag","bounds":[33,158,527,842],"what":"No field has a tag."},
+      {"kind":"not-tagged","bounds":[33,152,527,842],"what":"The lines and areas of the form."},
+      {"kind":"contrast","bounds":[42,133,486,151],"what":"Red on white."}
+    ]},
+    {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/225188.pdf","page":1,"mistakes":[
+      {"kind":"characters","bounds":[72,300,514,714],"what":"The headings and some signs of the lists have no characters that can be read."},
+      {"kind":"order","bounds":[72,82,514,714],"what":"Two columns are read line by line across the page."},
+      {"kind":"list-missing","bounds":[72,82,514,683],"what":"Lists of names."},
+      {"kind":"heading-missing","bounds":[72,683,296,693],"what":"“HHS NON-OVERLAP SELECT AGENTS AND TOXINS”."},
+      {"kind":"heading-missing","bounds":[324,683,511,714],"what":"“USDA HIGH CONSEQUENCE LIVESTOCK PATHOGENS AND TOXINS”."},
+      {"kind":"heading-missing","bounds":[72,300,300,321],"what":"“HIGH CONSEQUENCE LIVESTOCK PATHOGENS AND TOXINS/ SELECT AGENTS”."},
+      {"kind":"heading-missing","bounds":[324,404,448,414],"what":"“LISTED PLANT PATHOGENS”."}
+    ]},
+    {"file":"pdfcpu/pdfcpu/pkg/testdata/adobe_supplement_iso32000_1.pdf","page":8,"mistakes":[
+      {"kind":"heading-missing","bounds":[36,520,156,538],"what":"“3.3 Rich Text Strings”."},
+      {"kind":"heading-missing","bounds":[36,494,124,510],"what":"“3.3.1 Background”."},
+      {"kind":"heading-missing","bounds":[36,402,108,418],"what":"“3.3.2 Proposal”."},
+      {"kind":"heading-missing","bounds":[36,128,87,146],"what":"“3.4 XFA”."},
+      {"kind":"table-headers","bounds":[72,157,540,740],"what":"The header rows are data."},
+      {"kind":"link-text","bounds":[36,63,571,93],"what":"The link has no text, because the address is next to its tag."},
+      {"kind":"not-tagged","bounds":[36,157,577,740],"what":"The lines of the tables."}
+    ]},
+    {"file":"jsvine/pdfplumber/tests/pdfs/scotus-transcript-p1.pdf","page":1,"mistakes":[
+      {"kind":"heading-missing","bounds":[148,713,443,727],"what":"The title."},
+      {"kind":"heading-missing","bounds":[126,352,212,365],"what":"“APPEARANCES:”."},
+      {"kind":"paragraph","bounds":[126,249,536,727],"what":"The paragraphs start and end in the middle of a sentence."},
+      {"kind":"read-again","bounds":[264,36,386,69],"what":"The page number and the page footer."}
+    ]},
+    {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-4417-054080.pdf","page":1,"mistakes":[
+      {"kind":"read-again","bounds":[54,741,341,747],"what":"The page header."},
+      {"kind":"heading-missing","bounds":[231,727,380,733],"what":"The title."},
+      {"kind":"heading-missing","bounds":[258,671,349,677],"what":"“WATER-DISCHARGE RECORDS”."},
+      {"kind":"paragraph","bounds":[54,524,557,721],"what":"Each line is a paragraph of its own."},
+      {"kind":"table-missing","bounds":[85,118,526,516],"what":"Two tables are lines with blanks."},
+      {"kind":"empty","bounds":[54,265,58,495],"what":"Empty paragraphs between the rows."}
+    ]},
+    {"file":"openpreserve/format-corpus/pdfCabinetOfHorrors/externalLink.pdf","page":1,"mistakes":[
+      {"kind":"empty","bounds":[71,666,74,707],"what":"Two empty paragraphs."},
+      {"kind":"not-tagged","bounds":[71,680,198,682],"what":"The line under the link."}
+    ]},
+    {"file":"pdfcpu/pdfcpu/pkg/testdata/Hybrid-PDF.pdf","page":1,"mistakes":[
+      {"kind":"heading-wrong","bounds":[57,770,230,785],"what":"The first heading has level 2."},
+      {"kind":"list-label","bounds":[75,270,541,700],"what":"The numbers are part of the text."},
+      {"kind":"picture","bounds":[41,422,548,666],"what":"Two screenshots have no alternative text."}
+    ]},
+    {"file":"mozilla/pdf.js/test/pdfs/issue14130.pdf","page":1,"mistakes":[
+      {"kind":"paragraph","bounds":[72,642,539,722],"what":"Two paragraphs are one element."},
+      {"kind":"link-missing","bounds":[93,642,327,655],"what":"The web address after “see” is no link."}
+    ]},
+    {"file":"ajrcarey/pdfium-render/test/signatures-test.pdf","page":3,"mistakes":[
+      {"kind":"link-tag","bounds":[15,624,592,731],"what":"No link has a tag."},
+      {"kind":"field-tag","bounds":[432,702,612,792],"what":"The signature."},
+      {"kind":"field-name","bounds":[432,702,612,792],"what":"The signature is called “Alice-3-1014426354”."},
+      {"kind":"paragraph","bounds":[7,624,600,765],"what":"All of the page is one element."},
+      {"kind":"picture","bounds":[15,709,60,731],"what":"The logo has no alternative text."},
+      {"kind":"contrast","bounds":[157,640,590,697],"what":"Grey text."},
+      {"kind":"link-look","bounds":[512,642,543,651],"what":"Only the colour shows that “License” is a link."}
+    ]},
+    {"file":"mozilla/pdf.js/test/pdfs/chrome-text-selection-markedContent.pdf","page":1,"mistakes":[
+      {"kind":"heading-missing","bounds":[27,485,179,518],"what":"The title."},
+      {"kind":"heading-missing","bounds":[27,379,141,393],"what":"“A successful year overall”."},
+      {"kind":"heading-missing","bounds":[27,58,302,71],"what":"“Growth and profitability improvement expected in guidance”."},
+      {"kind":"heading-missing","bounds":[335,215,608,228],"what":"“Moderate upside in valuation, dividend offers good support”."},
+      {"kind":"heading-missing","bounds":[786,484,858,499],"what":"“Business risk”."},
+      {"kind":"heading-missing","bounds":[786,427,861,442],"what":"“Valuation risk”."},
+      {"kind":"heading-missing","bounds":[670,98,720,113],"what":"“Guidance”."},
+      {"kind":"picture","bounds":[27,381,861,518],"what":"The title, the recommendation and the prices are pictures without a text."},
+      {"kind":"picture","bounds":[786,401,930,479],"what":"The circles that show the risk have an empty alternative text."},
+      {"kind":"order","bounds":[671,381,759,499],"what":"The labels and values of the recommendation are mixed up."},
+      {"kind":"table-headers","bounds":[670,185,917,362],"what":"The headers of the columns and rows are data."},
+      {"kind":"table-rows","bounds":[765,350,917,362],"what":"The first row has no cell for the first column, so each year is above the wrong one."}
+    ]},
+    {"file":"w3c/wcag/working-examples/pdf-ocr/ocr-example-tagged.pdf","page":1,"mistakes":[
+      {"kind":"characters","bounds":[136,793,1916,1001],"what":"The text behind the picture has “¼” instead of “⅛” and “tum” instead of “turn”."}
+    ]},
+    {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/ClipPathLetterFilter-Test1.pdf","page":50,"mistakes":[
+      {"kind":"heading-missing","bounds":[72,697,526,722],"what":"“NOT 16 – FİNANSAL ARAÇLARDAN KAYNAKLANAN RİSKLERİN NİTELİĞİ VE DÜZEYİ (devamı)”."},
+      {"kind":"heading-missing","bounds":[72,672,274,684],"what":"“Finansal araçlarla ilgili ek bilgiler (devamı)”."},
+      {"kind":"heading-missing","bounds":[72,647,196,659],"what":"“Kur riski yönetimi (devamı)”."},
+      {"kind":"empty","bounds":[72,508,93,697],"what":"Empty paragraphs."},
+      {"kind":"table-missing","bounds":[72,147,539,506],"what":"The table is one text."}
+    ]},
+    {"file":"w3c/wcag/working-examples/pdf-headers-footers/headers-footers-oo.pdf","page":3,"mistakes":[
+      {"kind":"language","bounds":[57,108,555,671],"what":"Latin, tagged as French."}
+    ]},
+    {"file":"w3c/wcag/working-examples/pdf-bookmarks/bookmarks.pdf","page":2,"mistakes":[
+      {"kind":"list-label","bounds":[90,97,439,587],"what":"The signs and numbers are part of the text."},
+      {"kind":"contrast","bounds":[72,215,245,627],"what":"Light blue headings."},
+      {"kind":"language","bounds":[72,97,527,704],"what":"Latin, tagged as English."}
+    ]},
+    {"file":"mozilla/pdf.js/test/pdfs/bug1868759.pdf","page":1,"mistakes":[
+      {"kind":"hidden-text","bounds":[48,49,563,754],"what":"All of the text has no tag."},
+      {"kind":"link-text","bounds":[48,330,501,754],"what":"No link has a text."},
+      {"kind":"characters","bounds":[60,97,555,247],"what":"The brackets around “IA” and two colons have no meaning in Unicode."},
+      {"kind":"picture","bounds":[48,716,120,747],"what":"The logo has no tag."},
+      {"kind":"not-tagged","bounds":[36,36,576,756],"what":"The lines."}
+    ]},
+    {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Dla/Documents/Random 2 Columns Lists Hyph - Justified.pdf","page":1,"mistakes":[
+      {"kind":"heading-missing","bounds":[54,736,236,764],"what":"The title."},
+      {"kind":"list-label","bounds":[72,226,544,440],"what":"The signs and numbers are part of the text."},
+      {"kind":"language","bounds":[54,49,544,770],"what":"Latin, tagged as English and French."}
+    ]},
+    {"file":"pdf-association/safedocs/CompactedSyntax/CompactedPDFSyntaxMatrix.pdf","page":1,"mistakes":[
+      {"kind":"list-cut","bounds":[42,212,106,899],"what":"The numbers of the rows are eleven lists with one item."},
+      {"kind":"list-label","bounds":[42,212,106,899],"what":"The numbers are part of the text."},
+      {"kind":"table-headers","bounds":[42,212,780,1027],"what":"The header cells have no scope."},
+      {"kind":"table-rows","bounds":[42,926,225,1027],"what":"The header over eleven columns and the one over three rows do not say so."},
+      {"kind":"empty","bounds":[36,77,700,110],"what":"Empty paragraphs."},
+      {"kind":"contrast","bounds":[188,203,802,903],"what":"Green on white, and red on grey."},
+      {"kind":"decoration","bounds":[506,78,811,150],"what":"The frame of the text is a figure without a text."},
+      {"kind":"order","bounds":[506,78,811,155],"what":"The box is read in the middle of the legend."},
+      {"kind":"looks-only","bounds":[127,203,802,914],"what":"Only bold says that a word is a keyword."}
+    ]},
+    {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-5762-722238.pdf","page":7,"mistakes":[
+      {"kind":"heading-missing","bounds":[72,694,402,708],"what":"Tagged as a list with one item."}
+    ]},
+    {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/GlyphDataTableReadCompositeGlyphError.pdf","page":1,"mistakes":[]},
+    {"file":"pdfcpu/pdfcpu/pkg/testdata/xdp_2.0.pdf","page":12,"mistakes":[
+      {"kind":"heading-missing","bounds":[42,718,103,736],"what":"Tagged as a list with one item."},
+      {"kind":"heading-missing","bounds":[42,455,181,473],"what":"Tagged as a list with one item."},
+      {"kind":"heading-missing","bounds":[42,280,211,298],"what":"Tagged as a list with one item."},
+      {"kind":"heading-missing","bounds":[42,116,325,134],"what":"Tagged as a list with one item."},
+      {"kind":"empty","bounds":[306,36,319,57],"what":"An empty paragraph."},
+      {"kind":"link-look","bounds":[71,279,211,297],"what":"Nothing shows that the heading is a link."},
+      {"kind":"not-tagged","bounds":[41,59,571,60],"what":"The line above the page number."}
+    ]},
+    {"file":"pdfcpu/pdfcpu/pkg/testdata/signatures/adbe.pkcs7.detached/usageRights.pdf","page":2,"mistakes":[
+      {"kind":"read-again","bounds":[36,746,576,758],"what":"The page header."},
+      {"kind":"heading-missing","bounds":[317,307,393,318],"what":"“Step 4 (optional).”."},
+      {"kind":"link-missing","bounds":[60,653,153,664],"what":"The web address after “go to” is no link."},
+      {"kind":"picture","bounds":[318,525,340,550],"what":"The sign is three paragraphs: “▲”, “!” and “CAUTION”."},
+      {"kind":"not-tagged","bounds":[317,525,341,549],"what":"The area behind the sign."}
+    ]},
+    {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/SpecificTestDocuments/0000505.pdf","page":3,"mistakes":[
+      {"kind":"paragraph","bounds":[146,36,575,768],"what":"All of the page is one element."}
+    ]},
+    {"file":"apache/tika/tika-parsers/tika-parsers-ml/tika-parser-nlp-module/src/test/resources/test-documents/testJournalParser.pdf","page":5,"mistakes":[
+      {"kind":"empty","bounds":[45,74,327,656],"what":"Many empty paragraphs."},
+      {"kind":"picture","bounds":[29,97,314,345],"what":"The alternative text of the chart is the name of a file."},
+      {"kind":"formula","bounds":[45,80,572,738],"what":"The formulas are plain text."}
+    ]},
+    {"file":"ajrcarey/pdfium-render/test/export-clip-crop-test.pdf","page":1,"mistakes":[
+      {"kind":"paragraph","bounds":[69,48,520,816],"what":"All of the page is one element."},
+      {"kind":"heading-missing","bounds":[69,548,189,561],"what":"“3 過渡階段的落日餘暉”."},
+      {"kind":"heading-missing","bounds":[69,177,177,190],"what":"“4 士大夫觀念的死亡”."},
+      {"kind":"contrast","bounds":[69,177,189,561],"what":"Orange headings on white."},
+      {"kind":"annotation-tag","bounds":[59,577,535,823],"what":"The comment has no tag."}
+    ]},
+    {"file":"apache/xmlgraphics-fop/fop/test/pdf/accessibility/pdf/text_font-embedding.pdf","page":1,"mistakes":[]}
    ]}
   ]
 }
