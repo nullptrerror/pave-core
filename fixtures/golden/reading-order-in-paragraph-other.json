@@ -21,16 +21,17 @@
       }
     },
     "wcag": {
-      "status": "passed",
+      "status": "warning",
       "version": "2.2",
       "level": "AA",
       "counts": {
         "passed": 86,
-        "warned": 0,
+        "warned": 1,
         "failed": 0
       },
       "coverage": {
         "partlyChecked": [
+          "1.1.1",
           "1.3.1",
           "1.3.2",
           "1.4.3",
@@ -39,7 +40,6 @@
           "3.1.2"
         ],
         "nothingToCheck": [
-          "1.1.1",
           "1.2.1",
           "1.2.2",
           "1.2.3",
@@ -118,6 +118,33 @@
       "documentOccurrences": 1,
       "occurrences": [
         {}
+      ]
+    },
+    {
+      "id": "unicode-mapping/other-character",
+      "caption": "Embedded font has another character for a glyph than /ToUnicode, so the text may be read aloud wrongly",
+      "status": "warning",
+      "standards": [
+        "wcag"
+      ],
+      "references": [
+        "WCAG 2.2, 1.1.1 (A)"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "2": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 2,
+          "bounds": {
+            "left": 230.0,
+            "bottom": 698.0,
+            "right": 254.0,
+            "top": 708.0
+          },
+          "context": "Font PaveBoxCID: \"a\" is given as \"א\", \"b\" as \"ב\", \"c\" as \"ג\", \"d\" as \"ד\", \"e\" as \"ה\""
+        }
       ]
     }
   ]

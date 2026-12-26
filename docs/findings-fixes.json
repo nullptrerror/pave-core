@@ -169,6 +169,7 @@
     "font-program": "Embed the font again. The one in the file is damaged, too large, of an unknown kind, or not of the format that its `/Subtype` says.",
     "unicode-mapping/dingbats": "Give the font a `/ToUnicode` map that says which characters its symbols are, such as U+2714 for a check mark. If the program that makes the form cannot do that, let it draw the marks as lines.",
     "unicode-mapping": "Export the file again with a `/ToUnicode` map for the font, or write the right text into `/ActualText`.",
+    "unicode-mapping/other-character": "Copy the text from the PDF and paste it into a text editor. If other characters appear than on the page, export the file again, or write the right text into `/ActualText`. If the text is right, nothing has to be done.",
     "private-use/in-content": "Write what the symbol means into `/ActualText` or `/Alt`.",
     "private-use/in-text": "Replace these characters in `/Alt`, `/ActualText` or the other text by normal ones or by words.",
     "cid-ordering": "Embed the font with the CMap `Identity-H`, or give both the same `/Ordering`.",

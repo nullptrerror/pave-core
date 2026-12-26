@@ -17,6 +17,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 - **A warning about headings that the role map hides** (`role-map-meaning/heading`). If the author used the style "Heading 1" and the file maps it to `P`, no screen reader says that it is a heading. The names of these styles are known in 20 languages. `role-map-meaning/caption` does the same for captions.
 - **A warning about tables that may be none** (`table-cells/one-line`): those with only one cell, row or column and no header cells, such as a box around a text. Before, the report said that they have no header cells, as if they needed some.
 - **Warnings about films and sounds.** `media` lists each film and sound of a file, those that start by themselves, and scripts that beep, with what a person has to check: captions, a description or a transcript, and flicker. A file without media now has the WCAG criteria 1.2.1, 1.2.2, 1.2.3, 1.2.5 and 1.4.2 under `nothingToCheck`.
+- **A warning about characters that the font knows as other ones** (`unicode-mapping/other-character`). A file can show an arrow and give readers a `>`, or show a 1 and give them nothing that can be read. PAVE now compares each character with the names and the character map in the embedded font. Characters that look the same, such as kinds of hyphens, are no difference. In 1,465 public PDFs, the warning appears twice, and both times it is right.
 - **A warning about threads of articles** (`article-thread/other-order`) that lead through the text in another order than the tags.
 
 ### What is better

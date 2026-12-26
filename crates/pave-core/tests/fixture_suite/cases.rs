@@ -189,6 +189,53 @@ fn glyph_mapped_to(value: &str, actual_text: Option<&str>) -> Vec<u8> {
     d.finish()
 }
 
+/// The box font, whose character map `/ToUnicode` does not always agree with. The first paragraph has
+/// characters that look the same or have another case, the second two wrong ones, and the third a
+/// wrong one that an `/ActualText` stands for.
+fn characters_of_other_glyphs() -> Vec<u8> {
+    let right = [
+        (b'-', "2011"),
+        (b'(', "0029"),
+        (b'a', "0041"),
+        (b'A', "0391"),
+        (b'f', "00660069"),
+        (b'B', "0042"),
+    ];
+    let wrong = [(b'>', "0041"), (b'1', "0018")];
+    let replaced = [(b'C', "0044")];
+    let all = [&right[..], &wrong, &replaced];
+    let mapped: String = all
+        .iter()
+        .flat_map(|glyphs| glyphs.iter())
+        .map(|&(glyph, value)| format!("<{:04X}> <{value}>\n", super::font::glyph_id(glyph)))
+        .collect();
+    let cmap = format!(
+        "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Pave-UCS def /CMapType 2 def\n\
+         1 begincodespacerange <0000> <FFFF> endcodespacerange 9 beginbfchar\n{mapped}endbfchar endcmap\n\
+         CMapName currentdict /CMap defineresource pop end end"
+    );
+    let mut d = basic();
+    let to_unicode = Stream::new(lopdf::Dictionary::new(), cmap.into_bytes());
+    let to_unicode = d.d.add_object(to_unicode);
+    let font = d.type0_font(Some(name("Identity")));
+    let entries = d.d.get_dictionary_mut(font).unwrap();
+    entries.set("ToUnicode", to_unicode);
+    d.add_font(0, "C1", font);
+    for (index, glyphs) in all.iter().enumerate() {
+        let p = d.elem(None, "P");
+        if index == 2 {
+            d.set(p, "ActualText", text_string("C"));
+        }
+        let shown: String = glyphs
+            .iter()
+            .map(|&(glyph, _)| format!("{:04X}", super::font::glyph_id(glyph)))
+            .collect();
+        let y = 620.0 - 24.0 * index as f32;
+        d.text_in(p, 0, "C1", 72.0, y, 12.0, &format!("<{shown}>"));
+    }
+    d.finish()
+}
+
 /// Texts in a font whose glyphs have names that `/ToUnicode` does not always agree with. The first
 /// one only has glyphs with the right text. The second has an `/ActualText`. The third is in the
 /// document if `is_read` and has nothing that stands for its wrong letters.
@@ -2516,6 +2563,7 @@ fixtures! { text;
     };
     "text-tounicode-other-letters" => "a font whose /ToUnicode maps two glyphs for fi to i, T_h to h and theta to q, and others to the right letters", || letters_of_other_glyphs(true);
     "text-tounicode-other-letters-replaced" => "a font whose /ToUnicode maps glyphs to the wrong letters, only shown where an /ActualText stands for them", || letters_of_other_glyphs(false);
+    "text-tounicode-other-characters" => "a font whose /ToUnicode maps the glyph of > to A and that of 1 to a control character, others to characters that look the same, and one to a wrong character that only an /ActualText stands for", characters_of_other_glyphs;
     "text-tounicode-name" => "a font whose /ToUnicode entry is a name (/Identity-H) instead of a CMap stream (ISO 32000-1, Table 111)", || {
         let mut d = basic(); let f = d.font; d.d.get_dictionary_mut(f).unwrap().set("ToUnicode", name("Identity-H")); d.finish()
     };

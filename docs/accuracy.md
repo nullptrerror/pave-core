@@ -11,7 +11,7 @@ The results are measured again for each pull request, with the same files and th
 | Set | Wrong files found | By a failure | Only another finding | Nothing found | Right files that pass |
 | --- | --- | --- | --- | --- | --- |
 | veraPDF corpus, PDF/UA-1 and PDF/UA-2 | **233 of 240** (97.1 %) | 233 | 6 | 1 | **181 of 195** (92.8 %) |
-| Techniques for accessible PDF | **29 of 39** (74.4 %) | 12 | 10 | 0 | **42 of 42** (100.0 %) |
+| Techniques for accessible PDF | **30 of 39** (76.9 %) | 12 | 9 | 0 | **42 of 42** (100.0 %) |
 
 <!-- END results -->
 
@@ -31,7 +31,7 @@ The first set tests rules that a program can check. The second one also has mist
 | veraPDF: the same with warnings and advice | 233 of 240 | 240 of 240 |
 | veraPDF: right files that pass | 181 of 195 | 195 of 195 |
 | Techniques: wrong files that fail for their mistake | 12 of 39 | 10 of 39 |
-| Techniques: the same with warnings and advice | 29 of 39 | 10 of 39 |
+| Techniques: the same with warnings and advice | 30 of 39 | 10 of 39 |
 | Techniques: right files that pass | 42 of 42 | 42 of 42 |
 
 <!-- END comparison -->
@@ -144,7 +144,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-26 | Languages that end with a zero byte, and font programs of another format | 233 | 181 | 29 | 42 | 1468 of 1491 | 173 |
+| 2026-12-26 | Characters that the font knows as other ones | 233 | 181 | 30 | 42 | 1468 of 1491 | 173 |
+| 2026-12-26 | [Languages that end with a zero byte, and font programs of another format](https://github.com/nullptrerror/pave-core/commit/b117c68) | 233 | 181 | 29 | 42 | 1468 of 1491 | 173 |
 | 2026-12-26 | [Fields that no page has, mapped standard types, fonts without a glyph map, layers without settings](https://github.com/nullptrerror/pave-core/commit/0750642) | 233 | 181 | 29 | 42 | 1454 of 1491 | 173 |
 | 2026-12-26 | [Symbols of ZapfDingbats need a Unicode value for PDF/UA](https://github.com/nullptrerror/pave-core/commit/57ae520) | 233 | 181 | 29 | 42 | 1454 of 1491 | 180 |
 | 2026-12-26 | [PDF/UA-1 needs a file of PDF 1.0 to 1.7](https://github.com/nullptrerror/pave-core/commit/8b40df2) | 233 | 181 | 29 | 42 | 1410 of 1491 | 180 |
@@ -186,11 +187,10 @@ Every file below is something to solve. [Contributing](../CONTRIBUTING.md#solve-
 
 **veraPDF corpus, PDF/UA-1 and PDF/UA-2:** none.
 
-**Techniques for accessible PDF:** 10
+**Techniques for accessible PDF:** 9
 
 | File | What is wrong | Why PAVE does not know it | Help wanted |
 | --- | --- | --- | --- |
-| [UA1_Tpdf-G2_F02.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/fundamentals/2-text/G2_F02-Special-character-with-incorrect-Unicode-mapping/UA1_Tpdf-G2_F02.pdf) | A character with the Unicode value of another one | No rule compares the Unicode value of a character with its shape. |  |
 | [UA1_Tpdf-G2_F03.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/fundamentals/2-text/G2_F03-Graphics-representing-text-incorrectly-tagged-as-figure/UA1_Tpdf-G2_F03.pdf) | A drawn word in a sentence that is a figure | No rule compares a figure with the text around it. | [#227](https://github.com/nullptrerror/pave-core/issues/227) |
 | [UA1_Tpdf-G3_F02.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/fundamentals/3-content/G3_F02-Real-content-incorrectly-tagged/UA1_Tpdf-G3_F02.pdf) | A paragraph that is an artifact | `artifact-text` compares an artifact with the other text of the page, and here there is hardly any. |  |
 | [UA1_Tpdf-G3_F03.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/fundamentals/3-content/G3_F03-Decorative-content-incorrectly-tagged-as-figure/UA1_Tpdf-G3_F03.pdf) | A background that is a figure | No rule notices a figure that lies behind the text. | [#225](https://github.com/nullptrerror/pave-core/issues/225) |

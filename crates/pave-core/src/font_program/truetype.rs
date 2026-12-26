@@ -160,6 +160,47 @@ struct Segment {
 }
 
 impl Cmap<'_> {
+    /// Whether the codes are those of Unicode.
+    pub fn is_unicode(&self) -> bool {
+        matches!((self.platform, self.encoding), (0, _) | (3, 1 | 10))
+    }
+
+    /// Calls `found` with codes and their glyphs, for at most `limit` codes. Returns how many were read.
+    pub fn each(&self, limit: usize, mut found: impl FnMut(u32, u32)) -> usize {
+        let mut left = limit;
+        let mut range = |first: u32, last: u32, glyph: &dyn Fn(u32) -> Option<u32>| {
+            for code in (first..=last).take(left) {
+                left -= 1;
+                if let Some(glyph) = glyph(code).filter(|&g| g != 0) {
+                    found(code, glyph);
+                }
+            }
+        };
+        match &self.map {
+            None => {}
+            Some(Map::Bytes(_)) => range(0, 255, &|code| self.glyph(code)),
+            Some(Map::Trimmed(first, glyphs)) => {
+                let count = (glyphs.len() / 2) as u32;
+                range(*first, first.saturating_add(count), &|code| {
+                    self.glyph(code)
+                });
+            }
+            Some(Map::Segments(segments, data)) => {
+                for s in segments {
+                    range(s.first.into(), s.last.into(), &|code| {
+                        segment_glyph(std::slice::from_ref(s), data, code as u16)
+                    });
+                }
+            }
+            Some(Map::Groups(groups)) => {
+                for &(last, first, glyph) in groups {
+                    range(first, last, &|code| Some(glyph.wrapping_add(code - first)));
+                }
+            }
+        }
+        limit - left
+    }
+
     /// The glyph for a code, 0 if there is none. `None` if the subtable cannot be read.
     pub fn glyph(&self, code: u32) -> Option<u32> {
         let glyph = match self.map.as_ref()? {
@@ -251,5 +292,65 @@ fn read_map(data: &[u8]) -> Option<Map<'_>> {
             Some(Map::Groups(groups))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn codes(cmap: &Cmap, limit: usize) -> (Vec<(u32, u32)>, usize) {
+        let mut found = Vec::new();
+        let read = cmap.each(limit, |code, glyph| found.push((code, glyph)));
+        (found, read)
+    }
+
+    fn cmap(map: Map) -> Cmap {
+        Cmap {
+            platform: 3,
+            encoding: 1,
+            map: Some(map),
+        }
+    }
+
+    /// Each code that `each` names leads to the same glyph with `glyph`.
+    #[test]
+    fn walks_through_each_kind_of_map() {
+        let segment = |first, last, delta| Segment {
+            last,
+            first,
+            delta,
+            glyphs: 0,
+        };
+        let maps = [
+            (Map::Bytes(&[0, 5, 0, 7]), vec![(1, 5), (3, 7)]),
+            (
+                Map::Trimmed(65, &[0, 2, 0, 0, 0, 4]),
+                vec![(65, 2), (67, 4)],
+            ),
+            (
+                Map::Segments(vec![segment(32, 33, 1), segment(97, 97, 0xFFFF)], &[]),
+                vec![(32, 33), (33, 34), (97, 96)],
+            ),
+            (
+                Map::Groups(vec![(0x2B8A, 0x2B89, 3), (0x1F600, 0x1F600, 9)]),
+                vec![(0x2B89, 3), (0x2B8A, 4), (0x1F600, 9)],
+            ),
+        ];
+        for (map, expected) in maps {
+            let cmap = cmap(map);
+            let (found, _) = codes(&cmap, 1000);
+            assert_eq!(found, expected);
+            assert!(found.iter().all(|&(c, g)| cmap.glyph(c) == Some(g)));
+        }
+    }
+
+    /// A few bytes can stand for any number of codes.
+    #[test]
+    fn stops_at_the_limit() {
+        let cmap = cmap(Map::Groups(vec![(u32::MAX, 0, 1); 1000]));
+        let (found, read) = codes(&cmap, 100);
+        assert_eq!((found.len(), read), (100, 100));
+        assert_eq!(codes(&cmap, 0), (Vec::new(), 0));
     }
 }

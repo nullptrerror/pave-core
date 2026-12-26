@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **520**
+Total fixtures: **521**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -460,6 +460,7 @@ Total fixtures: **520**
 | `pdfs/text-tounicode-noncharacter.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a glyph that /ToUnicode maps to a letter and U+FFFE (ISO 14289-1, 7.21.7) |
 | `pdfs/text-tounicode-nul-replaced.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a glyph that /ToUnicode maps to U+0000, in a paragraph with /ActualText |
 | `pdfs/text-tounicode-nul.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a paragraph whose single glyph maps to U+0000 via /ToUnicode (ISO 14289-1, 7.21.7) |
+| `pdfs/text-tounicode-other-characters.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a font whose /ToUnicode maps the glyph of > to A and that of 1 to a control character, others to characters that look the same, and one to a wrong character that only an /ActualText stands for |
 | `pdfs/text-tounicode-other-letters-replaced.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a font whose /ToUnicode maps glyphs to the wrong letters, only shown where an /ActualText stands for them |
 | `pdfs/text-tounicode-other-letters.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a font whose /ToUnicode maps two glyphs for fi to i, T_h to h and theta to q, and others to the right letters |
 | `pdfs/text-type0-bad-cidtogidmap.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a CIDFontType2 whose /CIDToGIDMap is the name /Custom |

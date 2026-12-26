@@ -21,16 +21,17 @@
       }
     },
     "wcag": {
-      "status": "passed",
+      "status": "warning",
       "version": "2.2",
       "level": "AA",
       "counts": {
         "passed": 33,
-        "warned": 0,
+        "warned": 2,
         "failed": 0
       },
       "coverage": {
         "partlyChecked": [
+          "1.1.1",
           "1.3.1",
           "1.3.2",
           "1.4.3",
@@ -39,7 +40,6 @@
           "3.1.2"
         ],
         "nothingToCheck": [
-          "1.1.1",
           "1.2.1",
           "1.2.2",
           "1.2.3",
@@ -184,6 +184,43 @@
             "top": 629.6
           },
           "context": "Font PaveBoxCID: character code 65"
+        }
+      ]
+    },
+    {
+      "id": "unicode-mapping/other-character",
+      "caption": "Embedded font has another character for a glyph than /ToUnicode, so the text may be read aloud wrongly",
+      "status": "warning",
+      "standards": [
+        "wcag"
+      ],
+      "references": [
+        "WCAG 2.2, 1.1.1 (A)"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 647.6,
+            "right": 79.2,
+            "top": 659.6
+          },
+          "context": "Font PaveBoxCID: \"A\" is given as \"`\""
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 587.6,
+            "right": 79.2,
+            "top": 599.6
+          },
+          "context": "Font PaveBoxCID: \"A\" is given as \"`\""
         }
       ]
     }
