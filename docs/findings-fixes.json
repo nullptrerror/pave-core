@@ -71,6 +71,7 @@
     "heading-per-section": "Give each H a Sect of its own, or use H1 to H6.",
     "heading-type": "Use H1 to H6 instead of H.",
     "paragraph-text": "Put the whole sentence into one P, also if it goes on in the next column or on the next page.",
+    "paragraph-text/several": "Give each paragraph a P of its own. In the source document, end a paragraph with the Enter key, not with line breaks.",
     "drawn-text": "Use real text with a font instead of outlines, or write the text into `/ActualText`.",
     "text-alt": "Remove the `/Alt` from the text element. Assistive technology can read it instead of the text itself."
   },

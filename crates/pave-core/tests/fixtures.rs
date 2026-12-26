@@ -2251,6 +2251,20 @@ fn a_sentence_that_goes_on_in_the_next_paragraph_is_a_warning() {
     assert_eq!(findings_of("paragraph-text", "paragraph-text-other"), []);
 }
 
+/// A paragraph element holds one paragraph (Matterhorn 01-006).
+#[test]
+fn several_paragraphs_in_one_element_are_a_warning() {
+    let starts = |text: &str| (1, format!("Another paragraph starts with \"{text}\""));
+    let expected = [
+        starts("In spring, volunteers count the trees. They walk through every"),
+        starts("The oldest trees of the town stand along the river, where the soil"),
+        starts("Every child knows it."),
+    ];
+    let name = "paragraph-text-several";
+    assert_eq!(contexts("paragraph-text/several", name), expected);
+    assert_eq!(findings_of("paragraph-text", "paragraph-text-one"), []);
+}
+
 /// The text, the widths and the glyph lists of a font have to agree with its font program
 /// (ISO 14289-1, 7.21.4 to 7.21.8).
 #[test]

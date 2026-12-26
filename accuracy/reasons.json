@@ -26,7 +26,6 @@
     { "open": true, "issue": 224, "files": ["UA1_Tpdf-L_F08.pdf"], "why": "No rule looks at the text that follows a list." },
     { "open": true, "files": ["UA1_Tpdf-G3_F02.pdf"], "why": "`artifact-text` compares an artifact with the other text of the page, and here there is hardly any." },
     { "open": true, "files": ["UA1_Tpdf-G4_F04.pdf"], "why": "`reading-order` only notices pages that are read from the bottom to the top, columns that are read across, and paragraphs whose own parts are in the wrong order." },
-    { "open": true, "files": ["UA1_Tpdf-G5_F02.pdf"], "why": "No rule looks for two paragraphs in one tag." },
     { "open": true, "files": ["UA1_Tpdf-G5_F03.pdf"], "why": "`paragraph-text` looks for a sentence that goes on in the next paragraph, and here each part ends with a full stop." }
   ],
   "documents": [

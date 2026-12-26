@@ -442,7 +442,7 @@
   },
   "techniques": {
     "commit": "3e31095d8aeea941eccbbb766a23369374c2e9a6",
-    "totals": {"found":31,"byFailure":12,"other":8,"missed":0,"clean":42,"alarm":0},
+    "totals": {"found":32,"byFailure":12,"other":7,"missed":0,"clean":42,"alarm":0},
     "files": {
       "fundamentals/1-basic-technical-rules/G1_01-Custom-tag-correctly-role-mapped/UA1_Tpdf-G1_01.pdf": ["clean"],
       "fundamentals/1-basic-technical-rules/G1_F01-Custom-tag-role-map-missing/UA1_Tpdf-G1_F01.pdf": ["found","role-map-custom/unmapped"],
@@ -479,7 +479,7 @@
       "fundamentals/5-appropriate-semantics/G5_03-Visually-separated-content-appropriately-tagged/UA1_Tpdf-G5_03.pdf": ["clean"],
       "fundamentals/5-appropriate-semantics/G5_04-Multiline-heading-appropriately-tagged/UA1_Tpdf-G5_04.pdf": ["clean"],
       "fundamentals/5-appropriate-semantics/G5_F01-H1-heading-inappropriately-tagged/UA1_Tpdf-G5_F01.pdf": ["found","headings/none (advice)"],
-      "fundamentals/5-appropriate-semantics/G5_F02-Similar-real-content-inappropriately-tagged/UA1_Tpdf-G5_F02.pdf": ["other","pdfua-identifier/missing"],
+      "fundamentals/5-appropriate-semantics/G5_F02-Similar-real-content-inappropriately-tagged/UA1_Tpdf-G5_F02.pdf": ["found","paragraph-text/several (advice)"],
       "fundamentals/5-appropriate-semantics/G5_F03-Single-semantic-unit-of-content-inappropriately-tagged/UA1_Tpdf-G5_F03.pdf": ["other","pdfua-identifier/missing"],
       "fundamentals/5-appropriate-semantics/G5_F04-Visually-separated-content-inappropriately-tagged/UA1_Tpdf-G5_F04.pdf": ["found","paragraph-text/split (advice)"],
       "fundamentals/5-appropriate-semantics/G5_F05-Multiline-heading-inappropriately-tagged/UA1_Tpdf-G5_F05.pdf": ["found","heading-text/split (advice)"],
