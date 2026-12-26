@@ -9,7 +9,7 @@
 
 use crate::cmap::{CMap, CMaps, CodespaceRange};
 use crate::pdf_utils::*;
-use crate::standard_fonts::{DINGBATS_UNICODE, GLYPH_UNICODE};
+use crate::standard_fonts::{DINGBATS_UNICODE, GLYPH_UNICODE, ZAPF_DINGBATS_ENCODING};
 use lopdf::{Dictionary, Document, Object, ObjectId};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -173,6 +173,8 @@ pub struct Glyph {
     /// than U+FFFD: a Type0 font with a `/ToUnicode` stream, or a simple font with neither
     /// `/Differences` nor an encoding table covering the code.
     pub nul: bool,
+    /// Whether only the list for Zapf Dingbats has the name that `text` comes from.
+    pub is_dingbat: bool,
 }
 
 impl Glyph {
@@ -197,6 +199,8 @@ pub struct Decoder {
     to_unicode_stream: bool,
     /// Simple fonts: codes neither named by `/Differences` nor covered by an encoding table.
     unencoded: Vec<bool>,
+    /// Simple fonts for dingbats: codes whose names only the list for Zapf Dingbats has.
+    dingbats: Vec<bool>,
     /// Composite fonts without `/ToUnicode` over one of Adobe's CJK collections (ISO 32000-1,
     /// 9.10.2; see `crate::cjk`): optional predefined CMap (`None` = Identity-H/V) and collection.
     collection: Option<(Option<Arc<crate::cjk::CMap>>, &'static str)>,
@@ -238,8 +242,8 @@ impl Decoder {
                 })
             })
         });
-        let (encoding, unencoded) = if composite {
-            (Vec::new(), Vec::new())
+        let (encoding, unencoded, dingbats) = if composite {
+            Default::default()
         } else {
             simple_encoding(doc, font, &subtype)
         };
@@ -265,6 +269,7 @@ impl Decoder {
             encoding,
             to_unicode_stream,
             unencoded,
+            dingbats,
             collection,
         }
     }
@@ -332,6 +337,7 @@ impl Decoder {
                         code,
                         text: mapped,
                         nul,
+                        is_dingbat: false,
                     });
                     continue;
                 }
@@ -355,6 +361,8 @@ impl Decoder {
                 } else {
                     self.unencoded.get(code as usize).copied().unwrap_or(true)
                 };
+            let is_dingbat =
+                mapped.is_none() && self.dingbats.get(code as usize).is_some_and(|&is| is);
             let text = mapped.or_else(|| {
                 if self.composite {
                     None
@@ -362,7 +370,12 @@ impl Decoder {
                     self.encoding.get(code as usize).cloned().flatten()
                 }
             });
-            glyphs.push(Glyph { code, text, nul });
+            glyphs.push(Glyph {
+                code,
+                text,
+                nul,
+                is_dingbat,
+            });
         }
     }
 
@@ -561,12 +574,13 @@ pub fn agl_unicode(name: &str, dingbats: bool) -> Option<String> {
 
 /// Builds the 256-entry Unicode table and unencoded flags for a simple font without `/ToUnicode`:
 /// `/Differences` names, else the named encoding (or `/BaseEncoding`) of ISO 32000-1 Annex D, else
-/// the built-in encoding of a standard Type 1 font.
+/// the built-in encoding of a standard Type 1 font. The last list has the codes whose names only
+/// the list for Zapf Dingbats has, and is empty for other fonts.
 fn simple_encoding(
     doc: &Document,
     font: &Dictionary,
     subtype: &str,
-) -> (Vec<Option<String>>, Vec<bool>) {
+) -> (Vec<Option<String>>, Vec<bool>, Vec<bool>) {
     let base_font = get_dict_entry(doc, font, b"BaseFont")
         .and_then(get_name_string)
         .unwrap_or_default();
@@ -611,17 +625,30 @@ fn simple_encoding(
         None
     };
     let table = base.or(default);
-    let dingbats = base_font.contains("Dingbats");
+    let is_dingbats = base_font.contains("Dingbats");
+    let is_only_there =
+        |name: &str| agl_unicode(name, false).is_none() && agl_unicode(name, true).is_some();
+    let mut dingbats = Vec::new();
+    // PDF/UA takes the characters of a TrueType font from its encoding.
+    let has_own_names = is_dingbats && subtype != "TrueType";
+    if has_own_names {
+        let is_built_in = base.is_none() && default.is_some();
+        let names = ZAPF_DINGBATS_ENCODING.iter();
+        dingbats.extend(names.map(|name| is_built_in && is_only_there(name)));
+    }
     let mut unicode: Vec<Option<String>> = (0..256)
         .map(|c| table.and_then(|t| t[c]).map(String::from))
         .collect();
     let mut unencoded = vec![table.is_none(); 256];
     for (code, name) in names.into_iter().flatten() {
         let name = String::from_utf8_lossy(name);
-        unicode[code] = agl_unicode(&name, dingbats);
+        unicode[code] = agl_unicode(&name, is_dingbats);
+        if has_own_names {
+            dingbats[code] = is_only_there(&name);
+        }
         unencoded[code] = false;
     }
-    (unicode, unencoded)
+    (unicode, unencoded, dingbats)
 }
 
 /// Decoders cached per font object, built on first use.

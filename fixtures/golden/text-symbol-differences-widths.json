@@ -15,9 +15,9 @@
     "pdfua": {
       "status": "failed",
       "counts": {
-        "passed": 41,
+        "passed": 40,
         "warned": 0,
-        "failed": 5
+        "failed": 6
       }
     },
     "wcag": {
@@ -25,7 +25,7 @@
       "version": "2.2",
       "level": "AA",
       "counts": {
-        "passed": 27,
+        "passed": 26,
         "warned": 0,
         "failed": 3
       },
@@ -188,6 +188,35 @@
             "top": 528.2
           },
           "context": "Font ZapfDingbats"
+        }
+      ]
+    },
+    {
+      "id": "unicode-mapping/dingbats",
+      "caption": "Symbols have no Unicode value that PDF/UA accepts: only the font's own names say what they are",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.21.7",
+        "Matterhorn 31-027",
+        "ISO 32000-1:2008, 9.10.2"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 518.57,
+            "right": 81.74,
+            "top": 528.2
+          },
+          "context": "Font ZapfDingbats: character code 1"
         }
       ]
     }

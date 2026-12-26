@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **504**
+Total fixtures: **505**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -220,6 +220,7 @@ Total fixtures: **504**
 | `pdfs/font-cmap-symbol.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | the box font as a symbolic font with the character maps (1,0) and (3,0) |
 | `pdfs/font-cmap-symbolic-none.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | the box font as a symbolic font without a character map (ISO 14289-1, 7.21.6) |
 | `pdfs/font-cmap-symbolic-several.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | the box font as a symbolic font with the character maps (1,0) and (3,1) (ISO 14289-1, 7.21.6) |
+| `pdfs/font-dingbats.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | check marks in ZapfDingbats: without /ToUnicode, on the page and in a field, in the code of the font and with a name in /Differences; and with /ToUnicode, with an /ActualText, and a space (ISO 14289-1, 7.21.7) |
 | `pdfs/font-direct-inline-not-embedded.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | unembedded Type 1 font stored directly inline in page /Resources /Font dictionary (ISO 32000-1, Table 33 & 9.6; ISO 14289-1, 7.21.4.1) |
 | `pdfs/font-glyph-lists-full-font.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a wrong /CharSet in a font that is not a subset, where it does not matter |
 | `pdfs/font-glyph-missing-by-cid.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | text with a CID that the CFF program does not have (ISO 14289-1, 7.21.4.1) |

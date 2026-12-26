@@ -15,9 +15,9 @@
     "pdfua": {
       "status": "failed",
       "counts": {
-        "passed": 65,
+        "passed": 64,
         "warned": 0,
-        "failed": 3
+        "failed": 4
       }
     },
     "wcag": {
@@ -148,6 +148,35 @@
             "top": 594.84
           },
           "context": "Font ZapfDingbats"
+        }
+      ]
+    },
+    {
+      "id": "unicode-mapping/dingbats",
+      "caption": "Symbols have no Unicode value that PDF/UA accepts: only the font's own names say what they are",
+      "status": "failed",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.21.7",
+        "Matterhorn 31-027",
+        "ISO 32000-1:2008, 9.10.2"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 76.0,
+            "bottom": 583.284,
+            "right": 86.152,
+            "top": 594.84
+          },
+          "context": "Font ZapfDingbats: character code 52"
         }
       ]
     }

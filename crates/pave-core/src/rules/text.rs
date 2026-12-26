@@ -118,7 +118,8 @@ fn has_invalid_value(text: &str) -> bool {
 
 /// unicode-mapping (ISO 14289-1, 7.21.7): judges one painted string. Returns whether it passes.
 /// `/ActualText` gives readers other text, so it makes up for a missing value. An invalid value
-/// still breaks PDF/UA-1, which has no such exception.
+/// still breaks PDF/UA-1, which has no such exception. The names of Zapf Dingbats say what a symbol
+/// is, but ISO 32000-1, 9.10.2 does not take Unicode values from them, so only PDF/UA fails.
 fn check_mapping(
     leaf: &Leaf,
     glyphs: &[Glyph],
@@ -148,6 +149,12 @@ fn check_mapping(
             "Text maps to a Unicode value that stands for no character (U+0000, U+FEFF, or U+FFFE)",
             if actual_text { UA } else { standards },
         )
+    } else if !leaf.to_unicode && !actual_text && glyphs.iter().any(|g| g.is_dingbat) {
+        (
+            "dingbats",
+            "Symbols have no Unicode value that PDF/UA accepts: only the font's own names say what they are",
+            UA,
+        )
     } else {
         return true;
     };
@@ -156,6 +163,7 @@ fn check_mapping(
         format!("Font {name}")
     });
     let wrong = glyphs.iter().find(|g| match &g.text {
+        Some(_) if g.is_dingbat => finding == "dingbats",
         Some(text) => finding == "invalid" && has_invalid_value(text),
         None => finding == "unmapped",
     });

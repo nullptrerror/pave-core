@@ -16,6 +16,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ### What is better
 
+- **Symbols in ZapfDingbats need a Unicode value for PDF/UA** (`unicode-mapping/dingbats`). Many forms use this font for check marks. Its own names say what the marks are, so WCAG still passes, but PDF/UA only accepts names from other lists (ISO 32000-1, 9.10.2).
 - **A PDF 2.0 file fails PDF/UA-1,** which is made for PDF 1.0 to 1.7 (`pdf-version/not-1`). This is also so if the file does not say which part of PDF/UA it follows, because PAVE then checks it against part 1. A file that says it is PDF/UA-2 is checked against part 2, as before.
 - **`Form` tags have to hold one form field and nothing else,** unless they say what kind of field their content shows. `form-element/no-field`, `form-element/other-content` and `form-element/several-widgets` fail PDF/UA-1 (ISO 32000-1, Table 340). The results for WCAG stay the same.
 - **The fonts of form fields and other annotations are checked,** not only those of the pages: whether they are embedded, their encoding, and whether their characters have a Unicode value. Many forms use ZapfDingbats for check marks without embedding it. PDF/UA does not allow that, and these files now fail it. The results for WCAG stay the same.
