@@ -2410,6 +2410,38 @@ fn what_nobody_can_see_is_no_mistake() {
     assert_eq!(places("scanned-page/no-text", slide), [(2, 0, 0)]);
 }
 
+/// The title of a slide is no running header, and the values of a chart have no order from the top
+/// to the bottom.
+#[test]
+fn slides_have_titles_and_charts() {
+    let name = "right-slides";
+    let footers = (1..=4).map(|page| (page, "On 4 pages: \"Town council\"".to_string()));
+    let found = contexts("running-header/tagged", name);
+    assert_eq!(found, footers.collect::<Vec<_>>());
+    assert_eq!(findings_of("reading-order", name), []);
+}
+
+/// A question and the names of two parts are headings, and the name of the first column of a table
+/// is over it, also if another header cell is tagged as data.
+#[test]
+fn headings_of_forms_are_right() {
+    let name = "right-headings-of-forms";
+    assert_eq!(findings_of("heading-text", name), []);
+    assert_eq!(findings_of("header-cells", name), []);
+}
+
+/// What a contents entry leads to is what the page shows there, and not a heading elsewhere on the
+/// page with nearly the same words.
+#[test]
+fn a_contents_entry_leads_to_the_text_at_its_target() {
+    let name = "right-contents-of-captions";
+    let untagged = [(1, 72, 598), (1, 72, 618)];
+    let mut found = places("toc-target/not-a-heading", name);
+    found.sort();
+    assert_eq!(found, untagged);
+    assert_eq!(places("toc-target/wrong-heading", name), [(1, 72, 578)]);
+}
+
 /// The text, the widths and the glyph lists of a font have to agree with its font program
 /// (ISO 14289-1, 7.21.4 to 7.21.8).
 #[test]

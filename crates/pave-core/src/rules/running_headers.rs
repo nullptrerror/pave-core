@@ -6,11 +6,14 @@
 //! so for sure, so this only asks for a look.
 
 use crate::collector::IssueCollector;
-use crate::content_model::{union, LeafKind, Mark, PageContent};
+use crate::content_model::{union, Leaf, LeafKind, Mark, PageContent};
 use crate::fasthash::{FastHasher, FastMap};
 use crate::models::{quoted, Bounds, Occurrence};
 use crate::rules::artifacted::{body, intersects, text, text_and_place, REPEATED_ON};
+use crate::rules::contrast::effective_font_size_pt;
+use crate::rules::text::page_by_number;
 use crate::structure_model::StructureModel;
+use std::cell::OnceCell;
 use std::collections::HashSet;
 use std::hash::{Hash, Hasher};
 
@@ -36,11 +39,23 @@ struct Text {
     edge: Edge,
     /// Empty if it cannot be a running header.
     text: String,
+    /// The size of its largest characters.
+    points: f64,
     /// See [`keys`].
     keys: Vec<u64>,
 }
 
 impl Text {
+    /// Whether it is a title, such as that of a slide: its type is clearly larger than all text in
+    /// the body of its page. A single letter in large type can be the one of an appendix.
+    fn is_title(&self, largest_in_body: f64) -> bool {
+        const LARGER: f64 = 1.4;
+        let characters = self.text.chars().filter(|c| c.is_alphanumeric());
+        largest_in_body > 0.0
+            && self.points >= LARGER * largest_in_body
+            && characters.take(2).count() == 2
+    }
+
     /// Whether `other` is between this and the edge of the page.
     fn is_inside_of(&self, other: &Bounds) -> bool {
         /// How far the boxes of two lines may overlap.
@@ -105,10 +120,15 @@ pub fn check_running_headers(
             .zip(&times)
             .filter_map(|(text, &times)| (times == 0).then_some(text))
             .collect();
+        let largest = OnceCell::new();
         for (text, &times) in on_page.iter().zip(&times) {
             // The first line under a title can be the same on several pages.
             let is_outermost = !others.iter().any(|other| text.is_inside_of(&other.bounds));
             if times == 0 || !is_outermost || !can_be_running(model, text.element) {
+                continue;
+            }
+            let largest = largest.get_or_init(|| largest_in_body(pages, text.page));
+            if text.is_title(*largest) {
                 continue;
             }
             let place = Occurrence::at(Some(text.page), Some(text.bounds)).in_element(text.element);
@@ -121,6 +141,21 @@ pub fn check_running_headers(
             );
         }
     }
+}
+
+/// The size of the largest characters in the body of a page, or 0.
+fn largest_in_body(pages: &[PageContent], page: u32) -> f64 {
+    let page = page_by_number(pages, page);
+    let body = page.and_then(|p| Some((p, body(&p.crop_box.or(p.media_box)?))));
+    let Some((page, body)) = body else { return 0.0 };
+    let is_in_body = |leaf: &&Leaf| {
+        let mut strings = 0..leaf.string_count();
+        let is_word = |i| text(leaf, i).any(|s| s.contains(char::is_alphanumeric));
+        let is_there = |i| leaf.bounds(i).is_some_and(|b| intersects(&b, &body));
+        leaf.kind == LeafKind::Text && strings.any(|i| is_there(i) && is_word(i))
+    };
+    let leaves = page.leaves.iter().filter(is_in_body);
+    leaves.map(effective_font_size_pt).fold(0.0, f64::max)
 }
 
 fn repeated(texts: &[Text]) -> FastMap<u64, Repeated> {
@@ -223,6 +258,7 @@ fn texts_in_margins(model: &StructureModel, page: &PageContent, texts: &mut Vec<
                 element
             }
         };
+        let mut points = None;
         for i in 0..leaf.string_count() {
             let string = text(leaf, i);
             if text(leaf, i).all(|s| s.trim().is_empty()) {
@@ -243,12 +279,15 @@ fn texts_in_margins(model: &StructureModel, page: &PageContent, texts: &mut Vec<
                     bounds: rect,
                     edge: Edge::Side,
                     text: String::new(),
+                    points: 0.0,
                     keys: Vec::new(),
                 });
                 texts.len() - 1
             });
             let found = &mut texts[number];
             found.bounds = union(Some(found.bounds), rect).unwrap_or(rect);
+            let points = *points.get_or_insert_with(|| effective_font_size_pt(leaf));
+            found.points = found.points.max(points);
             if found.text.len() <= LONGEST {
                 found.text.extend(string);
             }

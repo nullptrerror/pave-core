@@ -740,7 +740,7 @@ fn report(
     let is_parted = between
         .unwrap_or_default()
         .iter()
-        .any(|element| element.parent == parent && can_stand_anywhere(&element.mapped));
+        .any(|element| element.parent == parent && can_stand_anywhere(element));
     if before.goes_on_in(paragraph, is_parted) {
         collector.add_element_issue_with(
             model,

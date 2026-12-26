@@ -3,7 +3,7 @@
 
 //! Right content that looks like a mistake. Each file comes from a false alarm in a real document,
 //! and has a real mistake of the same kind next to it where that is possible.
-use super::builder::{rect, text_string, Doc};
+use super::builder::{name, rect, text_string, Doc};
 use super::cases::{basic, drawn_letters};
 use lopdf::{dictionary, Object, ObjectId, Stream};
 
@@ -233,5 +233,122 @@ pub fn slide_on_a_picture() -> Vec<u8> {
     }
     let number = "File number 2020-1234-5678, document 12-3, page 2 of 10";
     d.artifact_text(next, 72.0, 770.0, number);
+    d.finish()
+}
+
+/// Entries of a list of figures. The first two lead to their caption, which is tagged as a `P`,
+/// although a heading above it has nearly the same words, and one entry has a word more. The last
+/// one leads to the caption instead of this heading.
+pub fn contents_of_captions() -> Vec<u8> {
+    let mut d = basic();
+    let next = d.add_page();
+    let heading = d.elem(None, "H2");
+    d.text(
+        heading,
+        next,
+        72.0,
+        700.0,
+        14.0,
+        "Spending on the trees by region",
+    );
+    d.para(None, next, 400.0, "Figure 1: Spending on the trees by town");
+    let toc = d.elem(None, "TOC");
+    for (title, y) in [
+        ("Figure 1: Spending on the trees by town 2", 620.0),
+        ("Figure 1: Spending on all the trees by town 2", 600.0),
+        ("Spending on the trees by region 2", 580.0),
+    ] {
+        let entry = d.elem(Some(toc), "TOCI");
+        let link = d.elem(Some(entry), "Link");
+        d.text(link, 0, 72.0, y, 12.0, title);
+        let page = d.pages[next];
+        let to: Vec<Object> = vec![page.into(), "XYZ".into(), 72.into(), 430.into(), 0.into()];
+        let annotation = dictionary! {
+            "Subtype" => "Link", "Rect" => rect([72.0, y - 2.0, 400.0, y + 14.0]),
+            "Contents" => text_string("Go there"), "Dest" => to,
+            "Border" => vec![0.into(), 0.into(), 0.into()],
+        };
+        d.annot(0, annotation, Some(link));
+    }
+    d.finish()
+}
+
+/// Four slides. Each has a title at the top that only differs in its number, a footer that is
+/// tagged, and a chart whose values go up the page.
+pub fn slides() -> Vec<u8> {
+    let mut d = Doc::new();
+    d.role_map.set("Chart", name("Sect"));
+    let streets = ["Oak Road", "Mill Lane", "Church Street", "Park Avenue"];
+    for (page, street) in streets.into_iter().enumerate() {
+        if page > 0 {
+            d.add_page();
+        }
+        let slide = d.elem(None, "Sect");
+        let mut show = |parent, y, size, text: &str| {
+            let p = d.elem(Some(parent), "P");
+            d.text(p, page, 72.0, y, size, text);
+        };
+        show(slide, 730.0, 24.0, &format!("Tree number {}", page + 1));
+        let planted = format!("The people of {street} planted it in the spring.");
+        show(slide, 600.0, 12.0, &planted);
+        show(slide, 30.0, 12.0, "Town council");
+        let chart = d.elem(Some(slide), "Chart");
+        for (value, y) in [("1.5 m", 200.0), ("2.5 m", 250.0), ("4 m", 325.0)] {
+            let p = d.elem(Some(chart), "P");
+            d.text(p, page, 72.0, y, 12.0, value);
+        }
+    }
+    d.finish()
+}
+
+/// A long question as the heading of its answer, two parts whose headings are below each other
+/// because the first has no text, and a table whose last header cell is tagged as data.
+pub fn headings_of_forms() -> Vec<u8> {
+    let mut d = basic();
+    let question = d.elem(None, "H2");
+    for (y, line) in [
+        (
+            640.0,
+            "If the council plants a tree on a street of the town, ",
+        ),
+        (
+            624.0,
+            "and the tree needs more water than the rain brings, ",
+        ),
+        (
+            608.0,
+            "do the people who live on this street have to water it, ",
+        ),
+        (
+            592.0,
+            "or does the council send somebody each week in summer?",
+        ),
+    ] {
+        d.text(question, 0, 72.0, y, 14.0, line);
+    }
+    d.para(None, 0, 570.0, "The council sends somebody.");
+    for (y, text) in [(540.0, "Part G - Reserved"), (524.0, "Part H - Trees")] {
+        let heading = d.elem(None, "H2");
+        d.text(heading, 0, 72.0, y, 14.0, text);
+    }
+    let table = d.elem(None, "Table");
+    let rows = [["Street", "2019", "2020"], ["Oak Road", "12", "15"]];
+    for (row, texts) in rows.into_iter().enumerate() {
+        let line = d.elem(Some(table), "TR");
+        for (column, text) in texts.into_iter().enumerate() {
+            let scope = match (row, column) {
+                (0, 0 | 1) => Some("Column"),
+                (1, 0) => Some("Row"),
+                _ => None,
+            };
+            let cell = d.elem(Some(line), scope.map_or("TD", |_| "TH"));
+            if let Some(scope) = scope {
+                let attributes = dictionary! { "O" => "Table", "Scope" => scope };
+                d.set(cell, "A", attributes);
+            }
+            let (x, y) = (72.0 + 100.0 * column as f32, 480.0 - 20.0 * row as f32);
+            d.text(cell, 0, x, y, 12.0, text);
+        }
+    }
     d.finish()
 }

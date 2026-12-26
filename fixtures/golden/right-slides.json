@@ -1,0 +1,201 @@
+{
+  "schemaVersion": "2.1",
+  "detail": "compact",
+  "document": {
+    "fileName": "right-slides.pdf",
+    "pages": 4,
+    "sizeBytes": 12610
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "warning",
+      "counts": {
+        "passed": 214,
+        "warned": 4,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "passed",
+      "version": "2.2",
+      "level": "AA",
+      "counts": {
+        "passed": 143,
+        "warned": 0,
+        "failed": 0
+      },
+      "coverage": {
+        "partlyChecked": [
+          "1.3.1",
+          "1.3.2",
+          "1.4.3",
+          "2.4.2",
+          "3.1.1",
+          "3.1.2"
+        ],
+        "nothingToCheck": [
+          "1.1.1",
+          "1.2.1",
+          "1.2.2",
+          "1.2.3",
+          "1.2.5",
+          "1.4.2",
+          "2.4.3",
+          "2.4.4",
+          "3.2.1",
+          "4.1.2"
+        ],
+        "notChecked": [
+          "1.2.4",
+          "1.3.3",
+          "1.3.4",
+          "1.3.5",
+          "1.4.1",
+          "1.4.4",
+          "1.4.5",
+          "1.4.10",
+          "1.4.11",
+          "1.4.12",
+          "1.4.13",
+          "2.1.1",
+          "2.1.2",
+          "2.1.4",
+          "2.2.1",
+          "2.2.2",
+          "2.3.1",
+          "2.4.1",
+          "2.4.5",
+          "2.4.6",
+          "2.4.7",
+          "2.4.11",
+          "2.5.1",
+          "2.5.2",
+          "2.5.3",
+          "2.5.4",
+          "2.5.7",
+          "2.5.8",
+          "3.2.2",
+          "3.2.3",
+          "3.2.4",
+          "3.2.6",
+          "3.3.1",
+          "3.3.2",
+          "3.3.3",
+          "3.3.4",
+          "3.3.7",
+          "3.3.8",
+          "4.1.3"
+        ]
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 33,
+        "warned": 1,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "headings/none",
+      "caption": "Document has no headings",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 14-001",
+        "WCAG 2.2, 2.4.6 (AA)"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {}
+      ]
+    },
+    {
+      "id": "running-header/tagged",
+      "caption": "Text in the margin is the same on several pages but is tagged as content; a running header or footer must be an artifact",
+      "status": "warning",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.8",
+        "Matterhorn 18-001"
+      ],
+      "occurrenceCount": 4,
+      "pages": {
+        "1": 1,
+        "2": 1,
+        "3": 1,
+        "4": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 27.6,
+            "right": 158.4,
+            "top": 39.6
+          },
+          "context": "On 4 pages: \"Town council\"",
+          "element": {
+            "path": "Document/Sect[1]/P[3]",
+            "objectNumber": 11
+          }
+        },
+        {
+          "pageNumber": 2,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 27.6,
+            "right": 158.4,
+            "top": 39.6
+          },
+          "context": "On 4 pages: \"Town council\"",
+          "element": {
+            "path": "Document/Sect[2]/P[3]",
+            "objectNumber": 20
+          }
+        },
+        {
+          "pageNumber": 3,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 27.6,
+            "right": 158.4,
+            "top": 39.6
+          },
+          "context": "On 4 pages: \"Town council\"",
+          "element": {
+            "path": "Document/Sect[3]/P[3]",
+            "objectNumber": 29
+          }
+        },
+        {
+          "pageNumber": 4,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 27.6,
+            "right": 158.4,
+            "top": 39.6
+          },
+          "context": "On 4 pages: \"Town council\"",
+          "element": {
+            "path": "Document/Sect[4]/P[3]",
+            "objectNumber": 38
+          }
+        }
+      ]
+    }
+  ]
+}

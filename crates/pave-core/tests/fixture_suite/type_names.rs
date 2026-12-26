@@ -52,6 +52,10 @@ pub fn right() -> Vec<u8> {
     page.add(None, "Table_Heading", "P", "Tools and prices");
     page.add(None, "H2O", "P", "Water it well");
     page.add(None, "Heading 10", "P", "Style number ten");
+    // Styles that somebody has used for their looks.
+    page.add(None, "heading 2", "P", "Table 1-2: Trees");
+    page.add(None, "Figure_Caption", "P", "5.6 Trees on streets");
+    page.add(None, "Caption,Figure", "P", "Evergreen");
     page.add(None, "Heading 3", "P", " ");
     // There is no type for a heading of this level.
     page.add(None, "H7", "P", "Wooden handles");

@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **549**
+Total fixtures: **552**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -350,11 +350,14 @@ Total fixtures: **549**
 | `pdfs/reading-order-other.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | pages with columns, a box in the margin, a footer that comes first, a table, four boxes, and lines that run up the page, all in a good order |
 | `pdfs/reading-order-upwards.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | three pages whose tags lead from the bottom to the top: a heading with paragraphs, a list, and lines on a page with /Rotate 90 |
 | `pdfs/right-addresses.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | web addresses in a text: one with a link that has no tag, a namespace in a piece of code, and two that follow other words without a blank, on the next line and after a gap |
+| `pdfs/right-contents-of-captions.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a list of figures: two entries lead to their caption, which is a P below a heading with nearly the same words, and one of them has a word more; the last one leads to the caption instead of the heading |
 | `pdfs/right-digits-on-signs.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | white digits on signs of a font: what a black one shows below the digit is not known, a light one gives too little contrast anyway, and so does white on the same digit in black |
+| `pdfs/right-headings-of-forms.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a long question as the heading of its answer, the headings of two parts below each other, and a table whose last header cell is tagged as data |
 | `pdfs/right-nothing-to-see.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | what nobody can see, and for each kind something that people do see: a tagged blank outside of the page, a Note with only a blank, a fully transparent picture, light texts below an area, and a number in the color of the page |
 | `pdfs/right-page-corners.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a page whose /MediaBox names its upper left and lower right corners (ISO 32000-1, 7.9.5); its text is on the page |
 | `pdfs/right-shadow-of-blank.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | images that are the shadows of a word and of the blank after it, and beside another shadow a picture without an alternative text |
 | `pdfs/right-slide-on-picture.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two pages with a picture as their background: one shows the title of a slide, which is an artifact, and one only a stamp and a file number |
+| `pdfs/right-slides.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | four slides: each with a large title that only differs in its number, a chart whose values go up the page, and a footer that is tagged |
 | `pdfs/right-symbol-in-figure.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two paragraphs with a symbol that is drawn, one in a Figure and one in a Span |
 | `pdfs/right-table-header-again.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table on two pages that shows its header again on the second one as an artifact, also in another column, and then a row that is not tagged, with a word that the first page has too |
 | `pdfs/split-contents-literal-string.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page /Contents array splitting a literal string across streams concatenates without injecting spurious LF bytes inside string payloads (ISO 32000-1, 7.7.3.3) |

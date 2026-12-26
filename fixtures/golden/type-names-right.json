@@ -4,7 +4,7 @@
   "document": {
     "fileName": "type-names-right.pdf",
     "pages": 1,
-    "sizeBytes": 10332
+    "sizeBytes": 10972
   },
   "scan": {
     "status": "completed",
@@ -15,7 +15,7 @@
     "pdfua": {
       "status": "failed",
       "counts": {
-        "passed": 143,
+        "passed": 167,
         "warned": 0,
         "failed": 1
       }
@@ -25,7 +25,7 @@
       "version": "2.2",
       "level": "AA",
       "counts": {
-        "passed": 96,
+        "passed": 114,
         "warned": 0,
         "failed": 0
       },
@@ -96,7 +96,7 @@
     "quality": {
       "status": "warning",
       "counts": {
-        "passed": 24,
+        "passed": 30,
         "warned": 2,
         "failed": 0
       }
@@ -123,14 +123,14 @@
           "pageNumber": 1,
           "bounds": {
             "left": 72.0,
-            "bottom": 505.6,
+            "bottom": 433.6,
             "right": 172.8,
-            "top": 517.6
+            "top": 445.6
           },
           "context": "Heading jumped from H2 to H7",
           "element": {
             "path": "Document/H7",
-            "objectNumber": 16
+            "objectNumber": 19
           }
         }
       ]
@@ -155,14 +155,14 @@
           "pageNumber": 1,
           "bounds": {
             "left": 72.0,
-            "bottom": 385.6,
+            "bottom": 313.6,
             "right": 172.8,
-            "top": 421.6
+            "top": 349.6
           },
           "context": "One cell",
           "element": {
             "path": "Document/Table",
-            "objectNumber": 21
+            "objectNumber": 24
           }
         }
       ]
@@ -186,13 +186,13 @@
           "pageNumber": 1,
           "bounds": {
             "left": 72.0,
-            "bottom": 529.6,
+            "bottom": 457.6,
             "right": 79.2,
-            "top": 541.6
+            "top": 469.6
           },
           "element": {
             "path": "Document/Heading 3",
-            "objectNumber": 15
+            "objectNumber": 18
           }
         }
       ]

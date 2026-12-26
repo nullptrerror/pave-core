@@ -276,6 +276,22 @@ fn title_among_headings(model: &StructureModel, pages: &[PageContent]) -> Option
     (others > 1).then_some((title, others))
 }
 
+/// Whether a long heading is a question, which is the heading of its answer.
+fn is_question(model: &StructureModel, index: usize, pages: &[PageContent]) -> bool {
+    /// So many times as long as another heading.
+    const LONGER: usize = 4;
+    let text = start_of_text(model, index, pages, 4 * LONGER * LONGEST + 4);
+    let text = trimmed(&text);
+    let end = text.trim_end_matches([')', '"', '\u{201D}', '\u{BB}', ' ']);
+    end.ends_with(['?', '\u{FF1F}', '\u{61F}']) && text.chars().nth(LONGER * LONGEST).is_none()
+}
+
+/// Whether two texts start with the same word.
+fn is_same_word(a: &str, b: &str) -> bool {
+    let first = |text: &str| Some(text.split_whitespace().next()?.to_lowercase());
+    first(a).is_some_and(|word| word.chars().all(char::is_alphabetic) && first(b) == Some(word))
+}
+
 pub fn check_heading_text(
     model: &StructureModel,
     pages: &[PageContent],
@@ -297,7 +313,7 @@ pub fn check_heading_text(
         // Each character has up to four bytes.
         let text = start_of_text(model, index, pages, 4 * LONGEST + 4);
         let is_long = trimmed(&text).chars().nth(LONGEST).is_some();
-        if is_long {
+        if is_long && !is_question(model, index, pages) {
             report(
                 index,
                 "heading-text/paragraph",
@@ -348,8 +364,11 @@ pub fn check_heading_text(
             };
             let text = start_of_text(model, next, pages, 4 * QUOTED);
             let text = trimmed(&text);
-            // A number starts a heading of its own.
-            if !goes_on(&line, &below) || text.starts_with(char::is_numeric) {
+            // A number starts a heading of its own, and so does the word that the one before starts
+            // with: "Part G", "Part H".
+            let own = start_of_text(model, heading, pages, 4 * QUOTED);
+            let is_next = text.starts_with(char::is_numeric) || is_same_word(trimmed(&own), text);
+            if !goes_on(&line, &below) || is_next {
                 continue;
             }
             let quoted: String = text.chars().take(QUOTED).collect();

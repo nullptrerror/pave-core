@@ -3,7 +3,8 @@
 
 //! `toc-target` (Quality): checks that each `TOCI`'s link annotation resolves to a destination
 //! that shows a heading or caption with the title in the entry: on the page, if the link goes
-//! to the page or its top, else within 20 pt or the first one below.
+//! to the page or its top, else within 20 pt or the first one below. If it shows such a text
+//! that is no heading, the finding is about its tag and not about the link.
 
 use crate::collector::IssueCollector;
 use crate::content_model::PageContent;
@@ -168,6 +169,69 @@ fn page_text(pages: &[PageContent], page: u32) -> String {
     normalize(&text).into_iter().collect()
 }
 
+/// Looks for the titles of entries in the text at their targets. All of it together takes at most
+/// `MOST_STEPS`, so that a file with very many entries cannot take long.
+#[derive(Default)]
+struct AtTarget {
+    steps: usize,
+}
+
+impl AtTarget {
+    const MOST_STEPS: usize = 50_000_000;
+    /// How far above and below a target the text starts that it shows.
+    const ABOVE: f64 = 20.0;
+    const BELOW: f64 = 50.0;
+    /// The longest title and text that are compared.
+    const LONGEST: [usize; 2] = [200, 1_000];
+    /// One character of so many can be another one.
+    const SAME: usize = 10;
+
+    /// Whether the page shows one of `titles` at the height `top`, or nearly the same words.
+    fn shows(&mut self, page: &PageContent, top: f64, titles: &[Vec<char>]) -> bool {
+        self.steps += page.leaves.len();
+        if self.steps > Self::MOST_STEPS {
+            return false;
+        }
+        let mut shown = String::new();
+        for leaf in &page.leaves {
+            for (string, bounds) in leaf.rects.iter().enumerate() {
+                let is_there = bounds.is_some_and(|text| {
+                    let below = top - text.top.max(text.bottom);
+                    (-Self::ABOVE..Self::BELOW).contains(&below)
+                });
+                if is_there {
+                    let glyphs = leaf.strings.get(string).unwrap_or_default().iter();
+                    shown.extend(glyphs.filter_map(|glyph| glyph.text.as_deref()));
+                }
+            }
+        }
+        let shown = normalize(&shown);
+        let [title, text] = Self::LONGEST;
+        let shown = &shown[..shown.len().min(text)];
+        titles.iter().any(|words| {
+            let words = &words[..words.len().min(title)];
+            self.steps += words.len() * shown.len();
+            !words.is_empty() && fewest_differences(shown, words) <= words.len() / Self::SAME
+        })
+    }
+}
+
+/// How many characters are more, less or other ones where `text` is most like `words`.
+fn fewest_differences(text: &[char], words: &[char]) -> usize {
+    let mut before: Vec<usize> = (0..=words.len()).collect();
+    let mut fewest = words.len();
+    for c in text {
+        let mut now = vec![0; before.len()];
+        for (at, word) in words.iter().enumerate() {
+            let other = before[at] + usize::from(c != word);
+            now[at + 1] = other.min(before[at + 1] + 1).min(now[at] + 1);
+        }
+        fewest = fewest.min(now[words.len()]);
+        before = now;
+    }
+    fewest
+}
+
 /// The first link of the entry `index`, without those of a table of contents in it.
 fn toci_link(model: &StructureModel, index: usize) -> Option<usize> {
     let mut left = vec![index];
@@ -205,6 +269,7 @@ pub fn check_toci_destinations(
         })
         .collect();
     let mut texts: FastMap<u32, String> = Default::default();
+    let mut at_target = AtTarget::default();
     for toci in (0..model.elements.len()).filter(|&i| model.elements[i].mapped == "TOCI") {
         // Nobody reads an entry without content, such as one that is left of a removed page.
         let shown = model.first_page(toci).is_some();
@@ -262,14 +327,18 @@ pub fn check_toci_destinations(
         if is_unchecked(pages, page) {
             continue;
         }
-        let untagged = !on_page().any(|h| named(&h.2)) && {
-            let text = texts.entry(page).or_insert_with(|| page_text(pages, page));
-            // The entry itself may be on that page.
-            let own = usize::from(model.location(toci).page_number == Some(page));
-            let titles = titles.iter().map(|t| t.iter().collect::<String>());
-            let mut titles = titles.filter(|title| !title.is_empty());
-            titles.any(|title| text.matches(&title).count() > own)
-        };
+        // The entry itself may be on that page.
+        let is_own_page = model.location(toci).page_number == Some(page);
+        let place = top.zip(page_by_number(pages, page).filter(|_| !is_own_page));
+        let is_there = place.is_some_and(|(top, page)| at_target.shows(page, top, &titles));
+        let untagged = is_there
+            || !on_page().any(|h| named(&h.2)) && {
+                let text = texts.entry(page).or_insert_with(|| page_text(pages, page));
+                let own = usize::from(is_own_page);
+                let titles = titles.iter().map(|t| t.iter().collect::<String>());
+                let mut titles = titles.filter(|title| !title.is_empty());
+                titles.any(|title| text.matches(&title).count() > own)
+            };
         let (finding, caption) = if untagged {
             (
                 "not-a-heading",
@@ -294,7 +363,21 @@ pub fn check_toci_destinations(
 
 #[cfg(test)]
 mod tests {
-    use super::without_page_number;
+    use super::{fewest_differences, without_page_number};
+
+    #[test]
+    fn titles_are_found_with_a_few_differences() {
+        for (text, words, differences) in [
+            ("see oaks and elms here", "oaks and elms", 0),
+            ("see oaks and the elms here", "oaks and elms", 4),
+            ("see oak and elms", "oaks and elms", 1),
+            ("birds", "oaks", 3),
+            ("", "oaks", 4),
+        ] {
+            let [text, words] = [text, words].map(|s| s.chars().collect::<Vec<_>>());
+            assert_eq!(fewest_differences(&text, &words), differences);
+        }
+    }
 
     #[test]
     fn page_numbers_are_told_from_the_title() {
