@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **519**
+Total fixtures: **520**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -239,6 +239,7 @@ Total fixtures: **519**
 | `pdfs/font-notdef-invisible.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | text with character code 0, the .notdef glyph, in rendering mode 3 (ISO 14289-1, 7.21.8) |
 | `pdfs/font-notdef.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | text with character code 0, the .notdef glyph, in a Type 0 font (ISO 14289-1, 7.21.8) |
 | `pdfs/font-program-damaged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Type 1 font whose program is cut off after its clear part |
+| `pdfs/font-program-other-format.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a font whose program is a bare CFF, although its /Subtype says OpenType (ISO 32000-1, Table 126) |
 | `pdfs/font-type0-predefined-cmap-csi.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Type 0 fonts using predefined Table 118 CJK CMap names validate CIDSystemInfo Registry, Ordering, and Supplement compatibility against the descendant CIDFont (ISO 14289-1, 7.21.3.1) |
 | `pdfs/font-type0-unembedded-non-table118-cmap.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Type 0 font using an unembedded non-Table-118 CMap name /CustomNonStandardCMap (ISO 14289-1, 7.21.3.3) |
 | `pdfs/font-type0-usecmap-custom-stream.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Type 0 font with embedded CMap whose /UseCMap references another custom CMap stream instead of an ISO 32000-1 Table 118 predefined CMap (ISO 14289-1, 7.21.3.3) |

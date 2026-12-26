@@ -52,10 +52,10 @@ The files above are made for tests. These are PDFs with tags from the tests of 2
 
 | Real documents | Count |
 | --- | --- |
-| Clauses that fail in both | 1454 |
-| Clauses that only fail in veraPDF 1.30.4 | 37 |
+| Clauses that fail in both | 1468 |
+| Clauses that only fail in veraPDF 1.30.4 | 23 |
 | Clauses that only fail in PAVE | 173 |
-| Documents without a difference | 175 of 360 |
+| Documents without a difference | 188 of 360 |
 
 <!-- END documents -->
 
@@ -70,7 +70,7 @@ The files above are made for tests. These are PDFs with tags from the tests of 2
 | 6.1 | 8 | 0 | 20 ([example](https://github.com/ajrcarey/pdfium-render/blob/961941930463dd016ccce22014ba46c165da5a5d/test/export-clip-crop-test.pdf)) |
 | 6.2 | 44 | 0 | 0 |
 | 7.1 | 335 | 0 | 2 ([example](https://github.com/pdfminer/pdfminer.six/blob/0bd92531dde2a51931503ddfacf26d8c529c0b63/samples/simple4.pdf)) |
-| 7.2 | 115 | 22 ([example](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/rendering/test-landscape2.pdf)) | 4 ([example](https://github.com/apache/xmlgraphics-fop/blob/4029fff9b470f11e8b7b9ee3dedb28888bf261f8/fop/test/pdf/accessibility/pdf/language.pdf)) |
+| 7.2 | 128 | 9 ([example](https://github.com/apache/tika/blob/67c71c1e8724d951ff2190a8f5e9940fcb825a0b/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDF_XFA_govdocs1_258578.pdf)) | 4 ([example](https://github.com/apache/xmlgraphics-fop/blob/4029fff9b470f11e8b7b9ee3dedb28888bf261f8/fop/test/pdf/accessibility/pdf/language.pdf)) |
 | 7.3 | 62 | 0 | 17 ([example](https://github.com/apache/xmlgraphics-fop/blob/4029fff9b470f11e8b7b9ee3dedb28888bf261f8/fop/test/pdf/1.5/test.pdf)) |
 | 7.4.2 | 10 | 0 | 0 |
 | 7.4.4 | 2 | 0 | 0 |
@@ -88,7 +88,7 @@ The files above are made for tests. These are PDFs with tags from the tests of 2
 | 7.18.5 | 70 | 0 | 0 |
 | 7.20 | 1 | 0 | 0 |
 | 7.21.3.2 | 14 | 0 | 0 |
-| 7.21.4.1 | 175 | 2 ([example](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/issue6782.pdf)) | 0 |
+| 7.21.4.1 | 176 | 1 ([example](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/SpecificTestDocuments/InvalidCast.pdf)) | 0 |
 | 7.21.4.2 | 8 | 11 ([example](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/PDFBOX-4531-bidi-ligature-2.pdf)) | 1 ([example](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/issue6782.pdf)) |
 | 7.21.5 | 0 | 1 ([example](https://github.com/apache/tika/blob/67c71c1e8724d951ff2190a8f5e9940fcb825a0b/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDFVarious.pdf)) | 0 |
 | 7.21.6 | 15 | 0 | 0 |
@@ -103,7 +103,7 @@ These are the differences that we have looked at:
 
 | Clause | Only in | Why |
 | --- | --- | --- |
-| 7.2 | veraPDF | In 13 documents, a language in upper case, such as `EN-GB`. Upper and lower case mean the same in a language tag (RFC 5646, 2.1.1), so **PAVE is right**. In 7, a table with rows or columns of different lengths, for which PAVE only has a warning. In one, descriptions of fields whose language PAVE takes from the structure, and in one, the metadata of an embedded object, which PAVE does not look at. |
+| 7.2 | veraPDF | In 7 documents, a table with rows or columns of different lengths. The Matterhorn Protocol says that PDF/UA-1 does not forbid them, but that they are nearly always a mistake, so PAVE has a warning. In one, descriptions of fields whose language PAVE takes from the structure, and in one, the metadata of an embedded object, which PAVE does not look at. |
 | 7.21.4.2 | veraPDF | `/CIDSet` leaves out glyphs that are empty in the font. PAVE only asks for those with an outline. This was looked at for 10 of the 11 documents. |
 | 5 | PAVE | The document has no metadata at all. veraPDF names only 7.1 for that, and PAVE also the entry for PDF/UA that is missing with it. |
 | 7.3 | PAVE | A figure without `/BBox`, which ISO 32000-1, 14.8.5.4 requires. veraPDF does not look for it. |
@@ -122,7 +122,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-26 | Fields that no page has, mapped standard types, fonts without a glyph map, layers without settings | 233 | 181 | 29 | 42 | 1454 of 1491 | 173 |
+| 2026-12-26 | Languages that end with a zero byte, and font programs of another format | 233 | 181 | 29 | 42 | 1468 of 1491 | 173 |
+| 2026-12-26 | [Fields that no page has, mapped standard types, fonts without a glyph map, layers without settings](https://github.com/nullptrerror/pave-core/commit/0750642) | 233 | 181 | 29 | 42 | 1454 of 1491 | 173 |
 | 2026-12-26 | [Symbols of ZapfDingbats need a Unicode value for PDF/UA](https://github.com/nullptrerror/pave-core/commit/57ae520) | 233 | 181 | 29 | 42 | 1454 of 1491 | 180 |
 | 2026-12-26 | [PDF/UA-1 needs a file of PDF 1.0 to 1.7](https://github.com/nullptrerror/pave-core/commit/8b40df2) | 233 | 181 | 29 | 42 | 1410 of 1491 | 180 |
 | 2026-12-26 | [Form elements hold one field and nothing else](https://github.com/nullptrerror/pave-core/commit/8875247) | 233 | 181 | 29 | 42 | 1404 of 1491 | 180 |
@@ -209,7 +210,7 @@ Every file below is something to solve. [Contributing](../CONTRIBUTING.md#solve-
 **Right files of veraPDF that fail:**
 
 - 12 of them declare languages such as `portugue` or `p-pt`. The form of the tag is valid, but no such language is registered (`document-language/unknown`). The other language findings in these files follow from that.
-- For `7.21.3.1-t01-pass-b.pdf`, PDF/UA-1 asks for the opposite of what PDF/UA-2 does. The test set follows the later wording for both. The wrong file without a finding, `7.21.3.1-t01-fail-c.pdf`, is the counterpart.
+- For `7.21.3.1-t01-pass-d.pdf`, PDF/UA-1 asks for the opposite of what PDF/UA-2 does. The test set follows the later wording for both. The wrong file without a finding, `7.21.3.1-t01-fail-c.pdf`, is the counterpart.
 - In one, a structure element refers to content that is not on the page (`file-syntax/marked-content-missing`).
 
 **Wrong files of veraPDF with only another finding:**

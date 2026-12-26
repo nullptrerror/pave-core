@@ -177,7 +177,17 @@ pub fn check_catalog_and_metadata(ctx: &ValidationContext, collector: &mut Issue
             );
         }
     } else {
-        collector.record_pass(UA);
+        if let Some(lang) = lang.as_deref().filter(|lang| language::ends_in_zero(lang)) {
+            collector.add_issue(
+                "document-language/zero-byte",
+                &format!("Document language {}", language::ENDS_IN_ZERO),
+                "failed",
+                UA,
+                about(format!("The catalog {}", language::describe(lang))),
+            );
+        } else {
+            collector.record_pass(UA);
+        }
         collector.record_pass_of("page-language", WCAG);
     }
 

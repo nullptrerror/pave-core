@@ -14,7 +14,7 @@ use crate::collector::{IssueCollector, NOT_CHECKED};
 use crate::content_model::{LeafKind, PageContent};
 use crate::fasthash::{FastMap, FastSet};
 use crate::font_program::truetype::{Cmap, TrueType};
-use crate::font_program::{cff::Cff, FontProgram};
+use crate::font_program::{cff::Cff, FontProgram, Format};
 use crate::font_values::FontValues;
 use crate::models::{quoted, Occurrence};
 use crate::pdf_utils::*;
@@ -165,6 +165,7 @@ pub fn check_font_programs(
         );
         let data = data.ok();
         left -= data.as_ref().map_or(0, |(data, _)| data.len());
+        let format = data.as_ref().and_then(|(data, _)| Format::of(data));
         // A program that is not all there would seem to lack glyphs.
         let program = data
             .as_ref()
@@ -190,6 +191,11 @@ pub fn check_font_programs(
                     ..Outcome::default()
                 },
             };
+            if let Some(format) = format {
+                let place = fonts[i].codes[0].place;
+                let found = other_format(doc, source, format, place);
+                outcomes[i].findings.extend(found);
+            }
         }
     }
     let mut other_letters = Vec::new();
@@ -367,6 +373,24 @@ fn font_by_id<'a>(doc: &'a Document, id: &str) -> Option<&'a Dictionary> {
     get_dict(doc, doc.get_object(id).ok()?)
 }
 
+/// The program of a font has another format than the file says. A viewer that trusts the file cannot
+/// read it.
+fn other_format(doc: &Document, source: &Source, format: Format, place: Place) -> Option<Finding> {
+    let subtype = get_dict_entry(doc, &source.program.dict, b"Subtype");
+    let subtype = subtype.and_then(|subtype| subtype.as_name().ok());
+    if format.fits(source.key, subtype) {
+        return None;
+    }
+    let said = String::from_utf8_lossy(subtype.unwrap_or(source.key));
+    Some(Finding {
+        id: "font-program/other-format",
+        caption: "Embedded font program is not of the format that the file says",
+        status: "failed",
+        place,
+        detail: format!("the file says {said}, and the program is {}", format.name()),
+    })
+}
+
 /// The parts of a font dictionary that belong to its embedded program.
 struct Source<'a> {
     subtype: &'a [u8],
@@ -374,6 +398,8 @@ struct Source<'a> {
     descendant: Option<&'a Dictionary>,
     descendant_id: Option<ObjectId>,
     descriptor: &'a Dictionary,
+    /// The entry of the descriptor that has the program.
+    key: &'static [u8],
     program: &'a Stream,
     program_id: Option<ObjectId>,
 }
@@ -401,6 +427,7 @@ impl<'a> Source<'a> {
                     descendant,
                     descendant_id,
                     descriptor,
+                    key,
                     program: get_dict_entry(doc, descriptor, key)?.as_stream().ok()?,
                     program_id: descriptor.get(key).ok()?.as_reference().ok(),
                 })
