@@ -5,8 +5,8 @@
 //! with a heading and a paragraph, changed in one way. Names say what is wrong; `about` says how.
 use super::builder::{name, pdf_str, rect, text_string, with_shorter_length, Doc, Fixture};
 use super::{
-    appearances, icc, links, look_alikes, media, notices, paragraphs, part_2, pictures, places,
-    reading_order, text_contrast, type_names,
+    appearances, headings, icc, links, look_alikes, media, notices, paragraphs, part_2, pictures,
+    places, reading_order, text_contrast, type_names,
 };
 use lopdf::{dictionary, Object, Stream};
 
@@ -1534,6 +1534,8 @@ fixtures! { structure;
         for i in 0..8 { d.para(None, 0, 370.0 - 14.0 * i as f32, "This is a line of the text that most of this page consists of."); }
         d.finish()
     };
+    "heading-text-untagged" => "no heading, but a title in large letters and headings in bold ones: a paragraph, a list with one item, and an element that also has the text of its part; and a large one above a table", headings::untagged;
+    "heading-text-untagged-other" => "no heading, and lines in large or bold letters that are none: the text of a figure, a term, a source, a date, names, a sentence, a number, a list, and a line above an address", headings::other;
     "heading-text-title" => "a title in large type and three headings of its parts in smaller type, all of level 1", || {
         let mut d = basic();
         for (text, y) in [("First part", 620.0), ("Second part", 560.0), ("Third part", 500.0)] { let e = d.elem(None, "H1"); d.text(e, 0, 72.0, y, 16.0, text); d.para(None, 0, y - 20.0, "This is the text of a part."); }

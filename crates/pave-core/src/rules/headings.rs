@@ -13,6 +13,7 @@ use crate::models::{Bounds, Occurrence};
 use crate::rules::lists::{start_of_text, trimmed};
 use crate::rules::text::page_by_number;
 use crate::rules::type_names::is_heading_name;
+use crate::rules::untagged_headings::check_untagged_headings;
 use crate::structure_model::{ContentRef, Kid, StructureModel};
 
 const QUALITY: &[&str] = &["quality"];
@@ -270,6 +271,10 @@ pub fn check_heading_text(
             "Paragraph looks like a heading but is not tagged as one",
             format!("\"{text}\" looks like an {tag} heading"),
         );
+    }
+    if !(0..model.elements.len()).any(is_heading) {
+        check_untagged_headings(model, pages, collector);
+        return;
     }
     if let Some((title, others)) = title_among_headings(model, pages) {
         let text = start_of_text(model, title, pages, 4 * QUOTED);

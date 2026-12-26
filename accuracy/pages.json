@@ -1,6 +1,6 @@
 {
   "kinds": {
-    "heading-missing": {"is":"A heading has no heading tag.","findings":["heading-text/in-paragraph","headings/none","role-map-meaning/heading"]},
+    "heading-missing": {"is":"A heading has no heading tag.","findings":["heading-text/in-list","heading-text/in-paragraph","headings/none","role-map-meaning/heading"]},
     "heading-wrong": {"is":"A heading tag has the wrong level, or its text is no heading or only a part of one.","findings":["heading-levels/*","heading-per-section/*","heading-start/*","heading-text/paragraph","heading-text/split","heading-text/title-level"]},
     "paragraph": {"is":"The tags do not say where the paragraphs are.","findings":["content-placement/*","nesting-P/*","paragraph-text/*"]},
     "empty": {"is":"Empty elements stand for the space between the lines.","findings":["blank-element/*"]},

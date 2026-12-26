@@ -35,4 +35,5 @@ pub mod threads;
 pub mod toci;
 pub mod type_names;
 pub mod untagged;
+mod untagged_headings;
 pub mod web_addresses;

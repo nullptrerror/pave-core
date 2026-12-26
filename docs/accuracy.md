@@ -139,7 +139,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**218 of 230 judged places are right (94.8 %).** Unclear: 14. Not judged yet: 1. No longer reported: 6 wrong and 0 right ones. Checked by a person: 0.
+**237 of 249 judged places are right (95.2 %).** Unclear: 14. Not judged yet: 1. No longer reported: 6 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -151,7 +151,8 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `change-on-input/unexpected` | 1 | 1 | 0 | 0 | 1 | 0 | 0 | 0 |
 | `drawn-text/no-alternative` | 1 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
 | `field-name-quality/placeholder` | 5 | 5 | 2 | 1 | 0 | 0 | 0 | 0 |
-| `heading-text/in-paragraph` | 5 | 12 | 6 | 2 | 2 | 0 | 0 | 0 |
+| `heading-text/in-list` | 4 | 53 | 10 | 0 | 0 | 0 | 0 | 0 |
+| `heading-text/in-paragraph` | 25 | 182 | 15 | 2 | 2 | 0 | 0 | 0 |
 | `heading-text/paragraph` | 3 | 4 | 4 | 0 | 0 | 0 | 0 | 0 |
 | `language-script/other` | 3 | 53 | 7 | 0 | 0 | 0 | 0 | 0 |
 | `link-color/similar` | 7 | 81 | 9 | 0 | 1 | 0 | 0 | 0 |
@@ -228,11 +229,11 @@ The figures above say how often a finding is right. These say how much of what i
 
 <!-- BEGIN pages -->
 
-**PAVE finds 68 of 135 mistakes on 30 pages at their place (50.4 %).** For 32 others, it only says that the document has such a mistake. It misses 35. Pages checked by a person: 0.
+**PAVE finds 86 of 135 mistakes on 30 pages at their place (63.7 %).** For 14 others, it only says that the document has such a mistake. It misses 35. Pages checked by a person: 0.
 
 | What is wrong | Mistakes | Found | Found without the place | Missed |
 | --- | --- | --- | --- | --- |
-| A heading has no heading tag. | 36 | 0 | 32 | 4 |
+| A heading has no heading tag. | 36 | 18 | 14 | 4 |
 | Header cells are tagged as data, or do not say what they belong to. | 10 | 7 | 0 | 3 |
 | The name of a form field does not say what belongs into it. | 5 | 2 | 0 | 3 |
 | The text is read in another order than a person would. | 4 | 1 | 0 | 3 |
@@ -265,6 +266,7 @@ The figures above say how often a finding is right. These say how much of what i
 - **The pages were judged without a look at the report:** from a picture of the page and from its tags, before PAVE scanned it. An AI assistant that works on PAVE did this, so it is not independent. [Look at a page](../CONTRIBUTING.md#look-at-a-page) yourself, or add one: it needs no code.
 - **Nobody chose the pages.** A hash of the names gives the order of the documents, and one page of each. At most 4 documents come from one project, a page has at least 40 words with tags, and a copy of a document counts once.
 - **Found** means that a finding says the same about the same place. Each kind in `pages.json` names the findings that do. A finding about something else on the page does not count. Which findings these are was decided after the first comparison, and one judgement was corrected then: a title that has a tag, but the wrong level.
+- **These pages also show what to work on next.** The rule for headings without a tag was written with them at hand, so the share says more about these pages than about other files. In all 1,465 public files that were scanned, it has findings in 80, and 19 of 19 sampled places are right.
 - **Found without the place** means that PAVE only says it about the document, such as "no headings". Somebody still has to look for them.
 - Mistakes that no page shows are left out, such as a document without a title. If a page has the same mistake many times, such as empty paragraphs, it counts once.
 - 30 pages are few, so a figure of one kind says little. What PAVE reports there and is not in the list counts neither for nor against it.
@@ -280,17 +282,12 @@ This is the list for the next rules.
 
 | What is wrong | Count | Where | What it is (left, bottom, right, top) |
 | --- | --- | --- | --- |
-| A heading has no heading tag. | 2 | [503492.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/503492.pdf), p. 1 | The title. (207 706 408 720)<br>The name of the study. (90 683 448 694) |
-| A heading has no heading tag. | 8 | [2023-06-20-PV.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/2023-06-20-PV.pdf), p. 1 | The title. (227 867 388 884)<br>The second title. (125 823 490 855)<br>“Présences”. (71 795 133 812)<br>Tagged as a list with one item. (71 667 214 684)<br>Tagged as a list with one item. (71 601 232 618)<br>Tagged as a list with one item. (71 535 248 552)<br>Tagged as a list with one item. (71 469 451 486)<br>“Résolution DM-2023-001”. (242 443 373 459) |
-| A heading has no heading tag. | 2 | [160721.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/160721.pdf), p. 1 | The title. (207 706 408 720)<br>The name of the study. (90 683 383 694) |
-| A heading has no heading tag. | 2 | [pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2 | The title. (10 567 356 590)<br>“Things You Need to Know”. (10 163 93 172) |
-| A heading has no heading tag. | 2 | [adobeImplOfPDFSpec.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/adobeImplOfPDFSpec.pdf), p. 7 | “9.5.3 3D Views”. (63 619 159 633)<br>“Page 804”. (106 594 151 604) |
+| A heading has no heading tag. | 1 | [pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2 | “Things You Need to Know”. (10 163 93 172) |
 | A heading has no heading tag. | 1 | [testPDF_XFA_govdocs1_258578.pdf](https://github.com/apache/tika/blob/67c71c1e8724d951ff2190a8f5e9940fcb825a0b/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDF_XFA_govdocs1_258578.pdf), p. 1 | The title. (124 662 488 688) |
 | A heading has no heading tag. | 4 | [225189.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/225189.pdf), p. 1 | “HHS SELECT AGENTS AND TOXINS”. (54 674 209 684)<br>“USDA SELECT AGENTS AND TOXINS”. (342 674 504 684)<br>“USDA PLANT PROTECTION AND QUARANTINE (PPQ)”. (342 374 574 395)<br>“OVERLAP SELECT AGENTS AND TOXINS”. (54 302 234 312) |
-| A heading has no heading tag. | 2 | [font_truetype_slow_post_lookup.pdf](https://github.com/LaurenzV/hayro/blob/e189820e21fb499d20fd61977a6ed9099263a3cf/tests/pdfs/custom/font_truetype_slow_post_lookup.pdf), p. 1 | The title. (194 711 420 720)<br>Tagged as an item of a list. (72 380 228 389) |
+| A heading has no heading tag. | 1 | [font_truetype_slow_post_lookup.pdf](https://github.com/LaurenzV/hayro/blob/e189820e21fb499d20fd61977a6ed9099263a3cf/tests/pdfs/custom/font_truetype_slow_post_lookup.pdf), p. 1 | Tagged as an item of a list. (72 380 228 389) |
 | A heading has no heading tag. | 6 | [with_update_sections.pdf](https://github.com/Hopding/pdf-lib/blob/93dd36e85aa659a3bca09867d2d8fac172501fbe/assets/pdfs/with_update_sections.pdf), p. 1 | The title. (39 722 348 756)<br>“What Is Form 1040-V”. (36 690 154 702)<br>“How To Fill In Form 1040-V”. (36 578 190 590)<br>“How To Prepare Your Payment”. (317 690 492 702)<br>“How To Send In Your 2013 Tax Return, Payment, and Form 1040-V”. (317 498 537 523)<br>“Payment Voucher”. (251 207 369 220) |
 | A heading has no heading tag. | 5 | [150109DSP-Milw-505-90D.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/150109DSP-Milw-505-90D.pdf), p. 1 | The title. (85 753 530 769)<br>“Child Information”. (24 668 180 680)<br>“Description of the incident”. (24 578 477 591)<br>“Findings by agency”. (24 467 483 479)<br>“Children residing at home”. (24 311 272 324) |
-| A heading has no heading tag. | 2 | [drafts_David-Cyberstructure_Washington(Brussels-5)+2figs.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/jhove-errors/PDF-HUL-126/drafts_David-Cyberstructure_Washington(Brussels-5)%2B2figs.pdf), p. 5 | “Science and cyberinfrastructure”. (72 756 255 770)<br>“The GRID, and the challenge of inter-organizational sharing”. (108 353 491 378) |
 | Header cells are tagged as data, or do not say what they belong to. | 2 | [pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2 | The names of the three groups of rows are data. (13 509 55 520)<br>The names of the loans are data. (12 175 100 498) |
 | Header cells are tagged as data, or do not say what they belong to. | 1 | [with_xfa_fields.pdf](https://github.com/Hopding/pdf-lib/blob/93dd36e85aa659a3bca09867d2d8fac172501fbe/assets/pdfs/with_xfa_fields.pdf), p. 1 | The headers of three columns are not in the table. (253 517 547 525) |
 | The name of a form field does not say what belongs into it. | 1 | [annotation-button-widget.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/annotation-button-widget.pdf), p. 1 | All radio buttons have the same name, a technical one. (21 598 193 662) |
@@ -338,6 +335,7 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Whole pages: mistakes found at their place |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-26 | Headings of documents that have no heading tags (`heading-text`) | 233 | 181 | 32 | 42 | 1468 of 1491 | 173 | 237 of 237 | 12 of 18 | 86 of 135 |
 | 2026-12-26 | [Each web address in the text has a place of its own, and one with a link on it is no finding](https://github.com/nullptrerror/pave-core/commit/556a43c) | 233 | 181 | 32 | 42 | 1468 of 1491 | 173 | 218 of 218 | 12 of 18 | 68 of 135 |
 | 2026-12-26 | [Signs of a font, headers that pages repeat, shadows of blanks, corners of pages](https://github.com/nullptrerror/pave-core/commit/6992190) | 233 | 181 | 32 | 42 | 1468 of 1491 | 173 | 209 of 218 | 13 of 18 | 68 of 135 |
 | 2026-12-26 | [Judgements for the findings that only PAVE has](https://github.com/nullptrerror/pave-core/commit/3b44846) | 233 | 181 | 32 | 42 | 1468 of 1491 | 173 | 209 of 218 | 17 of 18 | 68 of 135 |
