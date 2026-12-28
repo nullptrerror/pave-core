@@ -102,7 +102,7 @@ jobs:
       - name: Test vendored lopdf
         run: cargo test --manifest-path vendor/lopdf/Cargo.toml --no-default-features --lib -- --skip reader::load_document --skip toc::tests::parse_toc
 
-  # A report must not depend on the system: their mathematical functions can round differently,
+  # A report must not depend on the system. Mathematical functions can round differently on each,
   # and paths and line endings differ. The tests compare all golden reports byte by byte.
   systems:
     name: Tests and golden reports (${{ matrix.os }})
