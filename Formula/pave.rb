@@ -2,28 +2,28 @@
 class Pave < Formula
   desc "Checks the accessibility of PDFs with PDF/UA and WCAG 2.2"
   homepage "https://pave.nxf.ai"
-  version "0.4.1"
+  version "0.5.0"
   license "MPL-2.0"
 
   on_macos do
     on_arm do
-      url "https://github.com/nullptrerror/pave-core/releases/download/v0.4.1/pave-v0.4.1-aarch64-apple-darwin.tar.gz"
-      sha256 "977f47cffe8f1050b1b9953ff675ece44f10dc518d0368d2d4e261b156525b64"
+      url "https://github.com/nullptrerror/pave-core/releases/download/v0.5.0/pave-v0.5.0-aarch64-apple-darwin.tar.gz"
+      sha256 "dd4f8f20c55763b19ed6a3cb8fa119365b54767bb5fc8e2513223ae69dd07765"
     end
     on_intel do
-      url "https://github.com/nullptrerror/pave-core/releases/download/v0.4.1/pave-v0.4.1-x86_64-apple-darwin.tar.gz"
-      sha256 "0079e6c3a4f3f6520e46110e5107b709efbf22a73057140d36551529bf8d63d2"
+      url "https://github.com/nullptrerror/pave-core/releases/download/v0.5.0/pave-v0.5.0-x86_64-apple-darwin.tar.gz"
+      sha256 "ad4e1a8bf4f3e66a3ca95cfdd2fe4b02d033f319d2ee9491867f088c798b92a7"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/nullptrerror/pave-core/releases/download/v0.4.1/pave-v0.4.1-aarch64-unknown-linux-gnu.tar.gz"
-      sha256 "b0586fca433bd5b79f7ccac2a29ed1fa5e16b99261b661bf1e39c8547f7fa2c3"
+      url "https://github.com/nullptrerror/pave-core/releases/download/v0.5.0/pave-v0.5.0-aarch64-unknown-linux-gnu.tar.gz"
+      sha256 "a4a05fc7d973ae5c36fdb76ea0da5802b443f82ccc1e050d1de4b88b2793a79a"
     end
     on_intel do
-      url "https://github.com/nullptrerror/pave-core/releases/download/v0.4.1/pave-v0.4.1-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "ebed5019b393a3514ec824830a4db4d2a9843f0473c35aeb450022316813f594"
+      url "https://github.com/nullptrerror/pave-core/releases/download/v0.5.0/pave-v0.5.0-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "a14a3256ed28af3226451c2bde4ba2eca5424a630a097ecab1b7e89464e1f153"
     end
   end
 
