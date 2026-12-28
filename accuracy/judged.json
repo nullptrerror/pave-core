@@ -337,6 +337,18 @@
       {"file":"GSA/CFO.gov/wp-content-2/Supplemental-Data-Call-2020/DOE.pdf","page":7,"bounds":[699,159,702,172],"is":"wrong","why":"Only a blank lies outside of the page. Nobody hears it."},
       {"file":"codeforamerica/court.atlantaga.gov/pdfs/ModuleIIIwebrev.3.27.17.pdf","page":1,"bounds":[-54,117,-51,130],"is":"wrong","why":"Only a blank lies outside of the page. Nobody hears it."}
     ],
+    "pagination-subtype/missing": [
+      {"file":"ajrcarey/pdfium-render/test/signatures-test.pdf","page":3,"bounds":[18,780,132,789],"is":"right","why":"The small page title above the site links repeats on page 2. Its pagination artifact has no header subtype."},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/137036.pdf","page":1,"bounds":[453,36,550,47],"is":"right","why":"The toolkit name and G-1 sit below the bibliography. The next footer ends in G-2. The pagination artifact has no subtype."},
+      {"file":"py-pdf/pypdf/resources/GeoBase_NHNC1_Data_Model_UML_EN.pdf","page":17,"bounds":[72,32,540,43],"is":"right","why":"The name and page number sit below a line at the foot of the diagram page. The next footer has 18. The pagination artifact has no subtype."},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/459011.pdf","page":12,"bounds":[90,32,525,45],"is":"right","why":"The page number, guide title and date run along the bottom. They swap sides on the next page. The pagination artifact has no footer subtype."},
+      {"file":"usds/techfar-hub-website-v3/tech-far-hub/static/assets/files/TechFAR Handbook_2014-08-07.pdf","page":15,"bounds":[300,50,312,61],"is":"right","why":"The centered 11 is below the footnote. It becomes 12 on the next page. The pagination artifact has no footer subtype."},
+      {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-5809-509329.pdf","page":2,"bounds":[72,36,330,47],"is":"right","why":"The 2 below the shaded box becomes 3 on the next page. The pagination artifact has no footer subtype."},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/125619.pdf","page":10,"bounds":[506,29,527,37],"is":"right","why":"The number between dashes at the bottom right advances from 10 to 11. The pagination artifact has no footer subtype."},
+      {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-5840-410609.pdf","page":1,"bounds":[18,5,342,15],"is":"right","why":"The address, page count and print time sit below the bibliography. The count advances on the next page. The pagination artifact has no footer subtype."},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/486832.pdf","page":11,"bounds":[72,747,536,756],"is":"right","why":"The workgroup name and date sit above the body text and repeat on the next page. The pagination artifact has no header subtype."},
+      {"file":"WorldHealthOrganization/who-iris/uploads/9789241548960-eng/iris-capture/WHO-handbook-for-guideline-development-info.pdf","page":2,"bounds":[808,16,818,24],"is":"right","why":"The bottom right counter reads 2/3 and then 3/3. Its pagination artifact lacks a subtype. The separate address at the left already has the footer subtype."}
+    ],
     "paragraph-text/several": [
       {"file":"mozilla/pdf.js/test/pdfs/issue14130.pdf","page":1,"bounds":[72,655,539,669],"element":"Document/Div/P","is":"right"},
       {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-5809-509329.pdf","page":1,"bounds":[291,342,335,353],"element":"Sect/TextBox[1]/P","is":"right"},
