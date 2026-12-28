@@ -4,70 +4,38 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ## 0.4.0
 
-### What is new
+PAVE can now stream one JSON report or error per PDF to standard output without creating report files. This release also finds more navigation problems and makes it easier to tell which findings need human review.
 
-- Installation with `pip install pave-cli`, since 0.3.1.
-- [A page with all findings](https://github.com/nullptrerror/pave-core/blob/main/docs/findings.md): what each means, why it matters to a reader, and how to fix it. Programs can read the same from [`findings.json`](https://github.com/nullptrerror/pave-core/blob/main/docs/findings.json).
-- [A page about what PAVE looks for, and what not yet](https://github.com/nullptrerror/pave-core/blob/main/docs/coverage.md): every way in which a file can break PDF/UA-1, and every criterion of WCAG 2.2 AA.
-- [How often the warnings are right](https://github.com/nullptrerror/pave-core/blob/main/docs/accuracy.md#findings-that-only-pave-has) that no other program has: a sample of each kind in about 500 public documents was looked at. And [what PAVE misses](https://github.com/nullptrerror/pave-core/blob/main/docs/accuracy.md#mistakes-on-whole-pages): 30 pages have a list of everything that is wrong there. The wrong ones are listed, and we solve them next.
-- [Laws and standards](https://github.com/nullptrerror/pave-core/blob/main/docs/laws.md): what the ADA, Section 508 and EN 301 549 ask of a PDF.
-- [A guide for AI assistants](https://github.com/nullptrerror/pave-core/blob/main/docs/assistants.md) that check PDFs or report problems.
-- [A form to send a PDF](https://github.com/nullptrerror/pave-core/issues/new?template=1-pdf.yml), and a folder for PDFs that people add to the tests.
-- The action for GitHub workflows is in the [GitHub Marketplace](https://github.com/marketplace/actions/check-the-accessibility-of-pdfs-with-pave).
-- **A warning about lines and areas that are tagged as content** (`tagged-drawing/no-figure`): a chart, a drawn check box or the lines of a table in a paragraph or a `Span`. If they show something, nobody hears it. If they are a decoration, they belong in an artifact. All of a page are one place.
-- **A warning about columns that are read across.** `reading-order/across-columns` notices when the tags lead from a line of one column to the line beside it. A table that is tagged as paragraphs looks the same, so a person has to check.
-- **A warning about headings that the role map hides** (`role-map-meaning/heading`). If the author used the style "Heading 1" and the file maps it to `P`, no screen reader says that it is a heading. The names of these styles are known in 20 languages. `role-map-meaning/caption` does the same for captions.
-- **A warning about tables that may be none** (`table-cells/one-line`): those with only one cell, row or column and no header cells, such as a box around a text. Before, the report said that they have no header cells, as if they needed some.
-- **Warnings about films and sounds.** `media` lists each film and sound of a file, those that start by themselves, and scripts that beep, with what a person has to check: captions, a description or a transcript, and flicker. A file without media now has the WCAG criteria 1.2.1, 1.2.2, 1.2.3, 1.2.5 and 1.4.2 under `nothingToCheck`.
-- **A warning about characters that the font knows as other ones** (`unicode-mapping/other-character`). A file can show an arrow and give readers a `>`, or show a 1 and give them nothing that can be read. PAVE now compares each character with the names and the character map in the embedded font. Characters that look the same, such as kinds of hyphens, are no difference. In 1,465 public PDFs, the warning appears twice, and both times it is right.
-- **A warning about a title with the level of the main headings** (`heading-text/title-level`). If the first H1 is clearly larger than all others, and there are at least two, they are parts of what it names. With the same level, somebody who goes from heading to heading cannot tell the title from the parts.
-- **A warning about several paragraphs in one element** (`paragraph-text/several`). A screen reader goes from paragraph to paragraph, so a page that is one P can only be read as a whole. PAVE compares the distances between the lines: after the end of a sentence, a clearly larger one starts another paragraph. It also looks at text that is right in a `Sect`, a `Div`, a table cell or an element of a type that is not standard.
-- **A warning about text in another language than the tags say** (`language-words/other`): a French text in a document marked as English is read with an English voice, and nobody understands it. The small words of a text, such as "the, of, and" or "le, de, et", show which language it is in. PAVE knows those of 19 languages, and of the placeholder "Lorem ipsum".
-- **A warning about words that are silent** (`actual-text/blank`): a text that everybody sees has a blank as its replacement text (`/ActualText`), so a screen reader says nothing there. In one public form, this hides a hint about what to write. Labels that the name of their field repeats are left out.
-- **The headings of a document without heading tags.** So far, the report only said that there are none. Now `heading-text/in-paragraph` lists the lines that look like one: short, in larger or bold letters, with text or a table below them. `heading-text/in-list` does so for a numbered heading that is tagged as a list with one item, as many programs do. Captions, terms, dates, names and addresses are left out.
-- **More headings that are only a paragraph** (`heading-text/in-paragraph`). In a document that has headings, PAVE now also notices bold or larger lines above a paragraph, those that look just like the tagged headings, and a title that is larger than all of them. In one public guideline, 64 numbered headings are paragraphs. Labels, references, lines of a title page and the terms of a glossary are left out.
-- **A warning about headings that are in one element with their text** (`heading-text/in-text`). Many authors end a bold line with a line break and go on with the text, and some programs put a whole page into one element. The heading is there for the eyes, but nobody can go to it.
-- **A warning about a table of contents that is tagged as paragraphs** (`toc-tagging/paragraphs`). PAVE knows it from lines that end with a page number, one after the other. A screen reader reads all of them as short paragraphs, and nobody can skip them. They are no longer reported as a list without tags.
-- **A warning about a table that is tagged as paragraphs** (`table-tagging/paragraphs`): at least three rows with at least two columns of numbers. Without the tags, a screen reader reads one number after the other, and nobody knows what they belong to. Tables that have only words are not found yet.
-- **A warning about threads of articles** (`article-thread/other-order`) that lead through the text in another order than the tags.
+### Scan a list of files
 
-### What is better
+Pass one UTF-8 path per line to `--batch --jsonl`. Each response appears on its own line, in order. Add `--counts` to keep all checks, rule groups and page totals in a smaller report. Leave it off when you need individual locations and examples.
 
-- **Lists with empty paragraphs between their items are found** (`list-tagging`). Many programs write an empty paragraph as the space between two lines, and each one hid the list. PAVE now also notices lists with the same bullet that follow each other directly, which are one list. In our public documents, it finds twice as many places as before.
-- **Web addresses in the text are found one by one** (`url-text/no-link`). Each place is that of the address itself and not of the whole paragraph, and a paragraph can have several. An address with a link on it no longer fails only because the link has no tag (`link-tagging` says that), and the namespaces in a piece of XML are no addresses to follow. E-mail addresses with a hyphen after the `@` are found too.
-- **Seven kinds of false alarms less, about something that nobody can see or hear.** We looked at what PAVE says about 142 documents of public agencies that no rule was made with, and these came up:
-  - A blank outside of the page is no longer `off-page-content/tagged`, and a `Note` with only a blank no longer needs a label and a link.
-  - A fully transparent picture, which some programs put behind each box of text, no longer needs an alternative text (`tagged-image/no-alternative`).
-  - Text that an area covers no longer fails for its contrast, and neither does an artifact in the color of the page.
-  - A symbol in a `Figure` is no longer `drawn-text/no-alternative` or `tagged-drawing/no-figure` for the paragraph around it.
-  - A page with a picture as its background is no longer a scan (`scanned-page/no-text`) if its text is an artifact. `artifact-text/in-body` says what is wrong there.
-- **More headings of documents without heading tags are found** (`heading-text/in-paragraph`): the title of a first page that has only fields, a table or a picture below it, small bold capital letters as on many forms, and lines above a web address.
-- **Seven more kinds of false alarms less, about texts that look like something else,** from the same documents:
-  - An entry of a list of figures that leads to its caption no longer leads to a wrong heading (`toc-target/wrong-heading`). If the caption is only a paragraph, `toc-target/not-a-heading` says so.
-  - The large title that several slides share is no running header (`running-header/tagged`).
-  - The values of a chart from Microsoft Office can go up the page (`reading-order/upwards`).
-  - A long question can be the heading of its answer (`heading-text/paragraph`).
-  - "Part G" and "Part H" are two headings and not one in two parts (`heading-text/split`).
-  - The style of a heading or caption means nothing if the text is clearly something else, such as "Table 2: Trees" in the style "Heading 2" (`role-map-meaning`).
-  - The cell in the corner of a table can name the first column, even if another one in its row is tagged as data (`header-cells/contradictory-scope`).
-- **Four kinds of false alarms less,** all from [real documents](https://github.com/nullptrerror/pave-core/blob/main/docs/accuracy.md#places-to-solve):
-  - Text on a sign of a font, such as a white number on a black circle, no longer fails for its contrast with what is below the sign. PAVE does not read the shape of the sign, so it says `text-contrast/not-checked`.
-  - The header of a table that the next page shows again as an artifact is no hidden text (`artifact-text/in-body`).
-  - The shadow of a blank is no image without an alternative text (`tagged-image/no-alternative`). Some presentations have one for each word.
-  - A page whose `/MediaBox` starts at another corner was taken for an empty one, so all of its text was off the page (`off-page-content/tagged`).
-- **A language that ends with a zero byte fails PDF/UA** (`part-language/zero-byte`, `document-language/zero-byte`). Files made with Acrobat 8 and 9 can have `EN-GB` this way. It looks right in most programs, but it is not a valid tag. PAVE left out the byte and said nothing. WCAG still passes.
-- **A font program in another format than the file says fails PDF/UA** (`font-program/other-format`), such as an OpenType font that is declared as bare CFF. Some viewers cannot show such a font.
-- **Four mistakes less.** We looked at each document where PAVE and veraPDF disagree, and PAVE was wrong in these:
-  - A form field that no page has, such as an invisible signature, no longer fails for its missing name.
-  - If `/RoleMap` maps a standard type to another one, its elements now count as that type, as ISO 32000-1, 14.7.3 says. A `Note` that is mapped to `P` needs no `/ID`, and the rows of a `Table` that is mapped to `Sect` are not in a table. The mapping itself still fails PDF/UA.
-  - A font that is not embedded no longer fails for a missing `/CIDToGIDMap`. That it is not embedded still fails.
-  - Layers without any settings (`/D`) were reported as settings without a name. They are now `file-syntax/layer-settings-missing`.
-- **Symbols in ZapfDingbats need a Unicode value for PDF/UA** (`unicode-mapping/dingbats`). Many forms use this font for check marks. Its own names say what the marks are, so WCAG still passes, but PDF/UA only accepts names from other lists (ISO 32000-1, 9.10.2).
-- **A PDF 2.0 file fails PDF/UA-1,** which is made for PDF 1.0 to 1.7 (`pdf-version/not-1`). This is also so if the file does not say which part of PDF/UA it follows, because PAVE then checks it against part 1. A file that says it is PDF/UA-2 is checked against part 2, as before.
-- **`Form` tags have to hold one form field and nothing else,** unless they say what kind of field their content shows. `form-element/no-field`, `form-element/other-content` and `form-element/several-widgets` fail PDF/UA-1 (ISO 32000-1, Table 340). The results for WCAG stay the same.
-- **The fonts of form fields and other annotations are checked,** not only those of the pages: whether they are embedded, their encoding, and whether their characters have a Unicode value. Many forms use ZapfDingbats for check marks without embedding it. PDF/UA does not allow that, and these files now fail it. The results for WCAG stay the same.
-- **Text with too little contrast is listed once for each line** instead of once for each piece that the file paints, and the finding quotes the text. In PDFs from browsers, a piece is often a single letter: one pale sentence was 32 findings and is one now. The same goes for text whose contrast is unknown.
-- **Each finding for PDF/UA names the clause behind it.** Those about elements at a place where they may not be, such as a paragraph right inside a table, named none of PDF/UA-1. Findings about fonts also name their own condition of the Matterhorn Protocol instead of a shared one or none.
+```sh
+printf '%s\n' guide.pdf 'annual report.pdf' | pave --batch --jsonl --counts
+```
+
+- Check each response. `ok: true` means a report was produced. Check `report.scan.engineCompleted` and `report.results` for incomplete checks and failures.
+- A bad row returns an error and the next file still runs. A broken input or output stream exits with code 1. A batch can exit with code 0 even if individual files failed.
+- Existing single-file commands still work. PAVE refuses to write a report over the current input PDF, including through a hard link. Use a different destination for each report.
+- Rust callers can return `false` from `ScanHooks::wants_locations` to skip collecting locations and previews.
+
+### What to review after upgrading
+
+- **Navigation.** Review text that looks like a heading, list or table of contents but is tagged as ordinary paragraphs. The new table warning looks for at least three rows and two numeric columns. PAVE also flags reading order that jumps between columns.
+- **Text and media.** New warnings cover empty replacement text, unexpected character mappings, language mismatches and audio or video that needs manual review.
+- **PDF/UA.** Checks now cover fonts in forms and annotations, form structure, malformed language tags and version mismatches. Some documents can now fail PDF/UA with no change to their WCAG results.
+- **Contrast.** Reports group findings by line. If PAVE cannot determine contrast for text drawn on a large glyph, it marks the check incomplete. Review that area visually.
+- **Fewer false alarms.** PAVE handles transparent images, text hidden by other content, repeated table headers and pages with shifted coordinates more accurately.
+
+### How much time can batch mode save?
+
+With 562 small PDFs from the [test suite](https://github.com/nullptrerror/pave-core/tree/v0.4.0/fixtures/pdfs), counts-only reports took a median **0.554 seconds** in one streaming process versus **6.822 seconds** starting one process per file. All 2,248 report pairs matched except for elapsed time.
+
+Four alternating runs per mode on Windows 11 with a Ryzen 9 3900X took 0.532–0.560 seconds streaming and 6.762–11.258 seconds separately. The first separate run was unusually slow. The files totaled 5.10 MB. The measurement includes process startup, scanning and reading stdout. Larger documents spend more time in the scanner, so the benefit varies.
+
+### Guides
+
+[Command line](https://github.com/nullptrerror/pave-core/blob/v0.4.0/crates/pave-cli/README.md) · [JSON report fields](https://github.com/nullptrerror/pave-core/blob/v0.4.0/docs/report.md) · [Findings and fixes](https://github.com/nullptrerror/pave-core/blob/v0.4.0/docs/findings.md) · [Coverage](https://github.com/nullptrerror/pave-core/blob/v0.4.0/docs/coverage.md) · [Accuracy](https://github.com/nullptrerror/pave-core/blob/v0.4.0/docs/accuracy.md) · [AI assistants](https://github.com/nullptrerror/pave-core/blob/v0.4.0/docs/assistants.md) · [Detailed changes](https://github.com/nullptrerror/pave-core/blob/8dd4e582538da5988e2f3afbaf2ec31598471959/CHANGELOG.md#unreleased)
 
 ## 0.3.1
 

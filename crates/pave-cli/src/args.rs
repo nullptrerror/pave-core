@@ -15,12 +15,15 @@ any other file against PDF/UA-1.
 
 Usage: pave [OPTIONS] <input.pdf>
        pave --check <STANDARD> <input.pdf> <input.pdf>...
-       pave --batch [--minify]
+       pave --batch [--minify] [--counts]
+       pave --batch --jsonl [--counts]
 
 Options:
   -o, --output <FILE>     Write the report to a file
       --text              Write a short summary for people instead of JSON
       --minify            Write JSON without line breaks
+      --counts            Keep issue groups and counts by page in JSON
+                          and leave out individual locations and examples
       --check <STANDARD>  Exit with code 2 if the file fails this standard or
                           could not be fully checked for it: pdfua, wcag or
                           quality. Can be given more than once. With several
@@ -29,14 +32,19 @@ Options:
                           its path, and what is wrong, with tabs between them
       --batch             Scan the \"<input.pdf><tab><output.json>\" lines from
                           standard input
+      --jsonl             With --batch, read one PDF path per line and print
+                          a JSON report or error per line without output files
   -h, --help              Show this help
   -V, --version           Show the version
 
 Exit codes:
-  0  All files were scanned, and passed the standards given with --check
-  1  A file could not be scanned, or the command line is wrong
+  0  Scanned and passed any standards given with --check, or batch finished
+  1  Invalid arguments, scan error outside batch mode, or stream I/O error
   2  A file fails a standard given with --check, or could not be fully checked
      for it
+
+Batch exits with 0 even when individual requests fail. Read each response.
+An ok response means a report was produced. Check its results for failures.
 ";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -84,7 +92,7 @@ impl Standard {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
-    Json { minify: bool },
+    Json { minify: bool, counts: bool },
     Text,
 }
 
@@ -97,11 +105,18 @@ pub struct Scan {
 }
 
 #[derive(Debug, PartialEq, Eq)]
+pub enum BatchOutput {
+    Files { minify: bool },
+    JsonLines,
+}
+
+#[derive(Debug, PartialEq, Eq)]
 pub enum Command {
     Help,
     Version,
     Batch {
-        minify: bool,
+        output: BatchOutput,
+        counts: bool,
     },
     Scan(Scan),
     /// Checks several files against standards.
@@ -116,6 +131,8 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
     let mut args = args.into_iter();
     let (mut inputs, mut output) = (Vec::new(), None);
     let (mut minify, mut text, mut batch, mut only_files) = (false, false, false, false);
+    let mut counts = false;
+    let mut jsonl = false;
     let mut checks = Vec::new();
     while let Some(arg) = args.next() {
         let option = arg.to_str().filter(|a| !only_files && a.starts_with('-'));
@@ -124,7 +141,9 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
             Some("-V" | "--version") => return Ok(Command::Version),
             Some("--") => only_files = true,
             Some("--batch") => batch = true,
+            Some("--jsonl") => jsonl = true,
             Some("--minify") => minify = true,
+            Some("--counts") => counts = true,
             Some("--text") => text = true,
             Some(name @ ("-o" | "--output")) => {
                 let file = args.next().ok_or(format!("{name} needs a file name"))?;
@@ -142,11 +161,24 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
             None => inputs.push(PathBuf::from(arg)),
         }
     }
+    if jsonl && !batch {
+        return Err("--jsonl needs --batch".to_string());
+    }
     if batch {
         if !inputs.is_empty() || output.is_some() || text || !checks.is_empty() {
-            return Err("--batch can only be combined with --minify".to_string());
+            return Err(
+                "--batch can only be combined with --minify, --counts and --jsonl".to_string(),
+            );
         }
-        return Ok(Command::Batch { minify });
+        let output = if jsonl {
+            BatchOutput::JsonLines
+        } else {
+            BatchOutput::Files { minify }
+        };
+        return Ok(Command::Batch { output, counts });
+    }
+    if text && counts {
+        return Err("--text and --counts cannot be combined".to_string());
     }
     if text && minify {
         return Err("--text and --minify cannot be combined".to_string());
@@ -154,6 +186,9 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
     if inputs.len() > 1 {
         if checks.is_empty() {
             return Err("Several files can only be given with --check".to_string());
+        }
+        if counts {
+            return Err("--counts needs a single file or --batch".to_string());
         }
         if text || minify || output.is_some() {
             return Err("--text, --minify and --output need a single file".to_string());
@@ -166,7 +201,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
         format: if text {
             Format::Text
         } else {
-            Format::Json { minify }
+            Format::Json { minify, counts }
         },
         checks,
     }))
@@ -184,7 +219,10 @@ mod tests {
         Scan {
             input: input.into(),
             output: None,
-            format: Format::Json { minify: false },
+            format: Format::Json {
+                minify: false,
+                counts: false,
+            },
             checks: Vec::new(),
         }
     }
@@ -193,7 +231,10 @@ mod tests {
     fn options_can_stand_before_and_after_the_file() {
         let minified = Scan {
             output: Some("b.json".into()),
-            format: Format::Json { minify: true },
+            format: Format::Json {
+                minify: true,
+                counts: false,
+            },
             ..scan("a.pdf")
         };
         for line in [
@@ -204,10 +245,19 @@ mod tests {
             assert_eq!(read(line), Ok(Command::Scan(minified.clone())), "{line}");
         }
         assert_eq!(read("-- --text"), Ok(Command::Scan(scan("--text"))));
-        assert_eq!(read("--batch"), Ok(Command::Batch { minify: false }));
+        assert_eq!(
+            read("--batch"),
+            Ok(Command::Batch {
+                output: BatchOutput::Files { minify: false },
+                counts: false
+            })
+        );
         assert_eq!(
             read("--batch --minify"),
-            Ok(Command::Batch { minify: true })
+            Ok(Command::Batch {
+                output: BatchOutput::Files { minify: true },
+                counts: false
+            })
         );
         let checked = Scan {
             format: Format::Text,
@@ -229,6 +279,15 @@ mod tests {
     fn wrong_arguments_are_named() {
         for (line, message) in [
             ("", "No file to scan was given"),
+            (
+                "a.pdf --text --counts",
+                "--text and --counts cannot be combined",
+            ),
+            (
+                "a.pdf b.pdf --check wcag --counts",
+                "--counts needs a single file or --batch",
+            ),
+            ("--jsonl a.pdf", "--jsonl needs --batch"),
             ("a.pdf --mini", "Unknown argument: --mini"),
             ("a.pdf -o", "-o needs a file name"),
             (
@@ -245,7 +304,7 @@ mod tests {
             ),
             (
                 "--batch --text",
-                "--batch can only be combined with --minify",
+                "--batch can only be combined with --minify, --counts and --jsonl",
             ),
             (
                 "a.pdf --text --minify",

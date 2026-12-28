@@ -263,6 +263,14 @@ impl IssueCollector {
         Self::listing(MAX_LISTED)
     }
 
+    pub(crate) fn with_locations(list: bool) -> Self {
+        Self::listing(if list { MAX_LISTED } else { 0 })
+    }
+
+    pub(crate) fn lists_locations(&self) -> bool {
+        self.most != 0
+    }
+
     fn listing(most: usize) -> Self {
         Self {
             groups: Vec::new(),
@@ -724,6 +732,9 @@ impl IssueCollector {
         if occurrence.page_number.is_none() {
             group.document_occurrences += 1;
         }
+        if self.most == 0 {
+            return None;
+        }
         occurrence.bounds = occurrence.bounds.and_then(Bounds::for_report);
         let new =
             !self.cut[index] && self.listed[index].insert_if_new(&group.occurrences, &occurrence);
@@ -846,7 +857,7 @@ impl IssueCollector {
         let ext = self.ext;
         let report = ScanReport {
             schema_version: "2.1".to_string(),
-            detail: "compact".to_string(),
+            detail: if self.most == 0 { "counts" } else { "compact" }.to_string(),
             document: doc_info,
             scan: ScanInfo {
                 status: "completed".to_string(),

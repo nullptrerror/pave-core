@@ -129,7 +129,13 @@ fn check_untagged_page(
                 let place = Occurrence::at(Some(page_number), leaf.bounds(0));
                 let is_new =
                     collector.add_place(UNTAGGED_PATH, PATH_CAPTION, "failed", STANDARDS, place);
-                listed_paths += usize::from(is_new);
+                // Keep the first path in sequence for group order. In a counts report,
+                // count all following paths in bulk without constructing more places.
+                if collector.lists_locations() {
+                    listed_paths += usize::from(is_new);
+                } else {
+                    listed_paths = MOST_PATHS;
+                }
             }
             LeafKind::Form => {}
         }
@@ -207,6 +213,7 @@ pub fn check_untagged_content(
                 work.push(&pages[run_start..]);
             }
             if work.len() >= 2 {
+                let list = collector.lists_locations();
                 let n_tasks = work.len();
                 let active_workers = workers.min(n_tasks);
                 let next_task = std::sync::atomic::AtomicUsize::new(0);
@@ -225,7 +232,7 @@ pub fn check_untagged_content(
                                         if idx >= n_tasks {
                                             break;
                                         }
-                                        let mut c = IssueCollector::new();
+                                        let mut c = IssueCollector::with_locations(list);
                                         for page in work_ref[idx] {
                                             check_untagged_page(
                                                 page.page_number,

@@ -420,6 +420,7 @@ pub fn check_text(
             }
             if slices.len() >= 2 {
                 let owners_ref = &owners;
+                let list = collector.lists_locations();
                 let n_tasks = slices.len();
                 let active_workers = workers.min(n_tasks);
                 let next_task = std::sync::atomic::AtomicUsize::new(0);
@@ -438,7 +439,7 @@ pub fn check_text(
                                         if idx >= n_tasks {
                                             break;
                                         }
-                                        let mut c = IssueCollector::new();
+                                        let mut c = IssueCollector::with_locations(list);
                                         for page in slices_ref[idx] {
                                             check_text_on_page(
                                                 page,
