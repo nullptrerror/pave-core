@@ -5,7 +5,8 @@
 //! - `artifact-text` (quality): text marked as an artifact in the page body
 //!   (crop/media box without its margins: 15% at the top and bottom, 10% at the sides), unless
 //!   it is inside a described Figure, pages repeat it in the same place, or it repeats a tagged
-//!   text of a page before, as the header of a table does.
+//!   text of a page before, as the header of a table does. Also a one-page notice
+//!   whose only sentence is marked as a layout artifact below the first line.
 //! - `artifact-nesting` and `tagged-nesting` (PDF/UA).
 
 use crate::collector::IssueCollector;
@@ -137,6 +138,126 @@ fn headers(model: &StructureModel, page: &PageContent) -> FastSet<Header> {
     found
 }
 
+/// A one-page notice can finish before the page body begins. Look only for
+/// the much narrower case where the reader gets the first line but would
+/// miss all the prose below it. The general margin exclusion still applies.
+fn sentence_below_title(
+    model: &StructureModel,
+    pages: &[PageContent],
+    figures: &FastMap<u32, Vec<Bounds>>,
+) -> Option<Occurrence> {
+    let [page] = pages else { return None };
+    let area = page.crop_box.or(page.media_box)?.in_order();
+    if area.width() >= area.height()
+        || page.rotation != 0
+        // An empty sequence can supply the same sentence through ActualText.
+        || page.marked.len() != 2
+        || !page.unread.is_empty()
+        || !page.content_defects.is_empty()
+        || !page.appearances.is_empty()
+        || !page.fields.is_empty()
+        || page.lacks_fields
+        || page.lacks_appearances
+    {
+        return None;
+    }
+    let first = page.leaves.iter().position(|leaf| leaf.artifact)?;
+    let (tagged, skipped) = page.leaves.split_at(first);
+    let [tag] = tagged.first()?.marks.as_ref() else {
+        return None;
+    };
+    let [artifact] = skipped.first()?.marks.as_ref() else {
+        return None;
+    };
+    // An explicit watermark, background or pagination mark has its own purpose.
+    if artifact.tag != "Artifact"
+        || artifact.kind.as_deref() != Some("Layout")
+        || artifact.subtype.is_some()
+        || artifact.mcid.is_some()
+    {
+        return None;
+    }
+    let owner = tag.owner.as_deref()?;
+    let element = &model.elements[model.index_of(owner)?];
+    if !matches!(element.mapped.as_str(), "P" | "H" | "H1" | "Title")
+        || !model.owner_attached(owner)
+        || model.owner_chain_has(owner, b"ActualText")
+        || model.owner_chain_has(owner, b"Alt")
+    {
+        return None;
+    }
+
+    let mut title = single_line(page.page_number, tagged)?;
+    let mut sentence = single_line(page.page_number, skipped)?;
+    let heading = title.complete_text()?;
+    let prose = sentence.complete_text()?;
+    fn letters_and_digits(s: &str) -> impl Iterator<Item = char> + '_ {
+        s.chars()
+            .filter(|c| c.is_alphanumeric())
+            .flat_map(char::to_lowercase)
+    }
+    if !heading.contains(char::is_alphabetic)
+        || super::paragraphs::looks_like_prose(heading)
+        || !super::paragraphs::looks_like_prose(prose)
+        || letters_and_digits(heading).eq(letters_and_digits(prose))
+    {
+        return None;
+    }
+    let above = title.take(page.page_number)?.bounds?;
+    let place = sentence.take(page.page_number)?;
+    let below = place.bounds?;
+    if figures
+        .get(&page.page_number)
+        .is_some_and(|boxes| boxes.iter().any(|f| intersects(&below, f)))
+    {
+        return None;
+    }
+    let inner = body(&area);
+    let h = below.height();
+    // Both lines are in the top margin. Allow one line of space below
+    // the title, with the same relative size contrast as running_headers.
+    const TITLE_RATIO: f64 = 1.4;
+    (below.bottom >= inner.top
+        && above.top <= area.top
+        && below.left >= inner.left
+        && below.right <= inner.right
+        && (above.left - below.left).abs() <= h
+        && (0.0..=above.height()).contains(&(above.bottom - below.top))
+        && above.height() >= TITLE_RATIO * h
+        && below.width() > above.width())
+    .then_some(place)
+}
+
+/// Exactly one visible line in one marked-content sequence, without any
+/// other graphics or text, even if a producer draws it one letter at a time.
+fn single_line(page: u32, leaves: &[Leaf]) -> Option<TextRun> {
+    let seq = leaves.first()?.marks.first()?.seq?;
+    let mut run = TextRun::default();
+    for leaf in leaves {
+        let [mark] = leaf.marks.as_ref() else {
+            return None;
+        };
+        if mark.seq? != seq
+            || mark.actual_text.is_some()
+            || mark.alt.is_some()
+            || leaf.kind != LeafKind::Text
+            || !super::readable::plain_fill(leaf)
+            || leaf.raw.get_i64("renderMode").unwrap_or(0) != 0
+            || leaf.raw.get_rgb("fillColor")? == [1.0; 3]
+            || leaf.raw.get_rect("clipBounds").is_some()
+        {
+            return None;
+        }
+        for string in 0..leaf.string_count() {
+            let rect = leaf.bounds(string)?;
+            if !rect.is_finite() || rect.height() == 0.0 || run.add(page, leaf, string).is_some() {
+                return None;
+            }
+        }
+    }
+    Some(run)
+}
+
 pub fn check_artifacted_body_paragraphs(
     model: &StructureModel,
     pages: &[PageContent],
@@ -160,6 +281,15 @@ pub fn check_artifacted_body_paragraphs(
     }
     if !model.has_root() {
         return;
+    }
+    if let Some(sentence) = sentence_below_title(model, pages, &figures) {
+        collector.add_issue(
+            "artifact-text/only-sentence",
+            "Check whether the sentence marked as an artifact belongs in the reading order",
+            "warning",
+            QUALITY,
+            sentence,
+        );
     }
     let mut repeated: FastMap<_, (u32, u32)> = Default::default();
     for page in pages {

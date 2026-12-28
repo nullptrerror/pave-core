@@ -573,6 +573,13 @@ fn words(text: &str) -> impl Iterator<Item = &str> {
     words.filter(|word| word.chars().filter(|c| c.is_alphabetic()).nth(1).is_some())
 }
 
+/// Require several words and a sentence ending before treating a line in
+/// the margin as possible prose. Short labels and dates are common there.
+pub(super) fn looks_like_prose(text: &str) -> bool {
+    const MIN_WORDS: usize = 5;
+    words(text).take(MIN_WORDS).count() == MIN_WORDS && ends_sentence(text.trim_end())
+}
+
 fn has_word(text: &str) -> bool {
     words(text).next().is_some()
 }

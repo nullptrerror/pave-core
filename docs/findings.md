@@ -381,8 +381,9 @@ Clauses: ISO 14289-1:2014, 7.1; Matterhorn 01-004
 **Text of the page is marked as decoration.** Everybody sees this text, but a screen reader skips it. People do not even notice that something is missing.
 
 - `artifact-text/in-body` is a warning: Body text is marked as an artifact, so assistive technology skips it.
-
-**Fix:** If readers need the text, tag it, for example as P. If it only decorates or repeats something, leave it.
+  **Fix:** If readers need the text, tag it, for example as P. If it only decorates or repeats something, leave it.
+- `artifact-text/only-sentence` is a warning: Check whether the sentence marked as an artifact belongs in the reading order.
+  **Fix:** On a one-page notice, check the highlighted sentence below the larger title. If it gives readers information such as opening hours or instructions, tag it as a paragraph (`P`). Leave a purely decorative line marked as an artifact.
 
 Clauses: Matterhorn 01-002; WCAG 2.2, 1.3.1 (A)
 

@@ -138,6 +138,23 @@ pub(crate) fn is_shown(leaf: &Leaf) -> bool {
     !is_hidden("ocHidden") && !is_hidden("streamUnpainted") && !is_hidden("clipNull")
 }
 
+/// A direct, solid fill whose visibility does not depend on compositing.
+/// Callers still check rectangular clipping against their own geometry.
+pub(super) fn plain_fill(leaf: &Leaf) -> bool {
+    is_shown(leaf)
+        && !leaf.in_form
+        && leaf.text_clip == 0
+        && leaf.clip_shapes().is_empty()
+        && !leaf.raw.is_true("ownSoftMask")
+        && !leaf.raw.is_true("lostFill")
+        && leaf.raw.get_f64("fillAlpha").unwrap_or(1.0) >= 1.0
+        && leaf.raw.is_null("fillPattern")
+        && leaf
+            .raw
+            .get_str("blendModeName")
+            .is_none_or(|m| matches!(m, "Normal" | "Compatible"))
+}
+
 fn parts_of(leaf: &Leaf) -> Parts {
     match leaf.kind {
         LeafKind::Text if leaf.strings.items().all(Glyph::is_blank) => 0,

@@ -38,6 +38,11 @@ pub(super) fn neighbours(last: &Bounds, next: &Bounds) -> Option<bool> {
 }
 
 impl TextRun {
+    /// At the report limit the last string or later strings might be missing.
+    pub(super) fn complete_text(&self) -> Option<&str> {
+        (self.text.len() < LONGEST).then_some(&self.text)
+    }
+
     /// Adds a string. If it is not next to the ones before it, these are returned as one place.
     pub(super) fn add(&mut self, page: u32, leaf: &Leaf, string: usize) -> Option<Occurrence> {
         let next = leaf.bounds(string);

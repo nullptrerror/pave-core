@@ -43,6 +43,7 @@
     "artifact-nesting": "End the tagged content before the artifact starts, and start it again after it.",
     "tagged-nesting": "Take the tagged content out of the artifact, or make all of it an artifact.",
     "artifact-text": "If readers need the text, tag it, for example as P. If it only decorates or repeats something, leave it.",
+    "artifact-text/only-sentence": "On a one-page notice, check the highlighted sentence below the larger title. If it gives readers information such as opening hours or instructions, tag it as a paragraph (`P`). Leave a purely decorative line marked as an artifact.",
     "running-header": "Mark headers, footers and page numbers as artifacts.",
     "pagination-subtype": "Check the highlighted text. If it is a running header or footer, keep it as an artifact with `/Type /Pagination` and add `/Subtype /Header` or `/Subtype /Footer` to its property list. Leave other decorations alone.",
     "blank-element": "Delete the empty element. In the source document, use spacing instead of empty paragraphs.",

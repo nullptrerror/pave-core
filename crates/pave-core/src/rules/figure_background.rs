@@ -5,7 +5,7 @@
 //! so even with clear geometry this is a question for the author.
 
 use super::artifacted::{intersects, text};
-use super::readable::is_shown;
+use super::readable::plain_fill;
 use super::text_runs::neighbours;
 use crate::collector::IssueCollector;
 use crate::content_model::{union, Leaf, LeafKind, PageContent};
@@ -68,23 +68,12 @@ fn owner(model: &StructureModel, page: &PageContent, at: usize, role: &str) -> O
 }
 
 fn plain(leaf: &Leaf) -> bool {
-    is_shown(leaf)
-        && !leaf.artifact
-        && !leaf.in_form
-        && leaf.text_clip == 0
-        && leaf.clip_shapes().is_empty()
-        && !leaf.raw.is_true("ownSoftMask")
-        && !leaf.raw.is_true("lostFill")
-        && leaf.raw.get_f64("fillAlpha").unwrap_or(1.0) >= 1.0
-        && leaf.raw.is_null("fillPattern")
+    !leaf.artifact
+        && plain_fill(leaf)
         && leaf.raw.get_rect("clipBounds").is_none_or(|[l, b, r, t]| {
             leaf.union()
                 .is_some_and(|area| inside(Bounds::new(l, b, r, t), area.in_order()))
         })
-        && leaf
-            .raw
-            .get_str("blendModeName")
-            .is_none_or(|m| matches!(m, "Normal" | "Compatible"))
 }
 
 fn inside(area: Bounds, item: Bounds) -> bool {

@@ -10,6 +10,135 @@ use super::{
 };
 use lopdf::{dictionary, Object, Stream};
 
+/// A short one-page notice whose only instruction sits under the title.
+pub fn sparse_notice(case: &str) -> Vec<u8> {
+    let mut d = Doc::new();
+    let title = d.elem(None, if case == "notice" { "P" } else { "H1" });
+    if case == "replacement" {
+        d.set(
+            title,
+            "ActualText",
+            text_string("Library hours. Please return your books through the side door."),
+        );
+    }
+    let long_title = case == "long title";
+    if long_title {
+        d.text(
+            title,
+            0,
+            124.0,
+            720.0,
+            17.0,
+            "When to visit the city library",
+        );
+    } else if case == "echo" {
+        d.text(
+            title,
+            0,
+            84.0,
+            742.0,
+            20.0,
+            "Spring library open house dates",
+        );
+    } else {
+        d.text(title, 0, 84.0, 742.0, 20.0, "Library hours");
+    }
+    if case == "empty span" {
+        let span = d.elem(None, "Span");
+        let id = d.mcid(span, 0);
+        d.draw(0, &format!("/Span <</MCID {id} /ActualText (Please return your books through the side door.)>> BDC EMC"));
+    }
+    if case == "described figure" {
+        let figure = d.elem(None, "Figure");
+        let bounds = rect([80.0, 700.0, 510.0, 730.0]);
+        d.set(
+            figure,
+            "Alt",
+            text_string("Please return your books through the side door."),
+        );
+        d.set(
+            figure,
+            "A",
+            dictionary! { "O" => "Layout", "BBox" => bounds.clone() },
+        );
+        d.annot(
+            0,
+            dictionary! { "Subtype" => "Square", "Rect" => bounds },
+            Some(figure),
+        );
+    }
+    let properties = match case {
+        "watermark" => "/Type /Pagination /Subtype /Watermark",
+        "background" => "/Type /Background",
+        "header" => "/Type /Pagination /Subtype /Header",
+        _ => "/Type /Layout",
+    };
+    let capped;
+    let words = match case {
+        "notice" => "[(The library) 10 ( will reopen next Monday at nine.)] TJ",
+        "echo" => "180 Tz (SPRING LIBRARY OPEN HOUSE DATES.) Tj",
+        "truncated" => {
+            // The full line has no terminal punctuation. Its first 500 bytes do.
+            capped = format!("10 Tz [({}word.)( More)] TJ", "word ".repeat(99));
+            &capped
+        }
+        "long title" => "(Visitors can enter from the east side after nine each weekday.) Tj",
+        "decoration" => "(Annual exhibition of art and design 2026) Tj",
+        "stamp" => "(DRAFT.) Tj",
+        _ => "(Please return your books through the side door.) Tj",
+    };
+    if case == "slide" {
+        let image = d.image(0, 1, 1, [222, 240, 242]);
+        d.draw(
+            0,
+            &format!("/Artifact BMC q 612 0 0 700 0 0 cm /{image} Do Q EMC"),
+        );
+    }
+    let x = if case == "offset" { 186 } else { 84 };
+    let mode = match case {
+        "hidden" => "3 Tr",
+        "blend" => {
+            let state =
+                d.d.add_object(dictionary! { "Type" => "ExtGState", "BM" => "Screen" });
+            d.resources[0].set("ExtGState", dictionary! { "Screen" => state });
+            "/Screen gs"
+        }
+        "white" => "1 g",
+        "clipped" => "78 709 11 24 re W n",
+        _ => "",
+    };
+    let (x, y, size) = if long_title {
+        (124, 697, 10)
+    } else {
+        (x, 714, 12)
+    };
+    let line = format!(
+        "/Artifact <<{properties}>> BDC q {mode} BT /F1 {size} Tf {x} {y} Td {words} ET Q EMC"
+    );
+    d.draw(0, &line);
+    if case == "prose" {
+        d.para(
+            None,
+            0,
+            610.0,
+            "We are open from ten to four every weekday.",
+        );
+    }
+    if case == "repeated" {
+        for _ in 1..3 {
+            let next = d.add_page();
+            d.draw(next, &line);
+            d.para(
+                None,
+                next,
+                600.0,
+                "The opening hours for this branch are changing.",
+            );
+        }
+    }
+    d.finish()
+}
+
 /// A paragraph and a shape use different tags. The tag order is independent of paint order.
 pub fn panel(case: &str) -> Vec<u8> {
     let mut d = basic();
@@ -1263,6 +1392,7 @@ fixtures! { basics;
         d.draw(0, &format!("/Artifact BMC /P <</MCID {mcid}>> BDC BT /F1 12 Tf 72 620 Td {} Tj ET EMC EMC", pdf_str("Tagged text in an artifact.")));
         d.finish()
     };
+    "content-artifact-only-sentence" => "a one-page notice whose only instruction is marked as a layout artifact under the heading", || sparse_notice("instructions");
     "content-artifact-page-design" => "three pages, each with the same artifacts: a line of text upwards in the left margin and a word across the middle", || {
         let mut d = basic();
         for page in 0..3 {

@@ -3829,6 +3829,65 @@ fn a_wrong_stream_length_is_reported() {
     assert_eq!(ids, ["content-tagging/untagged-text"]);
 }
 
+#[test]
+fn sparse_artifact_warns_only_for_the_sentence_below_the_title() {
+    use fixture_suite::cases::sparse_notice;
+
+    for case in ["notice", "instructions", "long title"] {
+        let report = Scanner::scan_bytes(&sparse_notice(case), case, None).unwrap();
+        let group = report
+            .issues
+            .iter()
+            .find(|issue| issue.id == "artifact-text/only-sentence")
+            .expect(case);
+        assert_eq!(group.standards, ["quality"]);
+        assert_eq!(group.status, "warning");
+        assert_eq!(group.occurrence_count, 1);
+        let place = &group.occurrences[0];
+        assert_eq!(place.page_number, Some(1));
+        let left = if case == "long title" { 124.0 } else { 84.0 };
+        assert!(place
+            .bounds
+            .is_some_and(|b| b.left == left && b.bottom > 690.0));
+        assert!(!report
+            .issues
+            .iter()
+            .any(|issue| issue.id == "artifact-text/in-body"));
+    }
+
+    let mut alerts = Vec::new();
+    for case in [
+        "watermark",
+        "background",
+        "header",
+        "decoration",
+        "stamp",
+        "slide",
+        "hidden",
+        "offset",
+        "prose",
+        "repeated",
+        "replacement",
+        "clipped",
+        "white",
+        "echo",
+        "empty span",
+        "described figure",
+        "truncated",
+        "blend",
+    ] {
+        let report = Scanner::scan_bytes(&sparse_notice(case), case, None).unwrap();
+        if report
+            .issues
+            .iter()
+            .any(|issue| issue.id.starts_with("artifact-text/"))
+        {
+            alerts.push(case);
+        }
+    }
+    assert!(alerts.is_empty(), "unexpected warnings for {alerts:?}");
+}
+
 /// Text in the margins and text that pages repeat belongs to the design of the pages.
 #[test]
 fn body_text_as_an_artifact_is_told_from_page_design() {
