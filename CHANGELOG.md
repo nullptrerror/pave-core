@@ -2,9 +2,21 @@
 
 Changes that matter to people who use `pave`, the Rust crate or the npm package. `docs/release.md` says how a release is made.
 
-## Unreleased
+## 0.4.1
 
-- Review paragraphs that may have slipped out of a numbered list. When numbering continues and the paragraph lines up with the item text, `list-tagging/continuation` highlights the paragraph to check. This advice does not change PDF/UA or WCAG results.
+### Find paragraphs skipped during list navigation
+
+A numbered item can look correct even when its second paragraph sits outside the list in the PDF tags. A reader jumping from item to item can miss that paragraph.
+
+PAVE now highlights the paragraph when the numbering continues on the same page and the text lines up with both neighboring items. The `list-tagging/continuation` warning shows the item numbers to check. If the paragraph belongs to the preceding item, put both paragraphs in that item's `LBody` and keep the items in one list. Leave independent prose outside the list.
+
+This is advice for review. It does not change PDF/UA or WCAG results.
+
+### Faster checks on short multipage documents
+
+PAVE does less repeated work when collecting text and starts fewer workers for page checks. The [measurements](https://github.com/nullptrerror/pave-core/pull/277) showed the clearest improvement on short multipage documents. Overall time on 501 public PDFs was about the same as in 0.4.0.
+
+We compared 1,591 full reports before and after the optimization. All findings and locations matched. The report format and command-line options are unchanged.
 
 ## 0.4.0
 

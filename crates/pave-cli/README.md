@@ -92,7 +92,7 @@ to read standard input or write standard output exits with code 1.
 The action is in the [GitHub Marketplace](https://github.com/marketplace/actions/check-the-accessibility-of-pdfs-with-pave). This step fails if one of the files does not meet the standards. It lists the results in the summary of the job, and the findings of these files in the log:
 
 ```yaml
-- uses: nullptrerror/pave-core@v0.4.0
+- uses: nullptrerror/pave-core@v0.4.1
   with:
     files: |
       docs/**/*.pdf
