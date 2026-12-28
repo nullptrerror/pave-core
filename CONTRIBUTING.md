@@ -1,6 +1,6 @@
 # Contributing
 
-Thank you for your help. The most useful things are files with a wrong result, and corrections for them.
+Thank you for your help. PAVE is meant to be quick, to give the same result on every system, and to be maintained by the people who use it. The most useful things are files with a wrong result, and corrections for them.
 
 ## Report a wrong result
 
@@ -118,7 +118,7 @@ Please keep these rules:
 - **All files in the repository are made by us or have a free licence.** PDFs from elsewhere only go into `fixtures/submitted`, with their source and licence.
 - **Do not copy from programs whose licence does not allow it.** Write checks from the text of the standards.
 - **A damaged file is normal input.** Return an error or a finding, do not panic, and give each loop and each allocation a limit.
-- **Every scan of a file gives the same report,** in the native program and in WebAssembly.
+- **Every scan of a file gives the same report,** on every system, in the native program and in WebAssembly. The checks on GitHub compare the reports of all test documents on Linux, Windows and macOS.
 
 ## Pull requests
 

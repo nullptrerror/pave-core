@@ -20,6 +20,10 @@ PAVE checks whether people with disabilities can use a PDF, for example with a s
 
 [![The website shows a page of a PDF with a box around each problem, and a list of them beside it](https://raw.githubusercontent.com/nullptrerror/pave-lens/main/docs/viewer.png)](https://pave.nxf.ai)
 
+## Why it exists
+
+A check of a PDF should be quick, and its result should not depend on where you run it. PAVE is one library for browsers, servers, build systems and the command line, with the same report in all of them. It is open source so that the people who use it can maintain it together. [Every kind of help](#help-and-contribute) is welcome, and much of it needs no code.
+
 ## Get it
 
 | For | | Guide |

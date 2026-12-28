@@ -102,6 +102,30 @@ jobs:
       - name: Test vendored lopdf
         run: cargo test --manifest-path vendor/lopdf/Cargo.toml --no-default-features --lib -- --skip reader::load_document --skip toc::tests::parse_toc
 
+  # A report must not depend on the system: their mathematical functions can round differently,
+  # and paths and line endings differ. The tests compare all golden reports byte by byte.
+  systems:
+    name: Tests and golden reports (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.0
+
+      - name: Cache Cargo registry and build
+        uses: Swatinem/rust-cache@v2
+
+      - name: Workspace tests
+        run: cargo test --workspace
+
   wasm:
     name: WebAssembly build and native-vs-WASM determinism
     runs-on: ubuntu-latest
