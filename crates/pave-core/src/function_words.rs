@@ -259,13 +259,17 @@ impl Words {
     /// The language of the text, if it is clearly another one than the declared one.
     pub fn other_than(&mut self, declared: Known) -> Option<Likely> {
         self.end_word();
+        if self.all < LEAST || self.small.len() < LEAST_DIFFERENT {
+            return None;
+        }
         let mut counts = [(0, 0); LANGUAGES.len()];
-        for &(_, languages, count) in &self.small {
-            for (number, (all, different)) in counts.iter_mut().enumerate() {
-                if languages >> number & 1 == 1 {
-                    *all += count;
-                    *different += 1;
-                }
+        for &(_, mut languages, count) in &self.small {
+            // Most words belong to only one or two languages.
+            while languages != 0 {
+                let (all, different) = &mut counts[languages.trailing_zeros() as usize];
+                *all += count;
+                *different += 1;
+                languages &= languages - 1;
             }
         }
         let &best = counts.iter().max()?;

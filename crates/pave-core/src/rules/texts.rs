@@ -76,6 +76,43 @@ fn unit(model: &StructureModel, element: usize) -> usize {
     item.filter(|&item| role(item) == "LI").unwrap_or(element)
 }
 
+/// Count nonblank characters and keep their ending while copying a string.
+/// Defer writing leading whitespace until we know the string is not all blank.
+fn read_string<'a>(
+    parts: impl Iterator<Item = &'a str> + Clone,
+    mut output: Option<(&mut String, bool)>,
+) -> Option<(usize, [char; ENDING])> {
+    let mut characters = 0;
+    let mut end = ['\0'; ENDING];
+    for (index, part) in parts.clone().enumerate() {
+        let before = characters;
+        for c in part.chars().filter(|c| !c.is_whitespace()) {
+            end[characters % ENDING] = c;
+            characters += 1;
+        }
+        if characters == 0 {
+            continue;
+        }
+        if let Some((text, space)) = output.as_mut() {
+            if before == 0 {
+                if *space {
+                    text.push(' ');
+                }
+                if index > 0 {
+                    text.extend(parts.clone().take(index));
+                }
+            }
+            text.push_str(part);
+        }
+    }
+    if characters == 0 {
+        return None;
+    }
+    // Unwritten slots pad a short string on the left, as in Block::end.
+    end.rotate_left(characters % ENDING);
+    Some((characters, end))
+}
+
 fn lines(model: &StructureModel, pages: &[PageContent]) -> (Vec<Line>, Usual) {
     let mut lines: Vec<Line> = Vec::new();
     // How many characters have a size, in tenths, and are bold or not.
@@ -86,42 +123,42 @@ fn lines(model: &StructureModel, pages: &[PageContent]) -> (Vec<Line>, Usual) {
         let element = unit(model, element);
         let leaves = leaves.iter().map(|&leaf| &page.leaves[leaf]);
         for leaf in leaves.filter(|leaf| leaf.kind == LeafKind::Text && !leaf.artifact) {
-            let size = effective_font_size_pt(leaf);
-            let font = std::sync::Arc::as_ptr(&leaf.font) as usize;
-            let is_bold = *(bold.entry(font)).or_insert_with(|| is_bold_font(model.doc, leaf));
-            let is_bold = is_bold || is_drawn_bold(leaf, size);
+            let mut style = None;
             for string in 0..leaf.string_count() {
-                let mut characters = 0;
-                let mut end = ['\0'; ENDING];
-                for c in text(leaf, string).flat_map(str::chars) {
-                    if !c.is_whitespace() {
-                        characters += 1;
-                        end.copy_within(1.., 0);
-                        end[ENDING - 1] = c;
-                    }
-                }
                 let Some(bounds) = leaf.bounds(string).map(Bounds::in_order) else {
                     continue;
                 };
-                if characters == 0 {
-                    continue;
-                }
-                let tenths = (10.0 * size).round() as i64;
-                *styles.entry((tenths, is_bold)).or_default() += characters;
                 let last = lines.last_mut().map(|line| &mut line.block);
                 let last = last.filter(|last| {
                     let goes_on = bounds.bottom < last.last.top + bounds.height();
                     last.element == element && last.page == page.page_number && goes_on
                 });
                 let goes_on = last.is_some();
-                let beside = last.and_then(|last| Some((neighbours(&last.last, &bounds)?, last)));
-                if let Some((has_space, last)) = beside {
-                    if last.characters <= LONGEST {
-                        if has_space {
-                            last.text.push(' ');
-                        }
-                        last.text.extend(text(leaf, string));
+                let mut beside =
+                    last.and_then(|last| Some((neighbours(&last.last, &bounds)?, last)));
+                let mut own = String::new();
+                let output = match &mut beside {
+                    Some((space, last)) if last.characters <= LONGEST => {
+                        Some((&mut last.text, *space))
                     }
+                    Some(_) => None,
+                    None => Some((&mut own, false)),
+                };
+                let Some((characters, end)) = read_string(text(leaf, string), output) else {
+                    continue;
+                };
+                // A blank or unplaced leaf has no weight in the usual style.
+                let (size, is_bold) = *style.get_or_insert_with(|| {
+                    let size = effective_font_size_pt(leaf);
+                    let font = std::sync::Arc::as_ptr(&leaf.font) as usize;
+                    let is_bold = *bold
+                        .entry(font)
+                        .or_insert_with(|| is_bold_font(model.doc, leaf));
+                    (size, is_bold || is_drawn_bold(leaf, size))
+                });
+                let tenths = (10.0 * size).round() as i64;
+                *styles.entry((tenths, is_bold)).or_default() += characters;
+                if let Some((_, last)) = beside {
                     last.bounds = union(Some(last.bounds), bounds).unwrap_or(bounds);
                     last.last = bounds;
                     last.characters += characters;
@@ -136,7 +173,7 @@ fn lines(model: &StructureModel, pages: &[PageContent]) -> (Vec<Line>, Usual) {
                     bounds,
                     last: bounds,
                     lines: 1,
-                    text: text(leaf, string).collect(),
+                    text: own,
                     characters,
                     end,
                     size,
@@ -283,5 +320,63 @@ impl Block {
         let right = self.bounds.right.max(next.bounds.right);
         next.bounds.top < self.last.bottom + 0.5 * self.last.height()
             && (is_smaller || changes && self.last.right + width < right)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_line_keeps_the_last_nonblank_characters_and_the_original_text() {
+        for n in [0, 1, 11, 12, 13, 24, 25, 1000] {
+            let parts: Vec<_> = ["a", "é", "漢", "א", ".", "ß", "7"]
+                .into_iter()
+                .cycle()
+                .take(n)
+                .collect();
+            let mut line = "before".to_owned();
+            let visits = std::cell::Cell::new(0);
+            let pieces = parts
+                .iter()
+                .copied()
+                .inspect(|_| visits.set(visits.get() + 1));
+            let result = read_string(pieces, Some((&mut line, true)));
+            assert_eq!(visits.get(), n);
+            if n == 0 {
+                assert!(result.is_none());
+                assert_eq!(line, "before");
+                continue;
+            }
+            let (count, end) = result.unwrap();
+            assert_eq!(count, n);
+            assert_eq!(line, format!("before {}", parts.concat()));
+            let mut expected = ['\0'; ENDING];
+            for (slot, c) in expected.iter_mut().rev().zip(parts.concat().chars().rev()) {
+                *slot = c;
+            }
+            assert_eq!(end, expected);
+            assert_eq!(read_string(parts.iter().copied(), None), result);
+        }
+    }
+
+    #[test]
+    fn blank_strings_do_not_add_spaces_and_one_glyph_can_have_several_letters() {
+        let mut line = "abc".to_owned();
+        let initial = line.capacity();
+        let only_spaces = " ".repeat(4096);
+        assert!(read_string([only_spaces.as_str()].into_iter(), Some((&mut line, true))).is_none());
+        assert_eq!(line.capacity(), initial);
+        let blank = [" ", "\t", "\u{a0}", "\u{2003}"];
+        assert_eq!(
+            read_string(blank.into_iter(), Some((&mut line, true))),
+            None
+        );
+        assert_eq!(line, "abc");
+        let pieces = ["\u{a0}", "fi", " ", "é", "e\u{301}", "\n"];
+        let (count, end) = read_string(pieces.into_iter(), Some((&mut line, false))).unwrap();
+        assert_eq!(count, 5);
+        assert_eq!(line, "abc\u{a0}fi ée\u{301}\n");
+        assert_eq!(&end[ENDING - 5..], &['f', 'i', 'é', 'e', '\u{301}']);
     }
 }

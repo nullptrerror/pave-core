@@ -1352,6 +1352,7 @@ pub(crate) fn syntax_error(damage: lopdf::ObjectDamage) -> String {
 
 /// Evaluates `work` across `0..count` in parallel within memory `budget`, returning results
 /// in index order and propagating `lopdf::real_parser()` to worker threads.
+/// Work may also run on the calling thread.
 pub fn each_parallel<T: Send>(
     count: usize,
     threads: usize,
@@ -1373,36 +1374,44 @@ pub fn each_parallel<T: Send>(
         // (e.g. unit-weight contrast page passes and image-preview encoding).
         if budget == usize::MAX || (budget >= threads && weights.iter().all(|&w| w <= 1)) {
             use std::sync::atomic::{AtomicUsize, Ordering};
-            let next = AtomicUsize::new(0);
+            // The caller takes item zero. Reserve one item before starting each
+            // worker, since earlier workers may have claimed all the rest.
+            let next = AtomicUsize::new(1);
             let real_parser = lopdf::real_parser();
             let active = threads.min(count);
-            let per_worker: Vec<Vec<(usize, std::thread::Result<T>)>> =
-                std::thread::scope(|scope| {
-                    let handles: Vec<_> = (0..active)
-                        .map(|_| {
-                            let next = &next;
-                            scope.spawn(move || {
-                                lopdf::set_real_parser(real_parser);
-                                let mut mine = Vec::new();
-                                loop {
-                                    let index = next.fetch_add(1, Ordering::Relaxed);
-                                    if index >= count {
-                                        break;
-                                    }
-                                    let res = std::panic::catch_unwind(
-                                        std::panic::AssertUnwindSafe(|| work(index)),
-                                    );
-                                    mine.push((index, res));
-                                }
-                                mine
-                            })
-                        })
-                        .collect();
-                    handles
-                        .into_iter()
-                        .map(|h| h.join().unwrap_or_else(|p| std::panic::resume_unwind(p)))
-                        .collect()
-                });
+            let run = |mut index| {
+                let mut mine = Vec::new();
+                while index < count {
+                    let result =
+                        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(index)));
+                    mine.push((index, result));
+                    index = next.fetch_add(1, Ordering::Relaxed);
+                }
+                mine
+            };
+            let per_worker = std::thread::scope(|scope| {
+                let mut handles = Vec::with_capacity(active - 1);
+                for _ in 1..active {
+                    let index = next.fetch_add(1, Ordering::Relaxed);
+                    if index >= count {
+                        break;
+                    }
+                    handles.push(scope.spawn(move || {
+                        lopdf::set_real_parser(real_parser);
+                        run(index)
+                    }));
+                }
+                let mut results = Vec::with_capacity(handles.len() + 1);
+                results.push(run(0));
+                for handle in handles {
+                    results.push(
+                        handle
+                            .join()
+                            .unwrap_or_else(|p| std::panic::resume_unwind(p)),
+                    );
+                }
+                results
+            });
             let mut slots: Vec<Option<std::thread::Result<T>>> = (0..count).map(|_| None).collect();
             for chunk in per_worker {
                 for (index, res) in chunk {
@@ -3104,6 +3113,33 @@ mod tests {
         assert!(loaded
             .iter()
             .all(|p| p.leaves[0].strings.get(0).is_some_and(|g| g.len() == 4)));
+    }
+
+    #[test]
+    #[cfg(not(target_arch = "wasm32"))]
+    fn the_caller_works_on_pages_and_reports_the_first_panic_in_order() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let caller = std::thread::current().id();
+        let pages = each_parallel(2, 8, &[], usize::MAX, &|i| {
+            (i, std::thread::current().id() == caller)
+        });
+        assert_eq!(pages, [(0, true), (1, false)]);
+        for (caller_panics, expected) in [(true, "first"), (false, "second")] {
+            let visits = [const { AtomicUsize::new(0) }; 4];
+            let panic = std::panic::catch_unwind(|| {
+                each_parallel(4, 2, &[1; 4], 2, &|i| {
+                    visits[i].fetch_add(1, Ordering::Relaxed);
+                    match i {
+                        0 if caller_panics => panic!("first"),
+                        1 => panic!("second"),
+                        _ => i,
+                    }
+                })
+            });
+            assert_eq!(panic.unwrap_err().downcast_ref::<&str>(), Some(&expected));
+            assert_eq!(visits.map(AtomicUsize::into_inner), [1; 4]);
+        }
     }
 
     #[test]

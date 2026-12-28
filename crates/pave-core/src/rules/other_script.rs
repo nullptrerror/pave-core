@@ -274,7 +274,8 @@ pub fn check_other_scripts(
                     let script = Script::of(c);
                     if let Some(script) = script {
                         let is_usual = usual.has(script);
-                        if is_usual || !run.goes_on_with(script) {
+                        // A letter in the usual script can only end a run, never start one.
+                        if run.script.is_some() && (is_usual || !run.goes_on_with(script)) {
                             report(std::mem::take(&mut run), language);
                         }
                         if is_usual {
