@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { byVersion, measured, median, pageWith, spread, takeTurns, written } from './speed.mjs';
+import { byVersion, commonDocuments, measured, median, pageWith, spread, takeTurns, written } from './speed.mjs';
 
 test('the last line has the times and the memory', () => {
   const text = 'Failed to read x.pdf\nCommand exited with non-zero status 1\n1.50 1.25 0.50 20480\n';
@@ -63,7 +63,7 @@ test('the page is written from the file with the results', () => {
     '|  | PAVE, seconds | veraPDF, seconds | PAVE, most memory | veraPDF, most memory |',
     '| One start for each of 4 documents, 1 processor | 2.0 (1.0 to 3.0) | 120 (110 to 130) | 200 MB | 12,000 MB |',
   ]);
-  assert.ok(lines.some((line) => line.includes('2 of them are left out for all')));
+  assert.ok(lines.some((line) => line.includes('the same 10 documents that every program can read')));
 });
 
 test('the page says whether veraPDF could use several processes', () => {
@@ -81,4 +81,30 @@ test('the page says whether veraPDF could use several processes', () => {
   const works = about({ ...processes, results: 10, time: 5 }, [row]);
   assert.match(works[0], /^\| One start for 10 documents, 4 processors, veraPDF with 4 processes \| .* 500 MB in one of them \|$/);
   assert.match(works[1], /only uses several processes if it is told to/);
+});
+
+test('every program gets the same inputs even when veraPDF or an older PAVE cannot read a file', () => {
+  const paths = ['a/same.pdf', 'b/same.pdf', 'b/older.pdf', 'b/last.pdf'];
+  const manifest = {
+    veraPDF: '1.30.4',
+    sources: [
+      { files: { 'same.pdf': { unread: true } } },
+      { files: { 'same.pdf': { both: [], verapdf: [] }, 'older.pdf': {}, 'last.pdf': {} } },
+    ],
+  };
+  const older = paths.filter((path) => path !== 'b/older.pdf');
+  const selected = commonDocuments(manifest, paths, [older, paths]);
+  assert.deepEqual(selected, { documents: ['b/same.pdf', 'b/last.pdf'], unreadByVeraPDF: 1 });
+  assert.deepEqual(commonDocuments(manifest, paths, [older.slice(1), paths]), selected);
+  assert.throws(() => commonDocuments(manifest, paths, [[]]), /no common documents/i);
+  assert.throws(() => commonDocuments(manifest, paths.slice(1), [paths]), /manifest/i);
+  assert.throws(() => commonDocuments({ ...manifest, veraPDF: 'different' }, paths, [paths]), /version/i);
+});
+
+test('the speed page explains why a file readable by every PAVE version was excluded', () => {
+  const documents = { all: 11, scanned: 10, megabytes: 30, unreadByVeraPDF: 1 };
+  const page = pageWith(JSON.parse(written({ ...results, documents })));
+  assert.match(page, /veraPDF returned no result for 1 of the 11 documents/);
+  assert.match(page, /10 documents.*every program/);
+  assert.doesNotMatch(page, /an older version cannot read/);
 });

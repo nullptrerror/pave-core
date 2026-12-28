@@ -127,12 +127,25 @@ function inContainer(task, processors, sets, work) {
   return [Number(lines.at(-2)), measured(lines.at(-1))];
 }
 
+/** Keep full PAVE readability counts, then time only files with results from every participant. */
+export function commonDocuments({ veraPDF, sources }, all, read) {
+  if (veraPDF !== VERAPDF.version) throw new Error('The accuracy manifest uses a different veraPDF version');
+  // fetchDocuments returns paths in source order and, within each source, in Object.keys(files) order.
+  const files = sources.flatMap(({ files }) => Object.values(files));
+  if (files.length !== all.length) throw new Error('Document paths do not match the accuracy manifest');
+  const readable = read.map((paths) => new Set(paths));
+  const documents = all.filter((path, i) => !files[i].unread && readable.every((paths) => paths.has(path)));
+  if (!documents.length) throw new Error('No common documents to measure');
+  return { documents, unreadByVeraPDF: files.filter((file) => file.unread).length };
+}
+
 function measure(folder, runs) {
   const git = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).trim();
   // A pull request is checked out as merged, in a commit that nobody can find later. Its first parent is on main.
   const measured = process.env.GITHUB_EVENT_NAME === 'pull_request' ? 'HEAD^1' : 'HEAD';
   const sets = join(folder, 'sets');
-  const all = fetchDocuments(sets, JSON.parse(readFileSync(join(root, 'accuracy/documents.json'), 'utf8'))).flat();
+  const manifest = JSON.parse(readFileSync(join(root, 'accuracy/documents.json'), 'utf8'));
+  const all = fetchDocuments(sets, manifest).flat();
   const versions = readdirSync(join(folder, 'programs')).sort(byVersion);
   const programOf = (version) => resolve(folder, 'programs', version, 'pave');
   // In memory, so that no disk is measured.
@@ -143,7 +156,7 @@ function measure(folder, runs) {
       console.error(`${version} reads ${own.length} of ${all.length} documents`);
       return own;
     });
-    const documents = all.filter((path) => read.every((own) => own.includes(path)));
+    const { documents, unreadByVeraPDF } = commonDocuments(manifest, all, read);
     const turns = takeTurns(versions, runs, (version) => scanAll(programOf(version), documents, work));
     const about = versions.map((version, i) => ({
       version,
@@ -186,7 +199,7 @@ function measure(folder, runs) {
       ...(id && { run: `${server}/${repository}/actions/runs/${id}` }),
       computer: { processor: cpus()[0].model.trim(), processors: cpus().length },
       runs,
-      documents: { all: all.length, scanned: documents.length, megabytes: Math.round(documents.reduce((sum, path) => sum + statSync(path).size, 0) / MB) },
+      documents: { all: all.length, scanned: documents.length, unreadByVeraPDF, megabytes: Math.round(documents.reduce((sum, path) => sum + statSync(path).size, 0) / MB) },
       versions: about,
       comparison: { pave: compared, verapdf: VERAPDF.version, processes, scenarios },
     };
@@ -218,7 +231,16 @@ export function pageWith({ date, run, computer, runs, documents, versions, compa
   };
   const { processes } = about;
   const hasProcesses = scenarios.some(({ task }) => task === 'processes');
-  const isLeftOut = documents.scanned < documents.all;
+  const selection = [
+    `The documents are the ${documents.all} real ones of [Accuracy](accuracy.md).`,
+    ...(documents.unreadByVeraPDF
+      ? [`veraPDF returned no result for ${documents.unreadByVeraPDF} of the ${documents.all} documents in [the reference data](../accuracy/documents.json).`]
+      : []),
+    ...(documents.scanned < documents.all
+      ? [`The timings use the same ${documents.scanned} documents that every program can read.`]
+      : []),
+    'Each program has to write a result for each document, or the measurement fails.',
+  ].join(' ');
   return `${[
     '# Speed',
     '',
@@ -257,7 +279,7 @@ export function pageWith({ date, run, computer, runs, documents, versions, compa
     '',
     '## How it is measured',
     '',
-    `- The documents are the ${documents.all} real ones of [Accuracy](accuracy.md).${isLeftOut ? ` ${documents.all - documents.scanned} of them are left out for all, because an older version cannot read them.` : ''} Each program has to write a result for each document, or the measurement fails.`,
+    `- ${selection}`,
     `- The computer has ${computer.processors} processors (${computer.processor}). The programs take turns ${runs} times, so that a slow moment meets all of them. One more turn at the start does not count.`,
     '- The table has the median, and the least and the most in brackets. The times include the start of the program. The results are written to memory and not to a disk.',
     '- The numbers of two runs of this measurement are not comparable, because the computers can differ. So each run measures all versions again.',
