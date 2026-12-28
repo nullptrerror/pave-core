@@ -637,13 +637,14 @@ Clauses: Matterhorn 01-006; WCAG 2.2, 1.3.1 (A)
 
 ### drawn-text
 
-**Text that is only drawn.** The letters are shapes, as in a logo. Everybody sees a word, and a screen reader finds an empty paragraph.
+**Text that is only drawn.** A screen reader can skip letters drawn as shapes. If a word is tagged as a figure, the reader may announce a graphic in the middle of a sentence.
 
+- `drawn-text/inline-figure` is a warning: A figure in a sentence may be a word drawn as outlines.
+  **Fix:** Check whether the highlighted drawing is a word in the sentence. Use real text for the word, or tag the outlines as a Span with the word in `/ActualText`. Keep meaningful icons and logos as figures.
 - `drawn-text/no-alternative` is a warning: Heading or paragraph consists of shapes and has no text.
+  **Fix:** Use real text with a font instead of outlines, or write the text into `/ActualText`.
 
-**Fix:** Use real text with a font instead of outlines, or write the text into `/ActualText`.
-
-Clauses: Matterhorn 13-001; WCAG 2.2, 1.1.1 (A); WCAG 2.2, 1.4.5 (AA)
+Clauses: Matterhorn 13-008; WCAG 2.2, 1.4.5 (AA); Matterhorn 13-001; WCAG 2.2, 1.1.1 (A)
 
 ### text-alt
 

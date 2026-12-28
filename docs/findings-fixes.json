@@ -76,6 +76,7 @@
     "paragraph-text": "Put the whole sentence into one P, also if it goes on in the next column or on the next page.",
     "paragraph-text/several": "Give each paragraph a P of its own. In the source document, end a paragraph with the Enter key, not with line breaks.",
     "drawn-text": "Use real text with a font instead of outlines, or write the text into `/ActualText`.",
+    "drawn-text/inline-figure": "Check whether the highlighted drawing is a word in the sentence. Use real text for the word, or tag the outlines as a Span with the word in `/ActualText`. Keep meaningful icons and logos as figures.",
     "text-alt": "Remove the `/Alt` from the text element. Assistive technology can read it instead of the text itself.",
     "actual-text": "Remove the `/ActualText`, or write what the words say. If they are only a decoration, tag them as an artifact."
   },

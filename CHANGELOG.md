@@ -2,6 +2,10 @@
 
 Changes that matter to people who use `pave`, the Rust crate or the npm package. `docs/release.md` says how a release is made.
 
+## Unreleased
+
+- **A word tagged as a figure.** The new `drawn-text/inline-figure` warning highlights a row of outlines next to paragraph text when each shape appears to represent a character in the alternative text. Check whether the drawing is a word in the sentence. Keep meaningful icons as figures. This advice leaves PDF/UA and WCAG results unchanged.
+
 ## 0.4.1
 
 ### Find paragraphs skipped during list navigation

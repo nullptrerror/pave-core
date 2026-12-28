@@ -13,6 +13,7 @@ use crate::pdf_utils::{get_dict, get_dict_entry, get_rect_resolved, get_str};
 use crate::render::image::Transparent;
 use crate::rules::annotations::{is_type, link_address, shown_on_page};
 use crate::rules::text::page_index_by_number;
+use crate::rules::text_runs::neighbours;
 use crate::structure_model::{parse_id, ContentRef, Kid, StructureModel};
 use crate::text::Glyph;
 use lopdf::Dictionary;
@@ -350,7 +351,7 @@ pub fn check_readable(
     check_link_names(ctx, model, readable, collector);
     check_tagged_images(ctx, model, pages, readable, collector);
     let is_told = check_drawn_text(model, pages, readable, collector);
-    check_tagged_drawings(model, readable, &is_told, collector);
+    check_tagged_drawings(model, pages, readable, &is_told, collector);
 }
 
 /// Structure types whose elements should hold text.
@@ -606,6 +607,116 @@ fn drawn_shapes(model: &StructureModel, pages: &[PageContent], index: usize) -> 
     (!is_frame && !is_brace).then(|| Occurrence::at(Some(page.page_number), Some(bounds)))
 }
 
+/// A short word converted to outlines sometimes becomes a Figure in the sentence.
+/// A name and a place on the line also fit an icon. Ask for review only for a row
+/// of separate paths, one per character, beside text of the same paragraph.
+fn inline_word(
+    model: &StructureModel,
+    pages: &[PageContent],
+    readable: &Readable,
+    index: usize,
+) -> Option<Occurrence> {
+    let figure = &model.elements[index];
+    let parent = figure.parent?;
+    if model.elements[parent].mapped != "P"
+        || readable.stands_for[parent] != 0
+        || readable.parts[index] != (SHAPES | ALT)
+        || readable.points[index] < DRAWN_TEXT_POINTS
+        || !matches!(figure.kids.as_slice(), [Kid::Content(_)])
+    {
+        return None;
+    }
+    let [ContentRef::Mcid {
+        page: Some(number),
+        stream,
+        mcid,
+        ..
+    }] = figure.content.as_slice()
+    else {
+        return None;
+    };
+    let page = &pages[page_index_by_number(pages, *number)?];
+    let sequence = (stream.map(|(n, g)| format!("{n}:{g}")), *mcid);
+    let paths = page.sequences.get(&sequence)?;
+    if !(4..=32).contains(&paths.len()) {
+        return None;
+    }
+    let alt = model.text_entry(index, b"Alt")?;
+    let word = alt.trim();
+    let letters = word.trim_end_matches(['.', ',', '!', '?', '。', '،', '؟']);
+    if word.chars().take(paths.len() + 1).count() != paths.len()
+        || !letters.chars().all(char::is_alphabetic)
+        || letters.chars().count() < 4
+    {
+        return None;
+    }
+    let place = model.location(index);
+    let bounds = place.bounds?;
+    let height = bounds.height();
+    let area = page.crop_box.or(page.media_box)?.in_order();
+    if height <= 0.0
+        || bounds.width() < 2.0 * height
+        || bounds.left < area.left
+        || bounds.right > area.right
+        || bounds.bottom < area.bottom
+        || bounds.top > area.top
+    {
+        return None;
+    }
+    let outline = |i: usize| {
+        let leaf = &page.leaves[i];
+        if leaf.kind != LeafKind::Path || leaf.artifact || !is_shown(leaf) {
+            return None;
+        }
+        leaf.union()
+    };
+    let first = *paths.first()?;
+    let last = *paths.last()?;
+    let mut previous = outline(first)?;
+    let to_right = previous.left < outline(last)?.left;
+    for &i in &paths[1..] {
+        let next = outline(i)?;
+        let gap = if to_right {
+            next.left - previous.right
+        } else {
+            previous.left - next.right
+        };
+        if !(-0.1 * height..=0.5 * height).contains(&gap) {
+            return None;
+        }
+        previous = next;
+    }
+    let beside = |leaf: &Leaf| {
+        let owner = leaf
+            .marks
+            .iter()
+            .rev()
+            .find(|m| m.mcid.is_some())?
+            .owner
+            .as_deref()?;
+        if model.index_of(owner)? != parent
+            || leaf.artifact
+            || !is_shown(leaf)
+            || parts_of(leaf) != TEXT
+        {
+            return None;
+        }
+        let text = leaf.union()?;
+        let gap = (bounds.left - text.right).max(text.left - bounds.right);
+        neighbours(&bounds, &text)?;
+        ((0.45..=1.25).contains(&(height / text.height()))
+            && (-0.1..=0.5).contains(&(gap / text.height())))
+        .then_some(())
+    };
+    // A separate space can be painted between the text and the first outline.
+    // Look only as far as the next nonblank object on each side.
+    let painted = |leaf: &&Leaf| parts_of(leaf) != 0;
+    let before = page.leaves[..first].iter().rev().take(4).find(painted);
+    let after = page.leaves[last + 1..].iter().take(4).find(painted);
+    before.into_iter().chain(after).find_map(beside)?;
+    Some(place)
+}
+
 /// `drawn-text` (Quality): a heading or paragraph that consists of shapes may be text that was
 /// turned into outlines, which nothing can read. Returns which elements have such shapes in them.
 fn check_drawn_text(
@@ -658,6 +769,7 @@ struct TaggedLines {
 /// `drawn-text` is about.
 fn check_tagged_drawings(
     model: &StructureModel,
+    pages: &[PageContent],
     readable: &Readable,
     is_told: &[bool],
     collector: &mut IssueCollector,
@@ -669,6 +781,18 @@ fn check_tagged_drawings(
     };
     let mut lines: BTreeMap<u32, TaggedLines> = BTreeMap::new();
     for (index, element) in model.elements.iter().enumerate() {
+        if element.mapped == "Figure" {
+            if let Some(place) = inline_word(model, pages, readable, index) {
+                collector.add_issue(
+                    "drawn-text/inline-figure",
+                    "A figure in a sentence may be a word drawn as outlines",
+                    "warning",
+                    &["quality"],
+                    place,
+                );
+            }
+            continue;
+        }
         // The outermost element stands for those in it. A label can be a drawn dot, and
         // `form-element` checks what is in a `Form`.
         let is_other = matches!(element.mapped.as_str(), "Lbl" | "Form") || is_told[index];

@@ -850,6 +850,42 @@ fn tagged_image(d: &mut Doc, owner: lopdf::ObjectId, entries: &str, place: [f32;
     );
 }
 
+/// A short word converted to separate, filled outlines in a paragraph.
+pub fn inline_word(
+    d: &mut Doc,
+    line: f32,
+    x: f32,
+    y: f32,
+    alt: &str,
+    reversed: bool,
+) -> lopdf::ObjectId {
+    let p = d.elem(None, "P");
+    if !reversed {
+        d.text(p, 0, 72.0, line, 12.0, "Hello");
+        // Some writers paint the space before a drawn word separately.
+        d.text(p, 0, 108.0, line, 12.0, " ");
+    }
+    let f = d.elem(Some(p), "Figure");
+    d.set(f, "Alt", text_string(alt));
+    d.set(
+        f,
+        "A",
+        dictionary! { "O" => "Layout", "BBox" => rect([x, y, x + 48.0, y + 8.0]) },
+    );
+    let mcid = d.mcid(f, 0);
+    let mut shapes = String::new();
+    for i in 0..6 {
+        let offset = if reversed { 5 - i } else { i };
+        shapes += &drawn_letters(x + offset as f32 * 8.0, y, 8.0, 1);
+        shapes.push(' ');
+    }
+    d.draw(0, &format!("/Figure <</MCID {mcid}>> BDC {shapes} EMC"));
+    if reversed {
+        d.text(p, 0, 160.0, line, 12.0, "Hello");
+    }
+    f
+}
+
 /// Path operators for `count` letters `o` from (`x`, `y`), as programs write text as outlines.
 pub(super) fn drawn_letters(x: f32, y: f32, size: f32, count: usize) -> String {
     let mut ops = String::new();
@@ -1927,6 +1963,24 @@ fixtures! { structure;
         let p = d.elem(None, "P"); let im = d.image(0, 2, 2, [230, 230, 230]); let mcid = d.mcid(p, 0);
         d.draw(0, &format!("/P <</MCID {mcid}>> BDC q 90 0 0 18 70 498 cm /{im} Do Q BT /F1 12 Tf 72 500 Td (With shadow) Tj ET EMC"));
         let l = link(&mut d, 460.0, "Example", Some("Example")); tagged_image(&mut d, l, "", [140.0, 455.0, 20.0, 20.0]);
+        d.finish()
+    };
+    "content-inline-word" => "a word drawn as six separate letters and tagged as a Figure in a sentence", || {
+        let mut d = basic();
+        inline_word(&mut d, 600.0, 110.0, 600.0, "oooooo", false);
+        d.finish()
+    };
+    "content-inline-word-ok" => "an inline ring icon and outlines with replacement text", || {
+        let mut d = basic();
+        let p = d.para(None, 0, 630.0, "Press");
+        let f = d.elem(Some(p), "Figure");
+        d.set(f, "Alt", text_string("Button"));
+        d.set(f, "A", dictionary! { "O" => "Layout", "BBox" => rect([110.0, 630.0, 120.0, 640.0]) });
+        let mcid = d.mcid(f, 0);
+        let ring = drawn_letters(110.0, 630.0, 10.0, 1);
+        d.draw(0, &format!("/Figure <</MCID {mcid}>> BDC {ring} EMC"));
+        let f = inline_word(&mut d, 600.0, 110.0, 600.0, "oooooo", false);
+        d.set(f, "ActualText", text_string("oooooo"));
         d.finish()
     };
     "content-drawn-text" => "a heading and a paragraph whose letters are outlines without a text", || {

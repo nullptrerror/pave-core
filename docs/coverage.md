@@ -12,7 +12,7 @@ An entry only counts if one of the [example files](../fixtures) shows it: the fi
 |  | Entries | Fail the file | Only ask a person to look | Nothing yet |
 | --- | --- | --- | --- | --- |
 | PDF/UA-1, what a program can decide | 87 | 85 | 1 | 1 |
-| PDF/UA-1, what only a person can decide | 48 | 4 | 26 | 18 |
+| PDF/UA-1, what only a person can decide | 48 | 4 | 27 | 17 |
 | WCAG 2.2, A and AA | 55 | 13 | 12 | 30 |
 
 An entry with a finding is not solved. Most criteria of WCAG are about much more than one finding can notice, and what only a person can decide stays open even if PAVE has nothing to say. [Accuracy](accuracy.md) has how often the findings are right.
@@ -23,6 +23,7 @@ How many entries had a finding after each change. All rows use the list of today
 
 | Date | A program, of 87 | A person, of 48 | WCAG, of 55 | New |
 | --- | --- | --- | --- | --- |
+| 2026-12-28 | 86 | 31 | 25 | 13-008 |
 | 2026-12-26 | 86 | 30 | 25 | 15-004 |
 | 2026-12-26 | 86 | 29 | 25 | 02-002, 13-003 |
 | 2026-12-26 | 86 | 27 | 25 | 03-002, 03-003, 05-001, 05-002, 05-003, 22-001, 29-001, 1.2.1, 1.2.2, 1.2.3, 1.2.5, 1.4.2, 2.2.2, 2.3.1 |
@@ -68,7 +69,6 @@ For many of these, a program can still notice a typical case and ask a person to
 | 13-005 | A figure has a replacement text, but needs a description |
 | 13-006 | Parts of one picture are tagged as several |
 | 13-007 | There is a more accessible form of the content, which is not used |
-| 13-008 | A figure that is read as text has no replacement text ([help wanted](https://github.com/nullptrerror/pave-core/issues/227)) |
 | 14-004 | A heading tag has something else than an Arabic numeral |
 | 14-005 | A heading of level 7 or lower does not say so |
 | 15-002 | The header cell of a column is not tagged as one |
@@ -230,6 +230,7 @@ For many of these, a program can still notice a typical case and ask a person to
 | 11-007 | The language is not the one of the text | [`language-script/other`](findings.md#language-script) (warning), [`language-words/other`](findings.md#language-words) (warning) |
 | 13-001 | A picture or drawing is not tagged as a figure | [`drawn-text/no-alternative`](findings.md#drawn-text) (warning), [`tagged-image/no-alternative`](findings.md#tagged-image) (warning) |
 | 13-003 | A caption is not tagged as one | [`role-map-meaning/caption`](findings.md#role-map-meaning) (warning) |
+| 13-008 | A figure that is read as text has no replacement text | [`drawn-text/inline-figure`](findings.md#drawn-text) (warning) |
 | 14-001 | Headings are not tagged | [`headings/none`](findings.md#headings) (warning) |
 | 15-001 | The header cell of a row is not tagged as one | [`table-cells/missing`](findings.md#table-cells) (warning) |
 | 15-004 | Something without rows and columns is tagged as a table | [`table-cells/one-line`](findings.md#table-cells) (warning) |
@@ -262,7 +263,7 @@ For many of these, a program can still notice a typical case and ask a person to
 | 1.4.1 | Use of Color | [`link-color/similar`](findings.md#link-color) |
 | 1.4.2 | Audio Control | [`media/starts-by-itself`](findings.md#media) (warning) |
 | 1.4.3 | Contrast (Minimum) | [`text-contrast/artifact`](findings.md#text-contrast) (warning), [`text-contrast/below-aa`](findings.md#text-contrast) |
-| 1.4.5 | Images of Text | [`drawn-text/no-alternative`](findings.md#drawn-text) (warning), [`scanned-page/hidden-text`](findings.md#scanned-page) (warning), [`scanned-page/no-text`](findings.md#scanned-page) (warning) |
+| 1.4.5 | Images of Text | [`drawn-text/inline-figure`](findings.md#drawn-text) (warning), [`drawn-text/no-alternative`](findings.md#drawn-text) (warning), [`scanned-page/hidden-text`](findings.md#scanned-page) (warning), [`scanned-page/no-text`](findings.md#scanned-page) (warning) |
 | 1.4.11 | Non-text Contrast | [`field-outline/low-contrast`](findings.md#field-outline) |
 | 2.2.1 | Timing Adjustable | [`time-limit/page`](findings.md#time-limit) (warning), [`time-limit/script`](findings.md#time-limit) (warning) |
 | 2.2.2 | Pause, Stop, Hide | [`media/starts-by-itself`](findings.md#media) (warning) |

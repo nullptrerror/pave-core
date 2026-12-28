@@ -57,7 +57,7 @@
   "heading-per-section": ["Several headings in one section", "The tag H takes its level from its section, so it can only be there once. A second one looks like the title of the same part."],
   "heading-type": ["Heading without a level", "A program has to work out the level of the tag H from the sections around it. PDF/UA-2 only allows headings that say their level themselves."],
   "paragraph-text": ["Paragraphs that are tagged as one, or cut in two", "Screen readers go from paragraph to paragraph. A page that is one paragraph can only be read as a whole, and a sentence that is cut in two sounds finished in the middle."],
-  "drawn-text": ["Text that is only drawn", "The letters are shapes, as in a logo. Everybody sees a word, and a screen reader finds an empty paragraph."],
+  "drawn-text": ["Text that is only drawn", "A screen reader can skip letters drawn as shapes. If a word is tagged as a figure, the reader may announce a graphic in the middle of a sentence."],
   "text-alt": ["Alternative text on normal text", "The alternative is read instead of the text. If it is shorter, or older than the text, people hear something else than the page says."],
   "actual-text": ["Words that are replaced by a blank", "The page shows the words, but the file says that a blank should be read instead of them. A screen reader says nothing, and people do not notice that something is missing."],
 

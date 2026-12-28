@@ -1582,6 +1582,73 @@ fn links_without_a_name_fail_wcag() {
     }
 }
 
+#[test]
+fn drawn_word_in_a_sentence_points_to_the_figure_for_review() {
+    let id = "drawn-text/inline-figure";
+    let name = "content-inline-word";
+    let places = listed(id, name);
+    assert_eq!(places.len(), 1);
+    assert_eq!(whole(&places[0]), [1, 110, 600, 158, 608]);
+    assert!(places[0]["element"]["path"]
+        .as_str()
+        .unwrap()
+        .contains("Figure"));
+    let report = Scanner::scan_bytes(&build(name), name, None).unwrap();
+    let finding = report.issues.iter().find(|issue| issue.id == id).unwrap();
+    assert_eq!(finding.status, "warning");
+    assert_eq!(finding.standards, ["quality"]);
+    assert!(finding.references.iter().any(|r| r == "Matterhorn 13-008"));
+    assert!(!finding.references.iter().any(|r| r == "Matterhorn 13-001"));
+    assert!(listed(id, "content-inline-word-ok").is_empty());
+}
+
+#[test]
+fn a_word_can_precede_the_text_but_must_share_its_line_and_have_a_matching_alternative() {
+    use fixture_suite::cases::{basic, inline_word};
+    for (x, y, alt, reversed, expected) in [
+        (110.0, 600.0, "oooooo", true, true),
+        (110.0, 570.0, "oooooo", false, false),
+        (215.0, 600.0, "oooooo", false, false),
+        (80.0, 600.0, "oooooo", false, false),
+        (110.0, 600.0, "words.", false, true),
+        (110.0, 600.0, "Company emblem", false, false),
+        (110.0, 600.0, "******", false, false),
+    ] {
+        let mut d = basic();
+        inline_word(&mut d, 600.0, x, y, alt, reversed);
+        let report = Scanner::scan_bytes(&d.finish(), "inline.pdf", None).unwrap();
+        assert_eq!(
+            report
+                .issues
+                .iter()
+                .any(|f| f.id == "drawn-text/inline-figure"),
+            expected,
+            "{x} {y} {alt} {reversed}"
+        );
+    }
+}
+
+#[test]
+fn drawn_words_are_listed_in_reading_order_and_only_on_the_page() {
+    use fixture_suite::cases::{basic, inline_word};
+    let mut d = basic();
+    for y in [600.0, 550.0, -50.0] {
+        inline_word(&mut d, y, 110.0, y, "oooooo", false);
+    }
+    let report = Scanner::scan_bytes(&d.finish(), "two.pdf", None).unwrap();
+    let finding = report
+        .issues
+        .iter()
+        .find(|f| f.id == "drawn-text/inline-figure")
+        .unwrap();
+    let positions: Vec<_> = finding
+        .occurrences
+        .iter()
+        .map(|p| p.bounds.unwrap().bottom.round() as i64)
+        .collect();
+    assert_eq!(positions, [600, 550]);
+}
+
 /// An image or drawn text that nothing can read asks for a look, but it is no failure.
 #[test]
 fn images_and_outlines_in_the_text_ask_for_a_review() {

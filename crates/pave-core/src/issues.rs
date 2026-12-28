@@ -255,6 +255,10 @@ pub const RULES: &[(&str, &[&str])] = &[
             "WCAG 2.2, 1.4.5 (AA)",
         ],
     ),
+    (
+        "drawn-text/inline-figure",
+        &["Matterhorn 13-008", "WCAG 2.2, 1.4.5 (AA)"],
+    ),
     ("embedded-file-description", &["ISO 14289-2:2024, 8.14.1"]),
     (
         "embedded-file-name",
