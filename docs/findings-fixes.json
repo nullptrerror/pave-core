@@ -44,6 +44,7 @@
     "tagged-nesting": "Take the tagged content out of the artifact, or make all of it an artifact.",
     "artifact-text": "If readers need the text, tag it, for example as P. If it only decorates or repeats something, leave it.",
     "running-header": "Mark headers, footers and page numbers as artifacts.",
+    "pagination-subtype": "Check the highlighted text. If it is a running header or footer, keep it as an artifact with `/Type /Pagination` and add `/Subtype /Header` or `/Subtype /Footer` to its property list. Leave other decorations alone.",
     "blank-element": "Delete the empty element. In the source document, use spacing instead of empty paragraphs.",
     "nesting": "Move the element to a parent that may hold it, or give it another type. For example, LI belongs into L, TR into Table or TBody, and TD into TR.",
     "role-map-custom": "Map the type to a standard one in `/RoleMap`, for example `/Intro` to `/P`, or use a standard type for the element.",

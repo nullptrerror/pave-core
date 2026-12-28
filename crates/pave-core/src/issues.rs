@@ -1142,6 +1142,10 @@ pub const RULES: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "pagination-subtype",
+        &["ISO 14289-1:2014, 7.8", "Matterhorn 18-002"],
+    ),
+    (
         "paragraph-text",
         &["Matterhorn 01-006", "WCAG 2.2, 1.3.1 (A)"],
     ),

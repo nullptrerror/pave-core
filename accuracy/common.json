@@ -54,6 +54,7 @@
     "heading-start/not-h1": 21,
     "note-id/missing": 21,
     "text-contrast/artifact": 21,
+    "pagination-subtype/missing": 20,
     "running-header/tagged": 20,
     "content-tagging/untagged-image": 19,
     "list-tagging/paragraphs": 19,

@@ -396,6 +396,16 @@ Clauses: Matterhorn 01-002; WCAG 2.2, 1.3.1 (A)
 
 Clauses: ISO 14289-1:2014, 7.8; Matterhorn 18-001
 
+### pagination-subtype
+
+**A possible header or footer has no subtype.** The text is already marked as an artifact. Without a subtype, software that shows page headers and footers has to guess which one it is.
+
+- `pagination-subtype/missing` is a warning: Check whether this repeated pagination artifact needs a header or footer subtype.
+
+**Fix:** Check the highlighted text. If it is a running header or footer, keep it as an artifact with `/Type /Pagination` and add `/Subtype /Header` or `/Subtype /Footer` to its property list. Leave other decorations alone.
+
+Clauses: ISO 14289-1:2014, 7.8; Matterhorn 18-002
+
 ### blank-element
 
 **Empty tags for the space between lines.** Pressing Enter to make space leaves empty paragraphs. Some screen readers say “blank” for each one, and an empty line can cut a list in two.

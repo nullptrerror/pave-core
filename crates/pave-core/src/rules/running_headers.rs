@@ -10,8 +10,10 @@ use crate::content_model::{union, Leaf, LeafKind, Mark, PageContent};
 use crate::fasthash::{FastHasher, FastMap};
 use crate::models::{quoted, Bounds, Occurrence};
 use crate::rules::artifacted::{body, intersects, text, text_and_place, REPEATED_ON};
-use crate::rules::contrast::effective_font_size_pt;
+use crate::rules::contrast::{effective_font_size_pt, is_checked};
+use crate::rules::reading_order::turned;
 use crate::rules::text::page_by_number;
+use crate::rules::text_runs::neighbours;
 use crate::structure_model::StructureModel;
 use std::cell::OnceCell;
 use std::collections::HashSet;
@@ -31,10 +33,11 @@ enum Edge {
     Side,
 }
 
-/// What one structure element shows in the margins of one page.
+/// What one structure element or the pagination artifacts at one edge show on a page.
 struct Text {
     page: u32,
-    element: usize,
+    /// Pagination artifacts have no structure element.
+    element: Option<usize>,
     bounds: Bounds,
     edge: Edge,
     /// Empty if it cannot be a running header.
@@ -46,6 +49,26 @@ struct Text {
 }
 
 impl Text {
+    fn new(page: u32, element: Option<usize>, bounds: Bounds) -> Self {
+        Self {
+            page,
+            element,
+            bounds,
+            edge: Edge::Side,
+            text: String::new(),
+            points: 0.0,
+            keys: Vec::new(),
+        }
+    }
+
+    fn add(&mut self, leaf: &Leaf, i: usize, rect: Bounds, points: f64) {
+        self.bounds = union(Some(self.bounds), rect).unwrap_or(rect);
+        self.points = self.points.max(points);
+        if self.text.len() <= LONGEST {
+            self.text.extend(text(leaf, i).take(LONGEST + 1));
+        }
+    }
+
     /// Whether it is a title, such as that of a slide: its type is clearly larger than all text in
     /// the body of its page. A single letter in large type can be the one of an appendix.
     fn is_title(&self, largest_in_body: f64) -> bool {
@@ -102,11 +125,13 @@ pub fn check_running_headers(
     }
     let mut texts: Vec<Text> = Vec::new();
     for page in pages {
-        texts_in_margins(model, page, &mut texts);
+        texts_in_margins(model, page, &mut texts, part == 1);
     }
     let copies = {
         let repeated = repeated(&texts);
-        let found = texts.iter().filter(|text| repeated_on(&repeated, text) > 0);
+        let found = texts
+            .iter()
+            .filter(|text| text.element.is_some() && repeated_on(&repeated, text) > 0);
         copies(pages, &found.map(|text| text.page).collect())
     };
     texts.retain(|text| !copies.contains(&text.page));
@@ -118,26 +143,57 @@ pub fn check_running_headers(
         let others: Vec<&Text> = on_page
             .iter()
             .zip(&times)
-            .filter_map(|(text, &times)| (times == 0).then_some(text))
+            .filter_map(|(text, &times)| (times == 0 && text.element.is_some()).then_some(text))
             .collect();
         let largest = OnceCell::new();
         for (text, &times) in on_page.iter().zip(&times) {
+            // Pagination lines use the displayed page. Tagged elements keep
+            // their original geometry throughout.
+            let turn = if text.element.is_none() {
+                let Some(page) = page_by_number(pages, text.page) else {
+                    continue;
+                };
+                page.rotation
+            } else {
+                0
+            };
             // The first line under a title can be the same on several pages.
-            let is_outermost = !others.iter().any(|other| text.is_inside_of(&other.bounds));
-            if times == 0 || !is_outermost || !can_be_running(model, text.element) {
+            let is_outermost = !others
+                .iter()
+                .any(|other| text.is_inside_of(&turned(&other.bounds, turn)));
+            if times == 0
+                || !is_outermost
+                || text.element.is_some_and(|e| !can_be_running(model, e))
+            {
                 continue;
             }
             let largest = largest.get_or_init(|| largest_in_body(pages, text.page));
             if text.is_title(*largest) {
                 continue;
             }
-            let place = Occurrence::at(Some(text.page), Some(text.bounds)).in_element(text.element);
+            // Report coordinates stay in PDF user space, for the viewer to turn once.
+            let place = Occurrence::at(Some(text.page), Some(turned(&text.bounds, 360 - turn)));
+            let Some(element) = text.element else {
+                let edge = if text.edge == Edge::Top {
+                    "Top"
+                } else {
+                    "Bottom"
+                };
+                collector.add_issue(
+                    "pagination-subtype/missing",
+                    "Check whether this repeated pagination artifact needs a header or footer subtype",
+                    "warning",
+                    &["quality"],
+                    place.about(format!("{edge} margin, pattern on {times} pages. This page shows {}", quoted(&text.text))),
+                );
+                continue;
+            };
             collector.add_issue(
                 "running-header/tagged",
                 "Text in the margin is the same on several pages but is tagged as content; a running header or footer must be an artifact",
                 "warning",
                 standards,
-                place.about(format!("On {times} pages: {}", quoted(&text.text))),
+                place.in_element(element).about(format!("On {times} pages: {}", quoted(&text.text))),
             );
         }
     }
@@ -158,19 +214,28 @@ fn largest_in_body(pages: &[PageContent], page: u32) -> f64 {
     leaves.map(effective_font_size_pt).fold(0.0, f64::max)
 }
 
-fn repeated(texts: &[Text]) -> FastMap<u64, Repeated> {
-    let mut repeated: FastMap<u64, Repeated> = Default::default();
+// A tagged line and an artifact must each repeat in their own right.
+type Repetitions = FastMap<(bool, u64), Repeated>;
+
+fn repeated(texts: &[Text]) -> Repetitions {
+    let mut repeated = Repetitions::default();
     for text in texts {
         for &key in &text.keys {
-            repeated.entry(key).or_default().add(text.page);
+            repeated
+                .entry((text.element.is_some(), key))
+                .or_default()
+                .add(text.page);
         }
     }
     repeated
 }
 
 /// How many pages have a text in the same place, if enough of them follow each other.
-fn repeated_on(repeated: &FastMap<u64, Repeated>, text: &Text) -> u32 {
-    let found = text.keys.iter().filter_map(|key| repeated.get(key));
+fn repeated_on(repeated: &Repetitions, text: &Text) -> u32 {
+    let found = text
+        .keys
+        .iter()
+        .filter_map(|&key| repeated.get(&(text.element.is_some(), key)));
     let found = found.filter(|found| found.longest_run >= REPEATED_ON);
     found.map(|found| found.pages).max().unwrap_or(0)
 }
@@ -222,10 +287,23 @@ fn copies(pages: &[PageContent], wanted: &HashSet<u32>) -> HashSet<u32> {
 }
 
 /// Adds what the elements of a page show in its margins.
-fn texts_in_margins(model: &StructureModel, page: &PageContent, texts: &mut Vec<Text>) {
-    let Some(body) = page.crop_box.or(page.media_box).map(|b| body(&b)) else {
+fn texts_in_margins(
+    model: &StructureModel,
+    page: &PageContent,
+    texts: &mut Vec<Text>,
+    pagination: bool,
+) {
+    let Some(area) = page.crop_box.or(page.media_box) else {
         return;
     };
+    let pagination = pagination
+        && area.is_finite()
+        && area.right > area.left
+        && area.top > area.bottom
+        && matches!(page.rotation, 0 | 90 | 180 | 270);
+    let displayed_body = body(&turned(&area, page.rotation));
+    let body = body(&area);
+    let (mut top, mut bottom) = (None, None);
     let from = texts.len();
     /// The number of an element in `texts`, and whether it has text in the body.
     #[derive(Default)]
@@ -241,9 +319,52 @@ fn texts_in_margins(model: &StructureModel, page: &PageContent, texts: &mut Vec<
             continue;
         }
         if leaf.artifact {
-            let is_word = |i: &usize| text(leaf, *i).any(|s| s.contains(char::is_alphanumeric));
-            let words = (0..leaf.string_count()).filter(is_word);
-            artifacts.extend(words.filter_map(|i| leaf.bounds(i)).map(Bounds::in_order));
+            let mut marks = leaf.marks.iter().filter(|m| m.tag == "Artifact");
+            let missing = pagination
+                && marks.next().is_some_and(|m| {
+                    m.kind.as_deref() == Some("Pagination") && m.subtype.is_none()
+                })
+                && marks.next().is_none()
+                && is_checked(leaf)
+                && leaf.raw.get_i64("renderMode") != Some(7);
+            for i in 0..leaf.string_count() {
+                let word = text(leaf, i).any(|s| s.contains(char::is_alphanumeric));
+                if !word && (!missing || text(leaf, i).all(|s| s.trim().is_empty())) {
+                    continue;
+                }
+                let Some(rect) = leaf.bounds(i).map(Bounds::in_order) else {
+                    continue;
+                };
+                // Only words block a tagged header. The artifact itself needs
+                // all its pieces, including a slash between page numbers.
+                if word {
+                    artifacts.push(rect);
+                }
+                if !missing || !intersects(&rect, &area) {
+                    continue;
+                }
+                let rect = turned(&rect, page.rotation);
+                let line = if rect.bottom >= displayed_body.top {
+                    &mut top
+                } else if rect.top <= displayed_body.bottom {
+                    &mut bottom
+                } else {
+                    continue;
+                };
+                let line = line.get_or_insert_with(|| Text::new(page.page_number, None, rect));
+                // A page number and date can be separated by position alone.
+                if !line.text.is_empty()
+                    && line.text.len() <= LONGEST
+                    && !line.text.ends_with(char::is_whitespace)
+                    && neighbours(&line.bounds, &rect) != Some(false)
+                    && !text(leaf, i)
+                        .next()
+                        .is_some_and(|s| s.starts_with(char::is_whitespace))
+                {
+                    line.text.push(' ');
+                }
+                line.add(leaf, i, rect, effective_font_size_pt(leaf));
+            }
             continue;
         }
         let marks = leaf.marks.as_ptr();
@@ -260,7 +381,6 @@ fn texts_in_margins(model: &StructureModel, page: &PageContent, texts: &mut Vec<
         };
         let mut points = None;
         for i in 0..leaf.string_count() {
-            let string = text(leaf, i);
             if text(leaf, i).all(|s| s.trim().is_empty()) {
                 continue;
             }
@@ -273,35 +393,42 @@ fn texts_in_margins(model: &StructureModel, page: &PageContent, texts: &mut Vec<
                 continue;
             }
             let number = *known.number.get_or_insert_with(|| {
-                texts.push(Text {
-                    page: page.page_number,
-                    element,
-                    bounds: rect,
-                    edge: Edge::Side,
-                    text: String::new(),
-                    points: 0.0,
-                    keys: Vec::new(),
-                });
+                texts.push(Text::new(page.page_number, Some(element), rect));
                 texts.len() - 1
             });
-            let found = &mut texts[number];
-            found.bounds = union(Some(found.bounds), rect).unwrap_or(rect);
             let points = *points.get_or_insert_with(|| effective_font_size_pt(leaf));
-            found.points = found.points.max(points);
-            if found.text.len() <= LONGEST {
-                found.text.extend(string);
-            }
+            texts[number].add(leaf, i, rect, points);
+        }
+    }
+    // Leave isolated stamps and multi-line decorations alone. Without letters,
+    // a number must advance with the page to get a match from keys().
+    for line in [top, bottom].into_iter().flatten() {
+        let words = line
+            .text
+            .split_whitespace()
+            .filter(|s| s.contains(char::is_alphanumeric));
+        if line.bounds.height() <= 2.0 * line.points
+            && (words.take(2).count() == 2 || !line.text.contains(char::is_alphabetic))
+        {
+            texts.push(line);
         }
     }
     for found in &mut texts[from..] {
+        let body = if found.element.is_none() {
+            displayed_body
+        } else {
+            body
+        };
         found.edge = match found.bounds {
             bounds if bounds.bottom >= body.top => Edge::Top,
             bounds if bounds.top <= body.bottom => Edge::Bottom,
             _ => Edge::Side,
         };
         // If there is an artifact further out, that is the running header.
-        let has_artifact = artifacts.iter().any(|other| found.is_inside_of(other));
-        if has_artifact || elements[&found.element].in_body || found.text.len() > LONGEST {
+        let blocked = found.element.is_some_and(|element| {
+            elements[&element].in_body || artifacts.iter().any(|other| found.is_inside_of(other))
+        });
+        if blocked || found.text.len() > LONGEST {
             found.text.clear();
         }
         found.text.truncate(found.text.trim_end().len());

@@ -35,6 +35,7 @@
   "tagged-nesting": ["Tagged content inside of an artifact", "What is inside of an artifact is left out, so nobody may hear this content, although it has a tag."],
   "artifact-text": ["Text of the page is marked as decoration", "Everybody sees this text, but a screen reader skips it. People do not even notice that something is missing."],
   "running-header": ["Page header or footer is read on each page", "The same line interrupts the text at the end of each page, often in the middle of a sentence."],
+  "pagination-subtype": ["A possible header or footer has no subtype", "The text is already marked as an artifact. Without a subtype, software that shows page headers and footers has to guess which one it is."],
   "blank-element": ["Empty tags for the space between lines", "Pressing Enter to make space leaves empty paragraphs. Some screen readers say “blank” for each one, and an empty line can cut a list in two."],
   "nesting": ["Tag in the wrong place", "The place of a tag has a meaning: an item belongs into a list, and a cell into a row. In another place, a screen reader does not announce it as one."],
   "role-map-custom": ["Tag that no program knows", "Programs may use tags with their own names if the file says which standard tag each stands for. Without this, a heading named “Title_blue” is no heading for anybody."],

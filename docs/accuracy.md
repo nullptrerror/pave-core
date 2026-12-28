@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**487 of 510 judged places are right (95.5 %).** Unclear: 24. Not judged yet: 0. No longer reported: 47 wrong and 0 right ones. Checked by a person: 0.
+**487 of 510 judged places are right (95.5 %).** Unclear: 24. Not judged yet: 10. No longer reported: 47 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -180,6 +180,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `note-label/missing` | 34 | 217 | 19 | 0 | 0 | 1 | 0 | 0 |
 | `note-reference/none` | 22 | 140 | 14 | 0 | 0 | 1 | 0 | 0 |
 | `off-page-content/tagged` | 2 | 2 | 1 | 0 | 0 | 7 | 0 | 0 |
+| `pagination-subtype/missing` | 20 | 407 | 0 | 0 | 0 | 0 | 0 | 10 |
 | `paragraph-text/several` | 19 | 43 | 14 | 0 | 0 | 0 | 0 | 0 |
 | `paragraph-text/split` | 34 | 109 | 18 | 0 | 0 | 0 | 0 | 0 |
 | `reading-order/across-columns` | 5 | 6 | 3 | 1 | 0 | 0 | 0 | 0 |
@@ -258,6 +259,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | Unclear | `table-shape/irregular-row` | The element has no content on a page, so nobody can see what it stands for. | [issue-90-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/issue-90-example.pdf) |
 | Unclear | `text-contrast/below-aa` | A watermark. It can be meant as decoration. | [issue17069.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/issue17069.pdf), p. 1 |
 | Unclear | `url-text/no-link` | The same address is a link just before it. | [436840.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/436840.pdf), p. 11 |
+| Not judged yet | `pagination-subtype/missing` |  | [signatures-test.pdf](https://github.com/ajrcarey/pdfium-render/blob/961941930463dd016ccce22014ba46c165da5a5d/test/signatures-test.pdf), p. 3, [137036.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/137036.pdf), p. 1, [GeoBase_NHNC1_Data_Model_UML_EN.pdf](https://github.com/py-pdf/pypdf/blob/4b6ca7cbc4ff90ddd5280053afe364cba9db25d9/resources/GeoBase_NHNC1_Data_Model_UML_EN.pdf), p. 17, [459011.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/459011.pdf), p. 12, [TechFAR Handbook_2014-08-07.pdf](https://github.com/usds/techfar-hub-website-v3/blob/963cb7aa835bff3556c555f657e73877cd1116f4/tech-far-hub/static/assets/files/TechFAR%20Handbook_2014-08-07.pdf), p. 15, [PDFBOX-5809-509329.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/merge/PDFBOX-5809-509329.pdf), p. 2, [125619.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/125619.pdf), p. 10, [PDFBOX-5840-410609.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/merge/PDFBOX-5840-410609.pdf), p. 1, [486832.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/486832.pdf), p. 11, [WHO-handbook-for-guideline-development-info.pdf](https://github.com/WorldHealthOrganization/who-iris/blob/bc7e22c3f6ee56bcf59b4f9a24edfa34df8ab707/uploads/9789241548960-eng/iris-capture/WHO-handbook-for-guideline-development-info.pdf), p. 2 |
 
 <!-- END judged places -->
 
@@ -546,7 +548,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-28 | A decorative rectangle behind a paragraph (figure-background/paragraph) | 233 | 181 | 35 | 42 | 2089 of 2157 | 257 | 487 of 487 | 23 of 70 | 93 of 144 | 250 of 364 |
+| 2026-12-28 | Missing header or footer subtypes (pagination-subtype/missing) | 233 | 181 | 35 | 42 | 2089 of 2157 | 257 | 487 of 487 | 23 of 70 | 93 of 144 | 250 of 364 |
+| 2026-12-28 | [A decorative rectangle behind a paragraph (figure-background/paragraph)](https://github.com/nullptrerror/pave-core/commit/4e8a5c6) | 233 | 181 | 35 | 42 | 2089 of 2157 | 257 | 487 of 487 | 23 of 70 | 93 of 144 | 250 of 364 |
 | 2026-12-28 | [A drawn word tagged as a figure in a sentence (drawn-text/inline-figure)](https://github.com/nullptrerror/pave-core/commit/cb8724e) | 233 | 181 | 34 | 42 | 2089 of 2157 | 257 | 487 of 487 | 23 of 70 | 93 of 144 | 250 of 364 |
 | 2026-12-28 | [Paragraphs outside a numbered list item (list-tagging/continuation)](https://github.com/nullptrerror/pave-core/commit/39a1289) | 233 | 181 | 33 | 42 | 2089 of 2157 | 257 | 487 of 487 | 23 of 70 | 93 of 144 | 250 of 364 |
 | 2026-12-26 | [A table that is tagged as paragraphs (`table-tagging`)](https://github.com/nullptrerror/pave-core/commit/6dbe080) | 233 | 181 | 32 | 42 | 2089 of 2157 | 257 | 487 of 487 | 23 of 70 | 93 of 144 | 250 of 364 |

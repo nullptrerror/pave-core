@@ -129,6 +129,9 @@
     {"rule": "running-header", "title": "Page header or footer is read on each page", "why": "The same line interrupts the text at the end of each page, often in the middle of a sentence.", "references": ["ISO 14289-1:2014, 7.8","Matterhorn 18-001"], "findings": [
       {"id":"running-header/tagged","caption":"Text in the margin is the same on several pages but is tagged as content; a running header or footer must be an artifact","example":"notice-running-headers","statuses":["warning"],"standards":["pdfua"],"fix":"Mark headers, footers and page numbers as artifacts."}
     ]},
+    {"rule": "pagination-subtype", "title": "A possible header or footer has no subtype", "why": "The text is already marked as an artifact. Without a subtype, software that shows page headers and footers has to guess which one it is.", "references": ["ISO 14289-1:2014, 7.8","Matterhorn 18-002"], "findings": [
+      {"id":"pagination-subtype/missing","caption":"Check whether this repeated pagination artifact needs a header or footer subtype","example":"notice-pagination","statuses":["warning"],"standards":["quality"],"fix":"Check the highlighted text. If it is a running header or footer, keep it as an artifact with `/Type /Pagination` and add `/Subtype /Header` or `/Subtype /Footer` to its property list. Leave other decorations alone."}
+    ]},
     {"rule": "blank-element", "title": "Empty tags for the space between lines", "why": "Pressing Enter to make space leaves empty paragraphs. Some screen readers say “blank” for each one, and an empty line can cut a list in two.", "references": ["Matterhorn 01-006"], "findings": [
       {"id":"blank-element/whitespace","caption":"Structure element holds nothing but whitespace","example":"struct-blank-cells","statuses":["warning"],"standards":["quality"],"fix":"Delete the empty element. In the source document, use spacing instead of empty paragraphs."}
     ]},

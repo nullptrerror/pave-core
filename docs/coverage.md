@@ -12,7 +12,7 @@ An entry only counts if one of the [example files](../fixtures) shows it: the fi
 |  | Entries | Fail the file | Only ask a person to look | Nothing yet |
 | --- | --- | --- | --- | --- |
 | PDF/UA-1, what a program can decide | 87 | 85 | 1 | 1 |
-| PDF/UA-1, what only a person can decide | 48 | 4 | 27 | 17 |
+| PDF/UA-1, what only a person can decide | 48 | 4 | 28 | 16 |
 | WCAG 2.2, A and AA | 55 | 13 | 12 | 30 |
 
 An entry with a finding is not solved. Most criteria of WCAG are about much more than one finding can notice, and what only a person can decide stays open even if PAVE has nothing to say. [Accuracy](accuracy.md) has how often the findings are right.
@@ -23,6 +23,7 @@ How many entries had a finding after each change. All rows use the list of today
 
 | Date | A program, of 87 | A person, of 48 | WCAG, of 55 | New |
 | --- | --- | --- | --- | --- |
+| 2026-12-28 | 86 | 32 | 25 | 18-002 |
 | 2026-12-28 | 86 | 31 | 25 | 13-008 |
 | 2026-12-26 | 86 | 30 | 25 | 15-004 |
 | 2026-12-26 | 86 | 29 | 25 | 02-002, 13-003 |
@@ -73,7 +74,6 @@ For many of these, a program can still notice a typical case and ask a person to
 | 14-005 | A heading of level 7 or lower does not say so |
 | 15-002 | The header cell of a column is not tagged as one |
 | 17-001 | A formula is not tagged as one |
-| 18-002 | The artifact of a header or footer does not say which of the two it is ([help wanted](https://github.com/nullptrerror/pave-core/issues/240)) |
 | 28-001 | An annotation is at a wrong place in the reading order |
 | 28-003 | An annotation is used for its looks, and not tagged as what it is |
 | 31-010 | The licence of a font does not allow embedding ([help wanted](https://github.com/nullptrerror/pave-core/issues/241)) |
@@ -239,6 +239,7 @@ For many of these, a program can still notice a typical case and ask a person to
 | 16-002 | A list with numbers names a style without numbers | [`list-numbering/missing`](findings.md#list-numbering), [`list-numbering/other-bullet`](findings.md#list-numbering) (warning), [`list-numbering/other-style`](findings.md#list-numbering) (warning), [`list-numbering/unnumbered`](findings.md#list-numbering) |
 | 16-003 | A list is not tagged as one | [`list-tagging/continuation`](findings.md#list-tagging) (warning), [`list-tagging/paragraphs`](findings.md#list-tagging) (warning), [`list-tagging/split`](findings.md#list-tagging) (warning) |
 | 18-001 | A header or footer is not an artifact | [`running-header/tagged`](findings.md#running-header) (warning) |
+| 18-002 | The artifact of a header or footer does not say which of the two it is | [`pagination-subtype/missing`](findings.md#pagination-subtype) (warning) |
 | 19-001 | A footnote or endnote is not tagged as a note | [`note-label/missing`](findings.md#note-label) (warning) |
 | 19-002 | The reference to a note is not tagged as one | [`note-reference/none`](findings.md#note-reference) (warning) |
 | 22-001 | A thread of articles leads through the text in the wrong order | [`article-thread/other-order`](findings.md#article-thread) (warning) |

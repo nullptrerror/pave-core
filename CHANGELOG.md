@@ -4,6 +4,8 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ## Unreleased
 
+- **Headers and footers without a label.** The new `pagination-subtype/missing` warning highlights repeated text or advancing page numbers already marked as pagination artifacts in PDF/UA-1. If the text is a running header or footer, keep it as an artifact and add the appropriate subtype. The report shows the page, margin and text to review. PDF/UA and WCAG results are unchanged.
+
 - **A background announced as a graphic.** The new `figure-background/paragraph` warning highlights a solid rectangle tagged as a Figure behind a paragraph. If it is decoration, mark only the rectangle as an artifact. Keep the paragraph tagged. If the colour conveys meaning, keep the Figure and explain that meaning in words.
 
 - **A word tagged as a figure.** The new `drawn-text/inline-figure` warning highlights a row of outlines next to paragraph text when each shape appears to represent a character in the alternative text. Check whether the drawing is a word in the sentence. Keep meaningful icons as figures. This advice leaves PDF/UA and WCAG results unchanged.

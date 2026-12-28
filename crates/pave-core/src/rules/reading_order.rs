@@ -212,7 +212,7 @@ fn add_lines(page: &PageContent, leaves: &[usize], element: usize, blocks: &mut 
 
 /// A box of a page as a reader sees it, who has the page turned clockwise. Only its place among
 /// others is right.
-fn turned(b: &Bounds, rotation: i64) -> Bounds {
+pub(super) fn turned(b: &Bounds, rotation: i64) -> Bounds {
     match rotation {
         90 => Bounds::new(b.bottom, -b.right, b.top, -b.left),
         180 => Bounds::new(-b.right, -b.top, -b.left, -b.bottom),

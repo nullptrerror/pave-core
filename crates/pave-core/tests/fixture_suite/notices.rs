@@ -22,6 +22,25 @@ const CITIES: [&str; 11] = [
     "Bern", "Bonn", "Cork", "Genoa", "Graz", "Lille", "Lyon", "Oslo", "Porto", "Turin", "York",
 ];
 
+/// The same running lines with and without the artifact subtype.
+pub fn pagination(with_subtype: bool) -> Vec<u8> {
+    let mut d = basic();
+    for (page, city) in CITIES.iter().take(3).enumerate() {
+        if page > 0 {
+            d.add_page();
+        }
+        d.para(None, page, 500.0, &format!("New shops opened in {city}."));
+        let header = if with_subtype { "/Subtype /Header" } else { "" };
+        let footer = if with_subtype { "/Subtype /Footer" } else { "" };
+        d.draw(page, &format!(
+            "/Artifact <</Type /Pagination {header}>> BDC BT /F1 10 Tf 72 760 Td (Town) Tj 30 0 Td (news) Tj ET EMC
+             /Artifact <</Type /Pagination {footer}>> BDC BT /F1 10 Tf 532 30 Td ({}) Tj ET EMC",
+            page + 1
+        ));
+    }
+    d.finish()
+}
+
 /// Eleven pages with a tagged running header and page number, and other texts that are in the
 /// same place on many pages.
 pub fn running_headers() -> Vec<u8> {

@@ -5375,6 +5375,8 @@ fixtures! { link_color;
 }
 
 fixtures! { place;
+    "notice-pagination" => "a repeated running header in two pieces and an advancing page number, both marked as pagination artifacts without a subtype", || notices::pagination(false);
+    "notice-pagination-named" => "the same running lines with the Header and Footer artifact subtypes", || notices::pagination(true);
     "notice-running-headers" => "eleven pages with a tagged running header and page number, and with titles, header cells of a table, links and a note that pages repeat for other reasons", notices::running_headers;
     "notice-first-lines" => "pages that begin with the same first line, which is no running header: below another title on each page, and below a running header that is an artifact", notices::same_first_lines;
     "notice-form-copies" => "four copies of a form, whose first line is no running header", notices::copies_of_a_form;

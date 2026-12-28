@@ -2300,6 +2300,225 @@ fn symbols_need_a_text() {
     );
 }
 
+#[test]
+fn pagination_subtype_review_has_one_location_per_page_and_edge() {
+    let id = "pagination-subtype/missing";
+    let scan = |named| {
+        Scanner::scan_bytes(&fixture_suite::notices::pagination(named), "news.pdf", None).unwrap()
+    };
+    let named = scan(true);
+    let missing = scan(false);
+    assert_eq!(missing.results.pdfua.status, named.results.pdfua.status);
+    assert_eq!(missing.results.wcag.status, named.results.wcag.status);
+    assert!(!named.issues.iter().any(|issue| issue.id == id));
+    let review = missing.issues.iter().find(|issue| issue.id == id).unwrap();
+    assert_eq!(review.status, "warning");
+    assert_eq!(review.standards, ["quality"]);
+    assert_eq!(
+        review.references,
+        ["ISO 14289-1:2014, 7.8", "Matterhorn 18-002"]
+    );
+    assert_eq!(review.occurrence_count, 6);
+    // Positioning alone can separate two words. Preserve that space in the report.
+    assert_eq!(
+        review
+            .occurrences
+            .iter()
+            .filter(|p| {
+                p.context
+                    .as_deref()
+                    .is_some_and(|text| text.contains("Town news"))
+            })
+            .count(),
+        3
+    );
+    for page in 1..=3 {
+        let places = review
+            .occurrences
+            .iter()
+            .filter(|p| p.page_number == Some(page));
+        let bounds: Vec<_> = places.map(|p| p.bounds.unwrap()).collect();
+        assert_eq!(bounds.len(), 2);
+        assert!(bounds.iter().any(|b| b.bottom > 700.0));
+        assert!(bounds.iter().any(|b| b.top < 60.0));
+    }
+}
+
+#[test]
+fn page_numbers_keep_separate_punctuation_and_ignore_blank_lines() {
+    let mut d = fixture_suite::cases::basic();
+    for page in 0..3 {
+        if page > 0 {
+            d.add_page();
+        }
+        d.para(None, page, 500.0, &format!("News from office {page}."));
+        // A blank string below the number must not turn it into a multiline block.
+        d.draw(
+            page,
+            &format!(
+                "/Artifact <</Type /Pagination>> BDC BT /F1 10 Tf 532 30 Td ({}) Tj (/) Tj (3) Tj
+             -460 -14 Td ( ) Tj ET EMC",
+                page + 1
+            ),
+        );
+    }
+    let report = Scanner::scan_bytes(&d.finish(), "pages.pdf", None).unwrap();
+    let review = report
+        .issues
+        .iter()
+        .find(|i| i.id == "pagination-subtype/missing")
+        .unwrap();
+    assert_eq!(review.occurrence_count, 3);
+    for (index, occurrence) in review.occurrences.iter().enumerate() {
+        assert!(occurrence.bounds.unwrap().left >= 532.0);
+        let label = format!("{}/3", index + 1);
+        assert!(
+            occurrence.context.as_ref().unwrap().contains(&label),
+            "{occurrence:?}"
+        );
+    }
+}
+
+#[test]
+fn pagination_uses_the_turned_page_but_reports_original_bounds() {
+    for (angle, x, y, expected) in [
+        (90, 542, 688, Some("Bottom")),
+        (90, 542, 370, Some("Bottom")),
+        (270, 542, 370, Some("Top")),
+        (180, 306, 722, Some("Bottom")),
+        // At the side after turning, so it is neither a header nor a footer.
+        (90, 306, 722, None),
+    ] {
+        let mut d = fixture_suite::cases::basic();
+        for page in 0..3 {
+            if page > 0 {
+                d.add_page();
+            }
+            let id = d.pages[page];
+            d.patches.push(Box::new(move |doc| {
+                let dict = doc.get_dictionary_mut(id).unwrap();
+                dict.set("Rotate", angle);
+                dict.set(
+                    "CropBox",
+                    fixture_suite::builder::rect([37.0, 37.0, 575.0, 755.0]),
+                );
+            }));
+            d.para(None, page, 500.0, &format!("News from office {page}."));
+            let matrix = match angle {
+                90 => "0 1 -1 0",
+                270 => "0 -1 1 0",
+                _ => "-1 0 0 -1",
+            };
+            d.draw(page, &format!(
+                "/Artifact <</Type /Pagination>> BDC BT /F1 10 Tf {matrix} {x} {y} Tm ({}) Tj ET EMC",
+                page + 1
+            ));
+        }
+        let report = Scanner::scan_bytes(&d.finish(), "turned.pdf", None).unwrap();
+        let review = report
+            .issues
+            .iter()
+            .find(|i| i.id == "pagination-subtype/missing");
+        let Some(edge) = expected else {
+            assert!(review.is_none());
+            continue;
+        };
+        let review = review.unwrap();
+        assert_eq!(review.occurrence_count, 3);
+        for place in &review.occurrences {
+            let bounds = place.bounds.unwrap();
+            assert!(bounds.left <= x as f64 && bounds.right >= x as f64);
+            assert!(bounds.bottom <= y as f64 && bounds.top >= y as f64);
+            assert!(
+                place.context.as_ref().unwrap().starts_with(edge),
+                "{place:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn pagination_needs_a_usable_page_box() {
+    for missing in [true, false] {
+        let mut d = fixture_suite::cases::basic();
+        for page in 0..3 {
+            if page > 0 {
+                d.add_page();
+            }
+            let id = d.pages[page];
+            d.patches.push(Box::new(move |doc| {
+                let dict = doc.get_dictionary_mut(id).unwrap();
+                if missing {
+                    dict.remove(b"MediaBox");
+                } else {
+                    dict.set(
+                        "CropBox",
+                        fixture_suite::builder::rect([0.0, 0.0, 0.0, 792.0]),
+                    );
+                }
+            }));
+            d.para(None, page, 500.0, &format!("News from office {page}."));
+            d.artifact_text(page, 72.0, 30.0, &(page + 1).to_string());
+        }
+        let report = Scanner::scan_bytes(&d.finish(), "box.pdf", None).unwrap();
+        assert!(!report
+            .issues
+            .iter()
+            .any(|i| i.id == "pagination-subtype/missing"));
+    }
+}
+
+#[test]
+fn a_pagination_mark_alone_does_not_make_a_header() {
+    let cases = [
+        (
+            "/Type /Pagination /Subtype /Watermark",
+            "72 760 Td (For review)",
+            1,
+        ),
+        ("/Type /Layout", "72 760 Td (Town news)", 1),
+        ("/Type /Pagination", "72 450 Td (Town news)", 1),
+        ("/Type /Pagination", "72 920 Td (Town news)", 1),
+        ("/Type /Pagination", "3 Tr 72 760 Td (Town news)", 1),
+        ("/Type /Pagination", "72 760 Td (DRAFT)", 1),
+        ("/Type /Pagination", "72 30 Td (42)", 1),
+        ("/Type /Pagination", "72 760 Td (Town news)", 2),
+    ];
+    for (mark, line, part) in cases {
+        let mut d = if part == 2 {
+            fixture_suite::part_2::basic_2().0
+        } else {
+            fixture_suite::cases::basic()
+        };
+        for page in 0..3 {
+            if page != 0 {
+                d.add_page();
+            }
+            d.para(None, page, 500.0, &format!("News from office {page}."));
+            d.draw(
+                page,
+                &format!("/Artifact <<{mark}>> BDC BT /F1 10 Tf {line} Tj ET EMC"),
+            );
+            // A one-off footer and a repeated drawing are not running text.
+            if page == 0 {
+                d.artifact_text(page, 72.0, 50.0, "An isolated note");
+            }
+            d.draw(
+                page,
+                "/Artifact <</Type /Pagination>> BDC 72 18 300 2 re f EMC",
+            );
+        }
+        let report = Scanner::scan_bytes(&d.finish(), "control.pdf", None).unwrap();
+        assert!(
+            !report
+                .issues
+                .iter()
+                .any(|i| i.id == "pagination-subtype/missing"),
+            "part {part}, {mark}, {line}"
+        );
+    }
+}
+
 /// What only a person can judge gives a warning, which fails nothing (Matterhorn 15-005, 18-001
 /// and 28-013).
 #[test]
