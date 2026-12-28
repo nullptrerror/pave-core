@@ -10,6 +10,89 @@ use super::{
 };
 use lopdf::{dictionary, Object, Stream};
 
+/// A paragraph and a shape use different tags. The tag order is independent of paint order.
+pub fn panel(case: &str) -> Vec<u8> {
+    let mut d = basic();
+    let p = d.elem(None, "P");
+    let f = d.elem(None, "Figure");
+    d.set(
+        f,
+        "A",
+        dictionary! { "O" => "Layout", "BBox" => rect([60.0, 472.0, 450.0, 548.0]) },
+    );
+    if case != "missing description" {
+        let alt = if case == "other description" {
+            "Summer planting dates"
+        } else {
+            "A shaded panel"
+        };
+        d.set(f, "Alt", text_string(alt));
+    }
+    let shape = match case {
+        "photo" => format!(
+            "390 0 0 76 60 472 cm /{} Do",
+            d.image(0, 2, 2, [200, 220, 240])
+        ),
+        "outline" => "60 472 390 76 re S".to_owned(),
+        "triangle" => "60 472 m 450 472 l 450 548 l h f".to_owned(),
+        "clipped" => "60 472 180 76 re W n 60 472 390 76 re f".to_owned(),
+        "bars" => "60 472 390 76 re 70 480 64 40 re f*".to_owned(),
+        "white" => "1 g 60 472 390 76 re f".to_owned(),
+        _ => "60 548 390 -76 re f*".to_owned(),
+    };
+    let draw = |d: &mut Doc| {
+        let id = d.mcid(f, 0);
+        d.draw(
+            0,
+            &format!("/Figure <</MCID {id}>> BDC q 0.82 0.94 0.83 rg {shape} Q EMC"),
+        );
+    };
+    if case != "painted last" {
+        draw(&mut d);
+    }
+    let owner = if case == "labels" { f } else { p };
+    let id = d.mcid(owner, 0);
+    let x = if case == "partial" { 210 } else { 80 };
+    let y = if case == "outside" { 422 } else { 520 };
+    let second = match case {
+        "single line" => "",
+        "short labels" => "0 -16 Td (June) Tj",
+        _ => "0 -16 Td (Store the packet in a dry place.) Tj",
+    };
+    let first = if case == "short labels" {
+        "May"
+    } else {
+        "Plant these seeds after the last spring frost."
+    };
+    let words = if case == "split strings" {
+        "[(Plant these seeds) 10 ( after the last spring frost.)] TJ"
+    } else {
+        &format!("({first}) Tj")
+    };
+    let paint = match case {
+        "invisible" => "3 Tr",
+        "same colour" => "0.82 0.94 0.83 rg",
+        "text clipped" => "60 472 20 76 re W n",
+        _ => "",
+    };
+    d.draw(
+        0,
+        &format!(
+            "/P <</MCID {id}>> BDC q {paint} BT /F1 12 Tf {x} {y} Td {words} {second} ET Q EMC"
+        ),
+    );
+    if case == "painted last" {
+        draw(&mut d);
+    }
+    if case == "overlay" {
+        d.draw(0, "/Artifact BMC 0.6 g 60 516 390 12 re f EMC");
+    }
+    if case == "other text" {
+        d.para(None, 0, 487.0, "Independent price label");
+    }
+    d.finish()
+}
+
 /// The clean document: a level-1 heading and a paragraph on one page.
 pub fn basic() -> Doc {
     let mut d = Doc::new();
@@ -1222,6 +1305,16 @@ fixtures! { basics;
     };
 
     // ---- Figures ----
+    "figure-background" => "a rectangle tagged as a Figure behind two lines in a separate P", || panel("background");
+    "figure-chart-labels-ok" => "a bar chart with labels in the Figure", || {
+        let mut d = basic();
+        let f = d.elem(None, "Figure");
+        d.set(f, "Alt", text_string("The east garden has two beds and the west garden has four."));
+        d.set(f, "A", dictionary! { "O" => "Layout", "BBox" => rect([60.0, 472.0, 450.0, 548.0]) });
+        let id = d.mcid(f, 0);
+        d.draw(0, &format!("/Figure <</MCID {id}>> BDC q 0.91 g 60 472 390 76 re f 0.25 g 150 515 120 15 re f 150 489 240 15 re f Q BT /F1 12 Tf 80 519 Td (East) Tj 0 -26 Td (West) Tj ET EMC"));
+        d.finish()
+    };
     "figure-with-alt" => "a Figure with alternate text and a BBox", || { let mut d = basic(); d.figure(None, 0, 72.0, 450.0, Some("A blue square")); d.finish() };
     "figure-no-alt" => "a Figure without alternate text", || { let mut d = basic(); d.figure(None, 0, 72.0, 450.0, None); d.finish() };
     "figure-no-alt-in-private" => "a Figure without alternate text and a paragraph inside a Private element", || {

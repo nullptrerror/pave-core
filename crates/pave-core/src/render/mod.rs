@@ -2615,6 +2615,16 @@ fn page_content(painted: Painted, bbox: Option<[f64; 4]>) -> PageContent {
     }
 }
 
+/// The visible box of a single, opaque, unstroked rectangle, using the same
+/// geometry, paint and clipping checks as the contrast renderer.
+pub(crate) fn solid_rectangle(leaf: &Leaf) -> Option<(Bounds, [f64; 3])> {
+    let LeafPayload::Path(path) = parse_leaf(leaf, 0).payload else {
+        return None;
+    };
+    let ([left, bottom, right, top], rgb) = path.solid_axis_rect?;
+    Some((Bounds::new(left, bottom, right, top), rgb))
+}
+
 fn parse_leaf(leaf: &Leaf, leaf_idx: usize) -> ParsedLeaf {
     let clip_bounds = leaf.raw.get_rect("clipBounds");
     let blend = BlendMode::from_name(leaf.raw.get_str("blendModeName"));

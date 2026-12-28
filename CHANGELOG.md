@@ -4,6 +4,8 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ## Unreleased
 
+- **A background announced as a graphic.** The new `figure-background/paragraph` warning highlights a solid rectangle tagged as a Figure behind a paragraph. If it is decoration, mark only the rectangle as an artifact. Keep the paragraph tagged. If the colour conveys meaning, keep the Figure and explain that meaning in words.
+
 - **A word tagged as a figure.** The new `drawn-text/inline-figure` warning highlights a row of outlines next to paragraph text when each shape appears to represent a character in the alternative text. Check whether the drawing is a word in the sentence. Keep meaningful icons as figures. This advice leaves PDF/UA and WCAG results unchanged.
 
 ## 0.4.1

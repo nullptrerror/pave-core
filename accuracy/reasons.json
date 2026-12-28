@@ -20,7 +20,6 @@
       "files": ["8.6-t01-fail-a.pdf"],
       "why": "A text string has a wrong language. PAVE reports it, but names 8.4.4, which is about languages, and not 8.6 about text strings."
     },
-    { "open": true, "issue": 225, "files": ["UA1_Tpdf-G3_F03.pdf"], "why": "No rule notices a figure that lies behind the text." },
     { "open": true, "issue": 226, "files": ["UA1_Tpdf-H_F03.pdf"], "why": "`heading-style` compares headings with each other, and not with the paragraphs." },
     { "open": true, "files": ["UA1_Tpdf-G3_F02.pdf"], "why": "`artifact-text` compares an artifact with the other text of the page, and here there is hardly any." },
     { "open": true, "files": ["UA1_Tpdf-G4_F04.pdf"], "why": "`reading-order` only notices pages that are read from the bottom to the top, columns that are read across, and paragraphs whose own parts are in the wrong order." },

@@ -6,7 +6,7 @@
   "G2_F04": { "wrong": "A picture of text, with no text for it", "rules": ["figure-alt"] },
   "G3_F01": { "wrong": "A paragraph that is only partly tagged", "rules": ["artifact-text"] },
   "G3_F02": { "wrong": "A paragraph that is an artifact", "rules": ["artifact-text"] },
-  "G3_F03": { "wrong": "A background that is a figure", "rules": [] },
+  "G3_F03": { "wrong": "A background that is a figure", "rules": ["figure-background"] },
   "G3_F04": { "wrong": "A decoration that is neither tagged nor an artifact", "rules": ["content-tagging"] },
   "G4_F01": { "wrong": "Paragraphs in the wrong order", "rules": ["reading-order"] },
   "G4_F02": { "wrong": "Parts of one paragraph in the wrong order", "rules": ["reading-order"] },

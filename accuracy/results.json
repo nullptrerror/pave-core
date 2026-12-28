@@ -442,7 +442,7 @@
   },
   "techniques": {
     "commit": "3e31095d8aeea941eccbbb766a23369374c2e9a6",
-    "totals": {"found":34,"byFailure":12,"other":5,"missed":0,"clean":42,"alarm":0},
+    "totals": {"found":35,"byFailure":12,"other":4,"missed":0,"clean":42,"alarm":0},
     "files": {
       "fundamentals/1-basic-technical-rules/G1_01-Custom-tag-correctly-role-mapped/UA1_Tpdf-G1_01.pdf": ["clean"],
       "fundamentals/1-basic-technical-rules/G1_F01-Custom-tag-role-map-missing/UA1_Tpdf-G1_F01.pdf": ["found","role-map-custom/unmapped"],
@@ -460,7 +460,7 @@
       "fundamentals/3-content/G3_02-Decorative-content-correctly-marked-as-artifact/UA1_Tpdf-G3_02.pdf": ["clean"],
       "fundamentals/3-content/G3_F01-Real-content-not-tagged/UA1_Tpdf-G3_F01.pdf": ["found","artifact-text/in-body (advice)"],
       "fundamentals/3-content/G3_F02-Real-content-incorrectly-tagged/UA1_Tpdf-G3_F02.pdf": ["other","pdfua-identifier/missing"],
-      "fundamentals/3-content/G3_F03-Decorative-content-incorrectly-tagged-as-figure/UA1_Tpdf-G3_F03.pdf": ["other","pdfua-identifier/missing"],
+      "fundamentals/3-content/G3_F03-Decorative-content-incorrectly-tagged-as-figure/UA1_Tpdf-G3_F03.pdf": ["found","figure-background/paragraph (advice)"],
       "fundamentals/3-content/G3_F04-Decorative-content-not-marked-as-artifact/UA1_Tpdf-G3_F04.pdf": ["found","content-tagging/untagged-path"],
       "fundamentals/4-logical-content-order/G4_01-Content-order-correctly-set/UA1_Tpdf-G4_01.pdf": ["clean"],
       "fundamentals/4-logical-content-order/G4_02-Order-of-marked-content-sequences-within-a-tag-correctly-set/UA1_Tpdf-G4_02.pdf": ["clean"],

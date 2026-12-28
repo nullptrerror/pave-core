@@ -2900,6 +2900,65 @@ fn lists_that_are_not_tagged_as_one_are_found() {
 }
 
 #[test]
+fn figure_background_points_to_the_shape_and_only_requests_review() {
+    let name = "figure-background";
+    let report = Scanner::scan_bytes(&build(name), name, None).unwrap();
+    let group = report
+        .issues
+        .iter()
+        .find(|i| i.id == "figure-background/paragraph")
+        .expect(name);
+    assert_eq!(group.status, "warning");
+    assert_eq!(group.standards, ["quality"]);
+    assert_eq!(group.occurrence_count, 1);
+    let place = &group.occurrences[0];
+    assert_eq!(place.page_number, Some(1));
+    let bounds = place.bounds.unwrap();
+    assert_eq!(
+        [bounds.left, bounds.bottom, bounds.right, bounds.top],
+        [60.0, 472.0, 450.0, 548.0]
+    );
+    assert!(place.element.as_ref().unwrap().path.ends_with("/Figure"));
+    assert!(failures(name, "pdfua").is_empty());
+    assert!(failures(name, "wcag").is_empty());
+    assert!(findings_of("figure-background", "figure-chart-labels-ok").is_empty());
+}
+
+#[test]
+fn figure_background_needs_a_separate_paragraph_and_clear_paint_order() {
+    for (case, want) in [
+        ("other description", true),
+        ("missing description", true),
+        ("split strings", true),
+        ("photo", false),
+        ("partial", false),
+        ("outside", false),
+        ("outline", false),
+        ("triangle", false),
+        ("clipped", false),
+        ("bars", false),
+        ("labels", false),
+        ("short labels", false),
+        ("single line", false),
+        ("painted last", false),
+        ("invisible", false),
+        ("same colour", false),
+        ("text clipped", false),
+        ("white", false),
+        ("overlay", false),
+        ("other text", false),
+    ] {
+        let bytes = fixture_suite::cases::panel(case);
+        let report = Scanner::scan_bytes(&bytes, case, None).unwrap();
+        let found = |id| report.issues.iter().any(|i| i.id == id);
+        assert_eq!(found("figure-background/paragraph"), want, "{case}");
+        if case == "missing description" {
+            assert!(found("figure-alt/missing"));
+        }
+    }
+}
+
+#[test]
 fn list_continuations_point_to_the_paragraphs_outside_the_items() {
     let name = "list-tagging-continuation";
     let report = Scanner::scan_bytes(&build(name), name, None).unwrap();

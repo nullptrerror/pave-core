@@ -789,6 +789,16 @@ Clauses: ISO 14289-1:2014, 7.3; Matterhorn 13-004; WCAG 2.2, 1.1.1 (A)
 
 Clauses: WCAG 2.2, 1.1.1 (A)
 
+### figure-background
+
+**Background tagged as a figure.** A screen reader may announce an extra graphic when a shaded rectangle only sets a paragraph apart.
+
+- `figure-background/paragraph` is a warning: Check whether this Figure is only a background.
+
+**Fix:** Check what the rectangle behind the paragraph tells readers. If it only decorates the page, mark just the rectangle as an artifact and keep the paragraph tagged. If the colour conveys information, keep the Figure and explain the meaning in words.
+
+Clauses: WCAG 2.2, 1.1.1 (A)
+
 ### figure-bbox
 
 **Picture without its box.** The box says where the picture is and how large. Programs need it to show the picture enlarged, or in one column on a phone.

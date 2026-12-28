@@ -20,6 +20,7 @@ use crate::rules::{
     extra::{
         check_contents_language, check_element_extras, check_encryption, check_file_specifications,
     },
+    figure_background::check_figure_backgrounds,
     font_programs::check_other_letters,
     fonts::check_fonts,
     headings::check_heading_text,
@@ -241,6 +242,7 @@ impl Scanner {
         let elements = |c: &mut IssueCollector| {
             let readable = &Readable::new(model, content);
             run!(c, check_tags(model, readable, ctx.part));
+            run!(c, check_figure_backgrounds(model, content));
             run!(c, check_list_numbering(model, content, ctx.part));
             let texts = &texts(model, content);
             run!(c, check_contents_tagging(texts));

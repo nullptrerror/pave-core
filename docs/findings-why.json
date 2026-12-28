@@ -73,6 +73,7 @@
 
   "figure-alt": ["Picture without alternative text", "A screen reader can only say “graphic”. Whatever the picture shows, a chart, a map or a warning, is lost for people who do not see it."],
   "alt-quality": ["Alternative text that says nothing", "“IMG_2041.jpg” or “image” is read aloud, but tells nobody what the picture shows. For a check by a program it looks solved, so it is rarely noticed."],
+  "figure-background": ["Background tagged as a figure", "A screen reader may announce an extra graphic when a shaded rectangle only sets a paragraph apart."],
   "figure-bbox": ["Picture without its box", "The box says where the picture is and how large. Programs need it to show the picture enlarged, or in one column on a phone."],
   "tagged-drawing": ["Drawing that is no figure", "Lines and areas have no words. If they are a chart, nobody hears it, and if they are a decoration, they are in the way."],
   "tagged-image": ["Picture inside of a text", "The picture is part of a paragraph and has no text of its own, so a screen reader goes past it without a word."],
