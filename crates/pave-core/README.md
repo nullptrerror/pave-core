@@ -32,6 +32,34 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 A program can check only a part of WCAG. `report.results.wcag.coverage` lists the criteria that still need a person.
 
+## Counts by page
+
+To keep issue groups and counts while skipping individual locations and previews,
+return `false` from `ScanHooks::wants_locations`. This saves memory on files with
+many findings. The returned report has `detail` set to `"counts"` and empty
+`occurrences` arrays. Read `occurrence_count` for the total and `pages` for counts
+by page.
+
+```rust,no_run
+use pave_core::{ScanHooks, Scanner};
+
+struct Counts;
+impl ScanHooks for Counts {
+    fn wants_locations(&self) -> bool {
+        false
+    }
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let bytes = std::fs::read("document.pdf")?;
+    let report = Scanner::scan_bytes_with_hooks(&bytes, "document.pdf", None, &Counts)?;
+    for issue in report.issues {
+        println!("{} {}", issue.id, issue.occurrence_count);
+    }
+    Ok(())
+}
+```
+
 ## Features
 
 `cjk` is on by default. It has the predefined character maps for Chinese, Japanese and Korean fonts (650 KB). Without them, some text in such fonts cannot be read, so keep the feature if you scan files from other people.

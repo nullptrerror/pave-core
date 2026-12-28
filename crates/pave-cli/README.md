@@ -24,6 +24,7 @@ The programs are not signed, so Windows and macOS may warn about a download.
 pave document.pdf                    # JSON report on standard output
 pave document.pdf -o report.json     # JSON report in a file
 pave document.pdf --text             # short summary for people
+pave document.pdf --counts --minify  # JSON with groups and counts by page
 pave document.pdf --check pdfua      # exit code 2 unless the file passes PDF/UA
 pave docs/*.pdf --check wcag         # the same for several files, with a line about each
 ```
@@ -33,6 +34,11 @@ pave docs/*.pdf --check wcag         # the same for several files, with a line a
 | 0 | All files were scanned. With `--check`, none of them has a failure or an unfinished check for the standards given. |
 | 1 | A file cannot be scanned, the report cannot be written, or an option is wrong. |
 | 2 | With `--check`: a file fails one of the standards, or could not be fully checked for it. |
+
+Use `--counts` for a smaller JSON report. It keeps every check, issue group,
+reference and count by page. The `occurrences` arrays are empty, so use a full
+report when you need examples or exact locations. It works with `--minify`,
+`--batch`, and a single file with `--check`. It cannot be combined with `--text`.
 
 ## Checking many files
 
@@ -47,7 +53,37 @@ error	docs/broken.pdf	Scan error: The file cannot be read as a PDF: ...
 
 The exit code is 0 only if all files passed.
 
-To get the reports of many files, use `--batch`. Its `ok` only means that a report was written, not that the file passed.
+## Getting a report for each file
+
+Use `--batch --jsonl` to scan many files in one process without saving reports
+to disk. Give one plain UTF-8 path per line on standard input, without quotes
+or tabs. Spaces in a path are fine.
+
+```sh
+printf '%s\n' docs/guide.pdf 'docs/annual report.pdf' | pave --batch --jsonl --counts
+```
+
+Read one compact JSON object per line from standard output, in input order.
+Each answer is flushed before the next request. If using pipes, read each
+answer as you go so that a large report cannot block the writer.
+
+- When `ok` is `true`, `report` contains the usual [JSON report](https://github.com/nullptrerror/pave-core/blob/main/docs/report.md).
+  Check `report.scan.engineCompleted` and the status of each standard under
+  `report.results`. A report can contain failures or incomplete checks.
+- When `ok` is `false`, `error` explains the problem. Blank lines and lines
+  with tabs also get an error. The next request can still succeed.
+
+To write reports to disk, use `--batch` without `--jsonl`. Send the input
+and output paths on one line separated by a tab. Blank lines are skipped.
+Each response gives `ok` or `error`, elapsed milliseconds, and on error a
+message, separated by tabs. Use a separate destination for each report.
+Existing reports are overwritten. PAVE refuses to write a report over its
+own input PDF, including through a hard link.
+
+Both batch modes accept `--counts` and limit each input line to 256 KiB
+excluding LF or CRLF. The process exits with code 0 after processing all
+requests, even if individual rows failed. Check every response. A failure
+to read standard input or write standard output exits with code 1.
 
 `pave --help` lists all options. The wording of the text summary may change, so scripts should read the JSON report.
 

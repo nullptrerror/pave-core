@@ -4,6 +4,21 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ## Unreleased
 
+### Scan several PDFs in one process
+
+Use `pave --batch --jsonl` to read one UTF-8 PDF path per line and receive one JSON report or error per line, in order. Add `--counts` for a smaller report that keeps every check, finding group and page count. Omit it when you need individual locations or previews.
+
+```sh
+printf '%s\n' guide.pdf 'annual report.pdf' | pave --batch --jsonl --counts
+```
+
+- Check each response. `ok: true` means a report was produced. Read `report.scan.engineCompleted` and `report.results` to see what was checked and what failed.
+- A bad input line now produces an error and the batch continues. A broken input or output stream exits with code 1.
+- When writing a report, PAVE refuses to overwrite the PDF it is scanning, even through a hard link. Choose a separate output file for each report.
+- Rust callers can return `false` from `ScanHooks::wants_locations` to skip collecting individual locations.
+
+[Command line guide](https://github.com/nullptrerror/pave-core/blob/main/crates/pave-cli/README.md) · [Report fields](https://github.com/nullptrerror/pave-core/blob/main/docs/report.md)
+
 ### What is new
 
 - Installation with `pip install pave-cli`, since 0.3.1.

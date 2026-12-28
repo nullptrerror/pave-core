@@ -98,6 +98,13 @@ pub trait ScanHooks: Send + Sync {
     ) {
     }
 
+    /// Whether to list individual findings' locations and examples. Return false for a
+    /// counts report, keeping the checks, groups, per-page totals and document totals.
+    /// Counts reports have no image previews, regardless of `wants_image_previews`.
+    fn wants_locations(&self) -> bool {
+        true
+    }
+
     /// Whether findings about pictures have the pictures as previews (`imageData`).
     fn wants_image_previews(&self) -> bool {
         true

@@ -9,12 +9,12 @@ static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 mod args;
 mod summary;
 
-use args::{Command, Format, Scan, Standard};
+use args::{BatchOutput, Command, Format, Scan, Standard};
 use pave_core::hooks::{DefaultHooks, ScanHooks};
 use pave_core::{ScanReport, Scanner};
 use std::env;
 use std::fs;
-use std::io::{BufWriter, Write};
+use std::io::{self, BufRead, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process;
 
@@ -29,7 +29,10 @@ fn main() {
     match command {
         Command::Help => print!("{}", args::HELP),
         Command::Version => println!("pave {}", env!("CARGO_PKG_VERSION")),
-        Command::Batch { minify } => batch(minify),
+        Command::Batch { output, counts } => batch(output, counts).unwrap_or_else(|e| {
+            eprintln!("Batch I/O error: {e}");
+            process::exit(1);
+        }),
         Command::Check { inputs, checks } => process::exit(check(&inputs, &checks)),
         Command::Scan(options) => process::exit(scan(&options).unwrap_or_else(|e| {
             eprintln!("{e}");
@@ -47,15 +50,64 @@ impl ScanHooks for ForSummary {
     }
 }
 
-fn scan_file(input: &Path, hooks: &dyn ScanHooks) -> Result<ScanReport, String> {
+struct Counts;
+
+impl ScanHooks for Counts {
+    fn wants_locations(&self) -> bool {
+        false
+    }
+}
+
+fn json_hooks(counts: bool) -> &'static dyn ScanHooks {
+    if counts {
+        &Counts
+    } else {
+        &DefaultHooks
+    }
+}
+
+fn scan_file(input: &Path, hooks: &dyn ScanHooks) -> Result<(ScanReport, fs::File), String> {
     let path = input.display().to_string();
-    let bytes = fs::read(input).map_err(|e| format!("Failed to read {path}: {e}"))?;
+    let failed = |e: io::Error| format!("Failed to read {path}: {e}");
+    let mut source = fs::File::open(input).map_err(failed)?;
+    let mut bytes = Vec::new();
+    source.read_to_end(&mut bytes).map_err(failed)?;
     let file_name = input
         .file_name()
         .and_then(|n| n.to_str())
         .unwrap_or("document.pdf");
-    let report = Scanner::scan_bytes_with_hooks(&bytes, file_name, Some(path.clone()), hooks);
-    report.map_err(|e| format!("Scan error: {e}"))
+    let report = Scanner::scan_bytes_with_hooks(&bytes, file_name, Some(path), hooks)
+        .map_err(|e| format!("Scan error: {e}"))?;
+    Ok((report, source))
+}
+
+/// Compare open file handles before truncating, including aliases through hard links.
+fn report_file(source: fs::File, path: &Path) -> io::Result<fs::File> {
+    use same_file::Handle;
+    let file = fs::File::options()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path)?;
+    // The Windows null device accepts writes but has no regular file metadata.
+    #[cfg(windows)]
+    if path
+        .as_os_str()
+        .eq_ignore_ascii_case(std::ffi::OsStr::new("NUL"))
+    {
+        return Ok(file);
+    }
+    let meta = file.metadata()?;
+    if meta.is_file() && meta.len() != 0 {
+        if Handle::from_file(source)? == Handle::from_file(file.try_clone()?)? {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "the input PDF and report refer to the same file",
+            ));
+        }
+        file.set_len(0)?;
+    }
+    Ok(file)
 }
 
 /// `text` without tabs and line breaks, which separate the results.
@@ -69,12 +121,12 @@ fn check(inputs: &[PathBuf], checks: &[Standard]) -> i32 {
     let (mut unread, mut not_met) = (0, 0);
     for input in inputs {
         let path = in_one_field(&input.display().to_string());
-        let line = match scan_file(input, &ForSummary) {
+        let line = match scan_file(input, &Counts) {
             Err(e) => {
                 unread += 1;
                 format!("error\t{path}\t{}", in_one_field(&e))
             }
-            Ok(report) => {
+            Ok((report, _)) => {
                 let wrong = checks.iter().filter(|check| !check.is_met(&report));
                 let wrong: Vec<(&str, String)> = wrong
                     .map(|check| (check.name(), check.status(&report).to_string()))
@@ -112,19 +164,19 @@ fn check(inputs: &[PathBuf], checks: &[Standard]) -> i32 {
 
 /// Scans one file, writes its report, and returns the exit code.
 fn scan(options: &Scan) -> Result<i32, String> {
-    let report = match options.format {
+    let (report, source) = match options.format {
         Format::Text => scan_file(&options.input, &ForSummary)?,
-        Format::Json { .. } => scan_file(&options.input, &DefaultHooks)?,
+        Format::Json { counts, .. } => scan_file(&options.input, json_hooks(counts))?,
     };
     let failed = |e: String| format!("Failed to write the report: {e}");
     let output: Box<dyn Write> = match &options.output {
-        Some(path) => Box::new(fs::File::create(path).map_err(|e| failed(e.to_string()))?),
+        Some(path) => Box::new(report_file(source, path).map_err(|e| failed(e.to_string()))?),
         None => Box::new(std::io::stdout().lock()),
     };
     let mut output = BufWriter::with_capacity(4 << 20, output);
     match options.format {
         Format::Text => summary::write(&mut output, &report).map_err(|e| e.to_string()),
-        Format::Json { minify } => report.write_json(&mut output, minify).and_then(|()| {
+        Format::Json { minify, .. } => report.write_json(&mut output, minify).and_then(|()| {
             let end = if options.output.is_none() { "\n" } else { "" };
             output.write_all(end.as_bytes()).map_err(|e| e.to_string())
         }),
@@ -149,48 +201,85 @@ fn scan(options: &Scan) -> Result<i32, String> {
     Ok(if is_met { 0 } else { NOT_MET })
 }
 
-/// Scans multiple PDFs in one long-lived process: reads `"<input.pdf>\t<output.json>"` lines
-/// from stdin and writes `"ok\t<ms>"` or `"error\t<ms>\t<message>"` to stdout.
-fn batch(minify: bool) {
-    use std::io::BufRead;
-    let mut answers = std::io::stdout().lock();
-    for line in std::io::stdin().lock().lines() {
-        let Ok(line) = line else { break };
-        let line = line.trim_end_matches('\r');
-        if line.is_empty() {
+/// Flush each answer before waiting for the next request, including after a bad row.
+fn batch(output: BatchOutput, counts: bool) -> io::Result<()> {
+    // Enough for two long Windows paths encoded as UTF-8, plus a tab.
+    const LIMIT: usize = 256 * 1024;
+    let mut input = io::stdin().lock();
+    let mut answers = BufWriter::new(io::stdout().lock());
+    let mut row = Vec::new();
+    loop {
+        row.clear();
+        // Allow the optional CR and LF in addition to the row.
+        if input
+            .by_ref()
+            .take((LIMIT + 2) as u64)
+            .read_until(b'\n', &mut row)?
+            == 0
+        {
+            return Ok(());
+        }
+        let line = row.strip_suffix(b"\n").unwrap_or(&row);
+        let line = line.strip_suffix(b"\r").unwrap_or(line);
+        if line.is_empty() && matches!(output, BatchOutput::Files { .. }) {
             continue;
         }
         let started = std::time::Instant::now();
-        let result = line
-            .split_once('\t')
-            .ok_or_else(|| format!("expected <input>\\t<output>: {line}"))
-            .and_then(|(input, output)| {
-                let bytes = fs::read(input).map_err(|e| format!("Failed to read {input}: {e}"))?;
-                let file_name = Path::new(input)
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .unwrap_or("document.pdf");
-                let report = Scanner::scan_bytes(&bytes, file_name, Some(input.to_string()))
-                    .map_err(|e| format!("Scan error: {e}"))?;
-                let file = fs::File::create(output)
-                    .map_err(|e| format!("Failed to write the report: {e}"))?;
-                let write_res =
-                    report.write_json(std::io::BufWriter::with_capacity(4 << 20, file), minify);
-                drop_report_fast(report);
-                write_res
-            });
-        let ms = started.elapsed().as_millis();
-        let answer = match result {
-            Ok(()) => format!("ok\t{ms}"),
-            Err(e) => format!("error\t{ms}\t{}", in_one_field(&e)),
+        let result = if line.len() > LIMIT {
+            if !row.ends_with(b"\n") {
+                input.skip_until(b'\n')?;
+            }
+            Err("batch row too long (maximum 256 KiB)".to_string())
+        } else {
+            std::str::from_utf8(line).map_err(|_| "batch row must be UTF-8".to_string())
         };
-        if writeln!(answers, "{answer}")
-            .and_then(|()| answers.flush())
-            .is_err()
-        {
-            break;
+        match output {
+            BatchOutput::Files { minify } => {
+                let response = result.and_then(|line| batch_request(line, minify, counts));
+                let ms = started.elapsed().as_millis();
+                match response {
+                    Ok(()) => writeln!(answers, "ok\t{ms}")?,
+                    Err(e) => writeln!(answers, "error\t{ms}\t{}", in_one_field(&e))?,
+                }
+            }
+            BatchOutput::JsonLines => {
+                let response = result.and_then(|line| {
+                    if line.is_empty() || line.contains('\t') {
+                        return Err("expected one PDF path without tabs".to_string());
+                    }
+                    scan_file(Path::new(line), json_hooks(counts)).map(|(report, _)| report)
+                });
+                write_json_line(&mut answers, response)?;
+            }
+        }
+        answers.flush()?;
+    }
+}
+
+/// Stream the report directly. An I/O failure mid-row is fatal to the stream.
+fn write_json_line(out: &mut impl Write, response: Result<ScanReport, String>) -> io::Result<()> {
+    match response {
+        Ok(report) => {
+            out.write_all(b"{\"ok\":true,\"report\":")?;
+            serde_json::to_writer(&mut *out, &report)?;
+            drop_report_fast(report);
+        }
+        Err(error) => {
+            out.write_all(b"{\"ok\":false,\"error\":")?;
+            serde_json::to_writer(&mut *out, &error)?;
         }
     }
+    out.write_all(b"}\n")
+}
+
+fn batch_request(line: &str, minify: bool, counts: bool) -> Result<(), String> {
+    let (input, output) = line.split_once('\t').ok_or("expected <input>\t<output>")?;
+    let (report, source) = scan_file(Path::new(input), json_hooks(counts))?;
+    let file = report_file(source, Path::new(output))
+        .map_err(|e| format!("Failed to write the report: {e}"))?;
+    let result = report.write_json(BufWriter::with_capacity(4 << 20, file), minify);
+    drop_report_fast(report);
+    result
 }
 
 /// Drops very large report occurrence vectors (including large image-preview snippet groups)

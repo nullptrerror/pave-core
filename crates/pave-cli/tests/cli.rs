@@ -49,6 +49,65 @@ fn help_and_version_are_shown() {
 }
 
 #[test]
+fn counts_only_preserves_everything_except_locations() {
+    for name in [
+        "doc-untagged",
+        "ua2-annotations",
+        "list-labels-in-body",
+        "page-tree-missing-page",
+        "notice-running-headers",
+    ] {
+        let file = fixture(name);
+        let full = pave(&["--check", "wcag", &file]);
+        let counts = pave(&["--counts", "--check", "wcag", "--minify", &file]);
+        assert_eq!(
+            counts.status.code(),
+            full.status.code(),
+            "{name}: {}",
+            stderr(&counts)
+        );
+        let parse = |output: &Output| {
+            let mut report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+            report["scan"]["durationSeconds"] = 0.into();
+            report
+        };
+        let mut expected = parse(&full);
+        expected["detail"] = "counts".into();
+        for issue in expected["issues"].as_array_mut().unwrap() {
+            issue["occurrences"] = serde_json::json!([]);
+        }
+        assert_eq!(parse(&counts), expected, "{name}");
+    }
+}
+
+#[test]
+fn batch_counts_writes_groups_and_empty_places() {
+    let path = temporary("counts.json");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_pave"))
+        .args(["--batch", "--counts", "--minify"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("runs");
+    let mut input = child.stdin.take().expect("pipe");
+    writeln!(
+        input,
+        "{}\t{}",
+        fixture("list-labels-in-body"),
+        path.display()
+    )
+    .unwrap();
+    drop(input);
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success());
+    assert!(stdout(&out).starts_with("ok\t"));
+    let report: serde_json::Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    assert_eq!(report["detail"], "counts");
+    assert_eq!(report["issues"][0]["occurrenceCount"], 2);
+    assert_eq!(report["issues"][0]["occurrences"], serde_json::json!([]));
+}
+
+#[test]
 fn a_report_is_written_as_json() {
     let file = fixture("list-labels-in-body");
     let output = pave(&["--minify", &file]);
@@ -173,6 +232,168 @@ fn several_files_are_checked_at_once() {
     assert_eq!(lines[2], format!("passed\t{good}"));
     let expected = "1 of 3 files passed, 1 did not, 1 could not be scanned\n";
     assert_eq!(summary, expected);
+}
+
+fn batch_rows(rows: &[u8]) -> String {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_pave"))
+        .args(["--batch", "--counts", "--minify"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(rows).unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success());
+    stdout(&output)
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_null_device_accepts_reports() {
+    let out = pave(&[&fixture("doc-untagged"), "-o", "NUL"]);
+    assert!(out.status.success(), "{}", stderr(&out));
+}
+
+#[test]
+fn output_must_not_replace_the_input() {
+    let input = temporary("original.pdf");
+    let bytes = std::fs::read(fixture("doc-untagged")).unwrap();
+    std::fs::write(&input, &bytes).unwrap();
+    let path = input.to_str().unwrap();
+    for mode in ["--text", "--counts", "--minify"] {
+        let output = pave(&[path, "-o", path, mode]);
+        assert_eq!(output.status.code(), Some(1));
+        assert!(stderr(&output).contains("same file"));
+        assert_eq!(std::fs::read(&input).unwrap(), bytes);
+    }
+}
+
+#[test]
+fn batch_rejects_input_aliases_then_replaces_an_old_report() {
+    let input = temporary("batch-source.pdf");
+    let alias = temporary("batch-link.json");
+    let saved = temporary("batch-saved.json");
+    let bytes = std::fs::read(fixture("doc-untagged")).unwrap();
+    std::fs::write(&input, &bytes).unwrap();
+    if alias.exists() {
+        std::fs::remove_file(&alias).unwrap();
+    }
+    std::fs::hard_link(&input, &alias).unwrap();
+    std::fs::write(&saved, vec![b'x'; 32_768]).unwrap();
+    let rows = format!(
+        "{}\t{}\r\n{}\t{}",
+        input.display(),
+        alias.display(),
+        input.display(),
+        saved.display()
+    );
+    let out = batch_rows(rows.as_bytes());
+    let mut lines = out.lines();
+    let first = lines.next().unwrap();
+    assert!(
+        first.starts_with("error\t") && first.contains("same file"),
+        "{first}"
+    );
+    assert!(lines.next().unwrap().starts_with("ok\t"));
+    assert!(lines.next().is_none());
+    assert_eq!(std::fs::read(&input).unwrap(), bytes);
+    let report: serde_json::Value = serde_json::from_slice(&std::fs::read(saved).unwrap()).unwrap();
+    assert_eq!(report["detail"], "counts");
+}
+
+#[test]
+fn malformed_batch_rows_get_one_error_each_and_do_not_end_the_stream() {
+    let saved = temporary("after-malformed.json");
+    let mut rows = b"\r\nbad\xff\tbad.json\r\n".to_vec();
+    rows.extend(std::iter::repeat_n(b'x', 300_000));
+    writeln!(rows).unwrap();
+    writeln!(rows, "{}\t{}", fixture("annot-square-ok"), saved.display()).unwrap();
+    let out = batch_rows(&rows);
+    let lines: Vec<_> = out.lines().collect();
+    assert_eq!(lines.len(), 3);
+    for line in &lines[..2] {
+        assert!(line.starts_with("error\t"));
+        assert_eq!(line.split('\t').count(), 3);
+        assert!(line.len() < 256);
+    }
+    assert!(lines[0].contains("UTF-8"));
+    assert!(lines[1].contains("too long"));
+    assert!(lines[2].starts_with("ok\t"));
+}
+
+#[test]
+fn batch_fails_if_the_reader_closes_the_pipe() {
+    for args in [&["--batch"][..], &["--batch", "--jsonl"]] {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_pave"))
+            .args(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        drop(child.stdout.take());
+        writeln!(child.stdin.take().unwrap(), "{}", fixture("doc-untagged")).unwrap();
+        let output = child.wait_with_output().unwrap();
+        assert_eq!(output.status.code(), Some(1));
+        assert!(stderr(&output).contains("Batch I/O error"));
+    }
+}
+
+#[test]
+fn jsonl_reports_and_recovers_without_creating_files() {
+    for counts in [false, true] {
+        let input = fixture("page-tree-missing-page");
+        let ignored = temporary("jsonl-not-a-destination.json");
+        let mut args = vec!["--batch", "--jsonl"];
+        let mut single = vec![input.as_str(), "--minify"];
+        if counts {
+            args.push("--counts");
+            single.push("--counts");
+        }
+        let mut child = Command::new(env!("CARGO_BIN_EXE_pave"))
+            .args(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut request = child.stdin.take().unwrap();
+        write!(
+            request,
+            "{input}\r\nmissing-\"quote.pdf\n\n{input}\t{}\n",
+            ignored.display()
+        )
+        .unwrap();
+        request.write_all(b"bad\xff\n").unwrap();
+        write!(request, "{input}").unwrap();
+        drop(request);
+        let output = child.wait_with_output().unwrap();
+        assert!(output.status.success());
+        let lines: Vec<serde_json::Value> = stdout(&output)
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(lines.len(), 6);
+        assert!(!ignored.exists());
+        let mut expected: serde_json::Value =
+            serde_json::from_slice(&pave(&single).stdout).unwrap();
+        expected["scan"]["durationSeconds"] = 0.into();
+        for i in [0, 5] {
+            let mut row = lines[i].clone();
+            row["report"]["scan"]["durationSeconds"] = 0.into();
+            assert_eq!(row, serde_json::json!({"ok":true, "report":expected}));
+        }
+        for row in &lines[1..5] {
+            assert_eq!(row["ok"], false);
+            assert!(!row["error"].as_str().unwrap().is_empty());
+            assert_eq!(row.as_object().unwrap().len(), 2);
+        }
+        assert!(lines[1]["error"]
+            .as_str()
+            .unwrap()
+            .contains("missing-\"quote.pdf"));
+        assert!(lines[3]["error"].as_str().unwrap().contains("tab"));
+        assert!(lines[4]["error"].as_str().unwrap().contains("UTF-8"));
+    }
 }
 
 #[test]

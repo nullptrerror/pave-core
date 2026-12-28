@@ -132,7 +132,9 @@ impl Scanner {
         let mut collector = Self::run_checks(&ctx, &model, &content, hooks);
         phase("run_checks");
 
-        collector.name_elements(&model);
+        if collector.lists_locations() {
+            collector.name_elements(&model);
+        }
         phase("name_elements");
 
         drop(model);
@@ -141,7 +143,7 @@ impl Scanner {
         #[cfg(target_arch = "wasm32")]
         drop(content);
         phase("drop_content");
-        if hooks.wants_image_previews() {
+        if collector.lists_locations() && hooks.wants_image_previews() {
             collector.write_image_data(|image| crate::rules::untagged::jpeg(&doc, image));
             phase("write_image_data");
         }
@@ -194,7 +196,8 @@ impl Scanner {
         }
 
         let doc = ctx.doc;
-        let mut collector = IssueCollector::new();
+        let list = hooks.wants_locations();
+        let mut collector = IssueCollector::with_locations(list);
         if metadata_undecodable(doc) {
             collector.add_issue(
                 "file-syntax/metadata-stream",
@@ -296,11 +299,11 @@ impl Scanner {
         if parallel {
             // The structure model keeps what it looked up and belongs to this thread. The checks
             // that do not need it run beside the others.
-            fn collected(check: impl FnOnce(&mut IssueCollector)) -> IssueCollector {
-                let mut collector = IssueCollector::new();
+            let collected = |check: &dyn Fn(&mut IssueCollector)| {
+                let mut collector = IssueCollector::with_locations(list);
                 check(&mut collector);
                 collector
-            }
+            };
             let real_parser = lopdf::real_parser();
             let beside = |check: &dyn Fn(&mut IssueCollector)| {
                 lopdf::set_real_parser(real_parser);
@@ -310,8 +313,11 @@ impl Scanner {
                 let files = scope.spawn(|| beside(&files));
                 let fonts = scope.spawn(|| beside(&fonts));
                 let contrast = scope.spawn(|| beside(&contrast));
-                let (structure, elements, rest) =
-                    (collected(structure), collected(elements), collected(rest));
+                let (structure, elements, rest) = (
+                    collected(&structure),
+                    collected(&elements),
+                    collected(&rest),
+                );
                 [
                     files.join().expect("the check of the files panicked"),
                     structure,

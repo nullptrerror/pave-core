@@ -30,6 +30,14 @@ Each entry in `issues` names one problem and lists where it occurs:
 
 `results` holds one result for each standard. Its `status` is the first of these that one of its findings has: `failed`, `not-checked`, `warning`, and otherwise `passed`. So a file only passes a standard if every check for it could be finished. `scan.engineCompleted` is `false` if any check of the scan was not finished, and `scan.errors` says what was left out.
 
+## Counts by page
+
+With `pave --counts`, `detail` is `"counts"` and every `occurrences` array is empty.
+Use `occurrenceCount` for the total, `pages` for counts by page and
+`documentOccurrences` for findings without a page. The checks and their results
+are the same as in the default `"compact"` report. Only the default includes
+locations, example text and image previews.
+
 ## Comparing reports
 
 Every scan of a file gives the same report. What `pave --minify` prints is the same, byte for byte, as what `scan_pdf_json` returns in WebAssembly, except for two fields:

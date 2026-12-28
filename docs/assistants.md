@@ -27,6 +27,7 @@ It needs no account and no key, and sends nothing over the network.
 
 ```sh
 pave document.pdf --text                       # short summary, best to read first
+pave document.pdf --counts --minify            # issue groups and page counts for triage
 pave document.pdf -o report.json               # everything, with pages and places
 pave out/*.pdf --check pdfua --check wcag      # for tests
 ```
@@ -37,7 +38,11 @@ pave out/*.pdf --check pdfua --check wcag      # for tests
 | 1 | The file cannot be read, or the command line is wrong |
 | 2 | A file fails what `--check` names, or could not be fully checked for it. This is a result, not a crash. |
 
-A report can be long. Read `results` first, then `id`, `status`, `caption` and `occurrenceCount` of each entry in `issues`, and `occurrences` only for the finding that you work on. [Reading a report](report.md) explains all fields.
+For a large report, start with `--counts`. Use `occurrenceCount` and `pages` to prioritize the findings. The empty `occurrences` arrays in this mode say that individual places were omitted. Run the scan again without `--counts` to see specific examples. The file path and scan diagnostics can still contain sensitive information.
+
+To check a collection without writing reports to disk, use [`pave --batch --jsonl --counts`](../crates/pave-cli/README.md#getting-a-report-for-each-file). Send one plain UTF-8 path per line and read one JSON object per request. If `ok` is false, record `error` for that path. Otherwise check `report.scan.engineCompleted` and `report.results`. A batch can exit successfully even if some requests failed.
+
+Read `results` first, then `id`, `status`, `caption` and `occurrenceCount` of each entry in `issues`, and `occurrences` only for the finding that you work on. [Reading a report](report.md) explains all fields.
 
 ## Correct a file
 
