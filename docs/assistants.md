@@ -29,7 +29,7 @@ It needs no account and no key, and sends nothing over the network.
 pave document.pdf --text                       # short summary, best to read first
 pave document.pdf --counts --minify            # issue groups and page counts for triage
 pave document.pdf -o report.json               # everything, with pages and places
-pave out/*.pdf --check pdfua --check wcag      # for tests
+pave out --check pdfua --check wcag            # for tests, with all PDFs of a folder
 ```
 
 | Exit code | Meaning |
@@ -37,6 +37,8 @@ pave out/*.pdf --check pdfua --check wcag      # for tests
 | 0 | Scanned, and passed what `--check` names |
 | 1 | The file cannot be read, or the command line is wrong |
 | 2 | A file fails what `--check` names, or could not be fully checked for it. This is a result, not a crash. |
+
+If a project has files that do not pass yet, do not leave its check out. [A baseline](../crates/pave-cli/README.md#starting-with-files-that-are-not-right-yet) (version 0.5.0 or later) lets the check fail only for new findings. Ask before you write one again: it allows everything that is wrong at that moment.
 
 For a large report, start with `--counts`. Use `occurrenceCount` and `pages` to prioritize the findings. The empty `occurrences` arrays in this mode say that individual places were omitted. Run the scan again without `--counts` to see specific examples. The file path and scan diagnostics can still contain sensitive information.
 

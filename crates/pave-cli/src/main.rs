@@ -7,9 +7,11 @@
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 mod args;
+mod baseline;
 mod summary;
 
-use args::{BatchOutput, Command, Format, Scan, Standard};
+use args::{BatchOutput, Command, Format, Known, Scan, Standard};
+use baseline::Baseline;
 use pave_core::hooks::{DefaultHooks, ScanHooks};
 use pave_core::{ScanReport, Scanner};
 use std::env;
@@ -33,7 +35,35 @@ fn main() {
             eprintln!("Batch I/O error: {e}");
             process::exit(1);
         }),
-        Command::Check { inputs, checks } => process::exit(check(&inputs, &checks)),
+        Command::Check {
+            inputs,
+            checks,
+            known,
+        } => process::exit(check(&inputs, &checks, &known).unwrap_or_else(|e| {
+            eprintln!("{e}");
+            1
+        })),
+        Command::Scan(options) if options.input.is_dir() => {
+            let only_checks = options.output.is_none()
+                && options.format
+                    == Format::Json {
+                        minify: false,
+                        counts: false,
+                    };
+            let result = if options.checks.is_empty() || !only_checks {
+                let folder = options.input.display();
+                Err(format!(
+                    "{folder} is a folder, which needs --check, and cannot have --text, --minify, \
+                     --counts or --output"
+                ))
+            } else {
+                check(&[options.input], &options.checks, &Known::Fail)
+            };
+            process::exit(result.unwrap_or_else(|e| {
+                eprintln!("{e}");
+                1
+            }))
+        }
         Command::Scan(options) => process::exit(scan(&options).unwrap_or_else(|e| {
             eprintln!("{e}");
             1
@@ -68,7 +98,15 @@ fn json_hooks(counts: bool) -> &'static dyn ScanHooks {
 
 fn scan_file(input: &Path, hooks: &dyn ScanHooks) -> Result<(ScanReport, fs::File), String> {
     let path = input.display().to_string();
-    let failed = |e: io::Error| format!("Failed to read {path}: {e}");
+    let failed = |e: io::Error| {
+        // Not every shell fills in the names: PowerShell and cmd do not.
+        let hint = if path.contains('*') {
+            " (give the folder instead, if your shell does not fill in patterns)"
+        } else {
+            ""
+        };
+        format!("Failed to read {path}: {e}{hint}")
+    };
     let mut source = fs::File::open(input).map_err(failed)?;
     let mut bytes = Vec::new();
     source.read_to_end(&mut bytes).map_err(failed)?;
@@ -110,15 +148,61 @@ fn report_file(source: fs::File, path: &Path) -> io::Result<fs::File> {
     Ok(file)
 }
 
+/// `inputs` with the PDFs of each folder in its place, in the same order on every system.
+fn with_folders(inputs: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
+    let mut files = Vec::new();
+    for input in inputs {
+        if !input.is_dir() {
+            files.push(input.clone());
+            continue;
+        }
+        let mut found = Vec::new();
+        let mut folders = vec![input.clone()];
+        while let Some(folder) = folders.pop() {
+            let failed = |e: io::Error| format!("Failed to read {}: {e}", folder.display());
+            for entry in fs::read_dir(&folder).map_err(failed)? {
+                let entry = entry.map_err(failed)?;
+                let path = entry.path();
+                let is_pdf = path
+                    .extension()
+                    .is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
+                // This does not follow a link, which could lead back to a folder above.
+                if entry.file_type().map_err(failed)?.is_dir() {
+                    folders.push(path);
+                } else if is_pdf && !path.is_dir() {
+                    found.push(path);
+                }
+            }
+        }
+        if found.is_empty() {
+            return Err(format!("There is no PDF in {}", input.display()));
+        }
+        found.sort();
+        files.append(&mut found);
+    }
+    Ok(files)
+}
+
 /// `text` without tabs and line breaks, which separate the results.
 fn in_one_field(text: &str) -> String {
     text.replace(['\t', '\n', '\r'], " ")
 }
 
 /// Checks files against standards, writes a line about each, and returns the exit code.
-fn check(inputs: &[PathBuf], checks: &[Standard]) -> i32 {
+fn check(inputs: &[PathBuf], checks: &[Standard], known: &Known) -> Result<i32, String> {
+    // Before the scans, so that a wrong file shows at once.
+    let allowed = match known {
+        Known::Allow(path) => Some(Baseline::read(path, checks)?),
+        Known::Fail | Known::Save(_) => None,
+    };
+    let replaced = match known {
+        Known::Save(path) => Baseline::to_replace(path)?,
+        Known::Fail | Known::Allow(_) => None,
+    };
+    let inputs = &with_folders(inputs)?;
+    let mut saved = Baseline::new(checks);
     let mut lines = std::io::stdout().lock();
-    let (mut unread, mut not_met) = (0, 0);
+    let (mut unread, mut not_met, mut only_known, mut better) = (0, 0, 0, 0);
     for input in inputs {
         let path = in_one_field(&input.display().to_string());
         let line = match scan_file(input, &Counts) {
@@ -131,35 +215,95 @@ fn check(inputs: &[PathBuf], checks: &[Standard]) -> i32 {
                 let wrong: Vec<(&str, String)> = wrong
                     .map(|check| (check.name(), check.status(&report).to_string()))
                     .collect();
+                let findings = baseline::findings(&report, checks);
                 drop_report_fast(report);
+                let has_failed = wrong.iter().any(|(_, status)| status == "failed");
+                let worst = if has_failed { "failed" } else { "not-checked" };
+                let added = allowed.as_ref().map(|b| b.added(input, &findings));
+                if allowed
+                    .as_ref()
+                    .is_some_and(|b| b.allows_more(input, &findings))
+                {
+                    better += 1;
+                }
+                let is_known = match known {
+                    Known::Fail => false,
+                    // Without a finding, nothing says what is known.
+                    Known::Allow(_) => {
+                        !findings.is_empty() && added.as_ref().is_some_and(Vec::is_empty)
+                    }
+                    Known::Save(_) => true,
+                };
+                saved.add(input, findings);
+                let wrong: Vec<String> = wrong
+                    .iter()
+                    .map(|(name, status)| format!("{name}: {status}"))
+                    .collect();
+                let wrong = wrong.join(", ");
                 if wrong.is_empty() {
                     format!("passed\t{path}")
+                } else if is_known {
+                    only_known += 1;
+                    format!("known\t{path}\t{wrong}")
                 } else {
                     not_met += 1;
-                    let has_failed = wrong.iter().any(|(_, status)| status == "failed");
-                    let worst = if has_failed { "failed" } else { "not-checked" };
-                    let wrong: Vec<String> = wrong
-                        .iter()
-                        .map(|(name, status)| format!("{name}: {status}"))
-                        .collect();
-                    format!("{worst}\t{path}\t{}", wrong.join(", "))
+                    let added = added.map_or(String::new(), |a| format!("\t{}", a.join(", ")));
+                    format!("{worst}\t{path}\t{wrong}{added}")
                 }
             }
         };
-        let written = writeln!(lines, "{line}").and_then(|()| lines.flush());
-        if let Err(e) = written {
-            eprintln!("Failed to write the results: {e}");
-            return 1;
-        }
+        writeln!(lines, "{line}")
+            .and_then(|()| lines.flush())
+            .map_err(|e| format!("Failed to write the results: {e}"))?;
     }
     let count = inputs.len();
-    let passed = count - unread - not_met;
-    eprintln!("{passed} of {count} files passed, {not_met} did not, {unread} could not be scanned");
-    match (unread, not_met) {
+    let passed = count - unread - not_met - only_known;
+    match known {
+        Known::Fail => eprintln!(
+            "{passed} of {count} files passed, {not_met} did not, {unread} could not be scanned"
+        ),
+        Known::Allow(_) => eprintln!(
+            "{passed} of {count} files passed, {only_known} only have known findings, \
+             {not_met} have new ones, {unread} could not be scanned"
+        ),
+        Known::Save(path) => {
+            if unread > 0 {
+                return Err(format!(
+                    "The baseline was not written, because {unread} of {count} files could not \
+                     be scanned"
+                ));
+            }
+            saved.write(path)?;
+            let files = saved.len();
+            eprintln!(
+                "Saved the findings of {files} of {count} files to {}",
+                path.display()
+            );
+            let lost = replaced.map_or(0, |old| old.not_in(&saved));
+            if lost > 0 {
+                eprintln!("Files of the old baseline that are not in the new one: {lost}");
+            }
+        }
+    }
+    if better > 0 {
+        eprintln!(
+            "Files with fewer findings than the baseline allows: {better}. Write it again with \
+             --write-baseline, so that they stay away."
+        );
+    }
+    let version = allowed.as_ref().and_then(Baseline::other_version);
+    if let Some(version) = version.filter(|_| not_met > 0) {
+        eprintln!(
+            "The baseline is from PAVE {version}, and this is {}, which can find more in the \
+             same file.",
+            env!("CARGO_PKG_VERSION")
+        );
+    }
+    Ok(match (unread, not_met) {
         (0, 0) => 0,
         (0, _) => NOT_MET,
         _ => 1,
-    }
+    })
 }
 
 /// Scans one file, writes its report, and returns the exit code.

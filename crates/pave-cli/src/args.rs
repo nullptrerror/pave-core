@@ -14,7 +14,8 @@ A file whose metadata says that it is PDF/UA-2 is checked against PDF/UA-2, and
 any other file against PDF/UA-1.
 
 Usage: pave [OPTIONS] <input.pdf>
-       pave --check <STANDARD> <input.pdf> <input.pdf>...
+       pave --check <STANDARD> <input.pdf or folder>...
+       pave --check <STANDARD> --baseline <FILE> <input.pdf or folder>...
        pave --batch [--minify] [--counts]
        pave --batch --jsonl [--counts]
 
@@ -27,9 +28,17 @@ Options:
       --check <STANDARD>  Exit with code 2 if the file fails this standard or
                           could not be fully checked for it: pdfua, wcag or
                           quality. Can be given more than once. With several
-                          files, write a line for each instead of a report:
-                          its result (passed, failed, not-checked or error),
-                          its path, and what is wrong, with tabs between them
+                          files or a folder, which stands for all PDFs in it
+                          and below, write a line for each file instead of a
+                          report: its result (passed, failed, not-checked or
+                          error), its path, and what is wrong, with tabs
+                          between them
+      --write-baseline <FILE>
+                          With --check, save what is wrong with the files now
+                          and exit with code 0
+      --baseline <FILE>   With --check, only fail for what is not in this file.
+                          The result of a file is then also known, if nothing
+                          is new, and a last field of its line has what is new
       --batch             Scan the \"<input.pdf><tab><output.json>\" lines from
                           standard input
       --jsonl             With --batch, read one PDF path per line and print
@@ -38,7 +47,8 @@ Options:
   -V, --version           Show the version
 
 Exit codes:
-  0  Scanned and passed any standards given with --check, or batch finished
+  0  Scanned and passed any standards given with --check, or nothing is new
+     with --baseline, or batch finished
   1  Invalid arguments, scan error outside batch mode, or stream I/O error
   2  A file fails a standard given with --check, or could not be fully checked
      for it
@@ -123,7 +133,19 @@ pub enum Command {
     Check {
         inputs: Vec<PathBuf>,
         checks: Vec<Standard>,
+        known: Known,
     },
+}
+
+/// What to do with findings that a project knows about already.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Known {
+    /// They fail like all others.
+    Fail,
+    /// Those in this baseline do not fail.
+    Allow(PathBuf),
+    /// All of now are written to this baseline.
+    Save(PathBuf),
 }
 
 /// Reads the arguments that follow the name of the program.
@@ -134,6 +156,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
     let mut counts = false;
     let mut jsonl = false;
     let mut checks = Vec::new();
+    let mut known = Known::Fail;
     while let Some(arg) = args.next() {
         let option = arg.to_str().filter(|a| !only_files && a.starts_with('-'));
         match option {
@@ -157,6 +180,16 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
                 ))?;
                 checks.push(standard);
             }
+            Some(name @ ("--baseline" | "--write-baseline")) => {
+                let file = args.next().ok_or(format!("{name} needs a file name"))?;
+                if known != Known::Fail {
+                    return Err("Only one baseline can be given".to_string());
+                }
+                known = match name {
+                    "--baseline" => Known::Allow(file.into()),
+                    _ => Known::Save(file.into()),
+                };
+            }
             Some(other) => return Err(format!("Unknown argument: {other}")),
             None => inputs.push(PathBuf::from(arg)),
         }
@@ -165,7 +198,8 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
         return Err("--jsonl needs --batch".to_string());
     }
     if batch {
-        if !inputs.is_empty() || output.is_some() || text || !checks.is_empty() {
+        let other = output.is_some() || text || !checks.is_empty() || known != Known::Fail;
+        if !inputs.is_empty() || other {
             return Err(
                 "--batch can only be combined with --minify, --counts and --jsonl".to_string(),
             );
@@ -183,7 +217,20 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
     if text && minify {
         return Err("--text and --minify cannot be combined".to_string());
     }
-    if inputs.len() > 1 {
+    if known != Known::Fail {
+        if checks.is_empty() {
+            return Err("A baseline can only be given with --check".to_string());
+        }
+        if text || minify || counts || output.is_some() {
+            return Err(
+                "--text, --minify, --counts and --output cannot be used with a baseline"
+                    .to_string(),
+            );
+        }
+        if inputs.is_empty() {
+            return Err("No file to scan was given".to_string());
+        }
+    } else if inputs.len() > 1 {
         if checks.is_empty() {
             return Err("Several files can only be given with --check".to_string());
         }
@@ -193,7 +240,13 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
         if text || minify || output.is_some() {
             return Err("--text, --minify and --output need a single file".to_string());
         }
-        return Ok(Command::Check { inputs, checks });
+    }
+    if inputs.len() > 1 || known != Known::Fail {
+        return Ok(Command::Check {
+            inputs,
+            checks,
+            known,
+        });
     }
     Ok(Command::Scan(Scan {
         input: inputs.pop().ok_or("No file to scan was given")?,
@@ -271,8 +324,24 @@ mod tests {
         let several = Command::Check {
             inputs: vec!["a.pdf".into(), "b.pdf".into()],
             checks: vec![Standard::PdfUa],
+            known: Known::Fail,
         };
         assert_eq!(read("a.pdf --check pdfua b.pdf"), Ok(several));
+        // With a baseline, one file gives a line as well.
+        for (option, known) in [
+            ("--baseline", Known::Allow("b.json".into())),
+            ("--write-baseline", Known::Save("b.json".into())),
+        ] {
+            let one = Command::Check {
+                inputs: vec!["a.pdf".into()],
+                checks: vec![Standard::Wcag],
+                known,
+            };
+            assert_eq!(
+                read(&format!("a.pdf {option} b.json --check wcag")),
+                Ok(one)
+            );
+        }
     }
 
     #[test]
@@ -288,6 +357,27 @@ mod tests {
                 "--counts needs a single file or --batch",
             ),
             ("--jsonl a.pdf", "--jsonl needs --batch"),
+            (
+                "a.pdf --baseline b.json",
+                "A baseline can only be given with --check",
+            ),
+            ("a.pdf --baseline", "--baseline needs a file name"),
+            (
+                "--check wcag --baseline b.json",
+                "No file to scan was given",
+            ),
+            (
+                "a.pdf --check wcag --baseline b.json --write-baseline b.json",
+                "Only one baseline can be given",
+            ),
+            (
+                "a.pdf --check wcag --baseline b.json --text",
+                "--text, --minify, --counts and --output cannot be used with a baseline",
+            ),
+            (
+                "--batch --baseline b.json",
+                "--batch can only be combined with --minify, --counts and --jsonl",
+            ),
             ("a.pdf --mini", "Unknown argument: --mini"),
             ("a.pdf -o", "-o needs a file name"),
             (

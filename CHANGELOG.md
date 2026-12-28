@@ -4,6 +4,10 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ## Unreleased
 
+- **Start checking with the PDFs that you have.** Until now, `--check` failed as long as anything in a file was wrong, so a project with older documents could not use it to notice new problems. `--write-baseline` saves what is wrong today, and `--baseline` then only fails for what is new. The GitHub Action has the input `baseline` and the output `known`. The file is the same on Windows, macOS and Linux, and [the guide](https://github.com/nullptrerror/pave-core/blob/main/crates/pave-cli/README.md#starting-with-files-that-are-not-right-yet) says what it can and cannot notice. Checks without a baseline work as before.
+
+- **Check a whole folder.** `pave docs --check pdfua` checks all PDFs in a folder and below. This works the same in every shell. PowerShell and cmd do not fill in patterns such as `docs/*.pdf`, so the example in the guide failed there, and Windows does not start a program with some hundred long names.
+
 - **A notice read as just a title.** The new `artifact-text/only-sentence` warning highlights a sentence marked as decoration just below the title of a one-page notice. If the sentence gives readers an instruction or other information, tag it as a paragraph. Leave decorative text as an artifact. This advice leaves PDF/UA and WCAG results unchanged.
 
 - **Headers and footers without a label.** The new `pagination-subtype/missing` warning highlights repeated text or advancing page numbers already marked as pagination artifacts in PDF/UA-1. If the text is a running header or footer, keep it as an artifact and add the appropriate subtype. The report shows the page, margin and text to review. PDF/UA and WCAG results are unchanged.

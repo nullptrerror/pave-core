@@ -26,12 +26,12 @@ pave document.pdf -o report.json     # JSON report in a file
 pave document.pdf --text             # short summary for people
 pave document.pdf --counts --minify  # JSON with groups and counts by page
 pave document.pdf --check pdfua      # exit code 2 unless the file passes PDF/UA
-pave docs/*.pdf --check wcag         # the same for several files, with a line about each
+pave docs --check wcag               # the same for all PDFs in a folder, with a line about each
 ```
 
 | Exit code | Meaning |
 | --- | --- |
-| 0 | All files were scanned. With `--check`, none of them has a failure or an unfinished check for the standards given. |
+| 0 | All files were scanned. With `--check`, none of them has a failure or an unfinished check for the standards given, or none that is new with `--baseline`. |
 | 1 | A file cannot be scanned, the report cannot be written, or an option is wrong. |
 | 2 | With `--check`: a file fails one of the standards, or could not be fully checked for it. |
 
@@ -42,7 +42,7 @@ report when you need examples or exact locations. It works with `--minify`,
 
 ## Checking many files
 
-With several files, `--check` writes a line for each file instead of a report. A line has the result, the path, and the standards that are not met, with tabs between them:
+With several files or a folder, `--check` writes a line for each file instead of a report. A folder stands for all PDFs in it and in the folders below. It works in every shell, while PowerShell and cmd do not fill in patterns such as `docs/*.pdf`. (Folders need version 0.5.0.) A line has the result, the path, and the standards that are not met, with tabs between them:
 
 ```text
 passed	docs/guide.pdf
@@ -52,6 +52,32 @@ error	docs/broken.pdf	Scan error: The file cannot be read as a PDF: ...
 ```
 
 The exit code is 0 only if all files passed.
+
+## Starting with files that are not right yet
+
+Few documents pass when they are checked for the first time. A baseline keeps what is wrong with them today, so that a check only fails if something new comes. Version 0.5.0 is the first one with this.
+
+```sh
+pave docs --check pdfua --check wcag --write-baseline pave-baseline.json
+pave docs --check pdfua --check wcag --baseline pave-baseline.json
+```
+
+Run the first line once and commit the file. Run the second one in your tests. A file that has nothing new then gets the result `known`, and one that has gets a last field that names it:
+
+```text
+passed	docs/guide.pdf
+known	docs/report.pdf	pdfua: failed, wcag: failed
+failed	docs/form.pdf	pdfua: failed	figure-alt/missing: 3 (1 known)
+```
+
+- **`known` does not mean `passed`.** The file still does not meet the standard. The baseline is a list of what is left to do: correct a file, and write the baseline again. PAVE says when it allows more than it has to.
+- **PAVE compares how many places each finding has in a file.** If you correct one place and the same finding comes at another, the number stays the same, and the check does not notice.
+- **A file that is not in the baseline has to pass.** That includes new files, and files with a new name.
+- **Names count from the folder in which you start `pave`,** with `/` on every system. So a baseline from Windows also works on Linux.
+- **An unfinished check can be known too.** It has a name such as `page-content/not-checked`, and nobody knows what it would have found.
+- **A new version of PAVE can find more in the same file.** Write the baseline again after an update, and look at what is new in it.
+
+`--write-baseline` replaces a baseline, but no other file. It writes nothing if one of the files cannot be scanned.
 
 ## Getting a report for each file
 
@@ -102,11 +128,12 @@ The action is in the [GitHub Marketplace](https://github.com/marketplace/actions
 
 | Input | |
 | --- | --- |
-| `files` | Names and patterns, one on each line. A line with `!` leaves files out. A pattern without a file is an error, so that a wrong path does not look like a success. |
+| `files` | Names and patterns, one on each line. From version 0.5.0 on, a folder stands for all PDFs in it and below. A line with `!` leaves files out. A pattern without a file is an error, so that a wrong path does not look like a success. |
 | `standards` | What each file has to meet: `pdfua`, `wcag` or `quality`. Without this input, it is `pdfua wcag`. |
+| `baseline` | A file from [`--write-baseline`](https://github.com/nullptrerror/pave-core/blob/main/crates/pave-cli/README.md#starting-with-files-that-are-not-right-yet). The step then only fails for new findings. Write it in the main folder of the repository, with the same standards and with names such as `docs/guide.pdf`. From version 0.5.0 on. |
 | `version` | The version of `pave`. Without this input, it is the version of the action. |
 
-The outputs `passed` and `failed` are numbers of files. Later steps can use the program `pave`, and without `files` the action only installs it. It runs on Linux, macOS and Windows.
+The outputs `passed`, `known` and `failed` are numbers of files. `known` counts those with no other findings than the baseline. Later steps can use the program `pave`, and without `files` the action only installs it. It runs on Linux, macOS and Windows.
 
 ## More
 

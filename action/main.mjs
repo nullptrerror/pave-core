@@ -12,6 +12,7 @@ import {
   globSync,
   mkdtempSync,
   readFileSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -95,8 +96,18 @@ async function install(version) {
   return program;
 }
 
-/** The files of a pattern. GitHub only knows names with `/`. */
-const glob = (pattern) => globSync(pattern).map((file) => file.replaceAll(sep, '/'));
+/** All PDFs in a folder and below. */
+const pdfsIn = (folder) =>
+  globSync('**/*', { cwd: folder })
+    .filter((file) => /\.pdf$/i.test(file))
+    .map((file) => join(folder, file))
+    .filter((file) => !statSync(file).isDirectory());
+
+/** The files of a pattern, or of a folder. GitHub only knows names with `/`. */
+const glob = (pattern) =>
+  globSync(pattern)
+    .flatMap((file) => (statSync(file).isDirectory() ? pdfsIn(file) : [file]))
+    .map((file) => file.replaceAll(sep, '/'));
 
 /** The files of the patterns, without those of the patterns that start with `!`. */
 function matching(patterns) {
@@ -128,12 +139,14 @@ function parts(files) {
 }
 
 /** What `pave` says about each file, as `{ result, file, detail }`. */
-function check(program, files, standards) {
+function check(program, files, standards, baseline) {
   const options = standards.flatMap((standard) => ['--check', standard]);
+  if (baseline) options.push('--baseline', baseline);
   const results = [];
+  const hints = new Set();
   for (const part of parts(files)) {
-    // `pave` only writes a line for each file if there are several.
-    const names = part.length === 1 ? [part[0], part[0]] : part;
+    // Without a baseline, `pave` only writes a line for each file if there are several.
+    const names = part.length === 1 && !baseline ? [part[0], part[0]] : part;
     const { stdout, stderr, status, error } = spawnSync(program, [...names, ...options], {
       encoding: 'utf8',
       maxBuffer: 1 << 30,
@@ -141,12 +154,16 @@ function check(program, files, standards) {
     if (error) throw error;
     const found = lines(stdout).map((line) => line.split('\t'));
     if (found.length !== names.length) throw new Error(`pave stopped (${status}): ${stderr}`);
-    for (const [result, file, detail = ''] of found.slice(0, part.length)) {
+    for (const [result, file, detail = '', added = ''] of found.slice(0, part.length)) {
       // `pdfua: failed, wcag: not-checked`, or the message of an error
       const text = detail.replace(/(pdfua|wcag|quality)(?=: )/g, (name) => STANDARDS[name]);
-      results.push({ result, file, detail: result === 'error' ? detail : text });
+      const all = added ? `${text}. New: ${added}` : text;
+      results.push({ result, file, detail: result === 'error' ? detail : all });
     }
+    // The first line has the numbers of this part. The others are about the baseline.
+    if (baseline) for (const hint of lines(stderr).slice(1)) hints.add(hint);
   }
+  for (const hint of hints) console.log(hint);
   return results;
 }
 
@@ -157,7 +174,9 @@ const forTable = (text) => text.replace(/[\\|`*_<>[\]]/g, '\\$&');
 
 /** Shows the results in the log, as annotations, and as the summary of the job. */
 function show(program, results) {
-  const wrong = results.filter(({ result }) => result !== 'passed');
+  const passed = results.filter(({ result }) => result === 'passed');
+  const known = results.filter(({ result }) => result === 'known');
+  const wrong = results.filter(({ result }) => result !== 'passed' && result !== 'known');
   for (const { result, file, detail } of results) {
     console.log(`${result}  ${file}${detail && `  (${detail})`}`);
   }
@@ -171,14 +190,15 @@ function show(program, results) {
     console.log(`${report.stdout.trimEnd()}\n::${token}::\n::endgroup::`);
   }
   if (process.env.GITHUB_OUTPUT) {
-    const counts = `passed=${results.length - wrong.length}\nfailed=${wrong.length}\n`;
+    const counts = `passed=${passed.length}\nknown=${known.length}\nfailed=${wrong.length}\n`;
     appendFileSync(process.env.GITHUB_OUTPUT, counts);
   }
-  const total = `${results.length - wrong.length} of ${results.length} files passed.`;
+  const allowed = known.length ? ` ${known.length} only have known findings.` : '';
+  const total = `${passed.length} of ${results.length} files passed.${allowed}`;
   console.log(total);
   if (process.env.GITHUB_STEP_SUMMARY) {
     // A summary has room for 1 MiB. The files with problems come first.
-    const shown = [...wrong, ...results.filter(({ result }) => result === 'passed')].slice(0, 1000);
+    const shown = [...wrong, ...known, ...passed].slice(0, 1000);
     const rows = shown.map(
       ({ result, file, detail }) => `| ${forTable(file)} | ${result} | ${forTable(detail)} |`,
     );
@@ -199,11 +219,15 @@ try {
   const patterns = lines(input('files'));
   // Before the download, so that a wrong pattern shows at once.
   const files = matching(patterns);
+  const baseline = input('baseline');
+  if (baseline && !existsSync(baseline)) throw new Error(`There is no baseline ${baseline}`);
   if (patterns.length && !files.length) throw new Error('All files are left out');
   if (files.length && !standards.length) throw new Error('No standards are given');
 
   const program = await install(version);
-  if (files.length && !show(program, check(program, files, standards))) process.exitCode = 1;
+  if (files.length && !show(program, check(program, files, standards, baseline))) {
+    process.exitCode = 1;
+  }
 } catch (error) {
   console.log(`::error title=PAVE::${forCommand(error.message)}`);
   process.exitCode = 1;

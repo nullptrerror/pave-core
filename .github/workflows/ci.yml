@@ -153,6 +153,9 @@ jobs:
       - name: Build pave-cli and the examples for the comparison
         run: cargo build --release -p pave-cli -p pave-core --bins --example large_document --example page_leaves
 
+      - name: Run the GitHub Action with this program
+        run: node --test scripts/action.test.mjs
+
       - name: Build pave-wasm (nodejs)
         run: wasm-pack build crates/pave-wasm --target nodejs --scope nxf --out-dir pkg
 

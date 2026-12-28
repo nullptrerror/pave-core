@@ -8,14 +8,20 @@ branding:
 inputs:
   files:
     description: >-
-      The files, one name or pattern on each line. `docs/**/*.pdf` has all PDFs below a folder, and a
-      line that starts with `!` leaves files out. Without files, the action only installs `pave`.
+      The files, one name, folder or pattern on each line. A folder such as `docs` stands for all PDFs
+      in it and below, and a line that starts with `!` leaves files out. Without files, the action only installs `pave`.
     required: false
     default: ''
   standards:
     description: The standards that each file has to meet, out of pdfua, wcag and quality
     required: false
     default: pdfua wcag
+  baseline:
+    description: >-
+      A file with the findings that are known, from `pave --write-baseline`. The check then only fails
+      for new ones.
+    required: false
+    default: ''
   version:
     description: The version of PAVE. The default is the version of the action.
     required: false
@@ -24,6 +30,8 @@ inputs:
 outputs:
   passed:
     description: How many files meet all standards
+  known:
+    description: How many files do not, but have no other findings than the baseline
   failed:
     description: How many files do not, or could not be checked
 

@@ -404,6 +404,7 @@ dependencies = [
  "mimalloc",
  "pave-core",
  "same-file",
+ "serde",
  "serde_json",
 ]
 

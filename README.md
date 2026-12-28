@@ -42,8 +42,10 @@ All of them have the same checks and write the same report. [CHANGELOG.md](CHANG
 pave document.pdf --text             # short summary for people
 pave document.pdf --counts --minify  # JSON with groups and counts by page
 pave document.pdf -o report.json     # full report
-pave docs/*.pdf --check pdfua        # exit code 2 if one of the files fails PDF/UA
+pave docs --check pdfua              # exit code 2 if a PDF in this folder fails PDF/UA
 ```
+
+Your PDFs have problems already? [A baseline](crates/pave-cli/README.md#starting-with-files-that-are-not-right-yet) keeps what is known, so that a check only fails if something new comes.
 
 ## What it checks
 

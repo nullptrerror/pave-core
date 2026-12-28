@@ -291,6 +291,20 @@ jobs:
         with:
           files: fixtures/pdfs/clean.pdf
 
+      - name: Write a baseline
+        run: pave fixtures/pdfs/doc-no-title.pdf --check pdfua --check wcag --write-baseline baseline.json
+
+      - name: Check a PDF whose findings are known
+        id: known
+        uses: ./
+        with:
+          files: fixtures/pdfs/doc-no-title.pdf
+          baseline: baseline.json
+
+      - name: Its findings are known, and did not pass
+        shell: bash
+        run: test '${{ steps.known.outputs.passed }} ${{ steps.known.outputs.known }}' = '0 1'
+
       - name: Run the programs on old versions of Linux and on Alpine
         if: runner.os == 'Linux'
         run: |
