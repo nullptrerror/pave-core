@@ -24,7 +24,9 @@ This is advice for review. It does not change PDF/UA or WCAG results.
 
 ### Faster checks on short multipage documents
 
-PAVE does less repeated work when collecting text and starts fewer workers for page checks. The [measurements](https://github.com/nullptrerror/pave-core/pull/277) showed the clearest improvement on short multipage documents. Overall time on 501 public PDFs was about the same as in 0.4.0.
+PAVE does less repeated work when collecting text and starts fewer workers for page checks. The [measurements](https://github.com/nullptrerror/pave-core/pull/277) showed the clearest improvement on short multipage documents.
+
+Overall speed was about the same. In [five runs per release](https://github.com/nullptrerror/pave-core/actions/runs/52253846556), one process with four processors wrote full reports for the same 501 public PDFs. The median time was 6.01 seconds in 0.4.1 (5.97 to 6.03) and 6.03 seconds in 0.4.0 (6.02 to 6.06). Median peak memory was 270 MB and 272 MB respectively.
 
 We compared 1,591 full reports before and after the optimization. All findings and locations matched. The report format and command-line options are unchanged.
 
