@@ -2,19 +2,38 @@
 
 Changes that matter to people who use `pave`, the Rust crate or the npm package. `docs/release.md` says how a release is made.
 
-## Unreleased
+## 0.5.0
 
-- **Start checking with the PDFs that you have.** Until now, `--check` failed as long as anything in a file was wrong, so a project with older documents could not use it to notice new problems. `--write-baseline` saves what is wrong today, and `--baseline` then only fails for what is new. The GitHub Action has the input `baseline` and the output `known`. The file is the same on Windows, macOS and Linux, and [the guide](https://github.com/nullptrerror/pave-core/blob/main/crates/pave-cli/README.md#starting-with-files-that-are-not-right-yet) says what it can and cannot notice. Checks without a baseline work as before.
+### Start checking with the PDFs that you have
 
-- **Check a whole folder.** `pave docs --check pdfua` checks all PDFs in a folder and below. This works the same in every shell. PowerShell and cmd do not fill in patterns such as `docs/*.pdf`, so the example in the guide failed there, and Windows does not start a program with some hundred long names.
+Until now, `--check` failed as long as anything in a file was wrong, so a project with older documents could not use it to notice new problems. Now you can save what is wrong today, and the check only fails for what is new:
 
-- **A notice read as just a title.** The new `artifact-text/only-sentence` warning highlights a sentence marked as decoration just below the title of a one-page notice. If the sentence gives readers an instruction or other information, tag it as a paragraph. Leave decorative text as an artifact. This advice leaves PDF/UA and WCAG results unchanged.
+```sh
+pave docs --check pdfua --check wcag --write-baseline pave-baseline.json
+pave docs --check pdfua --check wcag --baseline pave-baseline.json
+```
 
-- **Headers and footers without a label.** The new `pagination-subtype/missing` warning highlights repeated text or advancing page numbers already marked as pagination artifacts in PDF/UA-1. If the text is a running header or footer, keep it as an artifact and add the appropriate subtype. The report shows the page, margin and text to review. PDF/UA and WCAG results are unchanged.
+A file without anything new gets the result `known`. That is not `passed`: the file still does not meet the standard. The GitHub Action has the input `baseline` and the output `known`. [The guide](https://github.com/nullptrerror/pave-core/blob/main/crates/pave-cli/README.md#starting-with-files-that-are-not-right-yet) says what a baseline can and cannot notice. Checks without a baseline work as before.
+
+### Check a whole folder
+
+`pave docs --check pdfua` checks all PDFs in a folder and below, and the GitHub Action takes folders too. This works the same in every shell. PowerShell and cmd do not fill in patterns such as `docs/*.pdf`, so the example in the guide failed there, and Windows does not start a program with some hundred long names.
+
+### More to look at
+
+These four warnings ask a person to look. They leave the results for PDF/UA and WCAG unchanged.
+
+- **A notice read as just a title.** The new `artifact-text/only-sentence` warning highlights a sentence marked as decoration just below the title of a one-page notice. If the sentence gives readers an instruction or other information, tag it as a paragraph. Leave decorative text as an artifact.
+
+- **Headers and footers without a label.** The new `pagination-subtype/missing` warning highlights repeated text or advancing page numbers already marked as pagination artifacts in PDF/UA-1. If the text is a running header or footer, keep it as an artifact and add the appropriate subtype. The report shows the page, margin and text to review.
 
 - **A background announced as a graphic.** The new `figure-background/paragraph` warning highlights a solid rectangle tagged as a Figure behind a paragraph. If it is decoration, mark only the rectangle as an artifact. Keep the paragraph tagged. If the colour conveys meaning, keep the Figure and explain that meaning in words.
 
-- **A word tagged as a figure.** The new `drawn-text/inline-figure` warning highlights a row of outlines next to paragraph text when each shape appears to represent a character in the alternative text. Check whether the drawing is a word in the sentence. Keep meaningful icons as figures. This advice leaves PDF/UA and WCAG results unchanged.
+- **A word tagged as a figure.** The new `drawn-text/inline-figure` warning highlights a row of outlines next to paragraph text when each shape appears to represent a character in the alternative text. Check whether the drawing is a word in the sentence. Keep meaningful icons as figures.
+
+### The same report on every system
+
+Each change of PAVE now has to give the same reports, byte for byte, on Windows, macOS and Linux, and on ARM. Before, only Linux on x86-64 and WebAssembly were compared.
 
 ## 0.4.1
 

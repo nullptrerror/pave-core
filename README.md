@@ -30,7 +30,7 @@ A check of a PDF should be quick, and its result should not depend on where you 
 | --- | --- | --- |
 | Browser, without an installation | [pave.nxf.ai](https://pave.nxf.ai) | |
 | Command line | Homebrew, Scoop, Docker, `pip install pave-cli`, `cargo binstall pave-cli`, or a program from the [releases](https://github.com/nullptrerror/pave-core/releases/latest) | [pave](crates/pave-cli/README.md#installation) |
-| GitHub Actions | `uses: nullptrerror/pave-core@v0.4.1` | [In GitHub Actions](crates/pave-cli/README.md#in-github-actions) and [Marketplace](https://github.com/marketplace/actions/check-the-accessibility-of-pdfs-with-pave) |
+| GitHub Actions | `uses: nullptrerror/pave-core@v0.5.0` | [In GitHub Actions](crates/pave-cli/README.md#in-github-actions) and [Marketplace](https://github.com/marketplace/actions/check-the-accessibility-of-pdfs-with-pave) |
 | JavaScript, in browsers and Node.js | `npm install @nxf/pave-core` | [@nxf/pave-core](crates/pave-wasm/README.md) |
 | Rust | `cargo add pave-core` | [pave-core](crates/pave-core/README.md) and [docs.rs](https://docs.rs/pave-core) |
 

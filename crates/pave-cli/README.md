@@ -42,7 +42,7 @@ report when you need examples or exact locations. It works with `--minify`,
 
 ## Checking many files
 
-With several files or a folder, `--check` writes a line for each file instead of a report. A folder stands for all PDFs in it and in the folders below. It works in every shell, while PowerShell and cmd do not fill in patterns such as `docs/*.pdf`. (Folders need version 0.5.0.) A line has the result, the path, and the standards that are not met, with tabs between them:
+With several files or a folder, `--check` writes a line for each file instead of a report. A folder stands for all PDFs in it and in the folders below. It works in every shell, while PowerShell and cmd do not fill in patterns such as `docs/*.pdf`. A line has the result, the path, and the standards that are not met, with tabs between them:
 
 ```text
 passed	docs/guide.pdf
@@ -55,7 +55,7 @@ The exit code is 0 only if all files passed.
 
 ## Starting with files that are not right yet
 
-Few documents pass when they are checked for the first time. A baseline keeps what is wrong with them today, so that a check only fails if something new comes. Version 0.5.0 is the first one with this.
+Few documents pass when they are checked for the first time. A baseline keeps what is wrong with them today, so that a check only fails if something new comes.
 
 ```sh
 pave docs --check pdfua --check wcag --write-baseline pave-baseline.json
@@ -118,7 +118,7 @@ to read standard input or write standard output exits with code 1.
 The action is in the [GitHub Marketplace](https://github.com/marketplace/actions/check-the-accessibility-of-pdfs-with-pave). This step fails if one of the files does not meet the standards. It lists the results in the summary of the job, and the findings of these files in the log:
 
 ```yaml
-- uses: nullptrerror/pave-core@v0.4.1
+- uses: nullptrerror/pave-core@v0.5.0
   with:
     files: |
       docs/**/*.pdf
@@ -128,9 +128,9 @@ The action is in the [GitHub Marketplace](https://github.com/marketplace/actions
 
 | Input | |
 | --- | --- |
-| `files` | Names and patterns, one on each line. From version 0.5.0 on, a folder stands for all PDFs in it and below. A line with `!` leaves files out. A pattern without a file is an error, so that a wrong path does not look like a success. |
+| `files` | Names and patterns, one on each line. A folder stands for all PDFs in it and below. A line with `!` leaves files out. A pattern without a file is an error, so that a wrong path does not look like a success. |
 | `standards` | What each file has to meet: `pdfua`, `wcag` or `quality`. Without this input, it is `pdfua wcag`. |
-| `baseline` | A file from [`--write-baseline`](https://github.com/nullptrerror/pave-core/blob/main/crates/pave-cli/README.md#starting-with-files-that-are-not-right-yet). The step then only fails for new findings. Write it in the main folder of the repository, with the same standards and with names such as `docs/guide.pdf`. From version 0.5.0 on. |
+| `baseline` | A file from [`--write-baseline`](https://github.com/nullptrerror/pave-core/blob/main/crates/pave-cli/README.md#starting-with-files-that-are-not-right-yet). The step then only fails for new findings. Write it in the main folder of the repository, with the same standards and with names such as `docs/guide.pdf`. |
 | `version` | The version of `pave`. Without this input, it is the version of the action. |
 
 The outputs `passed`, `known` and `failed` are numbers of files. `known` counts those with no other findings than the baseline. Later steps can use the program `pave`, and without `files` the action only installs it. It runs on Linux, macOS and Windows.
