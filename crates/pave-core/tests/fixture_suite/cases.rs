@@ -1650,6 +1650,35 @@ fixtures! { structure;
     "list-tagging-split" => "a list with the labels 1. and 2. and right after it a list with the labels 3. and 4.", || {
         let mut d = basic(); for (y, labels) in [(620.0, ["1.", "2."]), (580.0, ["3.", "4."])] { let l = labelled_list(&mut d, None, y, &labels); d.set(l, "A", list_numbering("Decimal")); } d.finish()
     };
+    "list-tagging-continuation" => "two indented continuations outside the bodies of consecutively numbered list items", || {
+        let mut d = basic();
+        for (i, y) in [(1, 620.0), (2, 572.0), (3, 524.0)] {
+            let l = labelled_list(&mut d, None, y, &[&format!("{i}.")]);
+            d.set(l, "A", list_numbering("Decimal"));
+            if i < 3 {
+                let p = d.elem(None, "P");
+                d.text(p, 0, 110.5, y - 18.0, 12.0, "Keep this part with the item.");
+            }
+        }
+        d.finish()
+    };
+    "list-tagging-interruption-ok" => "a continuation inside its list item and a separate paragraph at the margin between lists", || {
+        let mut d = basic();
+        let list = d.elem(None, "L");
+        d.set(list, "A", list_numbering("Decimal"));
+        let item = d.elem(Some(list), "LI");
+        let label = d.elem(Some(item), "Lbl");
+        d.text(label, 0, 72.0, 620.0, 12.0, "1.");
+        let body = d.elem(Some(item), "LBody");
+        for (y, text) in [(620.0, "Item"), (602.0, "Keep this part with the item.")] {
+            let p = d.elem(Some(body), "P");
+            d.text(p, 0, 110.0, y, 12.0, text);
+        }
+        d.para(None, 0, 580.0, "The next steps apply to everyone.");
+        let next = labelled_list(&mut d, None, 550.0, &["2.", "3."]);
+        d.set(next, "A", list_numbering("Decimal"));
+        d.finish()
+    };
     "list-tagging-blanks" => "with empty paragraphs between them: three numbered paragraphs, and three lists that count from 1 to 6", || {
         let mut d = basic(); for (i, y) in [(1, 620.0), (2, 600.0), (3, 580.0)] { d.para(None, 0, y, &format!("{i}. Item")); d.para(None, 0, y - 10.0, " "); }
         d.para(None, 0, 560.0, "A paragraph before the lists.");

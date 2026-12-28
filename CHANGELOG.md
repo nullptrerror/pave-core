@@ -2,6 +2,10 @@
 
 Changes that matter to people who use `pave`, the Rust crate or the npm package. `docs/release.md` says how a release is made.
 
+## Unreleased
+
+- Review paragraphs that may have slipped out of a numbered list. When numbering continues and the paragraph lines up with the item text, `list-tagging/continuation` highlights the paragraph to check. This advice does not change PDF/UA or WCAG results.
+
 ## 0.4.0
 
 PAVE can now stream one JSON report or error per PDF to standard output without creating report files. This release also finds more navigation problems and makes it easier to tell which findings need human review.

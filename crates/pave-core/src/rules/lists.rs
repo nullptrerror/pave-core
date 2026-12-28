@@ -13,7 +13,7 @@
 
 use crate::collector::IssueCollector;
 use crate::content_model::PageContent;
-use crate::models::Occurrence;
+use crate::models::{Bounds, Occurrence};
 use crate::pdf_utils::get_name_string;
 use crate::rules::readable::Readable;
 use crate::rules::text::{page_by_number, sequence_text, Extent};
@@ -668,6 +668,83 @@ impl Run {
     }
 }
 
+/// The label and body of an item must be visible together on the paragraph's page.
+fn item_bounds(model: &StructureModel, item: usize, page: u32) -> Option<(Bounds, Bounds)> {
+    let part = |role: &str| {
+        let mut kids = model
+            .kid_elements(item)
+            .filter(|&kid| model.elements[kid].mapped == role);
+        let places = model.pages(kids.next()?);
+        if kids.next().is_some() || places.len() != 1 {
+            return None;
+        }
+        places.bounds_on(page)
+    };
+    Some((part("Lbl")?, part("LBody")?))
+}
+
+/// A paragraph between two numbered lists can be intentional. Only ask for review when the
+/// numbering continues and the paragraph sits just below the last item, at the body indent
+/// on both sides of the break. The side of the label tells us which edge to compare.
+fn continuation(
+    model: &StructureModel,
+    pages: &[PageContent],
+    before: usize,
+    paragraph: usize,
+    after: usize,
+    next: &[Label],
+) -> Option<Occurrence> {
+    let role = |index: usize| model.elements[index].mapped.as_str();
+    if role(before) != "L" || role(paragraph) != "P" || model.pages(paragraph).len() != 1 {
+        return None;
+    }
+    let place = model.location(paragraph);
+    let page = place.page_number?;
+    let p = place.bounds?;
+    let items = |list| model.kid_elements(list).filter(|&kid| role(kid) == "LI");
+    let (label, body) = item_bounds(model, items(before).last()?, page)?;
+    let (next_label, next_body) = item_bounds(model, items(after).next()?, page)?;
+    // Allow small placement differences within a quarter of a line. A detached paragraph
+    // or one closer to the next item is weak evidence of a continuation.
+    let height = label.height().min(next_label.height());
+    let tolerance = height / 4.0;
+    let gap = body.bottom - p.top;
+    let below = p.bottom - next_body.top;
+    if height <= 0.0
+        || !(-tolerance..=height).contains(&gap)
+        || below < gap - tolerance
+        || below > 2.0 * height
+    {
+        return None;
+    }
+    let aligned = |a: f64, b: f64| (a - b).abs() <= tolerance;
+    let left = label.right <= body.left
+        && next_label.right <= next_body.left
+        && aligned(p.left, body.left)
+        && aligned(p.left, next_body.left);
+    let right = label.left >= body.right
+        && next_label.left >= next_body.right
+        && aligned(p.right, body.right)
+        && aligned(p.right, next_body.right);
+    if !left && !right {
+        return None;
+    }
+    let text = opening_text(model, paragraph, pages);
+    if is_bullet(trimmed(&text).chars().next()?) || starts_with_label(&text) {
+        return None;
+    }
+    let prior = labels(model, before, pages)?;
+    let mut count = Count::of(&prior)?;
+    if !next.iter().all(|label| count.add(label)) || count.style().is_none() {
+        return None;
+    }
+    Some(place.about(format!(
+        "This paragraph lines up with the text of item {}. The next list starts at {}.",
+        prior.last()?.number(),
+        next.first()?.number()
+    )))
+}
+
 /// Reports lists that are not tagged as one: paragraphs with bullets or with numbers that count
 /// upwards, and lists that go on counting where the list before them ends. Blank elements between
 /// them are only space.
@@ -678,7 +755,7 @@ pub(crate) fn check_list_tagging(
     texts: &Texts,
     collector: &mut IssueCollector,
 ) {
-    let mut report = |run: Option<Run>| {
+    let report = |run: Option<Run>, collector: &mut IssueCollector| {
         // The parts of a document have numbers in its table of contents.
         let run = run.filter(|run| !texts.entries.contains(&run.first));
         let Some((run, finding)) = run.and_then(|r| r.finding().map(|f| (r, f))) else {
@@ -696,21 +773,39 @@ pub(crate) fn check_list_tagging(
     let inner = model.elements.iter().map(|e| e.kids.as_slice());
     for kids in std::iter::once(roots.as_slice()).chain(inner) {
         let mut run: Option<Run> = None;
+        let mut previous = [None; 2];
         for kid in kids {
-            let marked = match *kid {
+            let index = match *kid {
                 Kid::Element(kid) if readable.is_blank(kid) => continue,
-                Kid::Element(kid) => Mark::of(model, kid, pages).map(|mark| (kid, mark)),
+                Kid::Element(kid) => Some(kid),
                 Kid::Content(_) => None,
             };
+            let marked = index.and_then(|kid| Mark::of(model, kid, pages).map(|mark| (kid, mark)));
+            if let ([Some(before), Some(p)], Some((after, Mark::List(labels)))) =
+                (previous, &marked)
+            {
+                if !texts.entries.contains(&p) {
+                    if let Some(place) = continuation(model, pages, before, p, *after, labels) {
+                        collector.add_issue(
+                            "list-tagging/continuation",
+                            "Paragraph may belong to the preceding list item",
+                            "warning",
+                            QUALITY,
+                            place,
+                        );
+                    }
+                }
+            }
+            previous = [previous[1], index];
             if let (Some(run), Some((_, mark))) = (&mut run, &marked) {
                 if run.add(mark) {
                     continue;
                 }
             }
-            report(run.take());
+            report(run.take(), collector);
             run = marked.and_then(|(kid, mark)| Run::starting_with(kid, mark));
         }
-        report(run);
+        report(run, collector);
     }
 }
 

@@ -669,8 +669,10 @@ Clauses: WCAG 2.2, 1.3.1 (A)
 
 ### list-tagging
 
-**List without list tags.** A screen reader says “list with 5 items”, and lets people skip it. Without the tags, it is just some short paragraphs, and nobody knows how many follow.
+**List missing or split across tags.** A screen reader uses list tags to announce how many items follow and to move between them. A reader jumping to the next item can miss a paragraph tagged outside the list.
 
+- `list-tagging/continuation` is a warning: Paragraph may belong to the preceding list item.
+  **Fix:** Check whether the highlighted paragraph continues the item above it. If it does, put both paragraphs in that item’s LBody and keep the items together in one L. Leave independent text outside the list.
 - `list-tagging/paragraphs` is a warning: Paragraphs look like a list but are not tagged as one.
   **Fix:** Use the list function of your program, so that the items become L, LI, Lbl and LBody.
 - `list-tagging/split` is a warning: List goes on in a separate list element.

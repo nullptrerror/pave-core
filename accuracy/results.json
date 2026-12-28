@@ -442,7 +442,7 @@
   },
   "techniques": {
     "commit": "3e31095d8aeea941eccbbb766a23369374c2e9a6",
-    "totals": {"found":32,"byFailure":12,"other":7,"missed":0,"clean":42,"alarm":0},
+    "totals": {"found":33,"byFailure":12,"other":6,"missed":0,"clean":42,"alarm":0},
     "files": {
       "fundamentals/1-basic-technical-rules/G1_01-Custom-tag-correctly-role-mapped/UA1_Tpdf-G1_01.pdf": ["clean"],
       "fundamentals/1-basic-technical-rules/G1_F01-Custom-tag-role-map-missing/UA1_Tpdf-G1_F01.pdf": ["found","role-map-custom/unmapped"],
@@ -522,7 +522,7 @@
       "list/L_F05-List-with-missing-LBody/UA1_Tpdf-L_F05.pdf": ["found","list-body/not-one (advice)","nesting-P/not-allowed"],
       "list/L_F06-List-incorrectly-tagged-as-P/UA1_Tpdf-L_F06.pdf": ["found","list-tagging/paragraphs (advice)"],
       "list/L_F07-Multi-level-list-tags-incorrectly-nested/UA1_Tpdf-L_F07.pdf": ["found","nesting-L/not-allowed"],
-      "list/L_F08-List-item-substructure-incorrectly-tagged/UA1_Tpdf-L_F08.pdf": ["other","file-syntax/xmp-date (warning)","pdfua-identifier/missing"],
+      "list/L_F08-List-item-substructure-incorrectly-tagged/UA1_Tpdf-L_F08.pdf": ["found","list-tagging/continuation (advice)"],
       "list/L_F09-List-item-with-missing-LBody-tag/UA1_Tpdf-L_F09.pdf": ["found","list-body/not-one (advice)"],
       "list/L_F10-List-spanning-multiple-pages-incorrectly-tagged/UA1_Tpdf-L_F10.pdf": ["found","list-tagging/split (advice)"]
     }

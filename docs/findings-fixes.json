@@ -82,6 +82,7 @@
   "Lists": {
     "list-tagging/paragraphs": "Use the list function of your program, so that the items become L, LI, Lbl and LBody.",
     "list-tagging/split": "Put all items into one L.",
+    "list-tagging/continuation": "Check whether the highlighted paragraph continues the item above it. If it does, put both paragraphs in that item’s LBody and keep the items together in one L. Leave independent text outside the list.",
     "list-body": "Give each LI exactly one LBody, which has the content of the item.",
     "list-label": "Put the number or the bullet into a Lbl in front of the LBody.",
     "list-numbering": "Set the attribute `/ListNumbering` of the L to the kind of its labels, such as `Decimal`, `UpperRoman` or `Disc`."

@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **562**
+Total fixtures: **564**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -296,6 +296,8 @@ Total fixtures: **562**
 | `pdfs/list-numbering-other-style.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a list with the labels i. and ii. whose ListNumbering is Decimal (ISO 32000-1, Table 347) |
 | `pdfs/list-tagging-blanks.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | with empty paragraphs between them: three numbered paragraphs, and three lists that count from 1 to 6 |
 | `pdfs/list-tagging-bullets.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two paragraphs that start with a bullet instead of a list (Matterhorn 16-003) |
+| `pdfs/list-tagging-continuation.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two indented continuations outside the bodies of consecutively numbered list items |
+| `pdfs/list-tagging-interruption-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a continuation inside its list item and a separate paragraph at the margin between lists |
 | `pdfs/list-tagging-numbers.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | three paragraphs that start with 1., 2., and 3. instead of a list (Matterhorn 16-003) |
 | `pdfs/list-tagging-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two numbered paragraphs, paragraphs with a decimal number, and lists that start again at 1 or go on after a paragraph |
 | `pdfs/list-tagging-other-bullets.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | lists with other bullets than the one before, and one after a paragraph |

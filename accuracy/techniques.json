@@ -36,7 +36,7 @@
   "L_F05": { "wrong": "A list without tags for the bodies of its items", "rules": ["list-body", "nesting-P"] },
   "L_F06": { "wrong": "A list that is made of paragraphs", "rules": ["list-tagging"] },
   "L_F07": { "wrong": "A list in a list at a place where it may not be", "rules": ["nesting-L"] },
-  "L_F08": { "wrong": "A list item whose second part is outside the list", "rules": [] },
+  "L_F08": { "wrong": "A list item whose second part is outside the list", "rules": ["list-tagging"] },
   "L_F09": { "wrong": "A list item without a tag for its body", "rules": ["list-body"] },
   "L_F10": { "wrong": "A list over two pages that is tagged as two", "rules": ["list-tagging"] }
 }

@@ -61,7 +61,7 @@
   "text-alt": ["Alternative text on normal text", "The alternative is read instead of the text. If it is shorter, or older than the text, people hear something else than the page says."],
   "actual-text": ["Words that are replaced by a blank", "The page shows the words, but the file says that a blank should be read instead of them. A screen reader says nothing, and people do not notice that something is missing."],
 
-  "list-tagging": ["List without list tags", "A screen reader says “list with 5 items”, and lets people skip it. Without the tags, it is just some short paragraphs, and nobody knows how many follow."],
+  "list-tagging": ["List missing or split across tags", "A screen reader uses list tags to announce how many items follow and to move between them. A reader jumping to the next item can miss a paragraph tagged outside the list."],
   "list-body": ["List item without a body", "The body of an item holds its text. Without it, or with two, programs do not agree on what belongs to the item."],
   "list-label": ["Bullet or number without its own tag", "The label of an item has its own tag, so that a program can read it, count it or leave it out."],
   "list-numbering": ["List that does not say how it is numbered", "The numbers of a list have a meaning if the text says “see point 4”. This entry tells a program that they are numbers, and of which kind, so that it does not leave them out."],

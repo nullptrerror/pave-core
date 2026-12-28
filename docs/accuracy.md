@@ -11,7 +11,7 @@ The results are measured again for each pull request, with the same files and th
 | Set | Wrong files found | By a failure | Only another finding | Nothing found | Right files that pass |
 | --- | --- | --- | --- | --- | --- |
 | veraPDF corpus, PDF/UA-1 and PDF/UA-2 | **233 of 240** (97.1 %) | 233 | 6 | 1 | **181 of 195** (92.8 %) |
-| Techniques for accessible PDF | **32 of 39** (82.1 %) | 12 | 7 | 0 | **42 of 42** (100.0 %) |
+| Techniques for accessible PDF | **33 of 39** (84.6 %) | 12 | 6 | 0 | **42 of 42** (100.0 %) |
 
 <!-- END results -->
 
@@ -31,7 +31,7 @@ The first set tests rules that a program can check. The second one also has mist
 | veraPDF: the same with warnings and advice | 233 of 240 | 240 of 240 |
 | veraPDF: right files that pass | 181 of 195 | 195 of 195 |
 | Techniques: wrong files that fail for their mistake | 12 of 39 | 10 of 39 |
-| Techniques: the same with warnings and advice | 32 of 39 | 10 of 39 |
+| Techniques: the same with warnings and advice | 33 of 39 | 10 of 39 |
 | Techniques: right files that pass | 42 of 42 | 42 of 42 |
 
 <!-- END comparison -->
@@ -546,7 +546,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-26 | A table that is tagged as paragraphs (`table-tagging`) | 233 | 181 | 32 | 42 | 2089 of 2157 | 257 | 487 of 487 | 23 of 70 | 93 of 144 | 250 of 364 |
+| 2026-12-28 | Paragraphs outside a numbered list item (list-tagging/continuation) | 233 | 181 | 33 | 42 | 2089 of 2157 | 257 | 487 of 487 | 23 of 70 | 93 of 144 | 250 of 364 |
+| 2026-12-26 | [A table that is tagged as paragraphs (`table-tagging`)](https://github.com/nullptrerror/pave-core/commit/6dbe080) | 233 | 181 | 32 | 42 | 2089 of 2157 | 257 | 487 of 487 | 23 of 70 | 93 of 144 | 250 of 364 |
 | 2026-12-26 | [A table of contents that is tagged as paragraphs (`toc-tagging`)](https://github.com/nullptrerror/pave-core/commit/4bb0c6d) | 233 | 181 | 32 | 42 | 2089 of 2157 | 257 | 480 of 487 | 23 of 70 | 93 of 144 | 248 of 364 |
 | 2026-12-26 | [Headings that are in one element with their text, titles of forms, and small capitals](https://github.com/nullptrerror/pave-core/commit/e1bcb17) | 233 | 181 | 32 | 42 | 2089 of 2157 | 257 | 471 of 487 | 24 of 70 | 93 of 144 | 248 of 364 |
 | 2026-12-26 | [No false alarms about captions in contents, titles of slides, and styles chosen for their looks](https://github.com/nullptrerror/pave-core/commit/4824c07) | 233 | 181 | 32 | 42 | 2089 of 2157 | 257 | 460 of 487 | 23 of 70 | 88 of 144 | 237 of 364 |
@@ -606,7 +607,7 @@ Every file below is something to solve. [Contributing](../CONTRIBUTING.md#solve-
 
 **veraPDF corpus, PDF/UA-1 and PDF/UA-2:** none.
 
-**Techniques for accessible PDF:** 7
+**Techniques for accessible PDF:** 6
 
 | File | What is wrong | Why PAVE does not know it | Help wanted |
 | --- | --- | --- | --- |
@@ -616,7 +617,6 @@ Every file below is something to solve. [Contributing](../CONTRIBUTING.md#solve-
 | [UA1_Tpdf-G4_F04.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/fundamentals/4-logical-content-order/G4_F04-Sidebar-incorrectly-located-in-the-document-s-content-order/UA1_Tpdf-G4_F04.pdf) | A sidebar at the wrong place of the order | `reading-order` only notices pages that are read from the bottom to the top, columns that are read across, and paragraphs whose own parts are in the wrong order. |  |
 | [UA1_Tpdf-G5_F03.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/fundamentals/5-appropriate-semantics/G5_F03-Single-semantic-unit-of-content-inappropriately-tagged/UA1_Tpdf-G5_F03.pdf) | A paragraph around a picture that is tagged as two | `paragraph-text` looks for a sentence that goes on in the next paragraph, and here each part ends with a full stop. |  |
 | [UA1_Tpdf-H_F03.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/headings/H_F03-Paragraph-incorrectly-tagged-as-H2/UA1_Tpdf-H_F03.pdf) | A paragraph that is a heading | `heading-style` compares headings with each other, and not with the paragraphs. | [#226](https://github.com/nullptrerror/pave-core/issues/226) |
-| [UA1_Tpdf-L_F08.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/list/L_F08-List-item-substructure-incorrectly-tagged/UA1_Tpdf-L_F08.pdf) | A list item whose second part is outside the list | No rule looks at the text that follows a list. | [#224](https://github.com/nullptrerror/pave-core/issues/224) |
 
 <!-- END open files -->
 

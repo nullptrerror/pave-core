@@ -2832,6 +2832,131 @@ fn lists_that_are_not_tagged_as_one_are_found() {
     }
 }
 
+#[test]
+fn list_continuations_point_to_the_paragraphs_outside_the_items() {
+    let name = "list-tagging-continuation";
+    let report = Scanner::scan_bytes(&build(name), name, None).unwrap();
+    let issue = report
+        .issues
+        .iter()
+        .find(|i| i.id == "list-tagging/continuation")
+        .expect(name);
+    assert_eq!(issue.status, "warning");
+    assert_eq!(issue.standards, ["quality"]);
+    assert_eq!(issue.occurrence_count, 2);
+    assert_eq!(issue.occurrences.len(), 2);
+    for (index, at) in issue.occurrences.iter().enumerate() {
+        assert_eq!(at.page_number, Some(1));
+        let bounds = at.bounds.unwrap();
+        assert!((bounds.left - 110.5).abs() < 1.0);
+        let baseline = 602.0 - 48.0 * index as f64;
+        assert!(bounds.bottom <= baseline && bounds.top >= baseline);
+        assert!(at
+            .element
+            .as_ref()
+            .unwrap()
+            .path
+            .ends_with(&format!("/P[{}]", index + 2)));
+        assert!(at
+            .context
+            .as_ref()
+            .unwrap()
+            .contains(&format!("item {}.", index + 1)));
+    }
+    assert_eq!(
+        findings_of("list-tagging", "list-tagging-interruption-ok"),
+        []
+    );
+}
+
+#[test]
+fn list_continuations_need_both_numbering_and_placement() {
+    use lopdf::dictionary;
+    for (case, expected) in [
+        ("aligned", true),
+        ("right-to-left", true),
+        ("wrong edge", false),
+        ("restart", false),
+        ("skip", false),
+        ("heading", false),
+        ("next page", false),
+        ("far below", false),
+        ("margin", false),
+        ("numbered paragraph", false),
+        ("different indent", false),
+        ("two paragraphs", false),
+    ] {
+        let mut d = fixture_suite::cases::basic();
+        let rtl = matches!(case, "right-to-left" | "wrong edge");
+        let mut page = 0;
+        for first in [true, false] {
+            let y = if first { 620.0 } else { 570.0 };
+            let text = match (first, case) {
+                (true, _) | (_, "restart") => "1.",
+                (_, "skip") => "3.",
+                _ => "2.",
+            };
+            let list = d.elem(None, "L");
+            let item = d.elem(Some(list), "LI");
+            let label = d.elem(Some(item), "Lbl");
+            let body = d.elem(Some(item), "LBody");
+            d.text(label, page, if rtl { 250.0 } else { 72.0 }, y, 12.0, text);
+            let x = if !first && case == "different indent" {
+                140.0
+            } else {
+                110.0
+            };
+            // The test font advances 7.2 points per character. Align the right edges in RTL.
+            let x = if rtl { x + 5.0 * 7.2 } else { x };
+            d.text(
+                body,
+                page,
+                x,
+                y,
+                12.0,
+                if rtl { "Item" } else { "Item text" },
+            );
+            if first {
+                if case == "next page" {
+                    page = d.add_page();
+                }
+                let p = d.elem(None, if case == "heading" { "H2" } else { "P" });
+                if rtl {
+                    d.set(
+                        p,
+                        "A",
+                        dictionary! { "O" => "Layout", "WritingMode" => "RlTb" },
+                    );
+                }
+                let x = match case {
+                    "margin" => 72.0,
+                    "wrong edge" => 146.0,
+                    _ => 110.0,
+                };
+                let y = if case == "far below" { 585.0 } else { 602.0 };
+                let text = if case == "numbered paragraph" {
+                    "2. A step"
+                } else {
+                    "More text"
+                };
+                d.text(p, page, x, y, 12.0, text);
+                if case == "two paragraphs" {
+                    d.para(None, page, 585.0, "Another paragraph.");
+                }
+            }
+        }
+        let report = Scanner::scan_bytes(&d.finish(), case, None).unwrap();
+        assert_eq!(
+            report
+                .issues
+                .iter()
+                .any(|i| i.id == "list-tagging/continuation"),
+            expected,
+            "{case}"
+        );
+    }
+}
+
 /// The row that differs is the one that is unlike most others, not every row unlike the first.
 #[test]
 fn irregular_rows_are_told_by_the_width_that_most_rows_have() {
