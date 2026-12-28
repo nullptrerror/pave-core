@@ -1,16 +1,16 @@
 {
-    "version": "0.3.1",
+    "version": "0.4.0",
     "description": "Checks the accessibility of PDFs with PDF/UA and WCAG 2.2",
     "homepage": "https://pave.nxf.ai",
     "license": "MPL-2.0",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/nullptrerror/pave-core/releases/download/v0.3.1/pave-v0.3.1-x86_64-pc-windows-msvc.zip",
-            "hash": "1d59ce58f599871e782c40921f5f3e64cc2c79a90a980a349d9bf4a3bb8297eb"
+            "url": "https://github.com/nullptrerror/pave-core/releases/download/v0.4.0/pave-v0.4.0-x86_64-pc-windows-msvc.zip",
+            "hash": "89ecc9b3501cb8b197baaaeddea43b6306ecfa25e0c45d5e12c09e8107ea4cbb"
         },
         "arm64": {
-            "url": "https://github.com/nullptrerror/pave-core/releases/download/v0.3.1/pave-v0.3.1-aarch64-pc-windows-msvc.zip",
-            "hash": "0e438da04f4d7110e38c706ddebaa0737de47b6f0ed5c8c412bc357163b3d8c4"
+            "url": "https://github.com/nullptrerror/pave-core/releases/download/v0.4.0/pave-v0.4.0-aarch64-pc-windows-msvc.zip",
+            "hash": "96768f8ccd07954b0d9812ff8b6d5e1997d1f9178b289561e0666488f47c48e4"
         }
     },
     "bin": "pave.exe"

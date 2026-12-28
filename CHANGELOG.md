@@ -33,6 +33,8 @@ With 562 small PDFs from the [test suite](https://github.com/nullptrerror/pave-c
 
 Four alternating runs per mode on Windows 11 with a Ryzen 9 3900X took 0.532–0.560 seconds streaming and 6.762–11.258 seconds separately. The first separate run was unusually slow. The files totaled 5.10 MB. The measurement includes process startup, scanning and reading stdout. Larger documents spend more time in the scanner, so the benefit varies.
 
+With one process per version and full reports, **0.4.0 took 7.6% longer than 0.3.1** on 501 shared PDFs. Median time rose from 5.96 to 6.41 seconds, while median peak memory fell from 273 to 254 MB. Both versions read all 502 files. The [comparison](https://github.com/nullptrerror/pave-core/actions/runs/52215438884) used five runs on Linux and left out one file for every program because veraPDF returned no result for it. The small-file test above measures the benefit of reusing a process.
+
 ### Guides
 
 [Command line](https://github.com/nullptrerror/pave-core/blob/v0.4.0/crates/pave-cli/README.md) · [JSON report fields](https://github.com/nullptrerror/pave-core/blob/v0.4.0/docs/report.md) · [Findings and fixes](https://github.com/nullptrerror/pave-core/blob/v0.4.0/docs/findings.md) · [Coverage](https://github.com/nullptrerror/pave-core/blob/v0.4.0/docs/coverage.md) · [Accuracy](https://github.com/nullptrerror/pave-core/blob/v0.4.0/docs/accuracy.md) · [AI assistants](https://github.com/nullptrerror/pave-core/blob/v0.4.0/docs/assistants.md) · [Detailed changes](https://github.com/nullptrerror/pave-core/blob/8dd4e582538da5988e2f3afbaf2ec31598471959/CHANGELOG.md#unreleased)
