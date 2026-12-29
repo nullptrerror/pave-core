@@ -5499,6 +5499,8 @@ fn page_tree(doc: &mut lopdf::Document) -> &mut lopdf::Dictionary {
 }
 
 fixtures! { link_color;
+    "link-area-partial" => "a link whose QuadPoints miss the last word and a wrapped link whose annotation misses the second line", || links::areas(false);
+    "link-area-complete" => "a padded link and a wrapped link with an annotation for each visible line, plus clipped and off-page text", || links::areas(true);
     "link-color-similar" => "links in a text that only a dark blue tells from the black text around them: beside lines that are under and around the whole text, on two lines, and in a line that goes up the page", links::similar;
     "link-color-signs" => "links in a text that have another sign than a similar colour: a colour with more contrast, a line, a background, a border, another font, size or slant, and web addresses", links::with_signs;
     "link-color-elsewhere" => "links that have the colour of the text around them or no text around them: on a line of their own, in a list, in tables of contents, and in an index", links::elsewhere;

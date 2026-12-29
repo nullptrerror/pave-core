@@ -2,6 +2,10 @@
 
 Changes that matter to people who use `pave`, the Rust crate or the npm package. `docs/release.md` says how a release is made.
 
+## Unreleased
+
+- PAVE points out text in a Link tag that falls outside its clickable area. Check for an extra sentence in the tag or a line of the link that readers cannot click.
+
 ## 0.5.0
 
 ### Start checking with the PDFs that you have

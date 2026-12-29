@@ -102,6 +102,40 @@ fn page_of(lines: Vec<Line>) -> Doc {
     d
 }
 
+/// The same two links with part or all of their text clickable.
+pub fn areas(complete: bool) -> Vec<u8> {
+    let mut d = basic();
+    let uri = "https://example.com/";
+    let p = d.elem(None, "P");
+    let link = d.elem(Some(p), "Link");
+    d.text(link, 0, LEFT, 620.0, SIZE, "Holiday schedule");
+    // The rectangle covers both words, but QuadPoints can limit it to "Holiday".
+    let mut entries = no_border();
+    if !complete {
+        let quad = [72.0, 630.0, 122.4, 630.0, 72.0, 617.0, 122.4, 617.0];
+        entries.set("QuadPoints", numbers(&quad));
+    }
+    annotate(&mut d, link, entries, uri, [68.0, 614.0, 192.0, 633.0]);
+
+    let p = d.elem(None, "P");
+    let link = d.elem(Some(p), "Link");
+    d.text(link, 0, LEFT, 580.0, SIZE, "Visitor");
+    let span = d.elem(Some(link), "Span");
+    d.text(span, 0, LEFT, 564.0, SIZE, "information");
+    let first = [72.0, 577.0, 122.4, 590.0];
+    annotate(&mut d, link, no_border(), uri, first);
+    if complete {
+        let second = [72.0, 561.0, 151.2, 574.0];
+        annotate(&mut d, link, no_border(), uri, second);
+        // Neither clipped text nor a line outside the page needs a clickable area.
+        d.draw(0, "q 0 550 200 100 re W n");
+        d.text(span, 0, LEFT, 510.0, SIZE, "clipped");
+        d.draw(0, "Q");
+        d.text(span, 0, LEFT, -35.0, SIZE, "off the page");
+    }
+    d.finish()
+}
+
 /// Links that only their colour tells from the text around them.
 pub fn similar() -> Vec<u8> {
     let white = dictionary! { "C" => vec![1.into(), 1.into(), 1.into()] };

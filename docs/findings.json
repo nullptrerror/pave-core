@@ -37,7 +37,7 @@
       {"id":"scanned-page/no-text","caption":"Page shows only an image and has no text; check what the image shows","example":"content-scan-figure","statuses":["warning"],"standards":["quality"],"fix":"Recognise the text of the scan (OCR), then correct and tag it. If the page is a picture, tag it as a Figure with an `/Alt`."}
     ]},
     {"rule": "off-page-content", "title": "Content outside the visible page", "why": "Nobody sees this text, but a screen reader reads it aloud. It is often left over from a crop or from a template.", "references": ["Matterhorn 01-001"], "findings": [
-      {"id":"off-page-content/tagged","caption":"Tagged content lies outside the visible page","example":"text-outside-page","statuses":["warning"],"standards":["quality"],"fix":"Remove the content outside the page, or mark it as an artifact."}
+      {"id":"off-page-content/tagged","caption":"Tagged content lies outside the visible page","example":"link-area-complete","statuses":["warning"],"standards":["quality"],"fix":"Remove the content outside the page, or mark it as an artifact."}
     ]}
   ]},
   {"topic": "Languages", "rules": [
@@ -326,6 +326,9 @@
     ]},
     {"rule": "link-target", "title": "Two links in one tag", "why": "One tag has one name and one target. With two, nobody can choose which of them to open.", "references": ["ISO 14289-2:2024, 8.2.5.20"], "findings": [
       {"id":"link-target/mixed","caption":"Links to different targets share one element","example":"ua2-destinations","statuses":["failed"],"standards":["pdfua"],"fix":"Use one Link element for each target."}
+    ]},
+    {"rule": "link-area", "title": "Link text and clickable area differ", "why": "A screen reader may announce a whole sentence as a link when only one word works. A reader who taps the second line of a wrapped link may get no response.", "references": ["Matterhorn 01-006","WCAG 2.2, 2.4.4 (A)"], "findings": [
+      {"id":"link-area/partial","caption":"Some text in the Link tag falls outside its clickable area","example":"link-area-partial","statuses":["warning"],"standards":["quality"],"fix":"Check which words should be the link. Move unrelated text out of the Link tag. If the link wraps, make each line clickable and keep the areas together in one Link tag."}
     ]},
     {"rule": "link-color", "title": "Link that only its colour shows", "why": "About 1 in 12 men cannot tell some colours apart. If only a similar colour tells the link from the text, they do not find it.", "references": ["WCAG 2.2, 1.4.1 (A)"], "findings": [
       {"id":"link-color/similar","caption":"Link differs from the text around it only by a similar colour","example":"link-color-similar","statuses":["failed"],"standards":["wcag"],"fix":"Underline links, or choose a colour that has a contrast of at least 3:1 to the text around them."}

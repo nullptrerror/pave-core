@@ -941,6 +941,16 @@ Clauses: WCAG 2.2, 4.1.2 (A); WCAG 2.2, 2.4.4 (A)
 
 Clauses: ISO 14289-2:2024, 8.2.5.20
 
+### link-area
+
+**Link text and clickable area differ.** A screen reader may announce a whole sentence as a link when only one word works. A reader who taps the second line of a wrapped link may get no response.
+
+- `link-area/partial` is a warning: Some text in the Link tag falls outside its clickable area.
+
+**Fix:** Check which words should be the link. Move unrelated text out of the Link tag. If the link wraps, make each line clickable and keep the areas together in one Link tag.
+
+Clauses: Matterhorn 01-006; WCAG 2.2, 2.4.4 (A)
+
 ### link-color
 
 **Link that only its colour shows.** About 1 in 12 men cannot tell some colours apart. If only a similar colour tells the link from the text, they do not find it.

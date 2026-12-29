@@ -88,6 +88,7 @@
   "link-description": ["Link without a description", "PDF/UA asks for a description in the link itself, because some programs read it instead of the text on the page."],
   "link-name": ["Link without any text", "A screen reader says “link” and nothing else, or reads a long address. Nobody knows where it leads."],
   "link-target": ["Two links in one tag", "One tag has one name and one target. With two, nobody can choose which of them to open."],
+  "link-area": ["Link text and clickable area differ", "A screen reader may announce a whole sentence as a link when only one word works. A reader who taps the second line of a wrapped link may get no response."],
   "link-color": ["Link that only its colour shows", "About 1 in 12 men cannot tell some colours apart. If only a similar colour tells the link from the text, they do not find it."],
   "link-map": ["Link that depends on the place of the mouse", "The place of the pointer decides where the link leads. With a keyboard or a screen reader, there is no pointer."],
   "url-text": ["Web address that is no link", "Somebody who does not use a mouse would have to remember the address and type it. As a link, one key opens it."],

@@ -89,6 +89,7 @@
     "file-syntax/structure-page-missing": 6,
     "header-cells/unassociated": 6,
     "layer-auto-state/present": 6,
+    "link-area/partial": 6,
     "link-tagging/wrong-element": 6,
     "note-in-paragraph/nested": 6,
     "parent-tree/page-key-missing": 6,

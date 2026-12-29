@@ -196,6 +196,18 @@
       {"file":"italia/pianotriennale-ict.italia.it/assets/pdf/2017-2019/all_2-Strumenti_e_risorse_per_l_attuazionedel_Piano.pdf","page":3,"bounds":[57,155,538,719],"is":"right"},
       {"file":"alphagov/government-service-design-manual/service-manual/assets/documents/print-forms/template-form.pdf","page":4,"bounds":[40,147,406,256],"is":"right"}
     ],
+    "link-area/partial": [
+      {"file":"GSA/Assets.Section508.gov/assets/files/assessment/2019-2023/2021 Spring Section 508 Program Maturity Report - Executive Summary.pdf","page":9,"bounds":[51,30,619,49],"element":"Document/Slide[9]/TextBox[3]/P[2]/Link","is":"right","why":"The tag for the second linked resource includes prose on two lines of the slide footnote."},
+      {"file":"GSA/CFO.gov/assets/files/M_23-06-Appendix-D_final.pdf","page":22,"bounds":[271,299,379,333],"element":"Part[7]/Sect[8]/Table[4]/TR[4]/TD[1]/Link","is":"right","why":"Only the superscript 28 works as a link. The tag includes the text of the cell."},
+      {"file":"WorldHealthOrganization/smart-trust/input/images/GDHCN_Administrative_and_Operational_Framework.pdf","page":12,"bounds":[50,77,73,89],"element":"Document/P[78]/Link[1]","is":"right","why":"The link on the reference to note 13 also contains the start of the footnote at the bottom of the page."},
+      {"file":"uscensusbureau/the-opportunity-project/files/2018-accountability.pdf","page":1,"bounds":[282,478,565,493],"element":"Part[1]/P[2]/Link[2]","is":"right","why":"The tag around the second web address includes the conjunction before it and words after it."},
+      {"file":"uscensusbureau/the-opportunity-project/files/2018-environ.pdf","page":1,"bounds":[26,34,582,755],"element":"Link","is":"right","why":"One Link tag holds the page text and six annotations with several destinations."},
+      {"file":"WorldHealthOrganization/who-iris/uploads/9789240101197-eng/9789240101197-eng.pdf","page":30,"bounds":[55,252,531,332],"element":".../Article/Story[272]/Span_Column/Table/TR[3]/TD[2]/Table_body/Link","is":"right","why":"Two citations in the table have clickable areas. Their Link tag also contains the prose between them."},
+      {"file":"GSA/CFO.gov/assets/files/M_23-06-Appendix-D_final.pdf","page":19,"bounds":[55,235,174,326],"element":"Part[7]/Sect[8]/Table[1]/TR[4]/TH/Link","is":"right","why":"The tag for footnote reference 26 includes the text of the row header."},
+      {"file":"WorldHealthOrganization/smart-trust/input/images/GDHCN_Administrative_and_Operational_Framework.pdf","page":16,"bounds":[50,66,497,77],"element":"Document/L[32]/LI[1]/LBody/L/LI[1]/LBody/Link[2]","is":"right","why":"The link on the reference to note 16 also contains the footnote at the bottom of the page."},
+      {"file":"GSA/CFO.gov/assets/files/M_23-06-Appendix-D_final.pdf","page":21,"bounds":[55,287,172,367],"element":"Part[7]/Sect[8]/Table[3]/TR[3]/TH/Link","is":"right","why":"The tag for footnote reference 27 includes the text of the row header."},
+      {"file":"WorldHealthOrganization/smart-trust/input/images/GDHCN_Administrative_and_Operational_Framework.pdf","page":11,"bounds":[50,66,73,77],"element":"Document/L[18]/LI/LBody/L/LI[2]/LBody/Link","is":"right","why":"The link on the reference to note 12 also contains the start of the footnote at the bottom of the page."}
+    ],
     "link-color/similar": [
       {"file":"apache/xmlgraphics-fop/fop/test/pdf/accessibility/pdf/links.pdf","page":1,"bounds":[171,111,239,122],"element":"Document/Part/Sect/P[3]/Span/Link","is":"right"},
       {"file":"openpreserve/format-corpus/pdfCabinetOfHorrors/webCapture.pdf","page":2,"bounds":[226,526,254,534],"is":"right"},

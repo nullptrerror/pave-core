@@ -4,19 +4,24 @@
 //! `link-color` (WCAG 2.2, 1.4.1): a link within a text must not differ from it only by a similar
 //! colour. A contrast of 3:1 to the text around it is enough, and so is another sign: a line, a
 //! border, a picture, or another font or size.
+//!
+//! `link-area` (Quality): the clickable areas of a link should cover its visible text.
 
 use crate::collector::IssueCollector;
-use crate::content_model::{each_parallel, union_all, Leaf, LeafKind, PageContent, IDENTITY};
+use crate::content_model::{
+    each_parallel, union, union_all, Leaf, LeafKind, PageContent, IDENTITY,
+};
 use crate::context::ValidationContext;
 use crate::models::{quoted, Bounds, Occurrence};
 use crate::pdf_utils::{get_dict, get_dict_entry, get_rect_resolved, get_str, resolve};
 use crate::rules::annotations::{is_type, shown_on_page};
 use crate::rules::contrast::{
-    effective_font_size_pt, is_checked, is_drawn_bold, is_stroked_like_filled, wcag_contrast_ratio,
+    effective_font_size_pt, is_checked, is_drawn_bold, is_stroked_like_filled,
+    visible_intersection, wcag_contrast_ratio,
 };
-use crate::structure_model::StructureModel;
+use crate::structure_model::{ContentRef, StructureModel};
 use lopdf::{Dictionary, Document, Object};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 const WCAG: &[&str] = &["wcag"];
 
@@ -49,6 +54,7 @@ struct Link<'d> {
     is_entry: bool,
 }
 
+/// Check the colour and clickable areas of text links using the same annotations.
 pub fn check_link_colors(
     ctx: &ValidationContext,
     model: &StructureModel,
@@ -67,6 +73,7 @@ pub fn check_link_colors(
         PageLinks::new(page, links).judge()
     });
     for ((page, links), judged) in linked.iter().zip(judged) {
+        check_areas(model, page, links, collector);
         for (link, verdict) in links.iter().zip(judged) {
             match verdict {
                 Verdict::None => {}
@@ -90,6 +97,155 @@ pub fn check_link_colors(
                 }
             }
         }
+    }
+}
+
+/// Several annotations can make one link, including one per line of a wrapped address.
+fn check_areas(
+    model: &StructureModel,
+    page: &PageContent,
+    links: &[Link],
+    collector: &mut IssueCollector,
+) {
+    let mut by_element: BTreeMap<usize, Vec<&Bounds>> = BTreeMap::new();
+    let mut remaining = MOST_CELLS;
+    for link in links {
+        let Some(index) = link.element else { continue };
+        if !link.is_entry && model.elements[index].mapped == "Link" {
+            if link.areas.len() > remaining {
+                return;
+            }
+            remaining -= link.areas.len();
+            by_element.entry(index).or_default().extend(&link.areas);
+        }
+    }
+    let mut work = MOST_WORK;
+    for (index, areas) in by_element {
+        let mut coverage = Coverage::default();
+        if coverage
+            .read(model, page, index, &areas, &mut work)
+            .is_none()
+        {
+            break;
+        }
+        // A stray letter at an edge is weak evidence. Require text on both sides.
+        if coverage.covered >= 2 && coverage.missed >= 3 {
+            collector.add_issue(
+                "link-area/partial",
+                "Some text in the Link tag falls outside its clickable area",
+                "warning",
+                &["quality"],
+                Occurrence::at(Some(page.page_number), coverage.bounds).in_element(index),
+            );
+        }
+    }
+}
+
+/// Letters and digits inside and outside the clickable areas of one Link on one page.
+#[derive(Default)]
+struct Coverage {
+    covered: usize,
+    missed: usize,
+    bounds: Option<Bounds>,
+}
+
+impl Coverage {
+    /// Look up the tagged text directly. A line with no annotation can be outside
+    /// the bands read for the colour check. Stop on reaching the page's work limit.
+    fn read(
+        &mut self,
+        model: &StructureModel,
+        page: &PageContent,
+        index: usize,
+        areas: &[&Bounds],
+        work: &mut usize,
+    ) -> Option<()> {
+        let mut open = vec![index];
+        while let Some(at) = open.pop() {
+            let element = &model.elements[at];
+            *work = work.checked_sub(element.kids.len() + 1)?;
+            open.extend(
+                element
+                    .children
+                    .iter()
+                    .filter(|&&kid| model.elements[kid].mapped != "Link"),
+            );
+            for content in &element.content {
+                let ContentRef::Mcid {
+                    page: Some(number),
+                    stream,
+                    mcid,
+                    ..
+                } = *content
+                else {
+                    continue;
+                };
+                if number != page.page_number {
+                    continue;
+                }
+                let key = (stream.map(|(n, g)| format!("{n}:{g}")), mcid);
+                let Some(leaves) = page.sequences.get(&key) else {
+                    continue;
+                };
+                *work = work.checked_sub(leaves.len())?;
+                for &leaf in leaves {
+                    self.count(
+                        &page.leaves[leaf],
+                        page.crop_box.or(page.media_box),
+                        areas,
+                        work,
+                    )?;
+                }
+            }
+        }
+        Some(())
+    }
+
+    fn count(
+        &mut self,
+        leaf: &Leaf,
+        page_box: Option<Bounds>,
+        areas: &[&Bounds],
+        work: &mut usize,
+    ) -> Option<()> {
+        if leaf.artifact
+            || !is_checked(leaf)
+            || leaf.raw.get_i64("renderMode") == Some(7)
+            || leaf.raw.get_f64("fillAlpha") == Some(0.0)
+        {
+            return Some(());
+        }
+        let clip = leaf.raw.get_rect("clipBounds");
+        *work = work.checked_sub(leaf.string_count())?;
+        for (glyphs, boxes) in leaf.strings.iter().zip(leaf.glyph_rects.iter()) {
+            let (Some(glyphs), Some(boxes)) = (glyphs, boxes) else {
+                continue;
+            };
+            *work = work.checked_sub(areas.len().checked_mul(glyphs.len())?)?;
+            for (glyph, cell) in glyphs.iter().zip(boxes) {
+                if !cell.is_finite() || !Kind::of(glyph.text.as_deref(), glyph.nul).is_word() {
+                    continue;
+                }
+                let Some(cell) = visible_intersection(*cell, page_box, clip) else {
+                    continue;
+                };
+                let x = (cell.left + cell.right) / 2.0;
+                let y = (cell.bottom + cell.top) / 2.0;
+                // Allow one point for rounding and small differences in font metrics.
+                if areas.iter().any(|a| {
+                    a.left - 1.0 <= x
+                        && x <= a.right + 1.0
+                        && a.bottom - 1.0 <= y
+                        && y <= a.top + 1.0
+                }) {
+                    self.covered += 1;
+                } else {
+                    self.missed += 1;
+                    self.bounds = union(self.bounds, cell);
+                }
+            }
+        }
+        Some(())
     }
 }
 
@@ -156,17 +312,47 @@ fn links_of<'d>(
 /// Areas that are read of a link. It has one for each line of its text.
 const MAX_AREAS: usize = 1000;
 
+#[test]
+fn incomplete_quads_do_not_cut_off_part_of_a_link() {
+    let doc = Document::new();
+    let rect = Bounds::new(0., 0., 100., 12.);
+    let mut link = Dictionary::new();
+    let quad = [0, 0, 40, 0, 40, 12, 0, 12].map(Object::Integer);
+    let rest = [40, 0, 100, 0, 100, 12, 40, 12].map(Object::Integer);
+    let mut points = quad.to_vec();
+    points.extend(rest.clone());
+    link.set("QuadPoints", Object::Array(points.clone()));
+    assert_eq!(areas(&doc, &link, rect).len(), 2);
+    points[8] = Object::Null;
+    link.set("QuadPoints", Object::Array(points));
+    assert!(matches!(areas(&doc, &link, rect).as_slice(), [area] if area.width() == 100.));
+    let mut many = quad
+        .iter()
+        .cloned()
+        .cycle()
+        .take(8 * MAX_AREAS)
+        .collect::<Vec<_>>();
+    many.extend(rest);
+    link.set("QuadPoints", Object::Array(many));
+    assert!(matches!(areas(&doc, &link, rect).as_slice(), [area] if area.width() == 100.));
+}
+
 /// Where a link can be clicked: its `/QuadPoints` if they are all in its rectangle, or else that
 /// (ISO 32000-1, Table 173).
 fn areas(doc: &Document, link: &Dictionary, rect: Bounds) -> Vec<Bounds> {
     const TOLERANCE: f64 = 1.0;
     let points = get_dict_entry(doc, link, b"QuadPoints").and_then(|p| p.as_array().ok());
-    let points: Vec<f64> = points
-        .into_iter()
-        .flatten()
-        .take(8 * MAX_AREAS)
-        .filter_map(|p| number(doc, p))
-        .collect();
+    // A partial list would make the end of a correctly wrapped link look inactive.
+    let Some(points) = points.filter(|p| p.len() <= 8 * MAX_AREAS && p.len() % 8 == 0) else {
+        return vec![rect];
+    };
+    let Some(points) = points
+        .iter()
+        .map(|p| number(doc, p))
+        .collect::<Option<Vec<_>>>()
+    else {
+        return vec![rect];
+    };
     let (corners, _) = points.as_chunks::<2>();
     let quads = corners.as_chunks::<4>().0.iter();
     let quads: Vec<Bounds> = quads

@@ -5842,6 +5842,26 @@ fn links_need_more_than_a_similar_colour() {
     }
 }
 
+/// The clickable areas of a Link together cover the text that its tag names.
+#[test]
+fn links_cover_their_tagged_text() {
+    let id = "link-area/partial";
+    let found = listed(id, "link-area-partial");
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert_eq!(whole(&found[0]), [1, 130, 618, 187, 630]);
+    assert_eq!(whole(&found[1]), [1, 72, 562, 151, 574]);
+    for (place, path) in found
+        .iter()
+        .zip(["Document/P[2]/Link", "Document/P[3]/Link"])
+    {
+        assert_eq!(place["element"]["path"], path);
+    }
+    for name in ["link-area-complete", "link-color-similar"] {
+        let found = listed(id, name);
+        assert!(found.is_empty(), "{name}: {found:?}");
+    }
+}
+
 /// A placeholder tells nothing about a figure or a field. Whether other texts fit needs a person.
 #[test]
 fn placeholders_are_no_descriptions() {

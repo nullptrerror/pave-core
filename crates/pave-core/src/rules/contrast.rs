@@ -1280,7 +1280,7 @@ fn words_of(part: &str) -> impl Iterator<Item = &str> {
     })
 }
 
-fn visible_intersection(
+pub(super) fn visible_intersection(
     rect: Bounds,
     page_box: Option<Bounds>,
     clip_rect: Option<[f64; 4]>,

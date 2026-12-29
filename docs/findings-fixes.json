@@ -124,6 +124,7 @@
     "link-description": "Write where the link leads into `/Contents` of its annotation.",
     "link-name": "Put the text of the link into its Link element. If a picture is the link, give it an `/Alt`.",
     "link-target": "Use one Link element for each target.",
+    "link-area": "Check which words should be the link. Move unrelated text out of the Link tag. If the link wraps, make each line clickable and keep the areas together in one Link tag.",
     "link-color": "Underline links, or choose a colour that has a contrast of at least 3:1 to the text around them.",
     "link-map": "Use a link for each area of the picture instead of a map on a server.",
     "url-text": "Make the web address a link, or write a text with a link instead of it.",
