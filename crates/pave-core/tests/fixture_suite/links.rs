@@ -186,6 +186,51 @@ pub fn destinations(missing: bool) -> Vec<u8> {
     d.finish()
 }
 
+/// A missing key can only be established if all leaves were read.
+pub fn named_destinations(complete: bool) -> Vec<u8> {
+    let mut d = basic();
+    let page = d.pages[0];
+    let heading = d.kids[&d.document_elem][0].clone();
+    let empty = dictionary! { "D" => Object::Array(vec![]) };
+    let fit = Object::Array(vec![page.into(), name("Fit")]);
+    let structured = dictionary! { "D" => Object::Null, "SD" => vec![heading, name("Fit")] };
+    let pairs = [
+        ("Deleted", Object::Array(vec![Object::Null, name("Fit")])),
+        ("Duplicate", fit.clone()),
+        ("Empty", empty.clone().into()),
+        ("Heading", structured.into()),
+        ("Missing", Object::Null),
+        ("Page", fit),
+        ("Text", text_string(&format!("[{} 0 R /Fit]", page.0))),
+    ];
+    d.catalog_extra
+        .set("Dests", dictionary! { "Duplicate" => empty });
+    let mut entries = Vec::new();
+    for (i, (label, value)) in pairs.into_iter().enumerate() {
+        if !matches!(value, Object::Null) {
+            entries.push(text_string(label));
+            entries.push(d.d.add_object(value).into());
+        }
+        let y = 620.0 - 24.0 * i as f32;
+        let owner = d.elem(None, "Link");
+        d.text(owner, 0, LEFT, y, SIZE, label);
+        d.annot(0, dictionary! {
+            "Subtype" => "Link", "Contents" => text_string(label),
+            "Rect" => rect([LEFT, y - 3.0, LEFT + SIZE * ADVANCE * label.len() as f32, y + 10.0]),
+            "A" => dictionary! { "S" => "GoTo", "D" => text_string(label) },
+        }, Some(owner));
+    }
+    let leaf = d.d.add_object(dictionary! { "Names" => entries });
+    let mut kids = vec![Object::Reference(leaf)];
+    if !complete {
+        kids.push(Object::Reference(d.d.new_object_id()));
+    }
+    let tree = dictionary! { "Kids" => kids };
+    d.catalog_extra
+        .set("Names", dictionary! { "Dests" => tree });
+    d.finish()
+}
+
 /// The same two links with part or all of their text clickable.
 pub fn areas(complete: bool) -> Vec<u8> {
     let mut d = basic();

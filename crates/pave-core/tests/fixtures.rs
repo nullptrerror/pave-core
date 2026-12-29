@@ -5864,6 +5864,11 @@ fn missing_link_destinations_are_quality_warnings() {
     assert!(listed(id, "link-destination-other").is_empty());
     // The table of contents has its own, more specific warning.
     assert!(listed(id, "tags-toci-targets").is_empty());
+    assert_eq!(
+        places(id, "link-destination-named"),
+        [(1, 72, 617), (1, 72, 569), (1, 72, 521), (1, 72, 473)]
+    );
+    assert!(listed(id, "link-destination-incomplete").is_empty());
 }
 
 /// The clickable areas of a Link together cover the text that its tag names.

@@ -264,27 +264,71 @@ pub fn name_tree<'a>(
     catalog: &'a Dictionary,
     name: &[u8],
 ) -> Vec<(&'a [u8], &'a Object)> {
+    read_name_tree(doc, catalog, name).entries
+}
+
+pub(crate) struct NameTree<'a> {
+    pub entries: Vec<(&'a [u8], &'a Object)>,
+    /// Only a complete traversal can show that a key is missing.
+    pub complete: bool,
+}
+
+pub(crate) fn read_name_tree<'a>(
+    doc: &'a Document,
+    catalog: &'a Dictionary,
+    name: &[u8],
+) -> NameTree<'a> {
     let trees = get_dict_entry(doc, catalog, b"Names").and_then(|names| get_dict(doc, names));
     let tree = trees.and_then(|trees| get_dict(doc, get_dict_entry(doc, trees, name)?));
+    let mut complete = (!catalog.has(b"Names") || trees.is_some())
+        && (trees.is_none_or(|trees| !trees.has(name)) || tree.is_some());
     let mut found = Vec::new();
     let mut seen = HashSet::new();
+    let mut arrays = HashSet::new();
     let mut stack: Vec<&Dictionary> = tree.into_iter().collect();
     while let Some(node) = stack.pop() {
         if !seen.insert(node as *const Dictionary) {
+            complete = false;
             continue;
         }
         let entries = get_dict_entry(doc, node, b"Names").and_then(|names| get_array(doc, names));
-        let pairs = entries.into_iter().flat_map(|all| all.as_chunks::<2>().0);
-        for [key, value] in pairs {
-            if let Some(Object::String(name, _)) = resolve(doc, key) {
-                found.push((name.as_slice(), value));
+        let kids = get_dict_entry(doc, node, b"Kids").and_then(|kids| get_array(doc, kids));
+        complete &=
+            (entries.is_some() && !node.has(b"Kids")) || (kids.is_some() && !node.has(b"Names"));
+        // Shared arrays must not multiply the work of walking the tree.
+        if let Some(entries) = entries {
+            if arrays.insert(std::ptr::from_ref(entries)) {
+                let (pairs, rest) = entries.as_chunks::<2>();
+                complete &= rest.is_empty();
+                for [key, value] in pairs {
+                    if let Some(Object::String(name, _)) = resolve(doc, key) {
+                        found.push((name.as_slice(), value));
+                    } else {
+                        complete = false;
+                    }
+                }
+            } else {
+                complete = false;
             }
         }
-        let kids = get_dict_entry(doc, node, b"Kids").and_then(|kids| get_array(doc, kids));
-        let kids = kids.into_iter().flatten().rev();
-        stack.extend(kids.filter_map(|kid| get_dict(doc, kid)));
+        if let Some(kids) = kids {
+            if !arrays.insert(std::ptr::from_ref(kids)) {
+                complete = false;
+                continue;
+            }
+            for kid in kids.iter().rev() {
+                if let Some(kid) = get_dict(doc, kid) {
+                    stack.push(kid);
+                } else {
+                    complete = false;
+                }
+            }
+        }
     }
-    found
+    NameTree {
+        entries: found,
+        complete,
+    }
 }
 
 /// A byte string, such as an `/ID`, for comparing it with others: its length and as much of its

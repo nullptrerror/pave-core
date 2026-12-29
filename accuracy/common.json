@@ -116,6 +116,7 @@
     "heading-text/title-level": 3,
     "language-script/other": 3,
     "link-description/blank": 3,
+    "link-destination/missing": 3,
     "scanned-page/no-text": 3,
     "table-tagging/paragraphs": 3,
     "tag-suspects/present": 3,

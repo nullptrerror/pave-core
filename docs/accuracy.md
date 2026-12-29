@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**507 of 530 judged places are right (95.7 %).** Unclear: 24. Not judged yet: 0. No longer reported: 47 wrong and 0 right ones. Checked by a person: 0.
+**516 of 539 judged places are right (95.7 %).** Unclear: 24. Not judged yet: 0. No longer reported: 47 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -174,6 +174,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `language-words/other` | 27 | 301 | 14 | 0 | 0 | 0 | 0 | 0 |
 | `link-area/partial` | 6 | 17 | 10 | 0 | 0 | 0 | 0 | 0 |
 | `link-color/similar` | 8 | 82 | 10 | 0 | 1 | 0 | 0 | 0 |
+| `link-destination/missing` | 3 | 39 | 9 | 0 | 0 | 0 | 0 | 0 |
 | `link-name/missing` | 15 | 102 | 16 | 0 | 0 | 0 | 0 | 0 |
 | `list-label/in-body` | 85 | 682 | 18 | 0 | 0 | 0 | 0 | 0 |
 | `list-tagging/paragraphs` | 19 | 53 | 17 | 0 | 1 | 1 | 0 | 0 |
@@ -548,7 +549,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-29 | Text inside a Link tag but outside its clickable areas (link-area/partial) | 233 | 181 | 36 | 42 | 2089 of 2157 | 257 | 507 of 507 | 23 of 70 | 93 of 144 | 250 of 364 |
+| 2026-12-29 | Warn about missing internal link destinations (link-destination/missing) | 233 | 181 | 36 | 42 | 2089 of 2157 | 257 | 516 of 516 | 23 of 70 | 93 of 144 | 250 of 364 |
+| 2026-12-29 | [Text inside a Link tag but outside its clickable areas (link-area/partial)](https://github.com/nullptrerror/pave-core/commit/0ca833c) | 233 | 181 | 36 | 42 | 2089 of 2157 | 257 | 507 of 507 | 23 of 70 | 93 of 144 | 250 of 364 |
 | 2026-12-28 | [A notice whose only sentence is marked as decoration (artifact-text/only-sentence)](https://github.com/nullptrerror/pave-core/commit/ee40990) | 233 | 181 | 36 | 42 | 2089 of 2157 | 257 | 497 of 497 | 23 of 70 | 93 of 144 | 250 of 364 |
 | 2026-12-28 | [Missing header or footer subtypes (pagination-subtype/missing)](https://github.com/nullptrerror/pave-core/commit/d020075) | 233 | 181 | 35 | 42 | 2089 of 2157 | 257 | 497 of 497 | 23 of 70 | 93 of 144 | 250 of 364 |
 | 2026-12-28 | [A decorative rectangle behind a paragraph (figure-background/paragraph)](https://github.com/nullptrerror/pave-core/commit/4e8a5c6) | 233 | 181 | 35 | 42 | 2089 of 2157 | 257 | 487 of 497 | 23 of 70 | 93 of 144 | 250 of 364 |

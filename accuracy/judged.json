@@ -221,6 +221,17 @@
       {"file":"openpreserve/format-corpus/pdfCabinetOfHorrors/webCapture.pdf","page":3,"bounds":[163,750,208,758],"is":"unclear","why":"A row of links in the footer. The lines between them also show that they are links."},
       {"file":"canada-ca/PCTF-CCP/docs/RelatedPolicies/NIST.SP.800-63-3.pdf","page":38,"bounds":[440,383,542,397],"element":"Sect/Normal[145]/Link","is":"right"}
     ],
+    "link-destination/missing": [
+      {"file":"WorldHealthOrganization/who-iris/uploads/9789240101197-eng/9789240101197-eng.pdf","page":65,"bounds":[36,638,40,649],"is":"right","why":"Reference number 5 has a local GoTo target ending in 9502, absent from the name tree. The web address beside it is a separate link."},
+      {"file":"mozilla/pdf.js/test/pdfs/pdfjs_wikipedia.pdf","page":1,"bounds":[279,59,297,71],"is":"right","why":"The citation after the last sentence points to cite_note-24, absent from the destination dictionary."},
+      {"file":"openpreserve/format-corpus/jhove-errors/PDF-HUL-149/iep-as-published.pdf","page":6,"bounds":[84,394,135,402],"is":"right","why":"The link to Appendix A.1 in the left column names hs0095, which is missing from the name tree."},
+      {"file":"WorldHealthOrganization/who-iris/uploads/9789240101197-eng/9789240101197-eng.pdf","page":65,"bounds":[36,472,45,484],"is":"right","why":"The link on number 13 points to a missing name ending in 9556."},
+      {"file":"mozilla/pdf.js/test/pdfs/pdfjs_wikipedia.pdf","page":1,"bounds":[285,261,301,273],"is":"right","why":"The citation after Dropbox names cite_note-19. The document has no destination by that name."},
+      {"file":"openpreserve/format-corpus/jhove-errors/PDF-HUL-149/iep-as-published.pdf","page":6,"bounds":[329,414,380,422],"is":"right","why":"The link to Appendix A.2 in the right column points to the missing key hs0100."},
+      {"file":"WorldHealthOrganization/who-iris/uploads/9789240101197-eng/9789240101197-eng.pdf","page":65,"bounds":[36,663,40,674],"is":"right","why":"The GoTo action on number 4 names a destination ending in 9500 that the name tree does not contain."},
+      {"file":"mozilla/pdf.js/test/pdfs/pdfjs_wikipedia.pdf","page":1,"bounds":[81,426,94,438],"is":"right","why":"The citation after the sentence about the browser points to cite_note-:2-9, missing from the destination dictionary."},
+      {"file":"openpreserve/format-corpus/jhove-errors/PDF-HUL-149/iep-as-published.pdf","page":8,"bounds":[329,243,380,251],"is":"right","why":"The link to Appendix A.5 in the right column names hs0115, which the name tree does not contain."}
+    ],
     "link-name/missing": [
       {"file":"pdfcpu/pdfcpu/pkg/testdata/adobeImplOfPDFSpec.pdf","page":10,"bounds":[331,623,532,635],"is":"right"},
       {"file":"mozilla/pdf.js/test/pdfs/smaskdim.pdf","page":1,"bounds":[96,290,131,299],"is":"right"},

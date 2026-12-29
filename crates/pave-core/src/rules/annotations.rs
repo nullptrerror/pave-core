@@ -10,7 +10,7 @@ use crate::context::ValidationContext;
 use crate::models::{quoted, Bounds, Occurrence};
 use crate::pdf_utils::*;
 use crate::role_map::Standard;
-use crate::rules::destinations::missing_link_destination;
+use crate::rules::destinations::Destinations;
 use crate::rules::placeholder::is_no_name;
 use crate::structure_model::{Above, Node, StructureModel};
 use crate::walker::{paints_content, DocumentReading, PaintCost};
@@ -89,6 +89,7 @@ pub fn check_annotations(
     collector: &mut IssueCollector,
 ) {
     let mut marks = PrinterMarks::default();
+    let destinations = Destinations::new(ctx.doc, ctx.catalog);
     // Only look up toc-target/invalid when a missing destination could be reported twice.
     let invalid_toc_links = std::cell::LazyCell::new(|| {
         super::toci::entry_targets(model, ctx.catalog)
@@ -274,7 +275,7 @@ pub fn check_annotations(
             }
             if subtype == "Link"
                 && rect.is_some_and(|[x, y, right, top]| x != right && y != top)
-                && missing_link_destination(ctx.doc, ctx.catalog, annot)
+                && destinations.missing_for_link(annot)
                 && !get_dict_entry(ctx.doc, annot, b"F")
                     .and_then(|f| f.as_i64().ok())
                     .is_some_and(|flags| flags & 32 != 0)
