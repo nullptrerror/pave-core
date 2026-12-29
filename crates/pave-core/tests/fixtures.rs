@@ -5842,6 +5842,30 @@ fn links_need_more_than_a_similar_colour() {
     }
 }
 
+/// A visible local link with no destination needs review at the link on the page.
+#[test]
+fn missing_link_destinations_are_quality_warnings() {
+    let id = "link-destination/missing";
+    let name = "link-destination-missing";
+    let report = Scanner::scan_bytes(&build(name), name, None).unwrap();
+    let issue = report.issues.iter().find(|issue| issue.id == id).expect(id);
+    assert_eq!(issue.status, "warning");
+    assert_eq!(issue.standards, ["quality"]);
+    assert_eq!(issue.occurrence_count, 5);
+    let bottoms: Vec<_> = issue
+        .occurrences
+        .iter()
+        .map(|place| {
+            assert_eq!(place.page_number, Some(1));
+            place.bounds.expect("link rectangle").bottom
+        })
+        .collect();
+    assert_eq!(bottoms, [617.0, 593.0, 569.0, 545.0, 357.0]);
+    assert!(listed(id, "link-destination-other").is_empty());
+    // The table of contents has its own, more specific warning.
+    assert!(listed(id, "tags-toci-targets").is_empty());
+}
+
 /// The clickable areas of a Link together cover the text that its tag names.
 #[test]
 fn links_cover_their_tagged_text() {

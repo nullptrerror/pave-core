@@ -14,6 +14,52 @@ use std::collections::HashMap;
 /// How far a target can be from what it shows, in points.
 const NEAR: f64 = 4.0;
 
+/// A local link can have no usable target even when its tag and description are right.
+/// Failure to resolve a destination alone is inconclusive (for example a structure
+/// destination, a reference limit or a name tree we could only partly read).
+pub(super) fn missing_link_destination(
+    doc: &Document,
+    catalog: &Dictionary,
+    link: &Dictionary,
+) -> bool {
+    if link.has(b"AA") || link.has(b"OC") {
+        return false;
+    }
+    let destination = match (link.get_opt(b"A"), link.get_opt(b"Dest")) {
+        (None, Some(dest)) => dest,
+        (Some(action), None) => {
+            let Some(action) = get_dict(doc, action) else {
+                return false;
+            };
+            let kind = get_dict_entry(doc, action, b"S").and_then(|s| s.as_name().ok());
+            if kind != Some(b"GoTo") || action.has(b"SD") || action.has(b"Next") {
+                return false;
+            }
+            action.get_opt(b"D").unwrap_or(&Object::Null)
+        }
+        _ => return false,
+    };
+    match doc.dereference(destination) {
+        // A null /Dest is like an absent key. A GoTo action needs a destination.
+        Ok((_, Object::Null)) | Err(lopdf::Error::ObjectNotFound(_)) => link.has(b"A"),
+        Ok((_, Object::Array(items))) => items.first().is_some_and(|page| {
+            matches!(
+                doc.dereference(page),
+                Ok((_, Object::Null)) | Err(lopdf::Error::ObjectNotFound(_))
+            )
+        }),
+        // Either form of named destination can work in readers. Require both stores
+        // to be absent, without walking a potentially large name tree for each link.
+        Ok((_, Object::Name(_) | Object::String(..))) => {
+            !catalog.has(b"Dests")
+                && catalog.get_opt(b"Names").is_none_or(|names| {
+                    get_dict(doc, names).is_some_and(|trees| !trees.has(b"Dests"))
+                })
+        }
+        _ => false,
+    }
+}
+
 /// The place that a destination shows.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Target {

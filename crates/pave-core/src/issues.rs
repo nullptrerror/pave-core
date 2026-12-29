@@ -530,6 +530,10 @@ pub const RULES: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "link-destination",
+        &["ISO 32000-1:2008, 12.3.2", "ISO 32000-1:2008, 12.6.4.2"],
+    ),
+    (
         "link-map",
         &["ISO 14289-1:2014, 7.18.5", "Matterhorn 28-013"],
     ),

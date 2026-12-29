@@ -249,13 +249,30 @@ fn toci_link(model: &StructureModel, index: usize) -> Option<usize> {
     None
 }
 
+/// The first local link checked for each visible entry. Other links, even in the
+/// same entry, still need the ordinary link check.
+pub(super) fn entry_targets<'a, 'm>(
+    model: &'m StructureModel<'a>,
+    catalog: &'a lopdf::Dictionary,
+) -> impl Iterator<Item = (usize, usize, &'a lopdf::Dictionary, Option<Target>)> + 'm {
+    let destinations = Destinations::new(model.doc, catalog);
+    (0..model.elements.len()).filter_map(move |toci| {
+        if model.elements[toci].mapped != "TOCI" || model.first_page(toci).is_none() {
+            return None;
+        }
+        let link = toci_link(model, toci)?;
+        model
+            .annotations(link)
+            .find_map(|a| Some((toci, link, a, destinations.of_link(model, a)?)))
+    })
+}
+
 pub fn check_toci_destinations(
     model: &StructureModel,
     catalog: &lopdf::Dictionary,
     pages: &[PageContent],
     collector: &mut IssueCollector,
 ) {
-    let destinations = Destinations::new(model.doc, catalog);
     let headings: Vec<(u32, f64, Vec<char>)> = (0..model.elements.len())
         .filter(|&i| HEADINGS.contains(&model.elements[i].mapped.as_str()))
         .filter_map(|i| {
@@ -270,17 +287,7 @@ pub fn check_toci_destinations(
         .collect();
     let mut texts: FastMap<u32, String> = Default::default();
     let mut at_target = AtTarget::default();
-    for toci in (0..model.elements.len()).filter(|&i| model.elements[i].mapped == "TOCI") {
-        // Nobody reads an entry without content, such as one that is left of a removed page.
-        let shown = model.first_page(toci).is_some();
-        let Some(link) = toci_link(model, toci).filter(|_| shown) else {
-            continue;
-        };
-        let mut annotations = model.annotations(link);
-        let target = annotations.find_map(|a| Some((a, destinations.of_link(model, a)?)));
-        let Some((annot, target)) = target else {
-            continue;
-        };
+    for (toci, link, annot, target) in entry_targets(model, catalog) {
         let Some(Target { page, top, .. }) = target else {
             collector.add_element_issue(
                 model,

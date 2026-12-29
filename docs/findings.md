@@ -961,6 +961,16 @@ Clauses: Matterhorn 01-006; WCAG 2.2, 2.4.4 (A)
 
 Clauses: WCAG 2.2, 1.4.1 (A)
 
+### link-destination
+
+**Missing link destination.** A screen reader can announce the link correctly, yet following it leaves the reader searching for the promised section.
+
+- `link-destination/missing` is a warning: Link points to a missing destination in this document.
+
+**Fix:** Point the link to an existing page or restore its named destination. Open the exported PDF, tab to the link and press Enter to check where it leads.
+
+Clauses: ISO 32000-1:2008, 12.3.2; ISO 32000-1:2008, 12.6.4.2
+
 ### link-map
 
 **Link that depends on the place of the mouse.** The place of the pointer decides where the link leads. With a keyboard or a screen reader, there is no pointer.

@@ -333,6 +333,9 @@
     {"rule": "link-color", "title": "Link that only its colour shows", "why": "About 1 in 12 men cannot tell some colours apart. If only a similar colour tells the link from the text, they do not find it.", "references": ["WCAG 2.2, 1.4.1 (A)"], "findings": [
       {"id":"link-color/similar","caption":"Link differs from the text around it only by a similar colour","example":"link-color-similar","statuses":["failed"],"standards":["wcag"],"fix":"Underline links, or choose a colour that has a contrast of at least 3:1 to the text around them."}
     ]},
+    {"rule": "link-destination", "title": "Missing link destination", "why": "A screen reader can announce the link correctly, yet following it leaves the reader searching for the promised section.", "references": ["ISO 32000-1:2008, 12.3.2","ISO 32000-1:2008, 12.6.4.2"], "findings": [
+      {"id":"link-destination/missing","caption":"Link points to a missing destination in this document","example":"link-destination-missing","statuses":["warning"],"standards":["quality"],"fix":"Point the link to an existing page or restore its named destination. Open the exported PDF, tab to the link and press Enter to check where it leads."}
+    ]},
     {"rule": "link-map", "title": "Link that depends on the place of the mouse", "why": "The place of the pointer decides where the link leads. With a keyboard or a screen reader, there is no pointer.", "references": ["ISO 14289-1:2014, 7.18.5","Matterhorn 28-013"], "findings": [
       {"id":"link-map/on-server","caption":"Link sends the place of the mouse pointer to a server (/IsMap); readers need another way to do the same","example":"notice-server-map","statuses":["warning"],"standards":["pdfua"],"fix":"Use a link for each area of the picture instead of a map on a server."}
     ]},

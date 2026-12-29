@@ -10,6 +10,7 @@ use crate::context::ValidationContext;
 use crate::models::{quoted, Bounds, Occurrence};
 use crate::pdf_utils::*;
 use crate::role_map::Standard;
+use crate::rules::destinations::missing_link_destination;
 use crate::rules::placeholder::is_no_name;
 use crate::structure_model::{Above, Node, StructureModel};
 use crate::walker::{paints_content, DocumentReading, PaintCost};
@@ -88,6 +89,13 @@ pub fn check_annotations(
     collector: &mut IssueCollector,
 ) {
     let mut marks = PrinterMarks::default();
+    // Only look up toc-target/invalid when a missing destination could be reported twice.
+    let invalid_toc_links = std::cell::LazyCell::new(|| {
+        super::toci::entry_targets(model, ctx.catalog)
+            .filter(|(.., target)| target.is_none())
+            .map(|(_, _, a, _)| std::ptr::from_ref(a))
+            .collect::<HashSet<_>>()
+    });
     for (&page_number, &page_id) in &ctx.pages {
         let Some(page) = ctx
             .doc
@@ -263,6 +271,22 @@ pub fn check_annotations(
             // 2.x, 2.4.4 names a link by the text inside it, so that finding is PDF/UA only.
             if !shown || matches!(subtype.as_str(), "Widget" | "PrinterMark" | "TrapNet") {
                 continue;
+            }
+            if subtype == "Link"
+                && rect.is_some_and(|[x, y, right, top]| x != right && y != top)
+                && missing_link_destination(ctx.doc, ctx.catalog, annot)
+                && !get_dict_entry(ctx.doc, annot, b"F")
+                    .and_then(|f| f.as_i64().ok())
+                    .is_some_and(|flags| flags & 32 != 0)
+                && !invalid_toc_links.contains(&std::ptr::from_ref(annot))
+            {
+                collector.add_issue(
+                    "link-destination/missing",
+                    "Link points to a missing destination in this document",
+                    "warning",
+                    &["quality"],
+                    occurrence(),
+                );
             }
             if subtype == "Link" && sends_position(ctx, annot) {
                 collector.add_issue(

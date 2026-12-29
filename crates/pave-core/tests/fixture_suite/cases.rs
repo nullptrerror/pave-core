@@ -5499,6 +5499,8 @@ fn page_tree(doc: &mut lopdf::Document) -> &mut lopdf::Dictionary {
 }
 
 fixtures! { link_color;
+    "link-destination-missing" => "missing names, a null GoTo destination, a deleted page and a broken second link in a contents entry, alongside unused, external, print-only and hidden links", || links::destinations(true);
+    "link-destination-other" => "links to a page, a named destination and a string in the name tree, plus remote, structure and chained links", || links::destinations(false);
     "link-area-partial" => "a link whose QuadPoints miss the last word and a wrapped link whose annotation misses the second line", || links::areas(false);
     "link-area-complete" => "a padded link and a wrapped link with an annotation for each visible line, plus clipped and off-page text", || links::areas(true);
     "link-color-similar" => "links in a text that only a dark blue tells from the black text around them: beside lines that are under and around the whole text, on two lines, and in a line that goes up the page", links::similar;

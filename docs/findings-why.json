@@ -90,6 +90,7 @@
   "link-target": ["Two links in one tag", "One tag has one name and one target. With two, nobody can choose which of them to open."],
   "link-area": ["Link text and clickable area differ", "A screen reader may announce a whole sentence as a link when only one word works. A reader who taps the second line of a wrapped link may get no response."],
   "link-color": ["Link that only its colour shows", "About 1 in 12 men cannot tell some colours apart. If only a similar colour tells the link from the text, they do not find it."],
+  "link-destination": ["Missing link destination", "A screen reader can announce the link correctly, yet following it leaves the reader searching for the promised section."],
   "link-map": ["Link that depends on the place of the mouse", "The place of the pointer decides where the link leads. With a keyboard or a screen reader, there is no pointer."],
   "url-text": ["Web address that is no link", "Somebody who does not use a mouse would have to remember the address and type it. As a link, one key opens it."],
   "annotation-alt": ["Annotation without a description", "A stamp, a comment or an attached file is often only a small picture. Without a description, a screen reader cannot say what it is."],

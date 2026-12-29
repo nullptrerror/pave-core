@@ -1,8 +1,8 @@
 // Copyright 2026 Matias Miranda Noriega (NullPtrError)
 // SPDX-License-Identifier: MPL-2.0
 
-//! Files about how links look next to the text around them.
-use super::builder::{pdf_str, rect, text_string, Doc};
+//! Files about where links lead and how they look next to the text around them.
+use super::builder::{name, pdf_str, rect, text_string, Doc};
 use super::cases::basic;
 use super::text_contrast::named_font;
 use lopdf::{dictionary, Dictionary, Object, ObjectId};
@@ -100,6 +100,90 @@ fn page_of(lines: Vec<Line>) -> Doc {
         add(&mut d, "P", 620.0 - 24.0 * index as f32, line);
     }
     d
+}
+
+/// Local destinations that are missing, and links that have a target or need another check.
+pub fn destinations(missing: bool) -> Vec<u8> {
+    let mut d = basic();
+    let fit = |target: ObjectId| vec![target.into(), name("Fit")];
+    let go = |target: Object| dictionary! { "A" => dictionary! { "S" => "GoTo", "D" => target } };
+    let links = if missing {
+        // The catalog has neither a Dests dictionary nor a destination name tree.
+        let absent = d.d.new_object_id();
+        vec![
+            ("Missing name", dictionary! { "Dest" => name("Intro") }),
+            ("Missing string", go(text_string("Summary"))),
+            ("Empty target", go(Object::Null)),
+            ("Deleted page", go(fit(absent).into())),
+            ("Unused entry", dictionary! { "Dest" => Object::Null }),
+            ("Unused reference", dictionary! { "Dest" => absent }),
+            (
+                "Another action",
+                dictionary! { "Dest" => name("Intro"), "A" => dictionary! { "S" => "URI", "URI" => text_string("https://example.org/") } },
+            ),
+            (
+                "Print only",
+                dictionary! { "F" => 36, "Dest" => name("Intro") },
+            ),
+            (
+                "Hidden link",
+                dictionary! { "F" => 2, "Dest" => name("Intro") },
+            ),
+        ]
+    } else {
+        let page = d.pages[0];
+        let heading = d.kids[&d.document_elem][0].as_reference().unwrap();
+        d.catalog_extra
+            .set("Dests", dictionary! { "Intro" => fit(page) });
+        let summary = d.d.add_object(dictionary! { "D" => fit(page) });
+        let tree = dictionary! { "Names" => vec![text_string("Summary"), summary.into()] };
+        d.catalog_extra
+            .set("Names", dictionary! { "Dests" => tree });
+        let remote = dictionary! { "S" => "GoToR", "F" => text_string("other.pdf"), "D" => text_string("Elsewhere") };
+        let structure = dictionary! { "S" => "GoTo", "D" => Object::Null, "SD" => fit(heading) };
+        let next = dictionary! { "S" => "GoTo", "D" => fit(page) };
+        let chain = dictionary! { "S" => "GoTo", "D" => Object::Null, "Next" => next };
+        vec![
+            ("First page", dictionary! { "Dest" => fit(page) }),
+            ("Introduction", dictionary! { "Dest" => name("Intro") }),
+            ("Summary", go(text_string("Summary"))),
+            ("Another file", dictionary! { "A" => remote }),
+            ("Heading", dictionary! { "A" => structure }),
+            ("Next action", dictionary! { "A" => chain }),
+        ]
+    };
+    for (i, (label, mut link)) in links.into_iter().enumerate() {
+        let y = 620.0 - 24.0 * i as f32;
+        let p = d.elem(None, "P");
+        let owner = d.elem(Some(p), "Link");
+        d.text(owner, 0, LEFT, y, SIZE, label);
+        let right = LEFT + SIZE * ADVANCE * label.len() as f32;
+        link.set("Subtype", "Link");
+        link.set("Contents", text_string(label));
+        link.set("Rect", rect([LEFT, y - 3.0, right, y + 10.0]));
+        d.annot(0, link, Some(owner));
+    }
+    if missing {
+        // Only the first link is checked against the title of this entry.
+        let toc = d.elem(None, "TOC");
+        let entry = d.elem(Some(toc), "TOCI");
+        for (x, title, dest) in [
+            (LEFT, "ADA fixture", Object::Array(fit(d.pages[0]))),
+            (200.0, "1", name("Missing")),
+        ] {
+            let owner = d.elem(Some(entry), "Link");
+            d.text(owner, 0, x, 360.0, SIZE, title);
+            d.annot(
+                0,
+                dictionary! {
+                    "Subtype" => "Link", "Dest" => dest, "Contents" => text_string(title),
+                    "Rect" => rect([x, 357.0, x + SIZE * ADVANCE * title.len() as f32, 370.0]),
+                },
+                Some(owner),
+            );
+        }
+    }
+    d.finish()
 }
 
 /// The same two links with part or all of their text clickable.
