@@ -4,6 +4,8 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ## Unreleased
 
+- PAVE warns when a bookmark points to a missing destination, a document title still looks like a template entry, or a sidebar interrupts later paragraphs in the reading order.
+- PAVE distinguishes repeated slide backgrounds from scans and short answer blanks from columns of prose.
 - PAVE warns about internal links that point to a missing page or have no destination. This also works in PDFs without tags.
 - PAVE points out text in a Link tag that falls outside its clickable area. Check for an extra sentence in the tag or a line of the link that readers cannot click.
 

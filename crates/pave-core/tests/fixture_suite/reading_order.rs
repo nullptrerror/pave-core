@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 //! Pages whose tags are in the wrong order, and pages that have more than one good order.
-use super::builder::{pdf_str, text_string, Doc};
+use super::builder::{pdf_str, rect, text_string, Doc};
 use lopdf::{dictionary, ObjectId};
 
 /// Texts from top to bottom, each with its type.
@@ -35,6 +35,97 @@ fn text_up(d: &mut Doc, element: ObjectId, page: usize, x: usize, y: usize, text
 fn paragraph(d: &mut Doc, parent: ObjectId, page: usize, x: f32, y: f32, text: &str) {
     let element = d.elem(Some(parent), "P");
     d.text(element, page, x, y, 12.0, text);
+}
+
+/// A short box in the margin aligns with the first paragraph. Only the first two
+/// pages put it between two later paragraphs in the tag order.
+pub fn sidebars() -> Vec<u8> {
+    let mut d = Doc::new();
+    let heading = d.elem(None, "H1");
+    d.text(heading, 0, 140.0, 740.0, 18.0, "Visiting the garden");
+    for (i, (order, left, y, wide)) in [
+        ("ABSC", true, 680.0, false),
+        ("ABCSD", false, 680.0, false),
+        ("SABC", true, 680.0, false),
+        ("ASBC", false, 680.0, false),
+        ("ABCS", true, 680.0, false),
+        ("ABSC", false, 600.0, false),
+        ("ABSC", false, 680.0, true),
+        ("ABSFC", false, 680.0, false),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let page = if i == 0 { 0 } else { d.add_page() };
+        let section = d.elem(None, "Sect");
+        for part in order.bytes() {
+            if part == b'F' {
+                let figure = d.elem(Some(section), "Figure");
+                d.set(
+                    figure,
+                    "Alt",
+                    text_string("The rectangular greenhouse plot"),
+                );
+                d.set(
+                    figure,
+                    "A",
+                    dictionary! {
+                        "O" => "Layout", "Placement" => "Block",
+                        "BBox" => rect([140.0, 360.0, 366.0, 565.0]),
+                    },
+                );
+                let mcid = d.mcid(figure, page);
+                d.draw(
+                    page,
+                    &format!("/Figure <</MCID {mcid}>> BDC q 0.4 g 140 360 226 205 re f Q EMC"),
+                );
+                continue;
+            }
+            let side = part == b'S';
+            let parent = if side {
+                d.elem(Some(section), "Div")
+            } else {
+                section
+            };
+            let p = d.elem(Some(parent), "P");
+            let x = if !side {
+                140.0
+            } else if left {
+                40.0
+            } else {
+                390.0
+            };
+            let top = if side {
+                y
+            } else if order.contains('F') && part == b'C' {
+                320.0
+            } else {
+                680.0 - 56.0 * f32::from(part - b'A')
+            };
+            let lines = match part {
+                b'S' if !wide => ["Garden gates", "close before", "sunset."],
+                b'A' => [
+                    "Visit the garden in the afternoon.",
+                    "A path leads through the trees and",
+                    "ends at the pond near the gate.",
+                ],
+                b'B' => [
+                    "The greenhouse stays warm all year.",
+                    "In winter, the glass panels keep",
+                    "the cold wind out.",
+                ],
+                _ => [
+                    "The cafe serves vegetable soup.",
+                    "Hot drinks are available from noon",
+                    "until the end of the day.",
+                ],
+            };
+            for (n, line) in lines.into_iter().enumerate() {
+                d.text(p, page, x, top - n as f32 * 14.0, 10.0, line);
+            }
+        }
+    }
+    d.finish()
 }
 
 /// The tags lead from the bottom to the top: of paragraphs, of the items of a list, and of
@@ -276,6 +367,14 @@ pub fn beside_each_other() -> Vec<u8> {
         ["Bern, the first of May", "Maria Lopez of the parks"],
     ];
     rows(&mut d, 0, 500.0, &signatures, &[320.0]);
+
+    // A short label and room to write an answer belong with the question on the left.
+    let answers = [
+        ["Did you visit a park?", "Yes No Which?____________"],
+        ["Did you take a bus?", "Yes No Which route?________"],
+        ["Did you stop for lunch?", "Yes No Where?____________"],
+    ];
+    rows(&mut d, 0, 400.0, &answers, &[320.0]);
 
     // Gaps that are not below each other, and rows that are far from each other
     let page = d.add_page();

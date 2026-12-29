@@ -45,6 +45,24 @@ pub fn check_reading_order(
     // The clause about the order of the tags is one of PDF/UA-1.
     let standards: &[&str] = if part == 1 { &["pdfua", "wcag"] } else { WCAG };
     for (page, blocks) in pages.iter().zip(blocks(model, pages)) {
+        for (at, side) in blocks.iter().enumerate() {
+            if let Some(beside) = late_sidebar(model, &blocks, at) {
+                let start = start_of_text(model, beside.element, pages, 32);
+                let context = format!(
+                    "The text in the margin lines up with the paragraph starting {}",
+                    quoted(start.trim())
+                );
+                let place = Occurrence::at(Some(page.page_number), Some(side.place))
+                    .in_element(side.element);
+                collector.add_issue(
+                    "reading-order/sidebar",
+                    "Text in the margin is read between later paragraphs",
+                    "warning",
+                    &["quality"],
+                    place.about(context),
+                );
+            }
+        }
         let steps = steps(&blocks);
         let up = || steps.iter().filter(|(_, _, step)| *step == Step::Up);
         let count = up().count();
@@ -72,6 +90,53 @@ pub fn check_reading_order(
             place.about(context),
         );
     }
+}
+
+/// A separate box lines up with a whole paragraph but interrupts the main column
+/// further down. The box may come before or after its paragraph, or after the
+/// whole section. Only flag a jump back up in the middle of continuous prose.
+fn late_sidebar<'a>(model: &StructureModel, blocks: &'a [Block], at: usize) -> Option<&'a Block> {
+    let side = &blocks[at];
+    let after = blocks.get(at + 1)?;
+    let item = &model.elements[side.element];
+    let group = &model.elements[item.parent?];
+    if item.mapped != "P" || group.mapped != "Div" || group.kids.len() != 1 {
+        return None;
+    }
+    let margin = &side.bounds;
+    let line = side.last_line.height();
+    if line <= 0.0 || margin.height() < 2.0 * line {
+        return None;
+    }
+    let in_column = |block: &Block| {
+        let element = &model.elements[block.element];
+        let b = &block.bounds;
+        element.mapped == "P"
+            && element.parent == group.parent
+            && b.width() > 2.0 * margin.width()
+            && (b.left - after.bounds.left).abs() <= line
+            && (b.left - margin.right >= line || margin.left - b.right >= line)
+    };
+    if !in_column(after) {
+        return None;
+    }
+    let mut below = after;
+    for earlier in blocks[..at].iter().rev().take(BEFORE) {
+        let b = &earlier.bounds;
+        // A large break can mark the end of a section or contain an illustration
+        // omitted from the sequence of text blocks.
+        let gap = b.bottom - below.bounds.top;
+        if !in_column(earlier) || !(0.0..=2.5 * earlier.last_line.height()).contains(&gap) {
+            break;
+        }
+        if (b.top - margin.top).abs() <= line / 2.0
+            && (b.bottom - margin.bottom).abs() <= line / 2.0
+        {
+            return (below.element != after.element).then_some(earlier);
+        }
+        below = earlier;
+    }
+    None
 }
 
 /// Each block with the last one before it that it is above or below.

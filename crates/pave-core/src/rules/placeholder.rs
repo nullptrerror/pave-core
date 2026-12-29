@@ -143,6 +143,33 @@ const ORDERED: [&str; 6] = [
     "description here",
 ];
 
+/// Compare the entire title. A document about making presentations or a work of art
+/// called "Untitled" can include the same words in a descriptive title.
+pub(super) fn is_title_placeholder(text: &str) -> bool {
+    if text.len() > 96 {
+        return false;
+    }
+    let title = text
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase();
+    matches!(
+        title.as_str(),
+        "untitled"
+            | "untitled document"
+            | "untitled design"
+            | "untitled presentation"
+            | "powerpoint presentation"
+            | "présentation powerpoint"
+            | "title of your event"
+    ) || title
+        .split_once(" (use style: ")
+        .is_some_and(|(name, style)| {
+            name.ends_with("title") && style.strip_suffix(')') == Some(name)
+        })
+}
+
 /// Whether a figure has `text` in place of an alternative text.
 pub fn is_no_description(text: &str) -> bool {
     is_placeholder(text, PICTURES)

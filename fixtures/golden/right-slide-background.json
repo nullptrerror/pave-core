@@ -1,0 +1,314 @@
+{
+  "schemaVersion": "2.1",
+  "detail": "compact",
+  "document": {
+    "fileName": "right-slide-background.pdf",
+    "pages": 8,
+    "sizeBytes": 11010
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "passed",
+      "counts": {
+        "passed": 87,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "passed",
+      "version": "2.2",
+      "level": "AA",
+      "counts": {
+        "passed": 46,
+        "warned": 0,
+        "failed": 0
+      },
+      "coverage": {
+        "partlyChecked": [
+          "1.3.1",
+          "2.4.2",
+          "3.1.1",
+          "3.1.2"
+        ],
+        "nothingToCheck": [
+          "1.1.1",
+          "1.2.1",
+          "1.2.2",
+          "1.2.3",
+          "1.2.5",
+          "1.4.2",
+          "1.4.3",
+          "2.4.3",
+          "2.4.4",
+          "3.2.1",
+          "4.1.2"
+        ],
+        "notChecked": [
+          "1.2.4",
+          "1.3.2",
+          "1.3.3",
+          "1.3.4",
+          "1.3.5",
+          "1.4.1",
+          "1.4.4",
+          "1.4.5",
+          "1.4.10",
+          "1.4.11",
+          "1.4.12",
+          "1.4.13",
+          "2.1.1",
+          "2.1.2",
+          "2.1.4",
+          "2.2.1",
+          "2.2.2",
+          "2.3.1",
+          "2.4.1",
+          "2.4.5",
+          "2.4.6",
+          "2.4.7",
+          "2.4.11",
+          "2.5.1",
+          "2.5.2",
+          "2.5.3",
+          "2.5.4",
+          "2.5.7",
+          "2.5.8",
+          "3.2.2",
+          "3.2.3",
+          "3.2.4",
+          "3.2.6",
+          "3.3.1",
+          "3.3.2",
+          "3.3.3",
+          "3.3.4",
+          "3.3.7",
+          "3.3.8",
+          "4.1.3"
+        ]
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 4,
+        "warned": 14,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "headings/none",
+      "caption": "Document has no headings",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 14-001",
+        "WCAG 2.2, 2.4.6 (AA)"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {}
+      ]
+    },
+    {
+      "id": "artifact-text/in-body",
+      "caption": "Body text is marked as an artifact, so assistive technology skips it",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 01-002",
+        "WCAG 2.2, 1.3.1 (A)"
+      ],
+      "occurrenceCount": 7,
+      "pages": {
+        "1": 1,
+        "2": 1,
+        "3": 1,
+        "4": 1,
+        "5": 1,
+        "7": 1,
+        "8": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 230.0,
+            "bottom": 416.8,
+            "right": 354.8,
+            "top": 432.8
+          },
+          "context": "\"Opening hours\""
+        },
+        {
+          "pageNumber": 2,
+          "bounds": {
+            "left": 230.0,
+            "bottom": 416.8,
+            "right": 383.6,
+            "top": 432.8
+          },
+          "context": "\"Where to find us\""
+        },
+        {
+          "pageNumber": 3,
+          "bounds": {
+            "left": 230.0,
+            "bottom": 416.8,
+            "right": 258.8,
+            "top": 432.8
+          },
+          "context": "\"Map\""
+        },
+        {
+          "pageNumber": 4,
+          "bounds": {
+            "left": 230.0,
+            "bottom": 416.8,
+            "right": 326.0,
+            "top": 432.8
+          },
+          "context": "\"Directions\""
+        },
+        {
+          "pageNumber": 5,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 418.0,
+            "right": 120.0,
+            "top": 428.0
+          },
+          "context": "\"Received\""
+        },
+        {
+          "pageNumber": 7,
+          "bounds": {
+            "left": 230.0,
+            "bottom": 416.8,
+            "right": 335.6,
+            "top": 432.8
+          },
+          "context": "\"Application\""
+        },
+        {
+          "pageNumber": 8,
+          "bounds": {
+            "left": 230.0,
+            "bottom": 416.8,
+            "right": 287.6,
+            "top": 432.8
+          },
+          "context": "\"Report\""
+        }
+      ]
+    },
+    {
+      "id": "scanned-page/no-text",
+      "caption": "Page shows only an image and has no text; check what the image shows",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 08-001",
+        "WCAG 2.2, 1.1.1 (A)",
+        "WCAG 2.2, 1.4.5 (AA)"
+      ],
+      "occurrenceCount": 5,
+      "pages": {
+        "3": 1,
+        "5": 1,
+        "6": 1,
+        "7": 1,
+        "8": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 3,
+          "bounds": {
+            "left": 0.0,
+            "bottom": 0.0,
+            "right": 612.0,
+            "top": 792.0
+          }
+        },
+        {
+          "pageNumber": 5,
+          "bounds": {
+            "left": 0.0,
+            "bottom": 0.0,
+            "right": 612.0,
+            "top": 792.0
+          }
+        },
+        {
+          "pageNumber": 6,
+          "bounds": {
+            "left": 0.0,
+            "bottom": 0.0,
+            "right": 612.0,
+            "top": 792.0
+          }
+        },
+        {
+          "pageNumber": 7,
+          "bounds": {
+            "left": 0.0,
+            "bottom": 0.0,
+            "right": 612.0,
+            "top": 792.0
+          }
+        },
+        {
+          "pageNumber": 8,
+          "bounds": {
+            "left": 0.0,
+            "bottom": 0.0,
+            "right": 612.0,
+            "top": 792.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "scanned-page/hidden-text",
+      "caption": "Page shows only an image; check that its hidden text says the same",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 08-001",
+        "WCAG 2.2, 1.1.1 (A)",
+        "WCAG 2.2, 1.4.5 (AA)"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "4": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 4,
+          "bounds": {
+            "left": 0.0,
+            "bottom": 0.0,
+            "right": 612.0,
+            "top": 792.0
+          }
+        }
+      ]
+    }
+  ]
+}

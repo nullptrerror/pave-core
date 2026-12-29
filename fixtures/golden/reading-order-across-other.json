@@ -4,7 +4,7 @@
   "document": {
     "fileName": "reading-order-across-other.pdf",
     "pages": 3,
-    "sizeBytes": 14920
+    "sizeBytes": 15822
   },
   "scan": {
     "status": "completed",
@@ -15,7 +15,7 @@
     "pdfua": {
       "status": "passed",
       "counts": {
-        "passed": 334,
+        "passed": 373,
         "warned": 0,
         "failed": 0
       }
@@ -25,7 +25,7 @@
       "version": "2.2",
       "level": "AA",
       "counts": {
-        "passed": 248,
+        "passed": 278,
         "warned": 0,
         "failed": 0
       },
@@ -96,7 +96,7 @@
     "quality": {
       "status": "warning",
       "counts": {
-        "passed": 45,
+        "passed": 51,
         "warned": 3,
         "failed": 0
       }
@@ -146,8 +146,8 @@
           },
           "context": "Another paragraph starts with \"The town looks after its trees.\"",
           "element": {
-            "path": "Document/P[23]",
-            "objectNumber": 32
+            "path": "Document/P[26]",
+            "objectNumber": 35
           }
         }
       ]
@@ -178,8 +178,8 @@
           },
           "context": "The next paragraph goes on with \"its leaves in the autumn, and\"",
           "element": {
-            "path": "Document/P[22]",
-            "objectNumber": 31
+            "path": "Document/P[25]",
+            "objectNumber": 34
           }
         }
       ]

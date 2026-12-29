@@ -94,13 +94,33 @@
       }
     },
     "quality": {
-      "status": "passed",
+      "status": "warning",
       "counts": {
-        "passed": 4,
-        "warned": 0,
+        "passed": 3,
+        "warned": 1,
         "failed": 0
       }
     }
   },
-  "issues": []
+  "issues": [
+    {
+      "id": "title-quality/looks-generated",
+      "caption": "Document title looks like a file name or path",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 06-004",
+        "WCAG 2.2, 2.4.2 (A)"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {
+          "context": "The title is \"Microsoft Word - fixture.docx\""
+        }
+      ]
+    }
+  ]
 }

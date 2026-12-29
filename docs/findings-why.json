@@ -1,10 +1,11 @@
 {
   "document-title": ["PDF without a title", "The title is the first thing that a screen reader says about a document, and what a tab or window shows. Without it, people hear a file name, or nothing."],
   "title-display": ["The window shows the file name instead of the title", "A title only helps if the program shows it. With several files open, “scan_0412.pdf” does not tell anybody which one is the budget."],
-  "title-quality": ["The title is a file name", "Many programs take the file name as the title. It is read aloud first, letter by letter if it has no words, and says little about the document."],
+  "title-quality": ["Title that may not identify the document", "A screen reader may announce the title first. A file name or a template title makes it hard to tell which document is open."],
   "xmp-metadata": ["PDF without XMP metadata", "The metadata holds the title, and the entry that says that a file is PDF/UA. Without it, a program can know neither."],
   "pdfua-identifier": ["The file does not say that it is PDF/UA", "This entry is how a program knows that the author promises an accessible file. It is a promise and no proof, so add it last, when everything else is right."],
   "pdf-version": ["The PDF version does not fit PDF/UA", "PDF/UA-1 is based on PDF 1.7, and PDF/UA-2 on PDF 2.0. Tags and attributes of the other version may mean nothing to the program that reads them."],
+  "bookmark-destination": ["Bookmark with a missing destination", "A reader who chooses a bookmark may stay on the same page or land at the beginning of the document and have to search for the section."],
   "bookmarks": ["Long PDF without bookmarks", "Bookmarks are a table of contents that is always there. Without them, people who cannot skim the pages have to go through all of them to find a chapter."],
   "encryption-access": ["Security settings block screen readers", "Some files forbid that their text is copied, and with it that a screen reader gets it. Then a blind person may hear nothing at all."],
   "time-limit": ["The document moves on by itself", "Some people need more time to read, or cannot press a key fast enough. If the page turns by itself, they lose their place."],

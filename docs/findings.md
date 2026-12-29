@@ -49,11 +49,12 @@ Clauses: ISO 14289-1:2014, 7.1; Matterhorn 07-001; Matterhorn 07-002; WCAG 2.2, 
 
 ### title-quality
 
-**The title is a file name.** Many programs take the file name as the title. It is read aloud first, letter by letter if it has no words, and says little about the document.
+**Title that may not identify the document.** A screen reader may announce the title first. A file name or a template title makes it hard to tell which document is open.
 
 - `title-quality/looks-generated` is a warning: Document title looks like a file name or path.
+- `title-quality/placeholder` is a warning: Document title looks like a default or a template instruction.
 
-**Fix:** Write a title for readers, such as "Budget 2027" instead of `budget_final2.docx`.
+**Fix:** Set the title in the document properties to the subject a reader would recognise, such as "Budget 2027". Check the title again after exporting the PDF.
 
 Clauses: Matterhorn 06-004; WCAG 2.2, 2.4.2 (A)
 
@@ -92,6 +93,16 @@ Clauses: ISO 14289-2:2024, 5; ISO 14289-1:2014, 5; Matterhorn 06-002
   **Fix:** Save the file as PDF 2.0, or declare PDF/UA-1 instead of PDF/UA-2.
 
 Clauses: ISO 14289-1:2014, 6.1; ISO 14289-2:2024, 6.1
+
+### bookmark-destination
+
+**Bookmark with a missing destination.** A reader who chooses a bookmark may stay on the same page or land at the beginning of the document and have to search for the section.
+
+- `bookmark-destination/missing` is a warning: Bookmark points to a missing destination in this document.
+
+**Fix:** Open the bookmark, set its destination to the intended section and test it in the exported PDF. Remove the bookmark if that section no longer exists.
+
+Clauses: ISO 32000-1:2008, 12.3.2; ISO 32000-1:2008, 12.3.3
 
 ### bookmarks
 
@@ -499,6 +510,8 @@ Clauses: ISO 14289-1:2014, 7.12; Matterhorn 22-001
   **Fix:** If the page has columns there, tag the whole first column before the second one. If it is a table, tag it as one, with TR, TH and TD.
 - `reading-order/in-paragraph` is a warning for PDF/UA and WCAG: Text of a paragraph is read after text that it is above or in front of; a person has to check the reading order.
   **Fix:** Look at the order of the tags, and put them into the order in which a person would read the page.
+- `reading-order/sidebar` is a warning: Text in the margin is read between later paragraphs.
+  **Fix:** Check which paragraph the sidebar explains. Put its tag just before or after that paragraph if the text belongs there.
 - `reading-order/upwards` is a warning for PDF/UA and WCAG: The tags of a page mostly lead from the bottom to the top; a person has to check the reading order.
   **Fix:** Look at the order of the tags, and put them into the order in which a person would read the page.
 

@@ -236,6 +236,66 @@ pub fn slide_on_a_picture() -> Vec<u8> {
     d.finish()
 }
 
+/// The slides share a background. The same image can be behind an actual scan.
+pub fn slide_background() -> Vec<u8> {
+    let mut d = Doc::new();
+    let image = d.image(0, 2, 2, [230, 240, 245]);
+    let shared = d.resources[0].get(b"XObject").unwrap().clone();
+    let titles = [
+        "Opening hours",
+        "Where to find us",
+        "Map",
+        "Directions",
+        "Received",
+        "Page six",
+        "Application",
+        "Report",
+    ];
+    for (page, title) in titles.into_iter().enumerate() {
+        if page > 0 {
+            d.add_page();
+            d.resources[page].set("XObject", shared.clone());
+        }
+        let background = |name: &str| {
+            format!("/Artifact <</Type /Background>> BDC q 612 0 0 792 0 0 cm /{name} Do Q EMC")
+        };
+        match page {
+            6 => {
+                // Painting one image twice on the same page is not reuse on another page.
+                let own = d.image(page, 2, 2, [220, 230, 240]);
+                d.draw(page, &background(&own));
+                d.draw(page, &background(&own));
+            }
+            7 => d.draw(
+                page,
+                &format!("/Artifact BMC q 612 0 0 792 0 0 cm /{image} Do Q EMC"),
+            ),
+            _ => d.draw(page, &background(&image)),
+        }
+        if page == 1 || page == 2 {
+            let scan = d.image(page, 2, 2, [235, 230, 230]);
+            let width = if page == 1 { 400 } else { 612 };
+            d.draw(
+                page,
+                &format!("/Artifact BMC q {width} 0 0 792 0 0 cm /{scan} Do Q EMC"),
+            );
+        }
+        if page == 3 {
+            let p = d.elem(None, "P");
+            d.draw(page, "q BT 3 Tr ET");
+            d.text(p, page, 72.0, 400.0, 12.0, "Recognised text");
+            d.draw(page, "Q");
+        }
+        if page == 4 {
+            d.artifact_text(page, 72.0, 420.0, title);
+            continue;
+        }
+        let y = if page == 5 { 24 } else { 420 };
+        d.draw(page, &format!("/Artifact <</Type /Pagination /Subtype /Footer>> BDC BT /F1 16 Tf 230 {y} Td ({title}) Tj ET EMC"));
+    }
+    d.finish()
+}
+
 /// Entries of a list of figures. The first two lead to their caption, which is tagged as a `P`,
 /// although a heading above it has nearly the same words, and one entry has a word more. The last
 /// one leads to the caption instead of this heading.

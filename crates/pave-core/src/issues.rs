@@ -143,6 +143,10 @@ pub const RULES: &[(&str, &[&str])] = &[
     ),
     ("blank-element", &["Matterhorn 01-006"]),
     (
+        "bookmark-destination",
+        &["ISO 32000-1:2008, 12.3.2", "ISO 32000-1:2008, 12.3.3"],
+    ),
+    (
         "bookmark-language",
         &[
             "ISO 14289-1:2014, 7.2",

@@ -11,7 +11,7 @@ The results are measured again for each pull request, with the same files and th
 | Set | Wrong files found | By a failure | Only another finding | Nothing found | Right files that pass |
 | --- | --- | --- | --- | --- | --- |
 | veraPDF corpus, PDF/UA-1 and PDF/UA-2 | **233 of 240** (97.1 %) | 233 | 6 | 1 | **181 of 195** (92.8 %) |
-| Techniques for accessible PDF | **36 of 39** (92.3 %) | 12 | 3 | 0 | **42 of 42** (100.0 %) |
+| Techniques for accessible PDF | **37 of 39** (94.9 %) | 12 | 2 | 0 | **42 of 42** (100.0 %) |
 
 <!-- END results -->
 
@@ -31,7 +31,7 @@ The first set tests rules that a program can check. The second one also has mist
 | veraPDF: the same with warnings and advice | 233 of 240 | 240 of 240 |
 | veraPDF: right files that pass | 181 of 195 | 195 of 195 |
 | Techniques: wrong files that fail for their mistake | 12 of 39 | 10 of 39 |
-| Techniques: the same with warnings and advice | 36 of 39 | 10 of 39 |
+| Techniques: the same with warnings and advice | 37 of 39 | 10 of 39 |
 | Techniques: right files that pass | 42 of 42 | 42 of 42 |
 
 <!-- END comparison -->
@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**516 of 539 judged places are right (95.7 %).** Unclear: 24. Not judged yet: 0. No longer reported: 47 wrong and 0 right ones. Checked by a person: 0.
+**527 of 546 judged places are right (96.5 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -160,6 +160,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `actual-text/blank` | 1 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
 | `alt-quality/looks-generated` | 14 | 25 | 15 | 0 | 0 | 0 | 0 | 0 |
 | `artifact-text/in-body` | 15 | 191 | 13 | 2 | 1 | 1 | 0 | 0 |
+| `bookmark-destination/missing` | 1 | 2 | 1 | 0 | 0 | 0 | 0 | 0 |
 | `change-on-input/unexpected` | 1 | 1 | 0 | 0 | 1 | 0 | 0 | 0 |
 | `drawn-text/no-alternative` | 1 | 3 | 3 | 0 | 0 | 6 | 0 | 0 |
 | `field-name-quality/placeholder` | 8 | 9 | 6 | 1 | 0 | 0 | 0 | 0 |
@@ -185,13 +186,13 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `pagination-subtype/missing` | 20 | 407 | 10 | 0 | 0 | 0 | 0 | 0 |
 | `paragraph-text/several` | 19 | 43 | 14 | 0 | 0 | 0 | 0 | 0 |
 | `paragraph-text/split` | 34 | 109 | 18 | 0 | 0 | 0 | 0 | 0 |
-| `reading-order/across-columns` | 5 | 6 | 3 | 1 | 0 | 0 | 0 | 0 |
+| `reading-order/across-columns` | 2 | 3 | 3 | 0 | 0 | 1 | 0 | 0 |
 | `reading-order/upwards` | 8 | 13 | 9 | 1 | 0 | 2 | 0 | 0 |
 | `role-map-meaning/caption` | 1 | 5 | 3 | 0 | 0 | 3 | 0 | 0 |
 | `role-map-meaning/heading` | 8 | 119 | 11 | 2 | 1 | 1 | 0 | 0 |
 | `running-header/tagged` | 20 | 325 | 15 | 2 | 0 | 1 | 0 | 0 |
 | `scanned-page/hidden-text` | 2 | 2 | 2 | 0 | 0 | 0 | 0 | 0 |
-| `scanned-page/no-text` | 3 | 6 | 2 | 4 | 0 | 5 | 0 | 0 |
+| `scanned-page/no-text` | 2 | 3 | 2 | 1 | 0 | 8 | 0 | 0 |
 | `table-cells/missing` | 73 | 643 | 12 | 1 | 3 | 0 | 0 | 0 |
 | `table-cells/one-line` | 24 | 113 | 9 | 0 | 7 | 0 | 0 | 0 |
 | `table-shape/irregular-row` | 41 | 487 | 15 | 0 | 1 | 0 | 0 | 0 |
@@ -201,7 +202,8 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `text-contrast/artifact` | 21 | 1770 | 18 | 1 | 0 | 1 | 0 | 0 |
 | `text-contrast/below-aa` | 75 | 3918 | 12 | 0 | 1 | 1 | 0 | 0 |
 | `text-contrast/below-aaa` | 101 | 2989 | 14 | 0 | 0 | 0 | 0 | 0 |
-| `title-quality/looks-generated` | 6 | 6 | 6 | 0 | 0 | 0 | 0 | 0 |
+| `title-quality/looks-generated` | 13 | 13 | 10 | 0 | 0 | 0 | 0 | 0 |
+| `title-quality/placeholder` | 10 | 10 | 6 | 0 | 0 | 0 | 0 | 0 |
 | `toc-tagging/paragraphs` | 9 | 9 | 9 | 0 | 0 | 0 | 0 | 0 |
 | `toc-target/not-a-heading` | 15 | 291 | 17 | 0 | 0 | 0 | 0 | 0 |
 | `toc-target/wrong-heading` | 5 | 10 | 8 | 0 | 0 | 6 | 0 | 0 |
@@ -233,14 +235,12 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | Wrong | `heading-text/in-text` | The label of a check box, with an explanation below it. | [template-form.pdf](https://github.com/alphagov/government-service-design-manual/blob/4efa105e0dde7beb862f99253f118e140da8d487/service-manual/assets/documents/print-forms/template-form.pdf), p. 5 |
 | Wrong | `heading-text/paragraph` | A question of a list of questions and answers, with an example. It is long, and still the heading of its answer. | [2 CFR Revised FAQs.pdf](https://github.com/GSA/COFFA.gov/blob/b565b609bbaf5dc5879118af9c53dfd8f8a69107/assets/files/2%20CFR%20Revised%20FAQs.pdf), p. 16 |
 | Wrong | `heading-text/split` | Two labels of a form. The first belongs to one field, and the second to the columns below it. | [md502CR-TY2023.pdf](https://github.com/codeforamerica/vita-min/blob/bdfa953b96219dd8d854a8861a03d5efd85cab4c/app/lib/pdfs/md502CR-TY2023.pdf), p. 2 |
-| Wrong | `reading-order/across-columns` | Questions with the answers "yes" and "no" next to them are read row by row. | [issue9972-2.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/issue9972-2.pdf), p. 1 |
 | Wrong | `reading-order/upwards` | Labels in a drawing, which have no order from the top to the bottom. | [path_ext_oddeven.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/Documents/path_ext_oddeven.pdf), p. 1 |
 | Wrong | `role-map-meaning/heading` | The heading style is used for its looks. The text is no heading. | [495712.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/495712.pdf), p. 1 |
 | Wrong | `role-map-meaning/heading` | The heading style is used for its looks. The text is an address. | [495712.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/495712.pdf), p. 1 |
 | Wrong | `running-header/tagged` | The title of the slide. The titles of the next slides only differ in a number. | [November Innovation Exchange UEI - Nov 18 2021.pdf](https://github.com/GSA/COFFA.gov/blob/b565b609bbaf5dc5879118af9c53dfd8f8a69107/_unpublished/wp-content/2021/11/November%20Innovation%20Exchange%20UEI%20-%20Nov%2018%202021.pdf), p. 15 |
 | Wrong | `running-header/tagged` | The end of the title of the slide. | [2020-08-13 Tell-Us-Once-Prototype-Summary-Report (EN).pdf](https://github.com/canada-ca/ucvdcc/blob/eb172fd073c76ef646e5f3eacc49cbcc29267fd3/docs/2020-08-13%20Tell-Us-Once-Prototype-Summary-Report%20(EN).pdf), p. 24 |
 | Wrong | `scanned-page/no-text` | The picture is all white, so there is no text to recognize. | [testPDF_Version.11.x.PDFA-1b.pdf](https://github.com/apache/tika/blob/67c71c1e8724d951ff2190a8f5e9940fcb825a0b/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDF_Version.11.x.PDFA-1b.pdf), p. 1 |
-| Wrong | `scanned-page/no-text` | The page has text. It is marked as an artifact, which another finding says. | [November Innovation Exchange UEI - Nov 18 2021.pdf](https://github.com/GSA/COFFA.gov/blob/b565b609bbaf5dc5879118af9c53dfd8f8a69107/_unpublished/wp-content/2021/11/November%20Innovation%20Exchange%20UEI%20-%20Nov%2018%202021.pdf), p. 25, [November Innovation Exchange UEI - Nov 18 2021.pdf](https://github.com/GSA/COFFA.gov/blob/b565b609bbaf5dc5879118af9c53dfd8f8a69107/_unpublished/wp-content/2021/11/November%20Innovation%20Exchange%20UEI%20-%20Nov%2018%202021.pdf), p. 41, [November Innovation Exchange UEI - Nov 18 2021.pdf](https://github.com/GSA/COFFA.gov/blob/b565b609bbaf5dc5879118af9c53dfd8f8a69107/_unpublished/wp-content/2021/11/November%20Innovation%20Exchange%20UEI%20-%20Nov%2018%202021.pdf), p. 3 |
 | Wrong | `table-cells/missing` | A table that was made for tests and has no text for a header. | [table_row-col-span.pdf](https://github.com/apache/xmlgraphics-fop/blob/4029fff9b470f11e8b7b9ee3dedb28888bf261f8/fop/test/pdf/accessibility/pdf/table_row-col-span.pdf), p. 1 |
 | Wrong | `text-contrast/artifact` | An area covers the text, so nobody sees it. | [suivi-et-évaluation-du-programme-eig.pdf](https://github.com/etalab/site-aic-v2/blob/6c0fea967ca285d25128777fd39772502db78478/site/static/img/suivi-et-%C3%A9valuation-du-programme-eig.pdf), p. 5 |
 | Wrong | `url-text/no-link` | The name of an XML namespace, in a sentence about it. | [xdp_2.0.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/xdp_2.0.pdf), p. 9 |
@@ -549,7 +549,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-29 | Warn about missing internal link destinations (link-destination/missing) | 233 | 181 | 36 | 42 | 2089 of 2157 | 257 | 516 of 516 | 23 of 70 | 93 of 144 | 250 of 364 |
+| 2026-12-29 | Check bookmark targets, active titles and sidebar order, and distinguish form blanks and slide backgrounds | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 527 of 527 | 19 of 70 | 93 of 144 | 250 of 364 |
+| 2026-12-29 | [Warn about missing internal link destinations (link-destination/missing)](https://github.com/nullptrerror/pave-core/commit/4e5a7d2) | 233 | 181 | 36 | 42 | 2089 of 2157 | 257 | 516 of 516 | 23 of 70 | 93 of 144 | 250 of 364 |
 | 2026-12-29 | [Text inside a Link tag but outside its clickable areas (link-area/partial)](https://github.com/nullptrerror/pave-core/commit/0ca833c) | 233 | 181 | 36 | 42 | 2089 of 2157 | 257 | 507 of 507 | 23 of 70 | 93 of 144 | 250 of 364 |
 | 2026-12-28 | [A notice whose only sentence is marked as decoration (artifact-text/only-sentence)](https://github.com/nullptrerror/pave-core/commit/ee40990) | 233 | 181 | 36 | 42 | 2089 of 2157 | 257 | 497 of 497 | 23 of 70 | 93 of 144 | 250 of 364 |
 | 2026-12-28 | [Missing header or footer subtypes (pagination-subtype/missing)](https://github.com/nullptrerror/pave-core/commit/d020075) | 233 | 181 | 35 | 42 | 2089 of 2157 | 257 | 497 of 497 | 23 of 70 | 93 of 144 | 250 of 364 |
@@ -616,11 +617,10 @@ Every file below is something to solve. [Contributing](../CONTRIBUTING.md#solve-
 
 **veraPDF corpus, PDF/UA-1 and PDF/UA-2:** none.
 
-**Techniques for accessible PDF:** 3
+**Techniques for accessible PDF:** 2
 
 | File | What is wrong | Why PAVE does not know it | Help wanted |
 | --- | --- | --- | --- |
-| [UA1_Tpdf-G4_F04.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/fundamentals/4-logical-content-order/G4_F04-Sidebar-incorrectly-located-in-the-document-s-content-order/UA1_Tpdf-G4_F04.pdf) | A sidebar at the wrong place of the order | `reading-order` only notices pages that are read from the bottom to the top, columns that are read across, and paragraphs whose own parts are in the wrong order. |  |
 | [UA1_Tpdf-G5_F03.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/fundamentals/5-appropriate-semantics/G5_F03-Single-semantic-unit-of-content-inappropriately-tagged/UA1_Tpdf-G5_F03.pdf) | A paragraph around a picture that is tagged as two | `paragraph-text` looks for a sentence that goes on in the next paragraph, and here each part ends with a full stop. |  |
 | [UA1_Tpdf-H_F03.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/headings/H_F03-Paragraph-incorrectly-tagged-as-H2/UA1_Tpdf-H_F03.pdf) | A paragraph that is a heading | `heading-style` compares headings with each other, and not with the paragraphs. | [#226](https://github.com/nullptrerror/pave-core/issues/226) |
 

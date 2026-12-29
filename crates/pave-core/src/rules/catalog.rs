@@ -499,8 +499,41 @@ fn check_identifier(
     }
 }
 
-/// Checks whether the active document title (newer of XMP `dc:title` and Info `/Title`)
-/// looks auto-generated from a file path or file name.
+/// Exporters sometimes prepend the application name or keep a source file name
+/// with spaces. Keep this test separate from alternative text and field names.
+fn is_source_title(title: &str) -> bool {
+    if crate::rules::tags::looks_generated(title) {
+        return true;
+    }
+    let Some((stem, extension)) = title.rsplit_once('.') else {
+        return false;
+    };
+    let source = [
+        "doc", "docx", "rtf", "ppt", "pptx", "xls", "xlsx", "pdf", "indd", "graffle",
+    ];
+    if !source.iter().any(|ext| extension.eq_ignore_ascii_case(ext))
+        || stem.ends_with(char::is_whitespace)
+    {
+        return false;
+    }
+    // A title can mention a file, as in "Read Budget_2026.docx". In a title
+    // with spaces look for repeated field separators or an export prefix.
+    !stem.contains(char::is_whitespace)
+        || stem
+            .split('_')
+            .filter(|field| !field.is_empty())
+            .nth(2)
+            .is_some()
+        || [
+            "Microsoft Word - ",
+            "Microsoft PowerPoint - ",
+            "Microsoft Excel - ",
+        ]
+        .iter()
+        .any(|prefix| stem.starts_with(prefix))
+}
+
+/// Check the active title (newer of XMP `dc:title` and Info `/Title`).
 fn check_title_generated(ctx: &ValidationContext, collector: &mut IssueCollector) {
     let info = ctx
         .doc
@@ -578,17 +611,28 @@ fn check_title_generated(ctx: &ValidationContext, collector: &mut IssueCollector
     let Some(title) = title.filter(|t| !t.trim().is_empty()) else {
         return;
     };
-    if crate::rules::tags::looks_generated(title.trim()) {
-        collector.add_issue(
+    let title = title.trim();
+    let (id, caption) = if is_source_title(title) {
+        (
             "title-quality/looks-generated",
             "Document title looks like a file name or path",
-            "warning",
-            &["quality"],
-            Occurrence::document().about(format!("The title is {}", quoted(&title))),
-        );
+        )
+    } else if super::placeholder::is_title_placeholder(title) {
+        (
+            "title-quality/placeholder",
+            "Document title looks like a default or a template instruction",
+        )
     } else {
         collector.record_pass(&["quality"]);
-    }
+        return;
+    };
+    collector.add_issue(
+        id,
+        caption,
+        "warning",
+        &["quality"],
+        Occurrence::document().about(format!("The title is {}", quoted(title))),
+    );
 }
 
 /// Returns whether the catalog `/Metadata` stream declares `/FlateDecode` (`/Fl`) but its

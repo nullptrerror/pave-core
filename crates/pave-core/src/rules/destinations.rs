@@ -1,7 +1,7 @@
 // Copyright 2026 Matias Miranda Noriega (NullPtrError)
 // SPDX-License-Identifier: MPL-2.0
 
-//! Where links lead in the document (ISO 32000-1, 12.3.2, and ISO 32000-2, 12.3.2.3).
+//! Where links and bookmarks lead (ISO 32000-1, 12.3.2, and ISO 32000-2, 12.3.2.3).
 
 use crate::models::Bounds;
 use crate::pdf_utils::{get_array, get_dict, get_dict_entry, get_name_string, get_number};
@@ -15,11 +15,11 @@ use std::collections::HashMap;
 const NEAR: f64 = 4.0;
 
 /// A single local action or a direct destination, with no alternative to follow.
-fn local_destination<'a>(doc: &'a Document, link: &'a Dictionary) -> Option<&'a Object> {
-    if link.has(b"AA") || link.has(b"OC") {
+fn local_destination<'a>(doc: &'a Document, item: &'a Dictionary) -> Option<&'a Object> {
+    if item.has(b"AA") || item.has(b"OC") {
         return None;
     }
-    match (link.get_opt(b"A"), link.get_opt(b"Dest")) {
+    match (item.get_opt(b"A"), item.get_opt(b"Dest")) {
         (None, Some(dest)) => Some(dest),
         (Some(action), None) => {
             let action = get_dict(doc, action)?;
@@ -149,13 +149,13 @@ impl<'a> Destinations<'a> {
 
     /// Failure to resolve alone is inconclusive. A reader may have another destination
     /// for a duplicate name, or reach a part of the tree that we could not read.
-    pub(super) fn missing_for_link(&self, link: &'a Dictionary) -> bool {
-        let Some(dest) = local_destination(self.doc, link) else {
+    pub(super) fn missing_for(&self, item: &'a Dictionary) -> bool {
+        let Some(dest) = local_destination(self.doc, item) else {
             return false;
         };
         match self.doc.dereference(dest) {
             // A null /Dest is like an absent key. A GoTo action needs a destination.
-            Ok((_, Object::Null)) | Err(lopdf::Error::ObjectNotFound(_)) => link.has(b"A"),
+            Ok((_, Object::Null)) | Err(lopdf::Error::ObjectNotFound(_)) => item.has(b"A"),
             Ok((_, Object::Array(items))) => self.missing_page(items),
             Ok((_, Object::Name(key) | Object::String(key, _))) => {
                 let names = self.names();

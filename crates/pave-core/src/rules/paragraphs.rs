@@ -426,7 +426,9 @@ impl Rows {
         };
         let (before, after) = line.strings.split_at(at);
         let sides = [before, after].map(Line::text_of);
-        let is_text = sides.iter().all(|side| words(side).count() >= LEAST_WORDS);
+        // A short label ending in a blank to fill in belongs to the question on the left.
+        let answer = sides[1].ends_with("______") && words(&sides[1]).nth(5).is_none();
+        let is_text = !answer && sides.iter().all(|side| words(side).count() >= LEAST_WORDS);
         match open {
             Some(mut row) if is_at(&row, start) => {
                 row.bottom = line.bounds.bottom;

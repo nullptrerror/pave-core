@@ -6,9 +6,10 @@
 
 use crate::collector::IssueCollector;
 use crate::content_model::{Leaf, LeafKind, PageContent};
+use crate::fasthash::FastMap;
 use crate::models::{Bounds, Occurrence};
 use crate::pdf_utils::get_dict;
-use crate::rules::artifacted::{body, intersects};
+use crate::rules::artifacted::{body, intersects, text};
 use crate::rules::readable::is_shown;
 use crate::structure_model::parse_id;
 use crate::text::Glyph;
@@ -27,14 +28,24 @@ const ON_STAMPS: usize = 30;
 /// Reports the pages that images cover and that show no text of the document. Text that is an
 /// artifact, such as a stamp, is none, but a page that shows a lot of it is no scan.
 pub fn check_scanned_pages(doc: &Document, pages: &[PageContent], collector: &mut IssueCollector) {
+    let mut backgrounds = None;
     for page in pages.iter().filter(|page| page.unread.is_empty()) {
         let Some(area) = page.crop_box.or(page.media_box) else {
             continue;
         };
-        if !is_covered(page, area) {
+        if !is_covered(page, area, None) {
             continue;
         }
-        let (id, caption) = match text_on(doc, page, area) {
+        // Some slides mark even the title in the body as a footer. Discount a shared
+        // background only for those pages. A separate scan may still cover it.
+        let on_slide = || {
+            let Some(id) = background_on(page, area) else {
+                return false;
+            };
+            let counts = backgrounds.get_or_insert_with(|| background_counts(pages));
+            counts.get(id).is_some_and(|n| *n > 1) && !is_covered(page, area, Some(id))
+        };
+        let (id, caption) = match text_on(doc, page, area, on_slide) {
             PageText::Shown => {
                 collector.record_pass(&["quality"]);
                 continue;
@@ -60,18 +71,50 @@ fn shown_images(page: &PageContent) -> impl Iterator<Item = (usize, &Leaf, Bound
         .filter_map(|(at, leaf)| Some((at, leaf, leaf.union()?)))
 }
 
-fn is_covered(page: &PageContent, area: Bounds) -> bool {
-    let on_page = |image: Bounds| {
-        let across = image.right.min(area.right) - image.left.max(area.left);
-        let up = image.top.min(area.top) - image.bottom.max(area.bottom);
-        across.max(0.0) * up.max(0.0)
-    };
-    let sum: f64 = shown_images(page).map(|(.., image)| on_page(image)).sum();
+fn on_page(area: Bounds, image: Bounds) -> f64 {
+    let across = image.right.min(area.right) - image.left.max(area.left);
+    let up = image.top.min(area.top) - image.bottom.max(area.bottom);
+    across.max(0.0) * up.max(0.0)
+}
+
+fn background(leaf: &Leaf) -> Option<&str> {
+    let mut marks = leaf.marks.iter();
+    let is_background =
+        marks.any(|m| m.tag == "Artifact" && m.kind.as_deref() == Some("Background"));
+    leaf.raw.get_str("objectId").filter(|_| is_background)
+}
+
+/// The first image explicitly marked as a background that covers most of the page.
+fn background_on(page: &PageContent, area: Bounds) -> Option<&str> {
+    let least = COVERED * area.width() * area.height();
+    shown_images(page)
+        .filter(|(.., image)| on_page(area, *image) >= least)
+        .find_map(|(_, leaf, _)| background(leaf))
+}
+
+/// Count distinct pages, even if one paints the same image more than once.
+fn background_counts(pages: &[PageContent]) -> FastMap<&str, usize> {
+    let mut counts = FastMap::default();
+    for page in pages.iter().filter(|page| page.unread.is_empty()) {
+        let Some(area) = page.crop_box.or(page.media_box) else {
+            continue;
+        };
+        if let Some(id) = background_on(page, area) {
+            *counts.entry(id).or_default() += 1;
+        }
+    }
+    counts
+}
+
+fn is_covered(page: &PageContent, area: Bounds, skip: Option<&str>) -> bool {
+    let images =
+        || shown_images(page).filter(|(_, leaf, _)| skip.is_none() || background(leaf) != skip);
+    let sum: f64 = images().map(|(.., image)| on_page(area, image)).sum();
     let size = (area.right - area.left) * (area.top - area.bottom);
     if size <= 0.0 || sum < COVERED * size {
         return false;
     }
-    let images = Grid::new(area, shown_images(page).map(|(at, _, image)| (at, image)));
+    let images = Grid::new(area, images().map(|(at, _, image)| (at, image)));
     let count = images.last.iter().flatten().flatten().count();
     count as f64 >= COVERED * (POINTS * POINTS) as f64
 }
@@ -129,8 +172,14 @@ enum PageText {
     None,
 }
 
-fn text_on(doc: &Document, page: &PageContent, area: Bounds) -> PageText {
+fn text_on(
+    doc: &Document,
+    page: &PageContent,
+    area: Bounds,
+    on_slide: impl FnOnce() -> bool,
+) -> PageText {
     let mut found = PageText::None;
+    let mut has_title = false;
     let (body, mut on_artifacts) = (body(&area), 0);
     let opaque = shown_images(page).filter(|(_, leaf, _)| is_opaque(doc, leaf));
     let opaque = Grid::new(area, opaque.map(|(at, _, image)| (at, image)));
@@ -150,6 +199,14 @@ fn text_on(doc: &Document, page: &PageContent, area: Bounds) -> PageText {
             let is_in_body = bounds.is_none_or(|text| intersects(&text, &body));
             if leaf.artifact && is_seen && is_in_body {
                 on_artifacts += glyphs.iter().filter(|glyph| !glyph.is_blank()).count();
+                has_title = has_title
+                    || (bounds.is_some()
+                        && leaf.marks.iter().any(|mark| {
+                            mark.tag == "Artifact"
+                                && mark.kind.as_deref() == Some("Pagination")
+                                && matches!(mark.subtype.as_deref(), Some("Header" | "Footer"))
+                        })
+                        && text(leaf, i).any(|s| s.contains(char::is_alphabetic)));
             }
             if is_seen && (!leaf.artifact || on_artifacts > ON_STAMPS) {
                 return PageText::Shown;
@@ -158,6 +215,9 @@ fn text_on(doc: &Document, page: &PageContent, area: Bounds) -> PageText {
                 found = PageText::Hidden;
             }
         }
+    }
+    if matches!(found, PageText::None) && has_title && on_slide() {
+        return PageText::Shown;
     }
     found
 }

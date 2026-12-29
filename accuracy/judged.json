@@ -56,6 +56,9 @@
       {"file":"CDCgov/influenza-resources/docs/epidemiology/summer-2026-influenza-surveillance-guidance-final.pdf","page":17,"bounds":[67,242,404,255],"is":"right"},
       {"file":"GSA/CFO.gov/assets/files/M_23-06-Appendix-D_final.pdf","page":9,"bounds":[86,456,203,466],"is":"right"}
     ],
+    "bookmark-destination/missing": [
+      {"file":"GSA/Assets.Section508.gov/assets/files/assessment/2019-2023/2020 Autumn Section 508 Program Maturity Report - Executive Summary.pdf","is":"right","why":"The bookmarks for appendices A and E both specify a null page. The two headings are on pages 16 and 20."}
+    ],
     "change-on-input/unexpected": [
       {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/SpecificTestDocuments/0000505.pdf","page":1,"bounds":[165,676,421,694],"is":"unclear","why":"The script sends the form, but only after the Enter key."}
     ],
@@ -649,12 +652,24 @@
       {"file":"GSA/Assets.Section508.gov/assets/files/assessment/2019-2023/2021 Spring Section 508 Program Maturity Report - Executive Summary.pdf","page":3,"bounds":[560,302,631,313],"is":"right"}
     ],
     "title-quality/looks-generated": [
+      {"file":"mozilla/pdf.js/test/pdfs/issue9972-2.pdf","is":"right","why":"The metadata gives the OmniGraffle file name. The page is a personal sleep study form."},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/137036.pdf","is":"right","why":"The bibliography has a descriptive heading, but the title has the Word application name and a .doc file name."},
+      {"file":"uscensusbureau/the-opportunity-project/files/2025-cfpb.pdf","is":"right","why":"The subject is recognisable but the metadata keeps the source file suffix _CFPB_2025.docx."},
+      {"file":"uscensusbureau/the-opportunity-project/files/2025-doc-cb.pdf","is":"right","why":"The title includes the source file suffix _DOC_CB_2025.docx after the subject on the page."},
       {"file":"openpreserve/format-corpus/jhove-errors/PDF-HUL-80/Rosen--Caring-Work.pdf","is":"right"},
       {"file":"mozilla/pdf.js/test/pdfs/issue16176.pdf","is":"right"},
       {"file":"mozilla/pdf.js/test/pdfs/bug1974436.pdf","is":"right"},
       {"file":"jsvine/pdfplumber/tests/pdfs/scotus-transcript-p1.pdf","is":"right"},
       {"file":"mozilla/pdf.js/test/pdfs/issue15262.pdf","is":"right"},
       {"file":"WorldHealthOrganization/smart-trust/input/images/C.L.38.2023 (Global Digital Health Certification Network) French.pdf","is":"right"}
+    ],
+    "title-quality/placeholder": [
+      {"file":"canada-ca/PCTF-CCP/Version1_0/Public Sector Profile of the PCTF Version 1.0 Recommendation Deck v0.6 (2019-07-04).pdf","is":"right","why":"The title slide identifies a trust framework. The metadata says only PowerPoint Presentation."},
+      {"file":"ajrcarey/pdfium-render/test/links-test.pdf","is":"right","why":"The Canva title is Untitled design on a page with an example link."},
+      {"file":"mozilla/pdf.js/test/pdfs/issue20516.pdf","is":"right","why":"The page shows a greeting. The metadata says Untitled."},
+      {"file":"py-pdf/pypdf/resources/two-different-pages.pdf","is":"right","why":"The title is still Untitled document on the numbered pages."},
+      {"file":"apache/tika/tika-parsers/tika-parsers-ml/tika-parser-nlp-module/src/test/resources/test-documents/testJournalParser.pdf","is":"right","why":"The metadata contains an instruction for applying the paper title style. The first page gives the actual research title."},
+      {"file":"etalab/site-aic-v2/site/static/img/quelques-chiffres-clés-des-défis-eig.pdf","is":"right","why":"The title slide describes a map of challenges. The metadata gives the French PowerPoint default."}
     ],
     "toc-tagging/paragraphs": [
       {"file":"GSA/CFO.gov/wp-content-2/Supplemental-Data-Call-2020/NRC.pdf","page":1,"bounds":[50,397,562,659],"element":"Document/P[2]","is":"right"},

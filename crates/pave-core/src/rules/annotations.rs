@@ -275,7 +275,7 @@ pub fn check_annotations(
             }
             if subtype == "Link"
                 && rect.is_some_and(|[x, y, right, top]| x != right && y != top)
-                && destinations.missing_for_link(annot)
+                && destinations.missing_for(annot)
                 && !get_dict_entry(ctx.doc, annot, b"F")
                     .and_then(|f| f.as_i64().ok())
                     .is_some_and(|flags| flags & 32 != 0)

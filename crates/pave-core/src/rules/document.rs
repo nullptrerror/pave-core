@@ -9,6 +9,8 @@ use crate::context::ValidationContext;
 use crate::models::{quoted, Occurrence};
 use crate::pdf_utils::*;
 use crate::role_map::{structure_type, type_name};
+use crate::rules::destinations::Destinations;
+use crate::rules::lists::trimmed;
 use crate::structure_model::StructureModel;
 use lopdf::{Dictionary, LostPage};
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -593,7 +595,7 @@ pub fn check_document(
 ) {
     check_page_tree(ctx, collector);
     check_dates(ctx.doc, collector);
-    check_outline_language(ctx, collector);
+    check_outline(ctx, collector);
     check_role_map(ctx, collector);
     check_unmapped_types(model, collector);
     check_list_items(model, collector);
@@ -757,15 +759,15 @@ fn check_reference_xobjects(ctx: &ValidationContext, collector: &mut IssueCollec
     }
 }
 
-/// Checks that the document declares a language for its bookmarks, and that the outline
-/// hierarchy is acyclic (ISO 32000-1, 12.3.3).
-fn check_outline_language(ctx: &ValidationContext, collector: &mut IssueCollector) {
+/// Checks bookmark language, destinations and loops in the outline (ISO 32000-1, 12.3.3).
+fn check_outline(ctx: &ValidationContext, collector: &mut IssueCollector) {
     let has_lang = crate::language::is_declared(ctx.doc, ctx.catalog);
     let Some(outlines) =
         get_dict_entry(ctx.doc, ctx.catalog, b"Outlines").and_then(|o| get_dict(ctx.doc, o))
     else {
         return;
     };
+    let destinations = Destinations::new(ctx.doc, ctx.catalog);
     let mut visited = HashSet::new();
     let mut cycle_reported = false;
     let mut stack: Vec<&Dictionary> = get_dict_entry(ctx.doc, outlines, b"First")
@@ -807,6 +809,31 @@ fn check_outline_language(ctx: &ValidationContext, collector: &mut IssueCollecto
         {
             stack.push(first);
         }
+        // A group can just open its children. A structure element can be another way to
+        // reach the content. Only ask about a titled leaf with a broken local target.
+        if item.has(b"First")
+            || item.has(b"Last")
+            || item.has(b"SE")
+            || !destinations.missing_for(item)
+        {
+            continue;
+        }
+        let Some(title) = get_dict_entry(ctx.doc, item, b"Title")
+            .filter(|obj| obj.as_str().is_ok())
+            .and_then(get_str)
+            .filter(|title| !trimmed(title).is_empty())
+        else {
+            continue;
+        };
+        let number = visited.len();
+        let place = Occurrence::document().about(format!("Bookmark {number} {}", quoted(&title)));
+        collector.add_issue(
+            "bookmark-destination/missing",
+            "Bookmark points to a missing destination in this document",
+            "warning",
+            &["quality"],
+            place,
+        );
     }
 }
 
