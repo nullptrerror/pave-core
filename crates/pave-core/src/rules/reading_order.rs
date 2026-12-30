@@ -35,6 +35,7 @@ struct Block {
     last_line: Bounds,
     /// In the space of the page
     place: Bounds,
+    is_rtl: bool,
 }
 
 /// The way from one block to a later one that is above or below it.
@@ -75,6 +76,7 @@ pub fn check_reading_order(
                 );
             }
         }
+        check_row_blocks_reading_order(model, page, pages, &blocks, standards, collector);
         let steps = steps(&blocks);
         let up = || steps.iter().filter(|(_, _, step)| *step == Step::Up);
         let count = up().count();
@@ -105,6 +107,122 @@ pub fn check_reading_order(
     check_form_reading_order(ctx, model, pages, standards, collector);
     check_table_reading_order(model, pages, standards, collector);
     check_list_reading_order(model, pages, standards, collector);
+}
+
+/// Resolves the semantic block element owning `elem`, unwrapping `NonStruct` and inline roles so
+/// adjacent word runs wrapped in `NonStruct` inside one `P` never appear as separate row blocks.
+fn enclosing_row_block(model: &StructureModel, mut elem: usize) -> usize {
+    while model.elements[elem].mapped == "NonStruct" || is_in_a_line(&model.elements[elem].mapped) {
+        let Some(parent) = model.elements[elem].parent else {
+            break;
+        };
+        elem = parent;
+    }
+    elem
+}
+
+/// Checks each page for a horizontal row of at least three side-by-side non-table blocks tagged
+/// out of visual left-to-right order (ISO 14289-1, 7.2; WCAG 2.2, 1.3.2).
+///
+/// Every block in a candidate row must be pairwise horizontally disjoint, share a vertical band
+/// with every other block in the row, come from a distinct semantic block element, and contain no
+/// right-to-left text. Requiring at least one rightward step alongside a strict leftward jump
+/// keeps pure right-to-left rows, two-column layouts, and sidebars between column paragraphs quiet.
+fn check_row_blocks_reading_order(
+    model: &StructureModel,
+    page: &PageContent,
+    pages: &[PageContent],
+    blocks: &[Block],
+    standards: &[&str],
+    collector: &mut IssueCollector,
+) {
+    if blocks.len() < 3 {
+        return;
+    }
+    const MIN_VERTICAL_OVERLAP: f64 = 0.25;
+    let owners: Vec<usize> = blocks
+        .iter()
+        .map(|b| enclosing_row_block(model, b.element))
+        .collect();
+    let same_row = |a: &Bounds, b: &Bounds| {
+        let min_h = a.height().min(b.height());
+        let v_overlap = a.top.min(b.top) - a.bottom.max(b.bottom);
+        let horiz_disjoint = a.right <= b.left + 2.0 || b.right <= a.left + 2.0;
+        min_h > 0.0 && v_overlap >= MIN_VERTICAL_OVERLAP * min_h && horiz_disjoint
+    };
+
+    let mut start = 0usize;
+    while start + 2 < blocks.len() {
+        if blocks[start].is_rtl {
+            start += 1;
+            continue;
+        }
+        let mut end = start + 1;
+        while end < blocks.len() {
+            let cand = &blocks[end];
+            if cand.is_rtl {
+                break;
+            }
+            let cand_owner = owners[end];
+            let fits = (start..end)
+                .all(|i| owners[i] != cand_owner && same_row(&blocks[i].bounds, &cand.bounds));
+            if fits {
+                end += 1;
+            } else {
+                break;
+            }
+        }
+        if end - start >= 3 {
+            let row = &blocks[start..end];
+            let mut rightward = 0usize;
+            let mut first_leftward: Option<(usize, usize)> = None;
+            for i in 1..row.len() {
+                let prev = &row[i - 1].bounds;
+                let next = &row[i].bounds;
+                if next.right <= prev.left {
+                    if first_leftward.is_none() {
+                        first_leftward = Some((i - 1, i));
+                    }
+                } else if next.left >= prev.right - 2.0 && next.right > prev.right {
+                    rightward += 1;
+                }
+            }
+            if let Some((prev_i, next_i)) = first_leftward.filter(|_| rightward >= 1) {
+                let next = &row[next_i];
+                let prev_owner = owners[start + prev_i];
+                let next_owner = owners[start + next_i];
+                let prev_text = compact_snippet(
+                    &start_of_text(model, prev_owner, pages, 80),
+                    LABEL_SNIPPET_CHARS,
+                );
+                let next_text = compact_snippet(
+                    &start_of_text(model, next_owner, pages, 80),
+                    LABEL_SNIPPET_CHARS,
+                );
+                let context = if !prev_text.is_empty() && !next_text.is_empty() {
+                    format!(
+                        "{} is read after {}, which is to its right",
+                        quoted(&next_text),
+                        quoted(&prev_text)
+                    )
+                } else {
+                    "A block in this row is read after a block to its right".to_string()
+                };
+                let place =
+                    Occurrence::at(Some(page.page_number), Some(next.place)).in_element(next_owner);
+                collector.add_issue(
+                    "reading-order/row-blocks",
+                    "Blocks in a horizontal row are read out of left-to-right order; a person has to check the reading order",
+                    "warning",
+                    standards,
+                    place.about(context),
+                );
+                start = end;
+                continue;
+            }
+        }
+        start += 1;
+    }
 }
 
 /// A non-empty table cell on a single page, in visual reading coordinates (`bounds`) and page
@@ -1608,6 +1726,7 @@ fn add_lines(page: &PageContent, leaves: &[usize], element: usize, blocks: &mut 
         if characters == 0 || is_upright {
             continue;
         }
+        let rtl = text(leaf, i).any(is_from_right);
         // A paragraph can go on in the next column.
         let goes_on = |last: &&mut Block| {
             last.element == element && line.bottom < last.last_line.top + line.height()
@@ -1616,12 +1735,14 @@ fn add_lines(page: &PageContent, leaves: &[usize], element: usize, blocks: &mut 
             last.bounds = union(Some(last.bounds), line).unwrap_or(line);
             last.place = union(Some(last.place), place).unwrap_or(place);
             last.last_line = line;
+            last.is_rtl |= rtl;
         } else {
             blocks.push(Block {
                 element,
                 bounds: line,
                 last_line: line,
                 place,
+                is_rtl: rtl,
             });
         }
     }

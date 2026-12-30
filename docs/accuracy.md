@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**623 of 642 judged places are right (97.0 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
+**633 of 652 judged places are right (97.1 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -196,6 +196,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `reading-order/fields-before-labels` | 4 | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
 | `reading-order/fields-upwards` | 1 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
 | `reading-order/list-items` | 1 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
+| `reading-order/row-blocks` | 17 | 169 | 10 | 0 | 0 | 0 | 0 | 0 |
 | `reading-order/table-cells` | 2 | 336 | 6 | 0 | 0 | 0 | 0 | 0 |
 | `reading-order/upwards` | 8 | 13 | 9 | 1 | 0 | 2 | 0 | 0 |
 | `role-map-meaning/caption` | 1 | 5 | 3 | 0 | 0 | 3 | 0 | 0 |
@@ -347,7 +348,7 @@ Does the report about the document name such a mistake, at any place in it? That
 | The newest pages: a failure of PDF/UA | 32 of 144 | 31 of 144 |
 | The newest pages: any finding | 129 of 144 | 31 of 144 |
 | All pages: a failure of PDF/UA | 122 of 508 | 131 of 508 |
-| All pages: any finding | 446 of 508 | 131 of 508 |
+| All pages: any finding | 447 of 508 | 131 of 508 |
 
 Only veraPDF names 3 of them: The date from which the rates apply is an artifact. ([pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2) The check boxes are only drawn, so nobody hears which one has a cross. ([150109DSP-Milw-505-90D.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/150109DSP-Milw-505-90D.pdf), p. 1) The title is an artifact. ([508_Leadership_Core_Competency_Model.pdf](https://github.com/GSA/Assets.Section508.gov/blob/c1d8f46b9cca483e744772229b91bbfcb8665381/assets/files/508_Leadership_Core_Competency_Model.pdf), p. 1)
 
@@ -378,7 +379,7 @@ veraPDF cannot read [Motion_to_Dismiss_CRA_JV.pdf](https://github.com/SuffolkLIT
 | Empty elements stand for the space between the lines. | 48 | 0 | 48 | 0 |
 | The number or sign of an item is part of its text. | 28 | 0 | 28 | 0 |
 | There is too little contrast to read the text well. | 22 | 0 | 22 | 0 |
-| The text is read in another order than a person would. | 20 | 0 | 13 | 0 |
+| The text is read in another order than a person would. | 20 | 0 | 14 | 0 |
 | The tags do not say where the paragraphs are. | 16 | 0 | 13 | 0 |
 | The header or footer of the page, or something else that nobody needs, is read as text. | 11 | 0 | 9 | 0 |
 | The text is in another language than the tags say. | 11 | 0 | 11 | 0 |
@@ -523,7 +524,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-30 | warn on decorative lines of repeated characters, fill-in blanks, and dot leaders | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 623 of 623 | 19 of 70 | 112 of 144 | 276 of 364 |
+| 2026-12-30 | warn when side-by-side non-table blocks in a horizontal row are tagged out of order | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 633 of 633 | 19 of 70 | 112 of 144 | 276 of 364 |
+| 2026-12-30 | [warn on decorative lines of repeated characters, fill-in blanks, and dot leaders](https://github.com/nullptrerror/pave-core/commit/73d8290) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 623 of 623 | 19 of 70 | 112 of 144 | 276 of 364 |
 | 2026-12-30 | [recognise repeated hollow-circle 'o' bullets in list-numbering/other-bullet](https://github.com/nullptrerror/pave-core/commit/8f03b4c) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 593 of 593 | 19 of 70 | 110 of 144 | 275 of 364 |
 | 2026-12-30 | [detect untagged body labels in single-item lists with explicit ListNumbering](https://github.com/nullptrerror/pave-core/commit/5c84385) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 590 of 590 | 19 of 70 | 110 of 144 | 275 of 364 |
 | 2026-12-30 | [warn when one Note element holds multiple consecutive notes](https://github.com/nullptrerror/pave-core/commit/4f9f78c) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 589 of 589 | 19 of 70 | 110 of 144 | 274 of 364 |

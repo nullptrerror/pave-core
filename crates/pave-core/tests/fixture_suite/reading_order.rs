@@ -1194,3 +1194,114 @@ pub fn list_controls() -> Vec<u8> {
 
     d.finish()
 }
+
+/// Side-by-side non-table blocks tagged out of visual left-to-right order:
+/// 1. Page 1: four horizontal fee cards tagged 1 -> 4 -> 2 -> 3, and a three-part banner tagged
+///    left -> right -> middle.
+/// 2. Page 2 (`/Rotate 90`): three horizontal step blocks tagged 3 -> 1 -> 2 in visual space.
+pub fn row_blocks() -> Vec<u8> {
+    let mut d = Doc::new();
+    let h1 = d.elem(None, "H1");
+    d.text(h1, 0, 72.0, 750.0, 18.0, "Fee summary");
+
+    // Four side-by-side cards tagged 1 -> 4 -> 2 -> 3.
+    for (x, title, value) in [
+        (50.0, "Monthly fee", "$5.99"),
+        (430.0, "Cash reload", "$3.99"),
+        (170.0, "Per purchase", "$0"),
+        (300.0, "ATM fee", "$1.99"),
+    ] {
+        let sect = d.elem(None, "Sect");
+        let p = d.elem(Some(sect), "P");
+        d.text(p, 0, x, 690.0, 11.0, title);
+        d.text(p, 0, x, 675.0, 11.0, value);
+    }
+
+    // Three-part form banner tagged left -> right -> center.
+    for (x, label) in [
+        (50.0, "Form 1040"),
+        (480.0, "2026"),
+        (210.0, "Individual Income Tax Return"),
+    ] {
+        let div = d.elem(None, "Div");
+        let p = d.elem(Some(div), "P");
+        d.text(p, 0, x, 610.0, 12.0, label);
+    }
+
+    // Page 2 (/Rotate 90): three visual left-to-right steps tagged 3 -> 1 -> 2.
+    let p2 = d.add_page();
+    turn(&mut d, p2);
+    let h2 = d.elem(None, "H2");
+    text_up(&mut d, h2, p2, 80, 100, "Workflow steps");
+    for (y, label) in [(420, "3. Deploy"), (100, "1. Plan"), (260, "2. Build")] {
+        let p = d.elem(None, "P");
+        text_up(&mut d, p, p2, 160, y, label);
+    }
+
+    d.finish()
+}
+
+/// Valid look-alike layouts that must not trigger `reading-order/row-blocks`:
+/// 1. Three side-by-side blocks in clean left-to-right order.
+/// 2. Three side-by-side blocks in pure right-to-left monotonic order (zero rightward steps).
+/// 3. Two-column rows wrapping downward.
+/// 4. Right-hand infobox heading followed by a paragraph whose words live in adjacent `NonStruct`
+///    children (same semantic `P` block).
+/// 5. Left-column paragraph, tall right-hand sidebar overlapping both, then left-column paragraph 2
+///    directly below paragraph 1.
+pub fn row_blocks_controls() -> Vec<u8> {
+    let mut d = Doc::new();
+    let h1 = d.elem(None, "H1");
+    d.text(h1, 0, 72.0, 750.0, 18.0, "Valid row layouts");
+
+    // 1. Clean LTR row of three cards.
+    for (x, label) in [
+        (50.0, "First card"),
+        (220.0, "Second card"),
+        (390.0, "Third card"),
+    ] {
+        let p = d.elem(None, "P");
+        d.text(p, 0, x, 700.0, 11.0, label);
+    }
+
+    // 2. Pure right-to-left monotonic order (no rightward step).
+    for (x, label) in [
+        (390.0, "Right item"),
+        (220.0, "Middle item"),
+        (50.0, "Left item"),
+    ] {
+        let p = d.elem(None, "P");
+        d.text(p, 0, x, 660.0, 11.0, label);
+    }
+
+    // 3. Two-column rows wrapping to the next row.
+    for (y, left, right) in [
+        (610.0, "Row 1 left", "Row 1 right"),
+        (580.0, "Row 2 left", "Row 2 right"),
+    ] {
+        let pl = d.elem(None, "P");
+        d.text(pl, 0, 50.0, y, 11.0, left);
+        let pr = d.elem(None, "P");
+        d.text(pr, 0, 300.0, y, 11.0, right);
+    }
+
+    // 4. Right-hand infobox H2 followed by one P split into adjacent NonStruct word runs.
+    let info = d.elem(None, "H2");
+    d.text(info, 0, 380.0, 520.0, 12.0, "Profile box");
+    let bio = d.elem(None, "P");
+    let ns1 = d.elem(Some(bio), "NonStruct");
+    d.text(ns1, 0, 50.0, 520.0, 11.0, "First part");
+    let ns2 = d.elem(Some(bio), "NonStruct");
+    d.text(ns2, 0, 160.0, 520.0, 11.0, "second part of same paragraph.");
+
+    // 5. Left-column para 1 -> tall right sidebar -> left-column para 2 directly below para 1.
+    let col1_a = d.elem(None, "P");
+    d.text(col1_a, 0, 50.0, 450.0, 11.0, "Main column paragraph one.");
+    let side = d.elem(None, "P");
+    d.text(side, 0, 380.0, 450.0, 11.0, "Tall sidebar top line");
+    d.text(side, 0, 380.0, 420.0, 11.0, "Tall sidebar bottom line");
+    let col1_b = d.elem(None, "P");
+    d.text(col1_b, 0, 50.0, 420.0, 11.0, "Main column paragraph two.");
+
+    d.finish()
+}

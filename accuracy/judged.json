@@ -5212,6 +5212,138 @@
         "why": "Item \"a) Exempt Value Added Tax on;\" sits visually above nested sub-items i.-iv. but is tagged after them."
       }
     ],
+    "reading-order/row-blocks": [
+      {
+        "file": "SuffolkLITLab/massaccess/html_output/2021-07-22_17.10/pdfs/Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf",
+        "page": 2,
+        "bounds": [
+          49,
+          569,
+          84,
+          590
+        ],
+        "element": "Document/Page[2]/Sect[2]/Div[4]/P",
+        "is": "right",
+        "why": "Left-column label \"Section 10\" is tagged after the right-margin vertical notice."
+      },
+      {
+        "file": "WorldHealthOrganization/who-iris/uploads/9789240093362-eng/9789240093362-eng.pdf",
+        "page": 24,
+        "bounds": [
+          70,
+          401,
+          82,
+          407
+        ],
+        "element": "Document/Article/Story[126]/_No_paragraph_style_[1]",
+        "is": "right",
+        "why": "Leftmost diagram phase label is tagged after \"Principles for donor alignment\" to its right."
+      },
+      {
+        "file": "alphagov/government-service-design-manual/service-manual/assets/documents/digital-service-standard.pdf",
+        "page": 1,
+        "bounds": [
+          96,
+          871,
+          405,
+          921
+        ],
+        "element": "Document/Article/Story[3]/NormalParagraphStyle",
+        "is": "right",
+        "why": "Left-column item 1 (\"Understand user needs...\") is tagged after right-column item 10."
+      },
+      {
+        "file": "Hopding/pdf-lib/assets/pdfs/dod_character.pdf",
+        "page": 1,
+        "bounds": [
+          378,
+          717,
+          404,
+          724
+        ],
+        "element": "Document[1]/Article/Story[3]/_121213",
+        "is": "right",
+        "why": "Header label \"HEIGHT\" is tagged after \"WEIGHT\", which sits to its right."
+      },
+      {
+        "file": "Hopding/pdf-lib/assets/pdfs/with_xfa_fields.pdf",
+        "page": 2,
+        "bounds": [
+          102,
+          319,
+          149,
+          327
+        ],
+        "element": "Document/Page[2]/Sect/Sect[10]/Sect/Div[5]/P",
+        "is": "right",
+        "why": "Left-hand Paid Preparer label \"Firm’s name\" is tagged after \"Self-employed\" on the far right."
+      },
+      {
+        "file": "bcgov/House-Policy-STRDSS/database/model/STR_DSS_Logical_Data_Model_Sprint_11.pdf",
+        "page": 1,
+        "bounds": [
+          80,
+          193,
+          111,
+          198
+        ],
+        "element": "Document/NonStruct/Div[23]",
+        "is": "right",
+        "why": "Left-hand diagram box \"USER IDENTITY\" is tagged after \"EMAIL ADDRESS DSC *\" to its right."
+      },
+      {
+        "file": "WorldHealthOrganization/who-iris/uploads/9789240101197-eng/9789240101197-eng.pdf",
+        "page": 33,
+        "bounds": [
+          191,
+          608,
+          209,
+          621
+        ],
+        "element": "Document/Article/Story[330]/_No_paragraph_style_",
+        "is": "right",
+        "why": "Left-side architecture box \"Facility registry\" is tagged after the right-side legend entry."
+      },
+      {
+        "file": "SuffolkLITLab/massaccess/html_output/2021-07-20_30.00/pdfs/Motion_to_Dismiss_CRA_JV.pdf",
+        "page": 1,
+        "bounds": [
+          48,
+          585,
+          108,
+          598
+        ],
+        "element": "Document/Page/Sect[3]/Sect/Div[11]/P",
+        "is": "right",
+        "why": "Row prompt \"2. I am the\" is tagged after the rightmost checkbox option \"parent/legal guardian/custodian\"."
+      },
+      {
+        "file": "GSA/COFFA.gov/_unpublished/wp-content/2021/11/November Innovation Exchange UEI - Nov 18 2021.pdf",
+        "page": 12,
+        "bounds": [
+          255,
+          366,
+          424,
+          388
+        ],
+        "element": "Slide[12]/TextBox[4]/P",
+        "is": "right",
+        "why": "Middle step card \"Unique Entity ID (SAM)\" is tagged after the rightmost step \"Registering an Entity\"."
+      },
+      {
+        "file": "cfpb/prepaid-disclosure-files/print/cfpb_SinglePlanShortFormWithOverdraft_(A-10(c))/Model_form_A-10(c).pdf",
+        "page": 1,
+        "bounds": [
+          75,
+          240,
+          125,
+          266
+        ],
+        "element": "Document/Article/Story[2]/_8_pt_Body",
+        "is": "right",
+        "why": "Second fee card \"Per purchase $0\" is tagged after the third fee card \"ATM withdrawal\" to its right."
+      }
+    ],
     "reading-order/table-cells": [
       {
         "file": "jsvine/pdfplumber/examples/pdfs/ca-warn-report.pdf",

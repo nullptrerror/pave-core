@@ -62,6 +62,7 @@
     "pagination-subtype/missing": 20,
     "content-tagging/untagged-image": 19,
     "list-tagging/paragraphs": 19,
+    "reading-order/row-blocks": 17,
     "tagged-image/no-alternative": 16,
     "artifact-text/in-body": 15,
     "link-name/missing": 15,
