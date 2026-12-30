@@ -2182,6 +2182,19 @@ fn a_document_without_headings_shows_its_untagged_ones() {
         findings_of("heading-text", "heading-text-list-controls"),
         []
     );
+    assert_eq!(
+        contexts("heading-text/in-list", "heading-text-list-sections"),
+        [
+            (1, "\"1.0 Purpose\" is bold".to_string()),
+            (1, "\"2.0 Procedure\" is bold".to_string()),
+            (1, "\"2.1 Running the Assay\" is bold".to_string()),
+            (1, "\"3. References\" is bold".to_string()),
+        ]
+    );
+    assert_eq!(
+        findings_of("heading-text", "heading-text-list-sections-controls"),
+        []
+    );
     let other = "heading-text-untagged-other";
     assert_eq!(contexts("heading-text/in-paragraph", other), []);
     assert_eq!(contexts("heading-text/in-list", other), []);

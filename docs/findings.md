@@ -606,7 +606,7 @@ Clauses: Matterhorn 14-001; WCAG 2.2, 2.4.6 (AA)
 
 **Heading that is tagged as something else.** Large or bold letters say “heading” to the eye only. Without the tag, nobody can jump to it, and with the tag on normal text, the list of headings gets useless.
 
-- `heading-text/in-list` is a warning: List with one item looks like a heading but is not tagged as one.
+- `heading-text/in-list` is a warning: List item looks like a heading but is not tagged as one.
   **Fix:** Tag the item as a heading, H1 to H6, without L, LI and LBody. Its number belongs to the text. In the source document, use a heading style with numbers instead of a numbered list.
 - `heading-text/in-paragraph` is a warning: Paragraph looks like a heading but is not tagged as one.
   **Fix:** Tag the paragraph as a heading, H1 to H6. In the source document, use a heading style instead of bold text.

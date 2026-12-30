@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **632**
+Total fixtures: **634**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -277,6 +277,8 @@ Total fixtures: **632**
 | `pdfs/heading-text-layout-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two-column untagged table headers above one-line cells and a bold sentence start wrapping naturally inside one paragraph |
 | `pdfs/heading-text-list-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | look-alike lists and table caption that are not list headings: bulleted, URL, colon label, sentence, two-item list, nested list, short follower, and bold paragraph above a table |
 | `pdfs/heading-text-list-headed.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a document with a level-1 heading and two single-item bold list headings above multi-line paragraphs, one with a trailing empty list item |
+| `pdfs/heading-text-list-sections-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid nested lists that are not section headings: unstyled numbered parent, mismatched child stem, colon lead-in, sentence ending in a period, and bulleted list |
+| `pdfs/heading-text-list-sections.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no heading, with bold numbered section headings tagged as multi-item list items wrapping nested sub-section lists, including a regular-weight prefix separated by a tab gap and a child without a space after its dot |
 | `pdfs/heading-text-list-unheaded.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no heading, with a bold single-item list directly above a table and one with a trailing empty list item |
 | `pdfs/heading-text-long.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a level-2 heading that holds a paragraph of 260 characters |
 | `pdfs/heading-text-no-title.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | headings of level 1 in the size of the first one, and one that is smaller |

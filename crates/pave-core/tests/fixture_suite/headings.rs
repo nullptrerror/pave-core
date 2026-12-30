@@ -1225,3 +1225,133 @@ pub fn side_controls() -> Vec<u8> {
     d.text(foot, 0, 72.0, 32.0, 10.0, END);
     d.finish()
 }
+
+/// An unheaded document whose numbered section headings are multi-item list items wrapping
+/// matching nested sub-section lists, including a regular-weight prefix with a tab gap before a
+/// bold heading and a child item without a space after its trailing dot.
+pub fn list_nested_sections() -> Vec<u8> {
+    let mut d = with_bold_font();
+    let list = d.elem(None, "L");
+
+    let li1 = d.elem(Some(list), "LI");
+    let lb1 = d.elem(Some(li1), "LBody");
+    bold(&mut d, lb1, 720.0, "1.0 Purpose");
+    let sub1 = d.elem(Some(lb1), "L");
+    let sub1_li = d.elem(Some(sub1), "LI");
+    let sub1_lb = d.elem(Some(sub1_li), "LBody");
+    d.text(
+        sub1_lb,
+        0,
+        96.0,
+        700.0,
+        12.0,
+        "1.1 Describe the laboratory workflow for seasonal samples.",
+    );
+
+    let li2 = d.elem(Some(list), "LI");
+    let lb2 = d.elem(Some(li2), "LBody");
+    bold(&mut d, lb2, 660.0, "2.0 Procedure");
+    let sub2 = d.elem(Some(lb2), "L");
+    let sub2_li = d.elem(Some(sub2), "LI");
+    let sub2_lb = d.elem(Some(sub2_li), "LBody");
+    // Regular-weight prefix with a wide tab gap before the bold sub-heading.
+    d.text(sub2_lb, 0, 96.0, 640.0, 12.0, "2.1");
+    d.text_in(
+        sub2_lb,
+        0,
+        "B",
+        136.0,
+        640.0,
+        12.0,
+        &pdf_str("Running the Assay"),
+    );
+    let sub21 = d.elem(Some(sub2_lb), "L");
+    let sub21_li = d.elem(Some(sub21), "LI");
+    let sub21_lb = d.elem(Some(sub21_li), "LBody");
+    d.text(
+        sub21_lb,
+        0,
+        120.0,
+        620.0,
+        12.0,
+        "2.1.1.Equilibrate all sample tubes to room temperature before loading.",
+    );
+
+    let li3 = d.elem(Some(list), "LI");
+    let lb3 = d.elem(Some(li3), "LBody");
+    bold(&mut d, lb3, 580.0, "3. References");
+    let sub3 = d.elem(Some(lb3), "L");
+    let sub3_li = d.elem(Some(sub3), "LI");
+    let sub3_lb = d.elem(Some(sub3_li), "LBody");
+    d.text(
+        sub3_lb,
+        0,
+        96.0,
+        560.0,
+        12.0,
+        "3.1 Standard laboratory biosafety manual, current edition.",
+    );
+
+    // Extra body lines so regular 12pt is clearly the usual document style.
+    for i in 0..6 {
+        d.para(None, 0, 500.0 - 16.0 * i as f32, TEXT);
+    }
+    d.finish()
+}
+
+/// Valid nested lists that must not trigger `heading-text/in-list`: unstyled numbered parent,
+/// non-matching child number, colon-terminated lead-in, sentence-ending parent, and bulleted list.
+pub fn list_nested_sections_controls() -> Vec<u8> {
+    let mut d = with_bold_font();
+    let list = d.elem(None, "L");
+
+    // 1. Regular-weight numbered parent wrapping a sub-list.
+    let li1 = d.elem(Some(list), "LI");
+    let lb1 = d.elem(Some(li1), "LBody");
+    d.text(lb1, 0, 72.0, 720.0, 12.0, "1.0 Regular Item");
+    let sub1 = d.elem(Some(lb1), "L");
+    let sub1_li = d.elem(Some(sub1), "LI");
+    let sub1_lb = d.elem(Some(sub1_li), "LBody");
+    d.text(sub1_lb, 0, 96.0, 700.0, 12.0, "1.1 Regular sub-item text.");
+
+    // 2. Bold parent whose nested child does not continue its numbering stem.
+    let li2 = d.elem(Some(list), "LI");
+    let lb2 = d.elem(Some(li2), "LBody");
+    bold(&mut d, lb2, 660.0, "2.0 Unrelated Stem");
+    let sub2 = d.elem(Some(lb2), "L");
+    let sub2_li = d.elem(Some(sub2), "LI");
+    let sub2_lb = d.elem(Some(sub2_li), "LBody");
+    d.text(sub2_lb, 0, 96.0, 640.0, 12.0, "5.1 Different numbering.");
+
+    // 3. Bold colon lead-in wrapping a matching sub-list.
+    let li3 = d.elem(Some(list), "LI");
+    let lb3 = d.elem(Some(li3), "LBody");
+    bold(&mut d, lb3, 600.0, "3.0 Required items:");
+    let sub3 = d.elem(Some(lb3), "L");
+    let sub3_li = d.elem(Some(sub3), "LI");
+    let sub3_lb = d.elem(Some(sub3_li), "LBody");
+    d.text(sub3_lb, 0, 96.0, 580.0, 12.0, "3.1 First required item.");
+
+    // 4. Bold sentence ending in a period wrapping a matching sub-list.
+    let li4 = d.elem(Some(list), "LI");
+    let lb4 = d.elem(Some(li4), "LBody");
+    bold(&mut d, lb4, 540.0, "4.0 Check the gauges.");
+    let sub4 = d.elem(Some(lb4), "L");
+    let sub4_li = d.elem(Some(sub4), "LI");
+    let sub4_lb = d.elem(Some(sub4_li), "LBody");
+    d.text(sub4_lb, 0, 96.0, 520.0, 12.0, "4.1 Verify pressure.");
+
+    // 5. Bold bulleted list wrapping a nested bulleted sub-list.
+    let li5 = d.elem(Some(list), "LI");
+    let lb5 = d.elem(Some(li5), "LBody");
+    bold(&mut d, lb5, 480.0, "- Equipment checklist");
+    let sub5 = d.elem(Some(lb5), "L");
+    let sub5_li = d.elem(Some(sub5), "LI");
+    let sub5_lb = d.elem(Some(sub5_li), "LBody");
+    d.text(sub5_lb, 0, 96.0, 460.0, 12.0, "- Spare gloves and goggles.");
+
+    for i in 0..8 {
+        d.para(None, 0, 410.0 - 16.0 * i as f32, TEXT);
+    }
+    d.finish()
+}

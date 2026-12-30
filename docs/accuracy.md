@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**663 of 682 judged places are right (97.2 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
+**665 of 684 judged places are right (97.2 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -170,7 +170,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `drawn-text/no-alternative` | 1 | 3 | 3 | 0 | 0 | 6 | 0 | 0 |
 | `field-name-quality/placeholder` | 11 | 22 | 10 | 1 | 0 | 0 | 0 | 0 |
 | `header-cells/contradictory-scope` | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 |
-| `heading-text/in-list` | 20 | 117 | 21 | 0 | 0 | 0 | 0 | 0 |
+| `heading-text/in-list` | 22 | 178 | 23 | 0 | 0 | 0 | 0 | 0 |
 | `heading-text/in-paragraph` | 115 | 1074 | 30 | 3 | 4 | 0 | 0 | 0 |
 | `heading-text/in-text` | 14 | 32 | 10 | 1 | 1 | 0 | 0 | 0 |
 | `heading-text/paragraph` | 9 | 14 | 9 | 1 | 0 | 1 | 0 | 0 |
@@ -286,11 +286,11 @@ The figures above say how often a finding is right. These say how much of what i
 
 <!-- BEGIN pages -->
 
-**PAVE finds 114 of 144 mistakes on the 30 newest pages at their place (79.2 %).** It was 88 (61.1 %) when they were drawn, before a rule could be made for them. For 9 others, it only says that the document has such a mistake. It misses 21. Pages checked by a person: 0.
+**PAVE finds 117 of 144 mistakes on the 30 newest pages at their place (81.3 %).** It was 88 (61.1 %) when they were drawn, before a rule could be made for them. For 6 others, it only says that the document has such a mistake. It misses 21. Pages checked by a person: 0.
 
 | Pages drawn on | Pages | Mistakes | Found when they were drawn | Found now | Found without the place | Missed |
 | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 114 (79.2 %) | 9 | 21 |
+| 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 117 (81.3 %) | 6 | 21 |
 | 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 81 (71.1 %) | 13 | 20 |
 | 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 91 (79.1 %) | 5 | 19 |
 | 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 105 (77.8 %) | 9 | 21 |
@@ -299,7 +299,7 @@ On all these pages:
 
 | What is wrong | Mistakes | Found | Found without the place | Missed |
 | --- | --- | --- | --- | --- |
-| A heading has no heading tag. | 123 | 77 | 36 | 10 |
+| A heading has no heading tag. | 123 | 80 | 33 | 10 |
 | A picture with a meaning has no text. | 25 | 16 | 0 | 9 |
 | The text is read in another order than a person would. | 20 | 13 | 0 | 7 |
 | Readers get other characters than the page shows, or none. | 19 | 13 | 0 | 6 |
@@ -439,7 +439,6 @@ This is the list for the next rules.
 | A heading has no heading tag. | 2 | [Motion_to_Dismiss_CRA_JV.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2021-07-20_30.00/pdfs/Motion_to_Dismiss_CRA_JV.pdf), p. 1 | “MOTION TO DISMISS APPLICATION FOR ASSISTANCE”. (162 642 450 655)<br>“ORDER OF THE COURT”. (243 149 371 174) |
 | A heading has no heading tag. | 1 | [9789240101197-eng.pdf](https://github.com/WorldHealthOrganization/who-iris/blob/bc7e22c3f6ee56bcf59b4f9a24edfa34df8ab707/uploads/9789240101197-eng/9789240101197-eng.pdf), p. 44 | The title of the chapter. (198 618 536 732) |
 | A heading has no heading tag. | 4 | [Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2021-07-22_17.10/pdfs/Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf), p. 2 | “LIST OF ATTORNEYS AND GUARDIANS AD LITEM/INVESTIGATORS”. (162 404 520 416)<br>“Section 10”. (49 569 84 590)<br>“Section 11”. (49 435 84 455)<br>“Section 12”. (49 209 84 230) |
-| A heading has no heading tag. | 3 | [LP-519Rev01D - Manual Procedure Illumina DNA Prep Library SOP.pdf](https://github.com/CDCgov/influenza-resources/blob/4eae18542a57d4162450f76442058ad1a8536e1f/docs/laboratory/LP-519Rev01D%20-%20Manual%20Procedure%20Illumina%20DNA%20Prep%20Library%20SOP.pdf), p. 7 | “Related Procedures”, tagged as an item of a list. (36 651 169 662)<br>“References”, tagged as an item of a list. (36 557 129 568)<br>“Attachments”, tagged as an item of a list. (36 463 135 474) |
 | A picture with a meaning has no text. | 1 | [2023-06-20-PV.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/2023-06-20-PV.pdf), p. 1 | The logo has the name of the town and is an artifact. (254 899 358 973) |
 | A picture with a meaning has no text. | 1 | [150109DSP-Milw-505-90D.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/150109DSP-Milw-505-90D.pdf), p. 1 | The check boxes are only drawn, so nobody hears which one has a cross. (169 656 330 667) |
 | A picture with a meaning has no text. | 1 | [issue9972-2.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/issue9972-2.pdf), p. 1 | The two calendars are pictures, and their texts do not say what is in them. (11 22 485 175) |
@@ -525,7 +524,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-30 | warn when words are broken into single letters separated by spaces or line breaks | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 663 of 663 | 19 of 70 | 114 of 144 | 277 of 364 |
+| 2026-12-30 | warn when bold numbered list items wrap nested sub-section lists | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 665 of 665 | 19 of 70 | 117 of 144 | 277 of 364 |
+| 2026-12-30 | [warn when words are broken into single letters separated by spaces or line breaks](https://github.com/nullptrerror/pave-core/commit/12d5b44) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 663 of 663 | 19 of 70 | 114 of 144 | 277 of 364 |
 | 2026-12-30 | [warn when three or more aligned non-numeric text columns are tagged across rows](https://github.com/nullptrerror/pave-core/commit/c563661) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 661 of 661 | 19 of 70 | 114 of 144 | 277 of 364 |
 | 2026-12-30 | [warn when a list is nested directly inside another list without a parent list item](https://github.com/nullptrerror/pave-core/commit/e063311) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 659 of 659 | 19 of 70 | 113 of 144 | 277 of 364 |
 | 2026-12-30 | [warn when a single non-list element holds an aligned bulleted list](https://github.com/nullptrerror/pave-core/commit/441d61c) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 649 of 649 | 19 of 70 | 112 of 144 | 277 of 364 |

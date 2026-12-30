@@ -1565,6 +1565,30 @@
         ],
         "element": "Sect/L[8]/LI",
         "is": "right"
+      },
+      {
+        "file": "CDCgov/influenza-resources/docs/laboratory/LP-516Rev00D - DNA Quantification with Qubit ds DNA High Sensitivity Kit.pdf",
+        "page": 1,
+        "bounds": [
+          43,
+          541,
+          101,
+          552
+        ],
+        "element": "Document/L[1]/LI[1]",
+        "is": "right"
+      },
+      {
+        "file": "CDCgov/influenza-resources/docs/laboratory/LP-520Rev00D - QIAxcel Sample Preparation and Quality Control Procedure.pdf",
+        "page": 2,
+        "bounds": [
+          77,
+          477,
+          268,
+          488
+        ],
+        "element": "Document/L[3]/LI[2]",
+        "is": "right"
       }
     ],
     "heading-text/in-paragraph": [

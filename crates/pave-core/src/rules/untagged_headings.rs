@@ -429,6 +429,114 @@ fn has_item_content(model: &StructureModel, pages: &[PageContent], index: usize)
     false
 }
 
+/// Parses a leading numeric section number (e.g. `"8.0 Related..."` -> `[8, 0]`,
+/// `"8.5 Running..."` -> `[8, 5]`, `"8.5.1 Dilute..."` -> `[8, 5, 1]`,
+/// `"6.1.1.Equilibrate..."` -> `[6, 1, 1]`, `"3. Title"` -> `[3]`), returning the parsed numeric
+/// segments. Rejects numbers starting with `0` and measurements such as `"2.5ml"`.
+fn section_number(text: &str) -> Option<Vec<u32>> {
+    let s = trimmed(text);
+    let prefix_end = s
+        .find(|c: char| !(c.is_ascii_digit() || c == '.'))
+        .unwrap_or(s.len());
+    let token = &s[..prefix_end];
+    let rest = &s[prefix_end..];
+    let next_ok = rest.is_empty()
+        || rest.starts_with(char::is_whitespace)
+        || (token.ends_with('.') && rest.starts_with(char::is_alphabetic));
+    if !next_ok || !token.contains('.') {
+        return None;
+    }
+    let core = token.trim_end_matches('.');
+    if core.is_empty() {
+        return None;
+    }
+    let mut parts = Vec::new();
+    for seg in core.split('.') {
+        if seg.is_empty() || seg.len() > 3 || !seg.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        let n: u32 = seg.parse().ok()?;
+        parts.push(n);
+    }
+    if parts.is_empty() || parts.len() > 4 || parts[0] == 0 {
+        return None;
+    }
+    Some(parts)
+}
+
+/// Normalizes a section number to its hierarchical stem (`8.0` -> `[8]`, `8.5` -> `[8, 5]`).
+fn section_stem(parts: &[u32]) -> &[u32] {
+    if parts.len() == 2 && parts[1] == 0 {
+        &parts[..1]
+    } else {
+        parts
+    }
+}
+
+/// Whether `child` is a direct hierarchical sub-section number under `parent`
+/// (for example `8.1` under `8.0`, or `8.5.1` under `8.5`).
+fn is_child_section(parent: &[u32], child: &[u32]) -> bool {
+    let stem = section_stem(parent);
+    child.len() == stem.len() + 1 && child[..stem.len()] == *stem && child[stem.len()] >= 1
+}
+
+/// Finds a nested `L` element inside `li` (directly or under its `LBody`).
+fn nested_list_in(model: &StructureModel, li: usize) -> Option<usize> {
+    for kid in model.kid_elements(li) {
+        match model.elements[kid].mapped.as_str() {
+            "L" => return Some(kid),
+            "LBody" => {
+                if let Some(l) = model
+                    .kid_elements(kid)
+                    .find(|&c| model.elements[c].mapped == "L")
+                {
+                    return Some(l);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Whether `blocks[at]` is a heading-styled numbered section `LI` in a multi-item list whose
+/// body holds a nested sub-list of matching sub-section items (e.g. `8.0 Related Procedures`
+/// wrapping `8.1 ...`, or `8.5 Running the DNA Size Marker` wrapping `8.5.1 ...`).
+fn is_nested_section_heading(model: &StructureModel, blocks: &[Block], at: usize) -> bool {
+    let block = &blocks[at];
+    if block.is_part || model.elements[block.element].mapped != "LI" {
+        return false;
+    }
+    let text = trimmed(&block.text);
+    if text.ends_with(':') {
+        return false;
+    }
+    let Some(parent_num) = section_number(text) else {
+        return false;
+    };
+    let Some(nested_l) = nested_list_in(model, block.element) else {
+        return false;
+    };
+    for next in blocks[at + 1..].iter().take(6) {
+        if next.page > block.page + 1 {
+            break;
+        }
+        if model.elements[next.element].mapped != "LI" {
+            continue;
+        }
+        if model.elements[next.element].parent != Some(nested_l) {
+            continue;
+        }
+        if let Some(child_num) = section_number(&next.text) {
+            if is_child_section(&parent_num, &child_num) {
+                return true;
+            }
+        }
+        break;
+    }
+    false
+}
+
 /// Whether `index` is the only non-empty `LI` in its parent `L` list. Export tools sometimes leave
 /// a trailing empty `LI` after a single-item numbered heading.
 pub(super) fn is_only_item(model: &StructureModel, pages: &[PageContent], index: usize) -> bool {
@@ -496,7 +604,7 @@ pub(super) fn check_list_headings(
         let context = format!("{} {how}", quoted(trimmed(&block.text)));
         collector.add_issue(
             "heading-text/in-list",
-            "List with one item looks like a heading but is not tagged as one",
+            "List item looks like a heading but is not tagged as one",
             "warning",
             &["quality"],
             place.about(context),
@@ -532,26 +640,39 @@ pub(super) fn check_untagged_headings(
     let title = title(blocks, usual);
     let repeated = repeated(blocks);
     for (at, block) in blocks.iter().enumerate() {
-        let (id, caption, is_list_item) = if is(block.element, "P") && !block.is_part {
-            (
-                "heading-text/in-paragraph",
-                "Paragraph looks like a heading but is not tagged as one",
-                false,
-            )
-        } else if is(block.element, "LI") && is_only_item(model, pages, block.element) {
-            (
-                "heading-text/in-list",
-                "List with one item looks like a heading but is not tagged as one",
-                true,
-            )
-        } else {
-            continue;
-        };
-        if !usual.is_unlike(block)
+        let (id, caption, is_list_item, is_nested_section) =
+            if is(block.element, "P") && !block.is_part {
+                (
+                    "heading-text/in-paragraph",
+                    "Paragraph looks like a heading but is not tagged as one",
+                    false,
+                    false,
+                )
+            } else if is(block.element, "LI") && is_nested_section_heading(model, blocks, at) {
+                (
+                    "heading-text/in-list",
+                    "List item looks like a heading but is not tagged as one",
+                    true,
+                    true,
+                )
+            } else if is(block.element, "LI") && is_only_item(model, pages, block.element) {
+                (
+                    "heading-text/in-list",
+                    "List item looks like a heading but is not tagged as one",
+                    true,
+                    false,
+                )
+            } else {
+                continue;
+            };
+        let heading_styled =
+            usual.is_unlike(block) || is_nested_section && usual.is_less_bold_after_prefix(block);
+        if !heading_styled
             || !block.is_title()
             || texts.entries.contains(&block.element)
             || block.size < SMALLER * usual.size && repeated.contains(trimmed(&block.text))
-            || text_below(blocks, at, usual).is_none()
+            || !is_nested_section
+                && text_below(blocks, at, usual).is_none()
                 && !has_table(block, is_list_item)
                 && title != Some(at)
         {
@@ -607,5 +728,32 @@ pub(super) fn check_headings_in_text(
             &["quality"],
             place.about(context),
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_hierarchical_section_numbers() {
+        assert_eq!(section_number("8.0 Related Procedures"), Some(vec![8, 0]));
+        assert_eq!(section_number("8.5 Running the Marker"), Some(vec![8, 5]));
+        assert_eq!(section_number("8.5.1 Dilute stock"), Some(vec![8, 5, 1]));
+        assert_eq!(
+            section_number("6.1.1.Equilibrate tubes"),
+            Some(vec![6, 1, 1])
+        );
+        assert_eq!(section_number("3. References"), Some(vec![3]));
+        assert_eq!(section_number("2.5ml reagent"), None);
+        assert_eq!(section_number("0.5 Start"), None);
+        assert_eq!(section_number("Purpose"), None);
+
+        assert!(is_child_section(&[8, 0], &[8, 1]));
+        assert!(is_child_section(&[8, 5], &[8, 5, 1]));
+        assert!(is_child_section(&[3], &[3, 1]));
+        assert!(!is_child_section(&[8, 0], &[9, 1]));
+        assert!(!is_child_section(&[8, 5], &[8, 6]));
+        assert!(!is_child_section(&[8, 0], &[8, 0]));
     }
 }

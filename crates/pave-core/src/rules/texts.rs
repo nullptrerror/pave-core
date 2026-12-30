@@ -47,6 +47,9 @@ pub(super) struct Block {
     /// The least size of its letters.
     pub(super) size: f64,
     pub(super) is_bold: bool,
+    /// Whether all text after a leading numeric prefix (such as regular-weight `"8.5"` before
+    /// bold `"Running the DNA Size Marker"`) is bold.
+    pub(super) bold_after_prefix: bool,
     /// Whether another block has the rest of the element.
     pub(super) is_part: bool,
     /// Whether some of its text is beside other text, as in a table.
@@ -60,6 +63,15 @@ pub(super) struct Line {
     goes_on: bool,
     /// The size of its first string, and whether it is bold.
     start: (f64, bool),
+}
+
+/// Whether `text` is only a numeric section prefix (such as `"8.5"` or `"6.1."`) with no letters.
+fn is_numeric_prefix(text: &str) -> bool {
+    let s = text.trim();
+    !s.is_empty()
+        && s.len() <= 12
+        && s.bytes().any(|b| b.is_ascii_digit())
+        && s.bytes().all(|b| b.is_ascii_digit() || b == b'.')
 }
 
 /// The paragraph, or the item of a list, that a text belongs to.
@@ -136,6 +148,9 @@ fn lines(model: &StructureModel, pages: &[PageContent]) -> (Vec<Line>, Usual) {
                 let goes_on = last.is_some();
                 let mut beside =
                     last.and_then(|last| Some((neighbours(&last.last, &bounds)?, last)));
+                let prefix_only = beside
+                    .as_ref()
+                    .is_some_and(|(_, last)| !last.is_bold && is_numeric_prefix(&last.text));
                 let mut own = String::new();
                 let output = match &mut beside {
                     Some((space, last)) if last.characters <= LONGEST => {
@@ -164,6 +179,11 @@ fn lines(model: &StructureModel, pages: &[PageContent]) -> (Vec<Line>, Usual) {
                     last.characters += characters;
                     last.ends_with(&end, characters);
                     last.size = last.size.min(size);
+                    last.bold_after_prefix = if prefix_only {
+                        is_bold
+                    } else {
+                        last.bold_after_prefix && is_bold
+                    };
                     last.is_bold &= is_bold;
                     continue;
                 }
@@ -178,6 +198,7 @@ fn lines(model: &StructureModel, pages: &[PageContent]) -> (Vec<Line>, Usual) {
                     end,
                     size,
                     is_bold,
+                    bold_after_prefix: is_bold,
                     is_part: false,
                     has_gap: false,
                 };
@@ -290,6 +311,14 @@ impl Usual {
         block.is_bold && !self.is_bold && block.size >= smaller * self.size
     }
 
+    pub(super) fn is_less_bold_after_prefix(&self, block: &Block) -> bool {
+        let smaller = match block.text.contains(char::is_lowercase) {
+            true => SMALLER,
+            false => SMALLER_CAPITALS,
+        };
+        block.bold_after_prefix && !self.is_bold && block.size >= smaller * self.size
+    }
+
     /// Whether a text has larger or bold letters.
     pub(super) fn is_unlike(&self, block: &Block) -> bool {
         self.is_smaller_than(block) || self.is_less_bold_than(block)
@@ -311,7 +340,9 @@ impl Block {
 
     /// Adds the next line.
     fn add(&mut self, line: Block) {
-        self.has_gap |= line.bounds.top > self.last.bottom + 0.5 * self.last.height();
+        let same_row = line.bounds.top > self.last.bottom + 0.5 * self.last.height();
+        let prefix_only = same_row && !self.is_bold && is_numeric_prefix(&self.text);
+        self.has_gap |= same_row;
         if self.characters <= LONGEST {
             self.text.push(' ');
             self.text.push_str(&line.text);
@@ -323,6 +354,11 @@ impl Block {
         self.ends_with(&line.end, line.characters);
         self.size = self.size.min(line.size);
         self.is_bold &= line.is_bold;
+        self.bold_after_prefix = if prefix_only {
+            line.is_bold
+        } else {
+            self.bold_after_prefix && line.is_bold
+        };
     }
 
     /// Whether the next line of the same element starts something else: this is a heading and the

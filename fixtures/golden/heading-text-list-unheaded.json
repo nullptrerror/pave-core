@@ -155,7 +155,7 @@
     },
     {
       "id": "heading-text/in-list",
-      "caption": "List with one item looks like a heading but is not tagged as one",
+      "caption": "List item looks like a heading but is not tagged as one",
       "status": "warning",
       "standards": [
         "quality"
