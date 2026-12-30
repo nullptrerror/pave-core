@@ -49,7 +49,7 @@ pub(super) enum ActualTextKey {
 }
 
 /// The languages that are declared for the texts, by number.
-pub(super) struct Languages<'m> {
+pub(crate) struct Languages<'m> {
     model: &'m StructureModel<'m>,
     pub(super) all: Vec<Language>,
     numbers: FastMap<String, usize>,
@@ -60,7 +60,7 @@ pub(super) struct Languages<'m> {
 }
 
 impl<'m> Languages<'m> {
-    pub(super) fn new(model: &'m StructureModel<'m>, document: Option<&str>) -> Self {
+    pub(crate) fn new(model: &'m StructureModel<'m>, document: Option<&str>) -> Self {
         let none = Language {
             tag: String::new(),
             scripts: None,
@@ -279,6 +279,14 @@ pub fn check_other_scripts(
     collector: &mut IssueCollector,
 ) {
     let mut languages = Languages::new(model, document);
+    check_other_scripts_with(pages, &mut languages, collector);
+}
+
+pub(crate) fn check_other_scripts_with(
+    pages: &[PageContent],
+    languages: &mut Languages,
+    collector: &mut IssueCollector,
+) {
     for page in pages {
         let mut report = |run: Run, language: &Language| {
             if run.is_text() {
@@ -357,10 +365,22 @@ pub fn check_other_scripts(
             let Some(usual) = language.scripts else {
                 continue;
             };
+            let latin_usual = usual.has(Script::Latin);
             for (i, place) in leaf.rects.iter().enumerate() {
                 let (Some(glyphs), &Some(place)) = (leaf.strings.get(i), place) else {
                     continue;
                 };
+                // Every ASCII character is either Latin (usual) or scriptless, so when no
+                // non-usual run is active an all-ASCII string cannot start or affect a run.
+                if run.script.is_none()
+                    && latin_usual
+                    && glyphs
+                        .iter()
+                        .all(|glyph| glyph.text.as_deref().is_none_or(str::is_ascii))
+                {
+                    last = Some(place);
+                    continue;
+                }
                 match last.map_or(Between::Nothing, |last| between(last, place)) {
                     Between::Nothing => {}
                     Between::Space => run.add(' ', None),

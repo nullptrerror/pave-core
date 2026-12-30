@@ -38,16 +38,46 @@ impl Text {
         }
     }
 
-    fn append(&mut self, next: Text) {
-        self.words.append(next.words);
-        if self.shown == 0 {
-            (self.start, self.shown) = (next.start, next.shown);
+    fn add_str(&mut self, s: &str) {
+        self.words.add_str(s);
+        if self.shown < SHOWN {
+            for c in s.chars() {
+                if self.shown > 0 || !c.is_whitespace() {
+                    self.start.push(c);
+                    self.shown += 1;
+                    if self.shown >= SHOWN {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    fn clear(&mut self) {
+        self.words.clear();
+        self.start.clear();
+        self.shown = 0;
+        self.bounds = None;
+        self.has_glyphs = false;
+        self.has_actual = false;
+    }
+
+    fn append_from(&mut self, next: &mut Text) {
+        self.words.append_from(&mut next.words);
+        if self.shown == 0 && next.shown > 0 {
+            std::mem::swap(&mut self.start, &mut next.start);
+            self.shown = next.shown;
         }
         if let Some(bounds) = next.bounds {
             self.bounds = union(self.bounds, bounds);
         }
         self.has_glyphs |= next.has_glyphs;
         self.has_actual |= next.has_actual;
+        next.clear();
+    }
+
+    fn append(&mut self, mut next: Text) {
+        self.append_from(&mut next);
     }
 
     fn is_only_actual(&self) -> bool {
@@ -94,14 +124,17 @@ impl Texts {
     }
 
     /// Whether this text looks like another language. If so, it is a finding.
-    fn is_other(&mut self, text: &mut Text) -> bool {
-        let declared = self.declared;
+    fn record_if_other(
+        language: usize,
+        declared: Option<Known>,
+        found: &mut Vec<Found>,
+        text: &mut Text,
+    ) -> bool {
         let Some(likely) = declared.and_then(|declared| text.words.other_than(declared)) else {
             return false;
         };
         let text = std::mem::take(text);
-        let language = self.language;
-        let last = self.found.last_mut();
+        let last = found.last_mut();
         let can_merge = |last: &&mut Found| {
             (last.language, last.likely) == (language, likely)
                 && (last.text.is_only_actual() == text.is_only_actual()
@@ -109,7 +142,7 @@ impl Texts {
         };
         match last.filter(can_merge) {
             Some(last) => last.text.append(text),
-            None => self.found.push(Found {
+            None => found.push(Found {
                 language,
                 likely,
                 text,
@@ -119,16 +152,26 @@ impl Texts {
     }
 
     fn end_paragraph(&mut self) {
-        let mut paragraph = std::mem::take(&mut self.paragraph);
-        if !self.is_other(&mut paragraph) {
-            self.block.append(paragraph);
+        if !Self::record_if_other(
+            self.language,
+            self.declared,
+            &mut self.found,
+            &mut self.paragraph,
+        ) {
+            self.block.append_from(&mut self.paragraph);
         }
     }
 
     fn end_block(&mut self) {
         self.end_paragraph();
-        let mut block = std::mem::take(&mut self.block);
-        self.is_other(&mut block);
+        if !Self::record_if_other(
+            self.language,
+            self.declared,
+            &mut self.found,
+            &mut self.block,
+        ) {
+            self.block.clear();
+        }
     }
 }
 
@@ -151,6 +194,15 @@ pub fn check_other_words(
     collector: &mut IssueCollector,
 ) {
     let mut languages = Languages::new(model, document);
+    check_other_words_with(model, pages, &mut languages, collector);
+}
+
+pub(crate) fn check_other_words_with(
+    model: &StructureModel,
+    pages: &[PageContent],
+    languages: &mut Languages,
+    collector: &mut IssueCollector,
+) {
     for page in pages {
         let mut texts = Texts {
             language: UNDECLARED,
@@ -172,7 +224,7 @@ pub fn check_other_words(
                 raw_owner = owner;
                 has_actual = languages.has_actual_text(raw_owner, &leaf.marks);
                 if language != texts.language {
-                    texts.start(language, &languages);
+                    texts.start(language, languages);
                 }
                 let owner = owner.map(|owner| paragraph_of(model, owner));
                 if owner != element {
@@ -185,7 +237,7 @@ pub fn check_other_words(
                     languages.actual_text(raw_owner, &leaf.marks)
                 {
                     if let Some(lang) = elem_lang.filter(|&l| l != texts.language) {
-                        texts.start(lang, &languages);
+                        texts.start(lang, languages);
                     }
                     if texts.declared.is_none() {
                         continue;
@@ -214,9 +266,7 @@ pub fn check_other_words(
                         if has_non_ws {
                             texts.paragraph.has_actual = true;
                             texts.paragraph.bounds = union(texts.paragraph.bounds, place);
-                            for c in replacement.chars() {
-                                texts.paragraph.add(c);
-                            }
+                            texts.paragraph.add_str(&replacement);
                         } else {
                             texts.paragraph.words.add(' ');
                         }
@@ -242,9 +292,11 @@ pub fn check_other_words(
                 last = Some(place);
                 texts.paragraph.has_glyphs = true;
                 texts.paragraph.bounds = union(texts.paragraph.bounds, place);
-                let glyphs = glyphs.iter().filter_map(|glyph| glyph.text.as_deref());
-                let letters = glyphs.flat_map(str::chars);
-                letters.for_each(|c| texts.paragraph.add(c));
+                for glyph in glyphs {
+                    if let Some(s) = glyph.text.as_deref() {
+                        texts.paragraph.add_str(s);
+                    }
+                }
             }
         }
         texts.end_block();

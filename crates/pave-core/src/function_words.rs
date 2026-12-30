@@ -166,12 +166,14 @@ pub struct Known(usize);
 impl Known {
     /// The language of a tag such as `en-US`.
     pub fn of_tag(tag: &str) -> Option<Known> {
-        let code = tag.split('-').next()?.to_ascii_lowercase();
-        let other = OTHER_CODES.iter().find(|(other, _)| *other == code);
-        let code = other.map_or(code.as_str(), |(_, code)| code);
+        let primary = tag.split('-').next()?;
+        let code = OTHER_CODES
+            .iter()
+            .find(|(other, _)| other.eq_ignore_ascii_case(primary))
+            .map_or(primary, |(_, code)| code);
         LANGUAGES
             .iter()
-            .position(|(own, ..)| *own == code)
+            .position(|(own, ..)| own.eq_ignore_ascii_case(code))
             .map(Known)
     }
 }
@@ -191,17 +193,35 @@ impl Likely {
     }
 }
 
-/// The words of all languages with a bit for each language that has them.
-fn words() -> &'static FastMap<&'static str, u32> {
-    static WORDS: OnceLock<FastMap<&str, u32>> = OnceLock::new();
+/// Maximum byte length buffered on the stack for candidate function words (every entry in
+/// [`LANGUAGES`] is at most 11 UTF-8 bytes).
+const MAX_WORD_BUF: usize = 16;
+
+struct WordTable {
+    map: FastMap<&'static [u8], (u16, u32)>,
+    max_len: usize,
+}
+
+/// The words of all languages with a dense id and a bit for each language that has them.
+fn words() -> &'static WordTable {
+    static WORDS: OnceLock<WordTable> = OnceLock::new();
     WORDS.get_or_init(|| {
-        let mut words = FastMap::default();
+        let mut map: FastMap<&'static [u8], (u16, u32)> = FastMap::default();
+        let mut next_id = 0u16;
+        let mut max_len = 0usize;
         for (number, (_, _, own)) in LANGUAGES.iter().enumerate() {
             for word in own.split_whitespace() {
-                *words.entry(word).or_default() |= 1 << number;
+                debug_assert!(word.len() <= MAX_WORD_BUF);
+                max_len = max_len.max(word.len());
+                let entry = map.entry(word.as_bytes()).or_insert_with(|| {
+                    let id = next_id;
+                    next_id += 1;
+                    (id, 0)
+                });
+                entry.1 |= 1 << number;
             }
         }
-        words
+        WordTable { map, max_len }
     })
 }
 
@@ -209,51 +229,123 @@ fn words() -> &'static FastMap<&'static str, u32> {
 #[derive(Default)]
 pub struct Words {
     all: usize,
-    /// The languages of each small word, and how often it is there.
-    small: Vec<(&'static str, u32, usize)>,
-    word: String,
+    /// The dense word id, the languages of each small word, and how often it is there.
+    small: Vec<(u16, u32, usize)>,
+    buf: [u8; MAX_WORD_BUF],
+    len: u8,
+    overflow: bool,
 }
 
 impl Words {
+    #[inline]
+    fn push_byte(&mut self, b: u8) {
+        if !self.overflow {
+            let len = self.len as usize;
+            if len < MAX_WORD_BUF {
+                self.buf[len] = b;
+                self.len = (len + 1) as u8;
+            } else {
+                self.overflow = true;
+            }
+        }
+    }
+
+    #[inline]
+    fn push_bytes(&mut self, bytes: &[u8]) {
+        if !self.overflow {
+            let len = self.len as usize;
+            if len + bytes.len() <= MAX_WORD_BUF {
+                self.buf[len..len + bytes.len()].copy_from_slice(bytes);
+                self.len = (len + bytes.len()) as u8;
+            } else {
+                self.overflow = true;
+            }
+        }
+    }
+
     pub fn add(&mut self, c: char) {
         if c.is_ascii_alphabetic() {
-            self.word.push(c.to_ascii_lowercase());
+            self.push_byte(c.to_ascii_lowercase() as u8);
         } else if c.is_alphabetic() {
-            self.word.extend(c.to_lowercase());
-        } else if matches!(c, '\'' | '\u{2019}') && !self.word.is_empty() {
-            self.word.push('\'');
+            let mut enc = [0u8; 4];
+            for lc in c.to_lowercase() {
+                self.push_bytes(lc.encode_utf8(&mut enc).as_bytes());
+            }
+        } else if matches!(c, '\'' | '\u{2019}') && (self.len > 0 || self.overflow) {
+            self.push_byte(b'\'');
             self.end_word();
         } else if c != '\u{ad}' {
             self.end_word();
         }
     }
 
+    /// Feeds a whole text slice, using a tight ASCII byte loop when possible.
+    pub fn add_str(&mut self, s: &str) {
+        if s.is_ascii() {
+            for &b in s.as_bytes() {
+                if b.is_ascii_alphabetic() {
+                    self.push_byte(b | 0x20);
+                } else if b == b'\'' && (self.len > 0 || self.overflow) {
+                    self.push_byte(b'\'');
+                    self.end_word();
+                } else if self.len > 0 || self.overflow {
+                    self.end_word();
+                }
+            }
+        } else {
+            for c in s.chars() {
+                self.add(c);
+            }
+        }
+    }
+
     fn end_word(&mut self) {
-        if self.word.is_empty() {
+        if self.len == 0 && !self.overflow {
             return;
         }
         self.all += 1;
-        if let Some((&word, &languages)) = words().get_key_value(self.word.as_str()) {
-            self.count(word, languages, 1);
+        if !self.overflow {
+            let table = words();
+            let len = self.len as usize;
+            if len <= table.max_len {
+                if let Some(&(id, languages)) = table.map.get(&self.buf[..len]) {
+                    self.count(id, languages, 1);
+                }
+            }
         }
-        self.word.clear();
+        self.len = 0;
+        self.overflow = false;
     }
 
-    /// Adds those of a text that comes after this one.
-    pub fn append(&mut self, mut next: Words) {
+    /// Clears all counts while keeping the backing allocation warm for reuse.
+    pub fn clear(&mut self) {
+        self.all = 0;
+        self.small.clear();
+        self.len = 0;
+        self.overflow = false;
+    }
+
+    /// Moves all counted words from `next` into `self`, leaving `next` empty with its allocation
+    /// preserved for reuse.
+    pub fn append_from(&mut self, next: &mut Words) {
         self.end_word();
         next.end_word();
         self.all += next.all;
-        for (word, languages, count) in next.small {
-            self.count(word, languages, count);
+        next.all = 0;
+        for (id, languages, count) in next.small.drain(..) {
+            self.count(id, languages, count);
         }
     }
 
-    fn count(&mut self, word: &'static str, languages: u32, times: usize) {
-        match self.small.iter_mut().find(|(own, ..)| *own == word) {
-            Some((.., count)) => *count += times,
-            None => self.small.push((word, languages, times)),
+    #[inline]
+    fn count(&mut self, id: u16, languages: u32, times: usize) {
+        for entry in &mut self.small {
+            if entry.0 == id {
+                entry.2 += times;
+                return;
+            }
         }
+        self.small.push((id, languages, times));
     }
 
     /// The language of the text, if it is clearly another one than the declared one.
@@ -366,6 +458,39 @@ mod tests {
                 words.iter().all(|word| word.to_lowercase() == *word),
                 "{code}"
             );
+            assert!(
+                words.iter().all(|word| word.len() <= MAX_WORD_BUF),
+                "{code}"
+            );
         }
+    }
+
+    #[test]
+    fn add_str_and_buffer_reuse_match_char_by_char() {
+        let mut by_str = Words::default();
+        let mut by_char = Words::default();
+        for &(_, text) in TEXTS {
+            by_str.clear();
+            by_char.clear();
+            by_str.add_str(text);
+            text.chars().for_each(|c| by_char.add(c));
+            assert_eq!(
+                by_str.other_than(Known::of_tag("en").unwrap()),
+                by_char.other_than(Known::of_tag("en").unwrap())
+            );
+        }
+        let mut a = Words::default();
+        let mut b = Words::default();
+        a.add_str("supercalifragilisticexpialidocious l'eau de la maison ");
+        b.add_str("et chaque jour elle est dans le jardin");
+        a.append_from(&mut b);
+        assert_eq!(b.all, 0);
+        assert!(b.small.is_empty());
+        assert_eq!(
+            a.other_than(Known::of_tag("en").unwrap())
+                .map(Likely::names)
+                .as_deref(),
+            Some("French")
+        );
     }
 }

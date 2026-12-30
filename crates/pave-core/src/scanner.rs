@@ -29,8 +29,8 @@ use crate::rules::{
     lists::{check_list_numbering, check_list_tagging},
     media::check_media,
     notes::{check_combined_notes, check_notes},
-    other_script::check_other_scripts,
-    other_words::check_other_words,
+    other_script::{check_other_scripts_with, Languages},
+    other_words::check_other_words_with,
     paragraphs::check_paragraphs,
     part_2::check_part_2,
     readable::{check_readable, Readable},
@@ -270,14 +270,9 @@ impl Scanner {
             run!(c, check_web_addresses(ctx, model, content));
             run!(c, check_link_colors(ctx, model, content));
             run!(c, check_languages(model, content, document_has_lang));
-            run!(
-                c,
-                check_other_scripts(model, content, document_lang.as_deref())
-            );
-            run!(
-                c,
-                check_other_words(model, content, document_lang.as_deref())
-            );
+            let mut languages = Languages::new(model, document_lang.as_deref());
+            run!(c, check_other_scripts_with(content, &mut languages));
+            run!(c, check_other_words_with(model, content, &mut languages));
         };
         let check_contrast = |doc, content, c: &mut IssueCollector| {
             hooks.check_contrast(doc, content, c);

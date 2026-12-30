@@ -33,56 +33,75 @@ struct OwnerScope {
     in_unlabelled_lbody: bool,
 }
 
+#[derive(Clone, Copy, Default)]
+struct ElementScope {
+    actual_text: bool,
+    alt: bool,
+    is_label: bool,
+    in_unlabelled_lbody: bool,
+    nearest_li_has_label: bool,
+    in_lbody_since_li: bool,
+}
+
+/// Precomputes inherited `/ActualText`, `/Alt`, `Lbl`, and unlabelled-`LBody` flags for every
+/// element in one top-down pass, and collects indices of elements with their own `/ActualText`.
+fn precompute_element_scopes(model: &StructureModel) -> (Vec<ElementScope>, Vec<usize>) {
+    let n = model.elements.len();
+    let mut scopes = vec![ElementScope::default(); n];
+    let mut own_actual = Vec::new();
+    for i in 0..n {
+        let el = &model.elements[i];
+        let parent = el.parent.map(|p| scopes[p]).unwrap_or_default();
+        let has_own_actual = model.has_text_entry(i, b"ActualText");
+        if has_own_actual {
+            own_actual.push(i);
+        }
+        let actual_text = parent.actual_text || has_own_actual;
+        let alt = parent.alt || model.has_visible_text(i, b"Alt");
+        let mapped = el.mapped.as_str();
+        let is_label = parent.is_label || mapped == "Lbl";
+        let (nearest_li_has_label, in_lbody_since_li) = if mapped == "LI" {
+            let li_has_label = model
+                .kid_elements(i)
+                .any(|kid| model.elements[kid].mapped == "Lbl");
+            (li_has_label, false)
+        } else if mapped == "LBody" {
+            (parent.nearest_li_has_label, true)
+        } else {
+            (parent.nearest_li_has_label, parent.in_lbody_since_li)
+        };
+        let in_unlabelled_lbody = in_lbody_since_li && !is_label && !nearest_li_has_label;
+        scopes[i] = ElementScope {
+            actual_text,
+            alt,
+            is_label,
+            in_unlabelled_lbody,
+            nearest_li_has_label,
+            in_lbody_since_li,
+        };
+    }
+    (scopes, own_actual)
+}
+
 fn owner_scope(
     model: &StructureModel,
     owner: &str,
     need_lang: bool,
-    actual_memo: &mut [Option<bool>],
+    element_scopes: &[ElementScope],
 ) -> OwnerScope {
     let attached = model.owner_attached(owner);
-    let element_actual_text = model.index_of(owner).is_some_and(|e| {
-        fn has_actual(model: &StructureModel, i: usize, memo: &mut [Option<bool>]) -> bool {
-            if let Some(v) = memo[i] {
-                return v;
-            }
-            let v = model.has_text_entry(i, b"ActualText")
-                || model.elements[i]
-                    .parent
-                    .is_some_and(|p| has_actual(model, p, memo));
-            memo[i] = Some(v);
-            v
-        }
-        has_actual(model, e, actual_memo)
-    });
-    let around = model.index_of(owner).into_iter().flat_map(|index| {
-        let above = model.ancestors(index);
-        std::iter::once(index).chain(above)
-    });
-    let (mut element_alt, mut is_label, mut in_lbody, mut li_has_label, mut saw_li) =
-        (false, false, false, false, false);
-    for index in around {
-        element_alt = element_alt || model.has_visible_text(index, b"Alt");
-        let mapped = model.elements[index].mapped.as_str();
-        is_label |= mapped == "Lbl";
-        if !saw_li {
-            if mapped == "LBody" {
-                in_lbody = true;
-            } else if mapped == "LI" {
-                saw_li = true;
-                li_has_label = model
-                    .kid_elements(index)
-                    .any(|kid| model.elements[kid].mapped == "Lbl");
-            }
-        }
-    }
+    let el = model
+        .index_of(owner)
+        .map(|i| element_scopes[i])
+        .unwrap_or_default();
     OwnerScope {
-        element_alt,
-        is_label,
-        in_unlabelled_lbody: in_lbody && !is_label && !li_has_label,
+        element_alt: el.alt,
+        is_label: el.is_label,
+        in_unlabelled_lbody: el.in_unlabelled_lbody,
         attached,
         actual_text: attached && model.owner_chain_has(owner, b"ActualText"),
         lang: need_lang && attached && model.owner_chain_has(owner, b"Lang"),
-        element_actual_text,
+        element_actual_text: el.actual_text,
     }
 }
 
@@ -219,6 +238,7 @@ fn is_usable_actual_text(text: &str) -> bool {
 fn check_actual_text(
     model: &StructureModel,
     pages: &[PageContent],
+    own_actual: &[usize],
     collector: &mut IssueCollector,
 ) {
     const FIRST: u8 = 0xEE;
@@ -245,7 +265,7 @@ fn check_actual_text(
             Some(("actual-text/private-use", PUA_CAPTION, "warning", c))
         };
 
-    for index in 0..model.elements.len() {
+    for &index in own_actual {
         let Some(text) = model.text_entry(index, b"ActualText") else {
             continue;
         };
@@ -507,22 +527,49 @@ fn check_text_on_page<'p>(
         for i in 0..leaf.rects.len() {
             let glyphs = leaf.strings.get(i);
             if let Some(glyphs) = glyphs.as_ref() {
-                let at = || Occurrence::at(Some(page_number), leaf.bounds(i));
-                if check_mapping(leaf, glyphs, actual_text, UA_WCAG, at, collector) {
-                    let is_clear = leaf.artifact
-                        || actual_text
-                        || scope.alt
-                        || check_meaning(
-                            leaf,
-                            glyphs,
-                            scope.is_label,
-                            scope.in_unlabelled_lbody,
-                            part,
-                            at,
-                            collector,
-                        );
-                    page_passes += usize::from(is_clear);
-                    only_mapped += usize::from(!is_clear);
+                // Fast single-pass scan over the string's glyphs: in the common clean case
+                // (all mapped, no NUL/0xEE+ bytes, no dingbats), skip all slow-path rescans.
+                let check_meaning_here = !(leaf.artifact || actual_text || scope.alt);
+                let check_dingbat = !leaf.to_unicode && !actual_text;
+                let check_bytes = leaf.to_unicode || check_meaning_here;
+                let mut needs_slow = glyphs.is_empty();
+                if !needs_slow {
+                    for g in glyphs.iter() {
+                        let Some(t) = g.text.as_deref() else {
+                            if !actual_text {
+                                needs_slow = true;
+                                break;
+                            }
+                            continue;
+                        };
+                        if check_dingbat && g.is_dingbat {
+                            needs_slow = true;
+                            break;
+                        }
+                        if check_bytes && t.bytes().any(|b| b.wrapping_sub(1) >= 0xED) {
+                            needs_slow = true;
+                            break;
+                        }
+                    }
+                }
+                if !needs_slow {
+                    page_passes += 1;
+                } else {
+                    let at = || Occurrence::at(Some(page_number), leaf.bounds(i));
+                    if check_mapping(leaf, glyphs, actual_text, UA_WCAG, at, collector) {
+                        let is_clear = !check_meaning_here
+                            || check_meaning(
+                                leaf,
+                                glyphs,
+                                scope.is_label,
+                                scope.in_unlabelled_lbody,
+                                part,
+                                at,
+                                collector,
+                            );
+                        page_passes += usize::from(is_clear);
+                        only_mapped += usize::from(!is_clear);
+                    }
                 }
             }
             let run = &mut runs[usize::from(leaf.artifact)];
@@ -568,7 +615,8 @@ pub fn check_text(
     part: u32,
     collector: &mut IssueCollector,
 ) {
-    check_actual_text(model, pages, collector);
+    let (element_scopes, own_actual) = precompute_element_scopes(model);
+    check_actual_text(model, pages, &own_actual, collector);
     let need_lang = !document_has_lang;
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -583,7 +631,6 @@ pub fn check_text(
             .collect();
         let total_text: usize = text_counts.iter().sum();
         if workers >= 2 && total_text >= 24_576 {
-            let mut actual_memo = vec![None; model.elements.len()];
             let mut owners: crate::fasthash::FastMap<&str, OwnerScope> = Default::default();
             let mut last_ptr: Option<usize> = None;
             for page in pages {
@@ -600,7 +647,7 @@ pub fn check_text(
                         if m.mcid.is_some() {
                             if let Some(owner) = m.owner.as_deref() {
                                 owners.entry(owner).or_insert_with(|| {
-                                    owner_scope(model, owner, need_lang, &mut actual_memo)
+                                    owner_scope(model, owner, need_lang, &element_scopes)
                                 });
                             }
                         }
@@ -678,12 +725,11 @@ pub fn check_text(
         }
     }
 
-    let mut actual_memo = vec![None; model.elements.len()];
     let mut owners: crate::fasthash::FastMap<&str, OwnerScope> = Default::default();
     let mut scope = |owner| {
         *owners
             .entry(owner)
-            .or_insert_with(|| owner_scope(model, owner, need_lang, &mut actual_memo))
+            .or_insert_with(|| owner_scope(model, owner, need_lang, &element_scopes))
     };
     for page in pages {
         check_text_on_page(page, &mut scope, document_has_lang, part, collector);
