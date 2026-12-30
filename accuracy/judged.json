@@ -102,7 +102,11 @@
       {"file":"CDCgov/influenza-resources/docs/laboratory/LP-520Rev00D - QIAxcel Sample Preparation and Quality Control Procedure.pdf","page":5,"bounds":[77,632,362,643],"element":"Document/L[4]/LI","is":"right"},
       {"file":"SuffolkLITLab/massaccess/html_output/2020-06-09_11.35/pdfs/Housing_Stay_of_Execution.pdf","page":1,"bounds":[72,716,273,734],"element":"Part/L[2]/LI","is":"right"},
       {"file":"usds/techfar-hub-website-v3/tech-far-hub/static/assets/files/TechFAR Handbook_2014-08-07.pdf","page":5,"bounds":[72,656,209,667],"element":"Part/L[2]/LI","is":"right"},
-      {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-5762-722238.pdf","page":5,"bounds":[72,706,217,720],"element":"Sect[2]/L[2]/LI","is":"right"}
+      {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-5762-722238.pdf","page":5,"bounds":[72,706,217,720],"element":"Sect[2]/L[2]/LI","is":"right"},
+      {"file":"apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-5762-722238.pdf","page":2,"bounds":[72,694,369,708],"element":"Sect[2]/L[1]/LI[1]","is":"right"},
+      {"file":"worldbank/budget-and-expenditure-documents/Papua Nueva Guinea/Execution/2018 Final Budget Outcome (1).pdf","page":35,"bounds":[90,694,240,706],"element":"Part/L[19]/LI","is":"right"},
+      {"file":"CDCgov/influenza-resources/docs/laboratory/LP-520Rev00D - QIAxcel Sample Preparation and Quality Control Procedure.pdf","page":1,"bounds":[77,409,156,420],"element":"Document/L[2]/LI","is":"right"},
+      {"file":"usds/techfar-hub-website-v3/tech-far-hub/static/assets/files/CreateAnInspritingProductVisionF.pdf","page":5,"bounds":[72,421,231,433],"element":"Sect/L[8]/LI","is":"right"}
     ],
     "heading-text/in-paragraph": [
       {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/486832.pdf","page":17,"bounds":[100,704,516,720],"element":"Part/Sect[2]/P[26]","is":"right"},

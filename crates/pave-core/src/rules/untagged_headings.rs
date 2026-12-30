@@ -7,12 +7,12 @@
 //! from heading to heading and miss the others.
 
 use crate::collector::IssueCollector;
-use crate::content_model::union;
+use crate::content_model::{union, PageContent};
 use crate::fasthash::{FastMap, FastSet};
 use crate::models::{quoted, Bounds, Occurrence};
-use crate::rules::lists::trimmed;
+use crate::rules::lists::{start_of_text, trimmed};
 use crate::rules::texts::{Block, Texts, Usual, LONGEST, PLAIN, SMALLER};
-use crate::structure_model::StructureModel;
+use crate::structure_model::{ContentRef, StructureModel};
 
 const MOST_LINES: usize = 3;
 /// Fewer letters are a number or a sign.
@@ -270,45 +270,148 @@ fn title(blocks: &[Block], usual: &Usual) -> Option<usize> {
     (is_on_top && title.is_title() && !title.has_gap && !is_beside && !is_label).then_some(at)
 }
 
+/// Whether a sibling `LI` holds any visible text, embedded object, or non-text structure.
+fn has_item_content(model: &StructureModel, pages: &[PageContent], index: usize) -> bool {
+    if !trimmed(&start_of_text(model, index, pages, 16)).is_empty() {
+        return true;
+    }
+    let mut stack = vec![index];
+    let mut seen = 0usize;
+    while let Some(elem) = stack.pop() {
+        seen += 1;
+        if seen > 500 {
+            return true;
+        }
+        let element = &model.elements[elem];
+        if matches!(
+            element.mapped.as_str(),
+            "L" | "Figure" | "Table" | "Form" | "Formula"
+        ) || element
+            .content
+            .iter()
+            .any(|content| matches!(content, ContentRef::Objr { .. }))
+        {
+            return true;
+        }
+        stack.extend(model.kid_elements(elem));
+    }
+    false
+}
+
+/// Whether `index` is the only non-empty `LI` in its parent `L` list. Export tools sometimes leave
+/// a trailing empty `LI` after a single-item numbered heading.
+pub(super) fn is_only_item(model: &StructureModel, pages: &[PageContent], index: usize) -> bool {
+    let Some(list) = model.elements[index].parent else {
+        return false;
+    };
+    if model.elements[list].mapped != "L" {
+        return false;
+    }
+    model
+        .kid_elements(list)
+        .filter(|&kid| model.elements[kid].mapped == "LI")
+        .filter(|&kid| kid == index || has_item_content(model, pages, kid))
+        .count()
+        == 1
+}
+
+/// Single-item list elements in a headed document whose text starts a section, requiring a full
+/// multi-line paragraph below so genuine single-item lists (such as bullet notes or slide URLs)
+/// stay quiet.
+pub(super) fn check_list_headings(
+    texts: &Texts,
+    list_items: &[usize],
+    collector: &mut IssueCollector,
+) {
+    if list_items.is_empty() {
+        return;
+    }
+    let Texts {
+        blocks,
+        usual,
+        entries,
+        ..
+    } = texts;
+    let starts = blocks.iter().enumerate().filter(|(at, block)| {
+        let text = trimmed(&block.text);
+        let is_paragraph =
+            |below: &Block| below.lines > 1 && below.characters >= LEAST_BELOW * below.lines;
+        list_items.binary_search(&block.element).is_ok()
+            && !block.is_part
+            && !entries.contains(&block.element)
+            && usual.is_unlike(block)
+            && block.is_title()
+            && text.starts_with(|c: char| c.is_alphanumeric() || is_opening(c))
+            && !text.ends_with(':')
+            && !text.contains("://")
+            && text_below(block, &blocks[at + 1..], usual).is_some_and(is_paragraph)
+    });
+    let starts: Vec<&Block> = starts.map(|(_, block)| block).collect();
+    let (larger, bold): (Vec<&Block>, Vec<&Block>) = starts
+        .into_iter()
+        .partition(|block| usual.is_smaller_than(block));
+    let are_terms = are_terms(&bold);
+    let bold = bold.into_iter().zip(are_terms);
+    let bold = bold.filter(|&(_, is_term)| !is_term);
+    let mut found: Vec<&Block> = larger
+        .into_iter()
+        .chain(bold.map(|(block, _)| block))
+        .collect();
+    found.sort_unstable_by_key(|block| block.element);
+    found.dedup_by_key(|block| block.element);
+    for block in found {
+        let how = how(block, usual);
+        let place = Occurrence::at(Some(block.page), Some(block.bounds)).in_element(block.element);
+        let context = format!("{} {how}", quoted(trimmed(&block.text)));
+        collector.add_issue(
+            "heading-text/in-list",
+            "List with one item looks like a heading but is not tagged as one",
+            "warning",
+            &["quality"],
+            place.about(context),
+        );
+    }
+}
+
 pub(super) fn check_untagged_headings(
     model: &StructureModel,
+    pages: &[PageContent],
     texts: &Texts,
     collector: &mut IssueCollector,
 ) {
     let Texts { blocks, usual, .. } = texts;
     let is = |index: usize, tag: &str| model.elements[index].mapped == tag;
-    let is_only_item = |index: usize| {
-        let list = model.elements[index].parent;
-        list.is_some_and(|list| {
-            model
-                .kid_elements(list)
-                .filter(|&kid| is(kid, "LI"))
-                .count()
-                == 1
-        })
-    };
     let tables: Vec<usize> = (0..model.elements.len())
         .filter(|&i| is(i, "Table"))
         .collect();
-    // The text above a table is often its caption, which is rarely larger.
-    let has_table = |block: &Block| {
+    // The text above a table is often its caption, which is rarely larger. A single-item list
+    // above a table is a section heading rather than a table caption.
+    let has_table = |block: &Block, is_list_item: bool| {
         let mut places = tables
             .iter()
             .filter_map(|&t| model.pages(t).bounds_on(block.page));
-        usual.is_smaller_than(block) && places.any(|table| block.is_above(&table, 0.0))
+        let style_ok = usual.is_smaller_than(block)
+            || is_list_item && !block.is_part && {
+                let text = trimmed(&block.text);
+                !text.ends_with(':')
+                    && text.starts_with(|c: char| c.is_alphanumeric() || is_opening(c))
+            };
+        style_ok && places.any(|table| block.is_above(&table, 0.0))
     };
     let title = title(blocks, usual);
     let repeated = repeated(blocks);
     for (at, block) in blocks.iter().enumerate() {
-        let (id, caption) = if is(block.element, "P") && !block.is_part {
+        let (id, caption, is_list_item) = if is(block.element, "P") && !block.is_part {
             (
                 "heading-text/in-paragraph",
                 "Paragraph looks like a heading but is not tagged as one",
+                false,
             )
-        } else if is(block.element, "LI") && is_only_item(block.element) {
+        } else if is(block.element, "LI") && is_only_item(model, pages, block.element) {
             (
                 "heading-text/in-list",
                 "List with one item looks like a heading but is not tagged as one",
+                true,
             )
         } else {
             continue;
@@ -318,7 +421,7 @@ pub(super) fn check_untagged_headings(
             || texts.entries.contains(&block.element)
             || block.size < SMALLER * usual.size && repeated.contains(trimmed(&block.text))
             || text_below(block, &blocks[at + 1..], usual).is_none()
-                && !has_table(block)
+                && !has_table(block, is_list_item)
                 && title != Some(at)
         {
             continue;

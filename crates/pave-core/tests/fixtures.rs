@@ -2134,6 +2134,37 @@ fn a_document_without_headings_shows_its_untagged_ones() {
         contexts("heading-text/in-list", name),
         [(1, "\"2. When to water it\" is bold".to_string())]
     );
+    assert_eq!(
+        contexts("heading-text/in-paragraph", "heading-text-list-unheaded"),
+        [(
+            1,
+            "\"Procurement guide\" is larger than most of the text".to_string()
+        )]
+    );
+    assert_eq!(
+        contexts("heading-text/in-list", "heading-text-list-unheaded"),
+        [
+            (1, "\"F. Use of Competition\" is bold".to_string()),
+            (
+                1,
+                "\"5.3 Irreversible Commitment of Resources\" is bold".to_string()
+            ),
+        ]
+    );
+    assert_eq!(
+        contexts("heading-text/in-list", "heading-text-list-headed"),
+        [
+            (
+                1,
+                "\"4. What activities will these funds support?\" is bold".to_string()
+            ),
+            (1, "\"I. Overview\" is bold".to_string()),
+        ]
+    );
+    assert_eq!(
+        findings_of("heading-text", "heading-text-list-controls"),
+        []
+    );
     let other = "heading-text-untagged-other";
     assert_eq!(contexts("heading-text/in-paragraph", other), []);
     assert_eq!(contexts("heading-text/in-list", other), []);

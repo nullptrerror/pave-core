@@ -15,7 +15,8 @@ use crate::rules::text::page_by_number;
 use crate::rules::texts::Texts;
 use crate::rules::type_names::is_heading_name;
 use crate::rules::untagged_headings::{
-    check_headings_in_text, check_untagged_headings, starts_of_parts,
+    check_headings_in_text, check_list_headings, check_untagged_headings, is_only_item,
+    starts_of_parts,
 };
 use crate::structure_model::{ContentRef, Kid, StructureModel};
 
@@ -157,13 +158,13 @@ fn is_title_name(role: &str) -> bool {
 }
 
 /// The paragraphs that are set like headings of the document, or as its title, each with what it
-/// looks like.
+/// looks like, plus top-level single-item list elements that may act as untagged headings.
 fn untagged_headings(
     model: &StructureModel,
     pages: &[PageContent],
     texts: &Texts,
     is_heading: impl Fn(usize) -> bool,
-) -> Vec<(usize, String)> {
+) -> (Vec<(usize, String)>, Vec<usize>) {
     // How many headings have a style, and the first of them.
     let mut headings: HashMap<Style, (usize, usize)> = HashMap::new();
     // The first heading with a text, and the height of the largest one.
@@ -189,11 +190,18 @@ fn untagged_headings(
     let mut widths: BTreeMap<i64, f64> = BTreeMap::new();
     let mut titles = Vec::new();
     let mut paragraphs = Vec::new();
+    let mut list_items = Vec::new();
     for index in 0..model.elements.len() {
         // An element comes after the one that it is in.
         let parent = model.elements[index].parent;
         inside[index] = parent.is_some_and(|p| inside[p] || is_apart(p));
         let element = &model.elements[index];
+        if element.mapped == "LI"
+            && parent.is_some_and(|p| model.elements[p].mapped == "L" && !inside[p])
+            && is_only_item(model, pages, index)
+        {
+            list_items.push(index);
+        }
         // `role-map-meaning` reports those whose type has the name of a heading.
         let is_other = element.pdf2_type() == Some("Title") || is_heading_name(&element.role);
         if element.mapped != "P" || is_other {
@@ -261,7 +269,7 @@ fn untagged_headings(
         let text: String = text.chars().take(QUOTED).collect();
         is_title.then(|| (index, format!("\"{text}\" {how}")))
     });
-    texts.collect()
+    (texts.collect(), list_items)
 }
 
 /// The first heading of level 1 and the number of the others, if it is larger than all of them.
@@ -339,10 +347,11 @@ pub(crate) fn check_heading_text(
     // A heading without a text helps nobody.
     let has_text = |index: usize| !trimmed(&start_of_text(model, index, pages, 40)).is_empty();
     if !(0..model.elements.len()).any(|i| is_heading(i) && has_text(i)) {
-        check_untagged_headings(model, texts, collector);
+        check_untagged_headings(model, pages, texts, collector);
         return;
     }
-    for (index, context) in untagged_headings(model, pages, texts, is_heading) {
+    let (paragraphs, list_items) = untagged_headings(model, pages, texts, is_heading);
+    for (index, context) in paragraphs {
         report(
             index,
             "heading-text/in-paragraph",
@@ -394,4 +403,5 @@ pub(crate) fn check_heading_text(
             );
         }
     }
+    check_list_headings(texts, &list_items, collector);
 }

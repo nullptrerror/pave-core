@@ -4,6 +4,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ## Unreleased
 
+- PAVE locates more single-item lists used as untagged headings (`heading-text/in-list`): in documents that already contain tagged headings, directly above tables, and when export tools leave trailing empty sibling list items.
 - PAVE warns when tagged form fields are read before their labels (`reading-order/fields-before-labels`) or when a column of form fields is read from the bottom to the top (`reading-order/fields-upwards`), pointing directly to the first affected `Form` element.
 - PAVE warns when a bookmark points to a missing destination, a document title still looks like a template entry, or a sidebar interrupts later paragraphs in the reading order.
 - PAVE distinguishes repeated slide backgrounds from scans and short answer blanks from columns of prose.

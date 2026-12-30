@@ -394,3 +394,184 @@ pub fn small_capitals() -> Vec<u8> {
     }
     d.finish()
 }
+
+/// A document without tagged headings whose single-item list headings sit directly above a table
+/// or carry a trailing empty list item.
+pub fn list_headings_unheaded() -> Vec<u8> {
+    let mut d = with_bold_font();
+    let title = d.elem(None, "P");
+    d.text(title, 0, 72.0, 750.0, 18.0, "Procurement guide");
+    d.para(None, 0, 726.0, LONG);
+    d.para(None, 0, 712.0, END);
+
+    // Bold single-item list heading directly above a table (not the document title).
+    list(&mut d, 668.0, &["F. Use of Competition"]);
+    let table = d.elem(None, "Table");
+    for (row, cells) in [["Item", "Details"], ["1", "Question about competition"]]
+        .iter()
+        .enumerate()
+    {
+        let tr = d.elem(Some(table), "TR");
+        for (column, text) in cells.iter().enumerate() {
+            let cell = d.elem(Some(tr), if row == 0 { "TH" } else { "TD" });
+            if row == 0 {
+                d.set(
+                    cell,
+                    "A",
+                    dictionary! { "O" => name("Table"), "Scope" => name("Column") },
+                );
+            }
+            let (x, y) = (72.0 + 80.0 * column as f32, 644.0 - 18.0 * row as f32);
+            d.text(cell, 0, x, y, 12.0, text);
+        }
+    }
+
+    // Bold same-size paragraph directly above a table stays quiet (often a table caption).
+    let caption = d.elem(None, "P");
+    bold(&mut d, caption, 578.0, "Summary of bids");
+    let table2 = d.elem(None, "Table");
+    for (row, cells) in [["Bid", "Status"], ["A", "Open"]].iter().enumerate() {
+        let tr = d.elem(Some(table2), "TR");
+        for (column, text) in cells.iter().enumerate() {
+            let cell = d.elem(Some(tr), if row == 0 { "TH" } else { "TD" });
+            if row == 0 {
+                d.set(
+                    cell,
+                    "A",
+                    dictionary! { "O" => name("Table"), "Scope" => name("Column") },
+                );
+            }
+            let (x, y) = (72.0 + 80.0 * column as f32, 554.0 - 18.0 * row as f32);
+            d.text(cell, 0, x, y, 12.0, text);
+        }
+    }
+
+    // Bold single-item list heading with a trailing empty LI followed by body prose.
+    let l = d.elem(None, "L");
+    let li = d.elem(Some(l), "LI");
+    let body = d.elem(Some(li), "LBody");
+    bold(
+        &mut d,
+        body,
+        480.0,
+        "5.3 Irreversible Commitment of Resources",
+    );
+    let _empty_li = d.elem(Some(l), "LI");
+    let p = d.elem(None, "P");
+    d.text(p, 0, 72.0, 460.0, 12.0, LONG);
+    d.text(p, 0, 72.0, 446.0, 12.0, END);
+    d.finish()
+}
+
+/// A document that already has tagged headings, plus single-item bold list headings followed by
+/// multi-line paragraphs (one with a trailing empty list item).
+pub fn list_headings_in_headed() -> Vec<u8> {
+    let mut d = with_bold_font();
+    let title = d.elem(None, "H1");
+    d.text(title, 0, 72.0, 740.0, 20.0, "City tree program");
+    let intro = d.elem(None, "P");
+    d.text(intro, 0, 72.0, 710.0, 12.0, LONG);
+    d.text(intro, 0, 72.0, 696.0, 12.0, END);
+
+    list(
+        &mut d,
+        650.0,
+        &["4. What activities will these funds support?"],
+    );
+    let p1 = d.elem(None, "P");
+    d.text(p1, 0, 72.0, 630.0, 12.0, LONG);
+    d.text(p1, 0, 72.0, 616.0, 12.0, END);
+
+    let l = d.elem(None, "L");
+    let li = d.elem(Some(l), "LI");
+    let body = d.elem(Some(li), "LBody");
+    bold(&mut d, body, 570.0, "I. Overview");
+    let _empty_li = d.elem(Some(l), "LI");
+    let p2 = d.elem(None, "P");
+    d.text(p2, 0, 72.0, 550.0, 12.0, LONG);
+    d.text(p2, 0, 72.0, 536.0, 12.0, END);
+    d.finish()
+}
+
+/// Valid look-alike single-item and multi-item lists that must not trigger `heading-text/in-list`:
+/// a bulleted bold item, a large URL item, a label ending in a colon, a sentence ending in a
+/// period, a nested single-item list, a two-item bold list, a bold paragraph caption above a
+/// table, and a single-item list followed only by a short line.
+pub fn list_headings_controls() -> Vec<u8> {
+    let mut d = with_bold_font();
+    let title = d.elem(None, "H1");
+    d.text(title, 0, 72.0, 745.0, 20.0, "Community notes");
+
+    let mut y = 710.0;
+    let body_after = |d: &mut Doc, y: f32| {
+        let p = d.elem(None, "P");
+        d.text(p, 0, 72.0, y - 16.0, 12.0, LONG);
+        d.text(p, 0, 72.0, y - 30.0, 12.0, END);
+    };
+
+    // 1. Bulleted single-item bold list.
+    list(&mut d, y, &["- Keep the park gate closed"]);
+    body_after(&mut d, y);
+    y -= 62.0;
+
+    // 2. Large URL single-item list (slide-deck look-alike).
+    let url_list = d.elem(None, "L");
+    let url_li = d.elem(Some(url_list), "LI");
+    let url_body = d.elem(Some(url_li), "LBody");
+    d.text(url_body, 0, 72.0, y, 16.0, "https://example.com/park-guide");
+    body_after(&mut d, y);
+    y -= 62.0;
+
+    // 3. Label ending in a colon.
+    list(&mut d, y, &["Required tools:"]);
+    body_after(&mut d, y);
+    y -= 62.0;
+
+    // 4. Sentence ending in a period.
+    list(&mut d, y, &["Bring water for the saplings."]);
+    body_after(&mut d, y);
+    y -= 62.0;
+
+    // 5. Genuine two-item bold list.
+    list(&mut d, y, &["1. First tree", "2. Second tree"]);
+    body_after(&mut d, y - 20.0);
+    y -= 82.0;
+
+    // 6. Nested single-item list inside another list.
+    let outer = d.elem(None, "L");
+    let outer_li = d.elem(Some(outer), "LI");
+    let outer_body = d.elem(Some(outer_li), "LBody");
+    d.text(outer_body, 0, 72.0, y, 12.0, "Steps for volunteers");
+    let inner = d.elem(Some(outer_body), "L");
+    let inner_li = d.elem(Some(inner), "LI");
+    let inner_body = d.elem(Some(inner_li), "LBody");
+    bold(&mut d, inner_body, y - 16.0, "1. Dig the hole");
+    body_after(&mut d, y - 16.0);
+    y -= 78.0;
+
+    // 7. Single-item bold list followed only by a short one-line note.
+    list(&mut d, y, &["1. Single short note"]);
+    d.para(None, 0, y - 16.0, "See office desk.");
+    y -= 48.0;
+
+    // 8. Bold paragraph caption directly above a table.
+    let caption = d.elem(None, "P");
+    bold(&mut d, caption, y, "Monthly totals");
+    let table = d.elem(None, "Table");
+    for (row, cells) in [["Month", "Trees"], ["May", "12"]].iter().enumerate() {
+        let tr = d.elem(Some(table), "TR");
+        for (column, text) in cells.iter().enumerate() {
+            let cell = d.elem(Some(tr), if row == 0 { "TH" } else { "TD" });
+            if row == 0 {
+                d.set(
+                    cell,
+                    "A",
+                    dictionary! { "O" => name("Table"), "Scope" => name("Column") },
+                );
+            }
+            let (x, ty) = (72.0 + 80.0 * column as f32, y - 20.0 - 16.0 * row as f32);
+            d.text(cell, 0, x, ty, 12.0, text);
+        }
+    }
+    d.finish()
+}

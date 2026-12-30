@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**533 of 552 judged places are right (96.6 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
+**537 of 556 judged places are right (96.6 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -165,7 +165,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `drawn-text/no-alternative` | 1 | 3 | 3 | 0 | 0 | 6 | 0 | 0 |
 | `field-name-quality/placeholder` | 8 | 9 | 6 | 1 | 0 | 0 | 0 | 0 |
 | `header-cells/contradictory-scope` | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 |
-| `heading-text/in-list` | 14 | 83 | 17 | 0 | 0 | 0 | 0 | 0 |
+| `heading-text/in-list` | 20 | 117 | 21 | 0 | 0 | 0 | 0 | 0 |
 | `heading-text/in-paragraph` | 114 | 1068 | 25 | 3 | 4 | 0 | 0 | 0 |
 | `heading-text/in-text` | 14 | 30 | 8 | 1 | 1 | 0 | 0 | 0 |
 | `heading-text/paragraph` | 9 | 14 | 9 | 1 | 0 | 1 | 0 | 0 |
@@ -272,20 +272,20 @@ The figures above say how often a finding is right. These say how much of what i
 
 <!-- BEGIN pages -->
 
-**PAVE finds 96 of 144 mistakes on the 30 newest pages at their place (66.7 %).** It was 88 (61.1 %) when they were drawn, before a rule could be made for them. For 10 others, it only says that the document has such a mistake. It misses 38. Pages checked by a person: 0.
+**PAVE finds 97 of 144 mistakes on the 30 newest pages at their place (67.4 %).** It was 88 (61.1 %) when they were drawn, before a rule could be made for them. For 9 others, it only says that the document has such a mistake. It misses 38. Pages checked by a person: 0.
 
 | Pages drawn on | Pages | Mistakes | Found when they were drawn | Found now | Found without the place | Missed |
 | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 96 (66.7 %) | 10 | 38 |
-| 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 77 (67.5 %) | 15 | 22 |
-| 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 81 (70.4 %) | 5 | 29 |
+| 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 97 (67.4 %) | 9 | 38 |
+| 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 78 (68.4 %) | 14 | 22 |
+| 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 82 (71.3 %) | 5 | 28 |
 | 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 94 (69.6 %) | 11 | 30 |
 
 On all these pages:
 
 | What is wrong | Mistakes | Found | Found without the place | Missed |
 | --- | --- | --- | --- | --- |
-| A heading has no heading tag. | 123 | 69 | 41 | 13 |
+| A heading has no heading tag. | 123 | 72 | 39 | 12 |
 | The text is read in another order than a person would. | 20 | 8 | 0 | 12 |
 | Readers get other characters than the page shows, or none. | 19 | 9 | 0 | 10 |
 | A picture with a meaning has no text. | 25 | 16 | 0 | 9 |
@@ -409,7 +409,6 @@ This is the list for the next rules.
 | A heading has no heading tag. | 3 | [with_update_sections.pdf](https://github.com/Hopding/pdf-lib/blob/93dd36e85aa659a3bca09867d2d8fac172501fbe/assets/pdfs/with_update_sections.pdf), p. 1 | The title. (39 722 348 756)<br>“What Is Form 1040-V”. (36 690 154 702)<br>“How To Fill In Form 1040-V”. (36 578 190 590) |
 | A heading has no heading tag. | 5 | [150109DSP-Milw-505-90D.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/150109DSP-Milw-505-90D.pdf), p. 1 | The title. (85 753 530 769)<br>“Child Information”. (24 668 180 680)<br>“Description of the incident”. (24 578 477 591)<br>“Findings by agency”. (24 467 483 479)<br>“Children residing at home”. (24 311 272 324) |
 | A heading has no heading tag. | 1 | [Layer pdf - 322_High_Holborn_building_Brochure.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/Documents/Layer%20pdf%20-%20322_High_Holborn_building_Brochure.pdf), p. 3 | “NOTES”. (1450 1131 1484 1142) |
-| A heading has no heading tag. | 1 | [PDFBOX-4417-001031.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/merge/PDFBOX-4417-001031.pdf), p. 3 | “What activities will these funds support?”, tagged as a list with one item. (90 706 311 720) |
 | A heading has no heading tag. | 1 | [ep.pdf](https://github.com/pdf-rs/pdf/blob/bfb1525e789e18123cf0adff961636e43ed529ed/files/ep.pdf), p. 47 | “Amendment 101”. (71 720 160 733) |
 | A heading has no heading tag. | 2 | [testPDFPackage.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/tools/src/test/resources/org/apache/pdfbox/testPDFPackage.pdf), p. 1 | The title. (90 297 495 318)<br>“Don’t have the latest version of Adobe Reader?”. (127 129 465 149) |
 | A heading has no heading tag. | 1 | [ag-energy-round-up-2017-02-24.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/examples/pdfs/ag-energy-round-up-2017-02-24.pdf), p. 1 | The title is a cell of the table. (17 580 185 591) |
@@ -421,14 +420,12 @@ This is the list for the next rules.
 | A heading has no heading tag. | 2 | [PDFBOX-4417-054080.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/merge/PDFBOX-4417-054080.pdf), p. 1 | The title. (231 727 380 733)<br>“WATER-DISCHARGE RECORDS”. (258 671 349 677) |
 | A heading has no heading tag. | 4 | [chrome-text-selection-markedContent.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/chrome-text-selection-markedContent.pdf), p. 1 | The title. (27 485 179 518)<br>“Business risk”. (786 484 858 499)<br>“Valuation risk”. (786 427 861 442)<br>“Guidance”. (670 98 720 113) |
 | A heading has no heading tag. | 1 | [ClipPathLetterFilter-Test1.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/Documents/ClipPathLetterFilter-Test1.pdf), p. 50 | “Kur riski yönetimi (devamı)”. (72 647 196 659) |
-| A heading has no heading tag. | 1 | [PDFBOX-5762-722238.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/merge/PDFBOX-5762-722238.pdf), p. 7 | Tagged as a list with one item. (72 694 402 708) |
 | A heading has no heading tag. | 1 | [usageRights.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/signatures/adbe.pkcs7.detached/usageRights.pdf), p. 2 | “Step 4 (optional).”. (317 307 393 318) |
 | A heading has no heading tag. | 2 | [export-clip-crop-test.pdf](https://github.com/ajrcarey/pdfium-render/blob/961941930463dd016ccce22014ba46c165da5a5d/test/export-clip-crop-test.pdf), p. 1 | “3 過渡階段的落日餘暉”. (69 548 189 561)<br>“4 士大夫觀念的死亡”. (69 177 177 190) |
 | A heading has no heading tag. | 2 | [Motion_to_Dismiss_CRA_JV.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2021-07-20_30.00/pdfs/Motion_to_Dismiss_CRA_JV.pdf), p. 1 | “MOTION TO DISMISS APPLICATION FOR ASSISTANCE”. (162 642 450 655)<br>“ORDER OF THE COURT”. (243 149 371 174) |
 | A heading has no heading tag. | 3 | [9789240101197-eng.pdf](https://github.com/WorldHealthOrganization/who-iris/blob/bc7e22c3f6ee56bcf59b4f9a24edfa34df8ab707/uploads/9789240101197-eng/9789240101197-eng.pdf), p. 44 | The title of the chapter. (198 618 536 732)<br>“Guiding principles”. (69 298 146 310)<br>“Outputs”. (362 298 397 310) |
 | A heading has no heading tag. | 4 | [Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2021-07-22_17.10/pdfs/Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf), p. 2 | “LIST OF ATTORNEYS AND GUARDIANS AD LITEM/INVESTIGATORS”. (162 404 520 416)<br>“Section 10”. (49 569 84 590)<br>“Section 11”. (49 435 84 455)<br>“Section 12”. (49 209 84 230) |
 | A heading has no heading tag. | 3 | [LP-519Rev01D - Manual Procedure Illumina DNA Prep Library SOP.pdf](https://github.com/CDCgov/influenza-resources/blob/4eae18542a57d4162450f76442058ad1a8536e1f/docs/laboratory/LP-519Rev01D%20-%20Manual%20Procedure%20Illumina%20DNA%20Prep%20Library%20SOP.pdf), p. 7 | “Related Procedures”, tagged as an item of a list. (36 651 169 662)<br>“References”, tagged as an item of a list. (36 557 129 568)<br>“Attachments”, tagged as an item of a list. (36 463 135 474) |
-| A heading has no heading tag. | 1 | [TechFAR Handbook_2014-08-07.pdf](https://github.com/usds/techfar-hub-website-v3/blob/963cb7aa835bff3556c555f657e73877cd1116f4/tech-far-hub/static/assets/files/TechFAR%20Handbook_2014-08-07.pdf), p. 27 | “Use of Competition”, tagged as a list with one item. (72 691 181 704) |
 | The text is read in another order than a person would. | 1 | [ca-warn-report.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/examples/pdfs/ca-warn-report.pdf), p. 4 | In every second row, the last cell is read after the first one. (30 27 763 594) |
 | The text is read in another order than a person would. | 1 | [with_xfa_fields.pdf](https://github.com/Hopding/pdf-lib/blob/93dd36e85aa659a3bca09867d2d8fac172501fbe/assets/pdfs/with_xfa_fields.pdf), p. 1 | The box on the left is read in the middle of line 9. (33 296 87 423) |
 | The text is read in another order than a person would. | 1 | [RA_CI.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/RA_CI.pdf), p. 5 | The table and the picture are read after all of the text. (42 117 570 590) |
@@ -546,7 +543,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-30 | Warn when form fields are read before their labels or bottom to top | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 533 of 533 | 19 of 70 | 96 of 144 | 252 of 364 |
+| 2026-12-30 | Locate single-item list headings in headed documents, above tables, and with empty sibling items | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 537 of 537 | 19 of 70 | 97 of 144 | 254 of 364 |
+| 2026-12-30 | [Warn when form fields are read before their labels or bottom to top](https://github.com/nullptrerror/pave-core/commit/fe5f476) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 533 of 533 | 19 of 70 | 96 of 144 | 252 of 364 |
 | 2026-12-29 | [Check bookmark targets, active titles and sidebar order, and distinguish form blanks and slide backgrounds](https://github.com/nullptrerror/pave-core/commit/3b2a43d) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 527 of 527 | 19 of 70 | 93 of 144 | 250 of 364 |
 | 2026-12-29 | [Warn about missing internal link destinations (link-destination/missing)](https://github.com/nullptrerror/pave-core/commit/4e5a7d2) | 233 | 181 | 36 | 42 | 2089 of 2157 | 257 | 516 of 516 | 23 of 70 | 93 of 144 | 250 of 364 |
 | 2026-12-29 | [Text inside a Link tag but outside its clickable areas (link-area/partial)](https://github.com/nullptrerror/pave-core/commit/0ca833c) | 233 | 181 | 36 | 42 | 2089 of 2157 | 257 | 507 of 507 | 23 of 70 | 93 of 144 | 250 of 364 |
