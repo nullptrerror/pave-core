@@ -429,6 +429,18 @@ Clauses: ISO 14289-1:2014, 7.8; Matterhorn 18-002
 
 Clauses: Matterhorn 01-006
 
+### decorative-text
+
+**Decorative line of repeated characters is read aloud.** Lines built from repeated underscores, dashes or dots look like a rule or a blank to write on, but a screen reader reads every character one by one.
+
+- `decorative-text/fill-in` is a warning: Fill-in blank of repeated underscores is tagged as content.
+- `decorative-text/leaders` is a warning: Row of repeated dots (leader) is tagged as content.
+- `decorative-text/rule` is a warning: Decorative line of repeated characters is tagged as content.
+
+**Fix:** Mark repeated rule, fill-in or leader characters as an artifact, or replace them with drawn lines, interactive form fields or blank `/ActualText`.
+
+Clauses: Matterhorn 01-006; WCAG 2.2, 1.1.1 (A)
+
 ### nesting
 
 **Tag in the wrong place.** The place of a tag has a meaning: an item belongs into a list, and a cell into a row. In another place, a screen reader does not announce it as one.

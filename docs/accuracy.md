@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**593 of 612 judged places are right (96.9 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
+**623 of 642 judged places are right (97.0 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -163,6 +163,9 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `artifact-text/in-body` | 15 | 191 | 13 | 2 | 1 | 1 | 0 | 0 |
 | `bookmark-destination/missing` | 1 | 2 | 1 | 0 | 0 | 0 | 0 | 0 |
 | `change-on-input/unexpected` | 1 | 1 | 0 | 0 | 1 | 0 | 0 | 0 |
+| `decorative-text/fill-in` | 14 | 102 | 10 | 0 | 0 | 0 | 0 | 0 |
+| `decorative-text/leaders` | 41 | 911 | 10 | 0 | 0 | 0 | 0 | 0 |
+| `decorative-text/rule` | 12 | 20 | 10 | 0 | 0 | 0 | 0 | 0 |
 | `drawn-text/no-alternative` | 1 | 3 | 3 | 0 | 0 | 6 | 0 | 0 |
 | `field-name-quality/placeholder` | 11 | 22 | 10 | 1 | 0 | 0 | 0 | 0 |
 | `header-cells/contradictory-scope` | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 |
@@ -278,14 +281,14 @@ The figures above say how often a finding is right. These say how much of what i
 
 <!-- BEGIN pages -->
 
-**PAVE finds 110 of 144 mistakes on the 30 newest pages at their place (76.4 %).** It was 88 (61.1 %) when they were drawn, before a rule could be made for them. For 9 others, it only says that the document has such a mistake. It misses 25. Pages checked by a person: 0.
+**PAVE finds 112 of 144 mistakes on the 30 newest pages at their place (77.8 %).** It was 88 (61.1 %) when they were drawn, before a rule could be made for them. For 9 others, it only says that the document has such a mistake. It misses 23. Pages checked by a person: 0.
 
 | Pages drawn on | Pages | Mistakes | Found when they were drawn | Found now | Found without the place | Missed |
 | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 110 (76.4 %) | 9 | 25 |
+| 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 112 (77.8 %) | 9 | 23 |
 | 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 81 (71.1 %) | 13 | 20 |
 | 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 91 (79.1 %) | 5 | 19 |
-| 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 103 (76.3 %) | 9 | 23 |
+| 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 104 (77.0 %) | 9 | 22 |
 
 On all these pages:
 
@@ -300,8 +303,7 @@ On all these pages:
 | The tags do not say where the paragraphs are. | 16 | 11 | 0 | 5 |
 | Header cells are tagged as data, or do not say what they belong to. | 31 | 27 | 0 | 4 |
 | A heading tag has the wrong level, or its text is no heading or only a part of one. | 12 | 8 | 0 | 4 |
-| The header or footer of the page, or something else that nobody needs, is read as text. | 11 | 7 | 0 | 4 |
-| A decoration is tagged as content. | 17 | 14 | 0 | 3 |
+| The header or footer of the page, or something else that nobody needs, is read as text. | 11 | 8 | 0 | 3 |
 | The rows or columns of a table are not those that the page shows. | 6 | 3 | 0 | 3 |
 | A table has no table tags. | 5 | 2 | 0 | 3 |
 | Nothing, or only the colour, shows that a text is a link. | 5 | 2 | 0 | 3 |
@@ -310,6 +312,7 @@ On all these pages:
 | A tag has another meaning than its content, or none. | 6 | 4 | 0 | 2 |
 | Text is left out for readers. | 6 | 4 | 0 | 2 |
 | The tags do not say where a note starts and ends. | 3 | 1 | 0 | 2 |
+| A decoration is tagged as content. | 17 | 16 | 0 | 1 |
 | The text is in another language than the tags say. | 11 | 10 | 0 | 1 |
 | A formula has no Formula tag. | 1 | 0 | 0 | 1 |
 | Lines, areas or page numbers have no tag and are not marked as artifacts. | 34 | 34 | 0 | 0 |
@@ -342,9 +345,9 @@ Does the report about the document name such a mistake, at any place in it? That
 | Mistakes that the report names | PAVE | veraPDF 1.30.4 |
 | --- | --- | --- |
 | The newest pages: a failure of PDF/UA | 32 of 144 | 31 of 144 |
-| The newest pages: any finding | 126 of 144 | 31 of 144 |
+| The newest pages: any finding | 129 of 144 | 31 of 144 |
 | All pages: a failure of PDF/UA | 122 of 508 | 131 of 508 |
-| All pages: any finding | 442 of 508 | 131 of 508 |
+| All pages: any finding | 446 of 508 | 131 of 508 |
 
 Only veraPDF names 3 of them: The date from which the rates apply is an artifact. ([pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2) The check boxes are only drawn, so nobody hears which one has a cross. ([150109DSP-Milw-505-90D.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/150109DSP-Milw-505-90D.pdf), p. 1) The title is an artifact. ([508_Leadership_Core_Competency_Model.pdf](https://github.com/GSA/Assets.Section508.gov/blob/c1d8f46b9cca483e744772229b91bbfcb8665381/assets/files/508_Leadership_Core_Competency_Model.pdf), p. 1)
 
@@ -358,7 +361,7 @@ veraPDF cannot read [Motion_to_Dismiss_CRA_JV.pdf](https://github.com/SuffolkLIT
 | Lines, areas or page numbers have no tag and are not marked as artifacts. | 34 | 34 | 34 | 33 |
 | A picture with a meaning has no text. | 25 | 19 | 21 | 21 |
 | Header cells are tagged as data, or do not say what they belong to. | 31 | 18 | 30 | 17 |
-| A decoration is tagged as content. | 17 | 11 | 15 | 11 |
+| A decoration is tagged as content. | 17 | 11 | 17 | 11 |
 | Readers get other characters than the page shows, or none. | 19 | 7 | 13 | 7 |
 | A heading tag has the wrong level, or its text is no heading or only a part of one. | 12 | 6 | 9 | 6 |
 | A table only arranges things on the page. | 9 | 0 | 9 | 6 |
@@ -377,7 +380,7 @@ veraPDF cannot read [Motion_to_Dismiss_CRA_JV.pdf](https://github.com/SuffolkLIT
 | There is too little contrast to read the text well. | 22 | 0 | 22 | 0 |
 | The text is read in another order than a person would. | 20 | 0 | 13 | 0 |
 | The tags do not say where the paragraphs are. | 16 | 0 | 13 | 0 |
-| The header or footer of the page, or something else that nobody needs, is read as text. | 11 | 0 | 7 | 0 |
+| The header or footer of the page, or something else that nobody needs, is read as text. | 11 | 0 | 9 | 0 |
 | The text is in another language than the tags say. | 11 | 0 | 11 | 0 |
 | A list has no list tags. | 7 | 0 | 2 | 0 |
 | A list has several list tags, or a list in it is not in its item. | 7 | 0 | 3 | 0 |
@@ -476,13 +479,9 @@ This is the list for the next rules.
 | A heading tag has the wrong level, or its text is no heading or only a part of one. | 1 | [225189.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/225189.pdf), p. 1 | The title has level 3, and an empty heading comes before it. (116 721 429 735) |
 | A heading tag has the wrong level, or its text is no heading or only a part of one. | 2 | [submit-button-js.pdf](https://github.com/w3c/wcag/blob/d319a6c62f7fd585e4bbbf549f07a15bdeadcd71/working-examples/pdf-submit-button/submit-button-js.pdf), p. 1 | “* = required” is no heading. (72 681 127 692)<br>“You will be contacted within a week.” is no heading. (144 452 312 463) |
 | A heading tag has the wrong level, or its text is no heading or only a part of one. | 1 | [Budget in Brief 2020-21 (1).pdf](https://github.com/worldbank/budget-and-expenditure-documents/blob/5ce0a8966d6ab4ec3d2cfa933060d8a6922ed6b1/Malawi/Budget/Initial/2021/Budget%20in%20Brief%202020-21%20(1).pdf), p. 1 | The only heading is empty. (90 715 93 729) |
-| The header or footer of the page, or something else that nobody needs, is read as text. | 1 | [with_xfa_fields.pdf](https://github.com/Hopding/pdf-lib/blob/93dd36e85aa659a3bca09867d2d8fac172501fbe/assets/pdfs/with_xfa_fields.pdf), p. 1 | The rows of dots. (115 277 470 453) |
 | The header or footer of the page, or something else that nobody needs, is read as text. | 1 | [scotus-transcript-p1.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/scotus-transcript-p1.pdf), p. 1 | The page number and the page footer. (264 36 386 69) |
 | The header or footer of the page, or something else that nobody needs, is read as text. | 1 | [PDFBOX-4417-054080.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/merge/PDFBOX-4417-054080.pdf), p. 1 | The page header. (54 741 341 747) |
 | The header or footer of the page, or something else that nobody needs, is read as text. | 1 | [FOR-PUBLIC-REVIEW-PSP-PCTF-Version 1.1.pdf](https://github.com/canada-ca/PCTF-CCP/blob/52a70f4a845ccd28c5fe4abe2eed23654b026b14/Version1_1/Previous_Doc_Versions/FOR-PUBLIC-REVIEW-PSP-PCTF-Version%201.1.pdf), p. 22 | The numbers of the lines are read in the middle of the sentences. (54 305 525 704) |
-| A decoration is tagged as content. | 1 | [issue8702.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/issue8702.pdf), p. 1 | The background is in a Span element. (0 0 720 540) |
-| A decoration is tagged as content. | 1 | [Motion_to_Dismiss_CRA_JV.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2021-07-20_30.00/pdfs/Motion_to_Dismiss_CRA_JV.pdf), p. 1 | The lines to write on are read as underscores. (48 442 555 513) |
-| A decoration is tagged as content. | 1 | [ModI-(webversion).pdf](https://github.com/codeforamerica/court.atlantaga.gov/blob/91087df926deb079ac1e132db5b19df6893d55da/pdfs/ModI-(webversion).pdf), p. 1 | The line for the signature is read as underscores. (348 85 579 98) |
 | The rows or columns of a table are not those that the page shows. | 1 | [iron-ore-q2-q3-2013.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/Documents/iron-ore-q2-q3-2013.pdf), p. 7 | Each line of a cell is a row of its own. (38 154 561 807) |
 | The rows or columns of a table are not those that the page shows. | 1 | [9789240093362-eng.pdf](https://github.com/WorldHealthOrganization/who-iris/blob/bc7e22c3f6ee56bcf59b4f9a24edfa34df8ab707/uploads/9789240093362-eng/9789240093362-eng.pdf), p. 36 | Four rows have no cell for the symbol, so the name is below “Symbol”. (57 84 539 376) |
 | The rows or columns of a table are not those that the page shows. | 1 | [TechFAR Handbook_2014-08-07.pdf](https://github.com/usds/techfar-hub-website-v3/blob/963cb7aa835bff3556c555f657e73877cd1116f4/tech-far-hub/static/assets/files/TechFAR%20Handbook_2014-08-07.pdf), p. 27 | The cells with the numbers do not say that they are for two rows. (66 124 543 679) |
@@ -503,6 +502,7 @@ This is the list for the next rules.
 | Text is left out for readers. | 1 | [508_Leadership_Core_Competency_Model.pdf](https://github.com/GSA/Assets.Section508.gov/blob/c1d8f46b9cca483e744772229b91bbfcb8665381/assets/files/508_Leadership_Core_Competency_Model.pdf), p. 1 | The title is an artifact. (72 538 410 559) |
 | The tags do not say where a note starts and ends. | 1 | [0000281.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/SpecificTestDocuments/0000281.pdf), p. 1 | The note is a paragraph. (36 316 168 326) |
 | The tags do not say where a note starts and ends. | 1 | [160F-2019.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/160F-2019.pdf), p. 1 | Each line of the notes is a row of the table. (42 38 525 151) |
+| A decoration is tagged as content. | 1 | [issue8702.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/issue8702.pdf), p. 1 | The background is in a Span element. (0 0 720 540) |
 | The text is in another language than the tags say. | 1 | [GeoBase_NHNC1_Data_Model_UML_EN.pdf](https://github.com/py-pdf/pypdf/blob/4b6ca7cbc4ff90ddd5280053afe364cba9db25d9/resources/GeoBase_NHNC1_Data_Model_UML_EN.pdf), p. 11 | English, tagged as French. (73 327 539 720) |
 | A formula has no Formula tag. | 1 | [testJournalParser.pdf](https://github.com/apache/tika/blob/67c71c1e8724d951ff2190a8f5e9940fcb825a0b/tika-parsers/tika-parsers-ml/tika-parser-nlp-module/src/test/resources/test-documents/testJournalParser.pdf), p. 5 | The formulas are plain text. (45 80 572 738) |
 
@@ -523,7 +523,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-30 | recognise repeated hollow-circle 'o' bullets in list-numbering/other-bullet | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 593 of 593 | 19 of 70 | 110 of 144 | 275 of 364 |
+| 2026-12-30 | warn on decorative lines of repeated characters, fill-in blanks, and dot leaders | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 623 of 623 | 19 of 70 | 112 of 144 | 276 of 364 |
+| 2026-12-30 | [recognise repeated hollow-circle 'o' bullets in list-numbering/other-bullet](https://github.com/nullptrerror/pave-core/commit/8f03b4c) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 593 of 593 | 19 of 70 | 110 of 144 | 275 of 364 |
 | 2026-12-30 | [detect untagged body labels in single-item lists with explicit ListNumbering](https://github.com/nullptrerror/pave-core/commit/5c84385) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 590 of 590 | 19 of 70 | 110 of 144 | 275 of 364 |
 | 2026-12-30 | [warn when one Note element holds multiple consecutive notes](https://github.com/nullptrerror/pave-core/commit/4f9f78c) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 589 of 589 | 19 of 70 | 110 of 144 | 274 of 364 |
 | 2026-12-30 | [List item reading order](https://github.com/nullptrerror/pave-core/commit/7dc90f8) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 579 of 579 | 19 of 70 | 110 of 144 | 273 of 364 |

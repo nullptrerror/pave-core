@@ -235,6 +235,10 @@ pub const RULES: &[(&str, &[&str])] = &[
             "ISO 14289-2:2024, 8.2.2",
         ],
     ),
+    (
+        "decorative-text",
+        &["Matterhorn 01-006", "WCAG 2.2, 1.1.1 (A)"],
+    ),
     ("document-element", &["ISO 14289-2:2024, 8.2.5.2"]),
     (
         "document-language",

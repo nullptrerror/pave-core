@@ -97,7 +97,7 @@
       "status": "warning",
       "counts": {
         "passed": 51,
-        "warned": 3,
+        "warned": 5,
         "failed": 0
       }
     }
@@ -180,6 +180,52 @@
           "element": {
             "path": "Document/P[25]",
             "objectNumber": 34
+          }
+        }
+      ]
+    },
+    {
+      "id": "decorative-text/fill-in",
+      "caption": "Fill-in blank of repeated underscores is tagged as content",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 01-006",
+        "WCAG 2.2, 1.1.1 (A)"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 397.8,
+            "right": 485.0,
+            "top": 408.8
+          },
+          "context": "Run of 12 underscores tagged as text",
+          "element": {
+            "path": "Document/P[11]",
+            "objectNumber": 18
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 369.8,
+            "right": 485.0,
+            "top": 380.8
+          },
+          "context": "Run of 12 underscores tagged as text",
+          "element": {
+            "path": "Document/P[13]",
+            "objectNumber": 20
           }
         }
       ]

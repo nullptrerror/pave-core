@@ -97,7 +97,7 @@
       "status": "warning",
       "counts": {
         "passed": 31,
-        "warned": 3,
+        "warned": 9,
         "failed": 0
       }
     }
@@ -161,6 +161,109 @@
           "element": {
             "path": "Document/P[14]",
             "objectNumber": 26
+          }
+        }
+      ]
+    },
+    {
+      "id": "decorative-text/leaders",
+      "caption": "Row of repeated dots (leader) is tagged as content",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 01-006",
+        "WCAG 2.2, 1.1.1 (A)"
+      ],
+      "occurrenceCount": 6,
+      "pages": {
+        "1": 4,
+        "2": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 667.6,
+            "right": 331.2,
+            "top": 679.6
+          },
+          "context": "Sequence of 11 leader dots tagged as text",
+          "element": {
+            "path": "Document/P[1]",
+            "objectNumber": 11
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 647.6,
+            "right": 331.2,
+            "top": 659.6
+          },
+          "context": "Sequence of 13 leader dots tagged as text",
+          "element": {
+            "path": "Document/P[2]",
+            "objectNumber": 12
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 613.6,
+            "right": 338.4,
+            "top": 639.6
+          },
+          "context": "Sequence of 12 leader dots tagged as text",
+          "element": {
+            "path": "Document/P[3]",
+            "objectNumber": 13
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 567.6,
+            "right": 338.4,
+            "top": 579.6
+          },
+          "context": "Sequence of 8 leader dots tagged as text",
+          "element": {
+            "path": "Document/P[5]",
+            "objectNumber": 15
+          }
+        },
+        {
+          "pageNumber": 2,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 737.6,
+            "right": 338.4,
+            "top": 749.6
+          },
+          "context": "Sequence of 11 leader dots tagged as text",
+          "element": {
+            "path": "Document/P[7]",
+            "objectNumber": 17
+          }
+        },
+        {
+          "pageNumber": 2,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 717.6,
+            "right": 338.4,
+            "top": 729.6
+          },
+          "context": "Sequence of 19 leader dots tagged as text",
+          "element": {
+            "path": "Document/P[8]",
+            "objectNumber": 18
           }
         }
       ]

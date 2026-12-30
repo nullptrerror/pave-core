@@ -1,0 +1,231 @@
+{
+  "schemaVersion": "2.1",
+  "detail": "compact",
+  "document": {
+    "fileName": "decorative-text.pdf",
+    "pages": 1,
+    "sizeBytes": 8438
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "passed",
+      "counts": {
+        "passed": 70,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "passed",
+      "version": "2.2",
+      "level": "AA",
+      "counts": {
+        "passed": 43,
+        "warned": 0,
+        "failed": 0
+      },
+      "coverage": {
+        "partlyChecked": [
+          "1.3.1",
+          "1.3.2",
+          "1.4.3",
+          "2.4.2",
+          "3.1.1",
+          "3.1.2"
+        ],
+        "nothingToCheck": [
+          "1.1.1",
+          "1.2.1",
+          "1.2.2",
+          "1.2.3",
+          "1.2.5",
+          "1.4.2",
+          "2.4.3",
+          "2.4.4",
+          "3.2.1",
+          "4.1.2"
+        ],
+        "notChecked": [
+          "1.2.4",
+          "1.3.3",
+          "1.3.4",
+          "1.3.5",
+          "1.4.1",
+          "1.4.4",
+          "1.4.5",
+          "1.4.10",
+          "1.4.11",
+          "1.4.12",
+          "1.4.13",
+          "2.1.1",
+          "2.1.2",
+          "2.1.4",
+          "2.2.1",
+          "2.2.2",
+          "2.3.1",
+          "2.4.1",
+          "2.4.5",
+          "2.4.6",
+          "2.4.7",
+          "2.4.11",
+          "2.5.1",
+          "2.5.2",
+          "2.5.3",
+          "2.5.4",
+          "2.5.7",
+          "2.5.8",
+          "3.2.2",
+          "3.2.3",
+          "3.2.4",
+          "3.2.6",
+          "3.3.1",
+          "3.3.2",
+          "3.3.3",
+          "3.3.4",
+          "3.3.7",
+          "3.3.8",
+          "4.1.3"
+        ]
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 14,
+        "warned": 5,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "decorative-text/rule",
+      "caption": "Decorative line of repeated characters is tagged as content",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 01-006",
+        "WCAG 2.2, 1.1.1 (A)"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 677.6,
+            "right": 216.0,
+            "top": 689.6
+          },
+          "context": "20 repeated underscores tagged as text",
+          "element": {
+            "path": "Document/P[2]",
+            "objectNumber": 10
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 647.6,
+            "right": 216.0,
+            "top": 659.6
+          },
+          "context": "20 repeated dashes tagged as text",
+          "element": {
+            "path": "Document/P[3]",
+            "objectNumber": 11
+          }
+        }
+      ]
+    },
+    {
+      "id": "decorative-text/fill-in",
+      "caption": "Fill-in blank of repeated underscores is tagged as content",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 01-006",
+        "WCAG 2.2, 1.1.1 (A)"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 617.6,
+            "right": 266.4,
+            "top": 629.6
+          },
+          "context": "Run of 16 underscores tagged as text",
+          "element": {
+            "path": "Document/P[4]",
+            "objectNumber": 12
+          }
+        }
+      ]
+    },
+    {
+      "id": "decorative-text/leaders",
+      "caption": "Row of repeated dots (leader) is tagged as content",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 01-006",
+        "WCAG 2.2, 1.1.1 (A)"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 587.6,
+            "right": 309.6,
+            "top": 599.6
+          },
+          "context": "Sequence of 10 leader dots tagged as text",
+          "element": {
+            "path": "Document/P[5]",
+            "objectNumber": 13
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 557.6,
+            "right": 172.8,
+            "top": 569.6
+          },
+          "context": "Sequence of 14 leader dots tagged as text",
+          "element": {
+            "path": "Document/P[6]",
+            "objectNumber": 14
+          }
+        }
+      ]
+    }
+  ]
+}

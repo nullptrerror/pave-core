@@ -94,13 +94,60 @@
       }
     },
     "quality": {
-      "status": "passed",
+      "status": "warning",
       "counts": {
         "passed": 20,
-        "warned": 0,
+        "warned": 2,
         "failed": 0
       }
     }
   },
-  "issues": []
+  "issues": [
+    {
+      "id": "decorative-text/leaders",
+      "caption": "Row of repeated dots (leader) is tagged as content",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 01-006",
+        "WCAG 2.2, 1.1.1 (A)"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 545.6,
+            "right": 309.6,
+            "top": 557.6
+          },
+          "context": "Sequence of 9 leader dots tagged as text",
+          "element": {
+            "path": "Document/P[5]",
+            "objectNumber": 19
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 521.6,
+            "right": 302.4,
+            "top": 533.6
+          },
+          "context": "Sequence of 12 leader dots tagged as text",
+          "element": {
+            "path": "Document/P[6]",
+            "objectNumber": 22
+          }
+        }
+      ]
+    }
+  ]
 }

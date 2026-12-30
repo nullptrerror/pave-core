@@ -8,6 +8,7 @@ pub mod blank_text;
 pub mod catalog;
 pub(crate) mod contents;
 pub mod contrast;
+pub mod decorative_text;
 pub(crate) mod destinations;
 pub mod document;
 pub mod extra;

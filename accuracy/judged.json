@@ -534,6 +534,401 @@
         "why": "The script sends the form, but only after the Enter key."
       }
     ],
+    "decorative-text/fill-in": [
+      {
+        "file": "SuffolkLITLab/massaccess/html_output/2021-04-22_17.00/pdfs/Blank_Affidavit_Form.pdf",
+        "page": 2,
+        "bounds": [
+          72,
+          664,
+          513,
+          677
+        ],
+        "element": "Document/P[6]",
+        "is": "right",
+        "why": "Fill-in blank of 26 underscores tagged as paragraph text in affidavit header."
+      },
+      {
+        "file": "SuffolkLITLab/massaccess/html_output/2020-09-02_13.30/pdfs/Temporary_Restraining_Order.pdf",
+        "page": 9,
+        "bounds": [
+          54,
+          354,
+          531,
+          404
+        ],
+        "element": "Part/P[96]",
+        "is": "right",
+        "why": "Contempt complaint item uses an 83-underscore fill-in blank tagged as text."
+      },
+      {
+        "file": "codeforamerica/court.atlantaga.gov/pdfs/TLCPROGRAMASSESSMENTrevised3.27.17.pdf",
+        "page": 1,
+        "bounds": [
+          86,
+          481,
+          342,
+          494
+        ],
+        "element": "Part/P[18]",
+        "is": "right",
+        "why": "Assessment form prompt uses a 15-underscore fill-in line tagged as text."
+      },
+      {
+        "file": "mozilla/pdf.js/test/pdfs/issue9972-1.pdf",
+        "page": 1,
+        "bounds": [
+          11,
+          216,
+          564,
+          322
+        ],
+        "element": "Part/Sect/P[7]",
+        "is": "right",
+        "why": "Sleep ritual questions end with repeated underscore blanks tagged as text."
+      },
+      {
+        "file": "codeforamerica/court.atlantaga.gov/pdfs/ModI-(webversion).pdf",
+        "page": 1,
+        "bounds": [
+          90,
+          597,
+          352,
+          611
+        ],
+        "element": "Part/P[11]",
+        "is": "right",
+        "why": "Client Name line uses a 32-underscore fill-in blank tagged as text."
+      },
+      {
+        "file": "mozilla/pdf.js/test/pdfs/bug1974436.pdf",
+        "page": 1,
+        "bounds": [
+          35,
+          794,
+          552,
+          808
+        ],
+        "is": "right",
+        "why": "Paragraph contains a 36-underscore blank before the URL tagged as text."
+      },
+      {
+        "file": "SuffolkLITLab/massaccess/html_output/2020-06-09_11.35/pdfs/Housing_Stay_of_Execution.pdf",
+        "page": 3,
+        "bounds": [
+          54,
+          243,
+          231,
+          255
+        ],
+        "element": "Part/P[23]",
+        "is": "right",
+        "why": "Date prompt uses a 27-underscore fill-in blank tagged as paragraph text."
+      },
+      {
+        "file": "canada-ca/ucvdcc/docs/isc_call_for_proposals_en578-170003_c_call_002.pdf",
+        "page": 44,
+        "bounds": [
+          72,
+          497,
+          537,
+          520
+        ],
+        "element": "Part/P[731]",
+        "is": "right",
+        "why": "Date prompt uses an 11-underscore fill-in blank tagged as paragraph text."
+      },
+      {
+        "file": "usds/techfar-hub-website-v3/tech-far-hub/static/assets/files/TechFAR Handbook_2014-08-07.pdf",
+        "page": 23,
+        "bounds": [
+          72,
+          322,
+          535,
+          333
+        ],
+        "element": "Part/P[256]",
+        "is": "right",
+        "why": "Contract line item uses a 10-underscore price blank tagged as text."
+      },
+      {
+        "file": "w3c/wcag/working-examples/pdf-reading-order/reading-order.pdf",
+        "page": 1,
+        "bounds": [
+          72,
+          433,
+          426,
+          445
+        ],
+        "element": "Document/P[5]",
+        "is": "right",
+        "why": "Email address form line uses a 45-underscore fill-in blank tagged as text."
+      }
+    ],
+    "decorative-text/leaders": [
+      {
+        "file": "worldbank/budget-and-expenditure-documents/Papua Nueva Guinea/Execution/2018 Final Budget Outcome (1).pdf",
+        "page": 3,
+        "bounds": [
+          83,
+          366,
+          541,
+          379
+        ],
+        "element": "Part/TOC[1]/TOCI[20]",
+        "is": "right",
+        "why": "Table of contents entry tags 103 dot-leader characters as real text."
+      },
+      {
+        "file": "GSA/USSM/assets/files/downloads/fm/Financial-Business-Use-Cases-2024/FMCF-2_FFM Business Use Cases 080 Apply-to-Perform_FY 2024 Release.pdf",
+        "page": 2,
+        "bounds": [
+          107,
+          405,
+          734,
+          418
+        ],
+        "element": "Document/TOC/TOCI[6]",
+        "is": "right",
+        "why": "Table of contents entry tags 128 dot-leader characters as real text."
+      },
+      {
+        "file": "canada-ca/PCTF-CCP/Version1_1/PSP-PCTF-V1.1-Consultation-Draft-FR.pdf",
+        "page": 6,
+        "bounds": [
+          114,
+          310,
+          524,
+          322
+        ],
+        "element": "Document/TOC[1]/TOCI[67]",
+        "is": "right",
+        "why": "Table of contents entry tags 49 dot-leader characters as real text."
+      },
+      {
+        "file": "pdfcpu/pdfcpu/pkg/testdata/adobeImplOfPDFSpec.pdf",
+        "page": 3,
+        "bounds": [
+          67,
+          659,
+          567,
+          670
+        ],
+        "element": "Book/Document[2]/Article_A/TextSection/_1HeadTOC[1]",
+        "is": "right",
+        "why": "Table of contents entry tags 138 dot-leader characters as real text."
+      },
+      {
+        "file": "etalab/site-aic-v2/site/static/img/dinum_schemapluriannuel_2020.pdf",
+        "page": 2,
+        "bounds": [
+          71,
+          606,
+          526,
+          618
+        ],
+        "element": "Document/TOC/TOCI[4]",
+        "is": "right",
+        "why": "Table of contents entry tags 27 dot-leader characters as real text."
+      },
+      {
+        "file": "codeforamerica/vita-min/app/lib/pdfs/f1040-TY2021.pdf",
+        "page": 1,
+        "bounds": [
+          115,
+          307,
+          474,
+          316
+        ],
+        "element": "Document/Page[1]/Sect/Sect[8]/Div[61]/P",
+        "is": "right",
+        "why": "Form 1040 line tags spaced dot leaders as real paragraph text."
+      },
+      {
+        "file": "codeforamerica/vita-min/app/lib/pdfs/md502SU-TY2024.pdf",
+        "page": 3,
+        "bounds": [
+          36,
+          203,
+          478,
+          212
+        ],
+        "element": "Document/Article/Story[7]/_No_paragraph_style_[65]",
+        "is": "right",
+        "why": "Tax form line tags 35 dot-leader characters as real text."
+      },
+      {
+        "file": "GSA/USSM/assets/files/downloads/fm/Financial-Business-Use-Cases-2024/FMCF-1_ FFM Functions and Activities_FY 2024 Release.pdf",
+        "page": 2,
+        "bounds": [
+          36,
+          575,
+          585,
+          587
+        ],
+        "element": "Document/TOC/TOCI[6]",
+        "is": "right",
+        "why": "Table of contents entry tags 135 dot-leader characters as real text."
+      },
+      {
+        "file": "pdfcpu/pdfcpu/pkg/testdata/signatures/adbe.pkcs7.detached/usageRights.pdf",
+        "page": 3,
+        "bounds": [
+          65,
+          607,
+          478,
+          650
+        ],
+        "element": "Document/Page[3]/Sect/Div[6]/P",
+        "is": "right",
+        "why": "Form W-4 worksheet line tags 21 spaced dot-leader characters as text."
+      },
+      {
+        "file": "canada-ca/ucvdcc/docs/isc_call_for_proposals_en578-170003_c_call_002.pdf",
+        "page": 2,
+        "bounds": [
+          83,
+          622,
+          542,
+          633
+        ],
+        "element": "Part/TOC[1]/TOCI[3]",
+        "is": "right",
+        "why": "Table of contents entry tags 84 dot-leader characters as real text."
+      }
+    ],
+    "decorative-text/rule": [
+      {
+        "file": "codeforamerica/court.atlantaga.gov/pdfs/ModI-(webversion).pdf",
+        "page": 1,
+        "bounds": [
+          348,
+          85,
+          579,
+          98
+        ],
+        "element": "Part/P[28]",
+        "is": "right",
+        "why": "Standalone signature line consists of 38 underscores tagged as text."
+      },
+      {
+        "file": "SuffolkLITLab/massaccess/html_output/2021-04-22_17.00/pdfs/Blank_Affidavit_Form.pdf",
+        "page": 2,
+        "bounds": [
+          72,
+          90,
+          539,
+          103
+        ],
+        "element": "Document/P[25]",
+        "is": "right",
+        "why": "Standalone date and signature rule consists of 74 underscores tagged as text."
+      },
+      {
+        "file": "worldbank/budget-and-expenditure-documents/Tanzania/Budget/Initial/2022/en-1646133327-The Citizens Budget for the Financial year 2021_21 FINAL.pdf",
+        "page": 18,
+        "bounds": [
+          88,
+          285,
+          537,
+          300
+        ],
+        "element": "Document/P[234]",
+        "is": "right",
+        "why": "Feedback form blank line consists of 102 repeated dashes tagged as text."
+      },
+      {
+        "file": "openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/176446.pdf",
+        "page": 2,
+        "bounds": [
+          196,
+          536,
+          397,
+          551
+        ],
+        "element": "Sect/Normal[30]",
+        "is": "right",
+        "why": "Decorative horizontal divider under the title consists of 33 underscores tagged as text."
+      },
+      {
+        "file": "codeforamerica/court.atlantaga.gov/pdfs/ModuleIIIwebrev.3.27.17.pdf",
+        "page": 1,
+        "bounds": [
+          252,
+          103,
+          459,
+          116
+        ],
+        "element": "Part/P[32]",
+        "is": "right",
+        "why": "Standalone signature line consists of 34 underscores tagged as text."
+      },
+      {
+        "file": "SuffolkLITLab/massaccess/html_output/2021-07-20_30.00/pdfs/Motion_to_Dismiss_CRA_JV.pdf",
+        "page": 1,
+        "bounds": [
+          48,
+          442,
+          555,
+          513
+        ],
+        "element": "Document/Page/Sect[1]/Div[1]/P",
+        "is": "right",
+        "why": "Five blank lines to write on consist of 380 underscores tagged as text."
+      },
+      {
+        "file": "SuffolkLITLab/massaccess/html_output/2021-07-22_17.10/pdfs/Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf",
+        "page": 1,
+        "bounds": [
+          43,
+          85,
+          327,
+          96
+        ],
+        "element": "Document/Page[1]/Sect[2]/Sect[20]/Div[2]/P",
+        "is": "right",
+        "why": "Standalone signature line consists of 51 underscores tagged as text."
+      },
+      {
+        "file": "GSA/idmanagement.gov/docs/archived/fpki-common-cp-2501.pdf",
+        "page": 1,
+        "bounds": [
+          72,
+          487,
+          507,
+          500
+        ],
+        "element": "Document/P[10]",
+        "is": "right",
+        "why": "Horizontal rule separating header block from title consists of 108 dashes tagged as text."
+      },
+      {
+        "file": "codeforamerica/court.atlantaga.gov/pdfs/TLCPROGRAMASSESSMENTrevised3.27.17.pdf",
+        "page": 2,
+        "bounds": [
+          86,
+          639,
+          521,
+          664
+        ],
+        "element": "Part/P[54]",
+        "is": "right",
+        "why": "Standalone answer lines consist of 144 underscores tagged as text."
+      },
+      {
+        "file": "SuffolkLITLab/massaccess/html_output/2020-09-02_13.30/pdfs/Temporary_Restraining_Order.pdf",
+        "page": 5,
+        "bounds": [
+          77,
+          79,
+          528,
+          123
+        ],
+        "element": "Part/P[34]",
+        "is": "right",
+        "why": "Blank List of Expenses lines consist of 225 underscores tagged as text."
+      }
+    ],
     "drawn-text/no-alternative": [
       {
         "file": "mozilla/pdf.js/test/pdfs/bug1703683_page2_reduced.pdf",

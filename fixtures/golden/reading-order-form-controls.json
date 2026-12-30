@@ -94,13 +94,46 @@
       }
     },
     "quality": {
-      "status": "passed",
+      "status": "warning",
       "counts": {
         "passed": 65,
-        "warned": 0,
+        "warned": 1,
         "failed": 0
       }
     }
   },
-  "issues": []
+  "issues": [
+    {
+      "id": "decorative-text/rule",
+      "caption": "Decorative line of repeated characters is tagged as content",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 01-006",
+        "WCAG 2.2, 1.1.1 (A)"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "4": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 4,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 579.6,
+            "right": 129.6,
+            "top": 671.6
+          },
+          "context": "24 repeated underscores tagged as text",
+          "element": {
+            "path": "Document/P[20]",
+            "objectNumber": 113
+          }
+        }
+      ]
+    }
+  ]
 }

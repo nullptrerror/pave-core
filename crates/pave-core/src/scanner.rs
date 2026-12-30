@@ -13,6 +13,7 @@ use crate::rules::{
     blank_text::check_blank_text,
     catalog::{check_catalog_and_metadata, metadata_undecodable},
     contents::check_contents_tagging,
+    decorative_text::check_decorative_text,
     document::{
         check_colour_operands, check_content_defects, check_damaged_objects, check_document,
         check_optional_content, check_stream_defects, check_stream_lengths, check_structure_kids,
@@ -264,6 +265,7 @@ impl Scanner {
             run!(c, check_parent_tree(ctx, model, content));
             run!(c, check_text(model, content, document_has_lang, ctx.part));
             run!(c, check_readable(ctx, model, content, readable));
+            run!(c, check_decorative_text(model, content));
             run!(c, check_blank_text(ctx, model, content));
             run!(c, check_web_addresses(ctx, model, content));
             run!(c, check_link_colors(ctx, model, content));

@@ -6624,6 +6624,25 @@ fn placeholders_are_no_descriptions() {
     assert!(gibberish.is_empty());
 }
 
+#[test]
+fn decorative_text_is_flagged_without_affecting_controls() {
+    assert_eq!(listed("decorative-text/rule", "decorative-text").len(), 2);
+    assert_eq!(
+        listed("decorative-text/fill-in", "decorative-text").len(),
+        1
+    );
+    assert_eq!(
+        listed("decorative-text/leaders", "decorative-text").len(),
+        2
+    );
+    assert!(findings_of("decorative-text", "decorative-text-controls").is_empty());
+    for name in ["decorative-text", "decorative-text-controls"] {
+        for standard in ["pdfua", "wcag"] {
+            assert_eq!(failures(name, standard), Vec::<String>::new(), "{name}");
+        }
+    }
+}
+
 /// The pictures behind the texts are read in every format, and give a contrast.
 #[test]
 fn texts_on_pictures_have_a_contrast() {
