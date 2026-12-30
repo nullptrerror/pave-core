@@ -162,6 +162,7 @@ pub fn check_other_words(
         let mut element = None;
         let mut raw_owner = None;
         let mut marks: Option<*const [Arc<Mark>]> = None;
+        let mut has_actual = false;
         let mut last: Option<Bounds> = None;
         let mut seen_actual: FastSet<ActualTextKey> = Default::default();
         for leaf in page.leaves.iter().filter(|leaf| is_read(leaf)) {
@@ -169,6 +170,7 @@ pub fn check_other_words(
                 marks = Some(Arc::as_ptr(&leaf.marks));
                 let (language, owner) = languages.of(&leaf.marks);
                 raw_owner = owner;
+                has_actual = languages.has_actual_text(raw_owner, &leaf.marks);
                 if language != texts.language {
                     texts.start(language, &languages);
                 }
@@ -178,50 +180,52 @@ pub fn check_other_words(
                 }
                 element = owner;
             }
-            if let Some((key, elem_lang, replacement)) =
-                languages.actual_text(raw_owner, &leaf.marks)
-            {
-                if let Some(lang) = elem_lang.filter(|&l| l != texts.language) {
-                    texts.start(lang, &languages);
-                }
-                if texts.declared.is_none() {
-                    continue;
-                }
-                let Some(place) = leaf.union() else {
-                    continue;
-                };
-                if seen_actual.insert(key) {
-                    let has_non_ws = replacement.chars().any(|c| !c.is_whitespace());
-                    match last.map_or(Between::Nothing, |last| between(last, place)) {
-                        Between::Nothing => {}
-                        Between::Space => {
-                            texts.paragraph.words.add(' ');
-                            if has_non_ws
-                                && texts.paragraph.shown > 0
-                                && texts.paragraph.shown < SHOWN
-                                && !texts.paragraph.start.ends_with(char::is_whitespace)
-                                && !replacement.starts_with(char::is_whitespace)
-                            {
-                                texts.paragraph.start.push(' ');
-                                texts.paragraph.shown += 1;
+            if has_actual {
+                if let Some((key, elem_lang, replacement)) =
+                    languages.actual_text(raw_owner, &leaf.marks)
+                {
+                    if let Some(lang) = elem_lang.filter(|&l| l != texts.language) {
+                        texts.start(lang, &languages);
+                    }
+                    if texts.declared.is_none() {
+                        continue;
+                    }
+                    let Some(place) = leaf.union() else {
+                        continue;
+                    };
+                    if seen_actual.insert(key) {
+                        let has_non_ws = replacement.chars().any(|c| !c.is_whitespace());
+                        match last.map_or(Between::Nothing, |last| between(last, place)) {
+                            Between::Nothing => {}
+                            Between::Space => {
+                                texts.paragraph.words.add(' ');
+                                if has_non_ws
+                                    && texts.paragraph.shown > 0
+                                    && texts.paragraph.shown < SHOWN
+                                    && !texts.paragraph.start.ends_with(char::is_whitespace)
+                                    && !replacement.starts_with(char::is_whitespace)
+                                {
+                                    texts.paragraph.start.push(' ');
+                                    texts.paragraph.shown += 1;
+                                }
                             }
+                            Between::End => texts.end_block(),
                         }
-                        Between::End => texts.end_block(),
-                    }
-                    if has_non_ws {
-                        texts.paragraph.has_actual = true;
+                        if has_non_ws {
+                            texts.paragraph.has_actual = true;
+                            texts.paragraph.bounds = union(texts.paragraph.bounds, place);
+                            for c in replacement.chars() {
+                                texts.paragraph.add(c);
+                            }
+                        } else {
+                            texts.paragraph.words.add(' ');
+                        }
+                    } else if texts.paragraph.shown > 0 && texts.paragraph.has_actual {
                         texts.paragraph.bounds = union(texts.paragraph.bounds, place);
-                        for c in replacement.chars() {
-                            texts.paragraph.add(c);
-                        }
-                    } else {
-                        texts.paragraph.words.add(' ');
                     }
-                } else if texts.paragraph.shown > 0 && texts.paragraph.has_actual {
-                    texts.paragraph.bounds = union(texts.paragraph.bounds, place);
+                    last = Some(place);
+                    continue;
                 }
-                last = Some(place);
-                continue;
             }
             if texts.declared.is_none() {
                 continue;

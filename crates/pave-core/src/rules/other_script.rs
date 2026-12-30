@@ -101,6 +101,15 @@ impl<'m> Languages<'m> {
         languages
     }
 
+    /// Fast check for whether a leaf with `owner` and `marks` has any non-empty `/ActualText`
+    /// replacement without allocating.
+    pub(super) fn has_actual_text(&self, owner: Option<usize>, marks: &[Arc<Mark>]) -> bool {
+        owner.and_then(|o| self.actual_text[o]).is_some()
+            || marks
+                .iter()
+                .any(|m| m.actual_text.as_deref().is_some_and(|t| !t.is_empty()))
+    }
+
     /// Outermost `/ActualText` covering a leaf owned by `owner` with `marks`, together with an
     /// optional language override when the replacement comes from a structure element.
     pub(super) fn actual_text<'a>(
@@ -291,6 +300,7 @@ pub fn check_other_scripts(
         let mut run = Run::default();
         let mut current = (UNDECLARED, None);
         let mut marks: Option<*const [Arc<Mark>]> = None;
+        let mut has_actual = false;
         let mut last: Option<Bounds> = None;
         let mut seen_actual: FastSet<ActualTextKey> = Default::default();
         for leaf in page.leaves.iter().filter(|leaf| is_read(leaf)) {
@@ -301,44 +311,47 @@ pub fn check_other_scripts(
                     report(std::mem::take(&mut run), &languages.all[current.0]);
                     current = next;
                 }
+                has_actual = languages.has_actual_text(current.1, &leaf.marks);
             }
-            if let Some((key, elem_lang, replacement)) =
-                languages.actual_text(current.1, &leaf.marks)
-            {
-                if let Some(lang) = elem_lang.filter(|&l| l != current.0) {
-                    report(std::mem::take(&mut run), &languages.all[current.0]);
-                    current.0 = lang;
-                }
-                let language = &languages.all[current.0];
-                let Some(usual) = language.scripts else {
-                    continue;
-                };
-                let Some(place) = leaf.union() else {
-                    continue;
-                };
-                if seen_actual.insert(key) {
-                    match last.map_or(Between::Nothing, |last| between(last, place)) {
-                        Between::Nothing => {}
-                        Between::Space => run.add(' ', None),
-                        Between::End => report(std::mem::take(&mut run), language),
+            if has_actual {
+                if let Some((key, elem_lang, replacement)) =
+                    languages.actual_text(current.1, &leaf.marks)
+                {
+                    if let Some(lang) = elem_lang.filter(|&l| l != current.0) {
+                        report(std::mem::take(&mut run), &languages.all[current.0]);
+                        current.0 = lang;
                     }
-                    for c in replacement.chars() {
-                        let script = Script::of(c);
-                        if let Some(script) = script {
-                            let is_usual = usual.has(script);
-                            if run.script.is_some() && (is_usual || !run.goes_on_with(script)) {
-                                report(std::mem::take(&mut run), language);
-                            }
-                            if is_usual {
-                                continue;
-                            }
-                            run.bounds = union(run.bounds, place);
+                    let language = &languages.all[current.0];
+                    let Some(usual) = language.scripts else {
+                        continue;
+                    };
+                    let Some(place) = leaf.union() else {
+                        continue;
+                    };
+                    if seen_actual.insert(key) {
+                        match last.map_or(Between::Nothing, |last| between(last, place)) {
+                            Between::Nothing => {}
+                            Between::Space => run.add(' ', None),
+                            Between::End => report(std::mem::take(&mut run), language),
                         }
-                        run.add(c, script);
+                        for c in replacement.chars() {
+                            let script = Script::of(c);
+                            if let Some(script) = script {
+                                let is_usual = usual.has(script);
+                                if run.script.is_some() && (is_usual || !run.goes_on_with(script)) {
+                                    report(std::mem::take(&mut run), language);
+                                }
+                                if is_usual {
+                                    continue;
+                                }
+                                run.bounds = union(run.bounds, place);
+                            }
+                            run.add(c, script);
+                        }
                     }
+                    last = Some(place);
+                    continue;
                 }
-                last = Some(place);
-                continue;
             }
             let language = &languages.all[current.0];
             let Some(usual) = language.scripts else {

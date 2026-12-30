@@ -145,16 +145,10 @@ fn continues_beside(left: &Line, right: &Line, same_style: bool) -> bool {
     }
 }
 
-/// Whether `element` is purely empty/whitespace with no non-text content (no forms, figures,
-/// tables, or annotations) and can safely be skipped when pairing consecutive sibling elements.
-fn is_ignorable_gap(
-    model: &StructureModel,
-    element: usize,
-    has_text: &impl Fn(usize) -> bool,
-) -> bool {
-    if has_text(element) {
-        return false;
-    }
+/// Whether an element already known to have no visible text holds no non-text structural content
+/// (no forms, figures, tables, or annotations) and can safely be skipped when pairing consecutive
+/// sibling elements.
+fn is_ignorable_empty(model: &StructureModel, element: usize) -> bool {
     let mut stack = vec![element];
     let mut seen = 0usize;
     while let Some(el) = stack.pop() {
@@ -660,25 +654,32 @@ pub(crate) fn check_heading_text(
     let inner = model.elements.iter().map(|e| e.kids.as_slice());
     let mut split_reported: std::collections::HashSet<usize> = std::collections::HashSet::new();
     for kids in std::iter::once(roots.as_slice()).chain(inner) {
-        let siblings: Vec<Option<usize>> = kids
-            .iter()
-            .filter_map(|kid| match *kid {
-                Kid::Element(el) => {
-                    let unwrapped = unwrap_single_wrapper(model, el);
-                    if is_ignorable_gap(model, unwrapped, &has_text) {
-                        None
-                    } else if has_text(unwrapped) {
-                        Some(Some(unwrapped))
-                    } else {
-                        // Keep non-text structural elements (such as Forms or Figures) as barriers.
-                        Some(None)
-                    }
+        // Both split-heading sibling cases require the second element of the pair (`next_el`) to
+        // be a heading with text. Scanning backwards only from each heading kid skips containers
+        // with no headings and avoids walking non-adjacent siblings.
+        for i in 1..kids.len() {
+            let Kid::Element(el) = kids[i] else {
+                continue;
+            };
+            let next_el = unwrap_single_wrapper(model, el);
+            if !is_heading(next_el) || !has_text(next_el) {
+                continue;
+            }
+            let mut first_el = None;
+            for prev in kids[..i].iter().rev() {
+                let Kid::Element(p) = *prev else {
+                    break;
+                };
+                let unwrapped = unwrap_single_wrapper(model, p);
+                if has_text(unwrapped) {
+                    first_el = Some(unwrapped);
+                    break;
                 }
-                Kid::Content(_) => Some(None),
-            })
-            .collect();
-        for pair in siblings.windows(2) {
-            let &[Some(first_el), Some(next_el)] = pair else {
+                if !is_ignorable_empty(model, unwrapped) {
+                    break;
+                }
+            }
+            let Some(first_el) = first_el else {
                 continue;
             };
             let level = |index: usize| model.elements[index].mapped.as_str();

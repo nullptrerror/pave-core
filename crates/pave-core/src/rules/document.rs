@@ -192,15 +192,13 @@ pub fn check_structure_kids(
     collector: &mut IssueCollector,
 ) {
     crate::rules::marked_ids::check_marked_identifiers(model, pages, collector);
-    let by_number: HashMap<u32, &crate::content_model::PageContent> = pages
+    let by_number: crate::fasthash::FastMap<u32, &crate::content_model::PageContent> = pages
         .iter()
         .filter(|p| p.unread.is_empty())
         .map(|p| (p.page_number, p))
         .collect();
-    let streams: HashMap<u32, HashSet<&Option<String>>> = by_number
-        .iter()
-        .map(|(&n, p)| (n, p.sequences.keys().map(|(stream, _)| stream).collect()))
-        .collect();
+    let mut streams: crate::fasthash::FastMap<u32, crate::fasthash::FastSet<&str>> =
+        Default::default();
     for repeated in &model.repeated {
         let (id, message) = if repeated.above {
             (
@@ -249,8 +247,16 @@ pub fn check_structure_kids(
             };
             let pc = by_number.get(page)?;
             let stream = stream.map(|(n, g)| format!("{n}:{g}"));
-            if stream.is_some() && !streams[page].contains(&stream) {
-                return None;
+            if let Some(ref stream_id) = stream {
+                let page_streams = streams.entry(*page).or_insert_with(|| {
+                    pc.sequences
+                        .keys()
+                        .filter_map(|(s, _)| s.as_deref())
+                        .collect()
+                });
+                if !page_streams.contains(stream_id.as_str()) {
+                    return None;
+                }
             }
             (!pc.sequences.contains_key(&(stream.clone(), *mcid))).then_some((*page, stream, *mcid))
         });

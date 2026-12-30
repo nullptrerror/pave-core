@@ -291,8 +291,21 @@ fn check_actual_text(
                 Option<usize>,
             ),
         > = BTreeMap::new();
+        let mut last_clean: Option<*const [Arc<Mark>]> = None;
         for leaf in &page.leaves {
             if leaf.artifact || leaf.marks.is_empty() {
+                continue;
+            }
+            let ptr = Arc::as_ptr(&leaf.marks);
+            if last_clean == Some(ptr) {
+                continue;
+            }
+            if !leaf.marks.iter().any(|m| {
+                m.actual_text
+                    .as_deref()
+                    .is_some_and(|t| t.bytes().any(|b| b >= FIRST))
+            }) {
+                last_clean = Some(ptr);
                 continue;
             }
             let owner = leaf

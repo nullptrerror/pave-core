@@ -220,8 +220,8 @@ impl<'a> Paragraph<'a> {
         if let Some(distance) = distance.filter(|_| is_as_high) {
             if distance > BREAK * self.least || self.gaps.is_empty() {
                 let is_start = !line.has_columns
-                    && ends_sentence(&line.text())
-                    && next.first.starts_sentence();
+                    && next.first.starts_sentence()
+                    && ends_sentence(&line.text());
                 next.starts_after = is_start.then_some(self.gaps.len());
             }
             self.gaps.push((height, distance));

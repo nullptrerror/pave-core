@@ -250,6 +250,14 @@ pub enum LogicalParent {
     Element(Option<String>, Option<usize>),
 }
 
+/// Borrowed logical parent of an element in the model, skipping `NonStruct` wrappers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LogicalParentRef<'a> {
+    Missing,
+    Root,
+    Element(Option<&'a str>, usize),
+}
+
 /// Standard `/Placement` layout attribute values (ISO 32000-1, Table 343).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Placement {
@@ -1098,22 +1106,36 @@ impl<'a> StructureModel<'a> {
         parse_id(id).is_some_and(|id| self.attached(id))
     }
 
+    /// The closest element above `index` that is no `NonStruct` wrapper, borrowing the
+    /// precomputed mapped type without re-reading `/S` or `/RoleMap`.
+    pub(crate) fn logical_parent_ref(&self, index: usize) -> LogicalParentRef<'_> {
+        let mut cur = index;
+        for _ in 0..256 {
+            let Some(parent) = self.elements[cur].parent else {
+                return LogicalParentRef::Root;
+            };
+            let el = &self.elements[parent];
+            let role = (!el.role.is_empty()).then_some(el.mapped.as_str());
+            if role != Some("NonStruct") {
+                return LogicalParentRef::Element(role, parent);
+            }
+            cur = parent;
+        }
+        LogicalParentRef::Missing
+    }
+
     /// The closest element above `index` that is no `NonStruct` wrapper.
     pub fn logical_parent(&self, index: usize) -> LogicalParent {
-        let mut node = self.node_of(index);
-        for _ in 0..256 {
-            let parent = match self.above(node) {
-                Above::Nothing => return LogicalParent::Missing,
-                Above::Root => return LogicalParent::Root,
-                Above::Element(parent) => parent,
-            };
-            let role = self.mapped_type(parent.dict);
-            if role.as_deref() != Some("NonStruct") {
-                return LogicalParent::Element(role, parent.index);
+        match self.logical_parent_ref(index) {
+            LogicalParentRef::Missing => LogicalParent::Missing,
+            LogicalParentRef::Root => LogicalParent::Root,
+            LogicalParentRef::Element(Some(role), parent) => {
+                LogicalParent::Element(Some(role.to_string()), Some(parent))
             }
-            node = parent;
+            LogicalParentRef::Element(None, parent) => {
+                LogicalParent::Element(self.mapped_type(self.dicts[parent]), Some(parent))
+            }
         }
-        LogicalParent::Missing
     }
 
     /// Collects attribute dictionaries from `/C` (ClassMap) and `/A` in precedence order.

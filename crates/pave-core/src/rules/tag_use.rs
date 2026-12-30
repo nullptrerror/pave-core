@@ -6,10 +6,65 @@
 //! and `/Placement` attribute.
 
 use crate::collector::IssueCollector;
-use crate::models::quoted;
-use crate::rules::document::STANDARD_TYPES;
-use crate::structure_model::{Above, Kid, LogicalParent, Placement, StructureModel};
-use std::collections::{HashMap, HashSet};
+use crate::fasthash::{FastMap, FastSet};
+use crate::structure_model::{Above, Kid, LogicalParentRef, Placement, StructureModel};
+
+/// Maps each PDF 1.7 standard structure type to its `nesting-<type>` check identifier without
+/// allocating. Returns `None` for non-standard types.
+fn nesting_check(role: &str) -> Option<&'static str> {
+    Some(match role {
+        "Document" => "nesting-Document",
+        "Part" => "nesting-Part",
+        "Art" => "nesting-Art",
+        "Sect" => "nesting-Sect",
+        "Div" => "nesting-Div",
+        "BlockQuote" => "nesting-BlockQuote",
+        "Caption" => "nesting-Caption",
+        "TOC" => "nesting-TOC",
+        "TOCI" => "nesting-TOCI",
+        "Index" => "nesting-Index",
+        "NonStruct" => "nesting-NonStruct",
+        "Private" => "nesting-Private",
+        "P" => "nesting-P",
+        "H" => "nesting-H",
+        "H1" => "nesting-H1",
+        "H2" => "nesting-H2",
+        "H3" => "nesting-H3",
+        "H4" => "nesting-H4",
+        "H5" => "nesting-H5",
+        "H6" => "nesting-H6",
+        "L" => "nesting-L",
+        "LI" => "nesting-LI",
+        "Lbl" => "nesting-Lbl",
+        "LBody" => "nesting-LBody",
+        "Table" => "nesting-Table",
+        "TR" => "nesting-TR",
+        "TH" => "nesting-TH",
+        "TD" => "nesting-TD",
+        "THead" => "nesting-THead",
+        "TBody" => "nesting-TBody",
+        "TFoot" => "nesting-TFoot",
+        "Span" => "nesting-Span",
+        "Quote" => "nesting-Quote",
+        "Note" => "nesting-Note",
+        "Reference" => "nesting-Reference",
+        "BibEntry" => "nesting-BibEntry",
+        "Code" => "nesting-Code",
+        "Link" => "nesting-Link",
+        "Annot" => "nesting-Annot",
+        "Ruby" => "nesting-Ruby",
+        "RB" => "nesting-RB",
+        "RT" => "nesting-RT",
+        "RP" => "nesting-RP",
+        "Warichu" => "nesting-Warichu",
+        "WT" => "nesting-WT",
+        "WP" => "nesting-WP",
+        "Figure" => "nesting-Figure",
+        "Formula" => "nesting-Formula",
+        "Form" => "nesting-Form",
+        _ => return None,
+    })
+}
 
 const UA: &[&str] = &["pdfua"];
 const UA_WCAG: &[&str] = &["pdfua", "wcag"];
@@ -60,12 +115,18 @@ fn unusual(role: &str) -> String {
 /// What is known about the parents seen so far, so that each is looked at once.
 #[derive(Default)]
 pub struct TagUse {
-    misplaced: HashMap<usize, HashSet<usize>>,
+    misplaced: FastMap<usize, FastSet<usize>>,
 }
 
 impl TagUse {
     /// Whether an element cannot stand where it does among the other parts of its parent.
     fn is_misplaced(&mut self, model: &StructureModel, parent: usize, index: usize) -> bool {
+        if !matches!(
+            model.elements[parent].mapped.as_str(),
+            "Table" | "Ruby" | "Warichu"
+        ) {
+            return false;
+        }
         let parts = self.misplaced.entry(parent);
         let parts = parts.or_insert_with(|| misplaced_parts(model, parent));
         parts.contains(&index)
@@ -79,31 +140,23 @@ pub fn check_tag_use(
     collector: &mut IssueCollector,
     tag_use: &mut TagUse,
 ) {
-    let role = model.elements[index].mapped.clone();
-    let role = role.as_str();
-    let check = format!("nesting-{role}");
-    if !STANDARD_TYPES.contains(&role) {
+    let role = model.elements[index].mapped.as_str();
+    let Some(check) = nesting_check(role) else {
         return;
-    }
-    let parent = model.logical_parent(index);
-    let parent_role = match &parent {
-        LogicalParent::Element(role, _) => role.as_deref().filter(|r| STANDARD_TYPES.contains(r)),
-        _ => None,
     };
-    let parent_index = match &parent {
-        LogicalParent::Element(_, index) => *index,
-        _ => None,
+    let parent = model.logical_parent_ref(index);
+    let (parent_role, parent_index) = match parent {
+        LogicalParentRef::Element(role, idx) => {
+            (role.filter(|r| nesting_check(r).is_some()), Some(idx))
+        }
+        _ => (None, None),
     };
     // A title of PDF 2.0 stands for a paragraph, but can hold several (ISO/TS 32005, Table 5).
     let is_title = parent_index.is_some_and(|p| model.elements[p].pdf2_type() == Some("Title"));
     let parent_role = parent_role.map(|role| if is_title { "Div" } else { role });
-    let root = matches!(parent, LogicalParent::Root);
-    let orphan = matches!(parent, LogicalParent::Missing | LogicalParent::Root);
-    let place = match &parent {
-        LogicalParent::Element(_, Some(parent)) => Some(model.in_element(*parent)),
-        LogicalParent::Element(Some(role), None) => Some(format!("In element {}", quoted(role))),
-        _ => None,
-    };
+    let root = matches!(parent, LogicalParentRef::Root);
+    let orphan = matches!(parent, LogicalParentRef::Missing | LogicalParentRef::Root);
+    let place = || parent_index.map(|p| model.in_element(p));
     let report = |collector: &mut IssueCollector, status, id: &str, message: &str, place| {
         let id = format!("{check}/{id}");
         // A list, a table, or a table of contents with wrong parts does not say how its content
@@ -116,10 +169,10 @@ pub fn check_tag_use(
         }
     };
     let warn = |collector: &mut IssueCollector, id: &str, message: &str| {
-        report(collector, "warning", id, message, place.clone())
+        report(collector, "warning", id, message, place())
     };
     let fail = |collector: &mut IssueCollector, id: &str, message: &str| {
-        report(collector, "failed", id, message, place.clone())
+        report(collector, "failed", id, message, place())
     };
     let is_block = |index: usize| model.placement(index) == Some(Placement::Block);
     let parent_block = || parent_index.is_some_and(is_block);
@@ -137,7 +190,7 @@ pub fn check_tag_use(
         } else if TEXT.contains(&role) && block && (within(PARAGRAPH) || within(INLINE)) {
             warn(collector, "inline-context", &unusual(role))
         } else {
-            collector.record_pass_of(&check, UA_WCAG)
+            collector.record_pass_of(check, UA_WCAG)
         }
         return;
     }
@@ -147,7 +200,7 @@ pub fn check_tag_use(
             if root {
                 // One of these may be the top of a fragment of a document (14.8.4.2).
                 if role != "BlockQuote" && model.roots.len() == 1 {
-                    return collector.record_pass_of(&check, UA_WCAG);
+                    return collector.record_pass_of(check, UA_WCAG);
                 }
                 return warn(collector, "at-root", &as_root(role));
             }
@@ -161,7 +214,7 @@ pub fn check_tag_use(
                     warn(collector, "inline-context", &unusual(role))
                 }
             } else {
-                collector.record_pass_of(&check, UA_WCAG)
+                collector.record_pass_of(check, UA_WCAG)
             }
         }
         "H" | "H1" | "H2" | "H3" | "H4" | "H5" | "H6" | "Index" | "L" | "Table" => {
@@ -176,7 +229,7 @@ pub fn check_tag_use(
                 _ => false,
             };
             if fits {
-                collector.record_pass_of(&check, UA_WCAG)
+                collector.record_pass_of(check, UA_WCAG)
             } else if p.is_some_and(|p| PARTS_ONLY.contains(&p)) {
                 fail(collector, "not-allowed", &not_allowed(role))
             } else if p.is_some_and(|p| PARAGRAPH.contains(&p)) {
@@ -186,7 +239,7 @@ pub fn check_tag_use(
                     warn(collector, "inline-context", &unusual(role))
                 }
             } else {
-                collector.record_pass_of(&check, UA_WCAG)
+                collector.record_pass_of(check, UA_WCAG)
             }
         }
         "LI" | "LBody" | "TR" | "TH" | "TD" | "THead" | "TBody" | "TFoot" | "TOCI" | "RB"
@@ -205,7 +258,7 @@ pub fn check_tag_use(
                 belongs && parent_index.is_some_and(|p| tag_use.is_misplaced(model, p, index));
             if misplaced {
                 let order = "but its parts cannot be in this order";
-                let place = place.map(|place| format!("{place}, {order}"));
+                let place = place().map(|place| format!("{place}, {order}"));
                 report(
                     collector,
                     "failed",
@@ -214,7 +267,7 @@ pub fn check_tag_use(
                     place,
                 )
             } else if belongs {
-                collector.record_pass_of(&check, UA_WCAG)
+                collector.record_pass_of(check, UA_WCAG)
             } else {
                 fail(collector, "not-allowed", &not_allowed(role))
             }
@@ -238,7 +291,7 @@ pub fn check_tag_use(
                     _ => false,
                 };
                 if allowed {
-                    collector.record_pass_of(&check, UA_WCAG)
+                    collector.record_pass_of(check, UA_WCAG)
                 } else {
                     fail(collector, "not-allowed", &not_allowed(role))
                 }
@@ -249,12 +302,12 @@ pub fn check_tag_use(
                     warn(collector, "unusual", &unusual(role))
                 }
             } else {
-                collector.record_pass_of(&check, UA_WCAG)
+                collector.record_pass_of(check, UA_WCAG)
             }
         }
         "Document" => {
             if matches!(model.above(model.node_of(index)), Above::Root) {
-                collector.record_pass_of(&check, UA_WCAG)
+                collector.record_pass_of(check, UA_WCAG)
             } else {
                 warn(
                     collector,
@@ -270,7 +323,7 @@ pub fn check_tag_use(
             if parent_role.is_some_and(|p| p != "LI" && PARTS_ONLY.contains(&p)) {
                 fail(collector, "not-allowed", &not_allowed(role))
             } else {
-                collector.record_pass_of(&check, UA_WCAG)
+                collector.record_pass_of(check, UA_WCAG)
             }
         }
         "P" => {
@@ -287,18 +340,18 @@ pub fn check_tag_use(
                     warn(collector, "unusual", &unusual(role))
                 }
             } else {
-                collector.record_pass_of(&check, UA_WCAG)
+                collector.record_pass_of(check, UA_WCAG)
             }
         }
         "Private" => {
             if orphan {
-                return collector.record_pass_of(&check, UA_WCAG);
+                return collector.record_pass_of(check, UA_WCAG);
             }
             match parent_role {
                 Some(p) if PARTS_ONLY.contains(&p) => {
                     fail(collector, "not-allowed", &not_allowed(role))
                 }
-                Some(_) => collector.record_pass_of(&check, UA_WCAG),
+                Some(_) => collector.record_pass_of(check, UA_WCAG),
                 None => {}
             }
         }
@@ -309,7 +362,7 @@ pub fn check_tag_use(
             let Some(p) = parent_role else { return };
             if PARTS_ONLY.contains(&p) {
                 if p == "TOC" {
-                    collector.record_pass_of(&check, UA_WCAG)
+                    collector.record_pass_of(check, UA_WCAG)
                 } else {
                     fail(collector, "not-allowed", &not_allowed(role))
                 }
@@ -320,7 +373,7 @@ pub fn check_tag_use(
                     warn(collector, "unusual", &unusual(role))
                 }
             } else {
-                collector.record_pass_of(&check, UA_WCAG)
+                collector.record_pass_of(check, UA_WCAG)
             }
         }
         _ => {}
@@ -353,10 +406,10 @@ pub(crate) fn kids_of(model: &StructureModel, parent: usize) -> Vec<usize> {
 
 /// The parts of a table, a ruby or a warichu that cannot stand where they do among the others
 /// (ISO 32000-1, Tables 337 and 338). What does not belong there at all is reported by itself.
-fn misplaced_parts(model: &StructureModel, parent: usize) -> HashSet<usize> {
+fn misplaced_parts(model: &StructureModel, parent: usize) -> FastSet<usize> {
     let mut parts = match model.elements[parent].mapped.as_str() {
         "Table" | "Ruby" | "Warichu" => parts(model, parent),
-        _ => return HashSet::new(),
+        _ => return FastSet::default(),
     };
     let table = model.elements[parent].mapped == "Table";
     if table {
