@@ -60,6 +60,7 @@
     "reading-order/fields-before-labels": "Tag each label directly before the Form element of its field so screen readers announce the question before the input.",
     "reading-order/fields-upwards": "Order the Form elements in the column from top to bottom so screen readers and the Tab key move down the form.",
     "reading-order/sidebar": "Check which paragraph the sidebar explains. Put its tag just before or after that paragraph if the text belongs there.",
+    "reading-order/table-cells": "Order the TH and TD elements in each table row from left to right (or right to left in right-to-left scripts) so screen readers follow the visual columns.",
     "reading-order": "Look at the order of the tags, and put them into the order in which a person would read the page.",
     "struct-parent": "Set `/P` of the structure element to the element that has it as a kid. Programs usually write this right when they save the file again.",
     "parent-tree": "Save the file again with a program that writes the whole `/ParentTree`. Pages with tagged content need `/StructParents`, tagged annotations need `/StructParent`, and the tree leads from these numbers to the structure elements.",

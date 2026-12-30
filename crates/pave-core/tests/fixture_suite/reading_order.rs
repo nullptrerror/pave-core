@@ -733,3 +733,223 @@ pub fn form_controls() -> Vec<u8> {
 
     d.finish()
 }
+
+/// Table rows whose cells jump backwards from right to left in tag order, including on a rotated
+/// page.
+pub fn table_cells() -> Vec<u8> {
+    let mut d = Doc::new();
+
+    // Page 1: a 4-column table with three out-of-order rows and one valid row.
+    let h1 = d.elem(None, "H1");
+    d.text(h1, 0, 72.0, 730.0, 18.0, "Quarterly shipments");
+    let table = d.elem(None, "Table");
+
+    // Row 1 (header): last column tagged first (col 4 -> col 1 -> col 2 -> col 3).
+    let header_row = d.elem(Some(table), "TR");
+    for (x, label) in [
+        (420.0, "Notes"),
+        (72.0, "Item"),
+        (200.0, "Units"),
+        (310.0, "Value"),
+    ] {
+        let th = d.elem(Some(header_row), "TH");
+        d.set(th, "A", dictionary! { "O" => "Table", "Scope" => "Column" });
+        d.text(th, 0, x, 680.0, 12.0, label);
+    }
+
+    // Row 2 (valid LTR row): must not be flagged.
+    let ok_row = d.elem(Some(table), "TR");
+    for (x, value) in [
+        (72.0, "Apples"),
+        (200.0, "120"),
+        (310.0, "$240"),
+        (420.0, "Fresh"),
+    ] {
+        let td = d.elem(Some(ok_row), "TD");
+        d.text(td, 0, x, 655.0, 12.0, value);
+    }
+
+    // Row 3: last cell tagged right after the first cell (col 1 -> col 4 -> col 2 -> col 3).
+    let swapped_row = d.elem(Some(table), "TR");
+    for (x, value) in [
+        (72.0, "Pears"),
+        (420.0, "Cold store"),
+        (200.0, "85"),
+        (310.0, "$190"),
+    ] {
+        let td = d.elem(Some(swapped_row), "TD");
+        let p = d.elem(Some(td), "P");
+        d.text(p, 0, x, 630.0, 12.0, value);
+    }
+
+    // Row 4: nested Span + cell border drawing with swapped trailing cell.
+    let styled_row = d.elem(Some(table), "TR");
+    let c1 = d.elem(Some(styled_row), "TD");
+    d.text(c1, 0, 72.0, 605.0, 12.0, "Plums");
+    let c4 = d.elem(Some(styled_row), "TD");
+    let c4_p = d.elem(Some(c4), "P");
+    let c4_span = d.elem(Some(c4_p), "Span");
+    d.text(c4_span, 0, 420.0, 605.0, 12.0, "Local");
+    let border_mcid = d.mcid(c4_span, 0);
+    d.draw(
+        0,
+        &format!("/Span <</MCID {border_mcid}>> BDC q 0 G 418 602 80 16 re S Q EMC"),
+    );
+    let c2 = d.elem(Some(styled_row), "TD");
+    d.text(c2, 0, 200.0, 605.0, 12.0, "60");
+    let c3 = d.elem(Some(styled_row), "TD");
+    d.text(c3, 0, 310.0, 605.0, 12.0, "$150");
+
+    // Page 2 (/Rotate 90): 3-column rotated table where data row jumps backwards visually.
+    let page = d.add_page();
+    turn(&mut d, page);
+    let h2 = d.elem(None, "H2");
+    text_up(&mut d, h2, page, 72, 72, "Rotated table");
+    let rtable = d.elem(None, "Table");
+    let rhead = d.elem(Some(rtable), "TR");
+    for (y, title) in [(72, "Region"), (220, "Count"), (360, "Status")] {
+        let th = d.elem(Some(rhead), "TH");
+        d.set(th, "A", dictionary! { "O" => "Table", "Scope" => "Column" });
+        text_up(&mut d, th, page, 120, y, title);
+    }
+    let rdata = d.elem(Some(rtable), "TR");
+    for (y, value) in [(72, "North"), (360, "Open"), (220, "42")] {
+        let td = d.elem(Some(rdata), "TD");
+        text_up(&mut d, td, page, 150, y, value);
+    }
+
+    d.finish()
+}
+
+/// Valid look-alike tables that must not trigger table-cell reading-order warnings.
+pub fn table_controls() -> Vec<u8> {
+    let mut d = Doc::new();
+
+    let h1 = d.elem(None, "H1");
+    d.text(h1, 0, 72.0, 740.0, 18.0, "Control tables");
+
+    // 1. Standard LTR table with THead/TBody, trailing spaces, border drawings, and an empty cell.
+    let t1 = d.elem(None, "Table");
+    let thead = d.elem(Some(t1), "THead");
+    let hr = d.elem(Some(thead), "TR");
+    for (x, title) in [
+        (72.0, "Date"),
+        (180.0, "City"),
+        (300.0, "Count"),
+        (410.0, "Note"),
+    ] {
+        let th = d.elem(Some(hr), "TH");
+        d.set(th, "A", dictionary! { "O" => "Table", "Scope" => "Column" });
+        d.text(th, 0, x, 700.0, 12.0, title);
+    }
+    let tbody = d.elem(Some(t1), "TBody");
+    let dr1 = d.elem(Some(tbody), "TR");
+    for (x, value) in [
+        (72.0, "08/20/2015      "),
+        (180.0, "Berkeley"),
+        (300.0, "39"),
+        (410.0, "Active"),
+    ] {
+        let td = d.elem(Some(dr1), "TD");
+        d.text(td, 0, x, 678.0, 12.0, value);
+    }
+    let dr2 = d.elem(Some(tbody), "TR");
+    let empty_row_vals = [
+        (72.0, Some("08/21/2015")),
+        (180.0, None),
+        (300.0, Some("56")),
+        (410.0, Some("Pending")),
+    ];
+    for (x, value) in empty_row_vals {
+        let td = d.elem(Some(dr2), "TD");
+        if let Some(v) = value {
+            d.text(td, 0, x, 656.0, 12.0, v);
+        }
+    }
+
+    // 2. Pure right-to-left monotonic table (all cells run right-to-left; zero rightward steps).
+    let t2 = d.elem(None, "Table");
+    let rtl_h = d.elem(Some(t2), "TR");
+    for (x, title) in [
+        (410.0, "Col 1"),
+        (300.0, "Col 2"),
+        (180.0, "Col 3"),
+        (72.0, "Col 4"),
+    ] {
+        let th = d.elem(Some(rtl_h), "TH");
+        d.set(th, "A", dictionary! { "O" => "Table", "Scope" => "Column" });
+        d.text(th, 0, x, 600.0, 12.0, title);
+    }
+    let rtl_r = d.elem(Some(t2), "TR");
+    for (x, value) in [(410.0, "10"), (300.0, "20"), (180.0, "30"), (72.0, "40")] {
+        let td = d.elem(Some(rtl_r), "TD");
+        d.text(td, 0, x, 578.0, 12.0, value);
+    }
+
+    // 3. Two-column table ordered right-to-left (fewer than 3 cells).
+    let t3 = d.elem(None, "Table");
+    let two_h = d.elem(Some(t3), "TR");
+    for (x, title) in [(300.0, "Right"), (72.0, "Left")] {
+        let th = d.elem(Some(two_h), "TH");
+        d.set(th, "A", dictionary! { "O" => "Table", "Scope" => "Column" });
+        d.text(th, 0, x, 520.0, 12.0, title);
+    }
+    let two_r = d.elem(Some(t3), "TR");
+    for (x, value) in [(300.0, "B"), (72.0, "A")] {
+        let td = d.elem(Some(two_r), "TD");
+        d.text(td, 0, x, 498.0, 12.0, value);
+    }
+
+    // 4. A TR whose cells wrap cleanly onto two separate vertical lines (zero vertical overlap).
+    let t4 = d.elem(None, "Table");
+    let wrap_h = d.elem(Some(t4), "TR");
+    for (x, y, title) in [
+        (72.0, 440.0, "First"),
+        (240.0, 440.0, "Second"),
+        (72.0, 416.0, "Third"),
+        (240.0, 416.0, "Fourth"),
+    ] {
+        let th = d.elem(Some(wrap_h), "TH");
+        d.set(th, "A", dictionary! { "O" => "Table", "Scope" => "Column" });
+        d.text(th, 0, x, y, 12.0, title);
+    }
+    let wrap_r = d.elem(Some(t4), "TR");
+    for (x, y, value) in [
+        (72.0, 386.0, "One"),
+        (240.0, 386.0, "Two"),
+        (72.0, 362.0, "Three"),
+        (240.0, 362.0, "Four"),
+    ] {
+        let td = d.elem(Some(wrap_r), "TD");
+        d.text(td, 0, x, y, 12.0, value);
+    }
+
+    // 5. Outer table with a nested table inside the middle cell (both tables in valid LTR order).
+    let outer = d.elem(None, "Table");
+    let outer_h = d.elem(Some(outer), "TR");
+    for (x, title) in [(72.0, "Group"), (200.0, "Details"), (420.0, "Total")] {
+        let th = d.elem(Some(outer_h), "TH");
+        d.set(th, "A", dictionary! { "O" => "Table", "Scope" => "Column" });
+        d.text(th, 0, x, 300.0, 12.0, title);
+    }
+    let outer_r = d.elem(Some(outer), "TR");
+    let od1 = d.elem(Some(outer_r), "TD");
+    d.text(od1, 0, 72.0, 270.0, 12.0, "Fruit");
+    let od2 = d.elem(Some(outer_r), "TD");
+    let inner = d.elem(Some(od2), "Table");
+    let inner_h = d.elem(Some(inner), "TR");
+    for (x, title) in [(200.0, "Kind"), (280.0, "Qty"), (340.0, "Cost")] {
+        let th = d.elem(Some(inner_h), "TH");
+        d.set(th, "A", dictionary! { "O" => "Table", "Scope" => "Column" });
+        d.text(th, 0, x, 270.0, 10.0, title);
+    }
+    let inner_r = d.elem(Some(inner), "TR");
+    for (x, value) in [(200.0, "Pear"), (280.0, "4"), (340.0, "$8")] {
+        let td = d.elem(Some(inner_r), "TD");
+        d.text(td, 0, x, 252.0, 10.0, value);
+    }
+    let od3 = d.elem(Some(outer_r), "TD");
+    d.text(od3, 0, 420.0, 270.0, 12.0, "$8");
+
+    d.finish()
+}

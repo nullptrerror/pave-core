@@ -131,6 +131,7 @@
     "parent-tree/entry-mismatch": 2,
     "parent-tree/mcid-missing": 2,
     "reading-order/across-columns": 2,
+    "reading-order/table-cells": 2,
     "reused-form/tagged-content": 2,
     "running-header/page-number": 2,
     "scanned-page/hidden-text": 2,

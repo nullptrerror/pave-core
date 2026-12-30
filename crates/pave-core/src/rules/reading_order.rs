@@ -103,6 +103,335 @@ pub fn check_reading_order(
         );
     }
     check_form_reading_order(ctx, model, pages, standards, collector);
+    check_table_reading_order(model, pages, standards, collector);
+}
+
+/// A non-empty table cell on a single page, in visual reading coordinates (`bounds`) and page
+/// space (`place`).
+struct TableCell {
+    element: usize,
+    bounds: Bounds,
+    place: Bounds,
+}
+
+enum CellExtract {
+    Empty,
+    MultiPage,
+    Rtl,
+    Cell(usize, TableCell),
+}
+
+/// Checks each `Table` row (`TR`) for cells tagged out of left-to-right order (ISO 14289-1, 7.2;
+/// WCAG 2.2, 1.3.2).
+///
+/// Only flags a single-page row with at least three text-bearing cells on the same visual line
+/// when at least one adjacent pair steps left-to-right and another jumps strictly right-to-left,
+/// so pure right-to-left tables, two-column tables, and vertically wrapped rows are never flagged.
+fn check_table_reading_order(
+    model: &StructureModel,
+    pages: &[PageContent],
+    standards: &[&str],
+    collector: &mut IssueCollector,
+) {
+    if !model.elements.iter().any(|e| e.mapped == "Table") {
+        return;
+    }
+    let numbers: FastMap<u32, usize> = pages.iter().map(|page| page.page_number).zip(0..).collect();
+    let mut rows: Vec<usize> = Vec::new();
+    let mut cell_elems: Vec<usize> = Vec::new();
+    let mut cells: Vec<TableCell> = Vec::new();
+    let mut seen_nodes: FastSet<usize> = Default::default();
+    let mut seen_sequences: FastSet<*const usize> = Default::default();
+    let mut stack: Vec<usize> = Vec::new();
+
+    for (table_idx, element) in model.elements.iter().enumerate() {
+        if element.mapped != "Table" {
+            continue;
+        }
+        rows.clear();
+        collect_table_rows(model, table_idx, &mut rows, &mut seen_nodes, &mut stack);
+        for &tr_idx in &rows {
+            cell_elems.clear();
+            collect_row_cells(model, tr_idx, &mut cell_elems, &mut seen_nodes, &mut stack);
+            if cell_elems.len() < 3 {
+                continue;
+            }
+            cells.clear();
+            let mut row_page: Option<usize> = None;
+            let mut skip_row = false;
+            for &cell_idx in &cell_elems {
+                match extract_table_cell(
+                    model,
+                    pages,
+                    &numbers,
+                    cell_idx,
+                    &mut seen_nodes,
+                    &mut seen_sequences,
+                    &mut stack,
+                ) {
+                    CellExtract::Empty => {}
+                    CellExtract::MultiPage | CellExtract::Rtl => {
+                        skip_row = true;
+                        break;
+                    }
+                    CellExtract::Cell(page_idx, cell) => {
+                        if row_page.is_some_and(|p| p != page_idx) {
+                            skip_row = true;
+                            break;
+                        }
+                        row_page = Some(page_idx);
+                        cells.push(cell);
+                    }
+                }
+            }
+            let Some(page_idx) = row_page.filter(|_| !skip_row && cells.len() >= 3) else {
+                continue;
+            };
+            let Some((prev_idx, next_idx)) = first_table_row_jump(&cells) else {
+                continue;
+            };
+            let prev = &cells[prev_idx];
+            let next = &cells[next_idx];
+            let prev_text = compact_snippet(
+                &start_of_text(model, prev.element, pages, 80),
+                LABEL_SNIPPET_CHARS,
+            );
+            let next_text = compact_snippet(
+                &start_of_text(model, next.element, pages, 80),
+                LABEL_SNIPPET_CHARS,
+            );
+            let context = if !prev_text.is_empty() && !next_text.is_empty() {
+                format!(
+                    "{} is read after {}, which is to its right",
+                    quoted(&next_text),
+                    quoted(&prev_text)
+                )
+            } else {
+                "A cell in this row is read after a cell to its right".to_string()
+            };
+            let place = Occurrence::at(Some(pages[page_idx].page_number), Some(next.place))
+                .in_element(next.element);
+            collector.add_issue(
+                "reading-order/table-cells",
+                "Cells in a table row are read out of left-to-right order; a person has to check the reading order",
+                "warning",
+                standards,
+                place.about(context),
+            );
+        }
+    }
+}
+
+/// Collects `TR` elements belonging directly to `table_idx` (including inside `THead`/`TBody`/
+/// `TFoot`) without descending into nested `Table` elements.
+fn collect_table_rows(
+    model: &StructureModel,
+    table_idx: usize,
+    rows: &mut Vec<usize>,
+    seen: &mut FastSet<usize>,
+    stack: &mut Vec<usize>,
+) {
+    seen.clear();
+    stack.clear();
+    seen.insert(table_idx);
+    for &kid in model.elements[table_idx].kids.iter().rev() {
+        if let Kid::Element(child) = kid {
+            stack.push(child);
+        }
+    }
+    while let Some(idx) = stack.pop() {
+        if !seen.insert(idx) {
+            continue;
+        }
+        let el = &model.elements[idx];
+        match el.mapped.as_str() {
+            "TR" => rows.push(idx),
+            "THead" | "TBody" | "TFoot" | "Div" | "NonStruct" | "Part" | "Sect" => {
+                for &kid in el.kids.iter().rev() {
+                    if let Kid::Element(child) = kid {
+                        stack.push(child);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Collects `TD`/`TH` cells belonging directly to `tr_idx` without descending into nested rows or
+/// tables.
+fn collect_row_cells(
+    model: &StructureModel,
+    tr_idx: usize,
+    cells: &mut Vec<usize>,
+    seen: &mut FastSet<usize>,
+    stack: &mut Vec<usize>,
+) {
+    seen.clear();
+    stack.clear();
+    seen.insert(tr_idx);
+    for &kid in model.elements[tr_idx].kids.iter().rev() {
+        if let Kid::Element(child) = kid {
+            stack.push(child);
+        }
+    }
+    while let Some(idx) = stack.pop() {
+        if !seen.insert(idx) {
+            continue;
+        }
+        let el = &model.elements[idx];
+        match el.mapped.as_str() {
+            "TD" | "TH" => cells.push(idx),
+            "Div" | "NonStruct" => {
+                for &kid in el.kids.iter().rev() {
+                    if let Kid::Element(child) = kid {
+                        stack.push(child);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Computes the union of visible non-whitespace glyph rectangles for string `i` of a text leaf.
+fn visible_string_bounds(leaf: &crate::content_model::Leaf, i: usize) -> Option<Bounds> {
+    if let (Some(cells), Some(glyphs)) = (leaf.glyph_rects.get(i), leaf.strings.get(i)) {
+        let mut area: Option<Bounds> = None;
+        for (glyph, cell) in glyphs.iter().zip(cells.iter()) {
+            let first = glyph.text.as_deref().and_then(|t| t.bytes().next());
+            let visible = first.is_some_and(|byte| byte.is_ascii_graphic() || !glyph.is_blank());
+            if visible && cell.is_finite() {
+                area = union(area, cell.in_order());
+            }
+        }
+        return area.filter(|b| b.width() > 0.0 && b.height() > 0.0);
+    }
+    let has_ink = text(leaf, i).any(|s| s.chars().any(|c| !c.is_whitespace()));
+    if !has_ink {
+        return None;
+    }
+    leaf.bounds(i)
+        .map(Bounds::in_order)
+        .filter(|b| b.is_finite() && b.width() > 0.0 && b.height() > 0.0)
+}
+
+/// Extracts visible text bounds and reading coordinates for a single `TD`/`TH` cell without
+/// descending into nested tables, figures, notes, or artifacts.
+fn extract_table_cell(
+    model: &StructureModel,
+    pages: &[PageContent],
+    numbers: &FastMap<u32, usize>,
+    cell_idx: usize,
+    seen_nodes: &mut FastSet<usize>,
+    seen_sequences: &mut FastSet<*const usize>,
+    stack: &mut Vec<usize>,
+) -> CellExtract {
+    seen_nodes.clear();
+    seen_sequences.clear();
+    stack.clear();
+    stack.push(cell_idx);
+
+    let mut page_slot: Option<usize> = None;
+    let mut place: Option<Bounds> = None;
+    let mut bounds: Option<Bounds> = None;
+
+    while let Some(idx) = stack.pop() {
+        if !seen_nodes.insert(idx) {
+            continue;
+        }
+        let element = &model.elements[idx];
+        for &kid in element.kids.iter().rev() {
+            match kid {
+                Kid::Element(child_idx) => {
+                    let child = &model.elements[child_idx];
+                    if child.mapped != "Table" && !skipped_for_forms(child) {
+                        stack.push(child_idx);
+                    }
+                }
+                Kid::Content(ci) => {
+                    let ContentRef::Mcid {
+                        page: Some(page_num),
+                        stream,
+                        mcid,
+                        ..
+                    } = &element.content[ci]
+                    else {
+                        continue;
+                    };
+                    let Some(&page_idx) = numbers.get(page_num) else {
+                        continue;
+                    };
+                    let page = &pages[page_idx];
+                    let stream = stream.map(|(n, g)| format!("{n}:{g}"));
+                    let Some(leaves) = page
+                        .sequences
+                        .get(&(stream, *mcid))
+                        .filter(|leaves| seen_sequences.insert(leaves.as_ptr()))
+                    else {
+                        continue;
+                    };
+                    for &leaf_idx in leaves {
+                        let leaf = &page.leaves[leaf_idx];
+                        if leaf.kind != LeafKind::Text || leaf.artifact {
+                            continue;
+                        }
+                        for i in 0..leaf.string_count() {
+                            if text(leaf, i).any(is_from_right) {
+                                return CellExtract::Rtl;
+                            }
+                            let Some(rect) = visible_string_bounds(leaf, i) else {
+                                continue;
+                            };
+                            if page_slot.is_some_and(|p| p != page_idx) {
+                                return CellExtract::MultiPage;
+                            }
+                            page_slot = Some(page_idx);
+                            place = union(place, rect);
+                            bounds = union(bounds, turned(&rect, page.rotation));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    match (page_slot, bounds, place) {
+        (Some(page_idx), Some(bounds), Some(place)) => CellExtract::Cell(
+            page_idx,
+            TableCell {
+                element: cell_idx,
+                bounds,
+                place,
+            },
+        ),
+        _ => CellExtract::Empty,
+    }
+}
+
+/// Returns `(prev_idx, next_idx)` for the first strict leftward jump between vertically overlapping
+/// consecutive cells in a row, provided at least one same-line step moves rightward.
+fn first_table_row_jump(cells: &[TableCell]) -> Option<(usize, usize)> {
+    const MIN_VERTICAL_OVERLAP: f64 = 0.25;
+    let mut rightward = 0usize;
+    let mut first_leftward: Option<(usize, usize)> = None;
+    for i in 1..cells.len() {
+        let prev = &cells[i - 1].bounds;
+        let next = &cells[i].bounds;
+        let min_h = prev.height().min(next.height());
+        let v_overlap = prev.top.min(next.top) - prev.bottom.max(next.bottom);
+        if min_h <= 0.0 || v_overlap < MIN_VERTICAL_OVERLAP * min_h {
+            continue;
+        }
+        if next.right <= prev.left {
+            if first_leftward.is_none() {
+                first_leftward = Some((i - 1, i));
+            }
+        } else if next.left >= prev.right - 2.0 && next.right > prev.right {
+            rightward += 1;
+        }
+    }
+    first_leftward.filter(|_| rightward >= 1)
 }
 
 /// A tagged text line on a page, in visual reading coordinates (`bounds`) and page space (`place`).
@@ -1155,5 +1484,51 @@ mod tests {
             0.0,
         );
         assert!(report.issues.is_empty(), "{:?}", report.issues);
+    }
+
+    #[test]
+    fn table_row_jump_distinguishes_swapped_rows_from_ltr_rtl_and_wrapped() {
+        let cell = |element, l, b, r, t| TableCell {
+            element,
+            bounds: Bounds::new(l, b, r, t),
+            place: Bounds::new(l, b, r, t),
+        };
+        let ltr = [
+            cell(1, 50.0, 600.0, 120.0, 612.0),
+            cell(2, 150.0, 600.0, 220.0, 612.0),
+            cell(3, 250.0, 600.0, 320.0, 612.0),
+        ];
+        assert_eq!(first_table_row_jump(&ltr), None);
+
+        let pure_rtl = [
+            cell(1, 250.0, 600.0, 320.0, 612.0),
+            cell(2, 150.0, 600.0, 220.0, 612.0),
+            cell(3, 50.0, 600.0, 120.0, 612.0),
+        ];
+        assert_eq!(first_table_row_jump(&pure_rtl), None);
+
+        let wrapped = [
+            cell(1, 50.0, 620.0, 120.0, 632.0),
+            cell(2, 200.0, 620.0, 270.0, 632.0),
+            cell(3, 50.0, 600.0, 120.0, 612.0),
+            cell(4, 200.0, 600.0, 270.0, 612.0),
+        ];
+        assert_eq!(first_table_row_jump(&wrapped), None);
+
+        let last_after_first = [
+            cell(1, 50.0, 600.0, 120.0, 612.0),
+            cell(2, 350.0, 600.0, 420.0, 612.0),
+            cell(3, 150.0, 600.0, 220.0, 612.0),
+            cell(4, 250.0, 600.0, 320.0, 612.0),
+        ];
+        assert_eq!(first_table_row_jump(&last_after_first), Some((1, 2)));
+
+        let last_first = [
+            cell(1, 350.0, 600.0, 420.0, 612.0),
+            cell(2, 50.0, 600.0, 120.0, 612.0),
+            cell(3, 150.0, 600.0, 220.0, 612.0),
+            cell(4, 250.0, 600.0, 320.0, 612.0),
+        ];
+        assert_eq!(first_table_row_jump(&last_first), Some((0, 1)));
     }
 }

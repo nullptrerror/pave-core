@@ -2850,6 +2850,58 @@ fn form_fields_out_of_order_are_a_warning() {
     assert_eq!(control_report.results.wcag.status, "passed");
 }
 
+/// Table rows whose cells jump backwards from right to left in tag order are warnings pointing to
+/// the first jumped-back cell in each affected row (ISO 14289-1, 7.2; WCAG 2.2, 1.3.2).
+#[test]
+fn table_cells_out_of_order_are_a_warning() {
+    let name = "reading-order-table-cells";
+    let found = listed("reading-order/table-cells", name);
+    assert_eq!(
+        found
+            .iter()
+            .map(|p| (
+                p["pageNumber"].as_i64().unwrap(),
+                p["context"].as_str().unwrap().to_string(),
+                p["element"]["path"].as_str().unwrap().to_string(),
+            ))
+            .collect::<Vec<_>>(),
+        [
+            (
+                1,
+                "\"Item\" is read after \"Notes\", which is to its right".to_string(),
+                "Document/Table[1]/TR[1]/TH[2]".to_string(),
+            ),
+            (
+                1,
+                "\"85\" is read after \"Cold store\", which is to its right".to_string(),
+                "Document/Table[1]/TR[3]/TD[3]".to_string(),
+            ),
+            (
+                1,
+                "\"60\" is read after \"Local\", which is to its right".to_string(),
+                "Document/Table[1]/TR[4]/TD[3]".to_string(),
+            ),
+            (
+                2,
+                "\"42\" is read after \"Open\", which is to its right".to_string(),
+                "Document/Table[2]/TR[2]/TD[3]".to_string(),
+            ),
+        ]
+    );
+    assert_eq!(whole(&found[0])[0..2], [1, 72]);
+
+    let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+    assert_eq!(report.results.wcag.status, "warning");
+    assert_eq!(report.results.pdfua.status, "warning");
+
+    // Valid look-alike controls emit zero reading-order findings and pass PDF/UA and WCAG.
+    let controls = "reading-order-table-controls";
+    assert!(findings_of("reading-order", controls).is_empty());
+    let control_report = Scanner::scan_bytes(&build(controls), controls, None).expect("scan");
+    assert_eq!(control_report.results.pdfua.status, "passed");
+    assert_eq!(control_report.results.wcag.status, "passed");
+}
+
 /// The page and the context of each place with a finding.
 fn contexts(id: &str, name: &str) -> Vec<(i64, String)> {
     let about = |place: &serde_json::Value| {

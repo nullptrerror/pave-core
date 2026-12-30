@@ -1,0 +1,184 @@
+{
+  "schemaVersion": "2.1",
+  "detail": "compact",
+  "document": {
+    "fileName": "reading-order-table-cells.pdf",
+    "pages": 2,
+    "sizeBytes": 12686
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "warning",
+      "counts": {
+        "passed": 230,
+        "warned": 4,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "warning",
+      "version": "2.2",
+      "level": "AA",
+      "counts": {
+        "passed": 151,
+        "warned": 4,
+        "failed": 0
+      },
+      "coverage": {
+        "partlyChecked": [
+          "1.3.1",
+          "1.3.2",
+          "1.4.3",
+          "2.4.2",
+          "3.1.1",
+          "3.1.2"
+        ],
+        "nothingToCheck": [
+          "1.1.1",
+          "1.2.1",
+          "1.2.2",
+          "1.2.3",
+          "1.2.5",
+          "1.4.2",
+          "2.4.3",
+          "2.4.4",
+          "3.2.1",
+          "4.1.2"
+        ],
+        "notChecked": [
+          "1.2.4",
+          "1.3.3",
+          "1.3.4",
+          "1.3.5",
+          "1.4.1",
+          "1.4.4",
+          "1.4.5",
+          "1.4.10",
+          "1.4.11",
+          "1.4.12",
+          "1.4.13",
+          "2.1.1",
+          "2.1.2",
+          "2.1.4",
+          "2.2.1",
+          "2.2.2",
+          "2.3.1",
+          "2.4.1",
+          "2.4.5",
+          "2.4.6",
+          "2.4.7",
+          "2.4.11",
+          "2.5.1",
+          "2.5.2",
+          "2.5.3",
+          "2.5.4",
+          "2.5.7",
+          "2.5.8",
+          "3.2.2",
+          "3.2.3",
+          "3.2.4",
+          "3.2.6",
+          "3.3.1",
+          "3.3.2",
+          "3.3.3",
+          "3.3.4",
+          "3.3.7",
+          "3.3.8",
+          "4.1.3"
+        ]
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 13,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "reading-order/table-cells",
+      "caption": "Cells in a table row are read out of left-to-right order; a person has to check the reading order",
+      "status": "warning",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.2",
+        "Matterhorn 09-001",
+        "WCAG 2.2, 1.3.2 (A)"
+      ],
+      "occurrenceCount": 4,
+      "pages": {
+        "1": 3,
+        "2": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 677.6,
+            "right": 100.8,
+            "top": 689.6
+          },
+          "context": "\"Item\" is read after \"Notes\", which is to its right",
+          "element": {
+            "path": "Document/Table[1]/TR[1]/TH[2]",
+            "objectNumber": 12
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 200.0,
+            "bottom": 627.6,
+            "right": 214.4,
+            "top": 639.6
+          },
+          "context": "\"85\" is read after \"Cold store\", which is to its right",
+          "element": {
+            "path": "Document/Table[1]/TR[3]/TD[3]",
+            "objectNumber": 25
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 200.0,
+            "bottom": 602.6,
+            "right": 214.4,
+            "top": 614.6
+          },
+          "context": "\"60\" is read after \"Local\", which is to its right",
+          "element": {
+            "path": "Document/Table[1]/TR[4]/TD[3]",
+            "objectNumber": 34
+          }
+        },
+        {
+          "pageNumber": 2,
+          "bounds": {
+            "left": 140.4,
+            "bottom": 220.0,
+            "right": 152.4,
+            "top": 234.4
+          },
+          "context": "\"42\" is read after \"Open\", which is to its right",
+          "element": {
+            "path": "Document/Table[2]/TR[2]/TD[3]",
+            "objectNumber": 46
+          }
+        }
+      ]
+    }
+  ]
+}
