@@ -6634,6 +6634,33 @@ fn placeholders_are_no_descriptions() {
         ]
     );
     assert_eq!(
+        contexts("alt-quality/placeholder", "text-alt-placeholders-more"),
+        [
+            "The text is \"Chart\"",
+            "The text is \"Diagram\"",
+            "The text is \"Thumbnail Image\"",
+            "The text is \"Cattura10\"",
+        ]
+    );
+    assert_eq!(
+        contexts("alt-quality/looks-generated", "text-alt-placeholders-more"),
+        [
+            "The text is \"Screenshot 2026-01-01 at 10.00.00.png\"",
+            "The text is \"quarterly results (2).jpg\"",
+        ]
+    );
+    assert_eq!(
+        contexts("alt-quality/placeholder", "text-alt-placeholders-controls"),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        contexts(
+            "alt-quality/looks-generated",
+            "text-alt-placeholders-controls"
+        ),
+        Vec::<String>::new()
+    );
+    assert_eq!(
         contexts("field-name-quality/placeholder", "annot-field-placeholders"),
         [
             "The name is \"undefined\"",
@@ -6662,6 +6689,8 @@ fn placeholders_are_no_descriptions() {
     );
     for name in [
         "text-alt-placeholders",
+        "text-alt-placeholders-more",
+        "text-alt-placeholders-controls",
         "annot-field-placeholders",
         "annot-field-placeholders-more",
         "annot-field-placeholders-controls",

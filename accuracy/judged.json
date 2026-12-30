@@ -320,6 +320,138 @@
         "is": "right"
       }
     ],
+    "alt-quality/placeholder": [
+      {
+        "file": "WorldHealthOrganization/who-iris/uploads/wpr-rdo-2020-003-eng/iris-capture/Publication-and-information-products-style-guide.pdf",
+        "page": 1,
+        "bounds": [
+          39,
+          951,
+          133,
+          1017
+        ],
+        "element": ".../NonStruct/NonStruct[2]/NonStruct[2]/NonStruct/NonStruct[2]/NonStruct[1]/NonStruct/Figure",
+        "is": "right",
+        "why": "Cover thumbnail of the style guide uses generic template Alt=\"Thumbnail Image\"."
+      },
+      {
+        "file": "italia/pianotriennale-ict.italia.it/assets/pdf/2017-2019/all_3-Quadro_sinottico_spesa_PAC.pdf",
+        "page": 7,
+        "bounds": [
+          184,
+          312,
+          384,
+          624
+        ],
+        "element": "Document/Figure[2]",
+        "is": "right",
+        "why": "Stacked ICT spending bar chart uses Italian Snipping Tool default Alt=\"Cattura10\"."
+      },
+      {
+        "file": "WorldHealthOrganization/who-iris/uploads/who-pub-tps-931/iris-capture/WHO-editorial-style-manual-info.pdf",
+        "page": 2,
+        "bounds": [
+          60,
+          1031,
+          154,
+          1163
+        ],
+        "element": "Document/NonStruct/NonStruct/NonStruct[2]/NonStruct[2]/NonStruct[3]/NonStruct[2]/Figure",
+        "is": "right",
+        "why": "Book cover image uses generic template Alt=\"Thumbnail Image\"."
+      },
+      {
+        "file": "WorldHealthOrganization/who-iris/uploads/9789241548960-eng/iris-capture/WHO-handbook-for-guideline-development-info.pdf",
+        "page": 2,
+        "bounds": [
+          60,
+          247,
+          154,
+          386
+        ],
+        "element": "Document/NonStruct/NonStruct/NonStruct[2]/NonStruct[2]/NonStruct[3]/NonStruct[2]/Figure",
+        "is": "right",
+        "why": "WHO Handbook PDF cover uses generic template Alt=\"Thumbnail Image\"."
+      },
+      {
+        "file": "GSA/CFO.gov/assets/files/M_23-06-Appendix-D_final.pdf",
+        "page": 6,
+        "bounds": [
+          45,
+          336,
+          157,
+          393
+        ],
+        "element": "Part[5]/Sect/Figure[9]",
+        "is": "right",
+        "why": "Table section cell \"Responsibilities\" is tagged as a Figure with generic Alt=\"Chart\"."
+      },
+      {
+        "file": "italia/pianotriennale-ict.italia.it/assets/pdf/2017-2019/all_3-Quadro_sinottico_spesa_PAC.pdf",
+        "page": 19,
+        "bounds": [
+          57,
+          438,
+          518,
+          447
+        ],
+        "element": "Document/Figure[9]",
+        "is": "right",
+        "why": "Horizontal bar chart of ICT physical infrastructure spending uses Snipping Tool default Alt=\"Cattura16\"."
+      },
+      {
+        "file": "WorldHealthOrganization/who-iris/uploads/9789241548960-eng/iris-capture/WHO-handbook-for-guideline-development-info.pdf",
+        "page": 3,
+        "bounds": [
+          60,
+          1022,
+          154,
+          1163
+        ],
+        "element": "Document/NonStruct/NonStruct/NonStruct[2]/NonStruct[2]/NonStruct[3]/NonStruct[8]/Figure",
+        "is": "right",
+        "why": "Chapter 15 PDF preview image uses generic template Alt=\"Thumbnail Image\"."
+      },
+      {
+        "file": "GSA/CFO.gov/assets/files/M_23-06-Appendix-D_final.pdf",
+        "page": 6,
+        "bounds": [
+          45,
+          452,
+          157,
+          498
+        ],
+        "element": "Part[5]/Sect/Figure[7]",
+        "is": "right",
+        "why": "Table section cell \"FFMIA Compliance\" is tagged as a Figure with generic Alt=\"Chart\"."
+      },
+      {
+        "file": "WorldHealthOrganization/who-iris/uploads/9789241548960-eng/iris-capture/WHO-handbook-for-guideline-development-info.pdf",
+        "page": 2,
+        "bounds": [
+          60,
+          71,
+          154,
+          212
+        ],
+        "element": "Document/NonStruct/NonStruct/NonStruct[2]/NonStruct[2]/NonStruct[3]/NonStruct[5]/Figure",
+        "is": "right",
+        "why": "Chapter 14 PDF preview image uses generic template Alt=\"Thumbnail Image\"."
+      },
+      {
+        "file": "GSA/CFO.gov/assets/files/M_23-06-Appendix-D_final.pdf",
+        "page": 6,
+        "bounds": [
+          347,
+          661,
+          576,
+          692
+        ],
+        "element": "Part[5]/Sect/Figure[4]",
+        "is": "right",
+        "why": "Table header cell \"Purpose of Revision\" is tagged as a Figure with generic Alt=\"Chart\"."
+      }
+    ],
     "artifact-text/in-body": [
       {
         "file": "UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/ClipPathLetterFilter-Test1.pdf",

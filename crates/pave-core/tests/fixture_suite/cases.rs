@@ -3639,6 +3639,36 @@ fixtures! { text;
         }
         d.finish()
     };
+    "text-alt-placeholders-more" => "Figures with generic graphic-type placeholders (Chart, Diagram, Thumbnail Image, Cattura10) and spaced image file names", || {
+        let mut d = basic();
+        let texts = [
+            "Chart",
+            "Diagram",
+            "Thumbnail Image",
+            "Cattura10",
+            "Screenshot 2026-01-01 at 10.00.00.png",
+            "quarterly results (2).jpg",
+        ];
+        for (text, y) in texts.into_iter().zip([620.0, 530.0, 440.0, 350.0, 260.0, 170.0]) {
+            d.figure(None, 0, 72.0, y, Some(text));
+        }
+        d.finish()
+    };
+    "text-alt-placeholders-controls" => "valid Figures with descriptive alt text mentioning charts, diagrams, logos, bullets, or file extensions in prose", || {
+        let mut d = basic();
+        let texts = [
+            "Chart of quarterly sales",
+            "Diagram showing the three steps",
+            "Logo",
+            "bullet",
+            "Seal",
+            "Dialog box prompting the user to save the exported chart image as report.png",
+        ];
+        for (text, y) in texts.into_iter().zip([620.0, 530.0, 440.0, 350.0, 260.0, 170.0]) {
+            d.figure(None, 0, 72.0, y, Some(text));
+        }
+        d.finish()
+    };
     "text-actualtext-gibberish" => "a Span whose ActualText is letters in no language", || {
         let mut d = basic(); let p = d.elem(None, "P"); let s = d.elem(Some(p), "Span"); d.set(s, "ActualText", text_string("xqzv bnmt kplr"));
         d.text(s, 0, 72.0, 620.0, 12.0, "Text"); d.finish()

@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**633 of 652 judged places are right (97.1 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
+**643 of 662 judged places are right (97.1 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -159,7 +159,8 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `actual-text/blank` | 1 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
 | `actual-text/private-use` | 6 | 296 | 10 | 0 | 0 | 0 | 0 | 0 |
-| `alt-quality/looks-generated` | 14 | 25 | 15 | 0 | 0 | 0 | 0 | 0 |
+| `alt-quality/looks-generated` | 14 | 29 | 15 | 0 | 0 | 0 | 0 | 0 |
+| `alt-quality/placeholder` | 5 | 24 | 10 | 0 | 0 | 0 | 0 | 0 |
 | `artifact-text/in-body` | 15 | 191 | 13 | 2 | 1 | 1 | 0 | 0 |
 | `bookmark-destination/missing` | 1 | 2 | 1 | 0 | 0 | 0 | 0 | 0 |
 | `change-on-input/unexpected` | 1 | 1 | 0 | 0 | 1 | 0 | 0 | 0 |
@@ -524,7 +525,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-30 | warn when side-by-side non-table blocks in a horizontal row are tagged out of order | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 633 of 633 | 19 of 70 | 112 of 144 | 276 of 364 |
+| 2026-12-30 | recognise more generic figure placeholder alt texts and spaced image file names | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 643 of 643 | 19 of 70 | 112 of 144 | 276 of 364 |
+| 2026-12-30 | [warn when side-by-side non-table blocks in a horizontal row are tagged out of order](https://github.com/nullptrerror/pave-core/commit/fc1120b) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 633 of 633 | 19 of 70 | 112 of 144 | 276 of 364 |
 | 2026-12-30 | [warn on decorative lines of repeated characters, fill-in blanks, and dot leaders](https://github.com/nullptrerror/pave-core/commit/73d8290) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 623 of 623 | 19 of 70 | 112 of 144 | 276 of 364 |
 | 2026-12-30 | [recognise repeated hollow-circle 'o' bullets in list-numbering/other-bullet](https://github.com/nullptrerror/pave-core/commit/8f03b4c) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 593 of 593 | 19 of 70 | 110 of 144 | 275 of 364 |
 | 2026-12-30 | [detect untagged body labels in single-item lists with explicit ListNumbering](https://github.com/nullptrerror/pave-core/commit/5c84385) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 590 of 590 | 19 of 70 | 110 of 144 | 275 of 364 |

@@ -48,7 +48,7 @@ pub fn check_tags(
                 .text_entry(index, b"Alt")
                 .filter(|a| !a.trim().is_empty())
             {
-                if looks_generated(alt.trim()) {
+                if looks_like_alt_file(alt.trim()) {
                     collector.add_element_issue_with(
                         model,
                         index,
@@ -87,7 +87,7 @@ fn check_figure(model: &StructureModel, index: usize, collector: &mut IssueColle
     match alt.as_deref().map(str::trim) {
         Some(text) if !text.is_empty() => {
             collector.record_pass_of("figure-alt", UA_WCAG);
-            let found = if looks_generated(text) {
+            let found = if looks_like_alt_file(text) {
                 Some((
                     "alt-quality/looks-generated",
                     "Alternative text looks like a file name or path",
@@ -725,6 +725,43 @@ pub fn looks_generated(text: &str) -> bool {
             (3..=4).contains(&ext.len()) && ext.bytes().all(|b| b.is_ascii_alphanumeric())
         });
     drive || file_protocol || computer || file_name
+}
+
+/// Image file extensions commonly inserted as raw file names by authoring tools when exporting
+/// figures without real alternative text.
+const IMAGE_EXTENSIONS: &[&str] = &[
+    "png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff", "webp", "svg", "eps", "wmf", "emf", "heic",
+    "avif", "ico", "psd",
+];
+
+/// Whether an element's `/Alt` text looks like an auto-generated file path or image file name,
+/// including image file names that contain spaces (such as `"Screenshot 2026-01-01.png"`).
+fn looks_like_alt_file(text: &str) -> bool {
+    let text = text.trim_matches(|c: char| c.is_whitespace() || c == '\0');
+    if looks_generated(text) {
+        return true;
+    }
+    if text.len() > 120 || text.contains(['\n', '\r', '\t']) {
+        return false;
+    }
+    let Some((stem, ext)) = text.rsplit_once('.') else {
+        return false;
+    };
+    if !IMAGE_EXTENSIONS
+        .iter()
+        .any(|known| ext.eq_ignore_ascii_case(known))
+    {
+        return false;
+    }
+    if stem.is_empty()
+        || stem.ends_with(char::is_whitespace)
+        || stem.ends_with('.')
+        || stem.contains([':', ';', '?', '!', ',', '"'])
+    {
+        return false;
+    }
+    // Keep genuine multi-sentence or prose descriptions that happen to end with a file name quiet.
+    stem.split_whitespace().count() <= 8
 }
 
 /// Validates structural ParentTree entries for every structure element's MCID and OBJR kids.

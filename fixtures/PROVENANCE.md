@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **622**
+Total fixtures: **624**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -521,6 +521,8 @@ Total fixtures: **622**
 | `pdfs/tags-used-as-root.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | elements of 25 types directly under the StructTreeRoot |
 | `pdfs/text-actualtext-gibberish.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Span whose ActualText is letters in no language |
 | `pdfs/text-alt-gibberish.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Figure whose alternate text is letters in no language |
+| `pdfs/text-alt-placeholders-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid Figures with descriptive alt text mentioning charts, diagrams, logos, bullets, or file extensions in prose |
+| `pdfs/text-alt-placeholders-more.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Figures with generic graphic-type placeholders (Chart, Diagram, Thumbnail Image, Cattura10) and spaced image file names |
 | `pdfs/text-alt-placeholders.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | four Figures whose alternate text is a placeholder, and one whose alternate text is a number |
 | `pdfs/text-artifact-in-tagged-unparsable.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an artifact nested in a tagged paragraph on a page whose content stream violates operator state rules (f* without a path) |
 | `pdfs/text-artifact-in-tagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an artifact nested in a tagged paragraph |

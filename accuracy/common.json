@@ -104,6 +104,7 @@
     "parent-tree/page-key-missing": 6,
     "role-map-standard/remapped": 6,
     "tagged-nesting/inside-artifact": 6,
+    "alt-quality/placeholder": 5,
     "content-placement/not-allowed": 5,
     "field-name-language/undetermined": 5,
     "font-widths/mismatch": 5,
