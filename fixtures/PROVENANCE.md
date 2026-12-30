@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **614**
+Total fixtures: **616**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -317,6 +317,8 @@ Total fixtures: **614**
 | `pdfs/list-labels-in-body-more.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | lists whose labels sit in LBody as /ActualText bullet images (with a trailing empty item), after blank Lbl elements, as Word circle bullets, as hierarchical dotted numbers, and as Wingdings diamonds (ISO 32000-1, Table 336) |
 | `pdfs/list-labels-in-body.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a list whose items start with 1. and 2. and a list whose items start with a bullet, all in the LBody elements (ISO 32000-1, Table 336) |
 | `pdfs/list-labels-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | lists with bullets and the right ListNumbering or none, and lists without labels: plain text, years, one item |
+| `pdfs/list-labels-single-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid single-item list controls: unattributed list, ListNumbering None, tagged Lbl, year, decimal measurement, mismatched style, plain letter o, and bare label |
+| `pdfs/list-labels-single.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | single-item lists whose explicit ListNumbering style matches an untagged label left inside LBody (ISO 32000-1, Table 336) |
 | `pdfs/list-numbering-disc.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a list with the labels 1. and 2. whose ListNumbering is Disc (ISO 14289-1, 7.6) |
 | `pdfs/list-numbering-missing-untagged-labels.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a list without Lbl elements and ListNumbering whose items start with (a), (b), and (c) (ISO 14289-1, 7.6) |
 | `pdfs/list-numbering-missing.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a list with the labels 1. and 2. that has no ListNumbering (ISO 14289-1, 7.6) |

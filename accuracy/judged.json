@@ -2980,6 +2980,19 @@
         ],
         "element": "Document/L[1]/LI[4]/LBody/L",
         "is": "right"
+      },
+      {
+        "file": "pdf-association/safedocs/CompactedSyntax/CompactedPDFSyntaxMatrix.pdf",
+        "page": 1,
+        "bounds": [
+          42,
+          492,
+          94,
+          505
+        ],
+        "element": "Document/Table/TBody/TR[7]/TH/L",
+        "is": "right",
+        "why": "Single-item L with ListNumbering=Decimal places its \"7.\" label inside LBody without an Lbl element."
       }
     ],
     "list-tagging/paragraphs": [

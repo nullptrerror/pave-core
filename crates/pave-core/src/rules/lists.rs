@@ -597,7 +597,7 @@ fn labels_in_bodies(
             .kid_elements(item)
             .any(|kid| is(kid, "Lbl") && is_non_blank_label(model, kid, pages))
     };
-    if all_items.len() < 2 || all_items.iter().any(has_label) {
+    if all_items.is_empty() || all_items.iter().any(has_label) {
         return None;
     }
     let texts: Vec<String> = all_items
@@ -607,12 +607,35 @@ fn labels_in_bodies(
             item_has_body_content(model, item, &text).then_some(text)
         })
         .collect();
+    if texts.len() == 1 {
+        let own = own_numbering(model, index)?;
+        let text = trimmed(&texts[0]);
+        if let Some(style) = Style::ALL.into_iter().find(|s| s.name() == own) {
+            let label = Label::untagged(text)?;
+            let rest = text.strip_prefix(&label.text)?;
+            let has_body = rest.starts_with(char::is_whitespace) && !trimmed(rest).is_empty();
+            let valid = label.has_punctuation()
+                && has_body
+                && style.value(label.number()).is_some_and(|v| v <= 999);
+            return valid.then(|| format!("The item starts with {}", label.text));
+        }
+        if matches!(own.as_str(), "Disc" | "Circle" | "Square") {
+            let mut chars = text.chars();
+            let first = chars.next()?;
+            return (is_bullet(first) && !trimmed(chars.as_str()).is_empty())
+                .then(|| "The item starts with a bullet".to_string());
+        }
+        return None;
+    }
     if texts.len() < 2 {
         return None;
     }
     if let Some(labels) = labels {
         if Count::of(labels).and_then(|c| c.style()).is_some() {
-            return Some(format!("{} and {}", labels[0].text, labels[1].text));
+            return Some(format!(
+                "The items start with {} and {}",
+                labels[0].text, labels[1].text
+            ));
         }
     }
     if let Some(body_labels) = texts
@@ -622,7 +645,7 @@ fn labels_in_bodies(
     {
         if Count::of(&body_labels).and_then(|c| c.style()).is_some() {
             return Some(format!(
-                "{} and {}",
+                "The items start with {} and {}",
                 body_labels[0].text, body_labels[1].text
             ));
         }
@@ -633,12 +656,15 @@ fn labels_in_bodies(
         .collect::<Option<Vec<_>>>()
     {
         if DottedLabel::sequential(&dotted) {
-            return Some(format!("{} and {}", dotted[0].text, dotted[1].text));
+            return Some(format!(
+                "The items start with {} and {}",
+                dotted[0].text, dotted[1].text
+            ));
         }
     }
     let first = body_bullet(&texts[0])?;
     let is_list = texts[1..].iter().all(|t| body_bullet(t) == Some(first));
-    is_list.then(|| "a bullet".to_string())
+    is_list.then(|| "The items start with a bullet".to_string())
 }
 
 /// Says how `ListNumbering` and the bullets of the list `index` differ.
@@ -694,9 +720,9 @@ pub fn check_list_numbering(
             }
         }
         let labels = labels(model, index, pages);
-        if let Some(start) = labels_in_bodies(model, index, pages, labels.as_deref()) {
+        if let Some(context) = labels_in_bodies(model, index, pages, labels.as_deref()) {
             let place = Occurrence {
-                context: Some(format!("The items start with {start}")),
+                context: Some(context),
                 ..model.location(index)
             };
             collector.add_issue(

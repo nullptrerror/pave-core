@@ -3570,12 +3570,46 @@ fn labels_of_list_items_are_tagged_and_named() {
     for name in [
         "list-labels-ok",
         "list-labels-controls",
+        "list-labels-single-controls",
         "list-numbering-ok",
         "struct-list-ok",
     ] {
         assert_eq!(findings_of("list-label", name), [], "{name}");
         assert_eq!(findings_of("list-numbering", name), [], "{name}");
     }
+}
+
+#[test]
+fn single_item_lists_with_explicit_numbering_check_body_labels() {
+    let name = "list-labels-single";
+    let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+    let issue = report
+        .issues
+        .iter()
+        .find(|i| i.id == "list-label/in-body")
+        .expect("list-label/in-body");
+    let contexts: Vec<_> = issue
+        .occurrences
+        .iter()
+        .filter_map(|o| o.context.as_deref())
+        .collect();
+    assert_eq!(
+        contexts,
+        [
+            "The item starts with 11.",
+            "The item starts with IV.",
+            "The item starts with b)",
+            "The item starts with a bullet",
+        ]
+    );
+    assert_eq!(report.results.pdfua.status, "passed");
+    assert_eq!(report.results.wcag.status, "passed");
+
+    let controls = "list-labels-single-controls";
+    assert_eq!(findings_of("list-label", controls), []);
+    let ctrl_report = Scanner::scan_bytes(&build(controls), controls, None).expect("scan");
+    assert_eq!(ctrl_report.results.pdfua.status, "passed");
+    assert_eq!(ctrl_report.results.wcag.status, "passed");
 }
 
 /// Matterhorn 16-003: a list is tagged as one list. Bullets and numbers that count upwards show

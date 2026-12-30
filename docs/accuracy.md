@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**589 of 608 judged places are right (96.9 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
+**590 of 609 judged places are right (96.9 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -178,7 +178,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `link-color/similar` | 8 | 82 | 10 | 0 | 1 | 0 | 0 | 0 |
 | `link-destination/missing` | 3 | 39 | 9 | 0 | 0 | 0 | 0 | 0 |
 | `link-name/missing` | 15 | 102 | 16 | 0 | 0 | 0 | 0 | 0 |
-| `list-label/in-body` | 88 | 818 | 19 | 0 | 0 | 0 | 0 | 0 |
+| `list-label/in-body` | 91 | 945 | 20 | 0 | 0 | 0 | 0 | 0 |
 | `list-tagging/paragraphs` | 19 | 53 | 17 | 0 | 1 | 1 | 0 | 0 |
 | `list-tagging/split` | 30 | 78 | 18 | 0 | 0 | 0 | 0 | 0 |
 | `note-label/missing` | 34 | 217 | 19 | 0 | 0 | 1 | 0 | 0 |
@@ -282,7 +282,7 @@ The figures above say how often a finding is right. These say how much of what i
 | Pages drawn on | Pages | Mistakes | Found when they were drawn | Found now | Found without the place | Missed |
 | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 110 (76.4 %) | 9 | 25 |
-| 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 80 (70.2 %) | 13 | 21 |
+| 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 81 (71.1 %) | 13 | 20 |
 | 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 91 (79.1 %) | 5 | 19 |
 | 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 103 (76.3 %) | 9 | 23 |
 
@@ -309,10 +309,10 @@ On all these pages:
 | A tag has another meaning than its content, or none. | 6 | 4 | 0 | 2 |
 | Text is left out for readers. | 6 | 4 | 0 | 2 |
 | The tags do not say where a note starts and ends. | 3 | 1 | 0 | 2 |
-| The number or sign of an item is part of its text. | 28 | 27 | 0 | 1 |
 | The text is in another language than the tags say. | 11 | 10 | 0 | 1 |
 | A formula has no Formula tag. | 1 | 0 | 0 | 1 |
 | Lines, areas or page numbers have no tag and are not marked as artifacts. | 34 | 34 | 0 | 0 |
+| The number or sign of an item is part of its text. | 28 | 28 | 0 | 0 |
 | There is too little contrast to read the text well. | 22 | 22 | 0 | 0 |
 | The name of a form field does not say what belongs into it. | 13 | 13 | 0 | 0 |
 | A table only arranges things on the page. | 9 | 9 | 0 | 0 |
@@ -343,7 +343,7 @@ Does the report about the document name such a mistake, at any place in it? That
 | The newest pages: a failure of PDF/UA | 32 of 144 | 31 of 144 |
 | The newest pages: any finding | 126 of 144 | 31 of 144 |
 | All pages: a failure of PDF/UA | 122 of 508 | 131 of 508 |
-| All pages: any finding | 441 of 508 | 131 of 508 |
+| All pages: any finding | 442 of 508 | 131 of 508 |
 
 Only veraPDF names 3 of them: The date from which the rates apply is an artifact. ([pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2) The check boxes are only drawn, so nobody hears which one has a cross. ([150109DSP-Milw-505-90D.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/150109DSP-Milw-505-90D.pdf), p. 1) The title is an artifact. ([508_Leadership_Core_Competency_Model.pdf](https://github.com/GSA/Assets.Section508.gov/blob/c1d8f46b9cca483e744772229b91bbfcb8665381/assets/files/508_Leadership_Core_Competency_Model.pdf), p. 1)
 
@@ -372,7 +372,7 @@ veraPDF cannot read [Motion_to_Dismiss_CRA_JV.pdf](https://github.com/SuffolkLIT
 | The tags do not say where a note starts and ends. | 3 | 1 | 1 | 1 |
 | A heading has no heading tag. | 123 | 0 | 115 | 0 |
 | Empty elements stand for the space between the lines. | 48 | 0 | 48 | 0 |
-| The number or sign of an item is part of its text. | 28 | 0 | 27 | 0 |
+| The number or sign of an item is part of its text. | 28 | 0 | 28 | 0 |
 | There is too little contrast to read the text well. | 22 | 0 | 22 | 0 |
 | The text is read in another order than a person would. | 20 | 0 | 13 | 0 |
 | The tags do not say where the paragraphs are. | 16 | 0 | 13 | 0 |
@@ -502,7 +502,6 @@ This is the list for the next rules.
 | Text is left out for readers. | 1 | [508_Leadership_Core_Competency_Model.pdf](https://github.com/GSA/Assets.Section508.gov/blob/c1d8f46b9cca483e744772229b91bbfcb8665381/assets/files/508_Leadership_Core_Competency_Model.pdf), p. 1 | The title is an artifact. (72 538 410 559) |
 | The tags do not say where a note starts and ends. | 1 | [0000281.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/SpecificTestDocuments/0000281.pdf), p. 1 | The note is a paragraph. (36 316 168 326) |
 | The tags do not say where a note starts and ends. | 1 | [160F-2019.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/160F-2019.pdf), p. 1 | Each line of the notes is a row of the table. (42 38 525 151) |
-| The number or sign of an item is part of its text. | 1 | [CompactedPDFSyntaxMatrix.pdf](https://github.com/pdf-association/safedocs/blob/68f730ab8c39204844112c499c5707b79878533b/CompactedSyntax/CompactedPDFSyntaxMatrix.pdf), p. 1 | The numbers are part of the text. (42 212 106 899) |
 | The text is in another language than the tags say. | 1 | [GeoBase_NHNC1_Data_Model_UML_EN.pdf](https://github.com/py-pdf/pypdf/blob/4b6ca7cbc4ff90ddd5280053afe364cba9db25d9/resources/GeoBase_NHNC1_Data_Model_UML_EN.pdf), p. 11 | English, tagged as French. (73 327 539 720) |
 | A formula has no Formula tag. | 1 | [testJournalParser.pdf](https://github.com/apache/tika/blob/67c71c1e8724d951ff2190a8f5e9940fcb825a0b/tika-parsers/tika-parsers-ml/tika-parser-nlp-module/src/test/resources/test-documents/testJournalParser.pdf), p. 5 | The formulas are plain text. (45 80 572 738) |
 
@@ -523,7 +522,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-30 | warn when one Note element holds multiple consecutive notes | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 589 of 589 | 19 of 70 | 110 of 144 | 274 of 364 |
+| 2026-12-30 | detect untagged body labels in single-item lists with explicit ListNumbering | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 590 of 590 | 19 of 70 | 110 of 144 | 275 of 364 |
+| 2026-12-30 | [warn when one Note element holds multiple consecutive notes](https://github.com/nullptrerror/pave-core/commit/4f9f78c) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 589 of 589 | 19 of 70 | 110 of 144 | 274 of 364 |
 | 2026-12-30 | [List item reading order](https://github.com/nullptrerror/pave-core/commit/7dc90f8) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 579 of 579 | 19 of 70 | 110 of 144 | 273 of 364 |
 | 2026-12-30 | [Side-column and badged untagged headings](https://github.com/nullptrerror/pave-core/commit/c052e59) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 578 of 578 | 19 of 70 | 109 of 144 | 273 of 364 |
 | 2026-12-30 | [Language and script checks on /ActualText](https://github.com/nullptrerror/pave-core/commit/7e7fbc2) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 573 of 573 | 19 of 70 | 107 of 144 | 272 of 364 |
