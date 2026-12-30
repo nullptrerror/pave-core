@@ -3127,6 +3127,15 @@ fn columns_that_are_read_across_are_a_warning() {
     let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
     assert_eq!(report.results.wcag.status, "warning");
     assert_eq!(contexts(id, "reading-order-across-other"), []);
+    assert_eq!(
+        contexts(id, "reading-order-across-three"),
+        [(
+            1,
+            "4 lines go on after a gap, the first from \"Alice Rivera\" to \"Brian Patel\""
+                .to_string()
+        )]
+    );
+    assert_eq!(contexts(id, "reading-order-across-three-controls"), []);
     for name in ["reading-order-other", "reading-order-in-paragraph-other"] {
         assert_eq!(contexts(id, name), [], "{name}");
     }

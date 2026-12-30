@@ -5463,6 +5463,30 @@
         ],
         "element": "Sect/Body Text 2[5]",
         "is": "right"
+      },
+      {
+        "file": "codeforamerica/court.atlantaga.gov/pdfs/ModI-(webversion).pdf",
+        "page": 1,
+        "bounds": [
+          90,
+          708,
+          510,
+          721
+        ],
+        "element": "Part/P[3]",
+        "is": "right"
+      },
+      {
+        "file": "codeforamerica/court.atlantaga.gov/pdfs/ModuleIIIwebrev.3.27.17.pdf",
+        "page": 1,
+        "bounds": [
+          36,
+          715,
+          460,
+          728
+        ],
+        "element": "Part/P[3]",
+        "is": "right"
       }
     ],
     "reading-order/fields-before-labels": [

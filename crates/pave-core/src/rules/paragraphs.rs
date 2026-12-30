@@ -71,6 +71,8 @@ struct Line<'a> {
     has_columns: bool,
     /// The first string after a wide gap, and where it starts
     after_gap: Option<(usize, f64)>,
+    /// The first string after a second wide gap on the same line (3+ columns), and where it starts
+    second_gap: Option<(usize, f64)>,
     /// Each string, and whether there is a gap in front of it. Few lines need their text.
     strings: Vec<(bool, &'a Leaf, usize)>,
     /// The number of the gap between it and the end of a sentence, if it starts another one
@@ -142,6 +144,7 @@ impl<'a> Line<'a> {
             bounds: piece.bounds,
             has_columns: piece.is_wide(piece.gap),
             after_gap: None,
+            second_gap: None,
             strings: vec![(false, piece.leaf, piece.string)],
             starts_after: None,
         }
@@ -151,8 +154,12 @@ impl<'a> Line<'a> {
         let gap = piece.bounds.left - self.bounds.right;
         // Many programs leave out the spaces.
         let has_space = gap > 0.15 * piece.height();
-        if self.after_gap.is_none() && piece.is_wide(gap) {
-            self.after_gap = Some((self.strings.len(), piece.bounds.left));
+        if piece.is_wide(gap) {
+            if self.after_gap.is_none() {
+                self.after_gap = Some((self.strings.len(), piece.bounds.left));
+            } else if self.second_gap.is_none() {
+                self.second_gap = Some((self.strings.len(), piece.bounds.left));
+            }
         }
         self.strings.push((has_space, piece.leaf, piece.string));
         self.has_columns |= piece.is_wide(gap.max(piece.gap));
@@ -382,7 +389,15 @@ impl<'a> Paragraph<'a> {
 #[derive(Default)]
 struct Rows {
     open: Option<Row>,
+    open_three: Option<RowThree>,
     found: Vec<Row>,
+    found_three: Vec<Row>,
+}
+
+struct RowThree {
+    row: Row,
+    /// Where the third column starts.
+    second_start: f64,
 }
 
 struct Row {
@@ -392,7 +407,8 @@ struct Row {
     sides: [String; 2],
     page: usize,
     direction: Direction,
-    /// Where the last line is
+    /// Where the first line starts and the last line ends
+    top: f64,
     bottom: f64,
     /// Where the text after the gap starts
     start: f64,
@@ -401,6 +417,11 @@ struct Row {
 
 impl Rows {
     fn see(&mut self, line: &Line, element: usize) {
+        self.see_two(line, element);
+        self.see_three(line, element);
+    }
+
+    fn see_two(&mut self, line: &Line, element: usize) {
         let height = line.first.height();
         let is_below = |row: &Row| {
             let distance = row.bottom - line.bounds.bottom;
@@ -449,6 +470,7 @@ impl Rows {
                         sides,
                         page: line.first.page,
                         direction: line.first.direction,
+                        top: line.bounds.top,
                         bottom: line.bounds.bottom,
                         start,
                         count: 1,
@@ -458,9 +480,84 @@ impl Rows {
         }
     }
 
+    /// Detects 3+ aligned non-numeric text columns read horizontally across the page (such as
+    /// side-by-side contact cards or 3-column text blocks where each column holds 2-word phrases).
+    fn see_three(&mut self, line: &Line, element: usize) {
+        let height = line.first.height();
+        let is_below = |r: &RowThree| {
+            let distance = r.row.bottom - line.bounds.bottom;
+            r.row.page == line.first.page
+                && r.row.direction.is_like(line.first.direction)
+                && distance > 0.0
+                && distance <= FURTHEST[1] * height
+        };
+        let mut open = self.open_three.take();
+        if !open.as_ref().is_some_and(is_below) {
+            self.finish_three(open.take());
+        }
+        let (Some((at1, start1)), Some((at2, start2))) = (line.after_gap, line.second_gap) else {
+            self.finish_three(open);
+            return;
+        };
+        let cols = [
+            Line::text_of(&line.strings[..at1]),
+            Line::text_of(&line.strings[at1..at2]),
+            Line::text_of(&line.strings[at2..]),
+        ];
+        let is_column_cell = |text: &str| {
+            if text.contains("___") || text.ends_with(':') {
+                return false;
+            }
+            let has_email = text.contains('@') && text.contains('.');
+            let tokens = text
+                .split_whitespace()
+                .filter(|t| t.chars().filter(|c| c.is_alphanumeric()).nth(1).is_some())
+                .count();
+            has_word(text) && (tokens >= 2 || has_email)
+        };
+        let is_text = cols.iter().all(|c| is_column_cell(c));
+        let aligned = |r: &RowThree| {
+            (r.row.start - start1).abs() <= 0.75 * height
+                && (r.second_start - start2).abs() <= 0.75 * height
+        };
+        match open {
+            Some(mut r) if aligned(&r) => {
+                r.row.bottom = line.bounds.bottom;
+                r.row.count += usize::from(is_text);
+                self.open_three = Some(r);
+            }
+            open => {
+                self.finish_three(open);
+                if is_text {
+                    let places = line.strings.iter();
+                    let places = places.filter_map(|&(_, leaf, string)| leaf.bounds(string));
+                    self.open_three = Some(RowThree {
+                        row: Row {
+                            element,
+                            place: places.map(Bounds::in_order).fold(None, union),
+                            sides: [cols[0].clone(), cols[1].clone()],
+                            page: line.first.page,
+                            direction: line.first.direction,
+                            top: line.bounds.top,
+                            bottom: line.bounds.bottom,
+                            start: start1,
+                            count: 1,
+                        },
+                        second_start: start2,
+                    });
+                }
+            }
+        }
+    }
+
     fn finish(&mut self, open: Option<Row>) {
         self.found
             .extend(open.filter(|row| row.count >= LEAST_ROWS));
+    }
+
+    fn finish_three(&mut self, open: Option<RowThree>) {
+        self.found_three
+            .extend(open.map(|r| r.row).filter(|row| row.count >= LEAST_ROWS));
     }
 }
 
@@ -694,7 +791,19 @@ pub fn check_paragraphs<'a>(
     }
     let end = rows.open.take();
     rows.finish(end);
-    for row in rows.found {
+    let end_three = rows.open_three.take();
+    rows.finish_three(end_three);
+    let overlaps_two = |three: &Row| {
+        rows.found
+            .iter()
+            .any(|two| two.page == three.page && two.bottom <= three.top && three.bottom <= two.top)
+    };
+    let extra_three: Vec<Row> = rows
+        .found_three
+        .into_iter()
+        .filter(|row| !overlaps_two(row))
+        .collect();
+    for row in rows.found.into_iter().chain(extra_three) {
         let [before, after] = row.sides.each_ref().map(|side| quoted(side));
         let context = format!(
             "{} lines go on after a gap, the first from {before} to {after}",
