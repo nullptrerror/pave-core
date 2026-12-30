@@ -189,6 +189,38 @@ fn lines(model: &StructureModel, pages: &[PageContent]) -> (Vec<Line>, Usual) {
             }
         }
     });
+    let total_chars: usize = styles.values().sum();
+    if total_chars < 200 {
+        // When almost all body text sits inside layout tables (skipped by `each_sequence`),
+        // infer the document's usual text style from all non-artifact text leaves.
+        let mut page_styles: BTreeMap<(i64, bool), usize> = BTreeMap::new();
+        for page in pages {
+            for leaf in page
+                .leaves
+                .iter()
+                .filter(|leaf| leaf.kind == LeafKind::Text && !leaf.artifact)
+            {
+                let chars: usize = (0..leaf.string_count())
+                    .filter_map(|s| read_string(text(leaf, s), None))
+                    .map(|(n, _)| n)
+                    .sum();
+                if chars == 0 {
+                    continue;
+                }
+                let size = effective_font_size_pt(leaf);
+                let font = std::sync::Arc::as_ptr(&leaf.font) as usize;
+                let is_bold = *bold
+                    .entry(font)
+                    .or_insert_with(|| is_bold_font(model.doc, leaf));
+                let is_bold = is_bold || is_drawn_bold(leaf, size);
+                let tenths = (10.0 * size).round() as i64;
+                *page_styles.entry((tenths, is_bold)).or_default() += chars;
+            }
+        }
+        if page_styles.values().sum::<usize>() > total_chars {
+            styles = page_styles;
+        }
+    }
     let most = styles.iter().max_by_key(|(_, &count)| count);
     let (size, is_bold) = most.map_or((f64::MAX, true), |(&(tenths, is_bold), _)| {
         (tenths as f64 / 10.0, is_bold)
@@ -318,8 +350,12 @@ impl Block {
         let word = word.map_or(0.0, |word| word.chars().count() as f64);
         let width = next.bounds.width() * (word + 1.0) / letters;
         let right = self.bounds.right.max(next.bounds.right);
+        let clear_gap = gap > 0.8 * next.bounds.height();
+        let disjoint_x = self.last.right <= next.bounds.left || next.bounds.right <= self.last.left;
+        let separate_banner = is_heading && clear_gap && disjoint_x;
+        let separated = clear_gap || self.last.right + width < right;
         next.bounds.top < self.last.bottom + 0.5 * self.last.height()
-            && (is_smaller || changes && self.last.right + width < right)
+            && (is_smaller || separate_banner || changes && separated)
     }
 }
 

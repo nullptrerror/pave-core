@@ -2181,6 +2181,14 @@ fn a_document_without_headings_shows_its_untagged_ones() {
         findings_of("heading-text", "heading-text-headers-beside"),
         []
     );
+    assert_eq!(
+        contexts("heading-text/in-paragraph", "heading-text-table-title"),
+        [(
+            1,
+            "\"Summary Report for Annual Tree Inspection\" is larger than most of the text, and bold"
+                .to_string()
+        )]
+    );
 }
 
 /// Somebody who goes from heading to heading does not find one that is in a paragraph, or in a
@@ -2204,6 +2212,20 @@ fn a_heading_has_an_element_of_its_own() {
     assert_eq!(
         contexts(id, "heading-text-title-above-labels"),
         [(1, title.to_string())]
+    );
+    assert_eq!(
+        contexts(id, "heading-text-banner-in-part"),
+        [
+            (
+                1,
+                "\"How to submit forms\" is larger than most of the text, and bold".to_string()
+            ),
+            (1, "\"Where to mail your packet\" is bold".to_string()),
+        ]
+    );
+    assert_eq!(
+        findings_of("heading-text", "heading-text-layout-controls"),
+        []
     );
 }
 

@@ -575,3 +575,167 @@ pub fn list_headings_controls() -> Vec<u8> {
     }
     d.finish()
 }
+
+/// An unheaded document whose body sits inside a layout table, leaving only a bold title
+/// paragraph outside the table.
+pub fn table_title() -> Vec<u8> {
+    let mut d = with_bold_font();
+    let title = d.elem(None, "P");
+    d.text_in(
+        title,
+        0,
+        "B",
+        85.0,
+        740.0,
+        14.0,
+        &pdf_str("Summary Report for Annual Tree Inspection"),
+    );
+    let table = d.elem(None, "Table");
+    for (row, cells) in [
+        ["Section", "Details"],
+        [
+            "Overview",
+            "Water a young tree twice a week, and an old one after a dry month in summer.",
+        ],
+        [
+            "Location",
+            "North park meadow next to the river path and community garden entrance.",
+        ],
+        [
+            "Findings",
+            "All twelve oak saplings survived the dry spell and show healthy new leaves.",
+        ],
+    ]
+    .iter()
+    .enumerate()
+    {
+        let tr = d.elem(Some(table), "TR");
+        for (column, text) in cells.iter().enumerate() {
+            let cell = d.elem(Some(tr), if row == 0 { "TH" } else { "TD" });
+            if row == 0 {
+                d.set(
+                    cell,
+                    "A",
+                    dictionary! { "O" => name("Table"), "Scope" => name("Column") },
+                );
+            }
+            let p = d.elem(Some(cell), "P");
+            let x = if column == 0 { 40.0 } else { 140.0 };
+            let y = 710.0 - 18.0 * row as f32;
+            d.text(p, 0, x, y, 10.0, text);
+        }
+    }
+    d.finish()
+}
+
+/// A single-element Part containing a right-aligned bold header above a left-aligned heading, and
+/// a full-width paragraph separated by a clear vertical gap from the bold heading below it.
+pub fn banner_and_gap_in_part() -> Vec<u8> {
+    let mut d = with_bold_font();
+    let h1 = d.elem(None, "H1");
+    d.text(h1, 0, 72.0, 760.0, 20.0, "Park handbook");
+    let part = d.elem(None, "Part");
+    d.text_in(
+        part,
+        0,
+        "B",
+        380.0,
+        740.0,
+        13.0,
+        &pdf_str("Municipal Parks Office"),
+    );
+    d.text_in(
+        part,
+        0,
+        "B",
+        72.0,
+        700.0,
+        12.0,
+        &pdf_str("How to submit forms"),
+    );
+    d.text(
+        part,
+        0,
+        72.0,
+        682.0,
+        10.0,
+        "Send your completed form together with a short map of the site before the spring.",
+    );
+    d.text(
+        part,
+        0,
+        72.0,
+        668.0,
+        10.0,
+        "Keep a copy for your records and write your reference number on the front page.",
+    );
+    // Clear vertical gap (> 0.8 * height) after a full-width paragraph line before a bold heading.
+    d.text_in(
+        part,
+        0,
+        "B",
+        72.0,
+        640.0,
+        10.0,
+        &pdf_str("Where to mail your packet"),
+    );
+    d.text(
+        part,
+        0,
+        72.0,
+        626.0,
+        10.0,
+        "Mail all forms to the central district desk by the first Friday of the month.",
+    );
+    d.text(
+        part,
+        0,
+        72.0,
+        612.0,
+        10.0,
+        "Office hours run from nine in the morning to five in the afternoon each weekday.",
+    );
+    d.finish()
+}
+
+/// Valid look-alikes for layout-based untagged heading checks: a two-column untagged table with
+/// one-line cells and a bold sentence start wrapping naturally inside one element.
+pub fn layout_controls() -> Vec<u8> {
+    let mut d = with_bold_font();
+    let h1 = d.elem(None, "H1");
+    d.text(h1, 0, 72.0, 750.0, 20.0, "Park handbook");
+    // Give the document normal 10pt body text.
+    let intro = d.elem(None, "P");
+    d.text(intro, 0, 72.0, 720.0, 10.0, LONG);
+    d.text(intro, 0, 72.0, 706.0, 10.0, END);
+
+    // Two-column untagged table with one-line cells (>25 chars) below bold column headers.
+    let col1 = d.elem(None, "P");
+    d.text_in(col1, 0, "B", 72.0, 660.0, 10.0, &pdf_str("Column One"));
+    let col2 = d.elem(None, "P");
+    d.text_in(col2, 0, "B", 320.0, 660.0, 10.0, &pdf_str("Column Two"));
+    let row1_c1 = d.elem(None, "P");
+    d.text(
+        row1_c1,
+        0,
+        72.0,
+        642.0,
+        10.0,
+        "A single line entry in column one.",
+    );
+    let row1_c2 = d.elem(None, "P");
+    d.text(
+        row1_c2,
+        0,
+        320.0,
+        642.0,
+        10.0,
+        "A single line entry in column two.",
+    );
+
+    // Bold start of a wrapped sentence inside one paragraph.
+    let p = d.elem(None, "P");
+    d.text_in(p, 0, "B", 72.0, 580.0, 10.0, &pdf_str(LONG));
+    d.text(p, 0, 72.0, 566.0, 10.0, END);
+    d.finish()
+}

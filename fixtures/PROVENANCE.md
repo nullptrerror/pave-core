@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **592**
+Total fixtures: **595**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -263,12 +263,14 @@ Total fixtures: **592**
 | `pdfs/font-widths-differ.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Type 1 font whose /Widths gives 550 for a letter that is 500 wide (ISO 14289-1, 7.21.5) |
 | `pdfs/font-widths-rounded.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Type 1 font whose /Widths differ from the program by up to one thousandth |
 | `pdfs/font-zero-ascent-descent.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Type 1 font with /Widths and a zero-height FontDescriptor (/Ascent 0 /Descent 0 /FontBBox [0 0 0 0]) preserves horizontal text bounds along the baseline (ISO 32000-1, Table 122 and 9.4.4) |
+| `pdfs/heading-text-banner-in-part.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a single Part with a right-aligned bold header above a left-aligned heading, and a full-width paragraph separated by a vertical gap before a bold heading |
 | `pdfs/heading-text-blank-heading.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a heading element with a blank as its text, and a bold paragraph that is a heading |
 | `pdfs/heading-text-bold-in-paragraph.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | headings in bold letters of the size of the text, of which one is a paragraph; and bold paragraphs that are no headings: a label, a name, a date and a line without a text |
 | `pdfs/heading-text-bold-unlike-others.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two large headings, and two bold paragraphs that start a part as well: one above a paragraph, and one with a number; and bold paragraphs that are no headings: a label, a sign, a reference, a line of a title page and the terms of a glossary |
 | `pdfs/heading-text-headers-beside.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no heading, and the headers of a table without tags beside each other at the top of the page |
 | `pdfs/heading-text-in-paragraph.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | three titles in the same font and size, of which one is a paragraph and two are level-2 headings, and a title in the size of the level-1 heading that is a paragraph |
 | `pdfs/heading-text-in-text.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | headings that are in one element with their text: one in a paragraph, and four in a section without other tags |
+| `pdfs/heading-text-layout-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two-column untagged table headers above one-line cells and a bold sentence start wrapping naturally inside one paragraph |
 | `pdfs/heading-text-list-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | look-alike lists and table caption that are not list headings: bulleted, URL, colon label, sentence, two-item list, nested list, short follower, and bold paragraph above a table |
 | `pdfs/heading-text-list-headed.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a document with a level-1 heading and two single-item bold list headings above multi-line paragraphs, one with a trailing empty list item |
 | `pdfs/heading-text-list-unheaded.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no heading, with a bold single-item list directly above a table and one with a trailing empty list item |
@@ -279,6 +281,7 @@ Total fixtures: **592**
 | `pdfs/heading-text-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a level-2 heading of three lines and 150 characters, and headings that follow each other: with a gap, in another size, with a number, at another level, after a paragraph |
 | `pdfs/heading-text-small-capitals.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | small bold capital letters on three pages: a page header, a heading, and the name of a box with small text; and a bold line above a web address |
 | `pdfs/heading-text-split.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a heading of two lines that is tagged as two level-2 headings |
+| `pdfs/heading-text-table-title.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an unheaded document whose body sits inside a Table, leaving a larger bold title paragraph outside the table |
 | `pdfs/heading-text-title-above-labels.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a form without headings: its title has only labels below it, and a line in the same element |
 | `pdfs/heading-text-title-in-paragraph.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a title in two paragraphs that are larger than all headings after them |
 | `pdfs/heading-text-title-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a title whose type is Book Title and mapped to P, and a paragraph before the headings that is hardly larger than they are |

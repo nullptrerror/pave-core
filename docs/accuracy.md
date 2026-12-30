@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**552 of 571 judged places are right (96.7 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
+**554 of 573 judged places are right (96.7 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -167,8 +167,8 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `field-name-quality/placeholder` | 11 | 22 | 10 | 1 | 0 | 0 | 0 | 0 |
 | `header-cells/contradictory-scope` | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 |
 | `heading-text/in-list` | 20 | 117 | 21 | 0 | 0 | 0 | 0 | 0 |
-| `heading-text/in-paragraph` | 114 | 1068 | 25 | 3 | 4 | 0 | 0 | 0 |
-| `heading-text/in-text` | 14 | 30 | 8 | 1 | 1 | 0 | 0 | 0 |
+| `heading-text/in-paragraph` | 115 | 1069 | 25 | 3 | 4 | 0 | 0 | 0 |
+| `heading-text/in-text` | 14 | 32 | 10 | 1 | 1 | 0 | 0 | 0 |
 | `heading-text/paragraph` | 9 | 14 | 9 | 1 | 0 | 1 | 0 | 0 |
 | `heading-text/split` | 3 | 3 | 1 | 1 | 1 | 1 | 0 | 0 |
 | `heading-text/title-level` | 3 | 3 | 3 | 0 | 0 | 0 | 0 | 0 |
@@ -280,13 +280,13 @@ The figures above say how often a finding is right. These say how much of what i
 | 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 102 (70.8 %) | 9 | 33 |
 | 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 78 (68.4 %) | 14 | 22 |
 | 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 86 (74.8 %) | 5 | 24 |
-| 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 98 (72.6 %) | 11 | 26 |
+| 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 100 (74.1 %) | 9 | 26 |
 
 On all these pages:
 
 | What is wrong | Mistakes | Found | Found without the place | Missed |
 | --- | --- | --- | --- | --- |
-| A heading has no heading tag. | 123 | 72 | 39 | 12 |
+| A heading has no heading tag. | 123 | 74 | 37 | 12 |
 | The text is read in another order than a person would. | 20 | 8 | 0 | 12 |
 | A picture with a meaning has no text. | 25 | 16 | 0 | 9 |
 | A heading tag has the wrong level, or its text is no heading or only a part of one. | 12 | 4 | 0 | 8 |
@@ -407,8 +407,8 @@ This is the list for the next rules.
 | A heading has no heading tag. | 1 | [testPDF_XFA_govdocs1_258578.pdf](https://github.com/apache/tika/blob/67c71c1e8724d951ff2190a8f5e9940fcb825a0b/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDF_XFA_govdocs1_258578.pdf), p. 1 | The title. (124 662 488 688) |
 | A heading has no heading tag. | 4 | [225189.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/225189.pdf), p. 1 | “HHS SELECT AGENTS AND TOXINS”. (54 674 209 684)<br>“USDA SELECT AGENTS AND TOXINS”. (342 674 504 684)<br>“USDA PLANT PROTECTION AND QUARANTINE (PPQ)”. (342 374 574 395)<br>“OVERLAP SELECT AGENTS AND TOXINS”. (54 302 234 312) |
 | A heading has no heading tag. | 1 | [font_truetype_slow_post_lookup.pdf](https://github.com/LaurenzV/hayro/blob/e189820e21fb499d20fd61977a6ed9099263a3cf/tests/pdfs/custom/font_truetype_slow_post_lookup.pdf), p. 1 | Tagged as an item of a list. (72 380 228 389) |
-| A heading has no heading tag. | 3 | [with_update_sections.pdf](https://github.com/Hopding/pdf-lib/blob/93dd36e85aa659a3bca09867d2d8fac172501fbe/assets/pdfs/with_update_sections.pdf), p. 1 | The title. (39 722 348 756)<br>“What Is Form 1040-V”. (36 690 154 702)<br>“How To Fill In Form 1040-V”. (36 578 190 590) |
-| A heading has no heading tag. | 5 | [150109DSP-Milw-505-90D.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/150109DSP-Milw-505-90D.pdf), p. 1 | The title. (85 753 530 769)<br>“Child Information”. (24 668 180 680)<br>“Description of the incident”. (24 578 477 591)<br>“Findings by agency”. (24 467 483 479)<br>“Children residing at home”. (24 311 272 324) |
+| A heading has no heading tag. | 2 | [with_update_sections.pdf](https://github.com/Hopding/pdf-lib/blob/93dd36e85aa659a3bca09867d2d8fac172501fbe/assets/pdfs/with_update_sections.pdf), p. 1 | The title. (39 722 348 756)<br>“How To Fill In Form 1040-V”. (36 578 190 590) |
+| A heading has no heading tag. | 4 | [150109DSP-Milw-505-90D.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/150109DSP-Milw-505-90D.pdf), p. 1 | “Child Information”. (24 668 180 680)<br>“Description of the incident”. (24 578 477 591)<br>“Findings by agency”. (24 467 483 479)<br>“Children residing at home”. (24 311 272 324) |
 | A heading has no heading tag. | 1 | [Layer pdf - 322_High_Holborn_building_Brochure.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/Documents/Layer%20pdf%20-%20322_High_Holborn_building_Brochure.pdf), p. 3 | “NOTES”. (1450 1131 1484 1142) |
 | A heading has no heading tag. | 1 | [ep.pdf](https://github.com/pdf-rs/pdf/blob/bfb1525e789e18123cf0adff961636e43ed529ed/files/ep.pdf), p. 47 | “Amendment 101”. (71 720 160 733) |
 | A heading has no heading tag. | 2 | [testPDFPackage.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/tools/src/test/resources/org/apache/pdfbox/testPDFPackage.pdf), p. 1 | The title. (90 297 495 318)<br>“Don’t have the latest version of Adobe Reader?”. (127 129 465 149) |
@@ -532,7 +532,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-30 |  | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 552 of 552 | 19 of 70 | 102 of 144 | 262 of 364 |
+| 2026-12-30 |  | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 554 of 554 | 19 of 70 | 102 of 144 | 264 of 364 |
+| 2026-12-30 | [undefined](https://github.com/nullptrerror/pave-core/commit/6f365d8) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 552 of 552 | 19 of 70 | 102 of 144 | 262 of 364 |
 | 2026-12-30 | [undefined](https://github.com/nullptrerror/pave-core/commit/92f903b) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 548 of 548 | 19 of 70 | 102 of 144 | 259 of 364 |
 | 2026-12-30 | [Report private-use and U+FFFD /ActualText plus unlabelled LBody and mid-text private-use symbols](https://github.com/nullptrerror/pave-core/commit/ad300dc) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 547 of 547 | 19 of 70 | 99 of 144 | 256 of 364 |
 | 2026-12-30 | [Locate single-item list headings in headed documents, above tables, and with empty sibling items](https://github.com/nullptrerror/pave-core/commit/29675be) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 537 of 537 | 19 of 70 | 97 of 144 | 254 of 364 |

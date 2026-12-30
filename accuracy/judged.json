@@ -168,7 +168,9 @@
       {"file":"mozilla/pdf.js/test/pdfs/issue9972-3.pdf","page":1,"bounds":[9,633,134,643],"element":"Part/P[1]","is":"right"},
       {"file":"GSA/Assets.Section508.gov/assets/files/Using-DevTools-for-Manual-Accessibility-Inspection-2024-AUG-ITACM.pdf","page":44,"bounds":[73,250,174,282],"element":"Document/P[56]","is":"unclear","why":"A word above the answer on a slide. It could be a heading, and also a label."},
       {"file":"WorldHealthOrganization/who-iris/uploads/9789240101197-eng/9789240101197-eng.pdf","page":45,"bounds":[43,330,150,344],"element":"Document/Article/Story[585]/Callout_box","is":"right"},
-      {"file":"alphagov/government-service-design-manual/service-manual/assets/documents/print-forms/template-form.pdf","page":5,"bounds":[62,259,114,272],"element":"Document/Article/Story[39]/Form_panel[2]","is":"wrong","why":"The label of a check box, with an explanation below it."}
+      {"file":"alphagov/government-service-design-manual/service-manual/assets/documents/print-forms/template-form.pdf","page":5,"bounds":[62,259,114,272],"element":"Document/Article/Story[39]/Form_panel[2]","is":"wrong","why":"The label of a check box, with an explanation below it."},
+      {"file":"Hopding/pdf-lib/assets/pdfs/examples/modify_document.pdf","page":1,"bounds":[36,689,157,703],"element":"Document/Part[2]/Part","is":"right"},
+      {"file":"Hopding/pdf-lib/assets/pdfs/with_update_sections.pdf","page":1,"bounds":[251,205,369,222],"element":"Document/Part[2]/Part","is":"right"}
     ],
     "heading-text/paragraph": [
       {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/iron-ore-q2-q3-2013.pdf","page":7,"bounds":[34,67,477,136],"element":"Document/Article/Story[4]/NormalParagraphStyle/H3","is":"right"},

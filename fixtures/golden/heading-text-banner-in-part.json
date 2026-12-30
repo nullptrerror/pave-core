@@ -1,0 +1,303 @@
+{
+  "schemaVersion": "2.1",
+  "detail": "compact",
+  "document": {
+    "fileName": "heading-text-banner-in-part.pdf",
+    "pages": 1,
+    "sizeBytes": 9193
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "warning",
+      "counts": {
+        "passed": 71,
+        "warned": 7,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "passed",
+      "version": "2.2",
+      "level": "AA",
+      "counts": {
+        "passed": 42,
+        "warned": 0,
+        "failed": 0
+      },
+      "coverage": {
+        "partlyChecked": [
+          "1.3.1",
+          "1.3.2",
+          "1.4.3",
+          "2.4.2",
+          "3.1.1",
+          "3.1.2"
+        ],
+        "nothingToCheck": [
+          "1.1.1",
+          "1.2.1",
+          "1.2.2",
+          "1.2.3",
+          "1.2.5",
+          "1.4.2",
+          "2.4.3",
+          "2.4.4",
+          "3.2.1",
+          "4.1.2"
+        ],
+        "notChecked": [
+          "1.2.4",
+          "1.3.3",
+          "1.3.4",
+          "1.3.5",
+          "1.4.1",
+          "1.4.4",
+          "1.4.5",
+          "1.4.10",
+          "1.4.11",
+          "1.4.12",
+          "1.4.13",
+          "2.1.1",
+          "2.1.2",
+          "2.1.4",
+          "2.2.1",
+          "2.2.2",
+          "2.3.1",
+          "2.4.1",
+          "2.4.5",
+          "2.4.6",
+          "2.4.7",
+          "2.4.11",
+          "2.5.1",
+          "2.5.2",
+          "2.5.3",
+          "2.5.4",
+          "2.5.7",
+          "2.5.8",
+          "3.2.2",
+          "3.2.3",
+          "3.2.4",
+          "3.2.6",
+          "3.3.1",
+          "3.3.2",
+          "3.3.3",
+          "3.3.4",
+          "3.3.7",
+          "3.3.8",
+          "4.1.3"
+        ]
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 3,
+        "warned": 3,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "heading-text/in-text",
+      "caption": "Heading is in one element with other text",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 01-006",
+        "WCAG 2.2, 1.3.1 (A)",
+        "WCAG 2.2, 2.4.6 (AA)"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 697.6,
+            "right": 208.8,
+            "top": 709.6
+          },
+          "context": "\"How to submit forms\" is larger than most of the text, and bold",
+          "element": {
+            "path": "Document/Part",
+            "objectNumber": 11
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 638.0,
+            "right": 222.0,
+            "top": 648.0
+          },
+          "context": "\"Where to mail your packet\" is bold",
+          "element": {
+            "path": "Document/Part",
+            "objectNumber": 11
+          }
+        }
+      ]
+    },
+    {
+      "id": "paragraph-text/several",
+      "caption": "One element holds more than one paragraph",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 01-006",
+        "WCAG 2.2, 1.3.1 (A)"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 638.0,
+            "right": 222.0,
+            "top": 648.0
+          },
+          "context": "Another paragraph starts with \"Where to mail your packet\"",
+          "element": {
+            "path": "Document/Part",
+            "objectNumber": 11
+          }
+        }
+      ]
+    },
+    {
+      "id": "content-placement/questionable",
+      "caption": "Content sits directly in a grouping element instead of a paragraph or similar",
+      "status": "warning",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.1",
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
+      ],
+      "occurrenceCount": 7,
+      "pages": {
+        "1": 7
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 380.0,
+            "bottom": 737.4,
+            "right": 551.6,
+            "top": 750.4
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part",
+            "objectNumber": 11
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 697.6,
+            "right": 208.8,
+            "top": 709.6
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part",
+            "objectNumber": 11
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 680.0,
+            "right": 558.0,
+            "top": 690.0
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part",
+            "objectNumber": 11
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 666.0,
+            "right": 546.0,
+            "top": 676.0
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part",
+            "objectNumber": 11
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 638.0,
+            "right": 222.0,
+            "top": 648.0
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part",
+            "objectNumber": 11
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 624.0,
+            "right": 534.0,
+            "top": 634.0
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part",
+            "objectNumber": 11
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 610.0,
+            "right": 552.0,
+            "top": 620.0
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part",
+            "objectNumber": 11
+          }
+        }
+      ]
+    }
+  ]
+}
