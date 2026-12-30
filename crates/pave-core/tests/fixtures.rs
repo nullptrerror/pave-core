@@ -3215,14 +3215,21 @@ fn labels_of_list_items_are_tagged_and_named() {
         ]
     );
 
-    let more = Scanner::scan_bytes(&build("list-labels-in-body-more"), "list-labels-in-body-more", None)
-        .expect("scan");
+    let more = Scanner::scan_bytes(
+        &build("list-labels-in-body-more"),
+        "list-labels-in-body-more",
+        None,
+    )
+    .expect("scan");
     let more_places = more
         .issues
         .iter()
         .find(|i| i.id == "list-label/in-body")
         .map_or(&[][..], |i| &i.occurrences);
-    let more_contexts: Vec<_> = more_places.iter().filter_map(|o| o.context.as_deref()).collect();
+    let more_contexts: Vec<_> = more_places
+        .iter()
+        .filter_map(|o| o.context.as_deref())
+        .collect();
     assert_eq!(
         more_contexts,
         [
