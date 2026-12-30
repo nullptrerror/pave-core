@@ -151,9 +151,9 @@ fn element_blocks(model: &StructureModel) -> Vec<Option<usize>> {
 }
 
 fn marks_have_replacement(marks: &[Arc<Mark>]) -> bool {
-    marks.iter().any(|m| {
-        m.actual_text.is_some() || m.alt.as_deref().is_some_and(|a| !a.trim().is_empty())
-    })
+    marks
+        .iter()
+        .any(|m| m.actual_text.is_some() || m.alt.as_deref().is_some_and(|a| !a.trim().is_empty()))
 }
 
 pub fn check_decorative_text(
@@ -304,7 +304,8 @@ mod tests {
         assert_eq!(standalone_dots.max_dot_run, 9);
 
         // Two ellipses on consecutive visual lines must not merge into a dot leader.
-        let multiline_ellipsis = feed_lines(&[("First line...", 700.0), ("....second line", 684.0)]);
+        let multiline_ellipsis =
+            feed_lines(&[("First line...", 700.0), ("....second line", 684.0)]);
         assert_eq!(multiline_ellipsis.max_dot_run, 4);
 
         // Two short underscore runs on consecutive visual lines must not merge into a fill-in.
