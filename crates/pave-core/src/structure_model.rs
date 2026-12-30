@@ -12,8 +12,8 @@ use crate::pdf_utils::*;
 use crate::render::parse_object_id;
 use crate::role_map::{structure_type, RoleMap, Standard};
 use lopdf::{Dictionary, Document, Object, ObjectId};
-use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 static DEFAULT_HOOKS: DefaultHooks = DefaultHooks;
 
@@ -157,11 +157,11 @@ pub struct StructureModel<'a> {
     /// Page of each annotation from page `/Annots` arrays.
     annotation_pages: HashMap<ObjectId, u32>,
     /// Annotations listed by orphan page dictionaries referenced via `/Pg`.
-    orphan_annotations: RefCell<Option<HashSet<ObjectId>>>,
+    orphan_annotations: OnceLock<HashSet<ObjectId>>,
     /// Per element: the first defect of its kid list.
     kid_defects: Vec<Option<&'static str>>,
-    attached_memo: RefCell<crate::fasthash::FastMap<ObjectId, bool>>,
-    chain_memo: RefCell<crate::fasthash::FastMap<(ObjectId, u8), bool>>,
+    attached_memo: Mutex<crate::fasthash::FastMap<ObjectId, bool>>,
+    chain_memo: Mutex<crate::fasthash::FastMap<(ObjectId, u8), bool>>,
     /// References to an element that already has its place in the tree, in document order.
     pub repeated: Vec<Repeated>,
     /// Elements whose kids lie below the depth limit and were not read.
@@ -172,24 +172,18 @@ pub struct StructureModel<'a> {
     index_of: crate::fasthash::FastMap<ObjectId, usize>,
     /// The elements by the address of their dictionaries.
     index_at: crate::fasthash::FastMap<usize, usize>,
+    /// Per element: bitmask of inherited `/ActualText` (1), `/Lang` (2), `/Alt` (4), `/E` (8).
+    element_chain_flags: OnceLock<Vec<u8>>,
     /// Per element: its number among the kids of its parent with the same type, or 0 if it is
     /// the only one.
-    ordinals: std::cell::OnceCell<Vec<u32>>,
-    first_pages: RefCell<Vec<Option<Option<u32>>>>,
+    ordinals: OnceLock<Vec<u32>>,
+    first_pages: OnceLock<Vec<Option<u32>>>,
     /// Where the values are in long lists of attribute objects, by the address of the list.
-    listed_attributes: RefCell<crate::fasthash::FastMap<ListedAttribute, Option<usize>>>,
+    listed_attributes: Mutex<crate::fasthash::FastMap<ListedAttribute, Option<usize>>>,
 }
 
 /// The address of a list of attribute objects, and the owner and the key that are looked for.
 type ListedAttribute = (usize, Option<&'static str>, &'static [u8]);
-
-fn remember<T>(memo: &RefCell<Vec<Option<T>>>, n: usize, index: usize, value: T) {
-    let mut memo = memo.borrow_mut();
-    if memo.len() < n {
-        memo.resize_with(n, || None);
-    }
-    memo[index] = Some(value);
-}
 
 /// What an element's `/P` entry refers to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -303,19 +297,20 @@ impl<'a> StructureModel<'a> {
             dicts: Vec::new(),
             root,
             annotation_pages: HashMap::new(),
-            orphan_annotations: RefCell::new(None),
+            orphan_annotations: OnceLock::new(),
             kid_defects: Vec::new(),
-            attached_memo: RefCell::new(crate::fasthash::FastMap::default()),
-            listed_attributes: RefCell::new(crate::fasthash::FastMap::default()),
-            chain_memo: RefCell::new(crate::fasthash::FastMap::default()),
+            attached_memo: Mutex::new(crate::fasthash::FastMap::default()),
+            listed_attributes: Mutex::new(crate::fasthash::FastMap::default()),
+            chain_memo: Mutex::new(crate::fasthash::FastMap::default()),
             repeated: Vec::new(),
             too_deep: Vec::new(),
             unread_kids: Vec::new(),
             kid_lists: SharedLists::default(),
             index_of: crate::fasthash::FastMap::default(),
             index_at: crate::fasthash::FastMap::default(),
-            ordinals: std::cell::OnceCell::new(),
-            first_pages: RefCell::new(Vec::new()),
+            element_chain_flags: OnceLock::new(),
+            ordinals: OnceLock::new(),
+            first_pages: OnceLock::new(),
         };
         let mut lists = HashSet::new();
         for (&number, &page) in pages {
@@ -374,8 +369,7 @@ impl<'a> StructureModel<'a> {
         if self.annotation_pages.contains_key(&object) {
             return true;
         }
-        let mut known = self.orphan_annotations.borrow_mut();
-        let known = known.get_or_insert_with(|| {
+        let known = self.orphan_annotations.get_or_init(|| {
             let mut pages = HashSet::new();
             let mut note = |d: &Dictionary| {
                 if let Ok(Object::Reference(id)) = d.get(b"Pg") {
@@ -477,7 +471,15 @@ impl<'a> StructureModel<'a> {
         let Some(root) = self.root else {
             return false;
         };
-        if let Some(&known) = self.attached_memo.borrow().get(&id) {
+        if self.index_of.contains_key(&id) {
+            return true;
+        }
+        if let Some(&known) = self
+            .attached_memo
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&id)
+        {
             return known;
         }
         let is_attached = |node: Node| {
@@ -487,7 +489,10 @@ impl<'a> StructureModel<'a> {
         let known = self
             .node_at(id)
             .is_some_and(|node| self.chain(node).take(MOST_LEVELS).any(is_attached));
-        self.attached_memo.borrow_mut().insert(id, known);
+        self.attached_memo
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(id, known);
         known
     }
 
@@ -956,19 +961,22 @@ impl<'a> StructureModel<'a> {
 
     /// The first page that an element or one of its kids names, in document order.
     pub fn first_page(&self, index: usize) -> Option<u32> {
-        if let Some(&Some(known)) = self.first_pages.borrow().get(index) {
-            return known;
-        }
-        let element = &self.elements[index];
-        let page = element.kids.iter().find_map(|kid| match *kid {
-            Kid::Element(child) => self.first_page(child),
-            Kid::Content(k) => match *element.content.get(k)? {
-                ContentRef::Mcid { page, .. } => page,
-                ContentRef::Objr { own_page, .. } => own_page,
-            },
+        let pages = self.first_pages.get_or_init(|| {
+            // Pre-order construction ensures every child has a larger index than its parent.
+            let mut pages = vec![None; self.elements.len()];
+            for i in (0..self.elements.len()).rev() {
+                let element = &self.elements[i];
+                pages[i] = element.kids.iter().find_map(|kid| match *kid {
+                    Kid::Element(child) => pages.get(child).copied().flatten(),
+                    Kid::Content(k) => match *element.content.get(k)? {
+                        ContentRef::Mcid { page, .. } => page,
+                        ContentRef::Objr { own_page, .. } => own_page,
+                    },
+                });
+            }
+            pages
         });
-        remember(&self.first_pages, self.elements.len(), index, page);
-        page
+        pages.get(index).copied().flatten()
     }
 
     pub fn descendants(&self, index: usize) -> Vec<usize> {
@@ -1034,23 +1042,62 @@ impl<'a> StructureModel<'a> {
                 .is_some_and(|text| !text.chars().all(char::is_whitespace))
     }
 
+    fn element_chain_flags(&self) -> &[u8] {
+        self.element_chain_flags.get_or_init(|| {
+            let mut flags = vec![0u8; self.elements.len()];
+            for (i, el) in self.elements.iter().enumerate() {
+                let mut bits = el.parent.map_or(0, |p| flags[p]);
+                if bits != 0b1111 {
+                    let dict = self.dicts[i];
+                    if bits & 1 == 0 && self.holds_text(dict, b"ActualText") {
+                        bits |= 1;
+                    }
+                    if bits & 2 == 0 && self.holds_text(dict, b"Lang") {
+                        bits |= 2;
+                    }
+                    if bits & 4 == 0 && self.holds_text(dict, b"Alt") {
+                        bits |= 4;
+                    }
+                    if bits & 8 == 0 && self.holds_text(dict, b"E") {
+                        bits |= 8;
+                    }
+                }
+                flags[i] = bits;
+            }
+            flags
+        })
+    }
+
     pub fn owner_chain_has(&self, id: &str, key: &[u8]) -> bool {
         let Some(id) = parse_id(id).filter(|&id| self.attached(id)) else {
             return false;
         };
-        let tag = match key {
+        let bit = match key {
             b"ActualText" => Some(1u8),
             b"Lang" => Some(2u8),
-            b"Alt" => Some(3u8),
-            b"E" => Some(4u8),
+            b"Alt" => Some(4u8),
+            b"E" => Some(8u8),
             _ => None,
         };
-        if let Some(tag) = tag {
-            if let Some(&known) = self.chain_memo.borrow().get(&(id, tag)) {
+        if let Some(bit) = bit {
+            if let Some(&index) = self.index_of.get(&id) {
+                if self.elements[index].depth < MAX_STRUCTURE_DEPTH {
+                    return self.element_chain_flags()[index] & bit != 0;
+                }
+            }
+            if let Some(&known) = self
+                .chain_memo
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get(&(id, bit))
+            {
                 return known;
             }
             let answer = self.chain_walk(id, key);
-            self.chain_memo.borrow_mut().insert((id, tag), answer);
+            self.chain_memo
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert((id, bit), answer);
             answer
         } else {
             self.chain_walk(id, key)
@@ -1354,9 +1401,19 @@ impl<'a> StructureModel<'a> {
         }
         // Many elements can share a long list, so it is searched once for each key.
         let id = (items.as_ptr() as usize, owner, key);
-        let mut known = self.listed_attributes.borrow_mut();
-        let place = known.entry(id);
-        let place = place.or_insert_with(|| places.find(|&at| value_at(at).is_some()));
+        if let Some(&place) = self
+            .listed_attributes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&id)
+        {
+            return place.and_then(value_at);
+        }
+        let place = places.find(|&at| value_at(at).is_some());
+        self.listed_attributes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(id, place);
         place.and_then(value_at)
     }
 
@@ -1370,5 +1427,16 @@ pub fn kids<'a>(doc: &'a Document, dict: &'a Dictionary) -> &'a [Object] {
         Some(Object::Array(items)) => items,
         Some(_) => dict.get_opt(b"K").map_or(&[], std::slice::from_ref),
         None => &[],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::StructureModel;
+
+    #[test]
+    fn structure_model_is_sync() {
+        fn assert_sync<T: Sync>() {}
+        assert_sync::<StructureModel<'_>>();
     }
 }

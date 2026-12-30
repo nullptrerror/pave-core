@@ -8,6 +8,7 @@ use crate::collector::IssueCollector;
 use crate::content_model::{
     each_parallel, stream_bytes, Leaf, LeafKind, Mark, PageContent, IDENTITY,
 };
+use crate::fasthash::FastMap;
 use crate::hooks::ColorHooks;
 use crate::models::{Bounds, Occurrence};
 use crate::page_budget::{self, PageShare, Reading};
@@ -20,7 +21,6 @@ use crate::text::Glyph;
 use lopdf::Document;
 #[cfg(not(target_arch = "wasm32"))]
 use lopdf::ObjectId;
-use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
@@ -599,7 +599,7 @@ fn evaluate_page_contrast(
             .find(|&at| page.painted_at(at).kind == LeafKind::Path),
         signs: None,
         scene: None,
-        bold_fonts: HashMap::new(),
+        bold_fonts: FastMap::default(),
         run_entries: Vec::new(),
         cell_entries: Vec::new(),
         run: TextRun::default(),
@@ -706,14 +706,17 @@ impl Paint {
         Some(Self::new(ink, style, own_alpha))
     }
 
-    /// All paints of a text (ISO 32000-1, Table 106).
-    fn all_of(leaf: &Leaf) -> Vec<Self> {
-        let paints = match leaf.raw.get_i64("renderMode").unwrap_or(0) {
-            1 | 5 => [None, Self::of(leaf, true)],
+    /// All paints of a text (ISO 32000-1, Table 106), up to two (fill and stroke), without heap allocation.
+    fn all_of(leaf: &Leaf) -> [Option<Self>; 2] {
+        match leaf.raw.get_i64("renderMode").unwrap_or(0) {
+            1 | 5 => [Self::of(leaf, true), None],
             2 | 6 => {
                 let (fill, stroke) = (Self::of(leaf, false), Self::of(leaf, true));
                 let is_same = is_stroked_like_filled(leaf) && fill.is_some();
-                [fill, stroke.filter(|_| !is_same)]
+                match (fill, stroke.filter(|_| !is_same)) {
+                    (Some(f), s) => [Some(f), s],
+                    (None, s) => [s, None],
+                }
             }
             7 => {
                 let style = TextPaintStyle::from_leaf(leaf, "");
@@ -723,8 +726,7 @@ impl Paint {
                 ]
             }
             _ => [Self::of(leaf, false), None],
-        };
-        paints.into_iter().flatten().collect()
+        }
     }
 
     /// The contrast of a text in one colour on a background in one colour.
@@ -832,7 +834,7 @@ impl Sign {
     /// The colour that it is painted with, if it is one that hides what is below.
     fn color(&self, page: &PageContent) -> Option<[f64; 3]> {
         let paints = Paint::all_of(page.painted_at(self.index));
-        paints.iter().find_map(|paint| match paint.ink {
+        paints.iter().flatten().find_map(|paint| match paint.ink {
             Ink::Solid(color) if paint.alpha > 0.5 => Some(color),
             _ => None,
         })
@@ -868,7 +870,7 @@ struct PageCheck<'a> {
     signs: Option<Vec<Sign>>,
     /// Built when a text is the first to need it.
     scene: Option<BackdropScene<'a>>,
-    bold_fonts: HashMap<usize, bool>,
+    bold_fonts: FastMap<usize, bool>,
     run_entries: Vec<u32>,
     cell_entries: Vec<u32>,
     /// The strings that are beside each other so far, and what is reported about them.
@@ -905,7 +907,7 @@ impl<'a> PageCheck<'a> {
 
     fn check_text(&mut self, index: usize, leaf: &Leaf) {
         let paints = Paint::all_of(leaf);
-        if paints.is_empty() {
+        if paints[0].is_none() {
             return;
         }
         let points = effective_font_size_pt(leaf);
@@ -933,7 +935,7 @@ impl<'a> PageCheck<'a> {
             };
             // A text can be read if either its fill or its stroke can be.
             let (mut best, mut unknown): (Option<f64>, _) = (None, None);
-            for paint in &paints {
+            for paint in paints.iter().flatten() {
                 match self.contrast(index, paint, &run) {
                     Contrast::None => {}
                     Contrast::Ratio(ratio) => best = Some(best.map_or(ratio, |b| b.max(ratio))),
@@ -1003,7 +1005,13 @@ impl<'a> PageCheck<'a> {
     }
 
     /// Whether a text with too little contrast is on a glyph with whose colour it has enough.
-    fn is_on_sign(&mut self, at: usize, paints: &[Paint], run: &Run, text: &Measured) -> bool {
+    fn is_on_sign(
+        &mut self,
+        at: usize,
+        paints: &[Option<Paint>; 2],
+        run: &Run,
+        text: &Measured,
+    ) -> bool {
         let least = text.needs()[0];
         let Some(envelope) = run.envelope().filter(|_| text.is_below(least)) else {
             return false;
@@ -1020,7 +1028,7 @@ impl<'a> PageCheck<'a> {
             let Some(below) = is_below.then(|| sign.color(self.page)).flatten() else {
                 return false;
             };
-            paints.iter().any(|paint| match paint.ink {
+            paints.iter().flatten().any(|paint| match paint.ink {
                 Ink::Solid(color) => paint.ratio_on(below, color) + RATIO_EPSILON >= least,
                 _ => false,
             })
