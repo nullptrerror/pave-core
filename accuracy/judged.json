@@ -287,7 +287,8 @@
       {"file":"canada-ca/ucvdcc/docs/isc_call_for_proposals_en578-170003_c_call_002.pdf","page":22,"bounds":[132,81,487,215],"element":"Part/Table[9]/TR[2]/TD[1]/L","is":"right"},
       {"file":"usds/techfar-hub-website-v3/tech-far-hub/static/assets/files/CreateAnInspritingProductVisionF.pdf","page":2,"bounds":[72,269,308,326],"element":"Sect/L[2]","is":"right"},
       {"file":"etalab/site-aic-v2/site/static/img/quelques-chiffres-clés-des-défis-eig.pdf","page":10,"bounds":[82,64,868,350],"element":"Slide[10]/Textbox[2]/L","is":"right"},
-      {"file":"italia/ansc/docs/Note/SpecificheTecnicheServiziCooperativiJWT/SpecificheTecnicheServiziCooperativiJWT_v1.1.0.pdf","page":27,"bounds":[120,626,528,771],"element":"Document/Table[16]/TBody/TR[1]/TD[2]/L","is":"right"}
+      {"file":"italia/ansc/docs/Note/SpecificheTecnicheServiziCooperativiJWT/SpecificheTecnicheServiziCooperativiJWT_v1.1.0.pdf","page":27,"bounds":[120,626,528,771],"element":"Document/Table[16]/TBody/TR[1]/TD[2]/L","is":"right"},
+      {"file":"CDCgov/influenza-resources/docs/laboratory/LP-516Rev00D - DNA Quantification with Qubit ds DNA High Sensitivity Kit.pdf","page":1,"bounds":[61,249,428,348],"element":"Document/L[1]/LI[4]/LBody/L","is":"right"}
     ],
     "list-tagging/paragraphs": [
       {"file":"apache/tika/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDF_XFA_govdocs1_258578.pdf","page":1,"bounds":[36,425,471,443],"element":"Document/Article/Story[6]/NormalParagraphStyle[7]","is":"unclear","why":"Numbered rows of a form. A table fits better than a list."},

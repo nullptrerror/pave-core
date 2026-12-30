@@ -733,6 +733,181 @@ pub fn text_symbols_list_controls() -> Vec<u8> {
     d.finish()
 }
 
+pub fn list_labels_in_body_more() -> Vec<u8> {
+    let mut d = basic();
+    add_pua_list_font(&mut d);
+    let img = d.image(0, 8, 8, [0, 0, 0]);
+
+    // 1. Image bullets via Span /ActualText inside LBody + trailing empty item.
+    let l1 = d.elem(None, "L");
+    for (i, text) in ["Bullet One", "Bullet Two"].iter().enumerate() {
+        let li = d.elem(Some(l1), "LI");
+        let body = d.elem(Some(li), "LBody");
+        let span = d.elem(Some(body), "Span");
+        d.set(span, "ActualText", utf16_be("\u{2022}"));
+        let m = d.mcid(span, 0);
+        let y = 630.0 - 16.0 * i as f32;
+        d.draw(
+            0,
+            &format!("/Span <</MCID {m}>> BDC q 8 0 0 8 72 {y} cm /{img} Do Q EMC"),
+        );
+        d.text(body, 0, 86.0, y, 12.0, text);
+    }
+    let empty_li = d.elem(Some(l1), "LI");
+    let empty_body = d.elem(Some(empty_li), "LBody");
+    let empty_span = d.elem(Some(empty_body), "Span");
+    d.set(empty_span, "ActualText", utf16_be("\u{2022}"));
+    let space_span = d.elem(Some(empty_body), "Span");
+    d.text(space_span, 0, 86.0, 598.0, 12.0, " ");
+
+    // 2. Blank Lbl (ActualText=" ") with numbered items inside LBody.
+    let l2 = d.elem(None, "L");
+    d.set(l2, "A", list_numbering("Decimal"));
+    for (i, text) in ["1. First link", "2. Second link"].iter().enumerate() {
+        let li = d.elem(Some(l2), "LI");
+        let lbl = d.elem(Some(li), "Lbl");
+        let blank = d.elem(Some(lbl), "Span");
+        d.set(blank, "ActualText", text_string(" "));
+        let y = 580.0 - 16.0 * i as f32;
+        d.text(blank, 0, 72.0, y, 12.0, " ");
+        let body = d.elem(Some(li), "LBody");
+        d.text(body, 0, 86.0, y, 12.0, text);
+    }
+
+    // 3. Word second-level hollow-circle 'o ' bullets inside LBody.
+    let l3 = d.elem(None, "L");
+    for (i, text) in ["o Alpha controller", "o Beta controller"]
+        .iter()
+        .enumerate()
+    {
+        let li = d.elem(Some(l3), "LI");
+        let body = d.elem(Some(li), "LBody");
+        d.text(body, 0, 72.0, 530.0 - 16.0 * i as f32, 12.0, text);
+    }
+
+    // 4. Hierarchical sub-numbered labels (8.1, 8.2, 8.3).
+    let l4 = d.elem(None, "L");
+    for (i, text) in [
+        "8.1 First procedure",
+        "8.2 Second procedure",
+        "8.3 Third procedure",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let li = d.elem(Some(l4), "LI");
+        let body = d.elem(Some(li), "LBody");
+        d.text(body, 0, 72.0, 480.0 - 16.0 * i as f32, 12.0, text);
+    }
+
+    // 5. Major .0 dotted labels (8.0, 9.0, 10.0).
+    let l5 = d.elem(None, "L");
+    for (i, text) in ["8.0 Related", "9.0 References", "10.0 Attachments"]
+        .iter()
+        .enumerate()
+    {
+        let li = d.elem(Some(l5), "LI");
+        let body = d.elem(Some(li), "LBody");
+        d.text(body, 0, 72.0, 416.0 - 16.0 * i as f32, 12.0, text);
+    }
+
+    // 6. Wingdings diamond bullets (U+F0A8) inside LBody.
+    let l6 = d.elem(None, "L");
+    for i in 0..2 {
+        let li = d.elem(Some(l6), "LI");
+        let body = d.elem(Some(li), "LBody");
+        d.text_in(
+            body,
+            0,
+            "C1",
+            72.0,
+            352.0 - 16.0 * i as f32,
+            12.0,
+            "<000300060001>",
+        );
+    }
+    d.finish()
+}
+
+pub fn list_labels_controls() -> Vec<u8> {
+    let mut d = basic();
+    let img = d.image(0, 8, 8, [0, 0, 0]);
+
+    // 1. Image bullet properly tagged in Lbl with standard Unicode ActualText.
+    let l1 = d.elem(None, "L");
+    d.set(l1, "A", list_numbering("Disc"));
+    for (i, text) in ["Item 1", "Item 2"].iter().enumerate() {
+        let li = d.elem(Some(l1), "LI");
+        let lbl = d.elem(Some(li), "Lbl");
+        let span = d.elem(Some(lbl), "Span");
+        d.set(span, "ActualText", utf16_be("\u{2022}"));
+        let m = d.mcid(span, 0);
+        let y = 630.0 - 16.0 * i as f32;
+        d.draw(
+            0,
+            &format!("/Span <</MCID {m}>> BDC q 8 0 0 8 72 {y} cm /{img} Do Q EMC"),
+        );
+        let body = d.elem(Some(li), "LBody");
+        d.text(body, 0, 88.0, y, 12.0, text);
+    }
+
+    // 2. Figure with Alt properly tagged in Lbl (even when body starts with a digit).
+    let l2 = d.elem(None, "L");
+    d.set(l2, "A", list_numbering("None"));
+    for (i, (alt, text)) in [("broccoli", "1. first cup"), ("tomato", "2. second cup")]
+        .iter()
+        .enumerate()
+    {
+        let li = d.elem(Some(l2), "LI");
+        let lbl = d.elem(Some(li), "Lbl");
+        let fig = d.elem(Some(lbl), "Figure");
+        d.set(fig, "Alt", text_string(alt));
+        let y = 580.0 - 18.0 * i as f32;
+        d.set(
+            fig,
+            "A",
+            dictionary! { "O" => "Layout", "Placement" => "Inline", "BBox" => rect([72.0, y, 80.0, y + 8.0]) },
+        );
+        let m = d.mcid(fig, 0);
+        d.draw(
+            0,
+            &format!("/Figure <</MCID {m}>> BDC q 8 0 0 8 72 {y} cm /{img} Do Q EMC"),
+        );
+        let body = d.elem(Some(li), "LBody");
+        d.text(body, 0, 88.0, y, 12.0, text);
+    }
+
+    // 3. Decimal measurements (1.5 mm, 2.5 mm), words starting with 'o', and non-sequential
+    //    dotted numbers.
+    for (y, items) in [
+        (520.0, &["1.5 mm bolt", "2.5 mm bolt"][..]),
+        (480.0, &["on Monday", "or Tuesday"]),
+        (440.0, &["8.1 First", "9.2 Second"]),
+    ] {
+        let l = d.elem(None, "L");
+        for (i, text) in items.iter().enumerate() {
+            let li = d.elem(Some(l), "LI");
+            let body = d.elem(Some(li), "LBody");
+            d.text(body, 0, 72.0, y - 16.0 * i as f32, 12.0, text);
+        }
+    }
+
+    // 4. Mixed list: first item starts with a bullet, second is plain text.
+    let mixed = d.elem(None, "L");
+    let li_a = d.elem(Some(mixed), "LI");
+    let body_a = d.elem(Some(li_a), "LBody");
+    let mcid = d.mcid(body_a, 0);
+    d.draw(
+        0,
+        &format!("/Span <</MCID {mcid} /ActualText <FEFF2022>>> BDC BT /F1 12 Tf 72 400 Td (-) Tj ET EMC"),
+    );
+    d.text(body_a, 0, 86.0, 400.0, 12.0, "First");
+    let li_b = d.elem(Some(mixed), "LI");
+    let body_b = d.elem(Some(li_b), "LBody");
+    d.text(body_b, 0, 72.0, 384.0, 12.0, "Second without bullet");
+    d.finish()
+}
+
 /// A paragraph for each text, with its `/Lang` or without, in an English document.
 fn texts_in_scripts(texts: &[(Option<&str>, &str)]) -> Doc {
     let mut d = basic();
@@ -2099,6 +2274,8 @@ fixtures! { structure;
         bulleted_list(&mut d, 560.0, '\u{2022}', false);
         d.finish()
     };
+    "list-labels-in-body-more" => "lists whose labels sit in LBody as /ActualText bullet images (with a trailing empty item), after blank Lbl elements, as Word circle bullets, as hierarchical dotted numbers, and as Wingdings diamonds (ISO 32000-1, Table 336)", list_labels_in_body_more;
+    "list-labels-controls" => "valid lists with /ActualText image labels in Lbl, Figure Alt labels in Lbl, decimal measurements, words starting with o, non-sequential dotted numbers, and mixed items", list_labels_controls;
     "list-labels-ok" => "lists with bullets and the right ListNumbering or none, and lists without labels: plain text, years, one item", || {
         let mut d = basic();
         for (y, bullet, style) in [(640.0, '\u{2022}', "Disc"), (600.0, '\u{25aa}', "Square"), (560.0, '\u{27a2}', "Disc"), (520.0, '\u{2022}', "Unordered")] {

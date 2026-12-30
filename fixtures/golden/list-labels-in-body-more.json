@@ -1,0 +1,317 @@
+{
+  "schemaVersion": "2.1",
+  "detail": "compact",
+  "document": {
+    "fileName": "list-labels-in-body-more.pdf",
+    "pages": 1,
+    "sizeBytes": 19064
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "passed",
+      "counts": {
+        "passed": 222,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "warning",
+      "version": "2.2",
+      "level": "AA",
+      "counts": {
+        "passed": 130,
+        "warned": 3,
+        "failed": 0
+      },
+      "coverage": {
+        "partlyChecked": [
+          "1.1.1",
+          "1.3.1",
+          "1.3.2",
+          "1.4.3",
+          "2.4.2",
+          "3.1.1",
+          "3.1.2"
+        ],
+        "nothingToCheck": [
+          "1.2.1",
+          "1.2.2",
+          "1.2.3",
+          "1.2.5",
+          "1.4.2",
+          "2.4.3",
+          "2.4.4",
+          "3.2.1",
+          "4.1.2"
+        ],
+        "notChecked": [
+          "1.2.4",
+          "1.3.3",
+          "1.3.4",
+          "1.3.5",
+          "1.4.1",
+          "1.4.4",
+          "1.4.5",
+          "1.4.10",
+          "1.4.11",
+          "1.4.12",
+          "1.4.13",
+          "2.1.1",
+          "2.1.2",
+          "2.1.4",
+          "2.2.1",
+          "2.2.2",
+          "2.3.1",
+          "2.4.1",
+          "2.4.5",
+          "2.4.6",
+          "2.4.7",
+          "2.4.11",
+          "2.5.1",
+          "2.5.2",
+          "2.5.3",
+          "2.5.4",
+          "2.5.7",
+          "2.5.8",
+          "3.2.2",
+          "3.2.3",
+          "3.2.4",
+          "3.2.6",
+          "3.3.1",
+          "3.3.2",
+          "3.3.3",
+          "3.3.4",
+          "3.3.7",
+          "3.3.8",
+          "4.1.3"
+        ]
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 27,
+        "warned": 8,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "list-label/in-body",
+      "caption": "Labels of the list items are not tagged as Lbl",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 01-006",
+        "ISO 32000-1:2008, Table 336",
+        "WCAG 2.2, 1.3.1 (A)"
+      ],
+      "occurrenceCount": 6,
+      "pages": {
+        "1": 6
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 595.6,
+            "right": 158.0,
+            "top": 639.6
+          },
+          "context": "The items start with a bullet",
+          "element": {
+            "path": "Document/L[1]",
+            "objectNumber": 17
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 561.6,
+            "right": 186.8,
+            "top": 589.6
+          },
+          "context": "The items start with 1. and 2.",
+          "element": {
+            "path": "Document/L[2]",
+            "objectNumber": 28
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 511.6,
+            "right": 201.6,
+            "top": 539.6
+          },
+          "context": "The items start with a bullet",
+          "element": {
+            "path": "Document/L[3]",
+            "objectNumber": 37
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 445.6,
+            "right": 216.0,
+            "top": 489.6
+          },
+          "context": "The items start with 8.1 and 8.2",
+          "element": {
+            "path": "Document/L[4]",
+            "objectNumber": 42
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 381.6,
+            "right": 187.2,
+            "top": 425.6
+          },
+          "context": "The items start with 8.0 and 9.0",
+          "element": {
+            "path": "Document/L[5]",
+            "objectNumber": 49
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 333.6,
+            "right": 93.6,
+            "top": 361.6
+          },
+          "context": "The items start with a bullet",
+          "element": {
+            "path": "Document/L[6]",
+            "objectNumber": 56
+          }
+        }
+      ]
+    },
+    {
+      "id": "unicode-mapping/private-use",
+      "caption": "Text has a symbol without a standard meaning (private use area); if it says something, it needs a text",
+      "status": "warning",
+      "standards": [
+        "wcag"
+      ],
+      "references": [
+        "WCAG 2.2, 1.1.1 (A)"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 349.6,
+            "right": 93.6,
+            "top": 361.6
+          },
+          "context": "Font PaveBoxCID: U+F0A8"
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 333.6,
+            "right": 93.6,
+            "top": 345.6
+          },
+          "context": "Font PaveBoxCID: U+F0A8"
+        }
+      ]
+    },
+    {
+      "id": "blank-element/whitespace",
+      "caption": "Structure element holds nothing but whitespace",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 01-006"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 577.6,
+            "right": 79.2,
+            "top": 589.6
+          },
+          "element": {
+            "path": "Document/L[2]/LI[1]/Lbl",
+            "objectNumber": 30
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 561.6,
+            "right": 79.2,
+            "top": 573.6
+          },
+          "element": {
+            "path": "Document/L[2]/LI[2]/Lbl",
+            "objectNumber": 34
+          }
+        }
+      ]
+    },
+    {
+      "id": "unicode-mapping/other-character",
+      "caption": "Embedded font has another character for a glyph than /ToUnicode, so the text may be read aloud wrongly",
+      "status": "warning",
+      "standards": [
+        "wcag"
+      ],
+      "references": [
+        "WCAG 2.2, 1.1.1 (A)"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 349.6,
+            "right": 93.6,
+            "top": 361.6
+          },
+          "context": "Font PaveBoxCID: \"%\" is given as U+0020"
+        }
+      ]
+    }
+  ]
+}

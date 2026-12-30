@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **588**
+Total fixtures: **590**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -302,6 +302,8 @@ Total fixtures: **588**
 | `pdfs/link-no-contents.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a tagged link annotation without Contents |
 | `pdfs/link-not-tagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a link annotation not in the structure tree |
 | `pdfs/link-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Link element holding its text and annotation (OBJR), with Contents |
+| `pdfs/list-labels-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid lists with /ActualText image labels in Lbl, Figure Alt labels in Lbl, decimal measurements, words starting with o, non-sequential dotted numbers, and mixed items |
+| `pdfs/list-labels-in-body-more.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | lists whose labels sit in LBody as /ActualText bullet images (with a trailing empty item), after blank Lbl elements, as Word circle bullets, as hierarchical dotted numbers, and as Wingdings diamonds (ISO 32000-1, Table 336) |
 | `pdfs/list-labels-in-body.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a list whose items start with 1. and 2. and a list whose items start with a bullet, all in the LBody elements (ISO 32000-1, Table 336) |
 | `pdfs/list-labels-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | lists with bullets and the right ListNumbering or none, and lists without labels: plain text, years, one item |
 | `pdfs/list-numbering-disc.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a list with the labels 1. and 2. whose ListNumbering is Disc (ISO 14289-1, 7.6) |

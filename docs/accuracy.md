@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**547 of 566 judged places are right (96.6 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
+**548 of 567 judged places are right (96.6 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -178,7 +178,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `link-color/similar` | 8 | 82 | 10 | 0 | 1 | 0 | 0 | 0 |
 | `link-destination/missing` | 3 | 39 | 9 | 0 | 0 | 0 | 0 | 0 |
 | `link-name/missing` | 15 | 102 | 16 | 0 | 0 | 0 | 0 | 0 |
-| `list-label/in-body` | 85 | 682 | 18 | 0 | 0 | 0 | 0 | 0 |
+| `list-label/in-body` | 88 | 818 | 19 | 0 | 0 | 0 | 0 | 0 |
 | `list-tagging/paragraphs` | 19 | 53 | 17 | 0 | 1 | 1 | 0 | 0 |
 | `list-tagging/split` | 30 | 78 | 18 | 0 | 0 | 0 | 0 | 0 |
 | `note-label/missing` | 34 | 217 | 19 | 0 | 0 | 1 | 0 | 0 |
@@ -273,14 +273,14 @@ The figures above say how often a finding is right. These say how much of what i
 
 <!-- BEGIN pages -->
 
-**PAVE finds 99 of 144 mistakes on the 30 newest pages at their place (68.8 %).** It was 88 (61.1 %) when they were drawn, before a rule could be made for them. For 9 others, it only says that the document has such a mistake. It misses 36. Pages checked by a person: 0.
+**PAVE finds 102 of 144 mistakes on the 30 newest pages at their place (70.8 %).** It was 88 (61.1 %) when they were drawn, before a rule could be made for them. For 9 others, it only says that the document has such a mistake. It misses 33. Pages checked by a person: 0.
 
 | Pages drawn on | Pages | Mistakes | Found when they were drawn | Found now | Found without the place | Missed |
 | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 99 (68.8 %) | 9 | 36 |
+| 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 102 (70.8 %) | 9 | 33 |
 | 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 78 (68.4 %) | 14 | 22 |
-| 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 84 (73.0 %) | 5 | 26 |
-| 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 94 (69.6 %) | 11 | 30 |
+| 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 86 (74.8 %) | 5 | 24 |
+| 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 95 (70.4 %) | 11 | 29 |
 
 On all these pages:
 
@@ -290,7 +290,6 @@ On all these pages:
 | The text is read in another order than a person would. | 20 | 8 | 0 | 12 |
 | A picture with a meaning has no text. | 25 | 16 | 0 | 9 |
 | A heading tag has the wrong level, or its text is no heading or only a part of one. | 12 | 4 | 0 | 8 |
-| The number or sign of an item is part of its text. | 28 | 21 | 0 | 7 |
 | The tags do not say where the paragraphs are. | 16 | 9 | 0 | 7 |
 | The header or footer of the page, or something else that nobody needs, is read as text. | 11 | 4 | 0 | 7 |
 | Readers get other characters than the page shows, or none. | 19 | 13 | 0 | 6 |
@@ -308,6 +307,7 @@ On all these pages:
 | The text is in another language than the tags say. | 11 | 9 | 0 | 2 |
 | A tag has another meaning than its content, or none. | 6 | 4 | 0 | 2 |
 | Text is left out for readers. | 6 | 4 | 0 | 2 |
+| The number or sign of an item is part of its text. | 28 | 27 | 0 | 1 |
 | A formula has no Formula tag. | 1 | 0 | 0 | 1 |
 | Lines, areas or page numbers have no tag and are not marked as artifacts. | 34 | 34 | 0 | 0 |
 | There is too little contrast to read the text well. | 22 | 22 | 0 | 0 |
@@ -339,7 +339,7 @@ Does the report about the document name such a mistake, at any place in it? That
 | The newest pages: a failure of PDF/UA | 32 of 144 | 31 of 144 |
 | The newest pages: any finding | 122 of 144 | 31 of 144 |
 | All pages: a failure of PDF/UA | 122 of 508 | 131 of 508 |
-| All pages: any finding | 427 of 508 | 131 of 508 |
+| All pages: any finding | 429 of 508 | 131 of 508 |
 
 Only veraPDF names 3 of them: The date from which the rates apply is an artifact. ([pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2) The check boxes are only drawn, so nobody hears which one has a cross. ([150109DSP-Milw-505-90D.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/150109DSP-Milw-505-90D.pdf), p. 1) The title is an artifact. ([508_Leadership_Core_Competency_Model.pdf](https://github.com/GSA/Assets.Section508.gov/blob/c1d8f46b9cca483e744772229b91bbfcb8665381/assets/files/508_Leadership_Core_Competency_Model.pdf), p. 1)
 
@@ -368,7 +368,7 @@ veraPDF cannot read [Motion_to_Dismiss_CRA_JV.pdf](https://github.com/SuffolkLIT
 | The tags do not say where a note starts and ends. | 3 | 1 | 1 | 1 |
 | A heading has no heading tag. | 123 | 0 | 115 | 0 |
 | Empty elements stand for the space between the lines. | 48 | 0 | 48 | 0 |
-| The number or sign of an item is part of its text. | 28 | 0 | 25 | 0 |
+| The number or sign of an item is part of its text. | 28 | 0 | 27 | 0 |
 | There is too little contrast to read the text well. | 22 | 0 | 22 | 0 |
 | The text is read in another order than a person would. | 20 | 0 | 9 | 0 |
 | The tags do not say where the paragraphs are. | 16 | 0 | 12 | 0 |
@@ -452,13 +452,6 @@ This is the list for the next rules.
 | A heading tag has the wrong level, or its text is no heading or only a part of one. | 2 | [submit-button-js.pdf](https://github.com/w3c/wcag/blob/d319a6c62f7fd585e4bbbf549f07a15bdeadcd71/working-examples/pdf-submit-button/submit-button-js.pdf), p. 1 | “* = required” is no heading. (72 681 127 692)<br>“You will be contacted within a week.” is no heading. (144 452 312 463) |
 | A heading tag has the wrong level, or its text is no heading or only a part of one. | 1 | [Budget in Brief 2020-21 (1).pdf](https://github.com/worldbank/budget-and-expenditure-documents/blob/5ce0a8966d6ab4ec3d2cfa933060d8a6922ed6b1/Malawi/Budget/Initial/2021/Budget%20in%20Brief%202020-21%20(1).pdf), p. 1 | The only heading is empty. (90 715 93 729) |
 | A heading tag has the wrong level, or its text is no heading or only a part of one. | 1 | [2018-opioids.pdf](https://github.com/uscensusbureau/the-opportunity-project/blob/ae38f64261284bf861098b19f4a609de9dc686c2/files/2018-opioids.pdf), p. 1 | The heading is only the second line of the title. (44 683 309 705) |
-| The number or sign of an item is part of its text. | 1 | [links.pdf](https://github.com/w3c/wcag/blob/d319a6c62f7fd585e4bbbf549f07a15bdeadcd71/working-examples/pdf-links/links.pdf), p. 1 | The number is a part of the link, and the label is blank. (90 571 102 673) |
-| The number or sign of an item is part of its text. | 1 | [smaskdim.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/smaskdim.pdf), p. 1 | The signs are part of the text. (110 533 172 557) |
-| The number or sign of an item is part of its text. | 1 | [testPDFVarious.pdf](https://github.com/apache/tika/blob/67c71c1e8724d951ff2190a8f5e9940fcb825a0b/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDFVarious.pdf), p. 1 | The signs are part of the text. (90 547 145 593) |
-| The number or sign of an item is part of its text. | 1 | [CompactedPDFSyntaxMatrix.pdf](https://github.com/pdf-association/safedocs/blob/68f730ab8c39204844112c499c5707b79878533b/CompactedSyntax/CompactedPDFSyntaxMatrix.pdf), p. 1 | The numbers are part of the text. (42 212 106 899) |
-| The number or sign of an item is part of its text. | 1 | [apl-10001-tyco.pdf](https://github.com/GSA/idmanagement.gov/blob/b52f7abb3180c3b1beee0c088aaca10cf5989e30/docs/apl-10001-tyco.pdf), p. 2 | The signs are part of the text. (108 500 403 614) |
-| The number or sign of an item is part of its text. | 1 | [apl-10108-tyco-validation.pdf](https://github.com/GSA/idmanagement.gov/blob/b52f7abb3180c3b1beee0c088aaca10cf5989e30/docs/apl-10108-tyco-validation.pdf), p. 2 | The signs are part of the text. (108 576 483 638) |
-| The number or sign of an item is part of its text. | 1 | [LP-519Rev01D - Manual Procedure Illumina DNA Prep Library SOP.pdf](https://github.com/CDCgov/influenza-resources/blob/4eae18542a57d4162450f76442058ad1a8536e1f/docs/laboratory/LP-519Rev01D%20-%20Manual%20Procedure%20Illumina%20DNA%20Prep%20Library%20SOP.pdf), p. 7 | The numbers are part of the text. (36 439 524 662) |
 | The tags do not say where the paragraphs are. | 1 | [issue9972-2.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/issue9972-2.pdf), p. 1 | Eight questions are one paragraph. (11 212 560 322) |
 | The tags do not say where the paragraphs are. | 1 | [submit-button-js.pdf](https://github.com/w3c/wcag/blob/d319a6c62f7fd585e4bbbf549f07a15bdeadcd71/working-examples/pdf-submit-button/submit-button-js.pdf), p. 1 | The hint for the ZIP code and the text of the check box are one paragraph. (144 480 303 506) |
 | The tags do not say where the paragraphs are. | 1 | [testPDFPackage.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/tools/src/test/resources/org/apache/pdfbox/testPDFPackage.pdf), p. 1 | One sentence is two paragraphs. (151 42 434 81) |
@@ -521,6 +514,7 @@ This is the list for the next rules.
 | A tag has another meaning than its content, or none. | 1 | [R005_consultazione_ansc.pdf](https://github.com/italia/ansc/blob/852a4564b85a45cdb5f25da24e5df4e18011d619/docs/Caratteristiche_servizi/R005_consultazione_ansc.pdf), p. 1 | The headings, the lists and the table are all in one paragraph. (10 60 832 587) |
 | Text is left out for readers. | 1 | [pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2 | The date from which the rates apply is an artifact. (710 569 825 581) |
 | Text is left out for readers. | 1 | [508_Leadership_Core_Competency_Model.pdf](https://github.com/GSA/Assets.Section508.gov/blob/c1d8f46b9cca483e744772229b91bbfcb8665381/assets/files/508_Leadership_Core_Competency_Model.pdf), p. 1 | The title is an artifact. (72 538 410 559) |
+| The number or sign of an item is part of its text. | 1 | [CompactedPDFSyntaxMatrix.pdf](https://github.com/pdf-association/safedocs/blob/68f730ab8c39204844112c499c5707b79878533b/CompactedSyntax/CompactedPDFSyntaxMatrix.pdf), p. 1 | The numbers are part of the text. (42 212 106 899) |
 | A formula has no Formula tag. | 1 | [testJournalParser.pdf](https://github.com/apache/tika/blob/67c71c1e8724d951ff2190a8f5e9940fcb825a0b/tika-parsers/tika-parsers-ml/tika-parser-nlp-module/src/test/resources/test-documents/testJournalParser.pdf), p. 5 | The formulas are plain text. (45 80 572 738) |
 
 <!-- END missed mistakes -->
@@ -540,7 +534,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-30 | Report private-use and U+FFFD /ActualText plus unlabelled LBody and mid-text private-use symbols | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 547 of 547 | 19 of 70 | 99 of 144 | 256 of 364 |
+| 2026-12-30 |  | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 548 of 548 | 19 of 70 | 102 of 144 | 259 of 364 |
+| 2026-12-30 | [Report private-use and U+FFFD /ActualText plus unlabelled LBody and mid-text private-use symbols](https://github.com/nullptrerror/pave-core/commit/ad300dc) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 547 of 547 | 19 of 70 | 99 of 144 | 256 of 364 |
 | 2026-12-30 | [Locate single-item list headings in headed documents, above tables, and with empty sibling items](https://github.com/nullptrerror/pave-core/commit/29675be) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 537 of 537 | 19 of 70 | 97 of 144 | 254 of 364 |
 | 2026-12-30 | [Warn when form fields are read before their labels or bottom to top](https://github.com/nullptrerror/pave-core/commit/fe5f476) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 533 of 533 | 19 of 70 | 96 of 144 | 252 of 364 |
 | 2026-12-29 | [Check bookmark targets, active titles and sidebar order, and distinguish form blanks and slide backgrounds](https://github.com/nullptrerror/pave-core/commit/3b2a43d) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 527 of 527 | 19 of 70 | 93 of 144 | 250 of 364 |

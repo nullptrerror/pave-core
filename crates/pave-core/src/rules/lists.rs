@@ -245,6 +245,80 @@ fn opening_text(model: &StructureModel, index: usize, pages: &[PageContent]) -> 
     start_of_text(model, index, pages, LABEL_LENGTH)
 }
 
+/// Like `opening_text`, also using `/ActualText` on structure elements (ISO 32000-1, 14.9.4) and
+/// optionally skipping `Lbl` children so `LBody` text can be inspected after blank labels.
+fn opening_text_with_actual(
+    model: &StructureModel,
+    index: usize,
+    pages: &[PageContent],
+    skip_lbl: bool,
+) -> String {
+    let mut text = String::new();
+    let mut kids_left = LABEL_KIDS;
+    add_text_with_actual(
+        model,
+        index,
+        pages,
+        LABEL_LENGTH,
+        skip_lbl,
+        &mut text,
+        &mut kids_left,
+    );
+    text
+}
+
+fn add_text_with_actual(
+    model: &StructureModel,
+    index: usize,
+    pages: &[PageContent],
+    length: usize,
+    skip_lbl: bool,
+    text: &mut String,
+    kids_left: &mut usize,
+) {
+    if let Some(actual) = model.text_entry(index, b"ActualText") {
+        if !actual.is_empty() {
+            text.push_str(&actual);
+            return;
+        }
+    }
+    let extent = Extent {
+        bytes: length,
+        leaves: length.max(100),
+    };
+    let element = &model.elements[index];
+    for kid in &element.kids {
+        if *kids_left == 0 || trimmed(text).len() >= length {
+            return;
+        }
+        *kids_left -= 1;
+        match *kid {
+            Kid::Element(kid) => {
+                let role = model.elements[kid].mapped.as_str();
+                if role != "L" && (!skip_lbl || role != "Lbl") {
+                    add_text_with_actual(model, kid, pages, length, skip_lbl, text, kids_left);
+                }
+            }
+            Kid::Content(at) => {
+                let Some(ContentRef::Mcid {
+                    page: Some(page),
+                    stream,
+                    mcid,
+                    ..
+                }) = element.content.get(at)
+                else {
+                    continue;
+                };
+                if let Some(page) = page_by_number(pages, *page) {
+                    let stream = stream.map(|(n, g)| format!("{n}:{g}"));
+                    let start = sequence_text(page, stream, *mcid, extent);
+                    text.push_str(&start);
+                }
+            }
+        }
+    }
+}
+
 /// The text of element `index` without inner lists, at least its first `length` bytes.
 pub(super) fn start_of_text(
     model: &StructureModel,
@@ -345,6 +419,166 @@ fn numbering(model: &StructureModel, index: usize) -> Option<(String, bool)> {
         .map(|inherited| (inherited, false))
 }
 
+/// Whether an `Lbl` element carries a real label (non-blank text, `/ActualText`, `/Alt`,
+/// `Figure`/`Formula`, or an object reference).
+fn is_non_blank_label(model: &StructureModel, label: usize, pages: &[PageContent]) -> bool {
+    if !trimmed(&opening_text_with_actual(model, label, pages, false)).is_empty() {
+        return true;
+    }
+    let mut stack = vec![label];
+    let mut left = LABEL_KIDS;
+    while let Some(index) = stack.pop() {
+        if left == 0 {
+            break;
+        }
+        left -= 1;
+        let elem = &model.elements[index];
+        if matches!(elem.mapped.as_str(), "Figure" | "Formula")
+            || model
+                .text_entry(index, b"Alt")
+                .is_some_and(|s| !trimmed(&s).is_empty())
+            || elem
+                .content
+                .iter()
+                .any(|c| matches!(c, ContentRef::Objr { .. }))
+        {
+            return true;
+        }
+        for &kid in &elem.kids {
+            if let Kid::Element(child) = kid {
+                stack.push(child);
+            }
+        }
+    }
+    false
+}
+
+/// Whether a list item carries real body content rather than being an empty or bullet-only
+/// placeholder left behind in the structure tree.
+fn item_has_body_content(model: &StructureModel, item: usize, text: &str) -> bool {
+    let trimmed_text = trimmed(text);
+    if !trimmed_text.is_empty() {
+        let mut chars = trimmed_text.chars();
+        if let Some(first) = chars.next() {
+            let bullet_only = is_bullet(first) && trimmed(chars.as_str()).is_empty();
+            if !bullet_only {
+                return true;
+            }
+        }
+    }
+    let mut stack = vec![item];
+    let mut left = LABEL_KIDS;
+    while let Some(index) = stack.pop() {
+        if left == 0 {
+            break;
+        }
+        left -= 1;
+        let elem = &model.elements[index];
+        if matches!(
+            elem.mapped.as_str(),
+            "Figure" | "Formula" | "Table" | "Form" | "Link"
+        ) || (index != item && elem.mapped == "L")
+            || elem
+                .content
+                .iter()
+                .any(|c| matches!(c, ContentRef::Objr { .. }))
+        {
+            return true;
+        }
+        for &kid in &elem.kids {
+            if let Kid::Element(child) = kid {
+                stack.push(child);
+            }
+        }
+    }
+    false
+}
+
+/// A hierarchical dotted number at the start of an item body, such as `"8.1 "` or `"8.0 "`.
+struct DottedLabel {
+    text: String,
+    parts: Vec<u32>,
+    ends_in_zero: bool,
+}
+
+impl DottedLabel {
+    fn parse(text: &str) -> Option<DottedLabel> {
+        let text = trimmed(text);
+        let token_end = text.find(char::is_whitespace)?;
+        let token = &text[..token_end];
+        if trimmed(&text[token_end..]).is_empty() {
+            return None;
+        }
+        if token.ends_with(':') {
+            return None;
+        }
+        let core = token.trim_end_matches(['.', ')', ']']);
+        let raw_parts: Vec<&str> = core.split('.').collect();
+        if !(2..=6).contains(&raw_parts.len()) {
+            return None;
+        }
+        let mut parts = Vec::with_capacity(raw_parts.len());
+        for part in &raw_parts {
+            if part.is_empty() || part.len() > 4 || !part.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            parts.push(part.parse().ok()?);
+        }
+        if parts[0] == 0 {
+            return None;
+        }
+        let ends_in_zero = raw_parts.len() == 2 && raw_parts[1] == "0";
+        Some(DottedLabel {
+            text: token.to_string(),
+            parts,
+            ends_in_zero,
+        })
+    }
+
+    fn sequential(labels: &[DottedLabel]) -> bool {
+        if labels.len() < 2 {
+            return false;
+        }
+        let depth = labels[0].parts.len();
+        if !labels.iter().all(|l| l.parts.len() == depth) {
+            return false;
+        }
+        // Sub-numbered items sharing a prefix: 8.1, 8.2, 8.3 or 2.1.1, 2.1.2.
+        let prefix = &labels[0].parts[..depth - 1];
+        let same_prefix = labels.iter().all(|l| &l.parts[..depth - 1] == prefix)
+            && labels
+                .windows(2)
+                .all(|w| w[1].parts[depth - 1] == w[0].parts[depth - 1] + 1);
+        if same_prefix {
+            return true;
+        }
+        // Major `.0` section items: 8.0, 9.0, 10.0.
+        labels.iter().all(|l| l.ends_in_zero && l.parts[0] < 100)
+            && labels
+                .windows(2)
+                .all(|w| w[1].parts[0] == w[0].parts[0] + 1)
+    }
+}
+
+/// Bullet prefix at the start of an item body: a Unicode/symbol bullet or Word's hollow-circle
+/// `'o'` followed by whitespace and item text.
+fn body_bullet(text: &str) -> Option<char> {
+    let text = trimmed(text);
+    let mut chars = text.chars();
+    let first = chars.next()?;
+    if is_bullet(first) {
+        return (!trimmed(chars.as_str()).is_empty()).then_some(first);
+    }
+    if first == 'o' {
+        let rest = chars.as_str();
+        let after_space = rest.trim_start_matches(char::is_whitespace);
+        if after_space.len() < rest.len() && !trimmed(after_space).is_empty() {
+            return Some('o');
+        }
+    }
+    None
+}
+
 /// What the items of the list `index` start with, if that is a label in all of them, but in no
 /// `Lbl` element. `labels` are the numbers that the items start with.
 fn labels_in_bodies(
@@ -354,27 +588,56 @@ fn labels_in_bodies(
     labels: Option<&[Label]>,
 ) -> Option<String> {
     let is = |kid: usize, tag: &str| model.elements[kid].mapped == tag;
-    let items: Vec<usize> = model
+    let all_items: Vec<usize> = model
         .kid_elements(index)
         .filter(|&kid| is(kid, "LI"))
         .collect();
-    let has_label = |&item: &usize| model.kid_elements(item).any(|kid| is(kid, "Lbl"));
-    if items.len() < 2 || items.iter().any(has_label) {
+    let has_label = |&item: &usize| {
+        model
+            .kid_elements(item)
+            .any(|kid| is(kid, "Lbl") && is_non_blank_label(model, kid, pages))
+    };
+    if all_items.len() < 2 || all_items.iter().any(has_label) {
+        return None;
+    }
+    let texts: Vec<String> = all_items
+        .iter()
+        .filter_map(|&item| {
+            let text = opening_text_with_actual(model, item, pages, true);
+            item_has_body_content(model, item, &text).then_some(text)
+        })
+        .collect();
+    if texts.len() < 2 {
         return None;
     }
     if let Some(labels) = labels {
-        Count::of(labels)?.style()?;
-        return Some(format!("{} and {}", labels[0].text, labels[1].text));
+        if Count::of(labels).and_then(|c| c.style()).is_some() {
+            return Some(format!("{} and {}", labels[0].text, labels[1].text));
+        }
     }
-    let bullet = |&item: &usize| {
-        let text = opening_text(model, item, pages);
-        let mut text = trimmed(&text).chars();
-        text.next()
-            .filter(|&c| is_bullet(c) && text.next().is_some())
-    };
-    let first = bullet(&items[0])?;
-    let mut others = items[1..].iter().map(bullet);
-    let is_list = others.all(|c| c == Some(first));
+    if let Some(body_labels) = texts
+        .iter()
+        .map(|t| Label::untagged(t))
+        .collect::<Option<Vec<_>>>()
+    {
+        if Count::of(&body_labels).and_then(|c| c.style()).is_some() {
+            return Some(format!(
+                "{} and {}",
+                body_labels[0].text, body_labels[1].text
+            ));
+        }
+    }
+    if let Some(dotted) = texts
+        .iter()
+        .map(|t| DottedLabel::parse(t))
+        .collect::<Option<Vec<_>>>()
+    {
+        if DottedLabel::sequential(&dotted) {
+            return Some(format!("{} and {}", dotted[0].text, dotted[1].text));
+        }
+    }
+    let first = body_bullet(&texts[0])?;
+    let is_list = texts[1..].iter().all(|t| body_bullet(t) == Some(first));
     is_list.then(|| "a bullet".to_string())
 }
 
@@ -526,7 +789,11 @@ fn is_bullet(c: char) -> bool {
             | '\u{2756}'
             | '\u{27a2}'
             | '\u{27a4}'
+            | '\u{f06e}'
+            | '\u{f075}'
+            | '\u{f076}'
             | '\u{f0a7}'
+            | '\u{f0a8}'
             | '\u{f0b7}'
             | '\u{f0d8}'
     )
@@ -869,6 +1136,40 @@ mod tests {
         for text in ["it. Then", "a tree", "i.e. trees", "etc. and", "c."] {
             assert!(!starts_with_label(text), "{text}");
         }
+    }
+
+    #[test]
+    fn dotted_labels_and_body_bullets_are_recognised() {
+        let is_dotted = |items: &[&str]| {
+            items
+                .iter()
+                .map(|t| DottedLabel::parse(t))
+                .collect::<Option<Vec<_>>>()
+                .is_some_and(|d| DottedLabel::sequential(&d))
+        };
+        for items in [
+            &["8.1 First", "8.2 Second", "8.3 Third"][..],
+            &["4.1. Reagent", "4.2. Library"],
+            &["6.3.1.1. Step one", "6.3.1.2. Step two"],
+            &["8.0 Related", "9.0 References", "10.0 Attachments"],
+        ] {
+            assert!(is_dotted(items), "{items:?}");
+        }
+        for items in [
+            &["1.5 mm bolt", "2.5 mm bolt"][..],
+            &["0.1 mm", "0.2 mm"],
+            &["8.1 First", "9.2 Second"],
+            &["8.1", "8.2"],
+            &["8.1: First", "8.2: Second"],
+            &["2020.0 Year", "2021.0 Year"],
+        ] {
+            assert!(!is_dotted(items), "{items:?}");
+        }
+        assert_eq!(body_bullet("o Software House"), Some('o'));
+        assert_eq!(body_bullet("\u{f0a8} Diamond item"), Some('\u{f0a8}'));
+        assert_eq!(body_bullet("on Monday"), None);
+        assert_eq!(body_bullet("o "), None);
+        assert_eq!(body_bullet("\u{f0b7} "), None);
     }
 
     #[test]

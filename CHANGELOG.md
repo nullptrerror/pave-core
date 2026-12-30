@@ -4,6 +4,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ## Unreleased
 
+- PAVE reports more list labels left inside `LBody` (`list-label/in-body`): image bullets carrying `/ActualText`, lists with blank `Lbl` placeholders, Word hollow-circle `'o'` bullets, Wingdings bullets, hierarchical dotted numbering (such as `8.1`, `8.2` or `8.0`, `9.0`), and lists with empty or bullet-only trailing placeholder items.
 - PAVE reports `/ActualText` entries that use private-use code points (`actual-text/private-use`) or `U+FFFD` (`actual-text/replacement`) instead of standard Unicode text, and warns when private-use symbol bullets appear directly inside unlabelled `LBody` elements or mid-sentence (`unicode-mapping/private-use`).
 - PAVE locates more single-item lists used as untagged headings (`heading-text/in-list`): in documents that already contain tagged headings, directly above tables, and when export tools leave trailing empty sibling list items.
 - PAVE warns when tagged form fields are read before their labels (`reading-order/fields-before-labels`) or when a column of form fields is read from the bottom to the top (`reading-order/fields-upwards`), pointing directly to the first affected `Form` element.
