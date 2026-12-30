@@ -1,0 +1,271 @@
+{
+  "schemaVersion": "2.1",
+  "detail": "compact",
+  "document": {
+    "fileName": "text-symbols-list-markers.pdf",
+    "pages": 1,
+    "sizeBytes": 16117
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "passed",
+      "counts": {
+        "passed": 120,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "version": "2.2",
+      "level": "AA",
+      "counts": {
+        "passed": 68,
+        "warned": 7,
+        "failed": 1
+      },
+      "coverage": {
+        "partlyChecked": [
+          "1.1.1",
+          "1.3.1",
+          "1.3.2",
+          "1.4.3",
+          "2.4.2",
+          "3.1.1",
+          "3.1.2"
+        ],
+        "nothingToCheck": [
+          "1.2.1",
+          "1.2.2",
+          "1.2.3",
+          "1.2.5",
+          "1.4.2",
+          "2.4.3",
+          "2.4.4",
+          "3.2.1",
+          "4.1.2"
+        ],
+        "notChecked": [
+          "1.2.4",
+          "1.3.3",
+          "1.3.4",
+          "1.3.5",
+          "1.4.1",
+          "1.4.4",
+          "1.4.5",
+          "1.4.10",
+          "1.4.11",
+          "1.4.12",
+          "1.4.13",
+          "2.1.1",
+          "2.1.2",
+          "2.1.4",
+          "2.2.1",
+          "2.2.2",
+          "2.3.1",
+          "2.4.1",
+          "2.4.5",
+          "2.4.6",
+          "2.4.7",
+          "2.4.11",
+          "2.5.1",
+          "2.5.2",
+          "2.5.3",
+          "2.5.4",
+          "2.5.7",
+          "2.5.8",
+          "3.2.2",
+          "3.2.3",
+          "3.2.4",
+          "3.2.6",
+          "3.3.1",
+          "3.3.2",
+          "3.3.3",
+          "3.3.4",
+          "3.3.7",
+          "3.3.8",
+          "4.1.3"
+        ]
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 16,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "actual-text/private-use",
+      "caption": "Replacement text (/ActualText) uses a symbol without a standard meaning (private use area); if it says something, replace it with standard text",
+      "status": "warning",
+      "standards": [
+        "wcag"
+      ],
+      "references": [
+        "WCAG 2.2, 1.1.1 (A)"
+      ],
+      "occurrenceCount": 3,
+      "pages": {
+        "1": 3
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 620.0,
+            "right": 80.0,
+            "top": 628.0
+          },
+          "context": "In /ActualText: U+F0B7",
+          "element": {
+            "path": "Document/L[1]/LI/LBody/Span",
+            "objectNumber": 20
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 596.0,
+            "right": 80.0,
+            "top": 604.0
+          },
+          "context": "In /ActualText: U+E739",
+          "element": {
+            "path": "Document/P[2]/Span",
+            "objectNumber": 22
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 569.6,
+            "right": 79.2,
+            "top": 581.6
+          },
+          "context": "In /ActualText: U+F0A7",
+          "element": {
+            "path": "Document/L[2]/LI/LBody",
+            "objectNumber": 25
+          }
+        }
+      ]
+    },
+    {
+      "id": "actual-text/replacement",
+      "caption": "Replacement text (/ActualText) contains U+FFFD, which stands for an unknown character",
+      "status": "failed",
+      "standards": [
+        "wcag"
+      ],
+      "references": [
+        "WCAG 2.2, 1.1.1 (A)"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 545.6,
+            "right": 79.2,
+            "top": 557.6
+          },
+          "context": "In /ActualText: U+FFFD",
+          "element": {
+            "path": "Document/P[3]/Span",
+            "objectNumber": 27
+          }
+        }
+      ]
+    },
+    {
+      "id": "unicode-mapping/private-use",
+      "caption": "Text has a symbol without a standard meaning (private use area); if it says something, it needs a text",
+      "status": "warning",
+      "standards": [
+        "wcag"
+      ],
+      "references": [
+        "WCAG 2.2, 1.1.1 (A)"
+      ],
+      "occurrenceCount": 3,
+      "pages": {
+        "1": 3
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 521.6,
+            "right": 93.6,
+            "top": 533.6
+          },
+          "context": "Font PaveBoxCID: U+F0B7"
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 501.6,
+            "right": 93.6,
+            "top": 513.6
+          },
+          "context": "Font PaveBoxCID: U+F0A8"
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 477.6,
+            "right": 108.0,
+            "top": 489.6
+          },
+          "context": "Font PaveBoxCID: U+F06C"
+        }
+      ]
+    },
+    {
+      "id": "unicode-mapping/other-character",
+      "caption": "Embedded font has another character for a glyph than /ToUnicode, so the text may be read aloud wrongly",
+      "status": "warning",
+      "standards": [
+        "wcag"
+      ],
+      "references": [
+        "WCAG 2.2, 1.1.1 (A)"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 521.6,
+            "right": 93.6,
+            "top": 533.6
+          },
+          "context": "Font PaveBoxCID: \"%\" is given as U+0020"
+        }
+      ]
+    }
+  ]
+}

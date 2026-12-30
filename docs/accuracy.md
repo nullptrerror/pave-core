@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**537 of 556 judged places are right (96.6 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
+**547 of 566 judged places are right (96.6 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -158,6 +158,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | Finding | Documents | Places | Right | Wrong | Unclear | Wrong, solved | Right, lost | Not judged yet |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `actual-text/blank` | 1 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
+| `actual-text/private-use` | 6 | 296 | 10 | 0 | 0 | 0 | 0 | 0 |
 | `alt-quality/looks-generated` | 14 | 25 | 15 | 0 | 0 | 0 | 0 | 0 |
 | `artifact-text/in-body` | 15 | 191 | 13 | 2 | 1 | 1 | 0 | 0 |
 | `bookmark-destination/missing` | 1 | 2 | 1 | 0 | 0 | 0 | 0 | 0 |
@@ -272,13 +273,13 @@ The figures above say how often a finding is right. These say how much of what i
 
 <!-- BEGIN pages -->
 
-**PAVE finds 97 of 144 mistakes on the 30 newest pages at their place (67.4 %).** It was 88 (61.1 %) when they were drawn, before a rule could be made for them. For 9 others, it only says that the document has such a mistake. It misses 38. Pages checked by a person: 0.
+**PAVE finds 99 of 144 mistakes on the 30 newest pages at their place (68.8 %).** It was 88 (61.1 %) when they were drawn, before a rule could be made for them. For 9 others, it only says that the document has such a mistake. It misses 36. Pages checked by a person: 0.
 
 | Pages drawn on | Pages | Mistakes | Found when they were drawn | Found now | Found without the place | Missed |
 | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 97 (67.4 %) | 9 | 38 |
+| 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 99 (68.8 %) | 9 | 36 |
 | 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 78 (68.4 %) | 14 | 22 |
-| 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 82 (71.3 %) | 5 | 28 |
+| 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 84 (73.0 %) | 5 | 26 |
 | 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 94 (69.6 %) | 11 | 30 |
 
 On all these pages:
@@ -287,12 +288,12 @@ On all these pages:
 | --- | --- | --- | --- | --- |
 | A heading has no heading tag. | 123 | 72 | 39 | 12 |
 | The text is read in another order than a person would. | 20 | 8 | 0 | 12 |
-| Readers get other characters than the page shows, or none. | 19 | 9 | 0 | 10 |
 | A picture with a meaning has no text. | 25 | 16 | 0 | 9 |
 | A heading tag has the wrong level, or its text is no heading or only a part of one. | 12 | 4 | 0 | 8 |
 | The number or sign of an item is part of its text. | 28 | 21 | 0 | 7 |
 | The tags do not say where the paragraphs are. | 16 | 9 | 0 | 7 |
 | The header or footer of the page, or something else that nobody needs, is read as text. | 11 | 4 | 0 | 7 |
+| Readers get other characters than the page shows, or none. | 19 | 13 | 0 | 6 |
 | A list has no list tags. | 7 | 1 | 0 | 6 |
 | A list has several list tags, or a list in it is not in its item. | 7 | 1 | 0 | 6 |
 | Header cells are tagged as data, or do not say what they belong to. | 31 | 27 | 0 | 4 |
@@ -336,9 +337,9 @@ Does the report about the document name such a mistake, at any place in it? That
 | Mistakes that the report names | PAVE | veraPDF 1.30.4 |
 | --- | --- | --- |
 | The newest pages: a failure of PDF/UA | 32 of 144 | 31 of 144 |
-| The newest pages: any finding | 120 of 144 | 31 of 144 |
+| The newest pages: any finding | 122 of 144 | 31 of 144 |
 | All pages: a failure of PDF/UA | 122 of 508 | 131 of 508 |
-| All pages: any finding | 424 of 508 | 131 of 508 |
+| All pages: any finding | 427 of 508 | 131 of 508 |
 
 Only veraPDF names 3 of them: The date from which the rates apply is an artifact. ([pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2) The check boxes are only drawn, so nobody hears which one has a cross. ([150109DSP-Milw-505-90D.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/150109DSP-Milw-505-90D.pdf), p. 1) The title is an artifact. ([508_Leadership_Core_Competency_Model.pdf](https://github.com/GSA/Assets.Section508.gov/blob/c1d8f46b9cca483e744772229b91bbfcb8665381/assets/files/508_Leadership_Core_Competency_Model.pdf), p. 1)
 
@@ -353,7 +354,7 @@ veraPDF cannot read [Motion_to_Dismiss_CRA_JV.pdf](https://github.com/SuffolkLIT
 | A picture with a meaning has no text. | 25 | 19 | 21 | 21 |
 | Header cells are tagged as data, or do not say what they belong to. | 31 | 18 | 30 | 17 |
 | A decoration is tagged as content. | 17 | 11 | 15 | 11 |
-| Readers get other characters than the page shows, or none. | 19 | 7 | 10 | 7 |
+| Readers get other characters than the page shows, or none. | 19 | 7 | 13 | 7 |
 | A heading tag has the wrong level, or its text is no heading or only a part of one. | 12 | 6 | 6 | 6 |
 | A table only arranges things on the page. | 9 | 0 | 9 | 6 |
 | Text is left out for readers. | 6 | 3 | 4 | 5 |
@@ -436,15 +437,6 @@ This is the list for the next rules.
 | The text is read in another order than a person would. | 1 | [9789240101197-eng.pdf](https://github.com/WorldHealthOrganization/who-iris/blob/bc7e22c3f6ee56bcf59b4f9a24edfa34df8ab707/uploads/9789240101197-eng/9789240101197-eng.pdf), p. 44 | The texts of the steps are read before “Step” and their numbers. (263 435 422 577) |
 | The text is read in another order than a person would. | 1 | [en-1646133327-The Citizens Budget for the Financial year 2021_21 FINAL.pdf](https://github.com/worldbank/budget-and-expenditure-documents/blob/5ce0a8966d6ab4ec3d2cfa933060d8a6922ed6b1/Tanzania/Budget/Initial/2022/en-1646133327-The%20Citizens%20Budget%20for%20the%20Financial%20year%202021_21%20FINAL.pdf), p. 13 | “a)” is read after its items. (30 544 577 673) |
 | The text is read in another order than a person would. | 1 | [ModI-(webversion).pdf](https://github.com/codeforamerica/court.atlantaga.gov/blob/91087df926deb079ac1e132db5b19df6893d55da/pdfs/ModI-(webversion).pdf), p. 1 | Three columns are read line by line across the page. (90 653 545 721) |
-| Readers get other characters than the page shows, or none. | 1 | [testPDF_XFA_govdocs1_258578.pdf](https://github.com/apache/tika/blob/67c71c1e8724d951ff2190a8f5e9940fcb825a0b/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDF_XFA_govdocs1_258578.pdf), p. 1 | Some letters of the title are missing or out of order. (124 662 488 688) |
-| Readers get other characters than the page shows, or none. | 1 | [225189.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/225189.pdf), p. 1 | Two signs without a meaning in Unicode. (466 323 478 333) |
-| Readers get other characters than the page shows, or none. | 1 | [smaskdim.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/smaskdim.pdf), p. 1 | The sign of the list has no meaning in Unicode. (110 533 119 557) |
-| Readers get other characters than the page shows, or none. | 2 | [PDFBOX-4417-001031.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/merge/PDFBOX-4417-001031.pdf), p. 3 | The alternative text of a paragraph has “FDA™s” instead of “FDA’s” and “CeDER” instead of “CDER”. (90 361 521 472)<br>The alternative text of an item starts with “Ł” instead of a dot. (108 99 502 155) |
-| Readers get other characters than the page shows, or none. | 1 | [testPDFVarious.pdf](https://github.com/apache/tika/blob/67c71c1e8724d951ff2190a8f5e9940fcb825a0b/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDFVarious.pdf), p. 1 | The sign of the list has no meaning in Unicode. (90 547 100 593) |
-| Readers get other characters than the page shows, or none. | 1 | [ocr-example-tagged.pdf](https://github.com/w3c/wcag/blob/d319a6c62f7fd585e4bbbf549f07a15bdeadcd71/working-examples/pdf-ocr/ocr-example-tagged.pdf), p. 1 | The text behind the picture has “¼” instead of “⅛” and “tum” instead of “turn”. (136 793 1916 1001) |
-| Readers get other characters than the page shows, or none. | 1 | [apl-10001-tyco.pdf](https://github.com/GSA/idmanagement.gov/blob/b52f7abb3180c3b1beee0c088aaca10cf5989e30/docs/apl-10001-tyco.pdf), p. 2 | The sign of the first item has no meaning in Unicode. (108 599 116 614) |
-| Readers get other characters than the page shows, or none. | 1 | [Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2021-07-22_17.10/pdfs/Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf), p. 2 | “ADDRESSES TO BE KEPT CONFIDENTIAL” is read letter by letter. (29 470 38 772) |
-| Readers get other characters than the page shows, or none. | 1 | [ModI-(webversion).pdf](https://github.com/codeforamerica/court.atlantaga.gov/blob/91087df926deb079ac1e132db5b19df6893d55da/pdfs/ModI-(webversion).pdf), p. 1 | The signs of the first list have no meaning in Unicode. (144 428 152 472) |
 | A picture with a meaning has no text. | 1 | [2023-06-20-PV.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/2023-06-20-PV.pdf), p. 1 | The logo has the name of the town and is an artifact. (254 899 358 973) |
 | A picture with a meaning has no text. | 1 | [150109DSP-Milw-505-90D.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/150109DSP-Milw-505-90D.pdf), p. 1 | The check boxes are only drawn, so nobody hears which one has a cross. (169 656 330 667) |
 | A picture with a meaning has no text. | 1 | [issue9972-2.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/issue9972-2.pdf), p. 1 | The two calendars are pictures, and their texts do not say what is in them. (11 22 485 175) |
@@ -481,6 +473,11 @@ This is the list for the next rules.
 | The header or footer of the page, or something else that nobody needs, is read as text. | 1 | [Notice_of_Limited_Appearance.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2020-10-31_22.43/pdfs/Notice_of_Limited_Appearance.pdf), p. 1 | The page footer. (19 13 588 25) |
 | The header or footer of the page, or something else that nobody needs, is read as text. | 1 | [FOR-PUBLIC-REVIEW-PSP-PCTF-Version 1.1.pdf](https://github.com/canada-ca/PCTF-CCP/blob/52a70f4a845ccd28c5fe4abe2eed23654b026b14/Version1_1/Previous_Doc_Versions/FOR-PUBLIC-REVIEW-PSP-PCTF-Version%201.1.pdf), p. 22 | The numbers of the lines are read in the middle of the sentences. (54 305 525 704) |
 | The header or footer of the page, or something else that nobody needs, is read as text. | 1 | [2018-opioids.pdf](https://github.com/uscensusbureau/the-opportunity-project/blob/ae38f64261284bf861098b19f4a609de9dc686c2/files/2018-opioids.pdf), p. 1 | The page number. (570 34 578 49) |
+| Readers get other characters than the page shows, or none. | 1 | [testPDF_XFA_govdocs1_258578.pdf](https://github.com/apache/tika/blob/67c71c1e8724d951ff2190a8f5e9940fcb825a0b/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDF_XFA_govdocs1_258578.pdf), p. 1 | Some letters of the title are missing or out of order. (124 662 488 688) |
+| Readers get other characters than the page shows, or none. | 1 | [225189.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/225189.pdf), p. 1 | Two signs without a meaning in Unicode. (466 323 478 333) |
+| Readers get other characters than the page shows, or none. | 2 | [PDFBOX-4417-001031.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/merge/PDFBOX-4417-001031.pdf), p. 3 | The alternative text of a paragraph has “FDA™s” instead of “FDA’s” and “CeDER” instead of “CDER”. (90 361 521 472)<br>The alternative text of an item starts with “Ł” instead of a dot. (108 99 502 155) |
+| Readers get other characters than the page shows, or none. | 1 | [ocr-example-tagged.pdf](https://github.com/w3c/wcag/blob/d319a6c62f7fd585e4bbbf549f07a15bdeadcd71/working-examples/pdf-ocr/ocr-example-tagged.pdf), p. 1 | The text behind the picture has “¼” instead of “⅛” and “tum” instead of “turn”. (136 793 1916 1001) |
+| Readers get other characters than the page shows, or none. | 1 | [Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2021-07-22_17.10/pdfs/Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf), p. 2 | “ADDRESSES TO BE KEPT CONFIDENTIAL” is read letter by letter. (29 470 38 772) |
 | A list has no list tags. | 1 | [225189.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/225189.pdf), p. 1 | Four lists of names. (54 95 336 674) |
 | A list has no list tags. | 1 | [with_update_sections.pdf](https://github.com/Hopding/pdf-lib/blob/93dd36e85aa659a3bca09867d2d8fac172501fbe/assets/pdfs/with_update_sections.pdf), p. 1 | Paragraphs with a dot before them. (317 415 575 688) |
 | A list has no list tags. | 1 | [225188.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/225188.pdf), p. 1 | Lists of names. (72 82 514 683) |
@@ -543,7 +540,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-30 | Locate single-item list headings in headed documents, above tables, and with empty sibling items | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 537 of 537 | 19 of 70 | 97 of 144 | 254 of 364 |
+| 2026-12-30 | Report private-use and U+FFFD /ActualText plus unlabelled LBody and mid-text private-use symbols | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 547 of 547 | 19 of 70 | 99 of 144 | 256 of 364 |
+| 2026-12-30 | [Locate single-item list headings in headed documents, above tables, and with empty sibling items](https://github.com/nullptrerror/pave-core/commit/29675be) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 537 of 537 | 19 of 70 | 97 of 144 | 254 of 364 |
 | 2026-12-30 | [Warn when form fields are read before their labels or bottom to top](https://github.com/nullptrerror/pave-core/commit/fe5f476) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 533 of 533 | 19 of 70 | 96 of 144 | 252 of 364 |
 | 2026-12-29 | [Check bookmark targets, active titles and sidebar order, and distinguish form blanks and slide backgrounds](https://github.com/nullptrerror/pave-core/commit/3b2a43d) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 527 of 527 | 19 of 70 | 93 of 144 | 250 of 364 |
 | 2026-12-29 | [Warn about missing internal link destinations (link-destination/missing)](https://github.com/nullptrerror/pave-core/commit/4e5a7d2) | 233 | 181 | 36 | 42 | 2089 of 2157 | 257 | 516 of 516 | 23 of 70 | 93 of 144 | 250 of 364 |

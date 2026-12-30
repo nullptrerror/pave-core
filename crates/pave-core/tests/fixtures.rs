@@ -2346,6 +2346,46 @@ fn symbols_need_a_text() {
             place("U+E001", 498)
         ]
     );
+    assert_eq!(
+        contexts("actual-text/private-use", "text-symbols-list-markers"),
+        [
+            (1, "In /ActualText: U+F0B7".to_string()),
+            (1, "In /ActualText: U+E739".to_string()),
+            (1, "In /ActualText: U+F0A7".to_string()),
+        ]
+    );
+    assert_eq!(
+        contexts("actual-text/replacement", "text-symbols-list-markers"),
+        [(1, "In /ActualText: U+FFFD".to_string())]
+    );
+    assert_eq!(
+        contexts("unicode-mapping/private-use", "text-symbols-list-markers"),
+        [
+            (1, "Font PaveBoxCID: U+F0B7".to_string()),
+            (1, "Font PaveBoxCID: U+F0A8".to_string()),
+            (1, "Font PaveBoxCID: U+F06C".to_string()),
+        ]
+    );
+    assert_eq!(
+        failures("text-symbols-list-markers", "wcag"),
+        ["actual-text/replacement"]
+    );
+    assert_eq!(
+        contexts("actual-text/private-use", "text-symbols-list-controls"),
+        []
+    );
+    assert_eq!(
+        contexts("actual-text/replacement", "text-symbols-list-controls"),
+        []
+    );
+    assert_eq!(
+        contexts("unicode-mapping/private-use", "text-symbols-list-controls"),
+        []
+    );
+    assert_eq!(
+        contexts("unicode-mapping/replacement", "text-symbols-list-controls"),
+        []
+    );
 }
 
 #[test]

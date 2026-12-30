@@ -29,6 +29,8 @@ struct OwnerScope {
     element_alt: bool,
     /// Whether it is in a label (`Lbl`), such as that of a list item.
     is_label: bool,
+    /// Whether it is in an `LBody` whose enclosing `LI` has no `Lbl` element.
+    in_unlabelled_lbody: bool,
 }
 
 fn owner_scope(
@@ -56,14 +58,27 @@ fn owner_scope(
         let above = model.ancestors(index);
         std::iter::once(index).chain(above)
     });
-    let (mut element_alt, mut is_label) = (false, false);
+    let (mut element_alt, mut is_label, mut in_lbody, mut li_has_label, mut saw_li) =
+        (false, false, false, false, false);
     for index in around {
         element_alt = element_alt || model.has_visible_text(index, b"Alt");
-        is_label |= model.elements[index].mapped == "Lbl";
+        let mapped = model.elements[index].mapped.as_str();
+        is_label |= mapped == "Lbl";
+        if !saw_li {
+            if mapped == "LBody" {
+                in_lbody = true;
+            } else if mapped == "LI" {
+                saw_li = true;
+                li_has_label = model
+                    .kid_elements(index)
+                    .any(|kid| model.elements[kid].mapped == "Lbl");
+            }
+        }
     }
     OwnerScope {
         element_alt,
         is_label,
+        in_unlabelled_lbody: in_lbody && !is_label && !li_has_label,
         attached,
         actual_text: attached && model.owner_chain_has(owner, b"ActualText"),
         lang: need_lang && attached && model.owner_chain_has(owner, b"Lang"),
@@ -108,6 +123,7 @@ struct MarkScope {
     /// Whether an `/Alt` stands for it.
     alt: bool,
     is_label: bool,
+    in_unlabelled_lbody: bool,
 }
 
 /// Whether `text` holds a value that stands for no character: U+0000, U+FEFF, or U+FFFE.
@@ -188,12 +204,168 @@ const BULLETS: [char; 10] = [
 /// The space of fonts for symbols.
 const BLANK: char = '\u{f020}';
 
+/// Whether `/ActualText` provides standard Unicode text rather than private-use or replacement
+/// code points.
+fn is_usable_actual_text(text: &str) -> bool {
+    !text.is_empty()
+        && !text
+            .chars()
+            .any(|c| is_private_use(c) || c == char::REPLACEMENT_CHARACTER)
+}
+
+/// Checks `/ActualText` entries on visible structure elements and non-artifact marked-content
+/// sequences for U+FFFD or private-use characters that assistive technology cannot interpret.
+/// Private-use bullet shapes inside an `Lbl` element stay quiet because list semantics are present.
+fn check_actual_text(
+    model: &StructureModel,
+    pages: &[PageContent],
+    collector: &mut IssueCollector,
+) {
+    const FIRST: u8 = 0xEE;
+    const REP_CAPTION: &str =
+        "Replacement text (/ActualText) contains U+FFFD, which stands for an unknown character";
+    const PUA_CAPTION: &str = "Replacement text (/ActualText) uses a symbol without a standard meaning (private use area); if it says something, replace it with standard text";
+
+    let find_problem =
+        |text: &str, in_lbl: bool| -> Option<(&'static str, &'static str, &'static str, char)> {
+            if !text.bytes().any(|b| b >= FIRST) {
+                return None;
+            }
+            if text.contains(char::REPLACEMENT_CHARACTER) {
+                return Some((
+                    "actual-text/replacement",
+                    REP_CAPTION,
+                    "failed",
+                    char::REPLACEMENT_CHARACTER,
+                ));
+            }
+            let c = text
+                .chars()
+                .find(|&c| is_private_use(c) && c != BLANK && !(in_lbl && BULLETS.contains(&c)))?;
+            Some(("actual-text/private-use", PUA_CAPTION, "warning", c))
+        };
+
+    for index in 0..model.elements.len() {
+        let Some(text) = model.text_entry(index, b"ActualText") else {
+            continue;
+        };
+        if !text.bytes().any(|b| b >= FIRST) {
+            continue;
+        }
+        let location = model.location(index);
+        if location.page_number.is_none() || location.bounds.is_none() {
+            continue;
+        }
+        let overridden = model.ancestors(index).any(|a| {
+            model.has_visible_text(a, b"Alt")
+                || model
+                    .text_entry(a, b"ActualText")
+                    .is_some_and(|outer| is_usable_actual_text(&outer))
+        });
+        if overridden {
+            continue;
+        }
+        let in_lbl = std::iter::once(index)
+            .chain(model.ancestors(index))
+            .any(|a| model.elements[a].mapped == "Lbl");
+        let Some((id, caption, status, ch)) = find_problem(&text, in_lbl) else {
+            continue;
+        };
+        let place = Occurrence {
+            context: Some(format!("In /ActualText: U+{:04X}", ch as u32)),
+            ..location
+        };
+        collector.add_issue(id, caption, status, WCAG, model.named(index, place));
+    }
+
+    for page in pages {
+        #[allow(clippy::type_complexity)]
+        let mut found: BTreeMap<
+            u64,
+            (
+                &'static str,
+                &'static str,
+                &'static str,
+                char,
+                Option<Bounds>,
+                Option<usize>,
+            ),
+        > = BTreeMap::new();
+        for leaf in &page.leaves {
+            if leaf.artifact || leaf.marks.is_empty() {
+                continue;
+            }
+            let owner = leaf
+                .mcid_mark()
+                .and_then(|m| m.owner.as_deref())
+                .and_then(|o| model.index_of(o));
+            for (depth, mark) in leaf.marks.iter().enumerate() {
+                let Some(text) = mark.actual_text.as_deref() else {
+                    continue;
+                };
+                if !text.bytes().any(|b| b >= FIRST) {
+                    continue;
+                }
+                let Some(seq) = mark.seq else {
+                    continue;
+                };
+                if let Some(entry) = found.get_mut(&seq) {
+                    for r in leaf.rects.iter().flatten() {
+                        entry.4 = union(entry.4, *r);
+                    }
+                    continue;
+                }
+                let outer_replaces = leaf.marks[..depth].iter().any(|outer| {
+                    outer.alt.as_deref().is_some_and(|a| !a.trim().is_empty())
+                        || outer
+                            .actual_text
+                            .as_deref()
+                            .is_some_and(is_usable_actual_text)
+                });
+                if outer_replaces {
+                    continue;
+                }
+                let owner_handles = owner.is_some_and(|idx| {
+                    std::iter::once(idx).chain(model.ancestors(idx)).any(|a| {
+                        model.has_visible_text(a, b"Alt") || model.has_text_entry(a, b"ActualText")
+                    })
+                });
+                if owner_handles {
+                    continue;
+                }
+                let in_lbl = owner.is_some_and(|idx| {
+                    std::iter::once(idx)
+                        .chain(model.ancestors(idx))
+                        .any(|a| model.elements[a].mapped == "Lbl")
+                });
+                let Some((id, caption, status, ch)) = find_problem(text, in_lbl) else {
+                    continue;
+                };
+                let mut bounds = None;
+                for r in leaf.rects.iter().flatten() {
+                    bounds = union(bounds, *r);
+                }
+                found.insert(seq, (id, caption, status, ch, bounds, owner));
+            }
+        }
+        for (id, caption, status, ch, bounds, owner) in found.into_values() {
+            let mut place = Occurrence::at(Some(page.page_number), bounds)
+                .about(format!("In /ActualText: U+{:04X}", ch as u32));
+            if let Some(owner) = owner {
+                place = model.named(owner, place.in_element(owner));
+            }
+            collector.add_issue(id, caption, status, WCAG, place);
+        }
+    }
+}
+
 /// Whether a string has a character that readers cannot make sense of although it has a Unicode
 /// value: U+FFFD, or one of a private use area. No text stands for the string.
 fn check_meaning(
     leaf: &Leaf,
     glyphs: &[Glyph],
     is_label: bool,
+    in_unlabelled_lbody: bool,
     part: u32,
     at: impl Fn() -> Occurrence,
     collector: &mut IssueCollector,
@@ -234,9 +406,19 @@ fn check_meaning(
         );
         return false;
     }
-    let is_plain = |c: &char| BULLETS.contains(c) || *c == BLANK;
-    let is_symbol = |c: &char| is_private_use(*c) && !is_label && !is_plain(c);
-    let Some(c) = chars().find(is_symbol) else {
+    let mut saw_alnum = false;
+    let symbol = glyphs
+        .iter()
+        .filter_map(|glyph| glyph.text.as_deref())
+        .flat_map(str::chars)
+        .find(|&c| {
+            let is_plain =
+                c == BLANK || (BULLETS.contains(&c) && !in_unlabelled_lbody && !saw_alnum);
+            let hit = is_private_use(c) && !is_label && !is_plain;
+            saw_alnum |= c.is_alphanumeric();
+            hit
+        });
+    let Some(c) = symbol else {
         return true;
     };
     collector.add_issue(
@@ -297,6 +479,7 @@ fn check_text_on_page<'p>(
                     actual_text,
                     alt: leaf.marks.iter().any(is_alt) || element.is_some_and(|e| e.element_alt),
                     is_label: element.is_some_and(|e| e.is_label),
+                    in_unlabelled_lbody: element.is_some_and(|e| e.in_unlabelled_lbody),
                 };
                 last_marks = Some((ptr, found));
                 found
@@ -316,7 +499,15 @@ fn check_text_on_page<'p>(
                     let is_clear = leaf.artifact
                         || actual_text
                         || scope.alt
-                        || check_meaning(leaf, glyphs, scope.is_label, part, at, collector);
+                        || check_meaning(
+                            leaf,
+                            glyphs,
+                            scope.is_label,
+                            scope.in_unlabelled_lbody,
+                            part,
+                            at,
+                            collector,
+                        );
                     page_passes += usize::from(is_clear);
                     only_mapped += usize::from(!is_clear);
                 }
@@ -364,6 +555,7 @@ pub fn check_text(
     part: u32,
     collector: &mut IssueCollector,
 ) {
+    check_actual_text(model, pages, collector);
     let need_lang = !document_has_lang;
 
     #[cfg(not(target_arch = "wasm32"))]

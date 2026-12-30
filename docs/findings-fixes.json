@@ -84,6 +84,8 @@
     "drawn-text": "Use real text with a font instead of outlines, or write the text into `/ActualText`.",
     "drawn-text/inline-figure": "Check whether the highlighted drawing is a word in the sentence. Use real text for the word, or tag the outlines as a Span with the word in `/ActualText`. Keep meaningful icons and logos as figures.",
     "text-alt": "Remove the `/Alt` from the text element. Assistive technology can read it instead of the text itself.",
+    "actual-text/private-use": "Replace private use characters in `/ActualText` with standard Unicode characters (such as `•` for a bullet) or words, or tag a decorative list marker as an artifact or `Lbl`.",
+    "actual-text/replacement": "Replace `U+FFFD` in `/ActualText` with the intended standard Unicode text.",
     "actual-text": "Remove the `/ActualText`, or write what the words say. If they are only a decoration, tag them as an artifact."
   },
   "Lists": {

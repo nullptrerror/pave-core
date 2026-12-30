@@ -686,13 +686,16 @@ Clauses: WCAG 2.2, 1.1.1 (A)
 
 ### actual-text
 
-**Words that are replaced by a blank.** The page shows the words, but the file says that a blank should be read instead of them. A screen reader says nothing, and people do not notice that something is missing.
+**Replacement text that hides or breaks content.** When `/ActualText` is blank or contains characters with no standard Unicode meaning, a screen reader says nothing or reads an unreadable symbol instead of what the page shows.
 
 - `actual-text/blank` is a warning: The replacement text (/ActualText) of words is blank, so nobody hears them.
+  **Fix:** Remove the `/ActualText`, or write what the words say. If they are only a decoration, tag them as an artifact.
+- `actual-text/private-use` is a warning for WCAG: Replacement text (/ActualText) uses a symbol without a standard meaning (private use area); if it says something, replace it with standard text.
+  **Fix:** Replace private use characters in `/ActualText` with standard Unicode characters (such as `•` for a bullet) or words, or tag a decorative list marker as an artifact or `Lbl`.
+- `actual-text/replacement` fails WCAG: Replacement text (/ActualText) contains U+FFFD, which stands for an unknown character.
+  **Fix:** Replace `U+FFFD` in `/ActualText` with the intended standard Unicode text.
 
-**Fix:** Remove the `/ActualText`, or write what the words say. If they are only a decoration, tag them as an artifact.
-
-Clauses: WCAG 2.2, 1.3.1 (A)
+Clauses: WCAG 2.2, 1.3.1 (A); WCAG 2.2, 1.1.1 (A)
 
 ## Lists
 

@@ -20,6 +20,18 @@
     "actual-text/blank": [
       {"file":"w3c/wcag/working-examples/pdf-name-role-value-form-fields/form.pdf","page":1,"bounds":[189,489,307,500],"is":"right"}
     ],
+    "actual-text/private-use": [
+      {"file":"mozilla/pdf.js/test/pdfs/smaskdim.pdf","page":1,"bounds":[110,533,119,545],"element":"Part/Table[3]/TR[4]/TD[2]/L/LI[2]/LBody/Span[1]","is":"right"},
+      {"file":"canada-ca/ucvdcc/final/SecureKey-UCVDCC-showcase.pdf","page":14,"bounds":[249,142,273,162],"element":"Sect[14]/Textbox[5]/P/Span[1]","is":"right"},
+      {"file":"apache/tika/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDFVarious.pdf","page":1,"bounds":[90,563,100,577],"element":"Sect/L[1]/LI[2]/LBody/Span[1]","is":"right"},
+      {"file":"CDCgov/influenza-resources/docs/epidemiology/summer-2026-influenza-surveillance-guidance-final.pdf","page":12,"bounds":[457,116,464,125],"element":"Document/Sect/Table[3]/TR[2]/TD[2]/L/LI[8]/LBody","is":"right"},
+      {"file":"etalab/site-aic-v2/site/static/img/suivi-et-évaluation-du-programme-eig.pdf","page":31,"bounds":[71,698,87,706],"element":"Document/P[100]/Span[1]","is":"right"},
+      {"file":"etalab/site-aic-v2/site/static/img/quelques-chiffres-clés-des-défis-eig.pdf","page":9,"bounds":[22,308,33,324],"element":"Slide[9]/Textbox[10]/L[2]/LI[1]/LBody/Span[1]","is":"right"},
+      {"file":"mozilla/pdf.js/test/pdfs/smaskdim.pdf","page":1,"bounds":[110,545,119,557],"element":"Part/Table[3]/TR[4]/TD[2]/L/LI[1]/LBody/Span[1]","is":"right"},
+      {"file":"apache/tika/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDFVarious.pdf","page":1,"bounds":[90,579,100,593],"element":"Sect/L[1]/LI[1]/LBody/Span[1]","is":"right"},
+      {"file":"CDCgov/influenza-resources/docs/epidemiology/summer-2026-influenza-surveillance-guidance-final.pdf","page":12,"bounds":[457,156,465,168],"element":"Document/Sect/Table[3]/TR[2]/TD[2]/L/LI[7]/LBody","is":"right"},
+      {"file":"etalab/site-aic-v2/site/static/img/suivi-et-évaluation-du-programme-eig.pdf","page":37,"bounds":[71,619,87,627],"element":"Document/P[270]/Span[1]","is":"right"}
+    ],
     "alt-quality/looks-generated": [
       {"file":"pdfcpu/pdfcpu/pkg/testdata/GoForOptimization.pdf","page":16,"bounds":[0,56,720,484],"element":"Slide[16]/Figure[3]","is":"right"},
       {"file":"pdfcpu/pdfcpu/pkg/testdata/The_Go_Language_Gigon-Odienne-Wartel.pdf","page":1,"bounds":[2592,0,3247,412],"element":"Slide/Figure[2]","is":"right"},

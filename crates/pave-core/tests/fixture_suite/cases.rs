@@ -564,6 +564,175 @@ pub fn add_symbols(d: &mut Doc) {
     );
 }
 
+fn utf16_be(text: &str) -> Object {
+    let mut bytes = vec![0xFE, 0xFF];
+    bytes.extend(text.encode_utf16().flat_map(u16::to_be_bytes));
+    Object::string_literal(bytes)
+}
+
+fn add_pua_list_font(d: &mut Doc) {
+    // 1: 'A', 2: U+F0B7 (Symbol bullet), 3: U+F0A8 (diamond), 4: U+F06C (Wingdings bullet / lambda),
+    // 5: U+F020 (Symbol space), 6: ' '
+    let values = ["0041", "F0B7", "F0A8", "F06C", "F020", "0020"];
+    let mapped: String = values
+        .iter()
+        .enumerate()
+        .map(|(i, v)| format!("<{:04X}> <{v}>\n", i + 1))
+        .collect();
+    let cmap = format!(
+        "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Pave-UCS def /CMapType 2 def\n\
+         1 begincodespacerange <0000> <FFFF> endcodespacerange 6 beginbfchar\n{mapped}endbfchar endcmap\n\
+         CMapName currentdict /CMap defineresource pop end end"
+    );
+    let to_unicode =
+        d.d.add_object(Stream::new(lopdf::Dictionary::new(), cmap.into_bytes()));
+    let font = d.type0_font(Some(name("Identity")));
+    d.d.get_dictionary_mut(font)
+        .unwrap()
+        .set("ToUnicode", to_unicode);
+    d.add_font(0, "C1", font);
+}
+
+/// Unlabelled list markers and icons using private-use or U+FFFD `/ActualText`, plus private-use
+/// bullet glyphs placed directly inside `LBody` without `Lbl` or mid-sentence.
+pub fn text_symbols_list_markers() -> Vec<u8> {
+    let mut d = basic();
+    add_pua_list_font(&mut d);
+    let img = d.image(0, 8, 8, [0, 0, 0]);
+
+    // 1. Image bullet inside LBody with private-use ActualText (no Lbl).
+    let l1 = d.elem(None, "L");
+    let li1 = d.elem(Some(l1), "LI");
+    let body1 = d.elem(Some(li1), "LBody");
+    let span1 = d.elem(Some(body1), "Span");
+    d.set(span1, "ActualText", utf16_be("\u{f0b7}"));
+    let m1 = d.mcid(span1, 0);
+    d.draw(
+        0,
+        &format!("/Span <</MCID {m1}>> BDC q 8 0 0 8 72 620 cm /{img} Do Q EMC"),
+    );
+    d.text(body1, 0, 88.0, 620.0, 12.0, "First item");
+
+    // 2. Checkbox image inside P with private-use ActualText.
+    let p_cb = d.elem(None, "P");
+    let span_cb = d.elem(Some(p_cb), "Span");
+    d.set(span_cb, "ActualText", utf16_be("\u{e739}"));
+    let m_cb = d.mcid(span_cb, 0);
+    d.draw(
+        0,
+        &format!("/Span <</MCID {m_cb}>> BDC q 8 0 0 8 72 596 cm /{img} Do Q EMC"),
+    );
+    d.text(p_cb, 0, 88.0, 596.0, 12.0, "Confirm option");
+
+    // 3. Marked-content BDC Span with private-use ActualText inside LBody (no Lbl).
+    let l2 = d.elem(None, "L");
+    let li2 = d.elem(Some(l2), "LI");
+    let body2 = d.elem(Some(li2), "LBody");
+    let m2 = d.mcid(body2, 0);
+    d.draw(
+        0,
+        &format!("/LBody <</MCID {m2}>> BDC /Span <</ActualText <FEFFF0A7>>> BDC BT /C1 12 Tf 72 572 Td <0002> Tj ET EMC BT /F1 12 Tf 88 572 Td (Second item) Tj ET EMC"),
+    );
+
+    // 4. Paragraph Span with U+FFFD in ActualText.
+    let p_rep = d.elem(None, "P");
+    let span_rep = d.elem(Some(p_rep), "Span");
+    d.set(span_rep, "ActualText", utf16_be("\u{fffd}"));
+    d.text(span_rep, 0, 72.0, 548.0, 12.0, "x");
+
+    // 5. Painted private-use bullet glyphs directly in LBody with no Lbl.
+    let l3 = d.elem(None, "L");
+    for (i, code) in ["0002", "0003"].iter().enumerate() {
+        let li = d.elem(Some(l3), "LI");
+        let body = d.elem(Some(li), "LBody");
+        let y = 524.0 - 20.0 * i as f32;
+        d.text_in(body, 0, "C1", 72.0, y, 12.0, &format!("<{code}00060001>"));
+    }
+
+    // 6. Mid-sentence private-use codepoint (e.g. Symbol lambda U+F06C inside prose).
+    let p_mid = d.elem(None, "P");
+    d.text_in(p_mid, 0, "C1", 72.0, 480.0, 12.0, "<00010006000400060001>");
+
+    d.finish()
+}
+
+/// Valid look-alike list markers and replacement texts that must stay quiet: standard Unicode
+/// `/ActualText` bullet in `Lbl`, private-use bullet inside `Lbl`, painted bullet inside `Lbl`,
+/// painted bullet in `LBody` replaced by usable `/ActualText`, artifact with private-use
+/// `/ActualText`, empty dangling `Span` with private-use `/ActualText`, and Symbol space `U+F020`.
+pub fn text_symbols_list_controls() -> Vec<u8> {
+    let mut d = basic();
+    add_pua_list_font(&mut d);
+    let img = d.image(0, 8, 8, [0, 0, 0]);
+
+    // 1. Image bullet inside Lbl with real Unicode bullet U+2022.
+    let l1 = d.elem(None, "L");
+    d.set(
+        l1,
+        "A",
+        dictionary! { "O" => "List", "ListNumbering" => "Disc" },
+    );
+    let li1 = d.elem(Some(l1), "LI");
+    let lbl1 = d.elem(Some(li1), "Lbl");
+    let span1 = d.elem(Some(lbl1), "Span");
+    d.set(span1, "ActualText", utf16_be("\u{2022}"));
+    let m1 = d.mcid(span1, 0);
+    d.draw(
+        0,
+        &format!("/Span <</MCID {m1}>> BDC q 8 0 0 8 72 620 cm /{img} Do Q EMC"),
+    );
+    let body1 = d.elem(Some(li1), "LBody");
+    d.text(body1, 0, 88.0, 620.0, 12.0, "Standard Unicode image bullet");
+
+    // 2. Image bullet inside Lbl with private-use bullet ActualText (Lbl provides list semantics).
+    let li2 = d.elem(Some(l1), "LI");
+    let lbl2 = d.elem(Some(li2), "Lbl");
+    let span2 = d.elem(Some(lbl2), "Span");
+    d.set(span2, "ActualText", utf16_be("\u{f0b7}"));
+    let m2 = d.mcid(span2, 0);
+    d.draw(
+        0,
+        &format!("/Span <</MCID {m2}>> BDC q 8 0 0 8 72 596 cm /{img} Do Q EMC"),
+    );
+    let body2 = d.elem(Some(li2), "LBody");
+    d.text(body2, 0, 88.0, 596.0, 12.0, "Bullet inside Lbl");
+
+    // 3. Painted private-use bullet inside Lbl.
+    let li3 = d.elem(Some(l1), "LI");
+    let lbl3 = d.elem(Some(li3), "Lbl");
+    d.text_in(lbl3, 0, "C1", 72.0, 572.0, 12.0, "<0002>");
+    let body3 = d.elem(Some(li3), "LBody");
+    d.text(body3, 0, 88.0, 572.0, 12.0, "Painted bullet inside Lbl");
+
+    // 4. Painted private-use bullet in LBody overridden by usable standard Unicode ActualText.
+    let l2 = d.elem(None, "L");
+    let li4 = d.elem(Some(l2), "LI");
+    let body4 = d.elem(Some(li4), "LBody");
+    let span4 = d.elem(Some(body4), "Span");
+    d.set(span4, "ActualText", utf16_be("\u{2022}"));
+    d.text_in(span4, 0, "C1", 72.0, 548.0, 12.0, "<0002>");
+    d.text(body4, 0, 88.0, 548.0, 12.0, "Replaced by standard bullet");
+
+    // 5. Artifact with private-use BDC ActualText.
+    d.draw(
+        0,
+        &format!("/Artifact BMC /Span <</ActualText <FEFFF0B7>>> BDC q 8 0 0 8 72 524 cm /{img} Do Q EMC EMC"),
+    );
+
+    // 6. Empty dangling Span with private-use ActualText, /Pg set, and no painted content.
+    let p_empty = d.elem(None, "P");
+    let span_empty = d.elem(Some(p_empty), "Span");
+    d.set(span_empty, "ActualText", utf16_be("\u{f0b7}"));
+    let page0 = d.pages[0];
+    d.set(span_empty, "Pg", Object::Reference(page0));
+
+    // 7. Trailing Symbol space U+F020 in a paragraph.
+    let p_space = d.elem(None, "P");
+    d.text_in(p_space, 0, "C1", 72.0, 500.0, 12.0, "<00010005>");
+
+    d.finish()
+}
+
 /// A paragraph for each text, with its `/Lang` or without, in an English document.
 fn texts_in_scripts(texts: &[(Option<&str>, &str)]) -> Doc {
     let mut d = basic();
@@ -3016,6 +3185,8 @@ fixtures! { text;
     "text-symbols" => "texts with characters of private use areas and U+FFFD in running text, in front of a text, in a label and in an artifact, and some that another text stands for", || {
         let mut d = basic(); add_symbols(&mut d); d.finish()
     };
+    "text-symbols-list-markers" => "unlabelled list markers and icons with private-use or U+FFFD /ActualText, plus private-use bullet glyphs inside unlabelled LBody elements and mid-sentence", text_symbols_list_markers;
+    "text-symbols-list-controls" => "valid look-alike list markers and symbols with standard Unicode /ActualText, Lbl semantics, artifacts, empty spans, and Symbol spaces", text_symbols_list_controls;
     "text-tounicode-other-letters" => "a font whose /ToUnicode maps two glyphs for fi to i, T_h to h and theta to q, and others to the right letters", || letters_of_other_glyphs(true);
     "text-tounicode-other-letters-replaced" => "a font whose /ToUnicode maps glyphs to the wrong letters, only shown where an /ActualText stands for them", || letters_of_other_glyphs(false);
     "text-tounicode-other-characters" => "a font whose /ToUnicode maps the glyph of > to A and that of 1 to a control character, others to characters that look the same, and one to a wrong character that only an /ActualText stands for", characters_of_other_glyphs;
