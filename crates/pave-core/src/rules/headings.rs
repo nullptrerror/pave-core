@@ -8,8 +8,9 @@
 use std::collections::{BTreeMap, HashMap};
 
 use crate::collector::IssueCollector;
-use crate::content_model::{LeafKind, PageContent};
-use crate::models::{Bounds, Occurrence};
+use crate::content_model::{union, LeafKind, PageContent};
+use crate::models::{quoted, Bounds, Occurrence};
+use crate::rules::artifacted::text as leaf_text;
 use crate::rules::lists::{start_of_text, trimmed};
 use crate::rules::text::page_by_number;
 use crate::rules::texts::Texts;
@@ -113,6 +114,292 @@ fn goes_on(line: &Line, next: &Line) -> bool {
         && (height - next_height).abs() <= 1.0
         && next.bounds.bottom < line.bounds.bottom - 0.5 * height
         && gap.abs() <= 0.5 * height
+}
+
+/// Whether `right` continues `left` horizontally on the same visual line.
+/// When `same_style` is true (inline section prefix in a preceding `P`), requires matching font,
+/// height, and baseline with a word/tab gap up to 2.5x height. When false (same-level headings
+/// split side by side on a banner), requires touching/tight spacing (<= 0.35x height) and at least
+/// 50% vertical overlap.
+fn continues_beside(left: &Line, right: &Line, same_style: bool) -> bool {
+    if left.page != right.page {
+        return false;
+    }
+    let (hl, hr) = (left.bounds.height(), right.bounds.height());
+    let min_h = hl.min(hr);
+    if min_h <= 0.0 || right.bounds.right <= left.bounds.right {
+        return false;
+    }
+    let gap = right.bounds.left - left.bounds.right;
+    if same_style {
+        left.font.is_some()
+            && left.font == right.font
+            && (hl - hr).abs() <= 1.0
+            && (left.bounds.bottom - right.bounds.bottom).abs() <= 0.35 * min_h
+            && gap >= -0.35 * min_h
+            && gap <= 2.5 * min_h
+    } else {
+        let overlap =
+            left.bounds.top.min(right.bounds.top) - left.bounds.bottom.max(right.bounds.bottom);
+        overlap >= 0.5 * min_h && gap >= -0.35 * min_h && gap <= 0.35 * min_h
+    }
+}
+
+/// Whether `element` is purely empty/whitespace with no non-text content (no forms, figures,
+/// tables, or annotations) and can safely be skipped when pairing consecutive sibling elements.
+fn is_ignorable_gap(
+    model: &StructureModel,
+    element: usize,
+    has_text: &impl Fn(usize) -> bool,
+) -> bool {
+    if has_text(element) {
+        return false;
+    }
+    let mut stack = vec![element];
+    let mut seen = 0usize;
+    while let Some(el) = stack.pop() {
+        seen += 1;
+        if seen > LOOKED_AT {
+            return false;
+        }
+        let mapped = model.elements[el].mapped.as_str();
+        if matches!(
+            mapped,
+            "Form" | "Figure" | "Formula" | "Table" | "Annot" | "Link"
+        ) || model.annotations(el).next().is_some()
+        {
+            return false;
+        }
+        stack.extend(model.kid_elements(el));
+    }
+    true
+}
+
+/// Whether a heading text is already a complete declarative sentence (multiple words ending with
+/// `.`), so a following heading is a separate statement rather than a continuation.
+fn ends_complete_sentence(text: &str) -> bool {
+    let trimmed =
+        text.trim_end_matches(['"', '\'', ')', ']', '\u{201D}', '\u{2019}', '\u{BB}', ' ']);
+    trimmed.ends_with('.') && trimmed.split_whitespace().nth(1).is_some()
+}
+
+/// Unwraps single-child `Div` / `NonStruct` wrappers (up to 4 levels deep) when they hold no direct
+/// content of their own.
+fn unwrap_single_wrapper(model: &StructureModel, mut index: usize) -> usize {
+    for _ in 0..4 {
+        let elem = &model.elements[index];
+        if !matches!(elem.mapped.as_str(), "Div" | "NonStruct") || !elem.content.is_empty() {
+            break;
+        }
+        let mut kids = model.kid_elements(index);
+        let Some(only) = kids.next() else { break };
+        if kids.next().is_some() {
+            break;
+        }
+        index = only;
+    }
+    index
+}
+
+/// First and last visible text piece in `index`, falling back into `Span` children when `index`
+/// holds no direct text MCIDs.
+fn text_ends<'a>(
+    model: &'a StructureModel,
+    index: usize,
+    pages: &'a [PageContent],
+) -> Option<(Line<'a>, Line<'a>)> {
+    if let Some(pair) = ends(model, index, pages) {
+        return Some(pair);
+    }
+    let mut first: Option<Line<'a>> = None;
+    let mut last: Option<Line<'a>> = None;
+    let mut stack = vec![index];
+    let mut seen = 0usize;
+    while let Some(el) = stack.pop() {
+        seen += 1;
+        if seen > LOOKED_AT {
+            break;
+        }
+        for line in pieces(model, el, pages).flatten() {
+            if first.is_none() {
+                first = Some(Line {
+                    page: line.page,
+                    bounds: line.bounds,
+                    font: line.font,
+                });
+            }
+            last = Some(line);
+        }
+        let span_kids: Vec<usize> = model
+            .kid_elements(el)
+            .filter(|&k| model.elements[k].mapped == "Span")
+            .collect();
+        stack.extend(span_kids.into_iter().rev());
+    }
+    Some((first?, last?))
+}
+
+/// Whether `text` is a standalone section/numbering prefix label (such as `"C."`, `"1."`, `"1.2"`,
+/// `"(a)"`, `"IV."`) rather than a prose word.
+fn is_heading_prefix(text: &str) -> bool {
+    let s = trimmed(text);
+    if s.is_empty() || s.len() > 12 || s.chars().any(char::is_whitespace) {
+        return false;
+    }
+    let core = s
+        .trim_start_matches(['(', '['])
+        .trim_end_matches(['.', ')', ']', ':']);
+    if core.is_empty() {
+        return false;
+    }
+    let has_punct = core.len() < s.len();
+    // Numeric or dotted/dashed section number: "1.", "1.2", "1.2.3.", "2)", "(1)", "A-1."
+    let numeric = core
+        .bytes()
+        .all(|b| b.is_ascii_digit() || matches!(b, b'.' | b'-'))
+        && core.bytes().next().is_some_and(|b| b.is_ascii_digit())
+        && core.bytes().last().is_some_and(|b| b.is_ascii_digit())
+        && !core.contains("..")
+        && (has_punct || core.contains('.'));
+    if numeric {
+        return true;
+    }
+    if !has_punct {
+        return false;
+    }
+    // Single letter label: "A.", "C.", "a)", "(b)", "D:"
+    if core.len() == 1 && core.bytes().all(|b| b.is_ascii_alphabetic()) {
+        return true;
+    }
+    // Short Roman numeral label: "II.", "IV.", "(iii)"
+    let all_upper = core.bytes().all(|b| matches!(b, b'I' | b'V' | b'X' | b'L'));
+    let all_lower = core.bytes().all(|b| matches!(b, b'i' | b'v' | b'x' | b'l'));
+    (all_upper || all_lower) && (2..=5).contains(&core.len())
+}
+
+/// Checks whether a large heading (`>= 14 pt` and `>= 1.3x` body size) has an immediately preceding
+/// line directly above it on the same page in the exact same font and size belonging to a different
+/// non-heading element (e.g. a two-line title whose first line was left in a `P` or `Figure`).
+fn preceding_line_above(
+    model: &StructureModel,
+    pages: &[PageContent],
+    heading: usize,
+    first: &Line,
+    usual_size: f64,
+    is_heading: &impl Fn(usize) -> bool,
+) -> Option<String> {
+    const MIN_LARGE_PT: f64 = 14.0;
+    const LARGE_RATIO: f64 = 1.3;
+    let h = first.bounds.height();
+    let font = first.font?;
+    if h < MIN_LARGE_PT
+        || !usual_size.is_finite()
+        || usual_size <= 0.0
+        || h < LARGE_RATIO * usual_size
+    {
+        return None;
+    }
+    let page = page_by_number(pages, first.page)?;
+    let mut by_owner: HashMap<usize, Vec<(Bounds, String)>> = HashMap::new();
+    for leaf in &page.leaves {
+        if leaf.kind != LeafKind::Text || leaf.artifact || leaf.font_object.as_deref() != Some(font)
+        {
+            continue;
+        }
+        let owner = leaf
+            .mcid_mark()
+            .and_then(|m| m.owner.as_deref())
+            .and_then(|o| model.index_of(o));
+        let Some(owner) = owner else { continue };
+        if owner == heading {
+            continue;
+        }
+        for i in 0..leaf.string_count() {
+            let Some(rect) = leaf.bounds(i).map(Bounds::in_order) else {
+                continue;
+            };
+            if (rect.height() - h).abs() > 1.0 {
+                continue;
+            }
+            let gap = rect.bottom - first.bounds.top;
+            if gap < -0.25 * h || gap > 0.5 * h {
+                continue;
+            }
+            let s: String = leaf_text(leaf, i).collect();
+            if s.trim().is_empty() {
+                continue;
+            }
+            by_owner.entry(owner).or_default().push((rect, s));
+        }
+    }
+    let mut best: Option<(f64, String)> = None;
+    for (owner, mut pieces) in by_owner {
+        // Skip headings, Title elements, ancestors/descendants of `heading`, and tables/forms/links/notes.
+        let excluded = std::iter::once(owner)
+            .chain(model.ancestors(owner))
+            .any(|idx| {
+                idx == heading
+                    || is_heading(idx)
+                    || is_title_name(&model.elements[idx].role)
+                    || model.elements[idx].pdf2_type() == Some("Title")
+                    || matches!(
+                        model.elements[idx].mapped.as_str(),
+                        "Table"
+                            | "Form"
+                            | "Link"
+                            | "TOC"
+                            | "TOCI"
+                            | "Note"
+                            | "FENote"
+                            | "Caption"
+                            | "Artifact"
+                    )
+            })
+            || model.ancestors(heading).any(|idx| idx == owner);
+        if excluded {
+            continue;
+        }
+        pieces.sort_by(|a, b| a.0.left.total_cmp(&b.0.left));
+        let band_bottom = pieces[0].0.bottom;
+        let mut line_bounds: Option<Bounds> = None;
+        let mut line_text = String::new();
+        let mut prev_right: Option<f64> = None;
+        for (rect, s) in pieces {
+            if (rect.bottom - band_bottom).abs() > 0.35 * h {
+                continue;
+            }
+            if let Some(pr) = prev_right {
+                if rect.left - pr > 0.15 * h
+                    && !line_text.ends_with(char::is_whitespace)
+                    && !s.starts_with(char::is_whitespace)
+                {
+                    line_text.push(' ');
+                }
+            }
+            line_text.push_str(&s);
+            prev_right = Some(prev_right.map_or(rect.right, |pr| pr.max(rect.right)));
+            line_bounds = union(line_bounds, rect);
+        }
+        let Some(bounds) = line_bounds else { continue };
+        let overlap = bounds.right.min(first.bounds.right) - bounds.left.max(first.bounds.left);
+        let min_w = bounds.width().min(first.bounds.width());
+        let aligned = (bounds.left - first.bounds.left).abs() <= 1.5 * h
+            || (min_w > 0.0 && overlap >= 0.5 * min_w);
+        if !aligned {
+            continue;
+        }
+        let text = trimmed(&line_text);
+        let has_letters = text.chars().filter(|c| c.is_alphabetic()).nth(2).is_some();
+        let ends_sentence = text.ends_with(['.', '!', '?', ':', ';']);
+        if !has_letters || ends_sentence {
+            continue;
+        }
+        let gap = (bounds.bottom - first.bounds.top).abs();
+        if best.as_ref().is_none_or(|(b_gap, _)| gap < *b_gap) {
+            best = Some((gap, text.chars().take(QUOTED).collect()));
+        }
+    }
+    best.map(|(_, text)| text)
 }
 
 /// A font and the height of its text in tenths of a point.
@@ -371,37 +658,159 @@ pub(crate) fn check_heading_text(
     }
     let roots: Vec<Kid> = model.roots.iter().map(|&r| Kid::Element(r)).collect();
     let inner = model.elements.iter().map(|e| e.kids.as_slice());
+    let mut split_reported: std::collections::HashSet<usize> = std::collections::HashSet::new();
     for kids in std::iter::once(roots.as_slice()).chain(inner) {
-        for pair in kids.windows(2) {
-            let &[Kid::Element(heading), Kid::Element(next)] = pair else {
+        let siblings: Vec<Option<usize>> = kids
+            .iter()
+            .filter_map(|kid| match *kid {
+                Kid::Element(el) => {
+                    let unwrapped = unwrap_single_wrapper(model, el);
+                    if is_ignorable_gap(model, unwrapped, &has_text) {
+                        None
+                    } else if has_text(unwrapped) {
+                        Some(Some(unwrapped))
+                    } else {
+                        // Keep non-text structural elements (such as Forms or Figures) as barriers.
+                        Some(None)
+                    }
+                }
+                Kid::Content(_) => Some(None),
+            })
+            .collect();
+        for pair in siblings.windows(2) {
+            let &[Some(first_el), Some(next_el)] = pair else {
                 continue;
             };
             let level = |index: usize| model.elements[index].mapped.as_str();
-            if !is_heading(heading) || level(heading) != level(next) {
+            // Case 1: Inline section numbering prefix in a preceding `P` right beside a heading.
+            if level(first_el) == "P" && is_heading(next_el) && !texts.entries.contains(&next_el) {
+                let prev_text = start_of_text(model, first_el, pages, 4 * 16);
+                let prev_trimmed = trimmed(&prev_text);
+                if is_heading_prefix(prev_trimmed) {
+                    if let (Some((p_first, p_last)), Some((h_first, _))) = (
+                        text_ends(model, first_el, pages),
+                        text_ends(model, next_el, pages),
+                    ) {
+                        let single_line = p_first.page == p_last.page
+                            && (p_first.bounds.bottom - p_last.bounds.bottom).abs()
+                                <= 0.25 * p_first.bounds.height().max(1.0);
+                        if single_line && continues_beside(&p_last, &h_first, true) {
+                            split_reported.insert(next_el);
+                            report(
+                                next_el,
+                                "heading-text/split",
+                                "Heading goes on in a separate heading element",
+                                format!(
+                                    "The prefix {} before this heading is in a separate paragraph",
+                                    quoted(prev_trimmed)
+                                ),
+                            );
+                        }
+                    }
+                }
                 continue;
             }
-            let (Some((_, line)), Some((below, _))) =
-                (ends(model, heading, pages), ends(model, next, pages))
-            else {
+            if !is_heading(first_el) || level(first_el) != level(next_el) {
+                continue;
+            }
+            let (Some((_, line)), Some((below, _))) = (
+                text_ends(model, first_el, pages),
+                text_ends(model, next_el, pages),
+            ) else {
                 continue;
             };
-            let text = start_of_text(model, next, pages, 4 * QUOTED);
+            let text = start_of_text(model, next_el, pages, 4 * QUOTED);
             let text = trimmed(&text);
-            // A number starts a heading of its own, and so does the word that the one before starts
-            // with: "Part G", "Part H".
-            let own = start_of_text(model, heading, pages, 4 * QUOTED);
-            let is_next = text.starts_with(char::is_numeric) || is_same_word(trimmed(&own), text);
-            if !goes_on(&line, &below) || is_next {
+            let own = start_of_text(model, first_el, pages, 4 * QUOTED);
+            let own_trimmed = trimmed(&own);
+            let vertical = goes_on(&line, &below);
+            let horizontal = !vertical && continues_beside(&line, &below, false);
+            if !vertical && !horizontal {
                 continue;
             }
-            let quoted: String = text.chars().take(QUOTED).collect();
+            // A number starts a heading of its own on a new line, and so does a repeated opening
+            // word: "Part G", "Part H". Complete sentences ending in '.', '!', or '?' also do not
+            // continue into a second heading. On the same touching line ("Form" + "1040"), a
+            // number continues the title unless both halves are standalone prefixes.
+            let own_full = start_of_text(model, first_el, pages, 4 * LONGEST);
+            let is_next = is_same_word(own_trimmed, text)
+                || ends_complete_sentence(trimmed(&own_full))
+                || (vertical && text.starts_with(char::is_numeric))
+                || (horizontal && is_heading_prefix(own_trimmed) && is_heading_prefix(text));
+            if is_next {
+                continue;
+            }
+            let quoted_text: String = text.chars().take(QUOTED).collect();
+            split_reported.insert(first_el);
+            split_reported.insert(next_el);
             report(
-                heading,
+                first_el,
                 "heading-text/split",
                 "Heading goes on in a separate heading element",
-                format!("The next heading goes on with {quoted}"),
+                format!("The next heading goes on with {quoted_text}"),
             );
         }
     }
+    // Case 3: Large heading whose first line sits immediately above it in a different non-heading
+    // element with the exact same font and size.
+    for index in
+        (0..model.elements.len()).filter(|&i| is_heading(i) && !split_reported.contains(&i))
+    {
+        let Some((first_line, _)) = text_ends(model, index, pages) else {
+            continue;
+        };
+        let own = start_of_text(model, index, pages, 4 * QUOTED);
+        let own_trimmed = trimmed(&own);
+        if own_trimmed.is_empty() || own_trimmed.starts_with(char::is_numeric) {
+            continue;
+        }
+        if let Some(above_text) = preceding_line_above(
+            model,
+            pages,
+            index,
+            &first_line,
+            texts.usual.size,
+            &is_heading,
+        ) {
+            if !is_same_word(&above_text, own_trimmed) {
+                report(
+                    index,
+                    "heading-text/split",
+                    "Heading goes on in a separate heading element",
+                    format!(
+                        "The line above starts this heading with {}",
+                        quoted(&above_text)
+                    ),
+                );
+            }
+        }
+    }
     check_list_headings(texts, &list_items, collector);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn heading_prefix_matches_section_markers_only() {
+        for ok in [
+            "A.", "C.", "D.", "1.", "1.2", "1.2.3.", "2)", "(a)", "(1)", "IV.", "ii.",
+        ] {
+            assert!(is_heading_prefix(ok), "expected prefix: {ok}");
+        }
+        for no in [
+            "",
+            "Note:",
+            "Tip:",
+            "Step",
+            "1",
+            "A",
+            "Part 1",
+            "1.2.3.4.5.6.7",
+            "A..B",
+        ] {
+            assert!(!is_heading_prefix(no), "expected non-prefix: {no}");
+        }
+    }
 }

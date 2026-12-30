@@ -2062,6 +2062,23 @@ fn a_heading_element_holds_one_heading() {
         assert_eq!(found, [(id.to_string(), context.to_string())], "{name}");
     }
     assert_eq!(findings_of("heading-text", "heading-text-ok"), []);
+    let split_more: Vec<_> = contexts("heading-text/split", "heading-text-split-more")
+        .into_iter()
+        .map(|(_, ctx)| ctx)
+        .collect();
+    assert_eq!(
+        split_more,
+        [
+            "The prefix \"A.\" before this heading is in a separate paragraph",
+            "The prefix \"1.2\" before this heading is in a separate paragraph",
+            "The next heading goes on with 1040",
+            "The line above starts this heading with \"Municipal Parks and Recreation\"",
+        ]
+    );
+    assert_eq!(
+        contexts("heading-text/split", "heading-text-split-controls"),
+        []
+    );
 }
 
 /// If the title is larger than all other headings of level 1, those are parts of what it names.

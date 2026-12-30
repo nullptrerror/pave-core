@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**557 of 576 judged places are right (96.7 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
+**564 of 583 judged places are right (96.7 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -170,7 +170,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `heading-text/in-paragraph` | 115 | 1069 | 25 | 3 | 4 | 0 | 0 | 0 |
 | `heading-text/in-text` | 14 | 32 | 10 | 1 | 1 | 0 | 0 | 0 |
 | `heading-text/paragraph` | 9 | 14 | 9 | 1 | 0 | 1 | 0 | 0 |
-| `heading-text/split` | 3 | 3 | 1 | 1 | 1 | 1 | 0 | 0 |
+| `heading-text/split` | 10 | 22 | 8 | 1 | 1 | 1 | 0 | 0 |
 | `heading-text/title-level` | 3 | 3 | 3 | 0 | 0 | 0 | 0 | 0 |
 | `language-script/other` | 3 | 53 | 7 | 0 | 0 | 0 | 0 | 0 |
 | `language-words/other` | 27 | 301 | 14 | 0 | 0 | 0 | 0 | 0 |
@@ -274,14 +274,14 @@ The figures above say how often a finding is right. These say how much of what i
 
 <!-- BEGIN pages -->
 
-**PAVE finds 104 of 144 mistakes on the 30 newest pages at their place (72.2 %).** It was 88 (61.1 %) when they were drawn, before a rule could be made for them. For 9 others, it only says that the document has such a mistake. It misses 31. Pages checked by a person: 0.
+**PAVE finds 105 of 144 mistakes on the 30 newest pages at their place (72.9 %).** It was 88 (61.1 %) when they were drawn, before a rule could be made for them. For 9 others, it only says that the document has such a mistake. It misses 30. Pages checked by a person: 0.
 
 | Pages drawn on | Pages | Mistakes | Found when they were drawn | Found now | Found without the place | Missed |
 | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 104 (72.2 %) | 9 | 31 |
+| 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 105 (72.9 %) | 9 | 30 |
 | 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 79 (69.3 %) | 14 | 21 |
-| 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 86 (74.8 %) | 5 | 24 |
-| 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 100 (74.1 %) | 9 | 26 |
+| 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 88 (76.5 %) | 5 | 22 |
+| 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 101 (74.8 %) | 9 | 25 |
 
 On all these pages:
 
@@ -290,12 +290,12 @@ On all these pages:
 | A heading has no heading tag. | 123 | 74 | 37 | 12 |
 | The text is read in another order than a person would. | 20 | 8 | 0 | 12 |
 | A picture with a meaning has no text. | 25 | 16 | 0 | 9 |
-| A heading tag has the wrong level, or its text is no heading or only a part of one. | 12 | 4 | 0 | 8 |
 | The tags do not say where the paragraphs are. | 16 | 9 | 0 | 7 |
 | Readers get other characters than the page shows, or none. | 19 | 13 | 0 | 6 |
 | A list has no list tags. | 7 | 1 | 0 | 6 |
 | A list has several list tags, or a list in it is not in its item. | 7 | 1 | 0 | 6 |
 | Header cells are tagged as data, or do not say what they belong to. | 31 | 27 | 0 | 4 |
+| A heading tag has the wrong level, or its text is no heading or only a part of one. | 12 | 8 | 0 | 4 |
 | The header or footer of the page, or something else that nobody needs, is read as text. | 11 | 7 | 0 | 4 |
 | A decoration is tagged as content. | 17 | 14 | 0 | 3 |
 | The rows or columns of a table are not those that the page shows. | 6 | 3 | 0 | 3 |
@@ -340,7 +340,7 @@ Does the report about the document name such a mistake, at any place in it? That
 | The newest pages: a failure of PDF/UA | 32 of 144 | 31 of 144 |
 | The newest pages: any finding | 124 of 144 | 31 of 144 |
 | All pages: a failure of PDF/UA | 122 of 508 | 131 of 508 |
-| All pages: any finding | 433 of 508 | 131 of 508 |
+| All pages: any finding | 436 of 508 | 131 of 508 |
 
 Only veraPDF names 3 of them: The date from which the rates apply is an artifact. ([pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2) The check boxes are only drawn, so nobody hears which one has a cross. ([150109DSP-Milw-505-90D.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/150109DSP-Milw-505-90D.pdf), p. 1) The title is an artifact. ([508_Leadership_Core_Competency_Model.pdf](https://github.com/GSA/Assets.Section508.gov/blob/c1d8f46b9cca483e744772229b91bbfcb8665381/assets/files/508_Leadership_Core_Competency_Model.pdf), p. 1)
 
@@ -356,7 +356,7 @@ veraPDF cannot read [Motion_to_Dismiss_CRA_JV.pdf](https://github.com/SuffolkLIT
 | Header cells are tagged as data, or do not say what they belong to. | 31 | 18 | 30 | 17 |
 | A decoration is tagged as content. | 17 | 11 | 15 | 11 |
 | Readers get other characters than the page shows, or none. | 19 | 7 | 13 | 7 |
-| A heading tag has the wrong level, or its text is no heading or only a part of one. | 12 | 6 | 6 | 6 |
+| A heading tag has the wrong level, or its text is no heading or only a part of one. | 12 | 6 | 9 | 6 |
 | A table only arranges things on the page. | 9 | 0 | 9 | 6 |
 | Text is left out for readers. | 6 | 3 | 4 | 5 |
 | A tag has another meaning than its content, or none. | 6 | 4 | 4 | 4 |
@@ -447,12 +447,6 @@ This is the list for the next rules.
 | A picture with a meaning has no text. | 1 | [signatures-test.pdf](https://github.com/ajrcarey/pdfium-render/blob/961941930463dd016ccce22014ba46c165da5a5d/test/signatures-test.pdf), p. 3 | The logo has no alternative text. (15 709 60 731) |
 | A picture with a meaning has no text. | 1 | [bug1868759.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/bug1868759.pdf), p. 1 | The logo has no tag. (48 716 120 747) |
 | A picture with a meaning has no text. | 1 | [usageRights.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/signatures/adbe.pkcs7.detached/usageRights.pdf), p. 2 | The sign is three paragraphs: “▲”, “!” and “CAUTION”. (318 525 340 550) |
-| A heading tag has the wrong level, or its text is no heading or only a part of one. | 1 | [225189.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/225189.pdf), p. 1 | The title has level 3, and an empty heading comes before it. (116 721 429 735) |
-| A heading tag has the wrong level, or its text is no heading or only a part of one. | 1 | [with_xfa_fields.pdf](https://github.com/Hopding/pdf-lib/blob/93dd36e85aa659a3bca09867d2d8fac172501fbe/assets/pdfs/with_xfa_fields.pdf), p. 1 | The title is three headings. (35 732 284 761) |
-| A heading tag has the wrong level, or its text is no heading or only a part of one. | 2 | [issue9972-2.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/issue9972-2.pdf), p. 1 | “C.” is not in its heading. (11 191 117 201)<br>“D.” is not in its heading. (11 105 132 115) |
-| A heading tag has the wrong level, or its text is no heading or only a part of one. | 2 | [submit-button-js.pdf](https://github.com/w3c/wcag/blob/d319a6c62f7fd585e4bbbf549f07a15bdeadcd71/working-examples/pdf-submit-button/submit-button-js.pdf), p. 1 | “* = required” is no heading. (72 681 127 692)<br>“You will be contacted within a week.” is no heading. (144 452 312 463) |
-| A heading tag has the wrong level, or its text is no heading or only a part of one. | 1 | [Budget in Brief 2020-21 (1).pdf](https://github.com/worldbank/budget-and-expenditure-documents/blob/5ce0a8966d6ab4ec3d2cfa933060d8a6922ed6b1/Malawi/Budget/Initial/2021/Budget%20in%20Brief%202020-21%20(1).pdf), p. 1 | The only heading is empty. (90 715 93 729) |
-| A heading tag has the wrong level, or its text is no heading or only a part of one. | 1 | [2018-opioids.pdf](https://github.com/uscensusbureau/the-opportunity-project/blob/ae38f64261284bf861098b19f4a609de9dc686c2/files/2018-opioids.pdf), p. 1 | The heading is only the second line of the title. (44 683 309 705) |
 | The tags do not say where the paragraphs are. | 1 | [issue9972-2.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/issue9972-2.pdf), p. 1 | Eight questions are one paragraph. (11 212 560 322) |
 | The tags do not say where the paragraphs are. | 1 | [submit-button-js.pdf](https://github.com/w3c/wcag/blob/d319a6c62f7fd585e4bbbf549f07a15bdeadcd71/working-examples/pdf-submit-button/submit-button-js.pdf), p. 1 | The hint for the ZIP code and the text of the check box are one paragraph. (144 480 303 506) |
 | The tags do not say where the paragraphs are. | 1 | [testPDFPackage.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/tools/src/test/resources/org/apache/pdfbox/testPDFPackage.pdf), p. 1 | One sentence is two paragraphs. (151 42 434 81) |
@@ -480,6 +474,9 @@ This is the list for the next rules.
 | Header cells are tagged as data, or do not say what they belong to. | 2 | [pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2 | The names of the three groups of rows are data. (13 509 55 520)<br>The names of the loans are data. (12 175 100 498) |
 | Header cells are tagged as data, or do not say what they belong to. | 1 | [with_xfa_fields.pdf](https://github.com/Hopding/pdf-lib/blob/93dd36e85aa659a3bca09867d2d8fac172501fbe/assets/pdfs/with_xfa_fields.pdf), p. 1 | The headers of three columns are not in the table. (253 517 547 525) |
 | Header cells are tagged as data, or do not say what they belong to. | 1 | [apl-10001-tyco.pdf](https://github.com/GSA/idmanagement.gov/blob/b52f7abb3180c3b1beee0c088aaca10cf5989e30/docs/apl-10001-tyco.pdf), p. 2 | The words before the values are data. (90 142 241 467) |
+| A heading tag has the wrong level, or its text is no heading or only a part of one. | 1 | [225189.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/225189.pdf), p. 1 | The title has level 3, and an empty heading comes before it. (116 721 429 735) |
+| A heading tag has the wrong level, or its text is no heading or only a part of one. | 2 | [submit-button-js.pdf](https://github.com/w3c/wcag/blob/d319a6c62f7fd585e4bbbf549f07a15bdeadcd71/working-examples/pdf-submit-button/submit-button-js.pdf), p. 1 | “* = required” is no heading. (72 681 127 692)<br>“You will be contacted within a week.” is no heading. (144 452 312 463) |
+| A heading tag has the wrong level, or its text is no heading or only a part of one. | 1 | [Budget in Brief 2020-21 (1).pdf](https://github.com/worldbank/budget-and-expenditure-documents/blob/5ce0a8966d6ab4ec3d2cfa933060d8a6922ed6b1/Malawi/Budget/Initial/2021/Budget%20in%20Brief%202020-21%20(1).pdf), p. 1 | The only heading is empty. (90 715 93 729) |
 | The header or footer of the page, or something else that nobody needs, is read as text. | 1 | [with_xfa_fields.pdf](https://github.com/Hopding/pdf-lib/blob/93dd36e85aa659a3bca09867d2d8fac172501fbe/assets/pdfs/with_xfa_fields.pdf), p. 1 | The rows of dots. (115 277 470 453) |
 | The header or footer of the page, or something else that nobody needs, is read as text. | 1 | [scotus-transcript-p1.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/scotus-transcript-p1.pdf), p. 1 | The page number and the page footer. (264 36 386 69) |
 | The header or footer of the page, or something else that nobody needs, is read as text. | 1 | [PDFBOX-4417-054080.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/merge/PDFBOX-4417-054080.pdf), p. 1 | The page header. (54 741 341 747) |
@@ -530,7 +527,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-30 | Detect shifted page-numbered running headers and single-page margin page numbers | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 557 of 557 | 19 of 70 | 104 of 144 | 265 of 364 |
+| 2026-12-30 | Detect inline heading prefixes, touching banner headings, and split top lines | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 564 of 564 | 19 of 70 | 105 of 144 | 268 of 364 |
+| 2026-12-30 | [Detect shifted page-numbered running headers and single-page margin page numbers](https://github.com/nullptrerror/pave-core/commit/f6f2f5c) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 557 of 557 | 19 of 70 | 104 of 144 | 265 of 364 |
 | 2026-12-30 | [undefined](https://github.com/nullptrerror/pave-core/commit/bc01d51) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 554 of 554 | 19 of 70 | 102 of 144 | 264 of 364 |
 | 2026-12-30 | [undefined](https://github.com/nullptrerror/pave-core/commit/6f365d8) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 552 of 552 | 19 of 70 | 102 of 144 | 262 of 364 |
 | 2026-12-30 | [undefined](https://github.com/nullptrerror/pave-core/commit/92f903b) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 548 of 548 | 19 of 70 | 102 of 144 | 259 of 364 |

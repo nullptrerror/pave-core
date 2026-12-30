@@ -189,7 +189,14 @@
       {"file":"etalab/site-aic-v2/site/static/img/suivi-et-évaluation-du-programme-eig.pdf","page":26,"bounds":[57,505,519,537],"element":"Document/H1[19]","is":"right"},
       {"file":"codeforamerica/vita-min/app/lib/pdfs/md502CR-TY2023.pdf","page":2,"bounds":[389,624,538,633],"element":"Document/Article/Story[5]/Subhead_-_Chad_w_Rule[2]/Story/H3_[1]","is":"wrong","why":"Two labels of a form. The first belongs to one field, and the second to the columns below it."},
       {"file":"worldbank/budget-and-expenditure-documents/Tanzania/Budget/Initial/2022/en-1646133327-The Citizens Budget for the Financial year 2021_21 FINAL.pdf","page":1,"bounds":[194,581,430,596],"element":"Document/H1[1]","is":"unclear","why":"The names of a country and of its ministry. They can be one heading or two."},
-      {"file":"codeforamerica/vita-min/app/lib/pdfs/md502CR-TY2023.pdf","page":8,"bounds":[37,150,131,160],"element":"Document/Article/Story[19]/Instructions_Subhead_-_Chad[7]","is":"wrong","why":"Two headings: part G, which is reserved, and part H."}
+      {"file":"codeforamerica/vita-min/app/lib/pdfs/md502CR-TY2023.pdf","page":8,"bounds":[37,150,131,160],"element":"Document/Article/Story[19]/Instructions_Subhead_-_Chad[7]","is":"wrong","why":"Two headings: part G, which is reserved, and part H."},
+      {"file":"Hopding/pdf-lib/assets/pdfs/with_xfa_fields.pdf","page":1,"bounds":[35,737,43,753],"element":"Document/Page[1]/Sect/Sect[1]/Div[1]/H1","is":"right"},
+      {"file":"mozilla/pdf.js/test/pdfs/issue9972-3.pdf","page":1,"bounds":[24,191,117,201],"element":"Part/Sect/H2[1]","is":"right"},
+      {"file":"mozilla/pdf.js/test/pdfs/issue9972-3.pdf","page":1,"bounds":[24,105,132,115],"element":"Part/Sect/H2[2]","is":"right"},
+      {"file":"uscensusbureau/the-opportunity-project/files/2018-opioids.pdf","page":1,"bounds":[44,683,309,705],"element":"Part/H1","is":"right"},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/signatures/adbe.pkcs7.detached/usageRights.pdf","page":1,"bounds":[36,189,72,201],"element":"Document/Page[1]/Sect/Sect[8]/Div[1]/H2","is":"right"},
+      {"file":"pdfcpu/pdfcpu/pkg/testdata/signatures/adbe.pkcs7.detached/usageRights.pdf","page":1,"bounds":[36,549,72,561],"element":"Document/Page[1]/Sect/Sect[4]/Div[1]/H2","is":"right"},
+      {"file":"codeforamerica/vita-min/app/lib/pdfs/md502CR-TY2023.pdf","page":2,"bounds":[307,317,340,324],"element":"Document/Article/Story[9]/H3_[1]","is":"right"}
     ],
     "heading-text/title-level": [
       {"file":"GSA/USSM/assets/files/downloads/fm/Financial-Business-Use-Cases-2024/FMCF-1_ FFM Functions and Activities_FY 2024 Release.pdf","page":1,"bounds":[61,423,425,454],"element":"Document/Title","is":"right"},

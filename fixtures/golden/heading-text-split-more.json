@@ -1,0 +1,242 @@
+{
+  "schemaVersion": "2.1",
+  "detail": "compact",
+  "document": {
+    "fileName": "heading-text-split-more.pdf",
+    "pages": 1,
+    "sizeBytes": 10815
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "passed",
+      "counts": {
+        "passed": 135,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "passed",
+      "version": "2.2",
+      "level": "AA",
+      "counts": {
+        "passed": 81,
+        "warned": 0,
+        "failed": 0
+      },
+      "coverage": {
+        "partlyChecked": [
+          "1.3.1",
+          "1.3.2",
+          "1.4.3",
+          "2.4.2",
+          "3.1.1",
+          "3.1.2"
+        ],
+        "nothingToCheck": [
+          "1.1.1",
+          "1.2.1",
+          "1.2.2",
+          "1.2.3",
+          "1.2.5",
+          "1.4.2",
+          "2.4.3",
+          "2.4.4",
+          "3.2.1",
+          "4.1.2"
+        ],
+        "notChecked": [
+          "1.2.4",
+          "1.3.3",
+          "1.3.4",
+          "1.3.5",
+          "1.4.1",
+          "1.4.4",
+          "1.4.5",
+          "1.4.10",
+          "1.4.11",
+          "1.4.12",
+          "1.4.13",
+          "2.1.1",
+          "2.1.2",
+          "2.1.4",
+          "2.2.1",
+          "2.2.2",
+          "2.3.1",
+          "2.4.1",
+          "2.4.5",
+          "2.4.6",
+          "2.4.7",
+          "2.4.11",
+          "2.5.1",
+          "2.5.2",
+          "2.5.3",
+          "2.5.4",
+          "2.5.7",
+          "2.5.8",
+          "3.2.2",
+          "3.2.3",
+          "3.2.4",
+          "3.2.6",
+          "3.3.1",
+          "3.3.2",
+          "3.3.3",
+          "3.3.4",
+          "3.3.7",
+          "3.3.8",
+          "4.1.3"
+        ]
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 18,
+        "warned": 7,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "heading-text/split",
+      "caption": "Heading goes on in a separate heading element",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 01-006",
+        "WCAG 2.2, 1.3.1 (A)",
+        "WCAG 2.2, 2.4.6 (AA)"
+      ],
+      "occurrenceCount": 4,
+      "pages": {
+        "1": 4
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 88.0,
+            "bottom": 677.6,
+            "right": 210.4,
+            "top": 689.6
+          },
+          "context": "The prefix \"A.\" before this heading is in a separate paragraph",
+          "element": {
+            "path": "Document/H2[1]",
+            "objectNumber": 16
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 96.0,
+            "bottom": 613.6,
+            "right": 211.2,
+            "top": 625.6
+          },
+          "context": "The prefix \"1.2\" before this heading is in a separate paragraph",
+          "element": {
+            "path": "Document/H2[2]",
+            "objectNumber": 20
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 737.6,
+            "right": 100.8,
+            "top": 749.6
+          },
+          "context": "The next heading goes on with 1040",
+          "element": {
+            "path": "Document/Sect/Div[1]/H1",
+            "objectNumber": 12
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 492.0,
+            "right": 348.0,
+            "top": 512.0
+          },
+          "context": "The line above starts this heading with \"Municipal Parks and Recreation\"",
+          "element": {
+            "path": "Document/H2[3]",
+            "objectNumber": 24
+          }
+        }
+      ]
+    },
+    {
+      "id": "paragraph-text/split",
+      "caption": "Sentence goes on in the next paragraph element",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 01-006",
+        "WCAG 2.2, 1.3.1 (A)"
+      ],
+      "occurrenceCount": 3,
+      "pages": {
+        "1": 3
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 659.6,
+            "right": 597.6,
+            "top": 671.6
+          },
+          "context": "The next paragraph goes on with \"summer, the town asks everybody to help with a can of water.\"",
+          "element": {
+            "path": "Document/P[2]",
+            "objectNumber": 17
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 595.6,
+            "right": 597.6,
+            "top": 607.6
+          },
+          "context": "The next paragraph goes on with \"summer, the town asks everybody to help with a can of water.\"",
+          "element": {
+            "path": "Document/P[5]",
+            "objectNumber": 21
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 467.6,
+            "right": 597.6,
+            "top": 479.6
+          },
+          "context": "The next paragraph goes on with \"summer, the town asks everybody to help with a can of water.\"",
+          "element": {
+            "path": "Document/P[8]",
+            "objectNumber": 25
+          }
+        }
+      ]
+    }
+  ]
+}

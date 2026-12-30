@@ -2219,6 +2219,8 @@ fixtures! { structure;
     "heading-text-table-title" => "an unheaded document whose body sits inside a Table, leaving a larger bold title paragraph outside the table", headings::table_title;
     "heading-text-banner-in-part" => "a single Part with a right-aligned bold header above a left-aligned heading, and a full-width paragraph separated by a vertical gap before a bold heading", headings::banner_and_gap_in_part;
     "heading-text-layout-controls" => "two-column untagged table headers above one-line cells and a bold sentence start wrapping naturally inside one paragraph", headings::layout_controls;
+    "heading-text-split-more" => "split headings across touching Div-wrapped H1 pieces, inline section numbering prefixes left in preceding paragraphs, and a large heading whose first line sits in a preceding paragraph", headings::split_more;
+    "heading-text-split-controls" => "valid look-alikes for split-heading checks: two-column headings, a plain word beside a heading, a mismatched-font prefix, a sentence-ending large paragraph above a heading, and body-sized text above a heading", headings::split_controls;
     "heading-text-untagged-other" => "no heading, and lines in large or bold letters that are none: the text of a figure, a term, a source, a date, names, a sentence, a number, a list, and a line above an address", headings::other;
     "heading-text-in-text" => "headings that are in one element with their text: one in a paragraph, and four in a section without other tags", headings::in_text;
     "heading-text-not-in-text" => "bold lines in an element that are no headings: the start of a sentence, its end, a name with its address, a label, the first row of a table without tags, and the first words of an item", headings::not_in_text;

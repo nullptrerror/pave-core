@@ -739,3 +739,182 @@ pub fn layout_controls() -> Vec<u8> {
     d.text(p, 0, 72.0, 566.0, 10.0, END);
     d.finish()
 }
+
+/// Split headings across non-standard patterns:
+/// 1. Same-level H1 pieces wrapped in Divs touching horizontally on a banner line ("Form" + "1040").
+/// 2. Inline section numbering prefixes ("A.", "1.2") left in a preceding P on the same line as H2.
+/// 3. A large heading whose first line sits in a preceding non-heading element in the same font/size.
+pub fn split_more() -> Vec<u8> {
+    let mut d = with_bold_font();
+    // 1. Touching H1 elements wrapped in sibling Divs.
+    let banner = d.elem(None, "Sect");
+    let d1 = d.elem(Some(banner), "Div");
+    let h_form = d.elem(Some(d1), "H1");
+    d.text_in(h_form, 0, "B", 72.0, 740.0, 12.0, &pdf_str("Form"));
+    let d2 = d.elem(Some(banner), "Div");
+    let h_num = d.elem(Some(d2), "H1");
+    d.text_in(h_num, 0, "B", 103.0, 736.0, 22.0, &pdf_str("1040"));
+
+    // 2. Inline section numbering prefixes left in preceding P beside H2.
+    let p_a = d.elem(None, "P");
+    d.text_in(p_a, 0, "B", 72.0, 680.0, 12.0, &pdf_str("A."));
+    let h_a = d.elem(None, "H2");
+    d.text_in(
+        h_a,
+        0,
+        "B",
+        88.0,
+        680.0,
+        12.0,
+        &pdf_str("WATERING SCHEDULE"),
+    );
+    d.para(None, 0, 662.0, LONG);
+    d.para(None, 0, 648.0, END);
+
+    let p_12 = d.elem(None, "P");
+    d.text_in(p_12, 0, "B", 72.0, 616.0, 12.0, &pdf_str("1.2"));
+    let h_12 = d.elem(None, "H2");
+    d.text_in(
+        h_12,
+        0,
+        "B",
+        96.0,
+        616.0,
+        12.0,
+        &pdf_str("SOIL PREPARATION"),
+    );
+    d.para(None, 0, 598.0, LONG);
+    d.para(None, 0, 584.0, END);
+
+    // 3. Large heading whose first line sits in a preceding non-heading P in the exact same font/size.
+    let first_line = d.elem(None, "P");
+    d.text_in(
+        first_line,
+        0,
+        "B",
+        72.0,
+        520.0,
+        20.0,
+        &pdf_str("Municipal Parks and Recreation"),
+    );
+    let second_line = d.elem(None, "H2");
+    d.text_in(
+        second_line,
+        0,
+        "B",
+        72.0,
+        496.0,
+        20.0,
+        &pdf_str("Annual Maintenance Plan"),
+    );
+    d.para(None, 0, 470.0, LONG);
+    d.para(None, 0, 456.0, END);
+    d.finish()
+}
+
+/// Valid look-alikes that must not be flagged as `heading-text/split`:
+/// - two H2 headings side by side across a column gap;
+/// - a plain word ("Note:") in a P beside an H2;
+/// - a P prefix in a different font and size beside an H2;
+/// - a large P ending in a period above a same-size H2;
+/// - a body-sized P without a period above a body-sized H3.
+pub fn split_controls() -> Vec<u8> {
+    let mut d = with_bold_font();
+    let h1 = d.elem(None, "H1");
+    d.text_in(h1, 0, "B", 72.0, 740.0, 22.0, &pdf_str("Park handbook"));
+    d.para(None, 0, 712.0, LONG);
+    d.para(None, 0, 698.0, END);
+
+    // Two H2 headings across a column gap.
+    let left_h = d.elem(None, "H2");
+    d.text_in(left_h, 0, "B", 72.0, 666.0, 12.0, &pdf_str("Left column"));
+    let right_h = d.elem(None, "H2");
+    d.text_in(
+        right_h,
+        0,
+        "B",
+        320.0,
+        666.0,
+        12.0,
+        &pdf_str("Right column"),
+    );
+
+    // Plain word "Note:" in a P beside an H2 (not a section prefix).
+    let note_p = d.elem(None, "P");
+    d.text_in(note_p, 0, "B", 72.0, 626.0, 12.0, &pdf_str("Note:"));
+    let note_h = d.elem(None, "H2");
+    d.text_in(
+        note_h,
+        0,
+        "B",
+        114.0,
+        626.0,
+        12.0,
+        &pdf_str("Read carefully"),
+    );
+
+    // Different font & size prefix before an H2.
+    let diff_p = d.elem(None, "P");
+    d.text(diff_p, 0, 72.0, 586.0, 10.0, "1.");
+    let diff_h = d.elem(None, "H2");
+    d.text_in(diff_h, 0, "B", 90.0, 586.0, 14.0, &pdf_str("Introduction"));
+
+    // Large P ending in sentence punctuation above a same-size H2.
+    let punct_p = d.elem(None, "P");
+    d.text_in(
+        punct_p,
+        0,
+        "B",
+        72.0,
+        526.0,
+        18.0,
+        &pdf_str("First sentence ends here."),
+    );
+    let punct_h = d.elem(None, "H2");
+    d.text_in(punct_h, 0, "B", 72.0, 504.0, 18.0, &pdf_str("Next topic"));
+
+    // Body-sized P without a period above a body-sized H3.
+    let body_p = d.elem(None, "P");
+    d.text(
+        body_p,
+        0,
+        72.0,
+        464.0,
+        12.0,
+        "A normal body line without a period",
+    );
+    let body_h = d.elem(None, "H3");
+    d.text(body_h, 0, 72.0, 450.0, 12.0, "Body sized heading");
+
+    // Adjacent Yes / No column headers separated by cell padding (> 0.35x height).
+    let yes_h = d.elem(None, "H3");
+    d.text_in(yes_h, 0, "B", 500.0, 380.0, 10.0, &pdf_str("Yes"));
+    let no_h = d.elem(None, "H3");
+    d.text_in(no_h, 0, "B", 524.0, 380.0, 10.0, &pdf_str("No"));
+
+    // Two complete sentences ending with a period tagged as consecutive H3s.
+    let sent1 = d.elem(None, "H3");
+    d.text_in(
+        sent1,
+        0,
+        "B",
+        72.0,
+        350.0,
+        10.0,
+        &pdf_str("I certify that the statement is accurate."),
+    );
+    let sent2 = d.elem(None, "H3");
+    d.text_in(
+        sent2,
+        0,
+        "B",
+        72.0,
+        336.0,
+        10.0,
+        &pdf_str("Check one of the boxes below:"),
+    );
+
+    d.para(None, 0, 300.0, LONG);
+    d.para(None, 0, 286.0, END);
+    d.finish()
+}
