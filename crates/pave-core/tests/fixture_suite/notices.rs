@@ -92,6 +92,140 @@ pub fn running_headers() -> Vec<u8> {
     d.finish()
 }
 
+/// Six pages whose running header names the page number and shifts slightly in position from page
+/// to page, alternating left-hand and right-hand layouts.
+pub fn running_headers_shifted() -> Vec<u8> {
+    let mut d = basic();
+    let shifts = [
+        (72.0, 742.0),
+        (72.0, 736.0),
+        (80.0, 730.0),
+        (82.0, 724.0),
+        (64.0, 750.0),
+        (78.0, 746.0),
+    ];
+    for (page, (city, (x, y))) in CITIES[..6].iter().zip(shifts).enumerate() {
+        if page > 0 {
+            d.add_page();
+        }
+        let header = d.elem(None, "P");
+        let num = page + 1;
+        let text = if num % 2 == 1 {
+            format!("May 2026 Monthly Newsletter Page {num}.")
+        } else {
+            format!("Page {num}. Monthly Newsletter May 2026")
+        };
+        d.text(header, page, x, y, 11.0, &text);
+        let body = d.elem(None, "P");
+        let prose = format!("The branch in {city} published its annual summary for members.");
+        d.text(body, page, 72.0, 500.0, 12.0, &prose);
+    }
+    d.finish()
+}
+
+/// A one-page document whose footer tags an explicit pagination label.
+pub fn single_page_label() -> Vec<u8> {
+    let mut d = basic();
+    let body = d.elem(None, "P");
+    d.text(
+        body,
+        0,
+        72.0,
+        560.0,
+        12.0,
+        "Please sign and return this notice to the office before the hearing date.",
+    );
+    let footer = d.elem(None, "P");
+    d.text(footer, 0, 500.0, 20.0, 10.0, "Page 1 of 1");
+    d.finish()
+}
+
+/// A one-page prose document with an isolated tagged bare page number in the outermost bottom
+/// margin.
+pub fn single_page_bare_number() -> Vec<u8> {
+    let mut d = basic();
+    for (i, line) in [
+        "Local agencies reviewed the regional housing figures across twelve counties this spring.",
+        "The working group gathered responses from public libraries, transit offices, and clinics.",
+        "Updated records will be published next quarter once all participating offices confirm.",
+        "Summary tables and contact details remain available through the municipal clerk office.",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let p = d.elem(None, "P");
+        d.text(p, 0, 72.0, 620.0 - 24.0 * i as f32, 12.0, line);
+    }
+    let number = d.elem(None, "P");
+    d.text(number, 0, 540.0, 30.0, 11.0, "1");
+    d.finish()
+}
+
+/// Valid look-alike controls for running-header and single-page pagination checks:
+/// - page 1: mismatched pagination text and bare digit in top margin, footnote number sharing its
+///   baseline with note text at the bottom;
+/// - page 2: slash fraction in top margin and a bare digit inside a Note at the bottom.
+pub fn page_number_controls() -> Vec<u8> {
+    let mut d = basic();
+    for page in 0..2 {
+        if page > 0 {
+            d.add_page();
+        }
+        for (i, line) in [
+            "Regional transport committees met throughout the autumn to plan bridge repairs.",
+            "Engineers inspected concrete abutments, drainage channels, and guardrails along each route.",
+            "Public comment periods remain open for residents living adjacent to the river corridor.",
+            "Schedules may adjust slightly depending on seasonal rainfall and contractor availability.",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let p = d.elem(None, "P");
+            d.text(p, page, 72.0, 620.0 - 24.0 * i as f32, 12.0, line);
+        }
+    }
+    let wrong_total = d.elem(None, "P");
+    d.text(wrong_total, 0, 72.0, 760.0, 10.0, "Page 2 of 5");
+    let top_digit = d.elem(None, "P");
+    d.text(top_digit, 0, 540.0, 760.0, 10.0, "1");
+    let fn_mark = d.elem(None, "P");
+    d.text(fn_mark, 0, 72.0, 24.0, 10.0, "1");
+    let fn_body = d.elem(None, "P");
+    d.text(
+        fn_body,
+        0,
+        96.0,
+        24.0,
+        10.0,
+        "See appendix for survey methodology.",
+    );
+
+    let slash = d.elem(None, "P");
+    d.text(slash, 1, 72.0, 760.0, 10.0, "2/2");
+    let code_p = d.elem(None, "P");
+    let code_num = d.elem(Some(code_p), "Code");
+    d.text(code_num, 1, 540.0, 24.0, 10.0, "2");
+    d.finish()
+}
+
+/// Four pages with shifted non-page-number labels in the top margin that must not be treated as
+/// running headers when their position moves across pages.
+pub fn running_headers_controls() -> Vec<u8> {
+    let mut d = basic();
+    let shifts = [(72.0, 742.0), (84.0, 728.0), (66.0, 750.0), (78.0, 736.0)];
+    for (page, (city, (x, y))) in CITIES[..4].iter().zip(shifts).enumerate() {
+        if page > 0 {
+            d.add_page();
+        }
+        let label = d.elem(None, "P");
+        d.text(label, page, x, y, 12.0, &format!("Step {}", page + 1));
+        let body = d.elem(None, "P");
+        let prose = format!("Inspect the facility in {city} before signing the log.");
+        d.text(body, page, 72.0, 500.0, 12.0, &prose);
+    }
+    d.finish()
+}
+
 /// Four pages that begin with a title and the same first line, and four with a running header that
 /// is an artifact above the same first line.
 pub fn same_first_lines() -> Vec<u8> {

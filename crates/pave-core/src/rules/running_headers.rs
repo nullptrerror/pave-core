@@ -26,7 +26,7 @@ const NUMBERS: usize = 4;
 /// Left and right pages can have different headers, so that each is on every other page.
 const NEXT: u32 = 2;
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Edge {
     Top,
     Bottom,
@@ -120,22 +120,28 @@ pub fn check_running_headers(
     part: u32,
     collector: &mut IssueCollector,
 ) {
-    if pages.len() < REPEATED_ON as usize {
+    if pages.is_empty() {
         return;
     }
+    let check_repeated = pages.len() >= REPEATED_ON as usize;
     let mut texts: Vec<Text> = Vec::new();
     for page in pages {
-        texts_in_margins(model, page, &mut texts, part == 1);
+        texts_in_margins(model, page, &mut texts, part == 1 && check_repeated);
     }
-    let copies = {
-        let repeated = repeated(&texts);
-        let found = texts
-            .iter()
-            .filter(|text| text.element.is_some() && repeated_on(&repeated, text) > 0);
-        copies(pages, &found.map(|text| text.page).collect())
+    let repeated = if check_repeated {
+        let copies = {
+            let repeated = repeated(&texts);
+            let found = texts
+                .iter()
+                .filter(|text| text.element.is_some() && repeated_on(&repeated, text) > 0);
+            copies(pages, &found.map(|text| text.page).collect())
+        };
+        texts.retain(|text| !copies.contains(&text.page));
+        repeated(&texts)
+    } else {
+        Repetitions::default()
     };
-    texts.retain(|text| !copies.contains(&text.page));
-    let repeated = repeated(&texts);
+    let total_pages = pages.len() as u32;
     // Only PDF/UA-1 has a clause about running headers.
     let standards: &[&str] = if part == 1 { &["pdfua"] } else { &["quality"] };
     for on_page in texts.chunk_by(|a, b| a.page == b.page) {
@@ -146,6 +152,7 @@ pub fn check_running_headers(
             .filter_map(|(text, &times)| (times == 0 && text.element.is_some()).then_some(text))
             .collect();
         let largest = OnceCell::new();
+        let body_chars = OnceCell::new();
         for (text, &times) in on_page.iter().zip(&times) {
             // Pagination lines use the displayed page. Tagged elements keep
             // their original geometry throughout.
@@ -158,12 +165,54 @@ pub fn check_running_headers(
                 0
             };
             // The first line under a title can be the same on several pages.
-            let is_outermost = !others
-                .iter()
-                .any(|other| text.is_inside_of(&turned(&other.bounds, turn)));
-            if times == 0
-                || !is_outermost
-                || text.element.is_some_and(|e| !can_be_running(model, e))
+            let is_outermost = !others.iter().any(|other| {
+                !std::ptr::eq(text, *other) && text.is_inside_of(&turned(&other.bounds, turn))
+            });
+            if !is_outermost {
+                continue;
+            }
+            if times > 0 {
+                if text.element.is_some_and(|e| !can_be_running(model, e)) {
+                    continue;
+                }
+                let largest = largest.get_or_init(|| largest_in_body(pages, text.page));
+                if text.is_title(*largest) {
+                    continue;
+                }
+                // Report coordinates stay in PDF user space, for the viewer to turn once.
+                let place = Occurrence::at(Some(text.page), Some(turned(&text.bounds, 360 - turn)));
+                let Some(element) = text.element else {
+                    let edge = if text.edge == Edge::Top {
+                        "Top"
+                    } else {
+                        "Bottom"
+                    };
+                    collector.add_issue(
+                        "pagination-subtype/missing",
+                        "Check whether this repeated pagination artifact needs a header or footer subtype",
+                        "warning",
+                        &["quality"],
+                        place.about(format!("{edge} margin, pattern on {times} pages. This page shows {}", quoted(&text.text))),
+                    );
+                    continue;
+                };
+                collector.add_issue(
+                    "running-header/tagged",
+                    "Text in the margin is the same on several pages but is tagged as content; a running header or footer must be an artifact",
+                    "warning",
+                    standards,
+                    place
+                        .in_element(element)
+                        .about(format!("On {times} pages: {}", quoted(&text.text))),
+                );
+                continue;
+            }
+            let Some(element) = text.element else {
+                continue;
+            };
+            if text.text.is_empty()
+                || text.edge == Edge::Side
+                || !can_be_page_number(model, element)
             {
                 continue;
             }
@@ -171,30 +220,29 @@ pub fn check_running_headers(
             if text.is_title(*largest) {
                 continue;
             }
-            // Report coordinates stay in PDF user space, for the viewer to turn once.
-            let place = Occurrence::at(Some(text.page), Some(turned(&text.bounds, 360 - turn)));
-            let Some(element) = text.element else {
-                let edge = if text.edge == Edge::Top {
-                    "Top"
-                } else {
-                    "Bottom"
-                };
+            let is_page_number = explicit_page_label(&text.text, text.page, total_pages)
+                || (!check_repeated
+                    && text.edge == Edge::Bottom
+                    && bare_page_number(&text.text, text.page)
+                    && is_isolated_bottom_page_number(
+                        model,
+                        pages,
+                        text,
+                        element,
+                        *largest,
+                        &body_chars,
+                    ));
+            if is_page_number {
                 collector.add_issue(
-                    "pagination-subtype/missing",
-                    "Check whether this repeated pagination artifact needs a header or footer subtype",
+                    "running-header/page-number",
+                    "Page number in the margin is tagged as content; a running header, footer or page number must be an artifact",
                     "warning",
-                    &["quality"],
-                    place.about(format!("{edge} margin, pattern on {times} pages. This page shows {}", quoted(&text.text))),
+                    standards,
+                    Occurrence::at(Some(text.page), Some(text.bounds))
+                        .in_element(element)
+                        .about(quoted(&text.text)),
                 );
-                continue;
-            };
-            collector.add_issue(
-                "running-header/tagged",
-                "Text in the margin is the same on several pages but is tagged as content; a running header or footer must be an artifact",
-                "warning",
-                standards,
-                place.in_element(element).about(format!("On {times} pages: {}", quoted(&text.text))),
-            );
+            }
         }
     }
 }
@@ -432,7 +480,7 @@ fn texts_in_margins(
             found.text.clear();
         }
         found.text.truncate(found.text.trim_end().len());
-        found.keys = keys(found.page, &found.bounds, &found.text).collect();
+        found.keys = keys(found.page, &found.bounds, found.edge, &found.text).collect();
     }
 }
 
@@ -451,32 +499,293 @@ fn can_be_running(model: &StructureModel, element: usize) -> bool {
     })
 }
 
+/// Stricter role check for single-page / unrepeated margin page numbers: excludes list labels,
+/// notes, captions, figures, formulas, and asides in addition to [`can_be_running`].
+fn can_be_page_number(model: &StructureModel, element: usize) -> bool {
+    if !can_be_running(model, element) {
+        return false;
+    }
+    let mut around = std::iter::once(element).chain(model.ancestors(element));
+    !around.any(|index| {
+        matches!(
+            model.elements[index].mapped.as_str(),
+            "L" | "LI"
+                | "Lbl"
+                | "LBody"
+                | "Note"
+                | "FENote"
+                | "Caption"
+                | "Figure"
+                | "Formula"
+                | "Aside"
+                | "BibEntry"
+                | "Code"
+                | "Index"
+                | "TOCI"
+        )
+    })
+}
+
+/// Strips matching outer brackets, parentheses, or decorative dashes around a pagination label.
+fn strip_label_frame(text: &str) -> &str {
+    let mut s = text.trim();
+    loop {
+        let next = if let Some(inner) = s.strip_prefix('[').and_then(|t| t.strip_suffix(']')) {
+            inner.trim()
+        } else if let Some(inner) = s.strip_prefix('(').and_then(|t| t.strip_suffix(')')) {
+            inner.trim()
+        } else if let Some(inner) = s.strip_prefix('|').and_then(|t| t.strip_suffix('|')) {
+            inner.trim()
+        } else if let Some(inner) = s.strip_prefix('-').and_then(|t| t.strip_suffix('-')) {
+            inner.trim()
+        } else if let Some(inner) = s
+            .strip_prefix('\u{2013}')
+            .and_then(|t| t.strip_suffix('\u{2013}'))
+        {
+            inner.trim()
+        } else if let Some(inner) = s
+            .strip_prefix('\u{2014}')
+            .and_then(|t| t.strip_suffix('\u{2014}'))
+        {
+            inner.trim()
+        } else {
+            break;
+        };
+        if next.is_empty() || next.len() == s.len() {
+            break;
+        }
+        s = next;
+    }
+    s
+}
+
+fn is_page_keyword(word: &str) -> bool {
+    let lower = word.to_lowercase();
+    matches!(
+        lower.as_str(),
+        "page"
+            | "pg"
+            | "pg."
+            | "p."
+            | "seite"
+            | "p\u{00e1}gina"
+            | "pagina"
+            | "sida"
+            | "sivu"
+            | "side"
+            | "strona"
+            | "blz"
+            | "blz."
+    )
+}
+
+fn is_of_keyword(word: &str) -> bool {
+    let lower = word.to_lowercase();
+    matches!(
+        lower.as_str(),
+        "of" | "von" | "sur" | "de" | "di" | "van" | "av" | "af"
+    )
+}
+
+/// Whether `prefix` ends with a standalone page keyword immediately before a number
+/// (e.g. `"Page "`, `"p. "`, `"Seite "`).
+fn has_page_keyword_before(prefix: &str) -> bool {
+    let trimmed = prefix.trim_end().trim_end_matches([':', '#']).trim_end();
+    if trimmed.is_empty() {
+        return false;
+    }
+    let start = trimmed
+        .rfind(|c: char| !c.is_alphabetic() && c != '.')
+        .map_or(0, |i| i + trimmed[i..].chars().next().unwrap().len_utf8());
+    let token = &trimmed[start..];
+    // Reject tokens like "S.p." where another letter and dot precede the keyword.
+    if token.matches('.').count() > 1 || (token.contains('.') && !token.ends_with('.')) {
+        return false;
+    }
+    is_page_keyword(token)
+}
+
+/// Whether the entire trimmed element text is an explicit `"Page N of M"`, `"Page N / M"`, or
+/// `"N of M"` pagination label matching `page` and `total_pages`.
+fn explicit_page_label(text: &str, page: u32, total_pages: u32) -> bool {
+    let s = strip_label_frame(text).trim_end_matches('.').trim();
+    if s.is_empty() || s.len() > 40 {
+        return false;
+    }
+    let tokens: Vec<&str> = s.split_whitespace().collect();
+    let parse_num = |tok: &str| -> Option<u32> {
+        let digits = tok.trim_end_matches(['.', ',']);
+        (!digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| digits.parse().ok())
+            .flatten()
+    };
+    match tokens.as_slice() {
+        // "Page 1 of 1", "Page 1 / 1", "Seite 1 von 2"
+        [kw, n, sep, m] if is_page_keyword(kw) && (*sep == "/" || is_of_keyword(sep)) => {
+            parse_num(n) == Some(page) && parse_num(m) == Some(total_pages)
+        }
+        // "Page 1/1"
+        [kw, pair] if is_page_keyword(kw) => {
+            let Some((n, m)) = pair.split_once('/') else {
+                return false;
+            };
+            parse_num(n) == Some(page) && parse_num(m) == Some(total_pages)
+        }
+        // "1 of 1", "1 von 2" (no bare "1/1" to avoid dates)
+        [n, sep, m] if is_of_keyword(sep) => {
+            parse_num(n) == Some(page) && parse_num(m) == Some(total_pages)
+        }
+        _ => false,
+    }
+}
+
+/// Whether the entire trimmed element text is just the page number itself (with optional
+/// symmetric decorative dashes, e.g. `"1"` or `"- 1 -"`).
+fn bare_page_number(text: &str, page: u32) -> bool {
+    let s = strip_label_frame(text);
+    !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) && s.parse::<u32>().ok() == Some(page)
+}
+
+/// Counts alphanumeric characters inside the body box of `page`.
+fn body_alnum_chars(page: &PageContent) -> usize {
+    let Some(area) = page.crop_box.or(page.media_box).map(Bounds::in_order) else {
+        return 0;
+    };
+    let inner = body(&area);
+    let mut count = 0usize;
+    for leaf in &page.leaves {
+        if leaf.kind != LeafKind::Text || leaf.artifact {
+            continue;
+        }
+        for i in 0..leaf.string_count() {
+            let Some(rect) = leaf.bounds(i).map(Bounds::in_order) else {
+                continue;
+            };
+            if intersects(&rect, &inner) {
+                count += text(leaf, i)
+                    .flat_map(str::chars)
+                    .filter(|c| c.is_alphanumeric())
+                    .count();
+            }
+        }
+    }
+    count
+}
+
+/// Guards bare bottom-margin page numbers on short (1-2 page) documents: tight bottom margin
+/// (lowest 8% of page), normal/small font size, substantial body prose, and no other text on the
+/// same horizontal band (such as a footnote number followed by note text).
+fn is_isolated_bottom_page_number(
+    model: &StructureModel,
+    pages: &[PageContent],
+    found: &Text,
+    element: usize,
+    largest_body: f64,
+    body_chars: &OnceCell<usize>,
+) -> bool {
+    const BOTTOM_BAND: f64 = 0.08;
+    const MIN_BODY_CHARS: usize = 200;
+    const MAX_FONT_PT: f64 = 14.0;
+    if found.points <= 0.0
+        || found.points > MAX_FONT_PT
+        || (largest_body > 0.0 && found.points >= largest_body * 1.4)
+    {
+        return false;
+    }
+    let Some(page) = page_by_number(pages, found.page) else {
+        return false;
+    };
+    if page.rotation % 360 != 0 {
+        return false;
+    }
+    let Some(area) = page.crop_box.or(page.media_box).map(Bounds::in_order) else {
+        return false;
+    };
+    if found.bounds.top > area.bottom + BOTTOM_BAND * area.height() {
+        return false;
+    }
+    if *body_chars.get_or_init(|| body_alnum_chars(page)) < MIN_BODY_CHARS {
+        return false;
+    }
+    // Reject if any other non-blank text leaf occupies the same horizontal band.
+    for leaf in &page.leaves {
+        if leaf.kind != LeafKind::Text {
+            continue;
+        }
+        let same_element = !leaf.artifact
+            && leaf
+                .mcid_mark()
+                .and_then(|m| m.owner.as_deref())
+                .and_then(|owner| model.index_of(owner))
+                == Some(element);
+        if same_element {
+            continue;
+        }
+        for i in 0..leaf.string_count() {
+            if text(leaf, i).all(|s| s.trim().is_empty()) {
+                continue;
+            }
+            let Some(rect) = leaf.bounds(i).map(Bounds::in_order) else {
+                continue;
+            };
+            if rect.bottom < found.bounds.top && rect.top > found.bounds.bottom {
+                return false;
+            }
+        }
+    }
+    true
+}
+
 /// What two texts have in common if they are the same on their pages: the text and the left end,
-/// the middle or the right end of its place. A number may count the pages.
-fn keys<'t>(page: u32, bounds: &Bounds, text: &'t str) -> impl Iterator<Item = u64> + 't {
+/// the middle or the right end of its place. A number may count the pages. When an explicit page
+/// keyword precedes an advancing number in the top or bottom margin, also emit an edge-level key
+/// that tolerates small page-to-page position shifts.
+fn keys<'t>(
+    page: u32,
+    bounds: &Bounds,
+    edge: Edge,
+    text: &'t str,
+) -> impl Iterator<Item = u64> + 't {
+    const SHIFTED_PAGE_TAG: u64 = 0x5041_4745_5348_4946;
     let (left, right, bottom) = (bounds.left, bounds.right, bounds.bottom.round() as i64);
     let across = [left, (left + right) / 2.0, right].map(|x| x.round() as i64);
     let has_letters = text.chars().any(char::is_alphabetic);
-    let whole = has_letters.then_some((text.len()..text.len(), None));
-    let numbers = numbers(text).map(move |(range, n)| (range, Some(n - i64::from(page))));
+    let whole = has_letters.then_some((text.len()..text.len(), None, false));
+    let numbers = numbers(text).map(move |(range, n)| {
+        let shifted = edge != Edge::Side
+            && has_letters
+            && n >= 1
+            && has_page_keyword_before(&text[..range.start]);
+        (range, Some(n - i64::from(page)), shifted)
+    });
     whole
         .into_iter()
         .chain(numbers)
-        .flat_map(move |(range, number)| {
-            let mut hasher = FastHasher::default();
+        .flat_map(move |(range, number, shifted)| {
+            let mut base = FastHasher::default();
             for part in [&text[..range.start], &text[range.end..]] {
                 for c in part.chars().filter(|c| !c.is_whitespace()) {
-                    hasher.write_u32(c.into());
+                    base.write_u32(c.into());
                 }
-                hasher.write_u32(u32::MAX);
+                base.write_u32(u32::MAX);
             }
-            (number, bottom).hash(&mut hasher);
-            let text = hasher.finish();
-            across.into_iter().enumerate().map(move |place| {
+            number.hash(&mut base);
+            let template = base.finish();
+
+            let mut exact = FastHasher::default();
+            (template, bottom).hash(&mut exact);
+            let text_at_y = exact.finish();
+            let positioned = across.into_iter().enumerate().map(move |place| {
                 let mut hasher = FastHasher::default();
-                (text, place).hash(&mut hasher);
+                (text_at_y, place).hash(&mut hasher);
                 hasher.finish()
-            })
+            });
+            let edge_key = shifted.then(|| {
+                let mut hasher = FastHasher::default();
+                (SHIFTED_PAGE_TAG, edge, template).hash(&mut hasher);
+                hasher.finish()
+            });
+            positioned.chain(edge_key)
         })
 }
 
@@ -502,7 +811,7 @@ mod tests {
     fn same(a: (u32, &str, f64), b: (u32, &str, f64)) -> bool {
         let [a, b] = [a, b].map(|(page, text, left)| -> Vec<u64> {
             let bounds = Bounds::new(left, 20.0, left + 6.0 * text.len() as f64, 30.0);
-            keys(page, &bounds, text).collect()
+            keys(page, &bounds, Edge::Bottom, text).collect()
         });
         a.iter().any(|key| b.contains(key))
     }
@@ -522,5 +831,47 @@ mod tests {
         ));
         assert!(!same((1, "12", 72.0), (2, "12", 72.0)));
         assert!(!same((1, "4.50", 72.0), (2, "6.10", 72.0)));
+    }
+
+    #[test]
+    fn shifted_page_keyword_headers_match_across_edge() {
+        let at = |page, x, y, text: &str| -> Vec<u64> {
+            let bounds = Bounds::new(x, y, x + 6.0 * text.len() as f64, y + 12.0);
+            keys(page, &bounds, Edge::Top, text).collect()
+        };
+        let a = at(2, 39.0, 735.0, "Page 2. Newsletter November 2006");
+        let b = at(4, 48.0, 724.0, "Page 4. Newsletter November 2006");
+        assert!(a.iter().any(|k| b.contains(k)));
+        // Non-page keywords still require matching positions.
+        let s1 = at(1, 72.0, 742.0, "Step 1");
+        let s2 = at(2, 84.0, 728.0, "Step 2");
+        assert!(!s1.iter().any(|k| s2.contains(k)));
+        // Different edges never match.
+        let top = at(1, 72.0, 742.0, "Page 1");
+        let bot: Vec<u64> = keys(
+            2,
+            &Bounds::new(82.0, 20.0, 120.0, 32.0),
+            Edge::Bottom,
+            "Page 2",
+        )
+        .collect();
+        assert!(!top.iter().any(|k| bot.contains(k)));
+    }
+
+    #[test]
+    fn explicit_and_bare_page_labels() {
+        assert!(explicit_page_label("Page 1 of 1", 1, 1));
+        assert!(explicit_page_label("Page 2 / 4", 2, 4));
+        assert!(explicit_page_label("Page 1/1", 1, 1));
+        assert!(explicit_page_label("Seite 1 von 2", 1, 2));
+        assert!(explicit_page_label("1 of 1", 1, 1));
+        assert!(explicit_page_label("- Page 1 of 1 -", 1, 1));
+        assert!(!explicit_page_label("Page 2 of 5", 1, 2));
+        assert!(!explicit_page_label("1/1", 1, 1));
+        assert!(!explicit_page_label("Part 1 of 1", 1, 1));
+        assert!(bare_page_number("1", 1));
+        assert!(bare_page_number("- 1 -", 1));
+        assert!(!bare_page_number("2", 1));
+        assert!(!bare_page_number("1.", 1));
     }
 }

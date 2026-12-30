@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **595**
+Total fixtures: **600**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -336,8 +336,13 @@ Total fixtures: **595**
 | `pdfs/namespace-types.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | PDF 2.0 types, a formula in MathML, and types of an own namespace that is mapped to PDF 2.0, in a file that is no PDF/UA-1 (ISO 32000-2, 14.7.4 and 14.8.6) |
 | `pdfs/notice-first-lines.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | pages that begin with the same first line, which is no running header: below another title on each page, and below a running header that is an artifact |
 | `pdfs/notice-form-copies.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | four copies of a form, whose first line is no running header |
+| `pdfs/notice-page-number-bare.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a one-page prose document with an isolated tagged bare page number in the outermost bottom margin |
+| `pdfs/notice-page-number-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two-page valid look-alikes for single-page pagination: mismatched totals, top bare digits, slash dates, same-baseline footnote numbers, and a digit inside a Code element |
+| `pdfs/notice-page-number-single.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a one-page document whose bottom margin tags an explicit Page 1 of 1 footer label |
 | `pdfs/notice-pagination-named.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | the same running lines with the Header and Footer artifact subtypes |
 | `pdfs/notice-pagination.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a repeated running header in two pieces and an advancing page number, both marked as pagination artifacts without a subtype |
+| `pdfs/notice-running-headers-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | four pages with shifted non-page-number labels in the top margin that must not be flagged as running headers |
+| `pdfs/notice-running-headers-shifted.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | six pages whose alternating top-margin running header names the page number and shifts slightly in position across pages |
 | `pdfs/notice-running-headers.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | eleven pages with a tagged running header and page number, and with titles, header cells of a table, links and a note that pages repeat for other reasons |
 | `pdfs/notice-scope-contradictory.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table with two header rows, of which the second has /Scope /Row, and a row whose header cell has /Scope /Column; a form in a table with an empty data cell |
 | `pdfs/notice-server-map.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | links with /IsMap true, with /IsMap false and without it |

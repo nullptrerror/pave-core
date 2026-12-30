@@ -4,6 +4,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ## Unreleased
 
+- PAVE reports more tagged running headers and page numbers: detects repeated top- or bottom-margin headers with an explicit advancing page keyword (such as `Page N` or `Página N`) even when their position shifts slightly across pages (`running-header/tagged`), and flags explicit pagination labels (such as `Page 1 of 1`) or isolated bottom-margin bare page numbers in short documents (`running-header/page-number`).
 - PAVE locates more untagged headings (`heading-text/in-paragraph` and `heading-text/in-text`): infers the document's usual body text style across all non-artifact text when most content sits inside layout tables, and splits inline section headings separated by a vertical gap or a right-aligned banner inside single-element containers.
 - PAVE reports more placeholder form field names (`field-name-quality/placeholder`): additional default control-type names (such as `DropDownList1`, `RadioButtonList`, and localized defaults like `LijstKeuzerondje`) and bare numeric `/TU` values on text or choice fields (excluding buttons and four-digit years).
 - PAVE reports more list labels left inside `LBody` (`list-label/in-body`): image bullets carrying `/ActualText`, lists with blank `Lbl` placeholders, Word hollow-circle `'o'` bullets, Wingdings bullets, hierarchical dotted numbering (such as `8.1`, `8.2` or `8.0`, `9.0`), and lists with empty or bullet-only trailing placeholder items.

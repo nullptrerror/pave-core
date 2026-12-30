@@ -238,7 +238,7 @@ For many of these, a program can still notice a typical case and ask a person to
 | 16-001 | A list with numbers does not say that it has them | [`list-numbering/missing`](findings.md#list-numbering), [`list-numbering/other-bullet`](findings.md#list-numbering) (warning), [`list-numbering/other-style`](findings.md#list-numbering) (warning), [`list-numbering/unnumbered`](findings.md#list-numbering) |
 | 16-002 | A list with numbers names a style without numbers | [`list-numbering/missing`](findings.md#list-numbering), [`list-numbering/other-bullet`](findings.md#list-numbering) (warning), [`list-numbering/other-style`](findings.md#list-numbering) (warning), [`list-numbering/unnumbered`](findings.md#list-numbering) |
 | 16-003 | A list is not tagged as one | [`list-tagging/continuation`](findings.md#list-tagging) (warning), [`list-tagging/paragraphs`](findings.md#list-tagging) (warning), [`list-tagging/split`](findings.md#list-tagging) (warning) |
-| 18-001 | A header or footer is not an artifact | [`running-header/tagged`](findings.md#running-header) (warning) |
+| 18-001 | A header or footer is not an artifact | [`running-header/page-number`](findings.md#running-header) (warning), [`running-header/tagged`](findings.md#running-header) (warning) |
 | 18-002 | The artifact of a header or footer does not say which of the two it is | [`pagination-subtype/missing`](findings.md#pagination-subtype) (warning) |
 | 19-001 | A footnote or endnote is not tagged as a note | [`note-label/missing`](findings.md#note-label) (warning) |
 | 19-002 | The reference to a note is not tagged as one | [`note-reference/none`](findings.md#note-reference) (warning) |

@@ -2673,9 +2673,52 @@ fn what_only_a_person_can_judge_is_a_warning() {
         maps,
         [(1, "Link to \"https://example.com/map\"".to_string())]
     );
-    for name in ["notice-first-lines", "notice-form-copies"] {
+    for name in [
+        "notice-first-lines",
+        "notice-form-copies",
+        "notice-page-number-controls",
+        "notice-running-headers-controls",
+    ] {
         assert!(findings_of("running-header", name).is_empty(), "{name}");
     }
+    let shifted = contexts("running-header/tagged", "notice-running-headers-shifted");
+    assert_eq!(
+        shifted,
+        [
+            (
+                1,
+                "On 3 pages: \"May 2026 Monthly Newsletter Page 1.\"".to_string()
+            ),
+            (
+                2,
+                "On 3 pages: \"Page 2. Monthly Newsletter May 2026\"".to_string()
+            ),
+            (
+                3,
+                "On 3 pages: \"May 2026 Monthly Newsletter Page 3.\"".to_string()
+            ),
+            (
+                4,
+                "On 3 pages: \"Page 4. Monthly Newsletter May 2026\"".to_string()
+            ),
+            (
+                5,
+                "On 3 pages: \"May 2026 Monthly Newsletter Page 5.\"".to_string()
+            ),
+            (
+                6,
+                "On 3 pages: \"Page 6. Monthly Newsletter May 2026\"".to_string()
+            ),
+        ]
+    );
+    assert_eq!(
+        contexts("running-header/page-number", "notice-page-number-single"),
+        [(1, "\"Page 1 of 1\"".to_string())]
+    );
+    assert_eq!(
+        contexts("running-header/page-number", "notice-page-number-bare"),
+        [(1, "\"1\"".to_string())]
+    );
 }
 
 #[test]

@@ -489,6 +489,10 @@
       {"file":"canada-ca/PCTF-CCP/docs/RelatedPolicies/NIST.SP.800-63-3.pdf","page":26,"bounds":[72,482,234,495],"element":"Sect/Heading 1[5]","is":"right"},
       {"file":"canada-ca/PCTF-CCP/docs/RelatedPolicies/NIST.SP.800-63-3.pdf","page":59,"bounds":[72,158,123,171],"element":"Sect/Heading 2[16]","is":"unclear","why":"A term of a glossary. It looks like a heading, and could also be the term of a list. All others on the page have another style."}
     ],
+    "running-header/page-number": [
+      {"file":"SuffolkLITLab/massaccess/html_output/2020-10-31_22.43/pdfs/Notice_of_Limited_Appearance.pdf","page":1,"bounds":[548,13,588,24],"element":"Document/Page/Div[3]/P","is":"right"},
+      {"file":"uscensusbureau/the-opportunity-project/files/2018-opioids.pdf","page":1,"bounds":[570,34,578,49],"element":"Part/Sect/P","is":"right"}
+    ],
     "running-header/tagged": [
       {"file":"pdfcpu/pdfcpu/pkg/testdata/RA_CI.pdf","page":2,"bounds":[362,770,576,778],"element":"Document/Article/Story[1]/Putting_It_All_/Span","is":"right"},
       {"file":"apache/xmlgraphics-fop/fop/test/pdf/accessibility/pdf/side-regions.pdf","page":4,"bounds":[58,91,92,96],"element":"Document/Part/Sect[3]/P","is":"right"},
@@ -507,7 +511,8 @@
       {"file":"etalab/site-aic-v2/site/static/img/livretevcloture.pdf","page":11,"bounds":[37,539,63,564],"element":"Document/Article/Story[78]/NormalParagraphStyle/Span","is":"wrong","why":"The number of the project that the page is about. Each page has another one."},
       {"file":"GSA/COFFA.gov/_unpublished/wp-content/2021/10-24-reducing-administrative-burden-a-states-perspective.pdf","page":6,"bounds":[915,2,920,16],"element":"Slide[6]/TextBox[2]/P","is":"right"},
       {"file":"etalab/site-aic-v2/site/static/img/quelques-chiffres-clés-des-défis-eig.pdf","page":7,"bounds":[23,459,95,481],"element":"Slide[7]/Textbox[2]/P[1]/Span","is":"right"},
-      {"file":"alphagov/government-service-design-manual/service-manual/assets/documents/Infographics_Guide.pdf","page":7,"bounds":[36,11,122,26],"element":"Document/Article/Story[2]/NormalParagraphStyle/Span","is":"right"}
+      {"file":"alphagov/government-service-design-manual/service-manual/assets/documents/Infographics_Guide.pdf","page":7,"bounds":[36,11,122,26],"element":"Document/Article/Story[2]/NormalParagraphStyle/Span","is":"right"},
+      {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/495712.pdf","page":6,"bounds":[39,733,551,746],"element":"Sect[5]/TextBox/Normal","is":"right"}
     ],
     "scanned-page/hidden-text": [
       {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/SmallCropbox.pdf","page":1,"bounds":[0,0,680,433],"is":"right"},

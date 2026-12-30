@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**554 of 573 judged places are right (96.7 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
+**557 of 576 judged places are right (96.7 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -193,7 +193,8 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `reading-order/upwards` | 8 | 13 | 9 | 1 | 0 | 2 | 0 | 0 |
 | `role-map-meaning/caption` | 1 | 5 | 3 | 0 | 0 | 3 | 0 | 0 |
 | `role-map-meaning/heading` | 8 | 119 | 11 | 2 | 1 | 1 | 0 | 0 |
-| `running-header/tagged` | 20 | 325 | 15 | 2 | 0 | 1 | 0 | 0 |
+| `running-header/page-number` | 2 | 2 | 2 | 0 | 0 | 0 | 0 | 0 |
+| `running-header/tagged` | 21 | 332 | 16 | 2 | 0 | 1 | 0 | 0 |
 | `scanned-page/hidden-text` | 2 | 2 | 2 | 0 | 0 | 0 | 0 | 0 |
 | `scanned-page/no-text` | 2 | 3 | 2 | 1 | 0 | 8 | 0 | 0 |
 | `table-cells/missing` | 73 | 643 | 12 | 1 | 3 | 0 | 0 | 0 |
@@ -273,12 +274,12 @@ The figures above say how often a finding is right. These say how much of what i
 
 <!-- BEGIN pages -->
 
-**PAVE finds 102 of 144 mistakes on the 30 newest pages at their place (70.8 %).** It was 88 (61.1 %) when they were drawn, before a rule could be made for them. For 9 others, it only says that the document has such a mistake. It misses 33. Pages checked by a person: 0.
+**PAVE finds 104 of 144 mistakes on the 30 newest pages at their place (72.2 %).** It was 88 (61.1 %) when they were drawn, before a rule could be made for them. For 9 others, it only says that the document has such a mistake. It misses 31. Pages checked by a person: 0.
 
 | Pages drawn on | Pages | Mistakes | Found when they were drawn | Found now | Found without the place | Missed |
 | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 102 (70.8 %) | 9 | 33 |
-| 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 78 (68.4 %) | 14 | 22 |
+| 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 104 (72.2 %) | 9 | 31 |
+| 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 79 (69.3 %) | 14 | 21 |
 | 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 86 (74.8 %) | 5 | 24 |
 | 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 100 (74.1 %) | 9 | 26 |
 
@@ -291,11 +292,11 @@ On all these pages:
 | A picture with a meaning has no text. | 25 | 16 | 0 | 9 |
 | A heading tag has the wrong level, or its text is no heading or only a part of one. | 12 | 4 | 0 | 8 |
 | The tags do not say where the paragraphs are. | 16 | 9 | 0 | 7 |
-| The header or footer of the page, or something else that nobody needs, is read as text. | 11 | 4 | 0 | 7 |
 | Readers get other characters than the page shows, or none. | 19 | 13 | 0 | 6 |
 | A list has no list tags. | 7 | 1 | 0 | 6 |
 | A list has several list tags, or a list in it is not in its item. | 7 | 1 | 0 | 6 |
 | Header cells are tagged as data, or do not say what they belong to. | 31 | 27 | 0 | 4 |
+| The header or footer of the page, or something else that nobody needs, is read as text. | 11 | 7 | 0 | 4 |
 | A decoration is tagged as content. | 17 | 14 | 0 | 3 |
 | The rows or columns of a table are not those that the page shows. | 6 | 3 | 0 | 3 |
 | A table has no table tags. | 5 | 2 | 0 | 3 |
@@ -337,9 +338,9 @@ Does the report about the document name such a mistake, at any place in it? That
 | Mistakes that the report names | PAVE | veraPDF 1.30.4 |
 | --- | --- | --- |
 | The newest pages: a failure of PDF/UA | 32 of 144 | 31 of 144 |
-| The newest pages: any finding | 122 of 144 | 31 of 144 |
+| The newest pages: any finding | 124 of 144 | 31 of 144 |
 | All pages: a failure of PDF/UA | 122 of 508 | 131 of 508 |
-| All pages: any finding | 430 of 508 | 131 of 508 |
+| All pages: any finding | 433 of 508 | 131 of 508 |
 
 Only veraPDF names 3 of them: The date from which the rates apply is an artifact. ([pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2) The check boxes are only drawn, so nobody hears which one has a cross. ([150109DSP-Milw-505-90D.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/150109DSP-Milw-505-90D.pdf), p. 1) The title is an artifact. ([508_Leadership_Core_Competency_Model.pdf](https://github.com/GSA/Assets.Section508.gov/blob/c1d8f46b9cca483e744772229b91bbfcb8665381/assets/files/508_Leadership_Core_Competency_Model.pdf), p. 1)
 
@@ -372,7 +373,7 @@ veraPDF cannot read [Motion_to_Dismiss_CRA_JV.pdf](https://github.com/SuffolkLIT
 | There is too little contrast to read the text well. | 22 | 0 | 22 | 0 |
 | The text is read in another order than a person would. | 20 | 0 | 9 | 0 |
 | The tags do not say where the paragraphs are. | 16 | 0 | 12 | 0 |
-| The header or footer of the page, or something else that nobody needs, is read as text. | 11 | 0 | 4 | 0 |
+| The header or footer of the page, or something else that nobody needs, is read as text. | 11 | 0 | 7 | 0 |
 | The text is in another language than the tags say. | 11 | 0 | 11 | 0 |
 | A list has no list tags. | 7 | 0 | 2 | 0 |
 | A list has several list tags, or a list in it is not in its item. | 7 | 0 | 3 | 0 |
@@ -459,13 +460,6 @@ This is the list for the next rules.
 | The tags do not say where the paragraphs are. | 1 | [pctf-key-concepts-lexicon.pdf](https://github.com/canada-ca/PCTF-CCP/blob/52a70f4a845ccd28c5fe4abe2eed23654b026b14/docs/pctf-key-concepts-lexicon.pdf), p. 5 | Two or three paragraphs of a cell are one element. (181 327 522 715) |
 | The tags do not say where the paragraphs are. | 1 | [Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2021-07-22_17.10/pdfs/Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf), p. 2 | The heading, the sentence after it and “1.” are one paragraph. (104 320 523 416) |
 | The tags do not say where the paragraphs are. | 1 | [fpki-common-cp-2501.pdf](https://github.com/GSA/idmanagement.gov/blob/b52f7abb3180c3b1beee0c088aaca10cf5989e30/docs/archived/fpki-common-cp-2501.pdf), p. 3 | Each line of the first note is a paragraph of its own. (78 645 490 714) |
-| The header or footer of the page, or something else that nobody needs, is read as text. | 1 | [with_xfa_fields.pdf](https://github.com/Hopding/pdf-lib/blob/93dd36e85aa659a3bca09867d2d8fac172501fbe/assets/pdfs/with_xfa_fields.pdf), p. 1 | The rows of dots. (115 277 470 453) |
-| The header or footer of the page, or something else that nobody needs, is read as text. | 1 | [495712.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/495712.pdf), p. 8 | The page header. (48 746 560 760) |
-| The header or footer of the page, or something else that nobody needs, is read as text. | 1 | [scotus-transcript-p1.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/scotus-transcript-p1.pdf), p. 1 | The page number and the page footer. (264 36 386 69) |
-| The header or footer of the page, or something else that nobody needs, is read as text. | 1 | [PDFBOX-4417-054080.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/merge/PDFBOX-4417-054080.pdf), p. 1 | The page header. (54 741 341 747) |
-| The header or footer of the page, or something else that nobody needs, is read as text. | 1 | [Notice_of_Limited_Appearance.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2020-10-31_22.43/pdfs/Notice_of_Limited_Appearance.pdf), p. 1 | The page footer. (19 13 588 25) |
-| The header or footer of the page, or something else that nobody needs, is read as text. | 1 | [FOR-PUBLIC-REVIEW-PSP-PCTF-Version 1.1.pdf](https://github.com/canada-ca/PCTF-CCP/blob/52a70f4a845ccd28c5fe4abe2eed23654b026b14/Version1_1/Previous_Doc_Versions/FOR-PUBLIC-REVIEW-PSP-PCTF-Version%201.1.pdf), p. 22 | The numbers of the lines are read in the middle of the sentences. (54 305 525 704) |
-| The header or footer of the page, or something else that nobody needs, is read as text. | 1 | [2018-opioids.pdf](https://github.com/uscensusbureau/the-opportunity-project/blob/ae38f64261284bf861098b19f4a609de9dc686c2/files/2018-opioids.pdf), p. 1 | The page number. (570 34 578 49) |
 | Readers get other characters than the page shows, or none. | 1 | [testPDF_XFA_govdocs1_258578.pdf](https://github.com/apache/tika/blob/67c71c1e8724d951ff2190a8f5e9940fcb825a0b/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDF_XFA_govdocs1_258578.pdf), p. 1 | Some letters of the title are missing or out of order. (124 662 488 688) |
 | Readers get other characters than the page shows, or none. | 1 | [225189.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/225189.pdf), p. 1 | Two signs without a meaning in Unicode. (466 323 478 333) |
 | Readers get other characters than the page shows, or none. | 2 | [PDFBOX-4417-001031.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/merge/PDFBOX-4417-001031.pdf), p. 3 | The alternative text of a paragraph has “FDA™s” instead of “FDA’s” and “CeDER” instead of “CDER”. (90 361 521 472)<br>The alternative text of an item starts with “Ł” instead of a dot. (108 99 502 155) |
@@ -486,6 +480,10 @@ This is the list for the next rules.
 | Header cells are tagged as data, or do not say what they belong to. | 2 | [pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2 | The names of the three groups of rows are data. (13 509 55 520)<br>The names of the loans are data. (12 175 100 498) |
 | Header cells are tagged as data, or do not say what they belong to. | 1 | [with_xfa_fields.pdf](https://github.com/Hopding/pdf-lib/blob/93dd36e85aa659a3bca09867d2d8fac172501fbe/assets/pdfs/with_xfa_fields.pdf), p. 1 | The headers of three columns are not in the table. (253 517 547 525) |
 | Header cells are tagged as data, or do not say what they belong to. | 1 | [apl-10001-tyco.pdf](https://github.com/GSA/idmanagement.gov/blob/b52f7abb3180c3b1beee0c088aaca10cf5989e30/docs/apl-10001-tyco.pdf), p. 2 | The words before the values are data. (90 142 241 467) |
+| The header or footer of the page, or something else that nobody needs, is read as text. | 1 | [with_xfa_fields.pdf](https://github.com/Hopding/pdf-lib/blob/93dd36e85aa659a3bca09867d2d8fac172501fbe/assets/pdfs/with_xfa_fields.pdf), p. 1 | The rows of dots. (115 277 470 453) |
+| The header or footer of the page, or something else that nobody needs, is read as text. | 1 | [scotus-transcript-p1.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/scotus-transcript-p1.pdf), p. 1 | The page number and the page footer. (264 36 386 69) |
+| The header or footer of the page, or something else that nobody needs, is read as text. | 1 | [PDFBOX-4417-054080.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/merge/PDFBOX-4417-054080.pdf), p. 1 | The page header. (54 741 341 747) |
+| The header or footer of the page, or something else that nobody needs, is read as text. | 1 | [FOR-PUBLIC-REVIEW-PSP-PCTF-Version 1.1.pdf](https://github.com/canada-ca/PCTF-CCP/blob/52a70f4a845ccd28c5fe4abe2eed23654b026b14/Version1_1/Previous_Doc_Versions/FOR-PUBLIC-REVIEW-PSP-PCTF-Version%201.1.pdf), p. 22 | The numbers of the lines are read in the middle of the sentences. (54 305 525 704) |
 | A decoration is tagged as content. | 1 | [issue8702.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/issue8702.pdf), p. 1 | The background is in a Span element. (0 0 720 540) |
 | A decoration is tagged as content. | 1 | [Motion_to_Dismiss_CRA_JV.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2021-07-20_30.00/pdfs/Motion_to_Dismiss_CRA_JV.pdf), p. 1 | The lines to write on are read as underscores. (48 442 555 513) |
 | A decoration is tagged as content. | 1 | [ModI-(webversion).pdf](https://github.com/codeforamerica/court.atlantaga.gov/blob/91087df926deb079ac1e132db5b19df6893d55da/pdfs/ModI-(webversion).pdf), p. 1 | The line for the signature is read as underscores. (348 85 579 98) |
@@ -532,7 +530,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-30 |  | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 554 of 554 | 19 of 70 | 102 of 144 | 264 of 364 |
+| 2026-12-30 | Detect shifted page-numbered running headers and single-page margin page numbers | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 557 of 557 | 19 of 70 | 104 of 144 | 265 of 364 |
+| 2026-12-30 | [undefined](https://github.com/nullptrerror/pave-core/commit/bc01d51) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 554 of 554 | 19 of 70 | 102 of 144 | 264 of 364 |
 | 2026-12-30 | [undefined](https://github.com/nullptrerror/pave-core/commit/6f365d8) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 552 of 552 | 19 of 70 | 102 of 144 | 262 of 364 |
 | 2026-12-30 | [undefined](https://github.com/nullptrerror/pave-core/commit/92f903b) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 548 of 548 | 19 of 70 | 102 of 144 | 259 of 364 |
 | 2026-12-30 | [Report private-use and U+FFFD /ActualText plus unlabelled LBody and mid-text private-use symbols](https://github.com/nullptrerror/pave-core/commit/ad300dc) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 547 of 547 | 19 of 70 | 99 of 144 | 256 of 364 |

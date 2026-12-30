@@ -402,6 +402,7 @@ Clauses: Matterhorn 01-002; WCAG 2.2, 1.3.1 (A)
 
 **Page header or footer is read on each page.** The same line interrupts the text at the end of each page, often in the middle of a sentence.
 
+- `running-header/page-number` is a warning for PDF/UA: Page number in the margin is tagged as content; a running header, footer or page number must be an artifact.
 - `running-header/tagged` is a warning for PDF/UA: Text in the margin is the same on several pages but is tagged as content; a running header or footer must be an artifact.
 
 **Fix:** Mark headers, footers and page numbers as artifacts.
