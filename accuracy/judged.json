@@ -226,7 +226,8 @@
       {"file":"italia/pianotriennale-ict.italia.it/assets/pdf/2017-2019/all_3-Quadro_sinottico_spesa_PAC.pdf","page":34,"bounds":[57,283,536,732],"is":"right"},
       {"file":"etalab/site-aic-v2/site/static/img/dinum_schemapluriannuel_2020.pdf","page":6,"bounds":[71,541,525,687],"is":"right"},
       {"file":"italia/pianotriennale-ict.italia.it/assets/pdf/2017-2019/all_2-Strumenti_e_risorse_per_l_attuazionedel_Piano.pdf","page":3,"bounds":[57,155,538,719],"is":"right"},
-      {"file":"alphagov/government-service-design-manual/service-manual/assets/documents/print-forms/template-form.pdf","page":4,"bounds":[40,147,406,256],"is":"right"}
+      {"file":"alphagov/government-service-design-manual/service-manual/assets/documents/print-forms/template-form.pdf","page":4,"bounds":[40,147,406,256],"is":"right"},
+      {"file":"etalab/site-aic-v2/site/static/img/quelques-chiffres-clés-des-défis-eig.pdf","page":4,"bounds":[213,445,929,513],"is":"right"}
     ],
     "link-area/partial": [
       {"file":"GSA/Assets.Section508.gov/assets/files/assessment/2019-2023/2021 Spring Section 508 Program Maturity Report - Executive Summary.pdf","page":9,"bounds":[51,30,619,49],"element":"Document/Slide[9]/TextBox[3]/P[2]/Link","is":"right","why":"The tag for the second linked resource includes prose on two lines of the slide footnote."},

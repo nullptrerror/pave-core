@@ -2082,6 +2082,61 @@ fixtures! { document;
         ])
         .finish()
     };
+    "doc-lang-actual-text" => "an English document whose /ActualText entries hold Latin prose across two Span elements, French prose on a marked-content Span, and Cyrillic text over ASCII glyphs", || {
+        let mut d = basic();
+        // 1. Latin prose across two Span elements with /ActualText.
+        let p1 = d.elem(None, "P");
+        let s1 = d.elem(Some(p1), "Span");
+        d.set(s1, "ActualText", text_string("Lorem ipsum dolor sit amet, consectetur adipiscing elit. "));
+        d.text(s1, 0, 72.0, 620.0, 12.0, "Line one placeholder.");
+        let s2 = d.elem(Some(p1), "Span");
+        d.set(s2, "ActualText", text_string("Sed et in non ut sed est ad cum ac vel quis nec per ex."));
+        d.text(s2, 0, 72.0, 604.0, 12.0, "Line two placeholder.");
+        // 2. French prose via marked-content /ActualText.
+        let p2 = d.elem(None, "P");
+        let m2 = d.mcid(p2, 0);
+        d.draw(
+            0,
+            &format!("/Span <</MCID {m2} /ActualText (L'eau de la ville est dans le puits et sur la place.)>> BDC BT /F1 12 Tf 72 560 Td (Placeholder line) Tj ET EMC"),
+        );
+        // 3. Cyrillic text via /ActualText on a Span over ASCII glyphs.
+        let p3 = d.elem(None, "P");
+        let s3 = d.elem(Some(p3), "Span");
+        d.set(s3, "ActualText", text_string("\u{feff}мама читает книгу"));
+        d.text(s3, 0, 72.0, 520.0, 12.0, "Placeholder");
+        d.finish()
+    };
+    "doc-lang-actual-text-controls" => "valid look-alikes for /ActualText language checks: French and Russian /ActualText with matching /Lang, English /ActualText replacing Cyrillic glyphs, an inline ligature, and a blank soft hyphen", || {
+        let mut d = basic();
+        // 1. French /ActualText with matching /Lang "fr".
+        let p1 = d.elem(None, "P");
+        let s1 = d.elem(Some(p1), "Span");
+        d.set(s1, "Lang", text_string("fr"));
+        d.set(s1, "ActualText", text_string("L'eau de la ville est dans le puits et sur la place."));
+        d.text(s1, 0, 72.0, 620.0, 12.0, "Placeholder line.");
+        // 2. Russian Cyrillic /ActualText with matching /Lang "ru".
+        let p2 = d.elem(None, "P");
+        let s2 = d.elem(Some(p2), "Span");
+        d.set(s2, "Lang", text_string("ru"));
+        d.set(s2, "ActualText", text_string("\u{feff}мама читает книгу"));
+        d.text(s2, 0, 72.0, 590.0, 12.0, "Placeholder");
+        // 3. English /ActualText over a placeholder span (raw glyphs must not bleed through).
+        let p3 = d.elem(None, "P");
+        let s3 = d.elem(Some(p3), "Span");
+        d.set(s3, "ActualText", text_string("The water is in the well and not on the street."));
+        d.text(s3, 0, 72.0, 560.0, 12.0, "Das Wasser ist in dem Brunnen und nicht auf der Strasse.");
+        // 4. Inline ligature /ActualText inside an English sentence plus a soft-hyphen blank.
+        let p4 = d.elem(None, "P");
+        d.text(p4, 0, 72.0, 530.0, 12.0, "The of");
+        let lig = d.elem(Some(p4), "Span");
+        d.set(lig, "ActualText", text_string("fi"));
+        d.text(lig, 0, 108.0, 530.0, 12.0, "x");
+        d.text(p4, 0, 114.0, 530.0, 12.0, "ce is in the town and not on the hill.");
+        let hyph = d.elem(Some(p4), "Span");
+        d.set(hyph, "ActualText", text_string(" "));
+        d.text(hyph, 0, 350.0, 530.0, 12.0, "-");
+        d.finish()
+    };
     "doc-span-lang-empty" => "a Span with an empty /Lang in an English document", || {
         let mut d = basic(); let p = d.elem(None, "P"); let s = d.elem(Some(p), "Span"); d.set(s, "Lang", text_string(""));
         d.text(s, 0, 72.0, 620.0, 12.0, "Text in no language."); d.finish()

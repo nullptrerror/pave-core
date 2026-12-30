@@ -5698,6 +5698,38 @@ fn text_has_the_words_of_its_language() {
     assert_eq!(heights.collect::<Vec<_>>(), [false, false, false, true]);
 }
 
+/// Replacement text (`/ActualText`) is what assistive technology reads, so its words and script
+/// are checked against the declared language while the replaced glyphs are ignored.
+#[test]
+fn actual_text_is_checked_against_declared_language() {
+    let words: Vec<_> = contexts("language-words/other", "doc-lang-actual-text")
+        .into_iter()
+        .map(|(_, context)| context)
+        .collect();
+    assert_eq!(
+        words,
+        [
+            "/Lang is \"en-US\", but this looks like Latin: \"Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed\"",
+            "/Lang is \"en-US\", but this looks like French: \"L'eau de la ville est dans le puits et sur la place.\"",
+        ]
+    );
+    let scripts: Vec<_> = contexts("language-script/other", "doc-lang-actual-text")
+        .into_iter()
+        .map(|(_, context)| context)
+        .collect();
+    assert_eq!(
+        scripts,
+        ["/Lang is \"en-US\", but this is in Cyrillic script: \"мама читает книгу\""]
+    );
+
+    let controls = "doc-lang-actual-text-controls";
+    assert!(contexts("language-words/other", controls).is_empty());
+    assert!(contexts("language-script/other", controls).is_empty());
+    let report = Scanner::scan_bytes(&build(controls), controls, None).expect("scan");
+    assert_eq!(report.results.pdfua.status, "passed");
+    assert_eq!(report.results.wcag.status, "passed");
+}
+
 /// What the catalog's `/Lang` says about the document's language.
 #[test]
 fn the_document_language_is_a_registered_code() {

@@ -7,12 +7,13 @@
 
 use crate::collector::IssueCollector;
 use crate::content_model::{union, Leaf, LeafKind, Mark, PageContent};
-use crate::fasthash::FastMap;
+use crate::fasthash::{FastMap, FastSet};
 use crate::language::Tag;
 use crate::models::{quoted, Bounds, Occurrence};
 use crate::rules::readable::is_shown;
 use crate::script::{Script, Scripts};
 use crate::structure_model::StructureModel;
+use std::borrow::Cow;
 use std::sync::Arc;
 
 /// How many letters in a row make a text rather than a name or a term. Only words count.
@@ -38,8 +39,14 @@ pub(super) struct Language {
 
 /// The number of the language of texts for which none is declared.
 pub(super) const UNDECLARED: usize = 0;
-/// The number that stands for the language of elements with another text (`/ActualText`).
-const REPLACED: usize = 1;
+
+/// Identifies one `/ActualText` scope so multi-leaf elements or marked-content sequences are read
+/// once rather than repeated per leaf.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(super) enum ActualTextKey {
+    Element(usize),
+    Mark(*const Mark),
+}
 
 /// The languages that are declared for the texts, by number.
 pub(super) struct Languages<'m> {
@@ -48,20 +55,23 @@ pub(super) struct Languages<'m> {
     numbers: FastMap<String, usize>,
     document: usize,
     elements: Vec<usize>,
+    /// Outermost ancestor (or self) carrying a non-empty `/ActualText` entry.
+    actual_text: Vec<Option<usize>>,
 }
 
 impl<'m> Languages<'m> {
     pub(super) fn new(model: &'m StructureModel<'m>, document: Option<&str>) -> Self {
-        let none = || Language {
+        let none = Language {
             tag: String::new(),
             scripts: None,
         };
         let mut languages = Languages {
             model,
-            all: vec![none(), none()],
+            all: vec![none],
             numbers: Default::default(),
             document: UNDECLARED,
             elements: Vec::with_capacity(model.elements.len()),
+            actual_text: Vec::with_capacity(model.elements.len()),
         };
         if let Some(number) = document.and_then(|tag| languages.number(tag)) {
             languages.document = number;
@@ -69,17 +79,56 @@ impl<'m> Languages<'m> {
         for (index, element) in model.elements.iter().enumerate() {
             // An element comes after the one that it is in.
             let around = element.parent.map(|parent| languages.elements[parent]);
-            let number = if around == Some(REPLACED) || model.has_text_entry(index, b"ActualText") {
-                REPLACED
-            } else {
-                let own = model.text_entry(index, b"Lang");
-                own.and_then(|tag| languages.number(&tag))
-                    .or(around)
-                    .unwrap_or(languages.document)
-            };
+            let own = model.text_entry(index, b"Lang");
+            let number = own
+                .and_then(|tag| languages.number(&tag))
+                .or(around)
+                .unwrap_or(languages.document);
             languages.elements.push(number);
+
+            let around_actual = element
+                .parent
+                .and_then(|parent| languages.actual_text[parent]);
+            let own_actual = around_actual.or_else(|| {
+                (model.has_text_entry(index, b"ActualText")
+                    && model
+                        .text_entry(index, b"ActualText")
+                        .is_some_and(|t| !t.is_empty()))
+                .then_some(index)
+            });
+            languages.actual_text.push(own_actual);
         }
         languages
+    }
+
+    /// Outermost `/ActualText` covering a leaf owned by `owner` with `marks`, together with an
+    /// optional language override when the replacement comes from a structure element.
+    pub(super) fn actual_text<'a>(
+        &self,
+        owner: Option<usize>,
+        marks: &'a [Arc<Mark>],
+    ) -> Option<(ActualTextKey, Option<usize>, Cow<'a, str>)> {
+        if let Some(elem) = owner.and_then(|o| self.actual_text[o]) {
+            if let Some(text) = self.model.text_entry(elem, b"ActualText") {
+                if !text.is_empty() {
+                    return Some((
+                        ActualTextKey::Element(elem),
+                        Some(self.elements[elem]),
+                        Cow::Owned(text),
+                    ));
+                }
+            }
+        }
+        for mark in marks {
+            if let Some(text) = mark.actual_text.as_deref().filter(|t| !t.is_empty()) {
+                return Some((
+                    ActualTextKey::Mark(Arc::as_ptr(mark)),
+                    None,
+                    Cow::Borrowed(text),
+                ));
+            }
+        }
+        None
     }
 
     /// The number of a language, if the tag declares one.
@@ -210,10 +259,7 @@ pub(super) fn between(last: Bounds, next: Bounds) -> Between {
 }
 
 pub(super) fn is_read(leaf: &Leaf) -> bool {
-    leaf.kind == LeafKind::Text
-        && !leaf.artifact
-        && is_shown(leaf)
-        && leaf.marks.iter().all(|mark| mark.actual_text.is_none())
+    leaf.kind == LeafKind::Text && !leaf.artifact && is_shown(leaf)
 }
 
 /// Checks `language-script`: text has letters that its declared language is written in.
@@ -246,6 +292,7 @@ pub fn check_other_scripts(
         let mut current = (UNDECLARED, None);
         let mut marks: Option<*const [Arc<Mark>]> = None;
         let mut last: Option<Bounds> = None;
+        let mut seen_actual: FastSet<ActualTextKey> = Default::default();
         for leaf in page.leaves.iter().filter(|leaf| is_read(leaf)) {
             if marks != Some(Arc::as_ptr(&leaf.marks)) {
                 marks = Some(Arc::as_ptr(&leaf.marks));
@@ -254,6 +301,44 @@ pub fn check_other_scripts(
                     report(std::mem::take(&mut run), &languages.all[current.0]);
                     current = next;
                 }
+            }
+            if let Some((key, elem_lang, replacement)) =
+                languages.actual_text(current.1, &leaf.marks)
+            {
+                if let Some(lang) = elem_lang.filter(|&l| l != current.0) {
+                    report(std::mem::take(&mut run), &languages.all[current.0]);
+                    current.0 = lang;
+                }
+                let language = &languages.all[current.0];
+                let Some(usual) = language.scripts else {
+                    continue;
+                };
+                let Some(place) = leaf.union() else {
+                    continue;
+                };
+                if seen_actual.insert(key) {
+                    match last.map_or(Between::Nothing, |last| between(last, place)) {
+                        Between::Nothing => {}
+                        Between::Space => run.add(' ', None),
+                        Between::End => report(std::mem::take(&mut run), language),
+                    }
+                    for c in replacement.chars() {
+                        let script = Script::of(c);
+                        if let Some(script) = script {
+                            let is_usual = usual.has(script);
+                            if run.script.is_some() && (is_usual || !run.goes_on_with(script)) {
+                                report(std::mem::take(&mut run), language);
+                            }
+                            if is_usual {
+                                continue;
+                            }
+                            run.bounds = union(run.bounds, place);
+                        }
+                        run.add(c, script);
+                    }
+                }
+                last = Some(place);
+                continue;
             }
             let language = &languages.all[current.0];
             let Some(usual) = language.scripts else {

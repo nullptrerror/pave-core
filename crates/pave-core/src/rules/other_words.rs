@@ -7,9 +7,10 @@
 
 use crate::collector::IssueCollector;
 use crate::content_model::{union, Mark, PageContent};
+use crate::fasthash::FastSet;
 use crate::function_words::{Known, Likely, Words};
 use crate::models::{quoted, Bounds, Occurrence};
-use crate::rules::other_script::{between, is_read, Between, Languages, UNDECLARED};
+use crate::rules::other_script::{between, is_read, ActualTextKey, Between, Languages, UNDECLARED};
 use crate::rules::reading_order::is_in_a_line;
 use crate::structure_model::StructureModel;
 use std::sync::Arc;
@@ -24,6 +25,8 @@ struct Text {
     start: String,
     shown: usize,
     bounds: Option<Bounds>,
+    has_glyphs: bool,
+    has_actual: bool,
 }
 
 impl Text {
@@ -43,7 +46,24 @@ impl Text {
         if let Some(bounds) = next.bounds {
             self.bounds = union(self.bounds, bounds);
         }
+        self.has_glyphs |= next.has_glyphs;
+        self.has_actual |= next.has_actual;
     }
+
+    fn is_only_actual(&self) -> bool {
+        self.has_actual && !self.has_glyphs
+    }
+}
+
+/// Whether two bounding boxes are close enough on the page to merge into one region.
+fn is_nearby(a: Option<Bounds>, b: Option<Bounds>) -> bool {
+    let (Some(a), Some(b)) = (a, b) else {
+        return true;
+    };
+    const MAX_GAP: f64 = 48.0;
+    let dx = (a.left - b.right).max(b.left - a.right).max(0.0);
+    let dy = (a.bottom - b.top).max(b.bottom - a.top).max(0.0);
+    dx <= MAX_GAP && dy <= MAX_GAP
 }
 
 /// Texts of a page, one after the other, that look like the same other language.
@@ -82,7 +102,12 @@ impl Texts {
         let text = std::mem::take(text);
         let language = self.language;
         let last = self.found.last_mut();
-        match last.filter(|last| (last.language, last.likely) == (language, likely)) {
+        let can_merge = |last: &&mut Found| {
+            (last.language, last.likely) == (language, likely)
+                && (last.text.is_only_actual() == text.is_only_actual()
+                    || is_nearby(last.text.bounds, text.bounds))
+        };
+        match last.filter(can_merge) {
             Some(last) => last.text.append(text),
             None => self.found.push(Found {
                 language,
@@ -135,12 +160,15 @@ pub fn check_other_words(
             found: Vec::new(),
         };
         let mut element = None;
+        let mut raw_owner = None;
         let mut marks: Option<*const [Arc<Mark>]> = None;
         let mut last: Option<Bounds> = None;
+        let mut seen_actual: FastSet<ActualTextKey> = Default::default();
         for leaf in page.leaves.iter().filter(|leaf| is_read(leaf)) {
             if marks != Some(Arc::as_ptr(&leaf.marks)) {
                 marks = Some(Arc::as_ptr(&leaf.marks));
                 let (language, owner) = languages.of(&leaf.marks);
+                raw_owner = owner;
                 if language != texts.language {
                     texts.start(language, &languages);
                 }
@@ -149,6 +177,51 @@ pub fn check_other_words(
                     texts.end_paragraph();
                 }
                 element = owner;
+            }
+            if let Some((key, elem_lang, replacement)) =
+                languages.actual_text(raw_owner, &leaf.marks)
+            {
+                if let Some(lang) = elem_lang.filter(|&l| l != texts.language) {
+                    texts.start(lang, &languages);
+                }
+                if texts.declared.is_none() {
+                    continue;
+                }
+                let Some(place) = leaf.union() else {
+                    continue;
+                };
+                if seen_actual.insert(key) {
+                    let has_non_ws = replacement.chars().any(|c| !c.is_whitespace());
+                    match last.map_or(Between::Nothing, |last| between(last, place)) {
+                        Between::Nothing => {}
+                        Between::Space => {
+                            texts.paragraph.words.add(' ');
+                            if has_non_ws
+                                && texts.paragraph.shown > 0
+                                && texts.paragraph.shown < SHOWN
+                                && !texts.paragraph.start.ends_with(char::is_whitespace)
+                                && !replacement.starts_with(char::is_whitespace)
+                            {
+                                texts.paragraph.start.push(' ');
+                                texts.paragraph.shown += 1;
+                            }
+                        }
+                        Between::End => texts.end_block(),
+                    }
+                    if has_non_ws {
+                        texts.paragraph.has_actual = true;
+                        texts.paragraph.bounds = union(texts.paragraph.bounds, place);
+                        for c in replacement.chars() {
+                            texts.paragraph.add(c);
+                        }
+                    } else {
+                        texts.paragraph.words.add(' ');
+                    }
+                } else if texts.paragraph.shown > 0 && texts.paragraph.has_actual {
+                    texts.paragraph.bounds = union(texts.paragraph.bounds, place);
+                }
+                last = Some(place);
+                continue;
             }
             if texts.declared.is_none() {
                 continue;
@@ -163,6 +236,7 @@ pub fn check_other_words(
                     Between::End => texts.end_block(),
                 }
                 last = Some(place);
+                texts.paragraph.has_glyphs = true;
                 texts.paragraph.bounds = union(texts.paragraph.bounds, place);
                 let glyphs = glyphs.iter().filter_map(|glyph| glyph.text.as_deref());
                 let letters = glyphs.flat_map(str::chars);

@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **606**
+Total fixtures: **608**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -157,6 +157,8 @@ Total fixtures: **606**
 | `pdfs/doc-encrypted-accessible.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | encrypted (RC4 128, revision 3, empty user password) allowing printing and accessibility |
 | `pdfs/doc-encrypted-no-access.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | encrypted (RC4 128, revision 3, empty user password) allowing printing only, not accessibility |
 | `pdfs/doc-info-date-invalid.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Info /CreationDate with an invalid month (13) while /ModDate is omitted |
+| `pdfs/doc-lang-actual-text-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alikes for /ActualText language checks: French and Russian /ActualText with matching /Lang, English /ActualText replacing Cyrillic glyphs, an inline ligature, and a blank soft hyphen |
+| `pdfs/doc-lang-actual-text.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an English document whose /ActualText entries hold Latin prose across two Span elements, French prose on a marked-content Span, and Cyrillic text over ASCII glyphs |
 | `pdfs/doc-lang-empty.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | catalog /Lang that is an empty string, which means the language is unknown (ISO 32000-1, 14.9.2) |
 | `pdfs/doc-lang-iana.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | catalog /Lang i-klingon (an IANA registration) |
 | `pdfs/doc-lang-invalid.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | catalog /Lang that is not a language tag (en_US!) |
