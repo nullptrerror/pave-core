@@ -23,6 +23,13 @@ const LEAST_BELOW: usize = 25;
 const BETWEEN: usize = 3;
 /// How far below a line the next one can be, in heights of the line.
 const FURTHEST: f64 = 4.0;
+/// How many horizontally disjoint blocks (same-line side badges or neighbouring columns) may sit
+/// between a heading and the paragraph directly below it.
+const MAX_SKIP: usize = 16;
+/// Maximum non-whitespace character count of a short parenthetical badge beside a heading.
+const MAX_BADGE_CHARS: usize = 30;
+/// Side-by-side column headings must stay within this many font sizes of their column's left edge.
+const MAX_COLUMN_OFFSET: f64 = 3.0;
 
 /// So many texts in the order of the alphabet are terms.
 const LEAST_TERMS: usize = 6;
@@ -124,16 +131,136 @@ impl Block {
     }
 }
 
-/// The first of the next blocks that can be the text of a part that starts with `block`. Other
-/// headings and some short lines can be between them.
-fn text_below<'a>(block: &Block, next: &'a [Block], usual: &Usual) -> Option<&'a Block> {
+fn overlaps_x(a: &Bounds, b: &Bounds) -> bool {
+    a.right.min(b.right) - a.left.max(b.left) > 0.0
+}
+
+fn on_same_row(a: &Bounds, b: &Bounds) -> bool {
+    let min_h = a.height().min(b.height());
+    min_h > 0.0 && a.top.min(b.top) - a.bottom.max(b.bottom) > 0.5 * min_h
+}
+
+fn is_side_badge(block: &Block, other: &Block) -> bool {
+    let text = trimmed(&other.text);
+    other.lines == 1
+        && other.characters <= MAX_BADGE_CHARS
+        && other.bounds.left >= block.bounds.right
+        && text.starts_with('(')
+        && text.ends_with(')')
+}
+
+/// Whether `text` is a running-header page indicator such as `"Page 2"` or `"Seite 2"`, which
+/// should not pair with a left-aligned header text as a pair of column headings.
+fn is_page_label(text: &str) -> bool {
+    const PAGE_WORDS: &[&str] = &["page", "seite", "página", "pagina", "strona"];
+    let mut words = trimmed(text).split_whitespace();
+    let Some(first) = words.next() else {
+        return false;
+    };
+    let Some(second) = words.next() else {
+        return false;
+    };
+    PAGE_WORDS.contains(&first.to_lowercase().as_str())
+        && second.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// Whether `blocks[at]` belongs to a row of side-by-side column headings: at least one other
+/// heading-styled block with matching boldness and size sits on the same horizontal row on the
+/// same page, and no plain (non-badge) body text sits on that row (which would indicate a form or
+/// key-value row rather than column headings).
+fn has_side_column_peer(blocks: &[Block], at: usize, usual: &Usual) -> bool {
+    let block = &blocks[at];
+    let start = at.saturating_sub(MAX_SKIP);
+    let end = (at + MAX_SKIP + 1).min(blocks.len());
+    let mut has_peer = false;
+    for (idx, other) in blocks[start..end].iter().enumerate() {
+        if start + idx == at
+            || other.page != block.page
+            || overlaps_x(&block.bounds, &other.bounds)
+            || !on_same_row(&block.bounds, &other.bounds)
+        {
+            continue;
+        }
+        if is_side_badge(block, other) {
+            continue;
+        }
+        if !usual.is_unlike(other) {
+            return false;
+        }
+        if other.is_bold == block.is_bold
+            && (other.size - block.size).abs() <= 0.5
+            && other.is_title()
+            && !is_page_label(&other.text)
+        {
+            has_peer = true;
+        }
+    }
+    has_peer
+}
+
+/// The first of the next blocks that can be the text of a part that starts with `blocks[at]`.
+/// Other headings, some short lines, a short parenthetical badge on the same line, or neighbouring
+/// columns can be between them.
+fn text_below<'a>(blocks: &'a [Block], at: usize, usual: &Usual) -> Option<&'a Block> {
+    let block = &blocks[at];
+    let next = &blocks[at + 1..];
     let (mut above, mut between) = (block, 0);
+    let mut skipped_columns: Vec<Bounds> = Vec::new();
+    let mut skipped_badges: usize = 0;
+    let mut allow_columns: Option<bool> = None;
     for below in next {
-        if above.page != below.page || !above.is_above(&below.bounds, below.last.height()) {
+        if above.page != below.page {
+            return None;
+        }
+        if !above.is_above(&below.bounds, below.last.height()) {
+            if !std::ptr::eq(above, block)
+                || overlaps_x(&above.bounds, &below.bounds)
+                || overlaps_x(&block.bounds, &below.bounds)
+                || skipped_columns.len() + skipped_badges >= MAX_SKIP
+            {
+                return None;
+            }
+            if on_same_row(&block.bounds, &below.bounds) {
+                if skipped_badges == 0 && is_side_badge(block, below) {
+                    skipped_badges += 1;
+                    continue;
+                }
+                if usual.is_unlike(below)
+                    && *allow_columns.get_or_insert_with(|| has_side_column_peer(blocks, at, usual))
+                {
+                    skipped_columns.push(below.bounds);
+                    continue;
+                }
+                return None;
+            }
+            if below.bounds.top <= block.bounds.top + block.bounds.height()
+                && *allow_columns.get_or_insert_with(|| has_side_column_peer(blocks, at, usual))
+            {
+                skipped_columns.push(below.bounds);
+                continue;
+            }
             return None;
         }
         if !usual.is_unlike(below) {
             if below.characters >= LEAST_BELOW {
+                if !skipped_columns.is_empty() {
+                    let shared = block.bounds.right.min(below.bounds.right)
+                        - block.bounds.left.max(below.bounds.left);
+                    let min_w = block.bounds.width().min(below.bounds.width());
+                    let aligned_left = (block.bounds.left - below.bounds.left).abs()
+                        <= MAX_COLUMN_OFFSET * block.size;
+                    let spans_skipped =
+                        skipped_columns.iter().any(|c| overlaps_x(c, &below.bounds));
+                    if spans_skipped
+                        || !aligned_left
+                        || shared < 0.5 * min_w
+                        || block.size < 0.95 * below.size
+                        || below.lines <= 1
+                        || below.characters < LEAST_BELOW * below.lines
+                    {
+                        return None;
+                    }
+                }
                 // The text of a drawing or a table is often smaller.
                 let is_usual = block.size.max(below.size) >= SMALLER * usual.size;
                 let is_text = usual.is_smaller_than(block)
@@ -145,6 +272,10 @@ fn text_below<'a>(block: &Block, next: &'a [Block], usual: &Usual) -> Option<&'a
             if between > BETWEEN {
                 return None;
             }
+        } else if !skipped_columns.is_empty() {
+            // Once neighbouring columns were skipped, do not bridge through another heading or
+            // emphasised block to claim a paragraph further down.
+            return None;
         }
         above = below;
     }
@@ -216,7 +347,7 @@ pub(super) fn starts_of_parts(
             && text.starts_with(|c: char| c.is_alphanumeric() || is_opening(c))
             // This can be the label of a field or of a list.
             && !text.ends_with(':')
-            && text_below(block, &blocks[at + 1..], usual)
+            && text_below(blocks, *at, usual)
                 .is_some_and(|below| is_alike(block.element) || is_paragraph(below))
     });
     let starts: Vec<&Block> = starts.map(|(_, block)| block).collect();
@@ -344,7 +475,7 @@ pub(super) fn check_list_headings(
             && text.starts_with(|c: char| c.is_alphanumeric() || is_opening(c))
             && !text.ends_with(':')
             && !text.contains("://")
-            && text_below(block, &blocks[at + 1..], usual).is_some_and(is_paragraph)
+            && text_below(blocks, *at, usual).is_some_and(is_paragraph)
     });
     let starts: Vec<&Block> = starts.map(|(_, block)| block).collect();
     let (larger, bold): (Vec<&Block>, Vec<&Block>) = starts
@@ -420,7 +551,7 @@ pub(super) fn check_untagged_headings(
             || !block.is_title()
             || texts.entries.contains(&block.element)
             || block.size < SMALLER * usual.size && repeated.contains(trimmed(&block.text))
-            || text_below(block, &blocks[at + 1..], usual).is_none()
+            || text_below(blocks, at, usual).is_none()
                 && !has_table(block, is_list_item)
                 && title != Some(at)
         {
@@ -457,7 +588,7 @@ pub(super) fn check_headings_in_text(
         if !is_heading {
             continue;
         }
-        let below = text_below(block, &blocks[at + 1..], usual);
+        let below = text_below(blocks, at, usual);
         let is_paragraph = below.is_some_and(|below| {
             let is_full = below.characters >= LEAST_BELOW * below.lines;
             let is_sentence = below.text.trim_end().ends_with(['.', ':', '?', '!']);

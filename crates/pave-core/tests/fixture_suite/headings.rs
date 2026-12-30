@@ -918,3 +918,310 @@ pub fn split_controls() -> Vec<u8> {
     d.para(None, 0, 286.0, END);
     d.finish()
 }
+
+/// Side-by-side column headings tagged before their column bodies, plus a bold heading with a
+/// short parenthetical side badge on the same horizontal line.
+pub fn side_columns() -> Vec<u8> {
+    let mut d = with_bold_font();
+    let h1 = d.elem(None, "H1");
+    d.text(h1, 0, 72.0, 750.0, 20.0, "Park handbook");
+    let intro = d.elem(None, "P");
+    d.text(intro, 0, 72.0, 722.0, 10.0, LONG);
+    d.text(intro, 0, 72.0, 708.0, 10.0, END);
+
+    // 1. Two side-by-side column headings tagged before both columns' bodies.
+    let col1_h = d.elem(None, "P");
+    d.text_in(
+        col1_h,
+        0,
+        "B",
+        72.0,
+        660.0,
+        10.0,
+        &pdf_str("Guiding principles"),
+    );
+    let col2_h = d.elem(None, "P");
+    d.text_in(col2_h, 0, "B", 330.0, 660.0, 10.0, &pdf_str("Outputs"));
+
+    let col1_p = d.elem(None, "P");
+    d.text(
+        col1_p,
+        0,
+        72.0,
+        636.0,
+        10.0,
+        "The following principles guide planting",
+    );
+    d.text(
+        col1_p,
+        0,
+        72.0,
+        624.0,
+        10.0,
+        "and care across all neighborhood parks.",
+    );
+    let col1_list = d.elem(None, "L");
+    for (i, item_text) in ["Plan for water access early.", "Engage local volunteers."]
+        .iter()
+        .enumerate()
+    {
+        let li = d.elem(Some(col1_list), "LI");
+        let body = d.elem(Some(li), "LBody");
+        d.text(body, 0, 72.0, 606.0 - 14.0 * i as f32, 10.0, item_text);
+    }
+
+    let col2_p = d.elem(None, "P");
+    d.text(
+        col2_p,
+        0,
+        330.0,
+        636.0,
+        10.0,
+        "The steps in this chapter result in clear",
+    );
+    d.text(
+        col2_p,
+        0,
+        330.0,
+        624.0,
+        10.0,
+        "maintenance plans and seasonal checklists.",
+    );
+
+    // 2. Bold larger heading with a short parenthetical badge to its right on the same line.
+    let badge_h = d.elem(None, "P");
+    d.text_in(badge_h, 0, "B", 72.0, 520.0, 13.0, &pdf_str("Guidance"));
+    let badge = d.elem(None, "P");
+    d.text(badge, 0, 170.0, 521.0, 10.0, "(New guidance)");
+    let badge_p = d.elem(None, "P");
+    d.text(badge_p, 0, 72.0, 500.0, 10.0, LONG);
+    d.text(badge_p, 0, 72.0, 488.0, 10.0, END);
+    d.finish()
+}
+
+/// Valid look-alikes that must not trigger `heading-text`:
+/// - a bold key-value row with plain text to its right above a paragraph;
+/// - two-column bold table headers above one-line cells;
+/// - a bold line at the bottom of column 1 followed by column 2 and a full-width footer;
+/// - a bold line with a plain non-parenthetical side note above a paragraph.
+pub fn side_controls() -> Vec<u8> {
+    let mut d = with_bold_font();
+    let h1 = d.elem(None, "H1");
+    d.text(h1, 0, 72.0, 750.0, 20.0, "Park handbook");
+    let intro = d.elem(None, "P");
+    d.text(intro, 0, 72.0, 722.0, 10.0, LONG);
+    d.text(intro, 0, 72.0, 708.0, 10.0, END);
+
+    // 1. Key-value row above a paragraph.
+    let key = d.elem(None, "P");
+    d.text_in(key, 0, "B", 72.0, 668.0, 10.0, &pdf_str("Author"));
+    let val = d.elem(None, "P");
+    d.text(val, 0, 180.0, 668.0, 10.0, "Jane Smith, Forestry Office");
+    let kv_p = d.elem(None, "P");
+    d.text(kv_p, 0, 72.0, 648.0, 10.0, LONG);
+    d.text(kv_p, 0, 72.0, 636.0, 10.0, END);
+
+    // 2. Two-column bold headers above single-line entries.
+    let th1 = d.elem(None, "P");
+    d.text_in(th1, 0, "B", 72.0, 594.0, 10.0, &pdf_str("Topic"));
+    let th2 = d.elem(None, "P");
+    d.text_in(th2, 0, "B", 330.0, 594.0, 10.0, &pdf_str("Summary"));
+    let td1 = d.elem(None, "P");
+    d.text(
+        td1,
+        0,
+        72.0,
+        578.0,
+        10.0,
+        "Oak planting guidelines for spring.",
+    );
+    let td2 = d.elem(None, "P");
+    d.text(
+        td2,
+        0,
+        330.0,
+        578.0,
+        10.0,
+        "Water twice a week in dry months.",
+    );
+
+    // 3. Bold line at bottom of column 1 followed by column 2 and a full-width footer.
+    let c1_end = d.elem(None, "P");
+    d.text_in(
+        c1_end,
+        0,
+        "B",
+        72.0,
+        516.0,
+        10.0,
+        &pdf_str("Prepared by Forestry Desk"),
+    );
+    let c2_p = d.elem(None, "P");
+    d.text(
+        c2_p,
+        0,
+        330.0,
+        530.0,
+        10.0,
+        "Additional tree counts were recorded",
+    );
+    d.text(
+        c2_p,
+        0,
+        330.0,
+        516.0,
+        10.0,
+        "during the autumn survey across wards.",
+    );
+    let footer = d.elem(None, "P");
+    d.text(footer, 0, 72.0, 494.0, 10.0, LONG);
+    d.text(footer, 0, 72.0, 482.0, 10.0, END);
+
+    // 4. Bold line with plain non-parenthetical side note above a paragraph.
+    let note_l = d.elem(None, "P");
+    d.text_in(note_l, 0, "B", 72.0, 434.0, 12.0, &pdf_str("Section note"));
+    let note_r = d.elem(None, "P");
+    d.text(note_r, 0, 190.0, 434.0, 10.0, "See appendix for full chart");
+    let note_p = d.elem(None, "P");
+    d.text(note_p, 0, 72.0, 414.0, 10.0, LONG);
+    d.text(note_p, 0, 72.0, 402.0, 10.0, END);
+
+    // 5. Right-corner small bold badge ("TIP") beside a heading above a right-hand bullet column.
+    let tip_h = d.elem(None, "H2");
+    d.text_in(
+        tip_h,
+        0,
+        "B",
+        72.0,
+        356.0,
+        12.0,
+        &pdf_str("Field interviews"),
+    );
+    let tip = d.elem(None, "P");
+    d.text_in(tip, 0, "B", 500.0, 356.0, 8.5, &pdf_str("TIP"));
+    let tip_l = d.elem(None, "P");
+    d.text(
+        tip_l,
+        0,
+        72.0,
+        336.0,
+        10.0,
+        "Avoid leading questions during",
+    );
+    d.text(
+        tip_l,
+        0,
+        72.0,
+        324.0,
+        10.0,
+        "all structured park interviews.",
+    );
+    let tip_r = d.elem(None, "P");
+    d.text(
+        tip_r,
+        0,
+        310.0,
+        336.0,
+        10.0,
+        "Ask open questions about daily",
+    );
+    d.text(
+        tip_r,
+        0,
+        310.0,
+        324.0,
+        10.0,
+        "water usage across the season.",
+    );
+
+    // 6. Plain form labels beside a bold right-column label above instructions.
+    let f_left = d.elem(None, "P");
+    d.text(f_left, 0, 72.0, 276.0, 10.0, "Your first name");
+    let f_right = d.elem(None, "P");
+    d.text_in(
+        f_right,
+        0,
+        "B",
+        380.0,
+        276.0,
+        10.0,
+        &pdf_str("Account number"),
+    );
+    let f_next_l = d.elem(None, "P");
+    d.text(f_next_l, 0, 72.0, 256.0, 10.0, "Mailing address");
+    let f_right_p = d.elem(None, "P");
+    d.text(
+        f_right_p,
+        0,
+        380.0,
+        256.0,
+        10.0,
+        "Check here if you want your",
+    );
+    d.text(
+        f_right_p,
+        0,
+        380.0,
+        244.0,
+        10.0,
+        "statement mailed each spring.",
+    );
+
+    // 7. Centered two-column table headers where the second column has a multi-line cell.
+    let m_h1 = d.elem(None, "P");
+    d.text_in(m_h1, 0, "B", 90.0, 196.0, 10.0, &pdf_str("Metric"));
+    let m_h2 = d.elem(None, "P");
+    d.text_in(m_h2, 0, "B", 360.0, 196.0, 10.0, &pdf_str("Guidelines"));
+    let m_c1 = d.elem(None, "P");
+    d.text(m_c1, 0, 72.0, 178.0, 10.0, "Alert rate");
+    let m_c2 = d.elem(None, "P");
+    d.text(
+        m_c2,
+        0,
+        240.0,
+        178.0,
+        10.0,
+        "Less than or equal to fifteen alerts",
+    );
+    d.text(
+        m_c2,
+        0,
+        240.0,
+        166.0,
+        10.0,
+        "per hundred miles driven in summer.",
+    );
+
+    // 8. Running header line beside a same-size page number above a column paragraph.
+    let hdr_l = d.elem(None, "P");
+    d.text(hdr_l, 0, 72.0, 126.0, 12.0, "Form 100 (Rev. 2025)");
+    let hdr_r = d.elem(None, "P");
+    d.text(hdr_r, 0, 480.0, 126.0, 12.0, "Page 2");
+    let hdr_p = d.elem(None, "P");
+    d.text(
+        hdr_p,
+        0,
+        72.0,
+        108.0,
+        10.0,
+        "Section references are to the local",
+    );
+    d.text(
+        hdr_p,
+        0,
+        72.0,
+        96.0,
+        10.0,
+        "ordinance unless otherwise stated.",
+    );
+
+    // 9. Bold flowchart node beside a "See ..." reference above a footnote.
+    let node_l = d.elem(None, "P");
+    d.text_in(node_l, 0, "B", 72.0, 62.0, 10.0, &pdf_str("Residual signs"));
+    let node_r = d.elem(None, "P");
+    d.text_in(node_r, 0, "B", 380.0, 62.0, 10.0, &pdf_str("See page 8"));
+    let foot = d.elem(None, "P");
+    d.text(foot, 0, 72.0, 44.0, 10.0, LONG);
+    d.text(foot, 0, 72.0, 32.0, 10.0, END);
+    d.finish()
+}

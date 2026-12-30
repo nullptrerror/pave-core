@@ -2246,6 +2246,28 @@ fn a_heading_has_an_element_of_its_own() {
     );
 }
 
+/// Side-by-side column headings tagged before their columns and a heading with a short
+/// parenthetical side badge on the same line still look like headings, while key-value rows,
+/// one-line table columns, and full-width footers below two columns stay quiet.
+#[test]
+fn side_column_and_badged_untagged_headings_are_found() {
+    assert_eq!(
+        contexts("heading-text/in-paragraph", "heading-text-side-columns"),
+        [
+            (1, "\"Guiding principles\" is bold".to_string()),
+            (1, "\"Outputs\" is bold".to_string()),
+            (
+                1,
+                "\"Guidance\" is larger than most of the text, and bold".to_string()
+            ),
+        ]
+    );
+    assert_eq!(
+        findings_of("heading-text", "heading-text-side-controls"),
+        []
+    );
+}
+
 /// A table of contents is one only with its tags. If its entries are paragraphs, they are neither a
 /// list nor headings.
 #[test]

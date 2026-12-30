@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**573 of 592 judged places are right (96.8 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
+**578 of 597 judged places are right (96.8 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -167,7 +167,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `field-name-quality/placeholder` | 11 | 22 | 10 | 1 | 0 | 0 | 0 | 0 |
 | `header-cells/contradictory-scope` | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 |
 | `heading-text/in-list` | 20 | 117 | 21 | 0 | 0 | 0 | 0 | 0 |
-| `heading-text/in-paragraph` | 115 | 1069 | 25 | 3 | 4 | 0 | 0 | 0 |
+| `heading-text/in-paragraph` | 115 | 1074 | 30 | 3 | 4 | 0 | 0 | 0 |
 | `heading-text/in-text` | 14 | 32 | 10 | 1 | 1 | 0 | 0 | 0 |
 | `heading-text/paragraph` | 9 | 14 | 9 | 1 | 0 | 1 | 0 | 0 |
 | `heading-text/split` | 10 | 22 | 8 | 1 | 1 | 1 | 0 | 0 |
@@ -275,12 +275,12 @@ The figures above say how often a finding is right. These say how much of what i
 
 <!-- BEGIN pages -->
 
-**PAVE finds 107 of 144 mistakes on the 30 newest pages at their place (74.3 %).** It was 88 (61.1 %) when they were drawn, before a rule could be made for them. For 9 others, it only says that the document has such a mistake. It misses 28. Pages checked by a person: 0.
+**PAVE finds 109 of 144 mistakes on the 30 newest pages at their place (75.7 %).** It was 88 (61.1 %) when they were drawn, before a rule could be made for them. For 9 others, it only says that the document has such a mistake. It misses 26. Pages checked by a person: 0.
 
 | Pages drawn on | Pages | Mistakes | Found when they were drawn | Found now | Found without the place | Missed |
 | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 107 (74.3 %) | 9 | 28 |
-| 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 79 (69.3 %) | 14 | 21 |
+| 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 109 (75.7 %) | 9 | 26 |
+| 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 80 (70.2 %) | 13 | 21 |
 | 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 91 (79.1 %) | 5 | 19 |
 | 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 102 (75.6 %) | 9 | 24 |
 
@@ -288,7 +288,7 @@ On all these pages:
 
 | What is wrong | Mistakes | Found | Found without the place | Missed |
 | --- | --- | --- | --- | --- |
-| A heading has no heading tag. | 123 | 74 | 37 | 12 |
+| A heading has no heading tag. | 123 | 77 | 36 | 10 |
 | A picture with a meaning has no text. | 25 | 16 | 0 | 9 |
 | The text is read in another order than a person would. | 20 | 11 | 0 | 9 |
 | Readers get other characters than the page shows, or none. | 19 | 13 | 0 | 6 |
@@ -421,12 +421,12 @@ This is the list for the next rules.
 | A heading has no heading tag. | 4 | [225188.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/225188.pdf), p. 1 | “HHS NON-OVERLAP SELECT AGENTS AND TOXINS”. (72 683 296 693)<br>“USDA HIGH CONSEQUENCE LIVESTOCK PATHOGENS AND TOXINS”. (324 683 511 714)<br>“HIGH CONSEQUENCE LIVESTOCK PATHOGENS AND TOXINS/ SELECT AGENTS”. (72 300 300 321)<br>“LISTED PLANT PATHOGENS”. (324 404 448 414) |
 | A heading has no heading tag. | 2 | [scotus-transcript-p1.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/scotus-transcript-p1.pdf), p. 1 | The title. (148 713 443 727)<br>“APPEARANCES:”. (126 352 212 365) |
 | A heading has no heading tag. | 2 | [PDFBOX-4417-054080.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/merge/PDFBOX-4417-054080.pdf), p. 1 | The title. (231 727 380 733)<br>“WATER-DISCHARGE RECORDS”. (258 671 349 677) |
-| A heading has no heading tag. | 4 | [chrome-text-selection-markedContent.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/chrome-text-selection-markedContent.pdf), p. 1 | The title. (27 485 179 518)<br>“Business risk”. (786 484 858 499)<br>“Valuation risk”. (786 427 861 442)<br>“Guidance”. (670 98 720 113) |
+| A heading has no heading tag. | 3 | [chrome-text-selection-markedContent.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/chrome-text-selection-markedContent.pdf), p. 1 | The title. (27 485 179 518)<br>“Business risk”. (786 484 858 499)<br>“Valuation risk”. (786 427 861 442) |
 | A heading has no heading tag. | 1 | [ClipPathLetterFilter-Test1.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/Documents/ClipPathLetterFilter-Test1.pdf), p. 50 | “Kur riski yönetimi (devamı)”. (72 647 196 659) |
 | A heading has no heading tag. | 1 | [usageRights.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/signatures/adbe.pkcs7.detached/usageRights.pdf), p. 2 | “Step 4 (optional).”. (317 307 393 318) |
 | A heading has no heading tag. | 2 | [export-clip-crop-test.pdf](https://github.com/ajrcarey/pdfium-render/blob/961941930463dd016ccce22014ba46c165da5a5d/test/export-clip-crop-test.pdf), p. 1 | “3 過渡階段的落日餘暉”. (69 548 189 561)<br>“4 士大夫觀念的死亡”. (69 177 177 190) |
 | A heading has no heading tag. | 2 | [Motion_to_Dismiss_CRA_JV.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2021-07-20_30.00/pdfs/Motion_to_Dismiss_CRA_JV.pdf), p. 1 | “MOTION TO DISMISS APPLICATION FOR ASSISTANCE”. (162 642 450 655)<br>“ORDER OF THE COURT”. (243 149 371 174) |
-| A heading has no heading tag. | 3 | [9789240101197-eng.pdf](https://github.com/WorldHealthOrganization/who-iris/blob/bc7e22c3f6ee56bcf59b4f9a24edfa34df8ab707/uploads/9789240101197-eng/9789240101197-eng.pdf), p. 44 | The title of the chapter. (198 618 536 732)<br>“Guiding principles”. (69 298 146 310)<br>“Outputs”. (362 298 397 310) |
+| A heading has no heading tag. | 1 | [9789240101197-eng.pdf](https://github.com/WorldHealthOrganization/who-iris/blob/bc7e22c3f6ee56bcf59b4f9a24edfa34df8ab707/uploads/9789240101197-eng/9789240101197-eng.pdf), p. 44 | The title of the chapter. (198 618 536 732) |
 | A heading has no heading tag. | 4 | [Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2021-07-22_17.10/pdfs/Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf), p. 2 | “LIST OF ATTORNEYS AND GUARDIANS AD LITEM/INVESTIGATORS”. (162 404 520 416)<br>“Section 10”. (49 569 84 590)<br>“Section 11”. (49 435 84 455)<br>“Section 12”. (49 209 84 230) |
 | A heading has no heading tag. | 3 | [LP-519Rev01D - Manual Procedure Illumina DNA Prep Library SOP.pdf](https://github.com/CDCgov/influenza-resources/blob/4eae18542a57d4162450f76442058ad1a8536e1f/docs/laboratory/LP-519Rev01D%20-%20Manual%20Procedure%20Illumina%20DNA%20Prep%20Library%20SOP.pdf), p. 7 | “Related Procedures”, tagged as an item of a list. (36 651 169 662)<br>“References”, tagged as an item of a list. (36 557 129 568)<br>“Attachments”, tagged as an item of a list. (36 463 135 474) |
 | A picture with a meaning has no text. | 1 | [2023-06-20-PV.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/2023-06-20-PV.pdf), p. 1 | The logo has the name of the town and is an artifact. (254 899 358 973) |
@@ -523,7 +523,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-30 | Language and script checks on /ActualText | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 573 of 573 | 19 of 70 | 107 of 144 | 272 of 364 |
+| 2026-12-30 | Side-column and badged untagged headings | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 578 of 578 | 19 of 70 | 109 of 144 | 273 of 364 |
+| 2026-12-30 | [Language and script checks on /ActualText](https://github.com/nullptrerror/pave-core/commit/7e7fbc2) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 573 of 573 | 19 of 70 | 107 of 144 | 272 of 364 |
 | 2026-12-30 | [Paragraph checks inside table data cells](https://github.com/nullptrerror/pave-core/commit/bec15b9) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 572 of 572 | 19 of 70 | 107 of 144 | 271 of 364 |
 | 2026-12-30 | [Table row cell reading order](https://github.com/nullptrerror/pave-core/commit/bd73443) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 570 of 570 | 19 of 70 | 105 of 144 | 271 of 364 |
 | 2026-12-30 | [Detect inline heading prefixes, touching banner headings, and split top lines](https://github.com/nullptrerror/pave-core/commit/252fa45) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 564 of 564 | 19 of 70 | 105 of 144 | 268 of 364 |
