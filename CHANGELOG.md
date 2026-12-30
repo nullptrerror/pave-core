@@ -4,6 +4,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ## Unreleased
 
+- PAVE reports more placeholder form field names (`field-name-quality/placeholder`): additional default control-type names (such as `DropDownList1`, `RadioButtonList`, and localized defaults like `LijstKeuzerondje`) and bare numeric `/TU` values on text or choice fields (excluding buttons and four-digit years).
 - PAVE reports more list labels left inside `LBody` (`list-label/in-body`): image bullets carrying `/ActualText`, lists with blank `Lbl` placeholders, Word hollow-circle `'o'` bullets, Wingdings bullets, hierarchical dotted numbering (such as `8.1`, `8.2` or `8.0`, `9.0`), and lists with empty or bullet-only trailing placeholder items.
 - PAVE reports `/ActualText` entries that use private-use code points (`actual-text/private-use`) or `U+FFFD` (`actual-text/replacement`) instead of standard Unicode text, and warns when private-use symbol bullets appear directly inside unlabelled `LBody` elements or mid-sentence (`unicode-mapping/private-use`).
 - PAVE locates more single-item lists used as untagged headings (`heading-text/in-list`): in documents that already contain tagged headings, directly above tables, and when export tools leave trailing empty sibling list items.

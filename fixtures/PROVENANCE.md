@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **590**
+Total fixtures: **592**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -25,6 +25,8 @@ Total fixtures: **590**
 | `pdfs/annot-field-not-tagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a text field with TU, not in the structure tree |
 | `pdfs/annot-field-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a text field with TU in a Form element |
 | `pdfs/annot-field-on-no-page.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a text field without TU whose widget is in the /Annots of no page, as in files with an invisible signature |
+| `pdfs/annot-field-placeholders-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid form fields: a button named 1, a text field named 2024, Room [1], Program Requested, and Signature field |
+| `pdfs/annot-field-placeholders-more.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | form fields whose TU is a default control-type name (DropDownList1, LijstKeuzerondje) or a bare number on a text field (1, [2]) |
 | `pdfs/annot-field-placeholders.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | three text fields whose TU is a placeholder or a path that a program made, and one whose TU is its name |
 | `pdfs/annot-field-tu-blank.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a text field with an empty TU in a Form element |
 | `pdfs/annot-field-two-widgets.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | one field with TU and two widgets that repeat its /FT, but have no /T of their own (ISO 32000-1, 12.7.3) |

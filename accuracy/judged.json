@@ -92,7 +92,11 @@
       {"file":"codeforamerica/vita-min/app/lib/pdfs/md502SU-TY2024.pdf","page":1,"bounds":[210,685,225,708],"is":"right"},
       {"file":"SuffolkLITLab/massaccess/html_output/2020-10-31_22.43/pdfs/Notice_of_Limited_Appearance.pdf","page":1,"bounds":[126,351,436,375],"element":"Document/Page/Sect[2]/Div[16]/Form","is":"right"},
       {"file":"SuffolkLITLab/massaccess/html_output/2021-07-20_30.00/pdfs/Motion_to_Dismiss_CRA_JV.pdf","page":1,"bounds":[449,730,579,750],"element":"Document/Page/Sect[3]/Sect/Div[2]/Form","is":"right"},
-      {"file":"codeforamerica/vita-min/app/lib/pdfs/md502SU-TY2024.pdf","page":1,"bounds":[210,648,225,671],"is":"right"}
+      {"file":"codeforamerica/vita-min/app/lib/pdfs/md502SU-TY2024.pdf","page":1,"bounds":[210,648,225,671],"is":"right"},
+      {"file":"codeforamerica/vita-min/app/lib/pdfs/mdEL101-TY2023.pdf","page":1,"bounds":[483,528,555,543],"is":"right"},
+      {"file":"Hopding/pdf-lib/assets/pdfs/sample_form.pdf","page":1,"bounds":[339,377,582,391],"is":"right"},
+      {"file":"mozilla/pdf.js/test/pdfs/annotation-button-widget.pdf","page":1,"bounds":[21,652,31,662],"element":"Document/Page/Sect/Sect[1]/Div[1]/Form","is":"right"},
+      {"file":"apache/tika/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDF_XFA_govdocs1_258578.pdf","page":1,"bounds":[53,377,216,393],"element":"Document/Article/Story[6]/NormalParagraphStyle[10]/Span[1]/Form","is":"right"}
     ],
     "header-cells/contradictory-scope": [
       {"file":"GSA/Assets.Section508.gov/assets/files/assessment/2019-2023/2020 Autumn Section 508 Program Maturity Report - Executive Summary.pdf","page":18,"bounds":[76,303,135,314],"element":"Document/Slide[17]/Table/TR[1]/TH[1]","is":"wrong","why":"The cell above the names of the rows, and its `/Scope` is right. The mistake is in the last cell of the row, which is a `TD`."}

@@ -6195,7 +6195,31 @@ fn placeholders_are_no_descriptions() {
             "The name is \"topmostSubform[0].Page1[0].f1_01[0]\""
         ]
     );
-    for name in ["text-alt-placeholders", "annot-field-placeholders"] {
+    assert_eq!(
+        contexts(
+            "field-name-quality/placeholder",
+            "annot-field-placeholders-more"
+        ),
+        [
+            "The name is \"DropDownList1\"",
+            "The name is \"LijstKeuzerondje\"",
+            "The name is \"1\"",
+            "The name is \"[2]\"",
+        ]
+    );
+    assert_eq!(
+        contexts(
+            "field-name-quality/placeholder",
+            "annot-field-placeholders-controls"
+        ),
+        Vec::<String>::new()
+    );
+    for name in [
+        "text-alt-placeholders",
+        "annot-field-placeholders",
+        "annot-field-placeholders-more",
+        "annot-field-placeholders-controls",
+    ] {
         for standard in ["pdfua", "wcag"] {
             assert_eq!(failures(name, standard), Vec::<String>::new(), "{name}");
         }

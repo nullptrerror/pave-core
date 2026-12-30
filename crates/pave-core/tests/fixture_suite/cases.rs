@@ -3109,6 +3109,68 @@ fixtures! { annotations;
         }
         d.finish()
     };
+    "annot-field-placeholders-more" => "form fields whose TU is a default control-type name (DropDownList1, LijstKeuzerondje) or a bare number on a text field (1, [2])", || {
+        let mut d = basic();
+        // 1. Choice field with LiveCycle default DropDownList1
+        let f_ch = d.elem(None, "Form");
+        let ap = d.d.add_object(lopdf::Stream::new(
+            dictionary! { "Type" => "XObject", "Subtype" => "Form", "BBox" => vec![0.into(), 0.into(), 200.into(), 20.into()] },
+            b"/Tx BMC 0 G 0.5 0.5 199 19 re S EMC".to_vec(),
+        ));
+        let w_ch = dictionary! {
+            "Subtype" => "Widget", "FT" => "Ch", "T" => text_string("DropDownList1[0]"),
+            "TU" => text_string("DropDownList1"), "Rect" => rect([72.0, 600.0, 272.0, 620.0]),
+            "F" => 4, "DA" => text_string("/F1 12 Tf 0 g"),
+            "Opt" => vec![text_string("One"), text_string("Two")],
+            "MK" => dictionary! { "BC" => vec![0.into()] }, "AP" => dictionary! { "N" => ap }
+        };
+        let id_ch = d.annot(0, w_ch, Some(f_ch));
+        d.fields.push(id_ch.into());
+        // 2. Radio/button field with Dutch default LijstKeuzerondje
+        let f_btn = d.elem(None, "Form");
+        let w_btn = dictionary! {
+            "Subtype" => "Widget", "FT" => "Btn", "T" => text_string("LijstKeuzerondje[0]"),
+            "TU" => text_string("LijstKeuzerondje"), "Rect" => rect([72.0, 560.0, 92.0, 580.0]),
+            "F" => 4, "MK" => dictionary! { "BC" => vec![0.into()] }, "AP" => dictionary! { "N" => ap }
+        };
+        let id_btn = d.annot(0, w_btn, Some(f_btn));
+        d.fields.push(id_btn.into());
+        // 3 & 4. Text fields with bare numbers "1" and "[2]"
+        text_field(&mut d, 520.0, Some("1"), true);
+        text_field(&mut d, 480.0, Some("[2]"), true);
+        d.finish()
+    };
+    "annot-field-placeholders-controls" => "valid form fields: a button named 1, a text field named 2024, Room [1], Program Requested, and Signature field", || {
+        let mut d = basic();
+        let ap = d.d.add_object(lopdf::Stream::new(
+            dictionary! { "Type" => "XObject", "Subtype" => "Form", "BBox" => vec![0.into(), 0.into(), 200.into(), 20.into()] },
+            b"/Tx BMC 0 G 0.5 0.5 199 19 re S EMC".to_vec(),
+        ));
+        // Button with numeric TU "1" (e.g. rating or keypad button) stays quiet.
+        let f_btn = d.elem(None, "Form");
+        let w_btn = dictionary! {
+            "Subtype" => "Widget", "FT" => "Btn", "T" => text_string("rating_1"),
+            "TU" => text_string("1"), "Rect" => rect([72.0, 600.0, 92.0, 620.0]),
+            "F" => 4, "MK" => dictionary! { "BC" => vec![0.into()] }, "AP" => dictionary! { "N" => ap }
+        };
+        let id_btn = d.annot(0, w_btn, Some(f_btn));
+        d.fields.push(id_btn.into());
+        // Descriptive choice field
+        let f_ch = d.elem(None, "Form");
+        let w_ch = dictionary! {
+            "Subtype" => "Widget", "FT" => "Ch", "T" => text_string("program"),
+            "TU" => text_string("Program Requested"), "Rect" => rect([72.0, 560.0, 272.0, 580.0]),
+            "F" => 4, "DA" => text_string("/F1 12 Tf 0 g"),
+            "Opt" => vec![text_string("One"), text_string("Two")],
+            "MK" => dictionary! { "BC" => vec![0.into()] }, "AP" => dictionary! { "N" => ap }
+        };
+        let id_ch = d.annot(0, w_ch, Some(f_ch));
+        d.fields.push(id_ch.into());
+        for (i, tu) in ["2024", "Room [1]", "Signature field"].into_iter().enumerate() {
+            text_field(&mut d, 520.0 - 40.0 * i as f32, Some(tu), true);
+        }
+        d.finish()
+    };
     "annot-field-unlisted" => "two text fields without TU that the page shows, but that no /AcroForm lists; one is below a field named person", || {
         let mut d = basic();
         text_field(&mut d, 600.0, None, true);

@@ -11,7 +11,7 @@ use crate::models::{quoted, Bounds, Occurrence};
 use crate::pdf_utils::*;
 use crate::role_map::Standard;
 use crate::rules::destinations::Destinations;
-use crate::rules::placeholder::is_no_name;
+use crate::rules::placeholder::{is_bare_number_name, is_no_name};
 use crate::structure_model::{Above, Node, StructureModel};
 use crate::walker::{paints_content, DocumentReading, PaintCost};
 use lopdf::{Dictionary, Object};
@@ -698,7 +698,8 @@ fn check_field_name(
     let named = Description::of([tooltip.clone()]) == Description::Present;
     if let Some(tooltip) = tooltip.filter(|_| named) {
         crate::rules::extra::tu_language(ctx, model, owner, collector);
-        if is_no_name(&tooltip) {
+        let is_text_or_choice = matches!(field_type(ctx, field).as_deref(), Some("Tx" | "Ch"));
+        if is_no_name(&tooltip) || is_text_or_choice && is_bare_number_name(&tooltip) {
             collector.add_issue(
                 "field-name-quality/placeholder",
                 "Name of the form field (/TU) looks like a placeholder",
@@ -739,6 +740,12 @@ fn check_field_name(
     };
     const CAPTION: &str = "Form field has no accessible name (/TU or /Alt)";
     collector.add_issue("field-name/missing", CAPTION, "failed", standards, place());
+}
+
+/// Resolves the inheritable `/FT` field type for `field` (ISO 32000-1, Table 220).
+fn field_type(ctx: &ValidationContext, field: &Field) -> Option<String> {
+    field_levels(ctx.doc, field.dict)
+        .find_map(|dict| get_dict_entry(ctx.doc, dict, b"FT").and_then(get_name_string))
 }
 
 /// Locates a form-field finding whose structure owner is detached from the tree, when all

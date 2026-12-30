@@ -403,7 +403,7 @@
       {"id":"field-name/missing","caption":"Form field has no accessible name (/TU or /Alt)","example":"annot-button-caption","statuses":["failed"],"standards":["pdfua","wcag"],"fix":"Write what to fill in into the tooltip of the field (`/TU`), such as \"Date of birth\"."}
     ]},
     {"rule": "field-name-quality", "title": "Form field with a name such as “Text1”", "why": "The program that made the form gave the name. It is read aloud, but does not say what belongs into the field.", "references": ["WCAG 2.2, 4.1.2 (A)"], "findings": [
-      {"id":"field-name-quality/placeholder","caption":"Name of the form field (/TU) looks like a placeholder","example":"annot-field-placeholders","statuses":["warning"],"standards":["quality"],"fix":"Replace the tooltip (`/TU`) by one that says what to fill in, such as \"Date of birth\"."}
+      {"id":"field-name-quality/placeholder","caption":"Name of the form field (/TU) looks like a placeholder","example":"annot-field-placeholders-more","statuses":["warning"],"standards":["quality"],"fix":"Replace the tooltip (`/TU`) by one that says what to fill in, such as \"Date of birth\"."}
     ]},
     {"rule": "field-label", "title": "Form field without a label", "why": "The label ties the words on the page to the field. PDF/UA-2 asks for it or for a description, so that people know what to fill in.", "references": ["ISO 14289-2:2024, 8.10.2.3"], "findings": [
       {"id":"field-label/actions","caption":"Form field with actions has no description (/Contents)","example":"ua2-fields","statuses":["failed"],"standards":["pdfua"],"fix":"Write into `/Contents` of the field what it is for and what its actions do."},

@@ -78,15 +78,50 @@ const FIELDS: &[&str] = &[
     "dropdown",
     "drop down",
     "dropdown list",
+    "dropdownlist",
+    "drop down list",
+    "radio button list",
+    "radiobuttonlist",
+    "radio group",
+    "radiogroup",
+    "check box group",
+    "checkboxgroup",
+    "push button",
+    "pushbutton",
     "tooltip",
     "tool tip",
     "fill",
+    // German, Dutch, French, Spanish, Italian form control defaults
     "textfeld",
     "kontrollkästchen",
     "optionsfeld",
+    "optionsfeldliste",
+    "dropdownliste",
+    "kombinationsfeld",
+    "listenfeld",
     "schaltfläche",
+    "lijstkeuzerondje",
+    "keuzerondje",
+    "selectievakje",
+    "tekstveld",
+    "keuzelijst",
+    "invoerveld",
+    "knop",
     "champ",
+    "champ de texte",
+    "zone de texte",
+    "case à cocher",
+    "bouton radio",
+    "liste déroulante",
     "campo",
+    "campo de texto",
+    "casilla de verificación",
+    "botón de opción",
+    "lista desplegable",
+    "casella di testo",
+    "casella di controllo",
+    "pulsante di opzione",
+    "elenco a discesa",
 ];
 
 /// What stands where a description should be.
@@ -178,6 +213,22 @@ pub fn is_no_description(text: &str) -> bool {
 /// Whether a form field has `text` in place of a name for people.
 pub fn is_no_name(text: &str) -> bool {
     is_placeholder(text, FIELDS) || is_path(text.trim())
+}
+
+/// Whether a text or choice form field's `/TU` is only a bare number (such as `"1"`, `"3"`, or
+/// `"[2]"`), which does not say what to enter or choose. Four-digit years (`1900..=2100`) are
+/// allowed because inputs in a table can be labelled by year.
+pub fn is_bare_number_name(text: &str) -> bool {
+    let text = text.trim_matches(|c: char| c.is_whitespace() || c == '\0');
+    let stripped = text.trim_matches(['.', ':', '#', '(', ')', '[', ']', '{', '}']);
+    if stripped.is_empty() || stripped.len() > 6 || !stripped.bytes().all(|b| b.is_ascii_digit()) {
+        return false;
+    }
+    let is_year = stripped.len() == 4
+        && stripped
+            .parse::<u32>()
+            .is_ok_and(|year| (1900..=2100).contains(&year));
+    !is_year
 }
 
 fn is_placeholder(text: &str, kinds: &[&str]) -> bool {
@@ -296,10 +347,20 @@ mod tests {
             "Field4",
             "tooltip",
             "button1",
+            "DropDownList1",
+            "LijstKeuzerondje",
+            "Selectievakje1",
+            "RadioButtonList2",
             "topmostSubform[0].Page1[0].f1_01[0]",
             "form1[0].#subform[0].Date[1]",
         ] {
             assert!(is_no_name(text), "{text}");
+        }
+        for text in ["1", "3", "[1]", "[2]", "(4)", "5.", "#2"] {
+            assert!(is_bare_number_name(text), "{text}");
+        }
+        for text in ["2024", "1999", "Room [1]", "Line 4", "", "..."] {
+            assert!(!is_bare_number_name(text), "{text}");
         }
         for text in [
             "Email",

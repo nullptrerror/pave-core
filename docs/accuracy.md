@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**548 of 567 judged places are right (96.6 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
+**552 of 571 judged places are right (96.7 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -164,7 +164,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `bookmark-destination/missing` | 1 | 2 | 1 | 0 | 0 | 0 | 0 | 0 |
 | `change-on-input/unexpected` | 1 | 1 | 0 | 0 | 1 | 0 | 0 | 0 |
 | `drawn-text/no-alternative` | 1 | 3 | 3 | 0 | 0 | 6 | 0 | 0 |
-| `field-name-quality/placeholder` | 8 | 9 | 6 | 1 | 0 | 0 | 0 | 0 |
+| `field-name-quality/placeholder` | 11 | 22 | 10 | 1 | 0 | 0 | 0 | 0 |
 | `header-cells/contradictory-scope` | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 |
 | `heading-text/in-list` | 20 | 117 | 21 | 0 | 0 | 0 | 0 | 0 |
 | `heading-text/in-paragraph` | 114 | 1068 | 25 | 3 | 4 | 0 | 0 | 0 |
@@ -280,7 +280,7 @@ The figures above say how often a finding is right. These say how much of what i
 | 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 102 (70.8 %) | 9 | 33 |
 | 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 78 (68.4 %) | 14 | 22 |
 | 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 86 (74.8 %) | 5 | 24 |
-| 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 95 (70.4 %) | 11 | 29 |
+| 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 98 (72.6 %) | 11 | 26 |
 
 On all these pages:
 
@@ -297,7 +297,6 @@ On all these pages:
 | A list has several list tags, or a list in it is not in its item. | 7 | 1 | 0 | 6 |
 | Header cells are tagged as data, or do not say what they belong to. | 31 | 27 | 0 | 4 |
 | A decoration is tagged as content. | 17 | 14 | 0 | 3 |
-| The name of a form field does not say what belongs into it. | 13 | 10 | 0 | 3 |
 | The rows or columns of a table are not those that the page shows. | 6 | 3 | 0 | 3 |
 | A table has no table tags. | 5 | 2 | 0 | 3 |
 | Nothing, or only the colour, shows that a text is a link. | 5 | 2 | 0 | 3 |
@@ -311,6 +310,7 @@ On all these pages:
 | A formula has no Formula tag. | 1 | 0 | 0 | 1 |
 | Lines, areas or page numbers have no tag and are not marked as artifacts. | 34 | 34 | 0 | 0 |
 | There is too little contrast to read the text well. | 22 | 22 | 0 | 0 |
+| The name of a form field does not say what belongs into it. | 13 | 13 | 0 | 0 |
 | A table only arranges things on the page. | 9 | 9 | 0 | 0 |
 | A web address, or a text that looks like a link, is none. | 6 | 6 | 0 | 0 |
 | A form field has no tag. | 4 | 4 | 0 | 0 |
@@ -339,7 +339,7 @@ Does the report about the document name such a mistake, at any place in it? That
 | The newest pages: a failure of PDF/UA | 32 of 144 | 31 of 144 |
 | The newest pages: any finding | 122 of 144 | 31 of 144 |
 | All pages: a failure of PDF/UA | 122 of 508 | 131 of 508 |
-| All pages: any finding | 429 of 508 | 131 of 508 |
+| All pages: any finding | 430 of 508 | 131 of 508 |
 
 Only veraPDF names 3 of them: The date from which the rates apply is an artifact. ([pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2) The check boxes are only drawn, so nobody hears which one has a cross. ([150109DSP-Milw-505-90D.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/150109DSP-Milw-505-90D.pdf), p. 1) The title is an artifact. ([508_Leadership_Core_Competency_Model.pdf](https://github.com/GSA/Assets.Section508.gov/blob/c1d8f46b9cca483e744772229b91bbfcb8665381/assets/files/508_Leadership_Core_Competency_Model.pdf), p. 1)
 
@@ -361,7 +361,7 @@ veraPDF cannot read [Motion_to_Dismiss_CRA_JV.pdf](https://github.com/SuffolkLIT
 | A tag has another meaning than its content, or none. | 6 | 4 | 4 | 4 |
 | A form field has no tag. | 4 | 4 | 4 | 4 |
 | A link has no tag. | 4 | 4 | 4 | 4 |
-| The name of a form field does not say what belongs into it. | 13 | 5 | 12 | 3 |
+| The name of a form field does not say what belongs into it. | 13 | 5 | 13 | 3 |
 | The rows or columns of a table are not those that the page shows. | 6 | 0 | 3 | 3 |
 | A comment or an attached file has no tag. | 3 | 3 | 3 | 3 |
 | A link has no text. | 3 | 3 | 3 | 3 |
@@ -489,8 +489,6 @@ This is the list for the next rules.
 | A decoration is tagged as content. | 1 | [issue8702.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/issue8702.pdf), p. 1 | The background is in a Span element. (0 0 720 540) |
 | A decoration is tagged as content. | 1 | [Motion_to_Dismiss_CRA_JV.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2021-07-20_30.00/pdfs/Motion_to_Dismiss_CRA_JV.pdf), p. 1 | The lines to write on are read as underscores. (48 442 555 513) |
 | A decoration is tagged as content. | 1 | [ModI-(webversion).pdf](https://github.com/codeforamerica/court.atlantaga.gov/blob/91087df926deb079ac1e132db5b19df6893d55da/pdfs/ModI-(webversion).pdf), p. 1 | The line for the signature is read as underscores. (348 85 579 98) |
-| The name of a form field does not say what belongs into it. | 1 | [annotation-button-widget.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/annotation-button-widget.pdf), p. 1 | All radio buttons have the same name, a technical one. (21 598 193 662) |
-| The name of a form field does not say what belongs into it. | 2 | [testPDF_XFA_govdocs1_258578.pdf](https://github.com/apache/tika/blob/67c71c1e8724d951ff2190a8f5e9940fcb825a0b/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDF_XFA_govdocs1_258578.pdf), p. 1 | The fields for the names of the teachers are called 1 to 5. (53 360 216 443)<br>DropDownList1 is the field for the program. (164 246 440 263) |
 | The rows or columns of a table are not those that the page shows. | 1 | [iron-ore-q2-q3-2013.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/Documents/iron-ore-q2-q3-2013.pdf), p. 7 | Each line of a cell is a row of its own. (38 154 561 807) |
 | The rows or columns of a table are not those that the page shows. | 1 | [9789240093362-eng.pdf](https://github.com/WorldHealthOrganization/who-iris/blob/bc7e22c3f6ee56bcf59b4f9a24edfa34df8ab707/uploads/9789240093362-eng/9789240093362-eng.pdf), p. 36 | Four rows have no cell for the symbol, so the name is below “Symbol”. (57 84 539 376) |
 | The rows or columns of a table are not those that the page shows. | 1 | [TechFAR Handbook_2014-08-07.pdf](https://github.com/usds/techfar-hub-website-v3/blob/963cb7aa835bff3556c555f657e73877cd1116f4/tech-far-hub/static/assets/files/TechFAR%20Handbook_2014-08-07.pdf), p. 27 | The cells with the numbers do not say that they are for two rows. (66 124 543 679) |
@@ -534,7 +532,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-30 |  | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 548 of 548 | 19 of 70 | 102 of 144 | 259 of 364 |
+| 2026-12-30 |  | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 552 of 552 | 19 of 70 | 102 of 144 | 262 of 364 |
+| 2026-12-30 | [undefined](https://github.com/nullptrerror/pave-core/commit/92f903b) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 548 of 548 | 19 of 70 | 102 of 144 | 259 of 364 |
 | 2026-12-30 | [Report private-use and U+FFFD /ActualText plus unlabelled LBody and mid-text private-use symbols](https://github.com/nullptrerror/pave-core/commit/ad300dc) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 547 of 547 | 19 of 70 | 99 of 144 | 256 of 364 |
 | 2026-12-30 | [Locate single-item list headings in headed documents, above tables, and with empty sibling items](https://github.com/nullptrerror/pave-core/commit/29675be) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 537 of 537 | 19 of 70 | 97 of 144 | 254 of 364 |
 | 2026-12-30 | [Warn when form fields are read before their labels or bottom to top](https://github.com/nullptrerror/pave-core/commit/fe5f476) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 533 of 533 | 19 of 70 | 96 of 144 | 252 of 364 |
