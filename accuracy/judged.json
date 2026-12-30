@@ -417,6 +417,16 @@
       {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/225188.pdf","page":1,"bounds":[81,642,509,652],"element":"Sect/Normal[6]","is":"right"},
       {"file":"openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/225189.pdf","page":1,"bounds":[54,674,506,684],"element":"Sect/Body Text 2[5]","is":"right"}
     ],
+    "reading-order/fields-before-labels": [
+      {"file":"SuffolkLITLab/massaccess/html_output/2021-07-22_17.10/pdfs/Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf","page":1,"bounds":[26,60,593,780],"element":"Document/Page[1]/Sect[1]/Div[1]/Form","is":"right"},
+      {"file":"SuffolkLITLab/massaccess/html_output/2021-07-20_30.00/pdfs/Motion_to_Dismiss_CRA_JV.pdf","page":1,"bounds":[48,120,211,598],"element":"Document/Page/Sect[3]/Sect/Div[8]/Form","is":"right"},
+      {"file":"SuffolkLITLab/massaccess/html_output/2020-10-31_22.43/pdfs/Notice_of_Limited_Appearance.pdf","page":1,"bounds":[20,61,592,604],"element":"Document/Page/Sect[2]/Div[2]/Form","is":"right"},
+      {"file":"w3c/wcag/working-examples/pdf-submit-button/submit-button-js.pdf","page":1,"bounds":[103,557,443,633],"element":"Document/P[3]/Form","is":"right"},
+      {"file":"SuffolkLITLab/massaccess/html_output/2021-07-22_17.10/pdfs/Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf","page":2,"bounds":[100,112,567,666],"element":"Document/Page[2]/Sect[1]/Sect[1]/Div[1]/Form","is":"right"}
+    ],
+    "reading-order/fields-upwards": [
+      {"file":"apache/tika/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDF_XFA_govdocs1_258578.pdf","page":1,"bounds":[252,360,363,443],"element":"Document/Article/Story[6]/NormalParagraphStyle[6]/Span/Form[1]","is":"right"}
+    ],
     "reading-order/upwards": [
       {"file":"UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/path_ext_oddeven.pdf","page":1,"bounds":[467,653,496,664],"element":"Document/Textbox[3]/P","is":"wrong","why":"Labels in a drawing, which have no order from the top to the bottom."},
       {"file":"etalab/site-aic-v2/site/static/img/quelques-chiffres-clés-des-défis-eig.pdf","page":6,"bounds":[535,172,549,186],"element":"Slide[6]/Chart/Textbox[8]/P","is":"wrong","why":"The values of a bar chart, which have no order from the top to the bottom."},

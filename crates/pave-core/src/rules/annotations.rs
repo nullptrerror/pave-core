@@ -468,7 +468,7 @@ fn full_name(ctx: &ValidationContext, field: &Dictionary, above: &str) -> String
 }
 
 /// The name of the field that a widget belongs to.
-fn widget_name(ctx: &ValidationContext, widget: &Dictionary) -> Option<String> {
+pub(crate) fn widget_name(ctx: &ValidationContext, widget: &Dictionary) -> Option<String> {
     let levels: Vec<_> = field_levels(ctx.doc, widget).collect();
     let above = levels.into_iter().rev();
     let name = above.fold(String::new(), |above, field| full_name(ctx, field, &above));

@@ -107,6 +107,7 @@
     "file-syntax/marked-content-repeated": 4,
     "font-subset/cidset-extra": 4,
     "page-language/private": 4,
+    "reading-order/fields-before-labels": 4,
     "xfa-form/dynamic": 4,
     "content-tagging/untagged-shading": 3,
     "file-syntax/content-stream": 3,
@@ -151,6 +152,7 @@
     "page-language/malformed": 1,
     "parent-tree/entry-missing": 1,
     "part-language/private": 1,
+    "reading-order/fields-upwards": 1,
     "role-map-meaning/caption": 1
   }
 }

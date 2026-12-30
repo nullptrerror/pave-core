@@ -3,7 +3,7 @@
 
 //! Pages whose tags are in the wrong order, and pages that have more than one good order.
 use super::builder::{pdf_str, rect, text_string, Doc};
-use lopdf::{dictionary, ObjectId};
+use lopdf::{dictionary, Object, ObjectId, Stream};
 
 /// Texts from top to bottom, each with its type.
 const STEPS: [(&str, &str); 6] = [
@@ -411,5 +411,325 @@ pub fn beside_each_other() -> Vec<u8> {
             );
         }
     }
+    d.finish()
+}
+
+/// Adds a visible, bordered widget wrapped in a `Form` element under `parent`.
+#[allow(clippy::too_many_arguments)]
+fn widget_field(
+    d: &mut Doc,
+    parent: Option<ObjectId>,
+    page: usize,
+    ft: &str,
+    ff: Option<i64>,
+    name: &str,
+    tu: &str,
+    box_rect: [f32; 4],
+    caption: Option<&str>,
+) -> ObjectId {
+    let form = d.elem(parent, "Form");
+    let w = (box_rect[2] - box_rect[0]).max(1.0);
+    let h = (box_rect[3] - box_rect[1]).max(1.0);
+    let ap_ops = format!("/Tx BMC 0 G 0.5 0.5 {} {} re S EMC", w - 1.0, h - 1.0);
+    let ap = d.d.add_object(Stream::new(
+        dictionary! {
+            "Type" => "XObject",
+            "Subtype" => "Form",
+            "BBox" => vec![0.into(), 0.into(), Object::Real(w as f64), Object::Real(h as f64)],
+        },
+        ap_ops.into_bytes(),
+    ));
+    let mut mk = dictionary! { "BC" => vec![0.into()] };
+    if let Some(ca) = caption {
+        mk.set("CA", text_string(ca));
+    }
+    let mut dict = dictionary! {
+        "Subtype" => "Widget",
+        "FT" => ft,
+        "T" => text_string(name),
+        "TU" => text_string(tu),
+        "Rect" => rect(box_rect),
+        "F" => 4,
+        "DA" => text_string("/F1 12 Tf 0 g"),
+        "MK" => mk,
+        "AP" => dictionary! { "N" => ap },
+    };
+    if let Some(flags) = ff {
+        dict.set("Ff", flags);
+    }
+    let id = d.annot(page, dict, Some(form));
+    d.fields.push(id.into());
+    form
+}
+
+/// Form fields tagged before their labels (left and above) and columns of fields tagged from
+/// bottom to top (including on a rotated page).
+pub fn form_fields() -> Vec<u8> {
+    let mut d = Doc::new();
+
+    // Page 1: three text fields tagged before their left-hand labels.
+    let h1 = d.elem(None, "H1");
+    d.text(h1, 0, 72.0, 730.0, 18.0, "Registration form");
+    for (name, tu, y) in [
+        ("first_name", "First name", 660.0),
+        ("last_name", "Last name", 630.0),
+        ("email", "Email address", 600.0),
+    ] {
+        let p = d.elem(None, "P");
+        widget_field(
+            &mut d,
+            Some(p),
+            0,
+            "Tx",
+            None,
+            name,
+            tu,
+            [180.0, y, 340.0, y + 18.0],
+            None,
+        );
+    }
+    let labels = d.elem(None, "P");
+    // Split the required asterisk from the first label text to test same-line merging.
+    d.text(labels, 0, 72.0, 664.0, 12.0, "*");
+    d.text(labels, 0, 79.2, 664.0, 12.0, "First name:");
+    d.text(labels, 0, 72.0, 634.0, 12.0, "*Last name:");
+    d.text(labels, 0, 72.0, 604.0, 12.0, "*Email address:");
+
+    // Page 2: three text fields tagged before their above-box labels.
+    let page = d.add_page();
+    let h2 = d.elem(None, "H2");
+    d.text(h2, page, 72.0, 730.0, 14.0, "Contact details");
+    for (name, tu, y) in [
+        ("street", "Street", 660.0),
+        ("city", "City", 610.0),
+        ("postal", "Postal code", 560.0),
+    ] {
+        let p = d.elem(None, "P");
+        widget_field(
+            &mut d,
+            Some(p),
+            page,
+            "Tx",
+            None,
+            name,
+            tu,
+            [72.0, y, 272.0, y + 18.0],
+            None,
+        );
+    }
+    for (label, y) in [
+        ("STREET ADDRESS", 682.0),
+        ("CITY", 632.0),
+        ("POSTAL CODE", 582.0),
+    ] {
+        d.para(None, page, y, label);
+    }
+
+    // Page 3: four fields in a single column tagged from bottom to top.
+    let page = d.add_page();
+    let h2 = d.elem(None, "H2");
+    d.text(h2, page, 72.0, 730.0, 14.0, "Class rooms");
+    for (name, tu, y) in [
+        ("room4", "Room 4", 560.0),
+        ("room3", "Room 3", 590.0),
+        ("room2", "Room 2", 620.0),
+        ("room1", "Room 1", 650.0),
+    ] {
+        let p = d.elem(None, "P");
+        widget_field(
+            &mut d,
+            Some(p),
+            page,
+            "Tx",
+            None,
+            name,
+            tu,
+            [180.0, y, 300.0, y + 18.0],
+            None,
+        );
+    }
+
+    // Page 4: three fields in a column tagged bottom-to-top on a /Rotate 90 page.
+    let page = d.add_page();
+    turn(&mut d, page);
+    let h2 = d.elem(None, "H2");
+    text_up(&mut d, h2, page, 72, 100, "Schedule");
+    for (name, tu, x) in [
+        ("slot3", "Slot 3", 200.0),
+        ("slot2", "Slot 2", 170.0),
+        ("slot1", "Slot 1", 140.0),
+    ] {
+        let p = d.elem(None, "P");
+        widget_field(
+            &mut d,
+            Some(p),
+            page,
+            "Tx",
+            None,
+            name,
+            tu,
+            [x, 100.0, x + 18.0, 220.0],
+            None,
+        );
+    }
+
+    d.finish()
+}
+
+/// Valid look-alike forms that must not trigger form reading-order warnings.
+pub fn form_controls() -> Vec<u8> {
+    let mut d = Doc::new();
+
+    // Page 1: left-labelled text fields in order, checkboxes before right-hand labels, and a push
+    // button followed by a note.
+    let h1 = d.elem(None, "H1");
+    d.text(h1, 0, 72.0, 730.0, 18.0, "Membership form");
+    for (label, name, tu, y) in [
+        ("First name:", "ctrl_first", "First name", 660.0),
+        ("Last name:", "ctrl_last", "Last name", 630.0),
+        ("Email:", "ctrl_email", "Email address", 600.0),
+    ] {
+        let p = d.elem(None, "P");
+        d.text(p, 0, 72.0, y + 4.0, 12.0, label);
+        widget_field(
+            &mut d,
+            Some(p),
+            0,
+            "Tx",
+            None,
+            name,
+            tu,
+            [180.0, y, 340.0, y + 18.0],
+            None,
+        );
+    }
+    for (label, name, tu, y) in [
+        ("Newsletter", "cb_news", "Receive newsletter", 550.0),
+        ("Events", "cb_events", "Receive event notices", 525.0),
+        ("Updates", "cb_updates", "Receive updates", 500.0),
+    ] {
+        let p = d.elem(None, "P");
+        widget_field(
+            &mut d,
+            Some(p),
+            0,
+            "Btn",
+            None,
+            name,
+            tu,
+            [72.0, y, 86.0, y + 14.0],
+            None,
+        );
+        d.text(p, 0, 96.0, y + 2.0, 12.0, label);
+    }
+    let btn_p = d.elem(None, "P");
+    widget_field(
+        &mut d,
+        Some(btn_p),
+        0,
+        "Btn",
+        Some(1 << 16),
+        "submit_btn",
+        "Submit form",
+        [180.0, 440.0, 260.0, 462.0],
+        Some("Submit"),
+    );
+    d.para(None, 0, 445.0, "Send form:");
+
+    // Page 2: two columns of above-labelled fields (jumping from col 1 bottom to col 2 top) plus
+    // an instruction paragraph directly below the fields.
+    let page = d.add_page();
+    let h2 = d.elem(None, "H2");
+    d.text(h2, page, 72.0, 730.0, 14.0, "Address columns");
+    for (col_x, prefix) in [(72.0, "home"), (320.0, "work")] {
+        for (i, (label, y)) in [("STREET", 660.0), ("CITY", 610.0), ("POSTAL", 560.0)]
+            .into_iter()
+            .enumerate()
+        {
+            let p = d.elem(None, "P");
+            d.text(p, page, col_x, y + 22.0, 10.0, label);
+            widget_field(
+                &mut d,
+                Some(p),
+                page,
+                "Tx",
+                None,
+                &format!("{prefix}_{i}"),
+                &format!("{prefix} {label}"),
+                [col_x, y, col_x + 168.0, y + 18.0],
+                None,
+            );
+        }
+    }
+    d.para(None, page, 536.0, "Sign and return within ten days.");
+
+    // Page 3: a Table of form fields (like a tax-form dependents table) followed by prose.
+    let page = d.add_page();
+    let h2 = d.elem(None, "H2");
+    d.text(h2, page, 72.0, 730.0, 14.0, "Household members");
+    let table = d.elem(None, "Table");
+    let header_row = d.elem(Some(table), "TR");
+    for (col_x, title) in [(72.0, "Name"), (272.0, "Age")] {
+        let th = d.elem(Some(header_row), "TH");
+        d.set(th, "A", dictionary! { "O" => "Table", "Scope" => "Column" });
+        d.text(th, page, col_x, 690.0, 12.0, title);
+    }
+    for row_idx in 0..3 {
+        let tr = d.elem(Some(table), "TR");
+        let y = 660.0 - 28.0 * row_idx as f32;
+        for (col_x, w, kind) in [(72.0, 180.0, "name"), (272.0, 80.0, "age")] {
+            let td = d.elem(Some(tr), "TD");
+            widget_field(
+                &mut d,
+                Some(td),
+                page,
+                "Tx",
+                None,
+                &format!("member_{row_idx}_{kind}"),
+                &format!("Member {} {kind}", row_idx + 1),
+                [col_x, y, col_x + w, y + 18.0],
+                None,
+            );
+        }
+    }
+    d.para(None, page, 560.0, "Attach another sheet if needed.");
+
+    // Page 4: fields followed only by decorative underscores (non-alphanumeric) and a single
+    // checkbox-before-left-label pair with zero intervening widgets.
+    let page = d.add_page();
+    let h2 = d.elem(None, "H2");
+    d.text(h2, page, 72.0, 730.0, 14.0, "Signatures");
+    for (i, y) in [660.0, 620.0, 580.0].into_iter().enumerate() {
+        let p = d.elem(None, "P");
+        widget_field(
+            &mut d,
+            Some(p),
+            page,
+            "Tx",
+            None,
+            &format!("sig_{i}"),
+            &format!("Signature {}", i + 1),
+            [180.0, y, 360.0, y + 18.0],
+            None,
+        );
+    }
+    let rules = d.elem(None, "P");
+    for y in [662.0, 622.0, 582.0] {
+        d.text(rules, page, 72.0, y, 12.0, "________");
+    }
+    let pair = d.elem(None, "P");
+    widget_field(
+        &mut d,
+        Some(pair),
+        page,
+        "Btn",
+        None,
+        "agree_cb",
+        "I agree",
+        [180.0, 520.0, 194.0, 534.0],
+        None,
+    );
+    d.text(pair, page, 120.0, 522.0, 12.0, "Agree:");
+
     d.finish()
 }

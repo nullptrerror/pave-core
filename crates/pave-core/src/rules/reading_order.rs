@@ -6,11 +6,15 @@
 //! margins and boxes give a page more than one good order, so this only asks for a look.
 
 use crate::collector::IssueCollector;
-use crate::content_model::{union, LeafKind, PageContent};
+use crate::content_model::{union, union_all, LeafKind, PageContent};
+use crate::context::ValidationContext;
 use crate::fasthash::{FastMap, FastSet};
 use crate::models::{quoted, Bounds, Occurrence};
+use crate::pdf_utils::{get_dict_entry, get_rect_resolved, get_str, inherited_field_entry};
+use crate::rules::annotations::{is_type, shown_on_page, widget_name};
 use crate::rules::artifacted::text;
 use crate::rules::lists::start_of_text;
+use crate::rules::paragraphs::is_from_right;
 use crate::structure_model::{ContentRef, Element, Kid, StructureModel};
 
 const WCAG: &[&str] = &["wcag"];
@@ -18,6 +22,10 @@ const WCAG: &[&str] = &["wcag"];
 const LEAST: usize = 2;
 /// How many blocks before a block are looked at for the one that is above or below it.
 const BEFORE: usize = 8;
+/// Maximum display length for field and label snippets in form reading-order contexts.
+const LABEL_SNIPPET_CHARS: usize = 40;
+/// Field flag bit for a push button (ISO 32000-1, Table 226, bit 17).
+const PUSH_BUTTON: i64 = 1 << 16;
 
 /// The text that one paragraph, heading or the like has in one place of a page.
 struct Block {
@@ -37,13 +45,17 @@ enum Step {
 }
 
 pub fn check_reading_order(
+    ctx: &ValidationContext,
     model: &StructureModel,
     pages: &[PageContent],
-    part: u32,
     collector: &mut IssueCollector,
 ) {
     // The clause about the order of the tags is one of PDF/UA-1.
-    let standards: &[&str] = if part == 1 { &["pdfua", "wcag"] } else { WCAG };
+    let standards: &[&str] = if ctx.part == 1 {
+        &["pdfua", "wcag"]
+    } else {
+        WCAG
+    };
     for (page, blocks) in pages.iter().zip(blocks(model, pages)) {
         for (at, side) in blocks.iter().enumerate() {
             if let Some(beside) = late_sidebar(model, &blocks, at) {
@@ -90,6 +102,655 @@ pub fn check_reading_order(
             place.about(context),
         );
     }
+    check_form_reading_order(ctx, model, pages, standards, collector);
+}
+
+/// A tagged text line on a page, in visual reading coordinates (`bounds`) and page space (`place`).
+struct FormTextLine {
+    order: usize,
+    block: usize,
+    table: Option<usize>,
+    bounds: Bounds,
+    place: Bounds,
+    text: String,
+    is_from_right: bool,
+}
+
+/// A visible tagged form widget on a page, in visual reading coordinates (`bounds`) and page space.
+struct FormWidget {
+    order: usize,
+    element: usize,
+    table: Option<usize>,
+    bounds: Bounds,
+    place: Bounds,
+    is_push_button: bool,
+    name: Option<String>,
+}
+
+enum FormItem {
+    Text(FormTextLine),
+    Widget(FormWidget),
+}
+
+/// Checks tagged form fields on each page for two unambiguous reading-order defects:
+/// 1. `reading-order/fields-before-labels`: multiple input fields read before their visual labels
+///    (left or directly above) with at least one other field intervening.
+/// 2. `reading-order/fields-upwards`: three or more input fields in a single column read from the
+///    bottom to the top without intervening text.
+fn check_form_reading_order(
+    ctx: &ValidationContext,
+    model: &StructureModel,
+    pages: &[PageContent],
+    standards: &[&str],
+    collector: &mut IssueCollector,
+) {
+    if !model.elements.iter().any(|e| e.mapped == "Form") {
+        return;
+    }
+    let page_items = collect_form_items(ctx, model, pages);
+    for (page, items) in pages.iter().zip(page_items) {
+        let mut texts: Vec<&FormTextLine> = Vec::new();
+        let mut widgets: Vec<&FormWidget> = Vec::new();
+        for item in &items {
+            match item {
+                FormItem::Text(line) if line.text.chars().any(char::is_alphanumeric) => {
+                    texts.push(line);
+                }
+                FormItem::Text(_) => {}
+                FormItem::Widget(widget) if !widget.is_push_button => widgets.push(widget),
+                FormItem::Widget(_) => {}
+            }
+        }
+        if widgets.len() < LEAST {
+            continue;
+        }
+        check_fields_before_labels(page.page_number, &texts, &widgets, standards, collector);
+        check_fields_upwards(page.page_number, &texts, &widgets, standards, collector);
+    }
+}
+
+/// Whether an element is skipped when collecting text and widgets for form reading order.
+/// Unlike [`can_stand_anywhere`], this descends into `Form` and `Table` while tracking the
+/// enclosing table so labels and fields inside a table never pair with content outside it.
+fn skipped_for_forms(element: &Element) -> bool {
+    element.role == "Chart"
+        || matches!(
+            element.mapped.as_str(),
+            "Figure" | "Formula" | "Caption" | "Note" | "FENote" | "Aside" | "Annot" | "Artifact"
+        )
+}
+
+/// Collects tagged text lines and visible `Form` widgets per page in structure-tree tag order.
+fn collect_form_items(
+    ctx: &ValidationContext,
+    model: &StructureModel,
+    pages: &[PageContent],
+) -> Vec<Vec<FormItem>> {
+    let numbers: FastMap<u32, usize> = pages.iter().map(|page| page.page_number).zip(0..).collect();
+    let mut per_page: Vec<Vec<FormItem>> = pages.iter().map(|_| Vec::new()).collect();
+    let mut next_order: Vec<usize> = vec![0; pages.len()];
+    let mut seen_sequences: FastSet<*const usize> = Default::default();
+    let mut seen_widgets: FastSet<lopdf::ObjectId> = Default::default();
+
+    struct WalkFrame {
+        index: usize,
+        next: usize,
+        block: usize,
+        table: Option<usize>,
+        form: Option<usize>,
+    }
+
+    let mut open: Vec<WalkFrame> = Vec::new();
+    for &root in &model.roots {
+        let el = &model.elements[root];
+        if skipped_for_forms(el) {
+            continue;
+        }
+        let table = (el.mapped == "Table").then_some(root);
+        let form = (el.mapped == "Form").then_some(root);
+        open.push(WalkFrame {
+            index: root,
+            next: 0,
+            block: root,
+            table,
+            form,
+        });
+        while let Some(WalkFrame {
+            index,
+            next,
+            block,
+            table,
+            form,
+        }) = open.pop()
+        {
+            let element = &model.elements[index];
+            let Some(kid) = element.kids.get(next) else {
+                continue;
+            };
+            open.push(WalkFrame {
+                index,
+                next: next + 1,
+                block,
+                table,
+                form,
+            });
+            let content = match *kid {
+                Kid::Element(kid) => {
+                    let child = &model.elements[kid];
+                    if !skipped_for_forms(child) {
+                        let child_block = if is_in_a_line(&child.mapped) {
+                            block
+                        } else {
+                            kid
+                        };
+                        let child_table = if child.mapped == "Table" {
+                            Some(kid)
+                        } else {
+                            table
+                        };
+                        let child_form = if child.mapped == "Form" {
+                            Some(kid)
+                        } else {
+                            form
+                        };
+                        open.push(WalkFrame {
+                            index: kid,
+                            next: 0,
+                            block: child_block,
+                            table: child_table,
+                            form: child_form,
+                        });
+                    }
+                    continue;
+                }
+                Kid::Content(ci) => &element.content[ci],
+            };
+            match content {
+                ContentRef::Mcid {
+                    page: Some(page_num),
+                    stream,
+                    mcid,
+                    ..
+                } => {
+                    let Some(&page_idx) = numbers.get(page_num) else {
+                        continue;
+                    };
+                    let page = &pages[page_idx];
+                    let stream = stream.map(|(n, g)| format!("{n}:{g}"));
+                    let Some(leaves) = page
+                        .sequences
+                        .get(&(stream, *mcid))
+                        .filter(|leaves| seen_sequences.insert(leaves.as_ptr()))
+                    else {
+                        continue;
+                    };
+                    add_form_lines(
+                        page,
+                        leaves,
+                        block,
+                        table,
+                        &mut next_order[page_idx],
+                        &mut per_page[page_idx],
+                    );
+                }
+                ContentRef::Objr {
+                    page: Some(page_num),
+                    object,
+                    ..
+                } => {
+                    let Some(form_elem) = form else {
+                        continue;
+                    };
+                    if !seen_widgets.insert(*object) {
+                        continue;
+                    }
+                    let Some(&page_idx) = numbers.get(page_num) else {
+                        continue;
+                    };
+                    let Some(&page_id) = ctx.pages.get(page_num) else {
+                        continue;
+                    };
+                    let Ok(annot) = ctx.doc.get_dictionary(*object) else {
+                        continue;
+                    };
+                    if !is_type(ctx.doc, annot, b"Widget") || !shown_on_page(ctx, annot, page_id) {
+                        continue;
+                    }
+                    let Some(rect) = get_dict_entry(ctx.doc, annot, b"Rect")
+                        .and_then(|r| get_rect_resolved(ctx.doc, r))
+                    else {
+                        continue;
+                    };
+                    let place = Bounds::new(rect[0], rect[1], rect[2], rect[3]).in_order();
+                    if place.width() <= 0.0 || place.height() <= 0.0 {
+                        continue;
+                    }
+                    let bounds = turned(&place, pages[page_idx].rotation);
+                    let is_push_button = inherited_field_entry(ctx.doc, annot, b"FT")
+                        .and_then(|o| o.as_name().ok())
+                        == Some(b"Btn")
+                        && inherited_field_entry(ctx.doc, annot, b"Ff")
+                            .and_then(|o| o.as_i64().ok())
+                            .unwrap_or(0)
+                            & PUSH_BUTTON
+                            != 0;
+                    let name = field_display_name(ctx, annot);
+                    let order = next_order[page_idx];
+                    next_order[page_idx] += 1;
+                    per_page[page_idx].push(FormItem::Widget(FormWidget {
+                        order,
+                        element: form_elem,
+                        table,
+                        bounds,
+                        place,
+                        is_push_button,
+                        name,
+                    }));
+                }
+                _ => {}
+            }
+        }
+    }
+    per_page
+}
+
+/// Appends tagged text lines from a marked-content sequence, merging adjacent strings on the same
+/// visual baseline inside the same block and table (e.g. `"*"` + `"First name:"`).
+fn add_form_lines(
+    page: &PageContent,
+    leaves: &[usize],
+    block: usize,
+    table: Option<usize>,
+    next_order: &mut usize,
+    items: &mut Vec<FormItem>,
+) {
+    let leaves = leaves.iter().map(|&leaf| &page.leaves[leaf]);
+    let texts = leaves.filter(|leaf| leaf.kind == LeafKind::Text && !leaf.artifact);
+    for (leaf, i) in texts.flat_map(|leaf| (0..leaf.string_count()).map(move |i| (leaf, i))) {
+        let raw: String = text(leaf, i).collect();
+        let non_ws = raw.chars().filter(|c| !c.is_whitespace()).take(2).count();
+        if non_ws == 0 {
+            continue;
+        }
+        let Some(place) = leaf.bounds(i).map(Bounds::in_order) else {
+            continue;
+        };
+        let line = turned(&place, page.rotation);
+        // Skip rotated vertical margin text whose lines run up or down the page.
+        if non_ws >= 2 && line.height() > 1.5 * line.width() {
+            continue;
+        }
+        let rtl = is_from_right(&raw);
+        let merged = if let Some(FormItem::Text(last)) = items.last_mut() {
+            let min_h = last.bounds.height().min(line.height());
+            let max_h = last.bounds.height().max(line.height());
+            let v_overlap = last.bounds.top.min(line.top) - last.bounds.bottom.max(line.bottom);
+            let dx = line.left - last.bounds.right;
+            if last.block == block
+                && last.table == table
+                && min_h > 0.0
+                && v_overlap >= 0.5 * min_h
+                && dx >= -0.5 * max_h
+                && dx <= 2.5 * max_h
+            {
+                if dx > 0.15 * max_h
+                    && !last.text.ends_with(char::is_whitespace)
+                    && !raw.starts_with(char::is_whitespace)
+                {
+                    last.text.push(' ');
+                }
+                last.text.push_str(&raw);
+                last.bounds = union(Some(last.bounds), line).unwrap_or(line);
+                last.place = union(Some(last.place), place).unwrap_or(place);
+                last.is_from_right |= rtl;
+                true
+            } else {
+                false
+            }
+        } else {
+            false
+        };
+        if !merged {
+            let order = *next_order;
+            *next_order += 1;
+            items.push(FormItem::Text(FormTextLine {
+                order,
+                block,
+                table,
+                bounds: line,
+                place,
+                text: raw,
+                is_from_right: rtl,
+            }));
+        }
+    }
+}
+
+/// Human-readable snippet of a field's `/TU` tooltip, falling back to its `/T` name.
+fn field_display_name(ctx: &ValidationContext, annot: &lopdf::Dictionary) -> Option<String> {
+    let raw = inherited_field_entry(ctx.doc, annot, b"TU")
+        .and_then(get_str)
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| widget_name(ctx, annot))?;
+    let clean = compact_snippet(&raw, LABEL_SNIPPET_CHARS);
+    (!clean.is_empty()).then_some(clean)
+}
+
+/// Collapses runs of whitespace and truncates to at most `max_chars` characters.
+fn compact_snippet(raw: &str, max_chars: usize) -> String {
+    let mut out = String::new();
+    let mut count = 0;
+    for word in raw.split_whitespace() {
+        if !out.is_empty() {
+            if count >= max_chars {
+                break;
+            }
+            out.push(' ');
+            count += 1;
+        }
+        for ch in word.chars() {
+            if count >= max_chars {
+                return out;
+            }
+            out.push(ch);
+            count += 1;
+        }
+    }
+    out
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LabelSide {
+    Left,
+    Above,
+}
+
+/// Returns the side and distance score if `text_line` sits visually to the left of (same row, LTR
+/// only) or directly above (same column) `widget`, with no intervening widget or text line.
+fn visual_label_match(
+    text_line: &FormTextLine,
+    widget: &FormWidget,
+    all_widgets: &[&FormWidget],
+    all_texts: &[&FormTextLine],
+) -> Option<(LabelSide, f64)> {
+    if text_line.table != widget.table {
+        return None;
+    }
+    let tb = &text_line.bounds;
+    let wb = &widget.bounds;
+    let mut best: Option<(LabelSide, f64)> = None;
+
+    // Left of the widget on the same horizontal row (skip RTL lines where labels sit on the right).
+    if !text_line.is_from_right && tb.left < wb.left {
+        let min_h = tb.height().min(wb.height());
+        let v_overlap = tb.top.min(wb.top) - tb.bottom.max(wb.bottom);
+        let dx = wb.left - tb.right;
+        if min_h > 0.0 && v_overlap >= 0.4 * min_h && (-4.0..=120.0).contains(&dx) {
+            let blocked_by_widget = all_widgets.iter().any(|other| {
+                other.order != widget.order
+                    && other.bounds.left >= tb.right - 2.0
+                    && other.bounds.right <= wb.left + 2.0
+                    && other.bounds.top.min(wb.top) - other.bounds.bottom.max(wb.bottom)
+                        >= 0.3 * other.bounds.height().min(wb.height())
+            });
+            let blocked_by_text = !blocked_by_widget
+                && all_texts.iter().any(|other| {
+                    other.order != text_line.order
+                        && other.bounds.left >= tb.right - 2.0
+                        && other.bounds.right <= wb.left + 2.0
+                        && other.bounds.top.min(wb.top) - other.bounds.bottom.max(wb.bottom)
+                            >= 0.4 * other.bounds.height().min(wb.height())
+                });
+            if !blocked_by_widget && !blocked_by_text {
+                best = Some((LabelSide::Left, dx.max(0.0)));
+            }
+        }
+    }
+
+    // Directly above the widget in the same horizontal column.
+    let dy = tb.bottom - wb.top;
+    let min_w = tb.width().min(wb.width());
+    let shared_x = tb.right.min(wb.right) - tb.left.max(wb.left);
+    if min_w > 0.0 && (-4.0..=28.0).contains(&dy) && shared_x >= 0.35 * min_w {
+        let blocked_by_widget = all_widgets.iter().any(|other| {
+            other.order != widget.order
+                && other.bounds.bottom >= wb.top - 2.0
+                && other.bounds.top <= tb.bottom + 2.0
+                && other.bounds.right.min(wb.right) - other.bounds.left.max(wb.left)
+                    >= 0.35 * other.bounds.width().min(wb.width())
+        });
+        let blocked_by_text = !blocked_by_widget
+            && all_texts.iter().any(|other| {
+                other.order != text_line.order
+                    && other.bounds.bottom >= wb.top - 2.0
+                    && other.bounds.top <= tb.bottom + 2.0
+                    && other.bounds.right.min(wb.right) - other.bounds.left.max(wb.left)
+                        >= 0.35 * other.bounds.width().min(wb.width())
+            });
+        if !blocked_by_widget && !blocked_by_text {
+            let score = dy.max(0.0) + 1.0;
+            if best.is_none_or(|(_, prev)| score < prev) {
+                best = Some((LabelSide::Above, score));
+            }
+        }
+    }
+
+    best
+}
+
+fn check_fields_before_labels(
+    page_number: u32,
+    texts: &[&FormTextLine],
+    widgets: &[&FormWidget],
+    standards: &[&str],
+    collector: &mut IssueCollector,
+) {
+    if texts.is_empty() {
+        return;
+    }
+    let mut has_before_left = vec![false; widgets.len()];
+    let mut has_before_above = vec![false; widgets.len()];
+    let mut claimed: FastSet<usize> = Default::default();
+    for (wi, widget) in widgets.iter().enumerate() {
+        for (ti, text_line) in texts.iter().enumerate() {
+            if text_line.order >= widget.order {
+                break;
+            }
+            if let Some((side, _)) = visual_label_match(text_line, widget, widgets, texts) {
+                match side {
+                    LabelSide::Left => has_before_left[wi] = true,
+                    LabelSide::Above => has_before_above[wi] = true,
+                }
+                claimed.insert(ti);
+            }
+        }
+    }
+    // A text line immediately to the right of a widget on the same row with no intervening widgets
+    // (such as a checkbox or radio button paired with its right-hand label) belongs to that widget
+    // and must not be claimed as a delayed left-hand label for a widget in the next column.
+    for widget in widgets {
+        for (ti, text_line) in texts.iter().enumerate() {
+            if text_line.table != widget.table || text_line.is_from_right {
+                continue;
+            }
+            let (tb, wb) = (&text_line.bounds, &widget.bounds);
+            let min_h = tb.height().min(wb.height());
+            let v_overlap = tb.top.min(wb.top) - tb.bottom.max(wb.bottom);
+            let dx = tb.left - wb.right;
+            if min_h > 0.0 && v_overlap >= 0.4 * min_h && (-4.0..=24.0).contains(&dx) {
+                let (lo, hi) = if widget.order < text_line.order {
+                    (widget.order, text_line.order)
+                } else {
+                    (text_line.order, widget.order)
+                };
+                let intervening = widgets
+                    .iter()
+                    .any(|other| other.order > lo && other.order < hi);
+                if !intervening {
+                    claimed.insert(ti);
+                }
+            }
+        }
+    }
+
+    // (widget_idx, text_idx, intervening_widget_count)
+    let mut delayed: Vec<(usize, usize, usize)> = Vec::new();
+    for (wi, widget) in widgets.iter().enumerate() {
+        if has_before_left[wi] {
+            continue;
+        }
+        let mut best: Option<(usize, f64)> = None;
+        for (ti, text_line) in texts.iter().enumerate() {
+            if text_line.order <= widget.order || claimed.contains(&ti) {
+                continue;
+            }
+            if let Some((side, dist)) = visual_label_match(text_line, widget, widgets, texts) {
+                // Text immediately above a field can be helper text or the previous row's prompt,
+                // so it suppresses another Above label but not an unclaimed Left label on the same
+                // row.
+                if side == LabelSide::Above && has_before_above[wi] {
+                    continue;
+                }
+                if best.is_none_or(|(_, prev)| dist < prev) {
+                    best = Some((ti, dist));
+                }
+            }
+        }
+        if let Some((ti, _)) = best {
+            let t_order = texts[ti].order;
+            let intervening = widgets
+                .iter()
+                .filter(|other| other.order > widget.order && other.order < t_order)
+                .count();
+            delayed.push((wi, ti, intervening));
+        }
+    }
+
+    let strict_label_orders: Vec<usize> = delayed
+        .iter()
+        .filter(|(_, _, intervening)| *intervening >= 1)
+        .map(|&(_, ti, _)| texts[ti].order)
+        .collect();
+    if strict_label_orders.len() < LEAST {
+        return;
+    }
+
+    // Include every field separated from its delayed label by another field or by another
+    // separated field's delayed label (such as the last field in a fields-then-labels block).
+    let affected: Vec<(usize, usize)> = delayed
+        .into_iter()
+        .filter(|&(wi, ti, intervening)| {
+            if intervening >= 1 {
+                return true;
+            }
+            let w_order = widgets[wi].order;
+            let t_order = texts[ti].order;
+            strict_label_orders
+                .iter()
+                .any(|&lo| lo > w_order && lo < t_order)
+        })
+        .map(|(wi, ti, _)| (wi, ti))
+        .collect();
+
+    let (first_wi, first_ti) = affected[0];
+    let first_widget = widgets[first_wi];
+    let first_label = compact_snippet(&texts[first_ti].text, LABEL_SNIPPET_CHARS);
+    let area = union_all(
+        affected
+            .iter()
+            .flat_map(|&(wi, ti)| [widgets[wi].place, texts[ti].place]),
+    );
+    let context = match first_widget.name.as_deref() {
+        Some(field_name) => format!(
+            "{} fields are read before their labels, starting with {} before {}",
+            affected.len(),
+            quoted(field_name),
+            quoted(&first_label)
+        ),
+        None => format!(
+            "{} fields are read before their labels, starting before {}",
+            affected.len(),
+            quoted(&first_label)
+        ),
+    };
+    let place = Occurrence::at(Some(page_number), area).in_element(first_widget.element);
+    collector.add_issue(
+        "reading-order/fields-before-labels",
+        "Form fields are read before their labels; a person has to check the reading order",
+        "warning",
+        standards,
+        place.about(context),
+    );
+}
+
+fn check_fields_upwards(
+    page_number: u32,
+    texts: &[&FormTextLine],
+    widgets: &[&FormWidget],
+    standards: &[&str],
+    collector: &mut IssueCollector,
+) {
+    const OVERLAP: f64 = 0.25;
+    let is_upward_step = |from: &FormWidget, to: &FormWidget| {
+        if from.table != to.table {
+            return false;
+        }
+        let has_text_between = texts
+            .iter()
+            .any(|t| t.order > from.order && t.order < to.order);
+        if has_text_between {
+            return false;
+        }
+        let (a, b) = (&from.bounds, &to.bounds);
+        let shared_x = a.right.min(b.right) - a.left.max(b.left);
+        let min_w = a.width().min(b.width());
+        if min_w <= 0.0 || shared_x < 0.5 * min_w {
+            return false;
+        }
+        let min_h = a.height().min(b.height());
+        let overlap = OVERLAP * min_h;
+        b.bottom >= a.top - overlap && b.top > a.top + overlap
+    };
+
+    let mut run_start = 0usize;
+    let mut best_run: Option<(usize, usize)> = None;
+    for i in 1..widgets.len() {
+        if is_upward_step(widgets[i - 1], widgets[i]) {
+            if i - run_start >= LEAST {
+                best_run = Some((run_start, i));
+            }
+        } else {
+            if best_run.is_some() {
+                break;
+            }
+            run_start = i;
+        }
+    }
+    let Some((start, end)) = best_run else {
+        return;
+    };
+    let run = &widgets[start..=end];
+    let area = union_all(run.iter().map(|w| w.place));
+    let context = match (run[0].name.as_deref(), run[1].name.as_deref()) {
+        (Some(from), Some(to)) => format!(
+            "{} fields in a column are read from the bottom to the top, starting from {} to {}",
+            run.len(),
+            quoted(from),
+            quoted(to)
+        ),
+        _ => format!(
+            "{} fields in a column are read from the bottom to the top",
+            run.len()
+        ),
+    };
+    let place = Occurrence::at(Some(page_number), area).in_element(run[0].element);
+    collector.add_issue(
+        "reading-order/fields-upwards",
+        "Form fields in a column are read from the bottom to the top; a person has to check the reading order",
+        "warning",
+        standards,
+        place.about(context),
+    );
 }
 
 /// A separate box lines up with a whole paragraph but interrupts the main column
@@ -349,5 +1010,150 @@ mod tests {
             assert_eq!(first.left, second.left, "{rotation}");
             assert_eq!([first.width(), first.height()], [80.0, 10.0], "{rotation}");
         }
+    }
+
+    #[test]
+    fn form_label_matching_respects_rtl_tables_and_blocking() {
+        let make_text = |order, table, bounds, text: &str| FormTextLine {
+            order,
+            block: order,
+            table,
+            bounds,
+            place: bounds,
+            text: text.to_string(),
+            is_from_right: is_from_right(text),
+        };
+        let make_widget = |order, table, bounds| FormWidget {
+            order,
+            element: order,
+            table,
+            bounds,
+            place: bounds,
+            is_push_button: false,
+            name: None,
+        };
+
+        let field = make_widget(1, None, Bounds::new(200.0, 600.0, 340.0, 618.0));
+        let ltr_left = make_text(2, None, Bounds::new(80.0, 602.0, 180.0, 616.0), "Name:");
+        let rtl_left = make_text(
+            3,
+            None,
+            Bounds::new(80.0, 602.0, 180.0, 616.0),
+            "\u{05E9}\u{05DD}:",
+        );
+        let table_left = make_text(4, Some(99), Bounds::new(80.0, 602.0, 180.0, 616.0), "Name:");
+        let below = make_text(
+            5,
+            None,
+            Bounds::new(200.0, 580.0, 300.0, 594.0),
+            "Helper note",
+        );
+        let blocker = make_widget(6, None, Bounds::new(182.0, 600.0, 196.0, 618.0));
+
+        assert_eq!(
+            visual_label_match(&ltr_left, &field, &[&field], &[&ltr_left]).map(|(s, _)| s),
+            Some(LabelSide::Left)
+        );
+        assert!(visual_label_match(&rtl_left, &field, &[&field], &[&rtl_left]).is_none());
+        assert!(visual_label_match(&table_left, &field, &[&field], &[&table_left]).is_none());
+        assert!(visual_label_match(&below, &field, &[&field], &[&below]).is_none());
+        assert!(visual_label_match(&ltr_left, &field, &[&field, &blocker], &[&ltr_left]).is_none());
+
+        assert_eq!(compact_snippet("  First \n\t  name:  ", 40), "First name:");
+        assert_eq!(compact_snippet("abcdefghij", 5), "abcde");
+    }
+
+    #[test]
+    fn adjacent_right_checkbox_label_is_not_claimed_by_next_column() {
+        let widgets = [
+            FormWidget {
+                order: 0,
+                element: 1,
+                table: None,
+                bounds: Bounds::new(335.0, 500.0, 343.0, 508.0),
+                place: Bounds::new(335.0, 500.0, 343.0, 508.0),
+                is_push_button: false,
+                name: Some("Col2 A".into()),
+            },
+            FormWidget {
+                order: 2,
+                element: 2,
+                table: None,
+                bounds: Bounds::new(335.0, 480.0, 343.0, 488.0),
+                place: Bounds::new(335.0, 480.0, 343.0, 488.0),
+                is_push_button: false,
+                name: Some("Col2 B".into()),
+            },
+            FormWidget {
+                order: 4,
+                element: 3,
+                table: None,
+                bounds: Bounds::new(18.0, 500.0, 26.0, 508.0),
+                place: Bounds::new(18.0, 500.0, 26.0, 508.0),
+                is_push_button: false,
+                name: Some("Col1 A".into()),
+            },
+            FormWidget {
+                order: 6,
+                element: 4,
+                table: None,
+                bounds: Bounds::new(18.0, 480.0, 26.0, 488.0),
+                place: Bounds::new(18.0, 480.0, 26.0, 488.0),
+                is_push_button: false,
+                name: Some("Col1 B".into()),
+            },
+        ];
+        let texts = [
+            FormTextLine {
+                order: 1,
+                block: 1,
+                table: None,
+                bounds: Bounds::new(349.0, 499.0, 500.0, 510.0),
+                place: Bounds::new(349.0, 499.0, 500.0, 510.0),
+                text: "Right option A".into(),
+                is_from_right: false,
+            },
+            FormTextLine {
+                order: 3,
+                block: 2,
+                table: None,
+                bounds: Bounds::new(349.0, 479.0, 500.0, 490.0),
+                place: Bounds::new(349.0, 479.0, 500.0, 490.0),
+                text: "Right option B".into(),
+                is_from_right: false,
+            },
+            FormTextLine {
+                order: 5,
+                block: 3,
+                table: None,
+                bounds: Bounds::new(32.0, 499.0, 275.0, 510.0),
+                place: Bounds::new(32.0, 499.0, 275.0, 510.0),
+                text: "Left option A".into(),
+                is_from_right: false,
+            },
+            FormTextLine {
+                order: 7,
+                block: 4,
+                table: None,
+                bounds: Bounds::new(32.0, 479.0, 275.0, 490.0),
+                place: Bounds::new(32.0, 479.0, 275.0, 490.0),
+                text: "Left option B".into(),
+                is_from_right: false,
+            },
+        ];
+        let w_refs: Vec<_> = widgets.iter().collect();
+        let t_refs: Vec<_> = texts.iter().collect();
+        let mut collector = IssueCollector::with_locations(true);
+        check_fields_before_labels(1, &t_refs, &w_refs, &["pdfua", "wcag"], &mut collector);
+        let (report, _) = collector.into_report_with_ext(
+            crate::models::DocumentInfo {
+                path: None,
+                file_name: "test.pdf".into(),
+                pages: 1,
+                size_bytes: None,
+            },
+            0.0,
+        );
+        assert!(report.issues.is_empty(), "{:?}", report.issues);
     }
 }

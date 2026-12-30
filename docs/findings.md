@@ -508,6 +508,10 @@ Clauses: ISO 14289-1:2014, 7.12; Matterhorn 22-001
 
 - `reading-order/across-columns` is a warning for PDF/UA and WCAG: Lines go on after a gap like the one between two columns or in a table; a person has to check the reading order.
   **Fix:** If the page has columns there, tag the whole first column before the second one. If it is a table, tag it as one, with TR, TH and TD.
+- `reading-order/fields-before-labels` is a warning for PDF/UA and WCAG: Form fields are read before their labels; a person has to check the reading order.
+  **Fix:** Tag each label directly before the Form element of its field so screen readers announce the question before the input.
+- `reading-order/fields-upwards` is a warning for PDF/UA and WCAG: Form fields in a column are read from the bottom to the top; a person has to check the reading order.
+  **Fix:** Order the Form elements in the column from top to bottom so screen readers and the Tab key move down the form.
 - `reading-order/in-paragraph` is a warning for PDF/UA and WCAG: Text of a paragraph is read after text that it is above or in front of; a person has to check the reading order.
   **Fix:** Look at the order of the tags, and put them into the order in which a person would read the page.
 - `reading-order/sidebar` is a warning: Text in the margin is read between later paragraphs.

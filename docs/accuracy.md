@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**527 of 546 judged places are right (96.5 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
+**533 of 552 judged places are right (96.6 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -187,6 +187,8 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `paragraph-text/several` | 19 | 43 | 14 | 0 | 0 | 0 | 0 | 0 |
 | `paragraph-text/split` | 34 | 109 | 18 | 0 | 0 | 0 | 0 | 0 |
 | `reading-order/across-columns` | 2 | 3 | 3 | 0 | 0 | 1 | 0 | 0 |
+| `reading-order/fields-before-labels` | 4 | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
+| `reading-order/fields-upwards` | 1 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
 | `reading-order/upwards` | 8 | 13 | 9 | 1 | 0 | 2 | 0 | 0 |
 | `role-map-meaning/caption` | 1 | 5 | 3 | 0 | 0 | 3 | 0 | 0 |
 | `role-map-meaning/heading` | 8 | 119 | 11 | 2 | 1 | 1 | 0 | 0 |
@@ -270,21 +272,21 @@ The figures above say how often a finding is right. These say how much of what i
 
 <!-- BEGIN pages -->
 
-**PAVE finds 93 of 144 mistakes on the 30 newest pages at their place (64.6 %).** It was 88 (61.1 %) when they were drawn, before a rule could be made for them. For 10 others, it only says that the document has such a mistake. It misses 41. Pages checked by a person: 0.
+**PAVE finds 96 of 144 mistakes on the 30 newest pages at their place (66.7 %).** It was 88 (61.1 %) when they were drawn, before a rule could be made for them. For 10 others, it only says that the document has such a mistake. It misses 38. Pages checked by a person: 0.
 
 | Pages drawn on | Pages | Mistakes | Found when they were drawn | Found now | Found without the place | Missed |
 | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 93 (64.6 %) | 10 | 41 |
+| 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 96 (66.7 %) | 10 | 38 |
 | 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 77 (67.5 %) | 15 | 22 |
-| 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 80 (69.6 %) | 5 | 30 |
-| 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 93 (68.9 %) | 11 | 31 |
+| 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 81 (70.4 %) | 5 | 29 |
+| 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 94 (69.6 %) | 11 | 30 |
 
 On all these pages:
 
 | What is wrong | Mistakes | Found | Found without the place | Missed |
 | --- | --- | --- | --- | --- |
 | A heading has no heading tag. | 123 | 69 | 41 | 13 |
-| The text is read in another order than a person would. | 20 | 3 | 0 | 17 |
+| The text is read in another order than a person would. | 20 | 8 | 0 | 12 |
 | Readers get other characters than the page shows, or none. | 19 | 9 | 0 | 10 |
 | A picture with a meaning has no text. | 25 | 16 | 0 | 9 |
 | A heading tag has the wrong level, or its text is no heading or only a part of one. | 12 | 4 | 0 | 8 |
@@ -334,9 +336,9 @@ Does the report about the document name such a mistake, at any place in it? That
 | Mistakes that the report names | PAVE | veraPDF 1.30.4 |
 | --- | --- | --- |
 | The newest pages: a failure of PDF/UA | 32 of 144 | 31 of 144 |
-| The newest pages: any finding | 117 of 144 | 31 of 144 |
+| The newest pages: any finding | 120 of 144 | 31 of 144 |
 | All pages: a failure of PDF/UA | 122 of 508 | 131 of 508 |
-| All pages: any finding | 419 of 508 | 131 of 508 |
+| All pages: any finding | 424 of 508 | 131 of 508 |
 
 Only veraPDF names 3 of them: The date from which the rates apply is an artifact. ([pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2) The check boxes are only drawn, so nobody hears which one has a cross. ([150109DSP-Milw-505-90D.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/150109DSP-Milw-505-90D.pdf), p. 1) The title is an artifact. ([508_Leadership_Core_Competency_Model.pdf](https://github.com/GSA/Assets.Section508.gov/blob/c1d8f46b9cca483e744772229b91bbfcb8665381/assets/files/508_Leadership_Core_Competency_Model.pdf), p. 1)
 
@@ -367,7 +369,7 @@ veraPDF cannot read [Motion_to_Dismiss_CRA_JV.pdf](https://github.com/SuffolkLIT
 | Empty elements stand for the space between the lines. | 48 | 0 | 48 | 0 |
 | The number or sign of an item is part of its text. | 28 | 0 | 25 | 0 |
 | There is too little contrast to read the text well. | 22 | 0 | 22 | 0 |
-| The text is read in another order than a person would. | 20 | 0 | 4 | 0 |
+| The text is read in another order than a person would. | 20 | 0 | 9 | 0 |
 | The tags do not say where the paragraphs are. | 16 | 0 | 12 | 0 |
 | The header or footer of the page, or something else that nobody needs, is read as text. | 11 | 0 | 4 | 0 |
 | The text is in another language than the tags say. | 11 | 0 | 11 | 0 |
@@ -428,19 +430,14 @@ This is the list for the next rules.
 | A heading has no heading tag. | 3 | [LP-519Rev01D - Manual Procedure Illumina DNA Prep Library SOP.pdf](https://github.com/CDCgov/influenza-resources/blob/4eae18542a57d4162450f76442058ad1a8536e1f/docs/laboratory/LP-519Rev01D%20-%20Manual%20Procedure%20Illumina%20DNA%20Prep%20Library%20SOP.pdf), p. 7 | “Related Procedures”, tagged as an item of a list. (36 651 169 662)<br>“References”, tagged as an item of a list. (36 557 129 568)<br>“Attachments”, tagged as an item of a list. (36 463 135 474) |
 | A heading has no heading tag. | 1 | [TechFAR Handbook_2014-08-07.pdf](https://github.com/usds/techfar-hub-website-v3/blob/963cb7aa835bff3556c555f657e73877cd1116f4/tech-far-hub/static/assets/files/TechFAR%20Handbook_2014-08-07.pdf), p. 27 | “Use of Competition”, tagged as a list with one item. (72 691 181 704) |
 | The text is read in another order than a person would. | 1 | [ca-warn-report.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/examples/pdfs/ca-warn-report.pdf), p. 4 | In every second row, the last cell is read after the first one. (30 27 763 594) |
-| The text is read in another order than a person would. | 1 | [testPDF_XFA_govdocs1_258578.pdf](https://github.com/apache/tika/blob/67c71c1e8724d951ff2190a8f5e9940fcb825a0b/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDF_XFA_govdocs1_258578.pdf), p. 1 | All fields of the table are read before its rows, from the bottom to the top. (36 358 504 459) |
 | The text is read in another order than a person would. | 1 | [with_xfa_fields.pdf](https://github.com/Hopding/pdf-lib/blob/93dd36e85aa659a3bca09867d2d8fac172501fbe/assets/pdfs/with_xfa_fields.pdf), p. 1 | The box on the left is read in the middle of line 9. (33 296 87 423) |
 | The text is read in another order than a person would. | 1 | [RA_CI.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/RA_CI.pdf), p. 5 | The table and the picture are read after all of the text. (42 117 570 590) |
-| The text is read in another order than a person would. | 1 | [submit-button-js.pdf](https://github.com/w3c/wcag/blob/d319a6c62f7fd585e4bbbf549f07a15bdeadcd71/working-examples/pdf-submit-button/submit-button-js.pdf), p. 1 | The names of three fields are read after the fields. (103 557 176 623) |
 | The text is read in another order than a person would. | 2 | [Layer pdf - 322_High_Holborn_building_Brochure.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/Documents/Layer%20pdf%20-%20322_High_Holborn_building_Brochure.pdf), p. 3 | The lines of the notes are read from the bottom to the top. (1450 1037 1628 1144)<br>All names in the box are read before all values. (1450 40 1645 420) |
 | The text is read in another order than a person would. | 2 | [ag-energy-round-up-2017-02-24.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/examples/pdfs/ag-energy-round-up-2017-02-24.pdf), p. 1 | The last header is read first. (185 567 540 578)<br>The last cell is read before the values, and the values of two weeks are swapped. (29 60 540 133) |
 | The text is read in another order than a person would. | 1 | [chrome-text-selection-markedContent.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/chrome-text-selection-markedContent.pdf), p. 1 | The labels and values of the recommendation are mixed up. (671 381 759 499) |
 | The text is read in another order than a person would. | 1 | [CompactedPDFSyntaxMatrix.pdf](https://github.com/pdf-association/safedocs/blob/68f730ab8c39204844112c499c5707b79878533b/CompactedSyntax/CompactedPDFSyntaxMatrix.pdf), p. 1 | The box is read in the middle of the legend. (506 78 811 155) |
-| The text is read in another order than a person would. | 1 | [Motion_to_Dismiss_CRA_JV.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2021-07-20_30.00/pdfs/Motion_to_Dismiss_CRA_JV.pdf), p. 1 | The end of the form is read before its start, and the title comes last. (28 23 581 763) |
 | The text is read in another order than a person would. | 1 | [9789240101197-eng.pdf](https://github.com/WorldHealthOrganization/who-iris/blob/bc7e22c3f6ee56bcf59b4f9a24edfa34df8ab707/uploads/9789240101197-eng/9789240101197-eng.pdf), p. 44 | The texts of the steps are read before “Step” and their numbers. (263 435 422 577) |
 | The text is read in another order than a person would. | 1 | [en-1646133327-The Citizens Budget for the Financial year 2021_21 FINAL.pdf](https://github.com/worldbank/budget-and-expenditure-documents/blob/5ce0a8966d6ab4ec3d2cfa933060d8a6922ed6b1/Tanzania/Budget/Initial/2022/en-1646133327-The%20Citizens%20Budget%20for%20the%20Financial%20year%202021_21%20FINAL.pdf), p. 13 | “a)” is read after its items. (30 544 577 673) |
-| The text is read in another order than a person would. | 1 | [Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2021-07-22_17.10/pdfs/Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf), p. 2 | All fields are read before all texts. (29 35 595 772) |
-| The text is read in another order than a person would. | 1 | [Notice_of_Limited_Appearance.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2020-10-31_22.43/pdfs/Notice_of_Limited_Appearance.pdf), p. 1 | The first three events are read after the address at the end of the form. (38 418 575 469) |
 | The text is read in another order than a person would. | 1 | [ModI-(webversion).pdf](https://github.com/codeforamerica/court.atlantaga.gov/blob/91087df926deb079ac1e132db5b19df6893d55da/pdfs/ModI-(webversion).pdf), p. 1 | Three columns are read line by line across the page. (90 653 545 721) |
 | Readers get other characters than the page shows, or none. | 1 | [testPDF_XFA_govdocs1_258578.pdf](https://github.com/apache/tika/blob/67c71c1e8724d951ff2190a8f5e9940fcb825a0b/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDF_XFA_govdocs1_258578.pdf), p. 1 | Some letters of the title are missing or out of order. (124 662 488 688) |
 | Readers get other characters than the page shows, or none. | 1 | [225189.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/225189.pdf), p. 1 | Two signs without a meaning in Unicode. (466 323 478 333) |
@@ -549,7 +546,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-29 | Check bookmark targets, active titles and sidebar order, and distinguish form blanks and slide backgrounds | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 527 of 527 | 19 of 70 | 93 of 144 | 250 of 364 |
+| 2026-12-30 | Warn when form fields are read before their labels or bottom to top | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 533 of 533 | 19 of 70 | 96 of 144 | 252 of 364 |
+| 2026-12-29 | [Check bookmark targets, active titles and sidebar order, and distinguish form blanks and slide backgrounds](https://github.com/nullptrerror/pave-core/commit/3b2a43d) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 527 of 527 | 19 of 70 | 93 of 144 | 250 of 364 |
 | 2026-12-29 | [Warn about missing internal link destinations (link-destination/missing)](https://github.com/nullptrerror/pave-core/commit/4e5a7d2) | 233 | 181 | 36 | 42 | 2089 of 2157 | 257 | 516 of 516 | 23 of 70 | 93 of 144 | 250 of 364 |
 | 2026-12-29 | [Text inside a Link tag but outside its clickable areas (link-area/partial)](https://github.com/nullptrerror/pave-core/commit/0ca833c) | 233 | 181 | 36 | 42 | 2089 of 2157 | 257 | 507 of 507 | 23 of 70 | 93 of 144 | 250 of 364 |
 | 2026-12-28 | [A notice whose only sentence is marked as decoration (artifact-text/only-sentence)](https://github.com/nullptrerror/pave-core/commit/ee40990) | 233 | 181 | 36 | 42 | 2089 of 2157 | 257 | 497 of 497 | 23 of 70 | 93 of 144 | 250 of 364 |

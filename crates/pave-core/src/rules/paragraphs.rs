@@ -586,7 +586,7 @@ fn has_word(text: &str) -> bool {
     words(text).next().is_some()
 }
 
-fn is_from_right(text: &str) -> bool {
+pub(super) fn is_from_right(text: &str) -> bool {
     let is_from_right =
         |c| matches!(c, '\u{590}'..='\u{8ff}' | '\u{fb1d}'..='\u{fdff}' | '\u{fe70}'..='\u{fefc}');
     // Such a character has more than one byte.
