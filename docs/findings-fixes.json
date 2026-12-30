@@ -59,6 +59,7 @@
     "reading-order/across-columns": "If the page has columns there, tag the whole first column before the second one. If it is a table, tag it as one, with TR, TH and TD.",
     "reading-order/fields-before-labels": "Tag each label directly before the Form element of its field so screen readers announce the question before the input.",
     "reading-order/fields-upwards": "Order the Form elements in the column from top to bottom so screen readers and the Tab key move down the form.",
+    "reading-order/list-items": "Order the LI elements in each list column from top to bottom so screen readers read every item in visual order.",
     "reading-order/sidebar": "Check which paragraph the sidebar explains. Put its tag just before or after that paragraph if the text belongs there.",
     "reading-order/table-cells": "Order the TH and TD elements in each table row from left to right (or right to left in right-to-left scripts) so screen readers follow the visual columns.",
     "reading-order": "Look at the order of the tags, and put them into the order in which a person would read the page.",

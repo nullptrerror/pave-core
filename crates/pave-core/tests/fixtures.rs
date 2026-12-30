@@ -2924,6 +2924,58 @@ fn table_cells_out_of_order_are_a_warning() {
     assert_eq!(control_report.results.wcag.status, "passed");
 }
 
+#[test]
+fn list_items_out_of_order_are_a_warning() {
+    let name = "reading-order-list-items";
+    let found = listed("reading-order/list-items", name);
+    assert_eq!(
+        found
+            .iter()
+            .map(|p| (
+                p["pageNumber"].as_i64().unwrap(),
+                p["context"].as_str().unwrap().to_string(),
+                p["element"]["path"].as_str().unwrap().to_string(),
+            ))
+            .collect::<Vec<_>>(),
+        [
+            (
+                1,
+                "\"a) Exempt taxes on:\" is read after \"1. Value Added Tax Act\", which extends below it"
+                    .to_string(),
+                "Document/L[1]/LI[2]".to_string(),
+            ),
+            (
+                2,
+                "\"2. Place the sapling upright\" is read after \"3. Backfill around roots\", which is below it"
+                    .to_string(),
+                "Document/L[2]/LI[3]".to_string(),
+            ),
+            (
+                3,
+                "\"2. Second rotated item\" is read after \"3. Third rotated item\", which is below it"
+                    .to_string(),
+                "Document/L[3]/LI[3]".to_string(),
+            ),
+        ]
+    );
+
+    let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+    let issue = report
+        .issues
+        .iter()
+        .find(|i| i.id == "reading-order/list-items")
+        .expect("reading-order/list-items issue");
+    assert_eq!(issue.status, "warning");
+    assert_eq!(issue.standards, ["pdfua", "wcag"]);
+
+    // Valid look-alike controls emit zero reading-order findings and pass PDF/UA and WCAG.
+    let controls = "reading-order-list-controls";
+    assert!(findings_of("reading-order", controls).is_empty());
+    let control_report = Scanner::scan_bytes(&build(controls), controls, None).expect("scan");
+    assert_eq!(control_report.results.pdfua.status, "passed");
+    assert_eq!(control_report.results.wcag.status, "passed");
+}
+
 /// The page and the context of each place with a finding.
 fn contexts(id: &str, name: &str) -> Vec<(i64, String)> {
     let about = |place: &serde_json::Value| {

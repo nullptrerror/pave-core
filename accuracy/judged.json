@@ -465,6 +465,9 @@
     "reading-order/fields-upwards": [
       {"file":"apache/tika/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDF_XFA_govdocs1_258578.pdf","page":1,"bounds":[252,360,363,443],"element":"Document/Article/Story[6]/NormalParagraphStyle[6]/Span/Form[1]","is":"right"}
     ],
+    "reading-order/list-items": [
+      {"file":"worldbank/budget-and-expenditure-documents/Tanzania/Budget/Initial/2022/en-1646133327-The Citizens Budget for the Financial year 2021_21 FINAL.pdf","page":13,"bounds":[30,644,228,659],"element":"Document/Textbox[1]/L/LI[2]","is":"right","why":"Item \"a) Exempt Value Added Tax on;\" sits visually above nested sub-items i.-iv. but is tagged after them."}
+    ],
     "reading-order/table-cells": [
       {"file":"jsvine/pdfplumber/examples/pdfs/ca-warn-report.pdf","page":5,"bounds":[98,225,150,236],"element":"Workbook/Worksheet/Table/TR[197]/TD[3]","is":"right"},
       {"file":"jsvine/pdfplumber/examples/pdfs/ag-energy-round-up-2017-02-24.pdf","page":1,"bounds":[287,110,310,121],"element":"Workbook/Worksheet/Table/TR[39]/TD[3]","is":"right"},

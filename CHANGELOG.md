@@ -4,6 +4,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ## Unreleased
 
+- PAVE warns when items in a single-column list are tagged out of visual top-to-bottom reading order (`reading-order/list-items`), pointing directly to the first item read after a preceding item (or nested sub-list) that lies below it in the same column while leaving multi-column, horizontal, multi-page, and column-wrapping lists alone.
 - PAVE locates more untagged headings (`heading-text/in-paragraph` and `heading-text/in-list`): recognises headings followed by a short parenthetical badge on the same line (such as `Guidance` beside `(New guidance)`) and side-by-side column headings tagged before their column bodies (such as `Guiding principles` and `Outputs`), while keeping key-value rows, running page headers, two-column tables, and corner badges quiet.
 - PAVE checks `/ActualText` replacement text against declared `/Lang` values in both `language-words/other` and `language-script/other`, reading the replacement text once per element or marked-content span instead of skipping it while still ignoring the replaced glyphs underneath.
 - PAVE also checks split sentences (`paragraph-text/split`) and merged paragraphs (`paragraph-text/several`) inside table data cells (`TD`), isolated per cell so multi-paragraph callout boxes and glossary definitions are caught without affecting header cells (`TH`) or cross-row content.

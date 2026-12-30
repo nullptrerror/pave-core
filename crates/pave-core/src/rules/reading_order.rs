@@ -104,6 +104,7 @@ pub fn check_reading_order(
     }
     check_form_reading_order(ctx, model, pages, standards, collector);
     check_table_reading_order(model, pages, standards, collector);
+    check_list_reading_order(model, pages, standards, collector);
 }
 
 /// A non-empty table cell on a single page, in visual reading coordinates (`bounds`) and page
@@ -432,6 +433,367 @@ fn first_table_row_jump(cells: &[TableCell]) -> Option<(usize, usize)> {
         }
     }
     first_leftward.filter(|_| rightward >= 1)
+}
+
+/// Visual bounds extracted for a single `LI` element across its first and last text-bearing pages.
+struct ListItemInfo {
+    element: usize,
+    first_page: usize,
+    first_line: Bounds,
+    first_page_bounds: Bounds,
+    first_page_place: Bounds,
+    last_page: usize,
+    last_line: Bounds,
+    last_page_bounds: Bounds,
+    last_page_lines: Vec<Bounds>,
+}
+
+/// Checks each `L` list for direct `LI` siblings tagged out of top-to-bottom visual reading order
+/// within the same horizontal column (ISO 14289-1, 7.2; WCAG 2.2, 1.3.2).
+///
+/// Requires at least three non-empty `LI` items and at least one normal downward step on the same
+/// page so pure bottom-to-top lists (already handled by `reading-order/upwards`), two-column
+/// lists, and horizontal inline lists are never flagged.
+fn check_list_reading_order(
+    model: &StructureModel,
+    pages: &[PageContent],
+    standards: &[&str],
+    collector: &mut IssueCollector,
+) {
+    if !model.elements.iter().any(|e| e.mapped == "L") {
+        return;
+    }
+    let numbers: FastMap<u32, usize> = pages.iter().map(|page| page.page_number).zip(0..).collect();
+    let mut item_elems: Vec<usize> = Vec::new();
+    let mut items: Vec<ListItemInfo> = Vec::new();
+    let mut seen_nodes: FastSet<usize> = Default::default();
+    let mut seen_sequences: FastSet<*const usize> = Default::default();
+    let mut elem_stack: Vec<usize> = Vec::new();
+    let mut walk_stack: Vec<(usize, usize)> = Vec::new();
+
+    for (list_idx, element) in model.elements.iter().enumerate() {
+        if element.mapped != "L" {
+            continue;
+        }
+        item_elems.clear();
+        collect_list_items(
+            model,
+            list_idx,
+            &mut item_elems,
+            &mut seen_nodes,
+            &mut elem_stack,
+        );
+        if item_elems.len() < 3 {
+            continue;
+        }
+        items.clear();
+        for &li_idx in &item_elems {
+            if let Some(info) = extract_list_item(
+                model,
+                pages,
+                &numbers,
+                li_idx,
+                &mut seen_nodes,
+                &mut seen_sequences,
+                &mut walk_stack,
+            ) {
+                items.push(info);
+            }
+        }
+        if items.len() < 3 {
+            continue;
+        }
+        let Some((prev_idx, next_idx, extends_below)) = first_list_upward_jump(&items) else {
+            continue;
+        };
+        let prev = &items[prev_idx];
+        let next = &items[next_idx];
+        let prev_text = list_item_snippet(model, prev.element, pages);
+        let next_text = list_item_snippet(model, next.element, pages);
+        let relation = if extends_below {
+            "which extends below it"
+        } else {
+            "which is below it"
+        };
+        let context = if !prev_text.is_empty() && !next_text.is_empty() {
+            format!(
+                "{} is read after {}, {relation}",
+                quoted(&next_text),
+                quoted(&prev_text)
+            )
+        } else {
+            "A list item is read after an item below it".to_string()
+        };
+        let place = Occurrence::at(
+            Some(pages[next.first_page].page_number),
+            Some(next.first_page_place),
+        )
+        .in_element(next.element);
+        collector.add_issue(
+            "reading-order/list-items",
+            "List items in a column are read out of top-to-bottom order; a person has to check the reading order",
+            "warning",
+            standards,
+            place.about(context),
+        );
+    }
+}
+
+/// Collects direct `LI` elements of `list_idx` (unwrapping `Div`/`NonStruct`), without descending
+/// into nested `L` elements.
+fn collect_list_items(
+    model: &StructureModel,
+    list_idx: usize,
+    items: &mut Vec<usize>,
+    seen: &mut FastSet<usize>,
+    stack: &mut Vec<usize>,
+) {
+    seen.clear();
+    stack.clear();
+    seen.insert(list_idx);
+    for &kid in model.elements[list_idx].kids.iter().rev() {
+        if let Kid::Element(child) = kid {
+            stack.push(child);
+        }
+    }
+    while let Some(idx) = stack.pop() {
+        if !seen.insert(idx) {
+            continue;
+        }
+        let el = &model.elements[idx];
+        match el.mapped.as_str() {
+            "LI" => items.push(idx),
+            "Div" | "NonStruct" => {
+                for &kid in el.kids.iter().rev() {
+                    if let Kid::Element(child) = kid {
+                        stack.push(child);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Human-readable snippet of a list item, joining `Lbl` and `LBody` with a space when separate.
+fn list_item_snippet(model: &StructureModel, li_idx: usize, pages: &[PageContent]) -> String {
+    let mut lbl = None;
+    let mut body = None;
+    for kid in model.kid_elements(li_idx) {
+        match model.elements[kid].mapped.as_str() {
+            "Lbl" if lbl.is_none() => {
+                let s = start_of_text(model, kid, pages, 40);
+                if !s.trim().is_empty() {
+                    lbl = Some(s);
+                }
+            }
+            "LBody" if body.is_none() => {
+                let s = start_of_text(model, kid, pages, 80);
+                if !s.trim().is_empty() {
+                    body = Some(s);
+                }
+            }
+            _ => {}
+        }
+    }
+    let raw = match (lbl, body) {
+        (Some(l), Some(b)) => format!("{} {}", l.trim(), b.trim()),
+        _ => start_of_text(model, li_idx, pages, 80),
+    };
+    compact_snippet(&raw, LABEL_SNIPPET_CHARS)
+}
+
+/// Extracts visual reading-coordinate line bounds for a single `LI` in exact forward structure
+/// order (including nested `L` sub-items, while skipping elements that `can_stand_anywhere`).
+fn extract_list_item(
+    model: &StructureModel,
+    pages: &[PageContent],
+    numbers: &FastMap<u32, usize>,
+    li_idx: usize,
+    seen_nodes: &mut FastSet<usize>,
+    seen_sequences: &mut FastSet<*const usize>,
+    stack: &mut Vec<(usize, usize)>,
+) -> Option<ListItemInfo> {
+    seen_nodes.clear();
+    seen_sequences.clear();
+    stack.clear();
+    seen_nodes.insert(li_idx);
+    stack.push((li_idx, 0));
+
+    let mut first_page: Option<usize> = None;
+    let mut first_line: Option<Bounds> = None;
+    let mut first_line_done = false;
+    let mut first_page_bounds: Option<Bounds> = None;
+    let mut first_page_place: Option<Bounds> = None;
+
+    let mut last_page: Option<usize> = None;
+    let mut last_page_bounds: Option<Bounds> = None;
+    let mut last_page_lines: Vec<Bounds> = Vec::new();
+
+    while let Some((idx, next)) = stack.pop() {
+        let element = &model.elements[idx];
+        let Some(&kid) = element.kids.get(next) else {
+            continue;
+        };
+        stack.push((idx, next + 1));
+        match kid {
+            Kid::Element(child_idx) => {
+                if !can_stand_anywhere(&model.elements[child_idx]) && seen_nodes.insert(child_idx) {
+                    stack.push((child_idx, 0));
+                }
+            }
+            Kid::Content(ci) => {
+                let ContentRef::Mcid {
+                    page: Some(page_num),
+                    stream,
+                    mcid,
+                    ..
+                } = &element.content[ci]
+                else {
+                    continue;
+                };
+                let Some(&page_idx) = numbers.get(page_num) else {
+                    continue;
+                };
+                let page = &pages[page_idx];
+                let stream = stream.map(|(n, g)| format!("{n}:{g}"));
+                let Some(leaves) = page
+                    .sequences
+                    .get(&(stream, *mcid))
+                    .filter(|leaves| seen_sequences.insert(leaves.as_ptr()))
+                else {
+                    continue;
+                };
+                for &leaf_idx in leaves {
+                    let leaf = &page.leaves[leaf_idx];
+                    if leaf.kind != LeafKind::Text || leaf.artifact {
+                        continue;
+                    }
+                    for i in 0..leaf.string_count() {
+                        let non_ws = text(leaf, i)
+                            .flat_map(str::chars)
+                            .filter(|c| !c.is_whitespace())
+                            .take(2)
+                            .count();
+                        if non_ws == 0 {
+                            continue;
+                        }
+                        let Some(rect) = visible_string_bounds(leaf, i) else {
+                            continue;
+                        };
+                        let line = turned(&rect, page.rotation);
+                        if non_ws >= 2 && line.height() > 1.5 * line.width() {
+                            continue;
+                        }
+                        let fp = *first_page.get_or_insert(page_idx);
+                        if page_idx == fp {
+                            first_page_bounds = union(first_page_bounds, line);
+                            first_page_place = union(first_page_place, rect);
+                            match &mut first_line {
+                                None => first_line = Some(line),
+                                Some(fl) if !first_line_done => {
+                                    let min_h = fl.height().min(line.height());
+                                    let v_ov = fl.top.min(line.top) - fl.bottom.max(line.bottom);
+                                    if min_h > 0.0 && v_ov >= 0.4 * min_h {
+                                        *fl = union(Some(*fl), line).unwrap_or(line);
+                                    } else {
+                                        first_line_done = true;
+                                    }
+                                }
+                                _ => {}
+                            }
+                        }
+                        if last_page != Some(page_idx) {
+                            last_page = Some(page_idx);
+                            last_page_bounds = None;
+                            last_page_lines.clear();
+                        }
+                        last_page_bounds = union(last_page_bounds, line);
+                        if let Some(prev_line) = last_page_lines.last_mut() {
+                            let min_h = prev_line.height().min(line.height());
+                            let v_ov =
+                                prev_line.top.min(line.top) - prev_line.bottom.max(line.bottom);
+                            if min_h > 0.0 && v_ov >= 0.4 * min_h {
+                                *prev_line = union(Some(*prev_line), line).unwrap_or(line);
+                                continue;
+                            }
+                        }
+                        last_page_lines.push(line);
+                    }
+                }
+            }
+        }
+    }
+
+    Some(ListItemInfo {
+        element: li_idx,
+        first_page: first_page?,
+        first_line: first_line?,
+        first_page_bounds: first_page_bounds?,
+        first_page_place: first_page_place?,
+        last_page: last_page?,
+        last_line: *last_page_lines.last()?,
+        last_page_bounds: last_page_bounds?,
+        last_page_lines,
+    })
+}
+
+/// Finds the first strict upward jump between consecutive `LI` siblings on the same page in the
+/// same horizontal column, provided the list also contains at least one normal downward step.
+fn first_list_upward_jump(items: &[ListItemInfo]) -> Option<(usize, usize, bool)> {
+    const MIN_X_OVERLAP: f64 = 0.5;
+    let mut downward = 0usize;
+    let mut first_upward: Option<(usize, usize, bool)> = None;
+    for i in 1..items.len() {
+        let prev = &items[i - 1];
+        let next = &items[i];
+        if prev.last_page != next.first_page {
+            continue;
+        }
+        let p = &prev.last_line;
+        let n = &next.first_line;
+        let min_h = p.height().min(n.height());
+        if min_h <= 0.0 {
+            continue;
+        }
+        let shared_all = prev
+            .last_page_bounds
+            .right
+            .min(next.first_page_bounds.right)
+            - prev.last_page_bounds.left.max(next.first_page_bounds.left);
+        let min_w_all = prev
+            .last_page_bounds
+            .width()
+            .min(next.first_page_bounds.width());
+        if min_w_all <= 0.0 || shared_all < MIN_X_OVERLAP * min_w_all {
+            continue;
+        }
+        if n.top <= p.bottom + 0.25 * min_h {
+            downward += 1;
+        } else if n.bottom >= p.top + 0.5 * min_h && first_upward.is_none() {
+            // Confirm `next` horizontally overlaps the lines of `prev` that sit visually below it,
+            // so a full-width opener with left-column sub-items followed by a right-column sibling
+            // is never mistaken for a same-column upward jump.
+            let jumped_over = union_all(
+                prev.last_page_lines
+                    .iter()
+                    .copied()
+                    .filter(|b| b.top <= n.bottom + 0.25 * min_h),
+            );
+            let Some(jumped_over) = jumped_over else {
+                continue;
+            };
+            let shared_jumped = jumped_over.right.min(next.first_page_bounds.right)
+                - jumped_over.left.max(next.first_page_bounds.left);
+            let min_w_jumped = jumped_over.width().min(next.first_page_bounds.width());
+            if min_w_jumped > 0.0 && shared_jumped >= MIN_X_OVERLAP * min_w_jumped {
+                let extends_below = prev.first_page == next.first_page
+                    && prev.first_line.bottom >= n.top - 0.25 * min_h;
+                first_upward = Some((i - 1, i, extends_below));
+            }
+        }
+    }
+    first_upward.filter(|_| downward >= 1)
 }
 
 /// A tagged text line on a page, in visual reading coordinates (`bounds`) and page space (`place`).

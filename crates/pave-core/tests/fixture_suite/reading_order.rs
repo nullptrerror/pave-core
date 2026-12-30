@@ -953,3 +953,244 @@ pub fn table_controls() -> Vec<u8> {
 
     d.finish()
 }
+
+/// Three pages of lists whose items are tagged out of top-to-bottom order in the same column:
+/// 1. An item (`a)`) placed after a sibling whose nested list sits visually below `a)`.
+/// 2. Two swapped items (`3.` before `2.`) inside a four-item list.
+/// 3. The same swapped-item pattern on a page with `/Rotate 90`.
+pub fn list_items() -> Vec<u8> {
+    let mut d = Doc::new();
+    let h1 = d.elem(None, "H1");
+    d.text(h1, 0, 72.0, 750.0, 18.0, "Tax summary");
+
+    // Page 1: LI[1] holds "1." plus nested i..iii below y=680; LI[2] jumps back up to "a)" at y=680.
+    let l1 = d.elem(None, "L");
+    d.set(
+        l1,
+        "A",
+        dictionary! { "O" => "List", "ListNumbering" => "Decimal" },
+    );
+    let li1 = d.elem(Some(l1), "LI");
+    let lb1 = d.elem(Some(li1), "LBody");
+    d.text(lb1, 0, 72.0, 700.0, 12.0, "1. Value Added Tax Act");
+    let sub = d.elem(Some(lb1), "L");
+    d.set(
+        sub,
+        "A",
+        dictionary! { "O" => "List", "ListNumbering" => "LowerRoman" },
+    );
+    for (i, sub_text) in [
+        "i. Imported raw minerals",
+        "ii. Livestock farming insurance",
+        "iii. Pipeline project goods",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let sli = d.elem(Some(sub), "LI");
+        let slb = d.elem(Some(sli), "LBody");
+        d.text(slb, 0, 96.0, 660.0 - 20.0 * i as f32, 12.0, sub_text);
+    }
+    let li2 = d.elem(Some(l1), "LI");
+    let lb2 = d.elem(Some(li2), "LBody");
+    d.text(lb2, 0, 72.0, 680.0, 12.0, "a) Exempt taxes on:");
+    let li3 = d.elem(Some(l1), "LI");
+    let lb3 = d.elem(Some(li3), "LBody");
+    d.text(lb3, 0, 72.0, 595.0, 12.0, "b) Amend refund rules.");
+    let li4 = d.elem(Some(l1), "LI");
+    let lb4 = d.elem(Some(li4), "LBody");
+    d.text(lb4, 0, 72.0, 570.0, 12.0, "2. Income Tax Act");
+
+    // Page 2: Swapped middle items (3. tagged before 2.) in a four-item list.
+    let p2 = d.add_page();
+    let l2 = d.elem(None, "L");
+    d.set(
+        l2,
+        "A",
+        dictionary! { "O" => "List", "ListNumbering" => "Decimal" },
+    );
+    for (y, label, body) in [
+        (700.0, "1.", "Prepare the soil"),
+        (660.0, "3.", "Backfill around roots"),
+        (680.0, "2.", "Place the sapling upright"),
+        (640.0, "4.", "Water the base thoroughly"),
+    ] {
+        let li = d.elem(Some(l2), "LI");
+        let lbl = d.elem(Some(li), "Lbl");
+        d.text(lbl, p2, 72.0, y, 12.0, label);
+        let lbody = d.elem(Some(li), "LBody");
+        d.text(lbody, p2, 96.0, y, 12.0, body);
+    }
+
+    // Page 3: Rotated 90 degrees clockwise (visual top-to-bottom runs along increasing x).
+    let p3 = d.add_page();
+    turn(&mut d, p3);
+    let l3 = d.elem(None, "L");
+    d.set(
+        l3,
+        "A",
+        dictionary! { "O" => "List", "ListNumbering" => "Decimal" },
+    );
+    for (x, text) in [
+        (72, "1. First rotated item"),
+        (132, "3. Third rotated item"),
+        (102, "2. Second rotated item"),
+        (162, "4. Fourth rotated item"),
+    ] {
+        let li = d.elem(Some(l3), "LI");
+        let lbody = d.elem(Some(li), "LBody");
+        text_up(&mut d, lbody, p3, x, 72, text);
+    }
+
+    d.finish()
+}
+
+/// Valid look-alike lists that must emit zero `reading-order` findings:
+/// 1. Properly ordered nested list.
+/// 2. Two-column list flowing from bottom of column 1 to top of column 2.
+/// 3. Horizontal inline navigation list on a single row.
+/// 4. List item with a full-width first line and left-column sub-items followed by a right-column
+///    sibling item.
+/// 5. Multi-page list continuing cleanly at the top of page 2.
+pub fn list_controls() -> Vec<u8> {
+    let mut d = Doc::new();
+    let h1 = d.elem(None, "H1");
+    d.text(h1, 0, 72.0, 760.0, 18.0, "Park guide");
+
+    // 1. Properly ordered nested list.
+    let l1 = d.elem(None, "L");
+    d.set(
+        l1,
+        "A",
+        dictionary! { "O" => "List", "ListNumbering" => "Decimal" },
+    );
+    let li1 = d.elem(Some(l1), "LI");
+    let lbl1 = d.elem(Some(li1), "Lbl");
+    d.text(lbl1, 0, 72.0, 725.0, 11.0, "1.");
+    let lb1 = d.elem(Some(li1), "LBody");
+    d.text(lb1, 0, 90.0, 725.0, 11.0, "Planting rules");
+    let sub = d.elem(Some(lb1), "L");
+    d.set(
+        sub,
+        "A",
+        dictionary! { "O" => "List", "ListNumbering" => "LowerAlpha" },
+    );
+    for (i, (lbl_t, body_t)) in [("a)", "Choose full sun"), ("b)", "Dig wide holes")]
+        .into_iter()
+        .enumerate()
+    {
+        let sli = d.elem(Some(sub), "LI");
+        let slbl = d.elem(Some(sli), "Lbl");
+        d.text(slbl, 0, 108.0, 707.0 - 16.0 * i as f32, 11.0, lbl_t);
+        let slb = d.elem(Some(sli), "LBody");
+        d.text(slb, 0, 128.0, 707.0 - 16.0 * i as f32, 11.0, body_t);
+    }
+    for (i, (lbl_t, body_t)) in [("2.", "Watering rules"), ("3.", "Pruning rules")]
+        .into_iter()
+        .enumerate()
+    {
+        let li = d.elem(Some(l1), "LI");
+        let lbl = d.elem(Some(li), "Lbl");
+        d.text(lbl, 0, 72.0, 671.0 - 18.0 * i as f32, 11.0, lbl_t);
+        let lb = d.elem(Some(li), "LBody");
+        d.text(lb, 0, 90.0, 671.0 - 18.0 * i as f32, 11.0, body_t);
+    }
+
+    // 2. Two-column list wrapping from column 1 to column 2.
+    let l2 = d.elem(None, "L");
+    d.set(
+        l2,
+        "A",
+        dictionary! { "O" => "List", "ListNumbering" => "Decimal" },
+    );
+    for (i, (x, y, lbl_t, body_t)) in [
+        (72.0, 610.0, "1.", "Oak"),
+        (72.0, 592.0, "2.", "Maple"),
+        (72.0, 574.0, "3.", "Birch"),
+        (320.0, 610.0, "4.", "Cedar"),
+        (320.0, 592.0, "5.", "Pine"),
+        (320.0, 574.0, "6.", "Spruce"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let _ = i;
+        let li = d.elem(Some(l2), "LI");
+        let lbl = d.elem(Some(li), "Lbl");
+        d.text(lbl, 0, x, y, 11.0, lbl_t);
+        let lb = d.elem(Some(li), "LBody");
+        d.text(lb, 0, x + 18.0, y, 11.0, body_t);
+    }
+
+    // 3. Horizontal inline navigation list.
+    let l3 = d.elem(None, "L");
+    for (x, text) in [
+        (72.0, "Home"),
+        (160.0, "Guides"),
+        (250.0, "Trees"),
+        (340.0, "Contact"),
+    ] {
+        let li = d.elem(Some(l3), "LI");
+        let lb = d.elem(Some(li), "LBody");
+        d.text(lb, 0, x, 530.0, 11.0, text);
+    }
+
+    // 4. Full-width opener with left-column sub-items followed by a right-column sibling item.
+    let l4 = d.elem(None, "L");
+    let c1_li = d.elem(Some(l4), "LI");
+    let c1_lb = d.elem(Some(c1_li), "LBody");
+    d.text(
+        c1_lb,
+        0,
+        72.0,
+        480.0,
+        11.0,
+        "Overview of planting zones across the northern and southern districts",
+    );
+    let c1_sub = d.elem(Some(c1_lb), "L");
+    for (i, t) in ["Northern district", "Central district"]
+        .into_iter()
+        .enumerate()
+    {
+        let sli = d.elem(Some(c1_sub), "LI");
+        let slb = d.elem(Some(sli), "LBody");
+        d.text(slb, 0, 72.0, 460.0 - 16.0 * i as f32, 11.0, t);
+    }
+    let c2_li = d.elem(Some(l4), "LI");
+    let c2_lb = d.elem(Some(c2_li), "LBody");
+    d.text(c2_lb, 0, 320.0, 460.0, 11.0, "Southern district notes");
+    let c3_li = d.elem(Some(l4), "LI");
+    let c3_lb = d.elem(Some(c3_li), "LBody");
+    d.text(c3_lb, 0, 320.0, 444.0, 11.0, "Eastern district notes");
+
+    // 5. Multi-page list continuing at the top of page 2, plus a single LI wrapping from the
+    //    bottom of column 1 to the top of column 2 across two MCIDs on page 2.
+    let p2 = d.add_page();
+    let l5 = d.elem(None, "L");
+    d.set(
+        l5,
+        "A",
+        dictionary! { "O" => "List", "ListNumbering" => "Decimal" },
+    );
+    for (page, y, lbl_t, body_t) in [
+        (0, 120.0, "1.", "End of page one"),
+        (0, 102.0, "2.", "Bottom of page one"),
+        (p2, 140.0, "3.", "Bottom of column one"),
+        (p2, 122.0, "4.", "Next item in column one"),
+    ] {
+        let li = d.elem(Some(l5), "LI");
+        let lbl = d.elem(Some(li), "Lbl");
+        d.text(lbl, page, 72.0, y, 11.0, lbl_t);
+        let lb = d.elem(Some(li), "LBody");
+        d.text(lb, page, 90.0, y, 11.0, body_t);
+    }
+    let wrap_li = d.elem(Some(l5), "LI");
+    let wrap_lbl = d.elem(Some(wrap_li), "Lbl");
+    d.text(wrap_lbl, p2, 72.0, 104.0, 11.0, "5.");
+    let wrap_lb = d.elem(Some(wrap_li), "LBody");
+    let wrap_p = d.elem(Some(wrap_lb), "P");
+    d.text(wrap_p, p2, 90.0, 104.0, 11.0, "Starts at bottom of col 1");
+    d.text(wrap_p, p2, 320.0, 720.0, 11.0, "continues at top of col 2");
+
+    d.finish()
+}
