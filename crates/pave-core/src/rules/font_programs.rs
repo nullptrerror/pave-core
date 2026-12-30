@@ -163,71 +163,160 @@ fn plain(text: &str) -> String {
     text.nfkd().collect()
 }
 
+fn check_program_group(
+    scan: &Scan<'_>,
+    fonts: &[UsedFont<'_>],
+    sources: &[Option<Source<'_>>],
+    group: &[usize],
+    limit: usize,
+) -> (Vec<(usize, Outcome)>, usize) {
+    let stream = sources[group[0]].as_ref().expect("filtered").program;
+    let data = stream.plain_content_and_completeness(limit);
+    let is_over_limit = matches!(
+        data,
+        Err(lopdf::Error::Decompress(
+            lopdf::DecompressError::MemoryLimitExceeded { .. }
+        ))
+    );
+    let data = data.ok();
+    let bytes = data.as_ref().map_or(0, |(data, _)| data.len());
+    let format = data.as_ref().and_then(|(data, _)| Format::of(data));
+    // A program that is not all there would seem to lack glyphs.
+    let program = data
+        .as_ref()
+        .filter(|(_, complete)| *complete)
+        .and_then(|(data, _)| FontProgram::parse(data))
+        .map(Program::new);
+    let mut results = Vec::with_capacity(group.len());
+    for &i in group {
+        let source = sources[i].as_ref().expect("filtered");
+        let mut outcome = match &program {
+            Some(program) => check_font(scan, &fonts[i], source, program),
+            None => Outcome {
+                findings: vec![Finding {
+                    id: "font-program/not-checked",
+                    caption: if is_over_limit {
+                        "Embedded font program is too large and was not checked"
+                    } else {
+                        "Embedded font program cannot be read and was not checked"
+                    },
+                    status: NOT_CHECKED,
+                    place: fonts[i].codes[0].place,
+                    detail: String::new(),
+                }],
+                ..Outcome::default()
+            },
+        };
+        if let Some(format) = format {
+            let place = fonts[i].codes[0].place;
+            let found = other_format(scan.doc, source, format, place);
+            outcome.findings.extend(found);
+        }
+        results.push((i, outcome));
+    }
+    (results, bytes)
+}
+
 pub fn check_font_programs(
     doc: &Document,
     pages: &[PageContent],
     values: &FontValues,
     collector: &mut IssueCollector,
 ) -> Vec<OtherLetters> {
-    let codes_left = Cell::new(MAX_MAPPED_CODES_OF_SCAN);
-    let scan = &Scan {
-        doc,
-        values,
-        codes_left,
-    };
     let fonts = used_fonts(doc, pages);
     let sources: Vec<Option<Source>> = fonts.iter().map(|f| Source::of(doc, f.font)).collect();
     // Fonts that share a program follow each other, so that it is read once.
     let mut order: Vec<usize> = (0..fonts.len()).filter(|&i| sources[i].is_some()).collect();
     order.sort_by_key(|&i| sources[i].as_ref().map(|s| s.program_id));
     let mut outcomes: Vec<Outcome> = fonts.iter().map(|_| Outcome::default()).collect();
-    let mut left = MAX_PROGRAM_BYTES;
     let same = |a: &usize, b: &usize| {
         let id = |i: usize| sources[i].as_ref().and_then(|s| s.program_id);
         id(*a).is_some() && id(*a) == id(*b)
     };
-    for group in order.chunk_by(same) {
-        let stream = sources[group[0]].as_ref().expect("filtered").program;
-        let limit = left.min(MAX_AUX_DECOMPRESSED_BYTES);
-        let data = stream.plain_content_and_completeness(limit);
-        let is_over_limit = matches!(
-            data,
-            Err(lopdf::Error::Decompress(
-                lopdf::DecompressError::MemoryLimitExceeded { .. }
-            ))
-        );
-        let data = data.ok();
-        left -= data.as_ref().map_or(0, |(data, _)| data.len());
-        let format = data.as_ref().and_then(|(data, _)| Format::of(data));
-        // A program that is not all there would seem to lack glyphs.
-        let program = data
-            .as_ref()
-            .filter(|(_, complete)| *complete)
-            .and_then(|(data, _)| FontProgram::parse(data))
-            .map(Program::new);
-        for &i in group {
-            let source = sources[i].as_ref().expect("filtered");
-            outcomes[i] = match &program {
-                Some(program) => check_font(scan, &fonts[i], source, program),
-                None => Outcome {
-                    findings: vec![Finding {
-                        id: "font-program/not-checked",
-                        caption: if is_over_limit {
-                            "Embedded font program is too large and was not checked"
-                        } else {
-                            "Embedded font program cannot be read and was not checked"
-                        },
-                        status: NOT_CHECKED,
-                        place: fonts[i].codes[0].place,
-                        detail: String::new(),
-                    }],
-                    ..Outcome::default()
-                },
-            };
-            if let Some(format) = format {
-                let place = fonts[i].codes[0].place;
-                let found = other_format(doc, source, format, place);
-                outcomes[i].findings.extend(found);
+    let groups: Vec<&[usize]> = order.chunk_by(same).collect();
+
+    #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
+    let mut parallel_done = false;
+    #[cfg(not(target_arch = "wasm32"))]
+    if groups.len() >= 2 {
+        let workers = std::thread::available_parallelism()
+            .map_or(1, usize::from)
+            .clamp(1, 8)
+            .min(groups.len());
+        if workers >= 2 {
+            use std::sync::atomic::{AtomicUsize, Ordering};
+            type GroupOutcome = (Vec<(usize, Outcome)>, usize, usize);
+            let next = AtomicUsize::new(0);
+            let real_parser = lopdf::real_parser();
+            let group_results: Vec<GroupOutcome> = std::thread::scope(|scope| {
+                let mut handles = Vec::with_capacity(workers);
+                for _ in 0..workers {
+                    handles.push(scope.spawn(|| {
+                        lopdf::set_real_parser(real_parser);
+                        let mut mine = Vec::new();
+                        loop {
+                            let idx = next.fetch_add(1, Ordering::Relaxed);
+                            if idx >= groups.len() {
+                                break;
+                            }
+                            let local_scan = Scan {
+                                doc,
+                                values,
+                                codes_left: Cell::new(MAX_MAPPED_CODES_OF_SCAN),
+                            };
+                            let (res, bytes) = check_program_group(
+                                &local_scan,
+                                &fonts,
+                                &sources,
+                                groups[idx],
+                                MAX_AUX_DECOMPRESSED_BYTES,
+                            );
+                            let codes_used = MAX_MAPPED_CODES_OF_SCAN - local_scan.codes_left.get();
+                            mine.push((res, bytes, codes_used));
+                        }
+                        mine
+                    }));
+                }
+                let mut all = Vec::with_capacity(groups.len());
+                for h in handles {
+                    all.extend(h.join().expect("font program worker panicked"));
+                }
+                all
+            });
+            let total_bytes: usize = group_results
+                .iter()
+                .fold(0usize, |acc, (_, b, _)| acc.saturating_add(*b));
+            let total_codes: usize = group_results
+                .iter()
+                .fold(0usize, |acc, (_, _, c)| acc.saturating_add(*c));
+            // Parallel results are provably identical to sequential whenever neither global cap
+            // could have been reached by any earlier group.
+            if total_bytes.saturating_add(MAX_AUX_DECOMPRESSED_BYTES) <= MAX_PROGRAM_BYTES
+                && total_codes <= MAX_MAPPED_CODES_OF_SCAN
+            {
+                for (res, _, _) in group_results {
+                    for (i, outcome) in res {
+                        outcomes[i] = outcome;
+                    }
+                }
+                parallel_done = true;
+            }
+        }
+    }
+
+    if !parallel_done {
+        let scan = Scan {
+            doc,
+            values,
+            codes_left: Cell::new(MAX_MAPPED_CODES_OF_SCAN),
+        };
+        let mut left = MAX_PROGRAM_BYTES;
+        for group in groups {
+            let limit = left.min(MAX_AUX_DECOMPRESSED_BYTES);
+            let (res, bytes) = check_program_group(&scan, &fonts, &sources, group, limit);
+            left = left.saturating_sub(bytes);
+            for (i, outcome) in res {
+                outcomes[i] = outcome;
             }
         }
     }

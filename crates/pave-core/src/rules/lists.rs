@@ -1243,6 +1243,98 @@ fn check_inline_bullet_lists(
             continue;
         }
 
+        // Fast zero-allocation pre-scan: over 99% of elements have fewer than two bullet-bearing
+        // pieces (every recognized bullet is non-ASCII), so skip string allocation and geometry
+        // work unless the element can actually qualify.
+        stack.clear();
+        seen_nodes.clear();
+        seen_sequences.clear();
+        seen_actual_seqs.clear();
+        seen_nodes.insert(index);
+        stack.push((index, 0));
+        let mut bullet_candidates = 0usize;
+
+        'prescan: while let Some((cur, next)) = stack.pop() {
+            let cur_el = &model.elements[cur];
+            let Some(&kid) = cur_el.kids.get(next) else {
+                continue;
+            };
+            stack.push((cur, next + 1));
+            match kid {
+                Kid::Element(child) => {
+                    if excluded[child] {
+                        continue;
+                    }
+                    let role = model.elements[child].mapped.as_str();
+                    if (is_in_a_line(role) || role == "NonStruct") && seen_nodes.insert(child) {
+                        stack.push((child, 0));
+                    }
+                }
+                Kid::Content(ci) => {
+                    let ContentRef::Mcid {
+                        page: Some(page_num),
+                        stream,
+                        mcid,
+                        ..
+                    } = &cur_el.content[ci]
+                    else {
+                        continue;
+                    };
+                    let Some(&page_idx) = numbers.get(page_num) else {
+                        continue;
+                    };
+                    let page = &pages[page_idx];
+                    let stream = stream.map(|(n, g)| format!("{n}:{g}"));
+                    let Some(leaves) = page
+                        .sequences
+                        .get(&(stream, *mcid))
+                        .filter(|leaves| seen_sequences.insert(leaves.as_ptr()))
+                    else {
+                        continue;
+                    };
+                    for &leaf_idx in leaves {
+                        let leaf = &page.leaves[leaf_idx];
+                        if leaf.kind != LeafKind::Text || leaf.artifact {
+                            continue;
+                        }
+                        let actual_mark = leaf
+                            .marks
+                            .iter()
+                            .rev()
+                            .find_map(|m| m.actual_text.as_deref().map(|t| (m.seq, t)));
+                        if let Some((seq, actual)) = actual_mark {
+                            if let Some(seq) = seq {
+                                if !seen_actual_seqs.insert(seq) {
+                                    continue;
+                                }
+                            }
+                            if !actual.is_ascii() && actual.chars().any(is_bullet) {
+                                bullet_candidates += 1;
+                                if bullet_candidates >= FEWEST_BULLETED {
+                                    break 'prescan;
+                                }
+                            }
+                            continue;
+                        }
+                        for i in 0..leaf.string_count() {
+                            if leaf_text(leaf, i)
+                                .any(|chunk| !chunk.is_ascii() && chunk.chars().any(is_bullet))
+                            {
+                                bullet_candidates += 1;
+                                if bullet_candidates >= FEWEST_BULLETED {
+                                    break 'prescan;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if bullet_candidates < FEWEST_BULLETED {
+            continue;
+        }
+
         stack.clear();
         seen_nodes.clear();
         seen_sequences.clear();

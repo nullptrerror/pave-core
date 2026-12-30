@@ -229,11 +229,41 @@ impl<const N: usize> PageKeySlots<N> {
     }
 
     #[inline]
+    pub fn get_i64(&mut self, raw: &Raw, slot_idx: usize) -> Option<i64> {
+        if let Repr::Owned(value) = &raw.0 {
+            return value.get(self.keys[slot_idx])?.as_i64();
+        }
+        crate::leafcode::View::new(self.encoded(raw, slot_idx)?).as_i64()
+    }
+
+    #[inline]
     pub fn get_f64(&mut self, raw: &Raw, slot_idx: usize) -> Option<f64> {
         if let Repr::Owned(value) = &raw.0 {
             return value.get(self.keys[slot_idx])?.as_f64();
         }
         crate::leafcode::View::new(self.encoded(raw, slot_idx)?).as_f64()
+    }
+
+    #[inline]
+    pub fn get_rgb(&mut self, raw: &Raw, slot_idx: usize) -> Option<[f64; 3]> {
+        if let Repr::Owned(value) = &raw.0 {
+            let a = value.get(self.keys[slot_idx])?.as_array()?;
+            if a.len() < 3 {
+                return None;
+            }
+            return Some([
+                a[0].as_f64()?.clamp(0.0, 1.0),
+                a[1].as_f64()?.clamp(0.0, 1.0),
+                a[2].as_f64()?.clamp(0.0, 1.0),
+            ]);
+        }
+        let v = crate::leafcode::View::new(self.encoded(raw, slot_idx)?);
+        let mut it = v.items()?;
+        Some([
+            it.next()?.as_f64()?.clamp(0.0, 1.0),
+            it.next()?.as_f64()?.clamp(0.0, 1.0),
+            it.next()?.as_f64()?.clamp(0.0, 1.0),
+        ])
     }
 
     #[inline]

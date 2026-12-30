@@ -263,6 +263,10 @@ pub struct Leaf {
     pub glyph_rects: Runs<Bounds>,
     /// Text leaves: whether the font has a `/ToUnicode` stream.
     pub to_unicode: bool,
+    /// Precomputed `!ocHidden && !streamUnpainted && !clipNull` from the walker record.
+    pub(crate) shown: bool,
+    /// Precomputed `kind == Text && renderMode == 3` from the walker record.
+    pub(crate) invisible: bool,
     /// Tagged paths that are filled: how many points their outlines have, if more than a box.
     pub points: u32,
     /// The clip made of the shapes of a text (render modes 4 to 7) that the leaf is painted
@@ -674,7 +678,11 @@ mod leaf_key {
     pub const CLIP_LIST: usize = 13;
     pub const POINTS: usize = 14;
     pub const TEXT_CLIP: usize = 15;
-    pub const COUNT: usize = 16;
+    pub const OC_HIDDEN: usize = 16;
+    pub const STREAM_UNPAINTED: usize = 17;
+    pub const CLIP_NULL: usize = 18;
+    pub const RENDER_MODE: usize = 19;
+    pub const COUNT: usize = 20;
     pub const KEYS: [&str; COUNT] = {
         let mut k = [""; COUNT];
         k[KIND] = "kind";
@@ -693,6 +701,10 @@ mod leaf_key {
         k[CLIP_LIST] = "clipList";
         k[POINTS] = "points";
         k[TEXT_CLIP] = "textClip";
+        k[OC_HIDDEN] = "ocHidden";
+        k[STREAM_UNPAINTED] = "streamUnpainted";
+        k[CLIP_NULL] = "clipNull";
+        k[RENDER_MODE] = "renderMode";
         k
     };
 }
@@ -940,13 +952,19 @@ fn leaf_from_record_ref(
             .and_then(|count| u32::try_from(count).ok())
             .unwrap_or(0)
     };
+    let is_true = |slot| {
+        field(slot)
+            .and_then(|b| bool_of(crate::leafcode::View::new(b)))
+            .unwrap_or(false)
+    };
+    let shown = !is_true(OC_HIDDEN) && !is_true(STREAM_UNPAINTED) && !is_true(CLIP_NULL);
+    let invisible = kind == LeafKind::Text
+        && field(RENDER_MODE).and_then(|b| crate::leafcode::View::new(b).as_i64()) == Some(3);
     Some(Leaf {
         kind,
         rects,
         marks,
-        artifact: field(ARTIFACT)
-            .and_then(|b| bool_of(crate::leafcode::View::new(b)))
-            .unwrap_or(false),
+        artifact: is_true(ARTIFACT),
         in_form: !field(STREAM_OBJECT_ID).is_none_or(|b| null_of(crate::leafcode::View::new(b))),
         operator: field_str(RASTER_OPERATOR)
             .or_else(|| field_str(OPERATOR))
@@ -958,6 +976,8 @@ fn leaf_from_record_ref(
         strings: Runs::default(),
         glyph_rects: glyph_rects.unwrap_or_default(),
         to_unicode: false,
+        shown,
+        invisible,
         points: count(POINTS),
         text_clip: count(TEXT_CLIP),
     })

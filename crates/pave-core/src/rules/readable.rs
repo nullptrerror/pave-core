@@ -133,9 +133,9 @@ fn replaced_sequences(page: &PageContent) -> FastMap<Sequence, Parts> {
 }
 
 /// Whether the page shows what a drawing operation paints.
+#[inline]
 pub(crate) fn is_shown(leaf: &Leaf) -> bool {
-    let is_hidden = |key| leaf.raw.is_true(key);
-    !is_hidden("ocHidden") && !is_hidden("streamUnpainted") && !is_hidden("clipNull")
+    leaf.shown
 }
 
 /// A direct, solid fill whose visibility does not depend on compositing.

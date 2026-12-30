@@ -19,8 +19,9 @@ use std::sync::{Arc, OnceLock};
 
 const UA: &[&str] = &["pdfua"];
 
+#[inline]
 pub(super) fn invisible(leaf: &Leaf) -> bool {
-    leaf.raw.get_i64("renderMode") == Some(3)
+    leaf.invisible
 }
 
 /// What a report calls a font.

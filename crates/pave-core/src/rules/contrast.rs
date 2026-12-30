@@ -11,6 +11,7 @@ use crate::content_model::{
 use crate::fasthash::FastMap;
 use crate::hooks::ColorHooks;
 use crate::models::{Bounds, Occurrence};
+use crate::packed::PageKeySlots;
 use crate::page_budget::{self, PageShare, Reading};
 use crate::pdf_utils::{get_dict, get_dict_entry};
 use crate::render::{parse_object_id, BackdropScene, SharedImageCache, TextPaintStyle, Work};
@@ -563,16 +564,47 @@ fn page_text_roi(page: &PageContent, page_box: Option<Bounds>) -> Option<[f64; 4
 /// Whether the contrast of a leaf is checked: a text that the page shows, unless it is an artifact
 /// that says that it is decoration.
 pub(crate) fn is_checked(leaf: &Leaf) -> bool {
-    /// No paint at all (ISO 32000-1, Table 106).
-    const INVISIBLE: i64 = 3;
     let is_decoration = |mark: &Arc<Mark>| {
         mark.kind.as_deref() == Some("Background") || mark.subtype.as_deref() == Some("Watermark")
     };
     leaf.kind == LeafKind::Text
         && is_shown(leaf)
-        && leaf.raw.get_i64("renderMode") != Some(INVISIBLE)
+        && !leaf.invisible
         && !(leaf.artifact && leaf.marks.iter().any(is_decoration))
 }
+
+const S_RENDER_MODE: usize = 0;
+const S_OWN_FILL_ALPHA: usize = 1;
+const S_FILL_ALPHA: usize = 2;
+const S_FILL_PATTERN: usize = 3;
+const S_LOST_FILL: usize = 4;
+const S_FILL_COLOR: usize = 5;
+const S_OWN_STROKE_ALPHA: usize = 6;
+const S_STROKE_ALPHA: usize = 7;
+const S_STROKE_PATTERN: usize = 8;
+const S_LOST_STROKE: usize = 9;
+const S_STROKE_COLOR: usize = 10;
+const S_GROUPS: usize = 11;
+const S_BLEND_MODE: usize = 12;
+const S_OWN_SOFT_MASK: usize = 13;
+const S_CLIP_BOUNDS: usize = 14;
+const CONTRAST_KEYS: [&str; 15] = [
+    "renderMode",
+    "ownFillAlpha",
+    "fillAlpha",
+    "fillPattern",
+    "lostFill",
+    "fillColor",
+    "ownStrokeAlpha",
+    "strokeAlpha",
+    "strokePattern",
+    "lostStroke",
+    "strokeColor",
+    "groups",
+    "blendModeName",
+    "ownSoftMask",
+    "clipBounds",
+];
 
 fn evaluate_page_contrast(
     doc: &Document,
@@ -599,6 +631,7 @@ fn evaluate_page_contrast(
             .find(|&at| page.painted_at(at).kind == LeafKind::Path),
         signs: None,
         scene: None,
+        slots: PageKeySlots::new(CONTRAST_KEYS),
         bold_fonts: FastMap::default(),
         run_entries: Vec::new(),
         cell_entries: Vec::new(),
@@ -704,6 +737,98 @@ impl Paint {
             Ink::Solid(leaf.raw.get_rgb(color)?)
         };
         Some(Self::new(ink, style, own_alpha))
+    }
+
+    /// The fill or the stroke of a text using pre-resolved page key slots.
+    fn of_slots(slots: &mut PageKeySlots<15>, leaf: &Leaf, stroke: bool) -> Option<Self> {
+        let (pattern_slot, pattern_key, color_slot, lost_slot, own_alpha_slot, whole_alpha_slot) =
+            if stroke {
+                (
+                    S_STROKE_PATTERN,
+                    "strokePattern",
+                    S_STROKE_COLOR,
+                    S_LOST_STROKE,
+                    S_OWN_STROKE_ALPHA,
+                    S_STROKE_ALPHA,
+                )
+            } else {
+                (
+                    S_FILL_PATTERN,
+                    "fillPattern",
+                    S_FILL_COLOR,
+                    S_LOST_FILL,
+                    S_OWN_FILL_ALPHA,
+                    S_FILL_ALPHA,
+                )
+            };
+        let own_alpha = slots
+            .get_f64(&leaf.raw, own_alpha_slot)
+            .unwrap_or(1.0)
+            .clamp(0.0, 1.0);
+        let whole_alpha = slots
+            .get_f64(&leaf.raw, whole_alpha_slot)
+            .unwrap_or(own_alpha);
+        if own_alpha <= 1e-6 || whole_alpha <= 1e-6 {
+            return None;
+        }
+        let has_groups = slots.has_nonempty_array(&leaf.raw, S_GROUPS);
+        let has_soft_mask = slots.is_true(&leaf.raw, S_OWN_SOFT_MASK);
+        let has_pattern = !slots.is_null(&leaf.raw, pattern_slot);
+        let blend_name = slots.get_str(&leaf.raw, S_BLEND_MODE);
+        let style = TextPaintStyle::from_leaf_parts(
+            leaf,
+            pattern_key,
+            has_groups,
+            blend_name,
+            has_soft_mask,
+            has_pattern,
+        );
+        let ink = if slots.is_true(&leaf.raw, lost_slot) {
+            Ink::Lost
+        } else if style.has_fg_pattern() {
+            Ink::Pattern
+        } else if has_pattern {
+            Ink::Lost
+        } else {
+            Ink::Solid(slots.get_rgb(&leaf.raw, color_slot)?)
+        };
+        Some(Self::new(ink, style, own_alpha))
+    }
+
+    /// All paints of a text using pre-resolved page key slots, without heap allocation.
+    fn all_of_slots(slots: &mut PageKeySlots<15>, leaf: &Leaf) -> [Option<Self>; 2] {
+        match slots.get_i64(&leaf.raw, S_RENDER_MODE).unwrap_or(0) {
+            1 | 5 => [Self::of_slots(slots, leaf, true), None],
+            2 | 6 => {
+                let (fill, stroke) = (
+                    Self::of_slots(slots, leaf, false),
+                    Self::of_slots(slots, leaf, true),
+                );
+                let is_same = is_stroked_like_filled(leaf) && fill.is_some();
+                match (fill, stroke.filter(|_| !is_same)) {
+                    (Some(f), s) => [Some(f), s],
+                    (None, s) => [s, None],
+                }
+            }
+            7 => {
+                let has_groups = slots.has_nonempty_array(&leaf.raw, S_GROUPS);
+                let has_soft_mask = slots.is_true(&leaf.raw, S_OWN_SOFT_MASK);
+                let blend_name = slots.get_str(&leaf.raw, S_BLEND_MODE);
+                let style = TextPaintStyle::from_leaf_parts(
+                    leaf,
+                    "",
+                    has_groups,
+                    blend_name,
+                    has_soft_mask,
+                    false,
+                );
+                [
+                    Some(Self::new(Ink::Through(leaf.text_clip), style, 1.0)),
+                    None,
+                ]
+            }
+            _ => [Self::of_slots(slots, leaf, false), None],
+        }
     }
 
     /// All paints of a text (ISO 32000-1, Table 106), up to two (fill and stroke), without heap allocation.
@@ -870,6 +995,7 @@ struct PageCheck<'a> {
     signs: Option<Vec<Sign>>,
     /// Built when a text is the first to need it.
     scene: Option<BackdropScene<'a>>,
+    slots: PageKeySlots<15>,
     bold_fonts: FastMap<usize, bool>,
     run_entries: Vec<u32>,
     cell_entries: Vec<u32>,
@@ -906,17 +1032,14 @@ impl<'a> PageCheck<'a> {
     }
 
     fn check_text(&mut self, index: usize, leaf: &Leaf) {
-        let paints = Paint::all_of(leaf);
+        let paints = Paint::all_of_slots(&mut self.slots, leaf);
         if paints[0].is_none() {
             return;
         }
-        let points = effective_font_size_pt(leaf);
-        let font = Arc::as_ptr(&leaf.font) as usize;
-        let is_bold = *(self.bold_fonts.entry(font))
-            .or_insert_with(|| is_bold_font(self.doc, leaf))
-            || is_drawn_bold(leaf, points);
-        let is_large = is_large_scale(points, is_bold);
-        let clip = leaf.raw.get_rect("clipBounds");
+        let clip = self.slots.get_rect(&leaf.raw, S_CLIP_BOUNDS);
+        // Most text has high contrast (>= 7.0:1, passing both AA and AAA regardless of size), so
+        // defer font-size and bold lookups until a string actually falls below the AAA normal bar.
+        let mut scale: Option<(f64, bool)> = None;
         for item in 0..leaf.rects.len() {
             let rect = leaf.rects[item];
             let visible = rect.and_then(|r| visible_intersection(r, self.page_box, clip));
@@ -942,10 +1065,27 @@ impl<'a> PageCheck<'a> {
                     Contrast::Unknown(reason) => unknown = Some(reason),
                 }
             }
-            let text = best.map(|ratio| Measured {
-                ratio,
-                points,
-                is_large,
+            if !self.out.gave_up && best.is_some_and(|r| r + RATIO_EPSILON >= AAA_NORMAL_RATIO) {
+                if !leaf.artifact {
+                    self.out.passes += 1;
+                    self.end_run();
+                }
+                continue;
+            }
+            let text = best.map(|ratio| {
+                let (points, is_large) = *scale.get_or_insert_with(|| {
+                    let points = effective_font_size_pt(leaf);
+                    let font = Arc::as_ptr(&leaf.font) as usize;
+                    let is_bold = *(self.bold_fonts.entry(font))
+                        .or_insert_with(|| is_bold_font(self.doc, leaf))
+                        || is_drawn_bold(leaf, points);
+                    (points, is_large_scale(points, is_bold))
+                });
+                Measured {
+                    ratio,
+                    points,
+                    is_large,
+                }
             });
             if text.is_some_and(|text| self.is_hidden(index, leaf, &run, &text)) {
                 continue;

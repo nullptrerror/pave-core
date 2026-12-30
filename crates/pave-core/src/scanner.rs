@@ -316,7 +316,7 @@ impl Scanner {
         };
 
         #[cfg(not(target_arch = "wasm32"))]
-        let (parallel, split_model) = {
+        let (parallel, split_model, split_text) = {
             let leaves: usize = content.iter().map(|p| p.leaves.len()).sum();
             let cores = std::thread::available_parallelism().map_or(1, usize::from);
             let parallel =
@@ -324,10 +324,11 @@ impl Scanner {
             let split_model = parallel
                 && cores >= 4
                 && (content.len() >= 4 || model.elements.len() >= 512 || leaves >= 2_048);
-            (parallel, split_model)
+            let split_text = split_model && cores >= 6;
+            (parallel, split_model, split_text)
         };
         #[cfg(target_arch = "wasm32")]
-        let (parallel, split_model) = (false, false);
+        let (parallel, split_model, split_text) = (false, false, false);
 
         if split_model {
             let collected = |check: &dyn Fn(&mut IssueCollector)| {
@@ -348,10 +349,22 @@ impl Scanner {
                 let fonts = scope.spawn(|| beside(&fonts));
                 let contrast = scope.spawn(|| beside(&contrast));
                 let elem_b = scope.spawn(|| beside(&elements_b));
-                let elem_c = scope.spawn(|| {
-                    lopdf::set_real_parser(real_parser);
-                    (collected(&elements_text), collected(&elements_tail))
-                });
+                let (elem_text_only, elem_tail_only, elem_c) = if split_text {
+                    (
+                        Some(scope.spawn(|| beside(&elements_text))),
+                        Some(scope.spawn(|| beside(&elements_tail))),
+                        None,
+                    )
+                } else {
+                    (
+                        None,
+                        None,
+                        Some(scope.spawn(|| {
+                            lopdf::set_real_parser(real_parser);
+                            (collected(&elements_text), collected(&elements_tail))
+                        })),
+                    )
+                };
                 let mut col_a = IssueCollector::with_locations(list);
                 let mut col_readable = IssueCollector::with_locations(list);
                 elements_a(&mut col_a, &mut col_readable);
@@ -360,7 +373,14 @@ impl Scanner {
                     .expect("the structure checks panicked");
                 let col_fonts = fonts.join().expect("the check of the fonts panicked");
                 let col_b = elem_b.join().expect("the layout checks panicked");
-                let (col_text, col_tail) = elem_c.join().expect("the text checks panicked");
+                let (col_text, col_tail) = match (elem_text_only, elem_tail_only, elem_c) {
+                    (Some(t), Some(tail), _) => (
+                        t.join().expect("the text checks panicked"),
+                        tail.join().expect("the text tail checks panicked"),
+                    ),
+                    (_, _, Some(c)) => c.join().expect("the text checks panicked"),
+                    _ => unreachable!(),
+                };
                 let col_contrast = contrast.join().expect("the check of the contrast panicked");
                 [
                     col_files,

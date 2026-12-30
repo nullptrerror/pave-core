@@ -267,7 +267,29 @@ pub struct TextPaintStyle {
 
 impl TextPaintStyle {
     pub fn from_leaf(leaf: &Leaf, fg_pattern_key: &str) -> Self {
-        let groups = if leaf.raw.has_nonempty_array("groups") {
+        let has_groups = leaf.raw.has_nonempty_array("groups");
+        let blend_name = leaf.raw.get_str("blendModeName");
+        let has_soft_mask = leaf.raw.is_true("ownSoftMask");
+        let has_pattern = !leaf.raw.is_null(fg_pattern_key);
+        Self::from_leaf_parts(
+            leaf,
+            fg_pattern_key,
+            has_groups,
+            blend_name,
+            has_soft_mask,
+            has_pattern,
+        )
+    }
+
+    pub fn from_leaf_parts(
+        leaf: &Leaf,
+        fg_pattern_key: &str,
+        has_groups: bool,
+        blend_name: Option<&str>,
+        has_soft_mask: bool,
+        has_pattern: bool,
+    ) -> Self {
+        let groups = if has_groups {
             leaf.raw
                 .decode_transient("groups")
                 .map(|v| parse_groups(&v))
@@ -275,9 +297,15 @@ impl TextPaintStyle {
         } else {
             Vec::new()
         };
-        let blend = BlendMode::from_name(leaf.raw.get_str("blendModeName"));
-        let own_soft_mask = parse_soft_mask(leaf);
-        let fg_pattern = if !leaf.raw.is_null(fg_pattern_key) {
+        let blend = BlendMode::from_name(blend_name);
+        let own_soft_mask = if has_soft_mask {
+            leaf.raw
+                .decode_transient("softMaskGroup")
+                .and_then(|val| parse_soft_mask_value(&val))
+        } else {
+            None
+        };
+        let fg_pattern = if has_pattern {
             leaf.raw
                 .decode_transient(fg_pattern_key)
                 .and_then(|v| parse_pattern(&v))
@@ -2574,6 +2602,10 @@ fn page_content(painted: Painted, bbox: Option<[f64; 4]>) -> PageContent {
             let clips = clips.and_then(|list| painted.clips.get(list as usize).cloned());
             let operator = raw.get_str("operator").map(lopdf::content::operator_name);
             let text_clip = raw.get_i64("textClip").unwrap_or(0) as u32;
+            let shown = !raw.is_true("ocHidden")
+                && !raw.is_true("streamUnpainted")
+                && !raw.is_true("clipNull");
+            let invisible = kind == LeafKind::Text && raw.get_i64("renderMode") == Some(3);
             Leaf {
                 kind,
                 rects,
@@ -2588,6 +2620,8 @@ fn page_content(painted: Painted, bbox: Option<[f64; 4]>) -> PageContent {
                 strings: Default::default(),
                 glyph_rects: Default::default(),
                 to_unicode: false,
+                shown,
+                invisible,
                 points: 0,
                 text_clip,
             }
