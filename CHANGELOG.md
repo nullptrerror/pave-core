@@ -4,6 +4,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ## Unreleased
 
+- PAVE warns when words are broken into six or more consecutive single letters separated by spaces or line breaks (`spaced-text/letters`), catching upright vertical margin banners and letter-spaced headings read letter-by-letter by screen readers while leaving 90-degree rotated text, alphabetical and weekday bars, short initials, `Code`, `Artifact`, and `/ActualText` replacements quiet.
 - PAVE also detects three or more aligned non-numeric text columns tagged across rows (`reading-order/across-columns`), catching multi-column directories, menus, and checklists while keeping short question/answer rows, numeric tables, and overlapping two-column findings quiet.
 - PAVE warns when a list is nested directly inside another `L` element without a preceding parent `LI` item (`list-tagging/nested-list`), catching redundant wrapper `L/L/LI` chains and leading orphan sub-lists (`L/[L, LI]`) while leaving canonical `LI/LBody/L` nesting and ISO/TS 32005 Use Case 1 (`L/[LI, L, LI]`) lists quiet.
 - PAVE warns when a single non-list element (such as a `P` or `Part`) packs two or more aligned bulleted lines instead of using `L` and `LI` list tags (`list-tagging/in-paragraph`), while leaving inline bullet separators, single bullet notes, decorative bullet dividers, `Code` blocks, and tagged lists quiet.

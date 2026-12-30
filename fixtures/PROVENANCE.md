@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **630**
+Total fixtures: **632**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -429,6 +429,8 @@ Total fixtures: **630**
 | `pdfs/right-slides.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | four slides: each with a large title that only differs in its number, a chart whose values go up the page, and a footer that is tagged |
 | `pdfs/right-symbol-in-figure.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two paragraphs with a symbol that is drawn, one in a Figure and one in a Span |
 | `pdfs/right-table-header-again.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table on two pages that shows its header again on the second one as an artifact, also in another column, and then a row that is not tagged, with a word that the first page has too |
+| `pdfs/spaced-text-letters-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alikes for spaced letters: 90-degree rotated single-glyph runs touching along the baseline, alphabetical and weekday bars, short initials, Code, and ActualText replacement |
+| `pdfs/spaced-text-letters.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | words broken into separated single letters: an upright vertical margin banner and a horizontally spaced uppercase heading |
 | `pdfs/split-contents-literal-string.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page /Contents array splitting a literal string across streams concatenates without injecting spurious LF bytes inside string payloads (ISO 32000-1, 7.7.3.3) |
 | `pdfs/stream-filter-params-array.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Untagged text in a Form XObject whose filters have short names and their parameters in an array is found like any other (ISO 32000-1, Table 5) |
 | `pdfs/stream-length-wrong.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page content whose /Length is too small: the content is checked, and file-syntax/stream-length names the object (ISO 32000-1, 7.3.8.2) |

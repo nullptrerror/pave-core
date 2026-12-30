@@ -166,6 +166,7 @@
     "part-language/private": 1,
     "reading-order/fields-upwards": 1,
     "reading-order/list-items": 1,
-    "role-map-meaning/caption": 1
+    "role-map-meaning/caption": 1,
+    "spaced-text/letters": 1
   }
 }

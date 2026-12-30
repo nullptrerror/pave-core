@@ -63,6 +63,7 @@
   "drawn-text": ["Text that is only drawn", "A screen reader can skip letters drawn as shapes. If a word is tagged as a figure, the reader may announce a graphic in the middle of a sentence."],
   "text-alt": ["Alternative text on normal text", "The alternative is read instead of the text. If it is shorter, or older than the text, people hear something else than the page says."],
   "actual-text": ["Replacement text that hides or breaks content", "When `/ActualText` is blank or contains characters with no standard Unicode meaning, a screen reader says nothing or reads an unreadable symbol instead of what the page shows."],
+  "spaced-text": ["Words broken into single letters", "Inserting spaces or line breaks between every letter for visual layout makes a screen reader spell the words out letter by letter instead of reading them."],
 
   "list-tagging": ["List missing or split across tags", "A screen reader uses list tags to announce how many items follow and to move between them. A reader jumping to the next item can miss a paragraph tagged outside the list."],
   "list-body": ["List item without a body", "The body of an item holds its text. Without it, or with two, programs do not agree on what belongs to the item."],

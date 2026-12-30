@@ -716,6 +716,16 @@ Clauses: WCAG 2.2, 1.1.1 (A)
 
 Clauses: WCAG 2.2, 1.3.1 (A); WCAG 2.2, 1.1.1 (A)
 
+### spaced-text
+
+**Words broken into single letters.** Inserting spaces or line breaks between every letter for visual layout makes a screen reader spell the words out letter by letter instead of reading them.
+
+- `spaced-text/letters` is a warning: Words are broken into single letters separated by spaces or line breaks, so screen readers spell them out.
+
+**Fix:** Write the words without inserting spaces or line breaks between individual letters (use character spacing or rotated text for visual layout), or supply the full wording in `/ActualText`.
+
+Clauses: ISO 32000-1:2008, 14.9.4; WCAG 2.2, 1.3.2 (A)
+
 ## Lists
 
 ### list-tagging

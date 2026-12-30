@@ -1305,6 +1305,10 @@ pub const RULES: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "spaced-text",
+        &["ISO 32000-1:2008, 14.9.4", "WCAG 2.2, 1.3.2 (A)"],
+    ),
+    (
         "struct-parent",
         &[
             "ISO 14289-1:2014, 7.1",

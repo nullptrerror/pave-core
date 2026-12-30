@@ -90,7 +90,8 @@
     "text-alt": "Remove the `/Alt` from the text element. Assistive technology can read it instead of the text itself.",
     "actual-text/private-use": "Replace private use characters in `/ActualText` with standard Unicode characters (such as `•` for a bullet) or words, or tag a decorative list marker as an artifact or `Lbl`.",
     "actual-text/replacement": "Replace `U+FFFD` in `/ActualText` with the intended standard Unicode text.",
-    "actual-text": "Remove the `/ActualText`, or write what the words say. If they are only a decoration, tag them as an artifact."
+    "actual-text": "Remove the `/ActualText`, or write what the words say. If they are only a decoration, tag them as an artifact.",
+    "spaced-text": "Write the words without inserting spaces or line breaks between individual letters (use character spacing or rotated text for visual layout), or supply the full wording in `/ActualText`."
   },
   "Lists": {
     "list-tagging/paragraphs": "Use the list function of your program, so that the items become L, LI, Lbl and LBody.",

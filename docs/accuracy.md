@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**661 of 680 judged places are right (97.2 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
+**663 of 682 judged places are right (97.2 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -208,6 +208,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `running-header/tagged` | 21 | 332 | 16 | 2 | 0 | 1 | 0 | 0 |
 | `scanned-page/hidden-text` | 2 | 2 | 2 | 0 | 0 | 0 | 0 | 0 |
 | `scanned-page/no-text` | 2 | 3 | 2 | 1 | 0 | 8 | 0 | 0 |
+| `spaced-text/letters` | 1 | 2 | 2 | 0 | 0 | 0 | 0 | 0 |
 | `table-cells/missing` | 73 | 643 | 12 | 1 | 3 | 0 | 0 | 0 |
 | `table-cells/one-line` | 24 | 113 | 9 | 0 | 7 | 0 | 0 | 0 |
 | `table-shape/irregular-row` | 41 | 487 | 15 | 0 | 1 | 0 | 0 | 0 |
@@ -524,7 +525,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-30 | warn when three or more aligned non-numeric text columns are tagged across rows | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 661 of 661 | 19 of 70 | 114 of 144 | 277 of 364 |
+| 2026-12-30 | warn when words are broken into single letters separated by spaces or line breaks | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 663 of 663 | 19 of 70 | 114 of 144 | 277 of 364 |
+| 2026-12-30 | [warn when three or more aligned non-numeric text columns are tagged across rows](https://github.com/nullptrerror/pave-core/commit/c563661) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 661 of 661 | 19 of 70 | 114 of 144 | 277 of 364 |
 | 2026-12-30 | [warn when a list is nested directly inside another list without a parent list item](https://github.com/nullptrerror/pave-core/commit/e063311) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 659 of 659 | 19 of 70 | 113 of 144 | 277 of 364 |
 | 2026-12-30 | [warn when a single non-list element holds an aligned bulleted list](https://github.com/nullptrerror/pave-core/commit/441d61c) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 649 of 649 | 19 of 70 | 112 of 144 | 277 of 364 |
 | 2026-12-30 | [recognise more generic figure placeholder alt texts and spaced image file names](https://github.com/nullptrerror/pave-core/commit/bd48a2a) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 643 of 643 | 19 of 70 | 112 of 144 | 276 of 364 |

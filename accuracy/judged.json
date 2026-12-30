@@ -6613,6 +6613,32 @@
         "why": "The page has text. It is marked as an artifact, which another finding says."
       }
     ],
+    "spaced-text/letters": [
+      {
+        "file": "SuffolkLITLab/massaccess/html_output/2021-07-22_17.10/pdfs/Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf",
+        "page": 2,
+        "bounds": [
+          29,
+          470,
+          38,
+          772
+        ],
+        "element": "Document/Page[2]/Sect[2]/Div[1]/P",
+        "is": "right"
+      },
+      {
+        "file": "SuffolkLITLab/massaccess/html_output/2021-07-22_17.10/pdfs/Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf",
+        "page": 2,
+        "bounds": [
+          586,
+          470,
+          595,
+          772
+        ],
+        "element": "Document/Page[2]/Sect[2]/Div[3]/P",
+        "is": "right"
+      }
+    ],
     "table-cells/missing": [
       {
         "file": "jsvine/pdfplumber/tests/pdfs/issue-90-example.pdf",

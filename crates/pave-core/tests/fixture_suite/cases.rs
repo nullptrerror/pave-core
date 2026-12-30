@@ -6372,6 +6372,38 @@ fixtures! { place;
         d.text(multi, 0, 72.0, 488.0, 12.0, "....line two.");
         d.finish()
     };
+    "spaced-text-letters" => "words broken into separated single letters: an upright vertical margin banner and a horizontally spaced uppercase heading", || {
+        let mut d = basic();
+        let vertical = d.elem(None, "P");
+        for (i, ch) in "CONFIDENTIAL".chars().enumerate() {
+            let y = 700.0 - (i as f32) * 14.0;
+            d.text(vertical, 0, 30.0, y, 10.0, &ch.to_string());
+        }
+        d.para(None, 0, 620.0, "C R O S S   R E F E R E N C E");
+        d.finish()
+    };
+    "spaced-text-letters-controls" => "valid look-alikes for spaced letters: 90-degree rotated single-glyph runs touching along the baseline, alphabetical and weekday bars, short initials, Code, and ActualText replacement", || {
+        let mut d = basic();
+        // 90-degree clockwise rotated text painted one glyph per Tj touching along -Y.
+        let rotated = d.elem(None, "P");
+        let mcid = d.mcid(rotated, 0);
+        let mut ops = format!("/P <</MCID {mcid}>> BDC BT /F1 12 Tf ");
+        let mut y = 680.0;
+        for ch in "Option".chars() {
+            ops.push_str(&format!("0 -1 1 0 360 {y:.2} Tm {} Tj ", pdf_str(&ch.to_string())));
+            y -= 6.0;
+        }
+        ops.push_str("ET EMC");
+        d.draw(0, &ops);
+        d.para(None, 0, 640.0, "A B C D E F G H");
+        d.para(None, 0, 616.0, "S M T W T F S");
+        d.para(None, 0, 592.0, "U S A");
+        let code = d.elem(None, "Code");
+        d.text(code, 0, 72.0, 568.0, 12.0, "C O N F I D E N T I A L");
+        let replaced = d.para(None, 0, 544.0, "C O N F I D E N T I A L");
+        d.set(replaced, "ActualText", text_string("CONFIDENTIAL"));
+        d.finish()
+    };
     "contrast-picture-formats" => "texts on pictures as JPEG 2000 (lossless and lossy), CCITT fax (group 4, and group 3 with lines in one and in two dimensions) and JBIG2 (arithmetic and MMR coding)", pictures::texts_on_pictures;
     "place-table-two-pages" => "a table without header cells whose rows are at the bottom of a page and at the top of the next", places::table_on_two_pages;
     "place-line-art" => "50 boxes on a page that are neither tagged nor artifacts, one of them a line, and 1,100 on the next page", || places::untagged_boxes(50, 1_100);

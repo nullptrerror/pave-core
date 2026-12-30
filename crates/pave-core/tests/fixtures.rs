@@ -6760,6 +6760,20 @@ fn decorative_text_is_flagged_without_affecting_controls() {
     }
 }
 
+#[test]
+fn spaced_text_letters_are_flagged_without_affecting_controls() {
+    assert_eq!(
+        listed("spaced-text/letters", "spaced-text-letters").len(),
+        2
+    );
+    assert!(findings_of("spaced-text", "spaced-text-letters-controls").is_empty());
+    for name in ["spaced-text-letters", "spaced-text-letters-controls"] {
+        for standard in ["pdfua", "wcag"] {
+            assert_eq!(failures(name, standard), Vec::<String>::new(), "{name}");
+        }
+    }
+}
+
 /// The pictures behind the texts are read in every format, and give a contrast.
 #[test]
 fn texts_on_pictures_have_a_contrast() {
