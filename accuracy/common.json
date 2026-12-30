@@ -61,6 +61,7 @@
     "heading-text/in-list": 20,
     "pagination-subtype/missing": 20,
     "content-tagging/untagged-image": 19,
+    "list-tagging/nested-list": 19,
     "list-tagging/paragraphs": 19,
     "reading-order/row-blocks": 17,
     "tagged-image/no-alternative": 16,

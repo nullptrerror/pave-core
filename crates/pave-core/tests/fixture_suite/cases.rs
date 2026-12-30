@@ -2511,6 +2511,52 @@ fixtures! { structure;
         }
         d.finish()
     };
+    "list-tagging-nested-list" => "an L element wrapping an inner L with no list items of its own, and an L element whose nested L appears before its first LI", || {
+        let mut d = basic();
+        let outer1 = d.elem(None, "L");
+        d.set(outer1, "A", list_numbering("Decimal"));
+        let inner1 = labelled_list(&mut d, Some(outer1), 650.0, &["1.", "2."]);
+        d.set(inner1, "A", list_numbering("Decimal"));
+        d.para(None, 0, 595.0, "Ordinary paragraph separating the two lists.");
+        let outer2 = d.elem(None, "L");
+        d.set(outer2, "A", list_numbering("Decimal"));
+        let inner2 = labelled_list(&mut d, Some(outer2), 560.0, &["a.", "b."]);
+        d.set(inner2, "A", list_numbering("LowerAlpha"));
+        let li = d.elem(Some(outer2), "LI");
+        let lbl = d.elem(Some(li), "Lbl");
+        d.text(lbl, 0, 72.0, 520.0, 12.0, "1.");
+        let body = d.elem(Some(li), "LBody");
+        d.text(body, 0, 92.0, 520.0, 12.0, "Top-level item after orphan nested list.");
+        d.finish()
+    };
+    "list-tagging-nested-list-controls" => "canonical nested list inside LI/LBody and an ISO/TS 32005 Use Case 1 nested L following an LI item", || {
+        let mut d = basic();
+        let l1 = d.elem(None, "L");
+        d.set(l1, "A", list_numbering("Decimal"));
+        let li1 = d.elem(Some(l1), "LI");
+        let lbl1 = d.elem(Some(li1), "Lbl");
+        d.text(lbl1, 0, 72.0, 660.0, 12.0, "1.");
+        let body1 = d.elem(Some(li1), "LBody");
+        d.text(body1, 0, 92.0, 660.0, 12.0, "Parent item with canonical sub-list.");
+        let sub1 = labelled_list(&mut d, Some(body1), 640.0, &["a.", "b."]);
+        d.set(sub1, "A", list_numbering("LowerAlpha"));
+        d.para(None, 0, 590.0, "Paragraph separating the two control lists.");
+        let l2 = d.elem(None, "L");
+        d.set(l2, "A", list_numbering("Decimal"));
+        let li2 = d.elem(Some(l2), "LI");
+        let lbl2 = d.elem(Some(li2), "Lbl");
+        d.text(lbl2, 0, 72.0, 560.0, 12.0, "1.");
+        let body2 = d.elem(Some(li2), "LBody");
+        d.text(body2, 0, 92.0, 560.0, 12.0, "Vegetables");
+        let sub2 = labelled_list(&mut d, Some(l2), 540.0, &["a.", "b."]);
+        d.set(sub2, "A", list_numbering("LowerAlpha"));
+        let li3 = d.elem(Some(l2), "LI");
+        let lbl3 = d.elem(Some(li3), "Lbl");
+        d.text(lbl3, 0, 72.0, 500.0, 12.0, "2.");
+        let body3 = d.elem(Some(li3), "LBody");
+        d.text(body3, 0, 92.0, 500.0, 12.0, "Fruits");
+        d.finish()
+    };
     "list-tagging-split" => "a list with the labels 1. and 2. and right after it a list with the labels 3. and 4.", || {
         let mut d = basic(); for (y, labels) in [(620.0, ["1.", "2."]), (580.0, ["3.", "4."])] { let l = labelled_list(&mut d, None, y, &labels); d.set(l, "A", list_numbering("Decimal")); } d.finish()
     };

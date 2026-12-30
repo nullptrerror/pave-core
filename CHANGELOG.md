@@ -4,6 +4,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ## Unreleased
 
+- PAVE warns when a list is nested directly inside another `L` element without a preceding parent `LI` item (`list-tagging/nested-list`), catching redundant wrapper `L/L/LI` chains and leading orphan sub-lists (`L/[L, LI]`) while leaving canonical `LI/LBody/L` nesting and ISO/TS 32005 Use Case 1 (`L/[LI, L, LI]`) lists quiet.
 - PAVE warns when a single non-list element (such as a `P` or `Part`) packs two or more aligned bulleted lines instead of using `L` and `LI` list tags (`list-tagging/in-paragraph`), while leaving inline bullet separators, single bullet notes, decorative bullet dividers, `Code` blocks, and tagged lists quiet.
 - PAVE warns when purely decorative lines of repeated underscores, dashes, or box-drawing characters (`decorative-text/rule`), inline underscore fill-in blanks (`decorative-text/fill-in`), or single-line dot leaders (`decorative-text/leaders`) are tagged as real text without `/ActualText` or `/Alt`, while leaving `Code`, `Artifact`, short rules, equals banners, and normal ellipses quiet.
 - PAVE recognizes repeated hollow-circle `'o'` list bullets in `Lbl` elements when checking `ListNumbering` mismatches (`list-numbering/other-bullet`), catching unordered hollow-circle sub-lists mislabelled as ordered (such as `LowerAlpha`) or as another bullet shape while leaving single `'o'` items, alphabetical `o`/`p` sequences, `Circle`/`Unordered` lists, and punctuated `'o.'` labels quiet.

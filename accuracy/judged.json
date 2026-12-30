@@ -3643,6 +3643,138 @@
         "why": "A single P element inside a table cell packs three aligned bulleted items without list tags."
       }
     ],
+    "list-tagging/nested-list": [
+      {
+        "file": "GSA/COFFA.gov/_unpublished/wp-content/2021/11/November Innovation Exchange UEI - Nov 18 2021.pdf",
+        "page": 10,
+        "bounds": [
+          94,
+          85,
+          366,
+          223
+        ],
+        "element": "Slide[10]/TextBox[2]/L/LI/LBody/L/L",
+        "is": "right",
+        "why": "Sub-list under 'They will manage updates to their own:' is wrapped in an extra empty L element (LBody/L/L/LI)."
+      },
+      {
+        "file": "CDCgov/influenza-resources/docs/laboratory/LP-519Rev01D - Manual Procedure Illumina DNA Prep Library SOP.pdf",
+        "page": 3,
+        "bounds": [
+          72,
+          651,
+          364,
+          662
+        ],
+        "element": "Document/Sect/L[7]/L",
+        "is": "right",
+        "why": "Item 4.13 is wrapped directly inside an outer L that contains no list items (L/L/LI)."
+      },
+      {
+        "file": "GSA/Assets.Section508.gov/assets/files/assessment/2019-2023/2020 Autumn Section 508 Program Maturity Report - Executive Summary.pdf",
+        "page": 2,
+        "bounds": [
+          120,
+          63,
+          599,
+          125
+        ],
+        "element": "Document/Slide[2]/TextBox[2]/L[2]/L",
+        "is": "right",
+        "why": "The bottom four-item bulleted list is wrapped in redundant nested L elements with no parent list items (L/L/L/LI)."
+      },
+      {
+        "file": "GSA/Assets.Section508.gov/assets/files/assessment/2019-2023/2019 Autumn Section 508 Program Maturity Report - Executive Summary.pdf",
+        "page": 6,
+        "bounds": [
+          126,
+          132,
+          540,
+          281
+        ],
+        "element": "Document/L[3]/LI[5]/LBody/L/L",
+        "is": "right",
+        "why": "The three-item bulleted sub-list under item 5 is wrapped in an extra empty L element (LBody/L/L/LI)."
+      },
+      {
+        "file": "pdfcpu/pdfcpu/pkg/testdata/GoForOptimization.pdf",
+        "page": 3,
+        "bounds": [
+          127,
+          329,
+          646,
+          447
+        ],
+        "element": "Slide[3]/Textbox[2]/L/L[1]",
+        "is": "right",
+        "why": "The first top-level bullet and its sub-bullets are placed in a nested L directly inside the outer L before any LI element."
+      },
+      {
+        "file": "GSA/Assets.Section508.gov/assets/files/assessment/2019-2023/2021 Spring Section 508 Program Maturity Report - Executive Summary.pdf",
+        "page": 2,
+        "bounds": [
+          120,
+          17,
+          592,
+          109
+        ],
+        "element": "Document/Slide[2]/TextBox[2]/L[2]/L",
+        "is": "right",
+        "why": "The bottom four-item bulleted list is wrapped in redundant nested L elements with no parent list items (L/L/L/LI)."
+      },
+      {
+        "file": "canada-ca/PCTF-CCP/docs/RelatedPolicies/NIST.SP.800-63-3.pdf",
+        "page": 51,
+        "bounds": [
+          72,
+          643,
+          163,
+          655
+        ],
+        "element": "Sect/L[26]/L",
+        "is": "right",
+        "why": "'A.1 Definitions' is wrapped in seven nested L elements containing no parent list items."
+      },
+      {
+        "file": "GSA/CFO.gov/assets/files/M_23-06-Appendix-D_final.pdf",
+        "page": 15,
+        "bounds": [
+          144,
+          492,
+          539,
+          524
+        ],
+        "element": "Part[7]/Sect[8]/L[1]/L",
+        "is": "right",
+        "why": "The first bulleted item under section E is split into a nested L directly inside the outer L before the next sibling LI."
+      },
+      {
+        "file": "canada-ca/ucvdcc/docs/2020-08-13 Tell-Us-Once-Prototype-Summary-Report (EN).pdf",
+        "page": 14,
+        "bounds": [
+          288,
+          387,
+          449,
+          403
+        ],
+        "element": "Sect[14]/Textbox[2]/L[1]/L",
+        "is": "right",
+        "why": "The bulleted item under 'PROJECT LEAD' is wrapped directly inside an extra L element that has no list items."
+      },
+      {
+        "file": "GSA/Assets.Section508.gov/assets/files/IAAF 2023 Call for Proposals.pdf",
+        "page": 3,
+        "bounds": [
+          126,
+          707,
+          175,
+          720
+        ],
+        "element": "Sect/L[3]/L",
+        "is": "right",
+        "why": "The sub-item 'Other' at the top of page 3 sits in a nested L directly inside the outer L before any LI item."
+      }
+    ],
     "list-tagging/paragraphs": [
       {
         "file": "apache/tika/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDF_XFA_govdocs1_258578.pdf",

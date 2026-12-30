@@ -1105,6 +1105,63 @@ pub(crate) fn check_list_tagging(
         report(run, collector);
     }
     check_inline_bullet_lists(model, pages, texts, collector);
+    check_nested_lists(model, readable, collector);
+}
+
+/// Checks whether a non-blank `L` element sits directly inside another `L` element with no
+/// preceding `LI` item (either wrapped inside a redundant `L` that has no `LI` items at all, or
+/// placed before the parent list's first `LI`), which has no valid parent item even under
+/// ISO/TS 32005 Use Case 1 (ISO 32000-1, 14.8.4.3.3; ISO 14289-2, 8.2.5.25).
+fn check_nested_lists(model: &StructureModel, readable: &Readable, collector: &mut IssueCollector) {
+    for (parent, element) in model.elements.iter().enumerate() {
+        if element.mapped != "L" {
+            continue;
+        }
+        // If this L is itself a wrapper without LI children inside another L (e.g. L/L/L/LI),
+        // the outer L already reports the redundant direct nesting.
+        let parent_is_l = model.elements[parent]
+            .parent
+            .is_some_and(|gp| model.elements[gp].mapped == "L");
+        let has_any_li = element.kids.iter().any(|kid| {
+            matches!(*kid, Kid::Element(c) if model.elements[c].mapped == "LI" && !readable.is_blank(c))
+        });
+        if parent_is_l && !has_any_li {
+            continue;
+        }
+        for &kid in &element.kids {
+            let Kid::Element(child) = kid else {
+                continue;
+            };
+            if readable.is_blank(child) {
+                continue;
+            }
+            let role = model.elements[child].mapped.as_str();
+            if role == "LI" {
+                // Subsequent L siblings follow an LI item (ISO/TS 32005 Use Case 1).
+                break;
+            }
+            if role != "L" {
+                continue;
+            }
+            let context = if !has_any_li {
+                "List is wrapped directly inside an L element that has no list items"
+            } else {
+                "Nested list appears directly inside L before any LI element"
+            };
+            let place = Occurrence {
+                context: Some(context.to_string()),
+                ..model.location(child)
+            };
+            let place = model.named(child, place);
+            collector.add_issue(
+                "list-tagging/nested-list",
+                "List is nested directly inside another list without a parent list item",
+                "warning",
+                QUALITY,
+                place,
+            );
+        }
+    }
 }
 
 /// Visual line assembled from direct text pieces inside a single non-list structure element.

@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **626**
+Total fixtures: **628**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -335,6 +335,8 @@ Total fixtures: **626**
 | `pdfs/list-tagging-in-paragraph-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid paragraphs with inline bullet separators on one line, a single bullet line, a decorative bullet divider, and a bulleted Code block |
 | `pdfs/list-tagging-in-paragraph.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a single P element holding three aligned bulleted items instead of an L list (Matterhorn 16-003) |
 | `pdfs/list-tagging-interruption-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a continuation inside its list item and a separate paragraph at the margin between lists |
+| `pdfs/list-tagging-nested-list-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | canonical nested list inside LI/LBody and an ISO/TS 32005 Use Case 1 nested L following an LI item |
+| `pdfs/list-tagging-nested-list.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an L element wrapping an inner L with no list items of its own, and an L element whose nested L appears before its first LI |
 | `pdfs/list-tagging-numbers.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | three paragraphs that start with 1., 2., and 3. instead of a list (Matterhorn 16-003) |
 | `pdfs/list-tagging-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two numbered paragraphs, paragraphs with a decimal number, and lists that start again at 1 or go on after a paragraph |
 | `pdfs/list-tagging-other-bullets.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | lists with other bullets than the one before, and one after a paragraph |
