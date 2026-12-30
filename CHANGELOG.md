@@ -4,6 +4,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ## Unreleased
 
+- PAVE also checks split sentences (`paragraph-text/split`) and merged paragraphs (`paragraph-text/several`) inside table data cells (`TD`), isolated per cell so multi-paragraph callout boxes and glossary definitions are caught without affecting header cells (`TH`) or cross-row content.
 - PAVE warns when cells in a table row are tagged out of visual left-to-right reading order (`reading-order/table-cells`), pointing directly to the first cell in each affected row read after a cell to its right (including on rotated pages) while leaving pure right-to-left, two-column, wrapped, and nested tables alone.
 - PAVE reports more split headings (`heading-text/split`): inline section numbering prefixes (such as `C.` or `1.2`) left in a preceding paragraph beside a heading, same-level headings touching horizontally on a banner line or wrapped in single-child `Div` elements, multi-line headings using `Span` children, and large headings whose first line sits immediately above in another non-heading element with the same font and size.
 - PAVE reports more tagged running headers and page numbers: detects repeated top- or bottom-margin headers with an explicit advancing page keyword (such as `Page N` or `Página N`) even when their position shifts slightly across pages (`running-header/tagged`), and flags explicit pagination labels (such as `Page 1 of 1`) or isolated bottom-margin bare page numbers in short documents (`running-header/page-number`).

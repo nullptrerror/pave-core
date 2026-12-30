@@ -9,13 +9,14 @@
 
 use crate::collector::IssueCollector;
 use crate::content_model::{union, Leaf, LeafKind, PageContent};
+use crate::fasthash::{FastMap, FastSet};
 use crate::models::{quoted, Bounds, Occurrence};
 use crate::rules::artifacted::text;
 use crate::rules::contrast::effective_font_size_pt;
 use crate::rules::lists::starts_with_label;
-use crate::rules::reading_order::{can_stand_anywhere, each_sequence};
+use crate::rules::reading_order::{can_stand_anywhere, each_sequence, is_in_a_line};
 use crate::script::Script;
-use crate::structure_model::StructureModel;
+use crate::structure_model::{ContentRef, Kid, StructureModel};
 use crate::text::Glyph;
 
 /// A paragraph of one line has at least as many characters if it can be a part of a longer one.
@@ -268,7 +269,7 @@ impl<'a> Paragraph<'a> {
         self.last.as_ref().unwrap_or(&self.first)
     }
 
-    fn add(&mut self, piece: Piece<'a>, is_from_right: bool, page: u32, rows: &mut Rows) {
+    fn add(&mut self, piece: Piece<'a>, is_from_right: bool, page: u32, rows: Option<&mut Rows>) {
         self.has_several_strings = true;
         self.is_from_right |= is_from_right;
         let line = self.last.as_mut().unwrap_or(&mut self.first);
@@ -296,7 +297,9 @@ impl<'a> Paragraph<'a> {
             line.add(piece);
             self.right = self.right.max(line.bounds.right);
         } else {
-            rows.see(self.last(), self.element);
+            if let Some(rows) = rows {
+                rows.see(self.last(), self.element);
+            }
             let edge = if is_near && shared > 0.0 {
                 self.right
             } else {
@@ -593,6 +596,67 @@ pub(super) fn is_from_right(text: &str) -> bool {
     text.len() > 1 && text.chars().any(is_from_right)
 }
 
+/// Feeds one marked-content sequence into the running paragraph state, finishing and reporting
+/// closed paragraphs via `finish`.
+#[allow(clippy::too_many_arguments)]
+fn feed_sequence<'a>(
+    model: &StructureModel,
+    pages: &'a [PageContent],
+    number: usize,
+    leaves: &[usize],
+    element: usize,
+    open: &mut Option<Paragraph<'a>>,
+    last: &mut Option<Paragraph<'a>>,
+    mut rows: Option<&mut Rows>,
+    mut finish: impl FnMut(&mut Option<Paragraph<'a>>, Paragraph<'a>, Option<&mut Rows>),
+) {
+    let page = &pages[number];
+    if !holds_text(&model.elements[element].mapped) {
+        if let Some(paragraph) = open.take() {
+            finish(last, paragraph, rows);
+        }
+        *last = None;
+        return;
+    }
+    // What is painted again with the same identifier has a finding of its own.
+    let sequence = |leaf: &Leaf| leaf.mcid_mark().and_then(|mark| mark.seq);
+    let first = leaves.first().map(|&leaf| sequence(&page.leaves[leaf]));
+    let leaves = leaves.iter().map(|&leaf| &page.leaves[leaf]);
+    let leaves = leaves.take_while(|leaf| Some(sequence(leaf)) == first);
+    let texts = leaves.filter(|leaf| leaf.kind == LeafKind::Text && !leaf.artifact);
+    for (leaf, i) in texts.flat_map(|leaf| (0..leaf.string_count()).map(move |i| (leaf, i))) {
+        let previous = open.as_ref().map(|paragraph| paragraph.last().last);
+        let usual = || match previous {
+            Some(previous) if previous.page == number => previous.direction,
+            _ => Direction::of_page(page.rotation),
+        };
+        let direction = Direction::of(leaf, i).unwrap_or_else(usual);
+        let Some((bounds, gap)) = ink(leaf, i, direction) else {
+            continue;
+        };
+        let is_from_right = text(leaf, i).any(is_from_right);
+        let piece = Piece {
+            page: number,
+            leaf,
+            string: i,
+            direction,
+            bounds,
+            gap,
+        };
+        match open {
+            Some(paragraph) if paragraph.element == element => {
+                paragraph.add(piece, is_from_right, page.page_number, rows.as_deref_mut());
+            }
+            _ => {
+                if let Some(paragraph) = open.take() {
+                    finish(last, paragraph, rows.as_deref_mut());
+                }
+                *open = Some(Paragraph::new(element, piece, is_from_right));
+            }
+        }
+    }
+}
+
 pub fn check_paragraphs<'a>(
     model: &StructureModel,
     pages: &'a [PageContent],
@@ -602,62 +666,31 @@ pub fn check_paragraphs<'a>(
     let mut last: Option<Paragraph> = None;
     let mut open: Option<Paragraph> = None;
     let mut rows = Rows::default();
-    let mut finish =
-        |last: &mut Option<Paragraph<'a>>, mut paragraph: Paragraph<'a>, rows: &mut Rows| {
-            paragraph.end_page();
+    let mut finish = |last: &mut Option<Paragraph<'a>>,
+                      mut paragraph: Paragraph<'a>,
+                      rows: Option<&mut Rows>| {
+        paragraph.end_page();
+        if let Some(rows) = rows {
             rows.see(paragraph.last(), paragraph.element);
-            report(model, pages, part, last.as_ref(), &paragraph, collector);
-            *last = Some(paragraph);
-        };
+        }
+        report(model, pages, part, last.as_ref(), &paragraph, collector);
+        *last = Some(paragraph);
+    };
     each_sequence(model, pages, |number, leaves, element| {
-        let page = &pages[number];
-        if !holds_text(&model.elements[element].mapped) {
-            if let Some(paragraph) = open.take() {
-                finish(&mut last, paragraph, &mut rows);
-            }
-            last = None;
-            return;
-        }
-        // What is painted again with the same identifier has a finding of its own.
-        let sequence = |leaf: &Leaf| leaf.mcid_mark().and_then(|mark| mark.seq);
-        let first = leaves.first().map(|&leaf| sequence(&page.leaves[leaf]));
-        let leaves = leaves.iter().map(|&leaf| &page.leaves[leaf]);
-        let leaves = leaves.take_while(|leaf| Some(sequence(leaf)) == first);
-        let texts = leaves.filter(|leaf| leaf.kind == LeafKind::Text && !leaf.artifact);
-        for (leaf, i) in texts.flat_map(|leaf| (0..leaf.string_count()).map(move |i| (leaf, i))) {
-            let previous = open.as_ref().map(|paragraph| paragraph.last().last);
-            let usual = || match previous {
-                Some(previous) if previous.page == number => previous.direction,
-                _ => Direction::of_page(page.rotation),
-            };
-            let direction = Direction::of(leaf, i).unwrap_or_else(usual);
-            let Some((bounds, gap)) = ink(leaf, i, direction) else {
-                continue;
-            };
-            let is_from_right = text(leaf, i).any(is_from_right);
-            let piece = Piece {
-                page: number,
-                leaf,
-                string: i,
-                direction,
-                bounds,
-                gap,
-            };
-            match &mut open {
-                Some(paragraph) if paragraph.element == element => {
-                    paragraph.add(piece, is_from_right, page.page_number, &mut rows);
-                }
-                _ => {
-                    if let Some(paragraph) = open.take() {
-                        finish(&mut last, paragraph, &mut rows);
-                    }
-                    open = Some(Paragraph::new(element, piece, is_from_right));
-                }
-            }
-        }
+        feed_sequence(
+            model,
+            pages,
+            number,
+            leaves,
+            element,
+            &mut open,
+            &mut last,
+            Some(&mut rows),
+            &mut finish,
+        );
     });
     if let Some(paragraph) = open.take() {
-        finish(&mut last, paragraph, &mut rows);
+        finish(&mut last, paragraph, Some(&mut rows));
     }
     let end = rows.open.take();
     rows.finish(end);
@@ -675,6 +708,124 @@ pub fn check_paragraphs<'a>(
             standards(part),
             place.in_element(row.element).about(context),
         );
+    }
+    check_table_cell_paragraphs(model, pages, collector);
+}
+
+/// Whether `index` lies inside a `Table` and not inside another skipped floating container
+/// (`Figure`, `Note`, `Form`, `Artifact`, etc.), so it was skipped by `each_sequence`.
+fn is_in_table_only(model: &StructureModel, index: usize) -> bool {
+    let mut found_table = false;
+    let mut cur = model.elements[index].parent;
+    let mut steps = 0usize;
+    while let Some(parent) = cur {
+        if steps >= model.elements.len() {
+            return false;
+        }
+        steps += 1;
+        let el = &model.elements[parent];
+        if el.mapped == "Table" {
+            found_table = true;
+        } else if can_stand_anywhere(el) {
+            return false;
+        }
+        cur = el.parent;
+    }
+    found_table
+}
+
+/// Checks `paragraph-text/split` and `paragraph-text/several` inside each table data cell (`TD`),
+/// isolated per cell so adjacent rows and `TH` headers never merge or trigger column warnings.
+fn check_table_cell_paragraphs<'a>(
+    model: &StructureModel,
+    pages: &'a [PageContent],
+    collector: &mut IssueCollector,
+) {
+    if !model.elements.iter().any(|e| e.mapped == "TD") {
+        return;
+    }
+    let numbers: FastMap<u32, usize> = pages.iter().map(|page| page.page_number).zip(0..).collect();
+    let mut seen_sequences: FastSet<*const usize> = Default::default();
+    let mut seen_nodes: FastSet<usize> = Default::default();
+    let mut stack: Vec<(usize, usize, usize)> = Vec::new();
+
+    for (cell_idx, el) in model.elements.iter().enumerate() {
+        if el.mapped != "TD" || !is_in_table_only(model, cell_idx) {
+            continue;
+        }
+        seen_nodes.clear();
+        stack.clear();
+        seen_nodes.insert(cell_idx);
+        stack.push((cell_idx, 0, cell_idx));
+
+        let mut last: Option<Paragraph<'a>> = None;
+        let mut open: Option<Paragraph<'a>> = None;
+        let mut finish = |last: &mut Option<Paragraph<'a>>,
+                          mut paragraph: Paragraph<'a>,
+                          _: Option<&mut Rows>| {
+            paragraph.end_page();
+            emit_several_paragraphs(pages, &paragraph, collector);
+            emit_split_paragraph(model, last.as_ref(), &paragraph, collector, false);
+            *last = Some(paragraph);
+        };
+
+        while let Some((index, next, block)) = stack.pop() {
+            let element = &model.elements[index];
+            let Some(&kid) = element.kids.get(next) else {
+                continue;
+            };
+            stack.push((index, next + 1, block));
+            let content = match kid {
+                Kid::Element(kid_idx) => {
+                    let child = &model.elements[kid_idx];
+                    if seen_nodes.insert(kid_idx) && !can_stand_anywhere(child) {
+                        let child_block = if is_in_a_line(&child.mapped) {
+                            block
+                        } else {
+                            kid_idx
+                        };
+                        stack.push((kid_idx, 0, child_block));
+                    }
+                    continue;
+                }
+                Kid::Content(ci) => &element.content[ci],
+            };
+            let ContentRef::Mcid {
+                page: Some(page_num),
+                stream,
+                mcid,
+                ..
+            } = content
+            else {
+                continue;
+            };
+            let Some(&number) = numbers.get(page_num) else {
+                continue;
+            };
+            let page = &pages[number];
+            let stream = stream.map(|(n, g)| format!("{n}:{g}"));
+            let Some(leaves) = page
+                .sequences
+                .get(&(stream, *mcid))
+                .filter(|leaves| seen_sequences.insert(leaves.as_ptr()))
+            else {
+                continue;
+            };
+            feed_sequence(
+                model,
+                pages,
+                number,
+                leaves,
+                block,
+                &mut open,
+                &mut last,
+                None,
+                &mut finish,
+            );
+        }
+        if let Some(paragraph) = open.take() {
+            finish(&mut last, paragraph, None);
+        }
     }
 }
 
@@ -697,29 +848,11 @@ fn standards(part: u32) -> &'static [&'static str] {
     }
 }
 
-fn report(
-    model: &StructureModel,
+fn emit_several_paragraphs(
     pages: &[PageContent],
-    part: u32,
-    before: Option<&Paragraph>,
     paragraph: &Paragraph,
     collector: &mut IssueCollector,
 ) {
-    let standards = standards(part);
-    let is_paragraph = |index: usize| model.elements[index].mapped == "P";
-    match &paragraph.wrong {
-        _ if !is_paragraph(paragraph.element) => {}
-        // There is no order to check, or one that is not known.
-        _ if !paragraph.has_several_strings || paragraph.is_from_right => {}
-        Some((place, context)) => collector.add_issue(
-            "reading-order/in-paragraph",
-            "Text of a paragraph is read after text that it is above or in front of; a person has to check the reading order",
-            "warning",
-            standards,
-            place.clone().about(context.clone()),
-        ),
-        None => collector.record_pass_of("reading-order", standards),
-    }
     let seconds = (!paragraph.is_from_right).then_some(&paragraph.seconds);
     for line in seconds.into_iter().flatten() {
         let piece = &line.first;
@@ -737,6 +870,16 @@ fn report(
             )),
         );
     }
+}
+
+fn emit_split_paragraph(
+    model: &StructureModel,
+    before: Option<&Paragraph>,
+    paragraph: &Paragraph,
+    collector: &mut IssueCollector,
+    record_pass: bool,
+) {
+    let is_paragraph = |index: usize| model.elements[index].mapped == "P";
     let parent = model.elements[paragraph.element].parent;
     let is_next = |before: &&Paragraph| {
         let both = is_paragraph(before.element) && is_paragraph(paragraph.element);
@@ -763,7 +906,34 @@ fn report(
                 quoted(&paragraph.first.text())
             ),
         );
-    } else {
+    } else if record_pass {
         collector.record_pass(&["quality"]);
     }
+}
+
+fn report(
+    model: &StructureModel,
+    pages: &[PageContent],
+    part: u32,
+    before: Option<&Paragraph>,
+    paragraph: &Paragraph,
+    collector: &mut IssueCollector,
+) {
+    let standards = standards(part);
+    let is_paragraph = |index: usize| model.elements[index].mapped == "P";
+    match &paragraph.wrong {
+        _ if !is_paragraph(paragraph.element) => {}
+        // There is no order to check, or one that is not known.
+        _ if !paragraph.has_several_strings || paragraph.is_from_right => {}
+        Some((place, context)) => collector.add_issue(
+            "reading-order/in-paragraph",
+            "Text of a paragraph is read after text that it is above or in front of; a person has to check the reading order",
+            "warning",
+            standards,
+            place.clone().about(context.clone()),
+        ),
+        None => collector.record_pass_of("reading-order", standards),
+    }
+    emit_several_paragraphs(pages, paragraph, collector);
+    emit_split_paragraph(model, before, paragraph, collector, true);
 }

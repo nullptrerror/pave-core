@@ -1,0 +1,199 @@
+{
+  "schemaVersion": "2.1",
+  "detail": "compact",
+  "document": {
+    "fileName": "paragraph-text-in-table.pdf",
+    "pages": 1,
+    "sizeBytes": 10876
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "passed",
+      "counts": {
+        "passed": 154,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "passed",
+      "version": "2.2",
+      "level": "AA",
+      "counts": {
+        "passed": 102,
+        "warned": 0,
+        "failed": 0
+      },
+      "coverage": {
+        "partlyChecked": [
+          "1.3.1",
+          "1.4.3",
+          "2.4.2",
+          "3.1.1",
+          "3.1.2"
+        ],
+        "nothingToCheck": [
+          "1.1.1",
+          "1.2.1",
+          "1.2.2",
+          "1.2.3",
+          "1.2.5",
+          "1.4.2",
+          "2.4.3",
+          "2.4.4",
+          "3.2.1",
+          "4.1.2"
+        ],
+        "notChecked": [
+          "1.2.4",
+          "1.3.2",
+          "1.3.3",
+          "1.3.4",
+          "1.3.5",
+          "1.4.1",
+          "1.4.4",
+          "1.4.5",
+          "1.4.10",
+          "1.4.11",
+          "1.4.12",
+          "1.4.13",
+          "2.1.1",
+          "2.1.2",
+          "2.1.4",
+          "2.2.1",
+          "2.2.2",
+          "2.3.1",
+          "2.4.1",
+          "2.4.5",
+          "2.4.6",
+          "2.4.7",
+          "2.4.11",
+          "2.5.1",
+          "2.5.2",
+          "2.5.3",
+          "2.5.4",
+          "2.5.7",
+          "2.5.8",
+          "3.2.2",
+          "3.2.3",
+          "3.2.4",
+          "3.2.6",
+          "3.3.1",
+          "3.3.2",
+          "3.3.3",
+          "3.3.4",
+          "3.3.7",
+          "3.3.8",
+          "4.1.3"
+        ]
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 11,
+        "warned": 4,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "paragraph-text/split",
+      "caption": "Sentence goes on in the next paragraph element",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 01-006",
+        "WCAG 2.2, 1.3.1 (A)"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 688.0,
+            "right": 480.0,
+            "top": 698.0
+          },
+          "context": "The next paragraph goes on with \"consider whether the role carries inherent authority beyond the job\"",
+          "element": {
+            "path": "Document/Table[1]/TBody/TR/TD/P[1]",
+            "objectNumber": 16
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 674.0,
+            "right": 474.0,
+            "top": 684.0
+          },
+          "context": "The next paragraph goes on with \"title in everyday work.\"",
+          "element": {
+            "path": "Document/Table[1]/TBody/TR/TD/P[2]",
+            "objectNumber": 17
+          }
+        }
+      ]
+    },
+    {
+      "id": "paragraph-text/several",
+      "caption": "One element holds more than one paragraph",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 01-006",
+        "WCAG 2.2, 1.3.1 (A)"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 180.0,
+            "bottom": 548.0,
+            "right": 516.0,
+            "top": 558.0
+          },
+          "context": "Another paragraph starts with \"Document authentication checks security features such as\"",
+          "element": {
+            "path": "Document/Table[2]/TR[2]/TD[2]/P",
+            "objectNumber": 26
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 180.0,
+            "bottom": 462.0,
+            "right": 510.0,
+            "top": 472.0
+          },
+          "context": "Another paragraph starts with \"Evidence falls into foundational and supporting records\"",
+          "element": {
+            "path": "Document/Table[2]/TR[3]/TD[2]",
+            "objectNumber": 29
+          }
+        }
+      ]
+    }
+  ]
+}

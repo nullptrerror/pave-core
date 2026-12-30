@@ -2995,6 +2995,49 @@ fn several_paragraphs_in_one_element_are_a_warning() {
     assert_eq!(findings_of("paragraph-text", "paragraph-text-one"), []);
 }
 
+/// Split sentences and merged paragraphs inside table data cells (`TD`) are warnings, isolated per
+/// cell so adjacent rows and `TH` headers do not trigger false positives.
+#[test]
+fn paragraphs_inside_table_cells_are_checked() {
+    let name = "paragraph-text-in-table";
+    assert_eq!(
+        contexts("paragraph-text/split", name),
+        [
+            (
+                1,
+                "The next paragraph goes on with \"consider whether the role carries inherent authority beyond the job\""
+                    .to_string(),
+            ),
+            (
+                1,
+                "The next paragraph goes on with \"title in everyday work.\"".to_string(),
+            ),
+        ]
+    );
+    assert_eq!(
+        contexts("paragraph-text/several", name),
+        [
+            (
+                1,
+                "Another paragraph starts with \"Document authentication checks security features such as\""
+                    .to_string(),
+            ),
+            (
+                1,
+                "Another paragraph starts with \"Evidence falls into foundational and supporting records\""
+                    .to_string(),
+            ),
+        ]
+    );
+
+    let controls = "paragraph-text-in-table-controls";
+    assert_eq!(findings_of("paragraph-text", controls), []);
+    assert_eq!(findings_of("reading-order", controls), []);
+    let report = Scanner::scan_bytes(&build(controls), controls, None).expect("scan");
+    assert_eq!(report.results.pdfua.status, "passed");
+    assert_eq!(report.results.wcag.status, "passed");
+}
+
 /// The same in other elements than P: each page of an element has one place at most.
 #[test]
 fn several_paragraphs_in_a_part_are_a_warning() {

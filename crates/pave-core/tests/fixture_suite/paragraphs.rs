@@ -510,3 +510,211 @@ pub fn right_order() -> Vec<u8> {
     d.set(element, "Lang", text_string("he"));
     d.finish()
 }
+
+/// Split sentences across `P` elements and multiple paragraphs inside one element inside table
+/// cells (`TD`).
+pub fn in_table() -> Vec<u8> {
+    let mut d = Doc::new();
+    let h1 = d.elem(None, "H1");
+    d.text(h1, 0, LEFT, 740.0, 18.0, "Policy notes");
+
+    // Table 1: callout box with one sentence split across three `P` elements inside a single `TD`.
+    let t1 = d.elem(None, "Table");
+    let head1 = d.elem(Some(t1), "THead");
+    let hr1 = d.elem(Some(head1), "TR");
+    let th1 = d.elem(Some(hr1), "TH");
+    d.set(
+        th1,
+        "A",
+        dictionary! { "O" => "Table", "Scope" => "Column" },
+    );
+    d.text(th1, 0, LEFT, 710.0, 10.0, "Practice note");
+    let tbody1 = d.elem(Some(t1), "TBody");
+    let tr1 = d.elem(Some(tbody1), "TR");
+    let td1 = d.elem(Some(tr1), "TD");
+    for (i, line) in [
+        "Practice Note: When determining whether a certificate is authorized,",
+        "consider whether the role carries inherent authority beyond the job",
+        "title in everyday work.",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let p = d.elem(Some(td1), "P");
+        d.text(p, 0, LEFT, 690.0 - 14.0 * i as f32, 10.0, line);
+    }
+
+    // Table 2: glossary table with multi-paragraph `P` and multi-paragraph direct `TD`.
+    let t2 = d.elem(None, "Table");
+    let hr2 = d.elem(Some(t2), "TR");
+    for (x, title) in [(LEFT, "Term"), (180.0, "Definition")] {
+        let th = d.elem(Some(hr2), "TH");
+        d.set(th, "A", dictionary! { "O" => "Table", "Scope" => "Column" });
+        d.text(th, 0, x, 610.0, 10.0, title);
+    }
+
+    let r1 = d.elem(Some(t2), "TR");
+    let term1 = d.elem(Some(r1), "TD");
+    d.text(term1, 0, LEFT, 586.0, 10.0, "Authentication");
+    let def1 = d.elem(Some(r1), "TD");
+    let def1_p = d.elem(Some(def1), "P");
+    lines(
+        &mut d,
+        def1_p,
+        0,
+        (180.0, 586.0),
+        14.0,
+        &[
+            "The process of confirming the authenticity of a document",
+            "issued by a trusted office for public records.",
+        ],
+    );
+    lines(
+        &mut d,
+        def1_p,
+        0,
+        (180.0, 550.0),
+        14.0,
+        &[
+            "Document authentication checks security features such as",
+            "watermarks and seals.",
+        ],
+    );
+
+    let r2 = d.elem(Some(t2), "TR");
+    let term2 = d.elem(Some(r2), "TD");
+    d.text(term2, 0, LEFT, 500.0, 10.0, "Evidence");
+    let def2 = d.elem(Some(r2), "TD");
+    lines(
+        &mut d,
+        def2,
+        0,
+        (180.0, 500.0),
+        14.0,
+        &[
+            "A record from an authoritative source that supports the",
+            "claims made by an applicant.",
+        ],
+    );
+    lines(
+        &mut d,
+        def2,
+        0,
+        (180.0, 464.0),
+        14.0,
+        &[
+            "Evidence falls into foundational and supporting records",
+            "kept by the registry.",
+        ],
+    );
+
+    d.finish()
+}
+
+/// Valid look-alike table cells that must not trigger `paragraph-text` or `reading-order` warnings.
+pub fn in_table_controls() -> Vec<u8> {
+    let mut d = Doc::new();
+    let h1 = d.elem(None, "H1");
+    d.text(h1, 0, LEFT, 740.0, 18.0, "Table controls");
+
+    let table = d.elem(None, "Table");
+    let hr = d.elem(Some(table), "TR");
+    let th1 = d.elem(Some(hr), "TH");
+    d.set(
+        th1,
+        "A",
+        dictionary! { "O" => "Table", "Scope" => "Column" },
+    );
+    d.text(th1, 0, LEFT, 700.0, 10.0, "Topic");
+    let th2 = d.elem(Some(hr), "TH");
+    d.set(
+        th2,
+        "A",
+        dictionary! { "O" => "Table", "Scope" => "Column" },
+    );
+    // Even a multi-paragraph-looking TH must not trigger table-cell paragraph checks.
+    lines(
+        &mut d,
+        th2,
+        0,
+        (180.0, 700.0),
+        14.0,
+        &[
+            "First header line explaining this column clearly.",
+            "Second header line explaining the units used.",
+        ],
+    );
+    lines(
+        &mut d,
+        th2,
+        0,
+        (180.0, 664.0),
+        14.0,
+        &["Third header note after a gap."],
+    );
+
+    // Adjacent rows whose cells end without punctuation and begin lowercase must never pair across
+    // different TD elements.
+    let r1 = d.elem(Some(table), "TR");
+    let r1c1 = d.elem(Some(r1), "TD");
+    d.text(r1c1, 0, LEFT, 620.0, 10.0, "Row one");
+    let r1c2 = d.elem(Some(r1), "TD");
+    let r1p = d.elem(Some(r1c2), "P");
+    d.text(
+        r1p,
+        0,
+        180.0,
+        620.0,
+        10.0,
+        "The gardeners of the town look after trees, lawns and flower beds",
+    );
+
+    let r2 = d.elem(Some(table), "TR");
+    let r2c1 = d.elem(Some(r2), "TD");
+    d.text(r2c1, 0, LEFT, 606.0, 10.0, "Row two");
+    let r2c2 = d.elem(Some(r2), "TD");
+    let r2p = d.elem(Some(r2c2), "P");
+    d.text(r2p, 0, 180.0, 606.0, 10.0, "that grow beside the river.");
+
+    // Separate complete P elements inside one TD, plus a non-sentence citation list in one P.
+    let r3 = d.elem(Some(table), "TR");
+    let r3c1 = d.elem(Some(r3), "TD");
+    let cit = d.elem(Some(r3c1), "P");
+    lines(
+        &mut d,
+        cit,
+        0,
+        (LEFT, 560.0),
+        14.0,
+        &["Standard Version 1,", "Aug 2025, Office"],
+    );
+    lines(
+        &mut d,
+        cit,
+        0,
+        (LEFT, 524.0),
+        14.0,
+        &["Guideline on Trees,", "Dec 2025, Board"],
+    );
+    let r3c2 = d.elem(Some(r3), "TD");
+    let p1 = d.elem(Some(r3c2), "P");
+    d.text(
+        p1,
+        0,
+        180.0,
+        560.0,
+        10.0,
+        "Each tree along the canal is checked every spring.",
+    );
+    let p2 = d.elem(Some(r3c2), "P");
+    d.text(
+        p2,
+        0,
+        180.0,
+        540.0,
+        10.0,
+        "Dead branches are cleared before summer.",
+    );
+
+    d.finish()
+}

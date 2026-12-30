@@ -419,7 +419,8 @@
       {"file":"WorldHealthOrganization/who-iris/uploads/9789240120747-eng/9789240120747-eng.pdf","page":4,"bounds":[74,136,340,149],"element":"Document/Article/Story[3]/Bodycopy[11]","is":"right"},
       {"file":"GSA/Assets.Section508.gov/assets/files/assessment/2019-2023/2021 Spring Section 508 Program Maturity Report - Executive Summary.pdf","page":2,"bounds":[72,110,96,125],"element":"Document/Slide[2]/TextBox[2]/P[2]","is":"right"},
       {"file":"usds/techfar-hub-website-v3/tech-far-hub/static/assets/files/rainbo-case-study.pdf","page":2,"bounds":[72,373,260,386],"element":"Document/NonStruct/Div[2]/NonStruct","is":"right"},
-      {"file":"GSA/Assets.Section508.gov/assets/files/assessment/2019-2023/2019 Autumn Section 508 Program Maturity Report - Executive Summary.pdf","page":6,"bounds":[90,618,108,630],"element":"Document/L[3]/LI[4]/LBody","is":"right"}
+      {"file":"GSA/Assets.Section508.gov/assets/files/assessment/2019-2023/2019 Autumn Section 508 Program Maturity Report - Executive Summary.pdf","page":6,"bounds":[90,618,108,630],"element":"Document/L[3]/LI[4]/LBody","is":"right"},
+      {"file":"canada-ca/PCTF-CCP/docs/pctf-key-concepts-lexicon.pdf","page":3,"bounds":[181,216,202,230],"element":"Part/Table[3]/TR[3]/TD[2]/P","is":"right"}
     ],
     "paragraph-text/split": [
       {"file":"mozilla/pdf.js/test/pdfs/issue9972-1.pdf","page":1,"bounds":[9,597,543,668],"element":"Part/P[1]","is":"right"},
@@ -439,7 +440,8 @@
       {"file":"cfpb/regulation-b-form-files/print_es/Form C-4_es.pdf","page":1,"bounds":[36,706,528,721],"element":"Document/Article/Story[1]/body_[2]","is":"right"},
       {"file":"canada-ca/ucvdcc/docs/isc_call_for_proposals_en578-170003_c_call_002.pdf","page":41,"bounds":[108,97,533,120],"element":"Part/P[684]","is":"right"},
       {"file":"worldbank/budget-and-expenditure-documents/Malawi/Budget/Initial/2021/Budget in Brief 2020-21 (1).pdf","page":1,"bounds":[324,66,525,176],"element":"Part/P[21]","is":"right"},
-      {"file":"worldbank/budget-and-expenditure-documents/Papua Nueva Guinea/Execution/2018 Final Budget Outcome (1).pdf","page":6,"bounds":[72,76,542,126],"element":"Part/P[89]","is":"right"}
+      {"file":"worldbank/budget-and-expenditure-documents/Papua Nueva Guinea/Execution/2018 Final Budget Outcome (1).pdf","page":6,"bounds":[72,76,542,126],"element":"Part/P[89]","is":"right"},
+      {"file":"worldbank/budget-and-expenditure-documents/Papua Nueva Guinea/Execution/2018 Final Budget Outcome (1).pdf","page":79,"bounds":[418,333,484,356],"element":"Part/Table[64]/TR[7]/TD[5]/P[2]","is":"right"}
     ],
     "reading-order/across-columns": [
       {"file":"mozilla/pdf.js/test/pdfs/issue9972-2.pdf","page":1,"bounds":[11,300,564,310],"element":"Part/Sect/P[7]","is":"wrong","why":"Questions with the answers \"yes\" and \"no\" next to them are read row by row."},
