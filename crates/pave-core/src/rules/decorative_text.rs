@@ -35,35 +35,27 @@ fn is_non_syllabic_letter(c: char) -> bool {
     c.is_alphabetic() && Script::of(c).is_some_and(|s| !s.has_syllables())
 }
 
-fn is_vowel(c: char) -> bool {
+#[inline]
+fn lower_char(c: char) -> char {
+    if c.is_ascii() {
+        c.to_ascii_lowercase()
+    } else {
+        c.to_lowercase().next().unwrap_or(c)
+    }
+}
+
+fn is_vowel(lc: char) -> bool {
     matches!(
-        c.to_lowercase().next().unwrap_or(c),
+        lc,
         'a' | 'e'
             | 'i'
             | 'o'
             | 'u'
             | 'y'
-            | 'à'
-            | 'á'
-            | 'â'
-            | 'ä'
-            | 'å'
-            | 'è'
-            | 'é'
-            | 'ê'
-            | 'ë'
-            | 'ì'
-            | 'í'
-            | 'î'
-            | 'ï'
-            | 'ò'
-            | 'ó'
-            | 'ô'
-            | 'ö'
-            | 'ù'
-            | 'ú'
-            | 'û'
-            | 'ü'
+            | 'à'..='å'
+            | 'è'..='ï'
+            | 'ò'..='ö'
+            | 'ù'..='ü'
             | 'а'
             | 'е'
             | 'ё'
@@ -84,6 +76,7 @@ fn is_vowel(c: char) -> bool {
     )
 }
 
+#[inline(never)]
 fn is_spaced_word_run(chars: &[char]) -> bool {
     if chars.len() < MIN_SPACED_LETTERS {
         return false;
@@ -94,20 +87,22 @@ fn is_spaced_word_run(chars: &[char]) -> bool {
     if !(all_upper || all_lower || title_case) {
         return false;
     }
-    let mut distinct: Vec<char> = Vec::new();
+    let mut distinct = ['\0'; 4];
+    let mut distinct_len = 0usize;
     let mut vowels = 0usize;
     let mut step_up = 0usize;
     let mut step_down = 0usize;
+    let mut prev = '\0';
     for (i, &c) in chars.iter().enumerate() {
-        let lc = c.to_lowercase().next().unwrap_or(c);
-        if !distinct.contains(&lc) {
-            distinct.push(lc);
+        let lc = lower_char(c);
+        if distinct_len < 4 && !distinct[..distinct_len].contains(&lc) {
+            distinct[distinct_len] = lc;
+            distinct_len += 1;
         }
         if is_vowel(lc) {
             vowels += 1;
         }
         if i > 0 {
-            let prev = chars[i - 1].to_lowercase().next().unwrap_or(chars[i - 1]);
             let diff = lc as i32 - prev as i32;
             if diff == 1 {
                 step_up += 1;
@@ -115,16 +110,14 @@ fn is_spaced_word_run(chars: &[char]) -> bool {
                 step_down += 1;
             }
         }
+        prev = lc;
     }
-    if distinct.len() < 4 || vowels < 2 {
+    if distinct_len < 4 || vowels < 2 {
         return false;
     }
     // Reject alphabetical bars (A B C D E F ...) or reverse sequences.
     let pairs = chars.len() - 1;
-    if step_up * 4 >= pairs * 3 || step_down * 4 >= pairs * 3 {
-        return false;
-    }
-    true
+    step_up * 4 < pairs * 3 && step_down * 4 < pairs * 3
 }
 fn is_rule_char(c: char) -> bool {
     matches!(
@@ -244,11 +237,13 @@ impl BlockState {
         self.tok_is_letter = false;
     }
 
+    #[inline(never)]
     fn flush_single_run(&mut self) {
         if is_spaced_word_run(&self.single_run)
             && self.single_run.len() > self.best_single_run.len()
         {
-            self.best_single_run = self.single_run.clone();
+            self.best_single_run.clear();
+            self.best_single_run.extend_from_slice(&self.single_run);
             self.best_single_bounds = self.single_run_bounds;
         }
         self.single_run.clear();
@@ -477,13 +472,13 @@ pub fn check_decorative_text(
                 );
             }
             if !state.best_single_run.is_empty() {
-                let sample: String = state
-                    .best_single_run
-                    .iter()
-                    .take(24)
-                    .map(|c| c.to_string())
-                    .collect::<Vec<_>>()
-                    .join(" ");
+                let mut sample = String::with_capacity(48);
+                for (idx, &ch) in state.best_single_run.iter().take(24).enumerate() {
+                    if idx > 0 {
+                        sample.push(' ');
+                    }
+                    sample.push(ch);
+                }
                 let bounds = state.best_single_bounds.or(state.bounds);
                 let sp_place = model.named(
                     block_idx,

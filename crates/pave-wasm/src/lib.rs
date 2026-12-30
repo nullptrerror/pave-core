@@ -30,14 +30,8 @@ pub fn scan_pdf_json(pdf_bytes: &[u8], file_name: Option<String>) -> Result<Stri
 /// Scans raw PDF bytes and returns the accessibility report as a plain JavaScript object.
 #[wasm_bindgen(unchecked_return_type = "ScanReport")]
 pub fn scan_pdf(pdf_bytes: &[u8], file_name: Option<String>) -> Result<JsValue, JsValue> {
-    use serde::Serialize;
-    let name = file_name.unwrap_or_else(|| "document.pdf".to_string());
-    let report =
-        Scanner::scan_bytes(pdf_bytes, &name, None).map_err(|err| JsValue::from_str(&err))?;
-
-    report
-        .serialize(&serde_wasm_bindgen::Serializer::json_compatible())
-        .map_err(|err| JsValue::from_str(&format!("Wasm serialization error: {err}")))
+    let json = scan_pdf_json(pdf_bytes, file_name)?;
+    js_sys::JSON::parse(&json)
 }
 
 /// Extracts compact geometric/typographic page leaves (`PageLeavesDocument`) as JSON.
@@ -70,15 +64,6 @@ pub fn extract_page_leaves(
     page_index: Option<u32>,
     max_pages: Option<u32>,
 ) -> Result<JsValue, JsValue> {
-    use serde::Serialize;
-    let single = page_index.map(|p| [p as usize]);
-    let doc = leaf_export::extract_page_leaves(
-        pdf_bytes,
-        max_pages.map(|m| m as usize),
-        single.as_ref().map(|s| s.as_slice()),
-    )
-    .map_err(|err| JsValue::from_str(&err))?;
-
-    doc.serialize(&serde_wasm_bindgen::Serializer::json_compatible())
-        .map_err(|err| JsValue::from_str(&format!("Wasm serialization error: {err}")))
+    let json = extract_page_leaves_json(pdf_bytes, page_index, max_pages)?;
+    js_sys::JSON::parse(&json)
 }
