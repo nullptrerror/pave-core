@@ -1,0 +1,381 @@
+{
+  "schemaVersion": "2.1",
+  "detail": "compact",
+  "document": {
+    "fileName": "note-text-several.pdf",
+    "pages": 4,
+    "sizeBytes": 12184
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "passed",
+      "counts": {
+        "passed": 189,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "passed",
+      "version": "2.2",
+      "level": "AA",
+      "counts": {
+        "passed": 122,
+        "warned": 0,
+        "failed": 0
+      },
+      "coverage": {
+        "partlyChecked": [
+          "1.3.1",
+          "1.3.2",
+          "1.4.3",
+          "2.4.2",
+          "3.1.1",
+          "3.1.2"
+        ],
+        "nothingToCheck": [
+          "1.1.1",
+          "1.2.1",
+          "1.2.2",
+          "1.2.3",
+          "1.2.5",
+          "1.4.2",
+          "2.4.3",
+          "2.4.4",
+          "3.2.1",
+          "4.1.2"
+        ],
+        "notChecked": [
+          "1.2.4",
+          "1.3.3",
+          "1.3.4",
+          "1.3.5",
+          "1.4.1",
+          "1.4.4",
+          "1.4.5",
+          "1.4.10",
+          "1.4.11",
+          "1.4.12",
+          "1.4.13",
+          "2.1.1",
+          "2.1.2",
+          "2.1.4",
+          "2.2.1",
+          "2.2.2",
+          "2.3.1",
+          "2.4.1",
+          "2.4.5",
+          "2.4.6",
+          "2.4.7",
+          "2.4.11",
+          "2.5.1",
+          "2.5.2",
+          "2.5.3",
+          "2.5.4",
+          "2.5.7",
+          "2.5.8",
+          "3.2.2",
+          "3.2.3",
+          "3.2.4",
+          "3.2.6",
+          "3.3.1",
+          "3.3.2",
+          "3.3.3",
+          "3.3.4",
+          "3.3.7",
+          "3.3.8",
+          "4.1.3"
+        ]
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 21,
+        "warned": 11,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "note-label/missing",
+      "caption": "Note has no label (Lbl)",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 19-001",
+        "ISO 32000-1:2008, Table 338"
+      ],
+      "occurrenceCount": 3,
+      "pages": {
+        "1": 1,
+        "2": 1,
+        "4": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 106.0,
+            "right": 320.0,
+            "top": 168.7
+          },
+          "element": {
+            "path": "Document/Endnote[1]",
+            "objectNumber": 10
+          }
+        },
+        {
+          "pageNumber": 2,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 140.0,
+            "right": 248.0,
+            "top": 168.7
+          },
+          "element": {
+            "path": "Document/Endnote[2]",
+            "objectNumber": 21,
+            "pageCount": 2,
+            "otherPages": [
+              {
+                "pageNumber": 3,
+                "bounds": {
+                  "left": 72.0,
+                  "bottom": 684.0,
+                  "right": 366.0,
+                  "top": 728.7
+                }
+              }
+            ]
+          }
+        },
+        {
+          "pageNumber": 4,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 140.0,
+            "right": 336.0,
+            "top": 168.0
+          },
+          "element": {
+            "path": "Document/Note",
+            "objectNumber": 33
+          }
+        }
+      ]
+    },
+    {
+      "id": "note-reference/none",
+      "caption": "No link leads to this note",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 19-002",
+        "WCAG 2.2, 2.4.4 (A)"
+      ],
+      "occurrenceCount": 3,
+      "pages": {
+        "1": 1,
+        "2": 1,
+        "4": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 106.0,
+            "right": 320.0,
+            "top": 168.7
+          },
+          "element": {
+            "path": "Document/Endnote[1]",
+            "objectNumber": 10
+          }
+        },
+        {
+          "pageNumber": 2,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 140.0,
+            "right": 248.0,
+            "top": 168.7
+          },
+          "element": {
+            "path": "Document/Endnote[2]",
+            "objectNumber": 21,
+            "pageCount": 2,
+            "otherPages": [
+              {
+                "pageNumber": 3,
+                "bounds": {
+                  "left": 72.0,
+                  "bottom": 684.0,
+                  "right": 366.0,
+                  "top": 728.7
+                }
+              }
+            ]
+          }
+        },
+        {
+          "pageNumber": 4,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 140.0,
+            "right": 336.0,
+            "top": 168.0
+          },
+          "element": {
+            "path": "Document/Note",
+            "objectNumber": 33
+          }
+        }
+      ]
+    },
+    {
+      "id": "note-text/several",
+      "caption": "One Note element holds more than one note",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "ISO 32000-1:2008, Table 338",
+        "ISO 32000-2:2020, 14.8.4.7.2",
+        "WCAG 2.2, 1.3.1 (A)"
+      ],
+      "occurrenceCount": 4,
+      "pages": {
+        "1": 1,
+        "2": 1,
+        "3": 1,
+        "4": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 122.0,
+            "right": 320.0,
+            "top": 168.7
+          },
+          "context": "Holds 3 notes (1 to 3)",
+          "element": {
+            "path": "Document/Endnote[1]",
+            "objectNumber": 10
+          }
+        },
+        {
+          "pageNumber": 2,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 140.0,
+            "right": 248.0,
+            "top": 168.7
+          },
+          "context": "Holds 2 notes on this page (1 to 2), 4 in the Note",
+          "element": {
+            "path": "Document/Endnote[2]",
+            "objectNumber": 21,
+            "pageCount": 2,
+            "otherPages": [
+              {
+                "pageNumber": 3,
+                "bounds": {
+                  "left": 72.0,
+                  "bottom": 684.0,
+                  "right": 366.0,
+                  "top": 728.7
+                }
+              }
+            ]
+          }
+        },
+        {
+          "pageNumber": 3,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 684.0,
+            "right": 366.0,
+            "top": 728.7
+          },
+          "context": "Holds 2 notes on this page (3 to 4), 4 in the Note",
+          "element": {
+            "path": "Document/Endnote[2]",
+            "objectNumber": 21,
+            "pageCount": 2,
+            "otherPages": [
+              {
+                "pageNumber": 2,
+                "bounds": {
+                  "left": 72.0,
+                  "bottom": 140.0,
+                  "right": 248.0,
+                  "top": 168.7
+                }
+              }
+            ]
+          }
+        },
+        {
+          "pageNumber": 4,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 140.0,
+            "right": 336.0,
+            "top": 168.0
+          },
+          "context": "Holds 2 notes (1 to 2)",
+          "element": {
+            "path": "Document/Note",
+            "objectNumber": 33
+          }
+        }
+      ]
+    },
+    {
+      "id": "blank-element/whitespace",
+      "caption": "Structure element holds nothing but whitespace",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 01-006"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 106.0,
+            "right": 78.0,
+            "top": 116.0
+          },
+          "element": {
+            "path": "Document/Endnote[1]/P[4]",
+            "objectNumber": 17
+          }
+        }
+      ]
+    }
+  ]
+}

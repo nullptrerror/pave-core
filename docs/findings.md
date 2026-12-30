@@ -1284,6 +1284,16 @@ Clauses: WCAG 2.2, 2.4.4 (A); Matterhorn 19-002
 
 Clauses: Matterhorn 09-002
 
+### note-text
+
+**Several footnotes in one Note.** Each footnote or endnote belongs in its own Note element so assistive technology can jump to a single note and announce where it ends.
+
+- `note-text/several` is a warning: One Note element holds more than one note.
+
+**Fix:** Put each note in its own Note (or FENote) element.
+
+Clauses: ISO 32000-1:2008, Table 338; ISO 32000-2:2020, 14.8.4.7.2; WCAG 2.2, 1.3.1 (A)
+
 ### note-type
 
 **Footnote with an old or unknown type.** PDF/UA-2 has its own tag for notes, which says whether one is at the bottom of the page or at the end. Programs can then offer the way back.

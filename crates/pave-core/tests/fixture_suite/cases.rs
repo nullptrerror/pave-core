@@ -5,8 +5,8 @@
 //! with a heading and a paragraph, changed in one way. Names say what is wrong; `about` says how.
 use super::builder::{name, pdf_str, rect, text_string, with_shorter_length, Doc, Fixture};
 use super::{
-    appearances, contents, headings, icc, links, look_alikes, media, notices, paragraphs, part_2,
-    pictures, places, reading_order, tables, text_contrast, type_names,
+    appearances, contents, headings, icc, links, look_alikes, media, notes, notices, paragraphs,
+    part_2, pictures, places, reading_order, tables, text_contrast, type_names,
 };
 use lopdf::{dictionary, Object, Stream};
 
@@ -6079,6 +6079,8 @@ fixtures! { place;
     "paragraph-text-one" => "elements with one paragraph: a sentence that goes on or has no end before a larger distance, lines with the same or nearly the same distance, only three lines, and a note in smaller type", paragraphs::one;
     "paragraph-text-in-table" => "table data cells with a sentence split across P elements and cells holding two paragraphs in a single P or directly in a TD", paragraphs::in_table;
     "paragraph-text-in-table-controls" => "valid look-alike table cells: multi-line TH, adjacent rows whose cells must not pair, non-sentence citation lists, and separate complete P elements", paragraphs::in_table_controls;
+    "note-text-several" => "single Note elements holding multiple consecutive footnotes: superscript notes with a trailing blank paragraph, a multi-page Endnote spanning two pages, and plain-size punctuated notes", notes::several;
+    "note-text-controls" => "valid single-note look-alikes: single note, multi-paragraph note, separated Notes, Note with explicit Lbl and sub-list, numbered sub-lists inside a note, unnumbered intro, years, and numeric prose", notes::controls;
     "contrast-picture-formats" => "texts on pictures as JPEG 2000 (lossless and lossy), CCITT fax (group 4, and group 3 with lines in one and in two dimensions) and JBIG2 (arithmetic and MMR coding)", pictures::texts_on_pictures;
     "place-table-two-pages" => "a table without header cells whose rows are at the bottom of a page and at the top of the next", places::table_on_two_pages;
     "place-line-art" => "50 boxes on a page that are neither tagged nor artifacts, one of them a line, and 1,100 on the next page", || places::untagged_boxes(50, 1_100);

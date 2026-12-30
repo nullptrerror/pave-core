@@ -27,7 +27,7 @@ use crate::rules::{
     link_color::check_link_colors,
     lists::{check_list_numbering, check_list_tagging},
     media::check_media,
-    notes::check_notes,
+    notes::{check_combined_notes, check_notes},
     other_script::check_other_scripts,
     other_words::check_other_words,
     paragraphs::check_paragraphs,
@@ -252,6 +252,7 @@ impl Scanner {
             run!(c, check_type_names(model, content, ctx.part));
             run!(c, check_toci_destinations(model, ctx.catalog, content));
             run!(c, check_notes(ctx, model, readable));
+            run!(c, check_combined_notes(model, content));
             run!(c, check_element_extras(model));
             run!(c, check_contents_language(ctx, model));
             run!(c, check_artifacted_body_paragraphs(model, content));

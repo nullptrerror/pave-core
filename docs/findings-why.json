@@ -121,6 +121,7 @@
   "note-label": ["Footnote whose number has no tag", "The number is what ties a note to its place in the text. Without its own tag it is read as part of the sentence."],
   "note-reference": ["Footnote that nothing leads to", "Everybody else looks down for a second. With a screen reader, the way to a note is a link, and without one people have to search for it."],
   "note-in-paragraph": ["Footnote in the middle of a paragraph", "The note is read in the middle of a sentence, and people lose track of what it is about."],
+  "note-text": ["Several footnotes in one Note", "Each footnote or endnote belongs in its own Note element so assistive technology can jump to a single note and announce where it ends."],
   "note-type": ["Footnote with an old or unknown type", "PDF/UA-2 has its own tag for notes, which says whether one is at the bottom of the page or at the end. Programs can then offer the way back."],
   "toc-link": ["Table of contents without links", "The page number helps on paper. In a file, people want to open the chapter, and without a link they have to find it themselves."],
   "toc-reference": ["Entry of the contents that does not name its heading", "PDF 2.0 can tie an entry to the heading itself. That stays right if pages are added or removed."],

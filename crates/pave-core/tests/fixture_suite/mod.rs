@@ -16,6 +16,7 @@ pub mod large;
 pub mod links;
 pub mod look_alikes;
 pub mod media;
+pub mod notes;
 pub mod notices;
 pub mod paragraphs;
 pub mod part_2;

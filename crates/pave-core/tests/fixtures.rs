@@ -2976,6 +2976,64 @@ fn list_items_out_of_order_are_a_warning() {
     assert_eq!(control_report.results.wcag.status, "passed");
 }
 
+#[test]
+fn combined_notes_in_one_element_are_a_warning() {
+    let name = "note-text-several";
+    let found = listed("note-text/several", name);
+    assert_eq!(
+        found
+            .iter()
+            .map(|p| (
+                p["pageNumber"].as_i64().unwrap(),
+                p["context"].as_str().unwrap().to_string(),
+                p["element"]["path"].as_str().unwrap().to_string(),
+            ))
+            .collect::<Vec<_>>(),
+        [
+            (
+                1,
+                "Holds 3 notes (1 to 3)".to_string(),
+                "Document/Endnote[1]".to_string(),
+            ),
+            (
+                2,
+                "Holds 2 notes on this page (1 to 2), 4 in the Note".to_string(),
+                "Document/Endnote[2]".to_string(),
+            ),
+            (
+                3,
+                "Holds 2 notes on this page (3 to 4), 4 in the Note".to_string(),
+                "Document/Endnote[2]".to_string(),
+            ),
+            (
+                4,
+                "Holds 2 notes (1 to 2)".to_string(),
+                "Document/Note".to_string(),
+            ),
+        ]
+    );
+
+    let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+    let issue = report
+        .issues
+        .iter()
+        .find(|i| i.id == "note-text/several")
+        .expect("note-text/several issue");
+    assert_eq!(issue.status, "warning");
+    assert_eq!(issue.standards, ["quality"]);
+    assert_eq!(report.results.pdfua.status, "passed");
+    assert_eq!(report.results.wcag.status, "passed");
+
+    let controls = "note-text-controls";
+    assert!(
+        listed("note-text/several", controls).is_empty(),
+        "valid single-note look-alikes must not emit note-text/several"
+    );
+    let control_report = Scanner::scan_bytes(&build(controls), controls, None).expect("scan");
+    assert_eq!(control_report.results.pdfua.status, "passed");
+    assert_eq!(control_report.results.wcag.status, "passed");
+}
+
 /// The page and the context of each place with a finding.
 fn contexts(id: &str, name: &str) -> Vec<(i64, String)> {
     let about = |place: &serde_json::Value| {

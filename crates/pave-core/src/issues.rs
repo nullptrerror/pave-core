@@ -1133,6 +1133,14 @@ pub const RULES: &[(&str, &[&str])] = &[
         "note-reference",
         &["Matterhorn 19-002", "WCAG 2.2, 2.4.4 (A)"],
     ),
+    (
+        "note-text",
+        &[
+            "ISO 32000-1:2008, Table 338",
+            "ISO 32000-2:2020, 14.8.4.7.2",
+            "WCAG 2.2, 1.3.1 (A)",
+        ],
+    ),
     ("note-type", &["ISO 14289-2:2024, 8.2.5.14"]),
     ("off-page-content", &["Matterhorn 01-001"]),
     (
