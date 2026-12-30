@@ -1355,3 +1355,129 @@ pub fn list_nested_sections_controls() -> Vec<u8> {
     }
     d.finish()
 }
+
+/// Helper to build a tagged table with `rows` rows starting at `top_y`.
+fn add_table(d: &mut Doc, page: usize, top_y: f32, rows: usize) {
+    let table = d.elem(None, "Table");
+    for r in 0..rows {
+        let tr = d.elem(Some(table), "TR");
+        let y = top_y - 18.0 * r as f32;
+        let cell_tag = if r == 0 { "TH" } else { "TD" };
+        let c1 = d.elem(Some(tr), cell_tag);
+        let p1 = d.elem(Some(c1), "P");
+        d.text(
+            p1,
+            page,
+            72.0,
+            y,
+            10.0,
+            if r == 0 { "Region" } else { "North District" },
+        );
+        let c2 = d.elem(Some(tr), cell_tag);
+        let p2 = d.elem(Some(c2), "P");
+        d.text(
+            p2,
+            page,
+            260.0,
+            y,
+            10.0,
+            if r == 0 { "Sites" } else { "14 active parks" },
+        );
+    }
+}
+
+/// A headed document where larger untagged section headings sit directly above multi-row tables
+/// with no intervening prose paragraph.
+pub fn above_table() -> Vec<u8> {
+    let mut d = with_bold_font();
+    let h1 = d.elem(None, "H1");
+    d.text_in(h1, 0, "B", 72.0, 740.0, 20.0, &pdf_str("Annual Summary"));
+    let intro = d.elem(None, "P");
+    d.text(intro, 0, 72.0, 712.0, 10.0, LONG);
+    d.text(intro, 0, 72.0, 698.0, 10.0, END);
+
+    // 1. Larger bold paragraph directly above a 3-row table.
+    let h_a = d.elem(None, "P");
+    d.text_in(
+        h_a,
+        0,
+        "B",
+        72.0,
+        640.0,
+        15.0,
+        &pdf_str("Regional Breakdown"),
+    );
+    add_table(&mut d, 0, 616.0, 3);
+
+    // 2. Larger regular paragraph directly above a 3-row table.
+    let h_b = d.elem(None, "P");
+    d.text(h_b, 0, 72.0, 520.0, 15.0, "Quarterly Figures");
+    add_table(&mut d, 0, 496.0, 3);
+    d.finish()
+}
+
+/// Valid look-alikes above tables in a headed document that must not fire `heading-text/in-paragraph`:
+/// 1. Side-by-side out-of-table column headers on the same horizontal row.
+/// 2. Larger paragraph above a single-row decorative callout table.
+/// 3. Explicit numbered table caption above a multi-row table.
+/// 4. Same-size bold label above a multi-row table.
+/// 5. Repeated larger banner across three pages above multi-row tables.
+pub fn above_table_controls() -> Vec<u8> {
+    let mut d = with_bold_font();
+    let h1 = d.elem(None, "H1");
+    d.text_in(h1, 0, "B", 72.0, 740.0, 20.0, &pdf_str("Controls"));
+    let intro = d.elem(None, "P");
+    d.text(intro, 0, 72.0, 712.0, 10.0, LONG);
+    d.text(intro, 0, 72.0, 698.0, 10.0, END);
+
+    // 1. Side-by-side column headers placed outside a multi-row table.
+    for (x, label) in [
+        (72.0, "Weeks"),
+        (180.0, "Milestone Dates"),
+        (340.0, "Activity"),
+    ] {
+        let p = d.elem(None, "P");
+        d.text_in(p, 0, "B", x, 646.0, 14.0, &pdf_str(label));
+    }
+    add_table(&mut d, 0, 622.0, 3);
+
+    // 2. Single-row callout table below a larger paragraph.
+    let single = d.elem(None, "P");
+    d.text_in(single, 0, "B", 72.0, 530.0, 15.0, &pdf_str("Callout Box"));
+    add_table(&mut d, 0, 506.0, 1);
+
+    // 3. Numbered table caption above a multi-row table.
+    let cap = d.elem(None, "P");
+    d.text_in(
+        cap,
+        0,
+        "B",
+        72.0,
+        440.0,
+        14.0,
+        &pdf_str("Table 1: Park Totals"),
+    );
+    add_table(&mut d, 0, 416.0, 3);
+
+    // 4. Same-size bold label above a multi-row table.
+    let bold_only = d.elem(None, "P");
+    d.text_in(
+        bold_only,
+        0,
+        "B",
+        72.0,
+        326.0,
+        10.0,
+        &pdf_str("Summary of entries"),
+    );
+    add_table(&mut d, 0, 304.0, 3);
+
+    // 5. Repeated larger banner across three pages above multi-row tables.
+    for _ in 0..3 {
+        let p = d.add_page();
+        let rep = d.elem(None, "P");
+        d.text_in(rep, p, "B", 72.0, 720.0, 15.0, &pdf_str("DRAFT SCHEDULE"));
+        add_table(&mut d, p, 696.0, 3);
+    }
+    d.finish()
+}

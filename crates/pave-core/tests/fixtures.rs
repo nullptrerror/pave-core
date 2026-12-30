@@ -2123,6 +2123,14 @@ fn a_title_is_tagged_as_a_heading() {
             "heading-text-blank-heading",
             vec!["\"How to plant a tree\" is bold"],
         ),
+        (
+            "heading-text-above-table",
+            vec![
+                "\"Regional Breakdown\" is larger than most of the text, and bold",
+                "\"Quarterly Figures\" is larger than most of the text",
+            ],
+        ),
+        ("heading-text-above-table-controls", vec![]),
     ] {
         let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
         let mut issues = report.issues.iter();

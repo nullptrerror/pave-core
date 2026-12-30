@@ -171,7 +171,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `field-name-quality/placeholder` | 11 | 22 | 10 | 1 | 0 | 0 | 0 | 0 |
 | `header-cells/contradictory-scope` | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 |
 | `heading-text/in-list` | 22 | 178 | 23 | 0 | 0 | 0 | 0 | 0 |
-| `heading-text/in-paragraph` | 115 | 1074 | 30 | 3 | 4 | 0 | 0 | 0 |
+| `heading-text/in-paragraph` | 115 | 1088 | 30 | 3 | 4 | 0 | 0 | 0 |
 | `heading-text/in-text` | 14 | 32 | 10 | 1 | 1 | 0 | 0 | 0 |
 | `heading-text/paragraph` | 9 | 14 | 9 | 1 | 0 | 1 | 0 | 0 |
 | `heading-text/split` | 10 | 22 | 8 | 1 | 1 | 1 | 0 | 0 |
@@ -524,7 +524,7 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-30 | warn when bold numbered list items wrap nested sub-section lists | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 665 of 665 | 19 of 70 | 117 of 144 | 277 of 364 |
+| 2026-12-30 | [warn when bold numbered list items wrap nested sub-section lists](https://github.com/nullptrerror/pave-core/commit/ae13825) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 665 of 665 | 19 of 70 | 117 of 144 | 277 of 364 |
 | 2026-12-30 | [warn when words are broken into single letters separated by spaces or line breaks](https://github.com/nullptrerror/pave-core/commit/12d5b44) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 663 of 663 | 19 of 70 | 114 of 144 | 277 of 364 |
 | 2026-12-30 | [warn when three or more aligned non-numeric text columns are tagged across rows](https://github.com/nullptrerror/pave-core/commit/c563661) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 661 of 661 | 19 of 70 | 114 of 144 | 277 of 364 |
 | 2026-12-30 | [warn when a list is nested directly inside another list without a parent list item](https://github.com/nullptrerror/pave-core/commit/e063311) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 659 of 659 | 19 of 70 | 113 of 144 | 277 of 364 |

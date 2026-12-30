@@ -326,14 +326,67 @@ fn are_terms(blocks: &[&Block]) -> Vec<bool> {
     are_terms
 }
 
+/// Whether a `Table` element contains at least two `TR` rows (excluding single-row decorative
+/// divider lines or callout boxes).
+fn has_multiple_rows(model: &StructureModel, table: usize) -> bool {
+    let mut rows = 0usize;
+    for child in model.kid_elements(table) {
+        match model.elements[child].mapped.as_str() {
+            "TR" => {
+                rows += 1;
+                if rows >= 2 {
+                    return true;
+                }
+            }
+            "THead" | "TBody" | "TFoot" => {
+                for grand in model.kid_elements(child) {
+                    if model.elements[grand].mapped == "TR" {
+                        rows += 1;
+                        if rows >= 2 {
+                            return true;
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
 /// Those of `paragraphs`, which are sorted, whose text starts a part of the document, each with how
 /// it differs from the rest of the text. For those that look like the tagged headings (`is_alike`),
 /// a line below them is enough. The others can also be a line of a title page or a box of a chart.
 pub(super) fn starts_of_parts(
+    model: &StructureModel,
     Texts { blocks, usual, .. }: &Texts,
     paragraphs: &[usize],
     is_alike: impl Fn(usize) -> bool,
 ) -> Vec<(usize, &'static str)> {
+    let tables: Vec<usize> = (0..model.elements.len())
+        .filter(|&i| model.elements[i].mapped == "Table" && has_multiple_rows(model, i))
+        .collect();
+    let repeated = repeated(blocks);
+    let above_table = |at: usize, block: &Block| {
+        if tables.is_empty()
+            || !usual.is_smaller_than(block)
+            || repeated.contains(trimmed(&block.text))
+        {
+            return false;
+        }
+        // Reject side-by-side column header rows placed outside a table.
+        let has_row_peer = blocks.iter().enumerate().any(|(idx, other)| {
+            idx != at
+                && other.page == block.page
+                && on_same_row(&block.bounds, &other.bounds)
+                && !is_side_badge(block, other)
+        });
+        !has_row_peer
+            && tables
+                .iter()
+                .filter_map(|&t| model.pages(t).bounds_on(block.page))
+                .any(|table| block.is_above(&table, 0.0))
+    };
     let starts = blocks.iter().enumerate().filter(|(at, block)| {
         let text = trimmed(&block.text);
         let is_paragraph = |below: &Block| {
@@ -347,8 +400,9 @@ pub(super) fn starts_of_parts(
             && text.starts_with(|c: char| c.is_alphanumeric() || is_opening(c))
             // This can be the label of a field or of a list.
             && !text.ends_with(':')
-            && text_below(blocks, *at, usual)
+            && (text_below(blocks, *at, usual)
                 .is_some_and(|below| is_alike(block.element) || is_paragraph(below))
+                || above_table(*at, block))
     });
     let starts: Vec<&Block> = starts.map(|(_, block)| block).collect();
     // The headings of a list from A to Z are larger than its terms.

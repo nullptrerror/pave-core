@@ -521,7 +521,7 @@ fn untagged_headings(
     let is_larger = |tenths: i64| tenths as f64 / 10.0 >= LARGER * usual;
     // Bold letters in the size of the text can also be a name or a term, so there has to be more.
     let is_alike = |index: usize| titles.binary_search_by_key(&index, |title| title.0).is_ok();
-    let starts = starts_of_parts(texts, &paragraphs, is_alike);
+    let starts = starts_of_parts(model, texts, &paragraphs, is_alike);
     let mut found: BTreeMap<usize, String> = (starts
         .into_iter()
         .map(|(index, how)| (index, how.to_string())))
