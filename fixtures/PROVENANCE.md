@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **616**
+Total fixtures: **618**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -322,6 +322,8 @@ Total fixtures: **616**
 | `pdfs/list-numbering-disc.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a list with the labels 1. and 2. whose ListNumbering is Disc (ISO 14289-1, 7.6) |
 | `pdfs/list-numbering-missing-untagged-labels.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a list without Lbl elements and ListNumbering whose items start with (a), (b), and (c) (ISO 14289-1, 7.6) |
 | `pdfs/list-numbering-missing.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a list with the labels 1. and 2. that has no ListNumbering (ISO 14289-1, 7.6) |
+| `pdfs/list-numbering-o-bullet-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid lists with 'o' labels: single item under LowerAlpha, alphabetical o/p sequence, Circle/Unordered/unattributed 'o' bullets, and punctuated 'o.' labels |
+| `pdfs/list-numbering-o-bullet.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two lists with repeated hollow-circle 'o' labels in Lbl: one with ListNumbering=LowerAlpha and one with ListNumbering=Disc (ISO 32000-1, Table 347) |
 | `pdfs/list-numbering-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | lists whose ListNumbering comes from an attribute class or an outer list, and lists that need none: bullets, years, one item |
 | `pdfs/list-numbering-other-bullet.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two lists with the label •: one whose ListNumbering is Decimal, and one whose ListNumbering is Square (ISO 32000-1, Table 347) |
 | `pdfs/list-numbering-other-style.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a list with the labels i. and ii. whose ListNumbering is Decimal (ISO 32000-1, Table 347) |

@@ -3567,10 +3567,31 @@ fn labels_of_list_items_are_tagged_and_named() {
         ]
     );
 
+    let name = "list-numbering-o-bullet";
+    let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+    let issue = report
+        .issues
+        .iter()
+        .find(|i| i.id == "list-numbering/other-bullet");
+    let contexts: Vec<_> = issue
+        .expect(name)
+        .occurrences
+        .iter()
+        .map(|o| o.context.as_deref())
+        .collect();
+    assert_eq!(
+        contexts,
+        [
+            Some("ListNumbering is LowerAlpha, but the labels are bullets"),
+            Some("ListNumbering is Disc, but the labels are of the kind Circle"),
+        ]
+    );
+
     for name in [
         "list-labels-ok",
         "list-labels-controls",
         "list-labels-single-controls",
+        "list-numbering-o-bullet-controls",
         "list-numbering-ok",
         "struct-list-ok",
     ] {

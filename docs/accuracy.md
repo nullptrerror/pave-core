@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**590 of 609 judged places are right (96.9 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
+**593 of 612 judged places are right (96.9 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -179,6 +179,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `link-destination/missing` | 3 | 39 | 9 | 0 | 0 | 0 | 0 | 0 |
 | `link-name/missing` | 15 | 102 | 16 | 0 | 0 | 0 | 0 | 0 |
 | `list-label/in-body` | 91 | 945 | 20 | 0 | 0 | 0 | 0 | 0 |
+| `list-numbering/other-bullet` | 1 | 3 | 3 | 0 | 0 | 0 | 0 | 0 |
 | `list-tagging/paragraphs` | 19 | 53 | 17 | 0 | 1 | 1 | 0 | 0 |
 | `list-tagging/split` | 30 | 78 | 18 | 0 | 0 | 0 | 0 | 0 |
 | `note-label/missing` | 34 | 217 | 19 | 0 | 0 | 1 | 0 | 0 |
@@ -522,7 +523,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-30 | detect untagged body labels in single-item lists with explicit ListNumbering | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 590 of 590 | 19 of 70 | 110 of 144 | 275 of 364 |
+| 2026-12-30 | recognise repeated hollow-circle 'o' bullets in list-numbering/other-bullet | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 593 of 593 | 19 of 70 | 110 of 144 | 275 of 364 |
+| 2026-12-30 | [detect untagged body labels in single-item lists with explicit ListNumbering](https://github.com/nullptrerror/pave-core/commit/5c84385) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 590 of 590 | 19 of 70 | 110 of 144 | 275 of 364 |
 | 2026-12-30 | [warn when one Note element holds multiple consecutive notes](https://github.com/nullptrerror/pave-core/commit/4f9f78c) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 589 of 589 | 19 of 70 | 110 of 144 | 274 of 364 |
 | 2026-12-30 | [List item reading order](https://github.com/nullptrerror/pave-core/commit/7dc90f8) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 579 of 579 | 19 of 70 | 110 of 144 | 273 of 364 |
 | 2026-12-30 | [Side-column and badged untagged headings](https://github.com/nullptrerror/pave-core/commit/c052e59) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 578 of 578 | 19 of 70 | 109 of 144 | 273 of 364 |

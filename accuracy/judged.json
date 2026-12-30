@@ -2995,6 +2995,47 @@
         "why": "Single-item L with ListNumbering=Decimal places its \"7.\" label inside LBody without an Lbl element."
       }
     ],
+    "list-numbering/other-bullet": [
+      {
+        "file": "GSA/CFO.gov/assets/files/M_23-06-Appendix-D_final.pdf",
+        "page": 4,
+        "bounds": [
+          126,
+          430,
+          495,
+          476
+        ],
+        "element": "Part[4]/L[1]",
+        "is": "right",
+        "why": "Unordered sub-list uses Courier New 'o' hollow-circle bullets but declares ListNumbering=LowerAlpha."
+      },
+      {
+        "file": "GSA/CFO.gov/assets/files/M_23-06-Appendix-D_final.pdf",
+        "page": 17,
+        "bounds": [
+          108,
+          69,
+          560,
+          222
+        ],
+        "element": "Part[7]/Sect[8]/L[4]",
+        "is": "right",
+        "why": "Unordered sub-list uses Courier New 'o' hollow-circle bullets but declares ListNumbering=LowerAlpha."
+      },
+      {
+        "file": "GSA/CFO.gov/assets/files/M_23-06-Appendix-D_final.pdf",
+        "page": 18,
+        "bounds": [
+          108,
+          515,
+          556,
+          645
+        ],
+        "element": "Part[7]/Sect[8]/L[5]",
+        "is": "right",
+        "why": "Unordered sub-list uses Courier New 'o' hollow-circle bullets but declares ListNumbering=LowerAlpha."
+      }
+    ],
     "list-tagging/paragraphs": [
       {
         "file": "apache/tika/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDF_XFA_govdocs1_258578.pdf",

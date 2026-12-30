@@ -4,6 +4,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ## Unreleased
 
+- PAVE recognizes repeated hollow-circle `'o'` list bullets in `Lbl` elements when checking `ListNumbering` mismatches (`list-numbering/other-bullet`), catching unordered hollow-circle sub-lists mislabelled as ordered (such as `LowerAlpha`) or as another bullet shape while leaving single `'o'` items, alphabetical `o`/`p` sequences, `Circle`/`Unordered` lists, and punctuated `'o.'` labels quiet.
 - PAVE reports list labels left inside `LBody` (`list-label/in-body`) for single-item lists that declare an explicit `ListNumbering` style (`Decimal`, `UpperRoman`, `LowerRoman`, `UpperAlpha`, `LowerAlpha`, `Disc`, `Circle`, or `Square`) matching the untagged prefix while keeping unattributed single-item lists, years, measurements, and mismatched prefixes quiet.
 - PAVE warns when a single `Note` (or `FENote`) element groups multiple consecutive numbered footnotes or endnotes (`note-text/several`), reporting each page spanned by the combined notes while leaving single notes, multi-paragraph notes, notes with explicit `Lbl` elements, and numbered sub-lists inside a single note quiet.
 - PAVE warns when items in a single-column list are tagged out of visual top-to-bottom reading order (`reading-order/list-items`), pointing directly to the first item read after a preceding item (or nested sub-list) that lies below it in the same column while leaving multi-column, horizontal, multi-page, and column-wrapping lists alone.

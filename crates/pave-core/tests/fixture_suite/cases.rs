@@ -2395,6 +2395,29 @@ fixtures! { structure;
         }
         d.finish()
     };
+    "list-numbering-o-bullet" => "two lists with repeated hollow-circle 'o' labels in Lbl: one with ListNumbering=LowerAlpha and one with ListNumbering=Disc (ISO 32000-1, Table 347)", || {
+        let mut d = basic();
+        for (y, style) in [(620.0, "LowerAlpha"), (560.0, "Disc")] {
+            let list = labelled_list(&mut d, None, y, &["o", "o"]);
+            d.set(list, "A", list_numbering(style));
+        }
+        d.finish()
+    };
+    "list-numbering-o-bullet-controls" => "valid lists with 'o' labels: single item under LowerAlpha, alphabetical o/p sequence, Circle/Unordered/unattributed 'o' bullets, and punctuated 'o.' labels", || {
+        let mut d = basic();
+        let single = labelled_list(&mut d, None, 660.0, &["o"]);
+        d.set(single, "A", list_numbering("LowerAlpha"));
+        let alpha = labelled_list(&mut d, None, 620.0, &["o", "p"]);
+        d.set(alpha, "A", list_numbering("LowerAlpha"));
+        let circle = labelled_list(&mut d, None, 560.0, &["o", "o"]);
+        d.set(circle, "A", list_numbering("Circle"));
+        let unordered = labelled_list(&mut d, None, 500.0, &["o", "o"]);
+        d.set(unordered, "A", list_numbering("Unordered"));
+        let _unattributed = labelled_list(&mut d, None, 440.0, &["o", "o"]);
+        let punctuated = labelled_list(&mut d, None, 380.0, &["o.", "o."]);
+        d.set(punctuated, "A", list_numbering("LowerAlpha"));
+        d.finish()
+    };
     "list-labels-in-body" => "a list whose items start with 1. and 2. and a list whose items start with a bullet, all in the LBody elements (ISO 32000-1, Table 336)", || {
         let mut d = basic();
         let list = d.elem(None, "L");

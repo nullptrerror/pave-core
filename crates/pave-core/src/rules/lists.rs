@@ -671,7 +671,8 @@ fn labels_in_bodies(
 fn other_bullet(model: &StructureModel, index: usize, labels: &[Label]) -> Option<String> {
     let first = labels.first()?.text.chars().next()?;
     let is_label = |label: &Label| label.text.chars().eq([first]);
-    if !is_bullet(first) || !labels.iter().all(is_label) {
+    let is_o_bullet = first == 'o' && labels.len() >= 2;
+    if (!is_bullet(first) && !is_o_bullet) || !labels.iter().all(is_label) {
         return None;
     }
     let value = own_numbering(model, index)?;
@@ -682,7 +683,7 @@ fn other_bullet(model: &StructureModel, index: usize, labels: &[Label]) -> Optio
     }
     let kind = match first {
         '\u{b7}' | '\u{2022}' | '\u{25cf}' | '\u{f0b7}' => "Disc",
-        '\u{25cb}' | '\u{25e6}' => "Circle",
+        '\u{25cb}' | '\u{25e6}' | 'o' => "Circle",
         '\u{25a0}' | '\u{25aa}' | '\u{25ab}' | '\u{f0a7}' => "Square",
         _ => return None,
     };
