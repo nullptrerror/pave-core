@@ -3563,6 +3563,86 @@
         "why": "Unordered sub-list uses Courier New 'o' hollow-circle bullets but declares ListNumbering=LowerAlpha."
       }
     ],
+    "list-tagging/in-paragraph": [
+      {
+        "file": "apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-5809-509329.pdf",
+        "page": 1,
+        "bounds": [
+          291,
+          434,
+          542,
+          574
+        ],
+        "element": "Sect/TextBox[1]/P",
+        "is": "right",
+        "why": "A single P element holds three aligned bulleted requirements in the sidebar instead of an L/LI list."
+      },
+      {
+        "file": "Hopding/pdf-lib/assets/pdfs/examples/modify_document.pdf",
+        "page": 1,
+        "bounds": [
+          317,
+          561,
+          573,
+          658
+        ],
+        "element": "Document/Part[2]/Part",
+        "is": "right",
+        "why": "A single Part element packs five aligned bulleted items on the page instead of using L and LI list tags."
+      },
+      {
+        "file": "uscensusbureau/the-opportunity-project/files/2016-ed.pdf",
+        "page": 1,
+        "bounds": [
+          90,
+          476,
+          538,
+          545
+        ],
+        "element": "Part/P[3]",
+        "is": "right",
+        "why": "A single P element holds three aligned bulleted items under 'What is the Opportunity Project?' without list tags."
+      },
+      {
+        "file": "canada-ca/ucvdcc/docs/isc_call_for_proposals_en578-170003_c_call_002.pdf",
+        "page": 47,
+        "bounds": [
+          479,
+          413,
+          901,
+          465
+        ],
+        "element": "Part/Table[21]/TR/TD[2]/P[3]",
+        "is": "right",
+        "why": "A single P element inside a table cell packs three aligned bulleted items without list tags."
+      },
+      {
+        "file": "canada-ca/ucvdcc/docs/isc_call_for_proposals_en578-170003_c_call_002.pdf",
+        "page": 46,
+        "bounds": [
+          476,
+          104,
+          920,
+          156
+        ],
+        "element": "Part/Table[20]/TR[5]/TD[2]/P[8]",
+        "is": "right",
+        "why": "A single P element inside a table cell packs three aligned bulleted items without list tags."
+      },
+      {
+        "file": "canada-ca/ucvdcc/docs/isc_call_for_proposals_en578-170003_c_call_002.pdf",
+        "page": 20,
+        "bounds": [
+          462,
+          373,
+          896,
+          424
+        ],
+        "element": "Part/Table[6]/TR/TD[2]/P[5]",
+        "is": "right",
+        "why": "A single P element inside a table cell packs three aligned bulleted items without list tags."
+      }
+    ],
     "list-tagging/paragraphs": [
       {
         "file": "apache/tika/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDF_XFA_govdocs1_258578.pdf",

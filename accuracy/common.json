@@ -108,6 +108,7 @@
     "content-placement/not-allowed": 5,
     "field-name-language/undetermined": 5,
     "font-widths/mismatch": 5,
+    "list-tagging/in-paragraph": 5,
     "parent-tree/absent": 5,
     "toc-target/wrong-heading": 5,
     "unicode-mapping/replacement": 5,

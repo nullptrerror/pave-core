@@ -2468,6 +2468,49 @@ fixtures! { structure;
             d.draw(0, &format!("/P <</MCID {n} /ActualText <FEFF20220020004900740065006D>>> BDC BT /F1 12 Tf 72 {y} Td (- Item) Tj ET EMC")); }
         d.finish()
     };
+    "list-tagging-in-paragraph" => "a single P element holding three aligned bulleted items instead of an L list (Matterhorn 16-003)", || {
+        let mut d = basic();
+        let p = d.elem(None, "P");
+        d.text(p, 0, 72.0, 650.0, 12.0, "Use Cases:");
+        for (y, item) in [
+            (630.0, "First bulleted item inside the paragraph."),
+            (610.0, "Second bulleted item inside the paragraph."),
+            (590.0, "Third bulleted item inside the paragraph."),
+        ] {
+            let n = d.mcid(p, 0);
+            d.draw(0, &format!("/Span <</MCID {n} /ActualText <FEFF2022>>> BDC BT /F1 12 Tf 90 {y} Td (-) Tj ET EMC"));
+            d.text(p, 0, 102.0, y, 12.0, item);
+        }
+        d.finish()
+    };
+    "list-tagging-in-paragraph-controls" => "valid paragraphs with inline bullet separators on one line, a single bullet line, a decorative bullet divider, and a bulleted Code block", || {
+        let mut d = basic();
+        let p1 = d.elem(None, "P");
+        d.text(p1, 0, 72.0, 660.0, 12.0, "Home");
+        let n1 = d.mcid(p1, 0);
+        d.draw(0, &format!("/Span <</MCID {n1} /ActualText <FEFF2022>>> BDC BT /F1 12 Tf 115 660 Td (-) Tj ET EMC"));
+        d.text(p1, 0, 125.0, 660.0, 12.0, "About");
+        let n2 = d.mcid(p1, 0);
+        d.draw(0, &format!("/Span <</MCID {n2} /ActualText <FEFF2022>>> BDC BT /F1 12 Tf 168 660 Td (-) Tj ET EMC"));
+        d.text(p1, 0, 178.0, 660.0, 12.0, "Contact");
+        let p2 = d.elem(None, "P");
+        let n3 = d.mcid(p2, 0);
+        d.draw(0, &format!("/Span <</MCID {n3} /ActualText <FEFF2022>>> BDC BT /F1 12 Tf 72 620 Td (-) Tj ET EMC"));
+        d.text(p2, 0, 84.0, 620.0, 12.0, "Single bullet note with no sibling items.");
+        d.para(None, 0, 600.0, "Ordinary paragraph between the single note and divider.");
+        let p3 = d.elem(None, "P");
+        for y in [580.0, 560.0] {
+            let n = d.mcid(p3, 0);
+            d.draw(0, &format!("/Span <</MCID {n} /ActualText <FEFF20220020202200202022>>> BDC BT /F1 12 Tf 72 {y} Td (---) Tj ET EMC"));
+        }
+        let code = d.elem(None, "Code");
+        for (y, item) in [(520.0, "First code line"), (500.0, "Second code line")] {
+            let n = d.mcid(code, 0);
+            d.draw(0, &format!("/Span <</MCID {n} /ActualText <FEFF2022>>> BDC BT /F1 12 Tf 72 {y} Td (-) Tj ET EMC"));
+            d.text(code, 0, 84.0, y, 12.0, item);
+        }
+        d.finish()
+    };
     "list-tagging-split" => "a list with the labels 1. and 2. and right after it a list with the labels 3. and 4.", || {
         let mut d = basic(); for (y, labels) in [(620.0, ["1.", "2."]), (580.0, ["3.", "4."])] { let l = labelled_list(&mut d, None, y, &labels); d.set(l, "A", list_numbering("Decimal")); } d.finish()
     };

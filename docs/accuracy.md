@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**643 of 662 judged places are right (97.1 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
+**649 of 668 judged places are right (97.2 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -184,6 +184,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `link-name/missing` | 15 | 102 | 16 | 0 | 0 | 0 | 0 | 0 |
 | `list-label/in-body` | 91 | 945 | 20 | 0 | 0 | 0 | 0 | 0 |
 | `list-numbering/other-bullet` | 1 | 3 | 3 | 0 | 0 | 0 | 0 | 0 |
+| `list-tagging/in-paragraph` | 5 | 8 | 6 | 0 | 0 | 0 | 0 | 0 |
 | `list-tagging/paragraphs` | 19 | 53 | 17 | 0 | 1 | 1 | 0 | 0 |
 | `list-tagging/split` | 30 | 78 | 18 | 0 | 0 | 0 | 0 | 0 |
 | `note-label/missing` | 34 | 217 | 19 | 0 | 0 | 1 | 0 | 0 |
@@ -290,7 +291,7 @@ The figures above say how often a finding is right. These say how much of what i
 | 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 112 (77.8 %) | 9 | 23 |
 | 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 81 (71.1 %) | 13 | 20 |
 | 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 91 (79.1 %) | 5 | 19 |
-| 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 104 (77.0 %) | 9 | 22 |
+| 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 105 (77.8 %) | 9 | 21 |
 
 On all these pages:
 
@@ -300,9 +301,9 @@ On all these pages:
 | A picture with a meaning has no text. | 25 | 16 | 0 | 9 |
 | The text is read in another order than a person would. | 20 | 12 | 0 | 8 |
 | Readers get other characters than the page shows, or none. | 19 | 13 | 0 | 6 |
-| A list has no list tags. | 7 | 1 | 0 | 6 |
 | A list has several list tags, or a list in it is not in its item. | 7 | 1 | 0 | 6 |
 | The tags do not say where the paragraphs are. | 16 | 11 | 0 | 5 |
+| A list has no list tags. | 7 | 2 | 0 | 5 |
 | Header cells are tagged as data, or do not say what they belong to. | 31 | 27 | 0 | 4 |
 | A heading tag has the wrong level, or its text is no heading or only a part of one. | 12 | 8 | 0 | 4 |
 | The header or footer of the page, or something else that nobody needs, is read as text. | 11 | 8 | 0 | 3 |
@@ -349,7 +350,7 @@ Does the report about the document name such a mistake, at any place in it? That
 | The newest pages: a failure of PDF/UA | 32 of 144 | 31 of 144 |
 | The newest pages: any finding | 129 of 144 | 31 of 144 |
 | All pages: a failure of PDF/UA | 122 of 508 | 131 of 508 |
-| All pages: any finding | 447 of 508 | 131 of 508 |
+| All pages: any finding | 448 of 508 | 131 of 508 |
 
 Only veraPDF names 3 of them: The date from which the rates apply is an artifact. ([pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2) The check boxes are only drawn, so nobody hears which one has a cross. ([150109DSP-Milw-505-90D.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/150109DSP-Milw-505-90D.pdf), p. 1) The title is an artifact. ([508_Leadership_Core_Competency_Model.pdf](https://github.com/GSA/Assets.Section508.gov/blob/c1d8f46b9cca483e744772229b91bbfcb8665381/assets/files/508_Leadership_Core_Competency_Model.pdf), p. 1)
 
@@ -384,7 +385,7 @@ veraPDF cannot read [Motion_to_Dismiss_CRA_JV.pdf](https://github.com/SuffolkLIT
 | The tags do not say where the paragraphs are. | 16 | 0 | 13 | 0 |
 | The header or footer of the page, or something else that nobody needs, is read as text. | 11 | 0 | 9 | 0 |
 | The text is in another language than the tags say. | 11 | 0 | 11 | 0 |
-| A list has no list tags. | 7 | 0 | 2 | 0 |
+| A list has no list tags. | 7 | 0 | 3 | 0 |
 | A list has several list tags, or a list in it is not in its item. | 7 | 0 | 3 | 0 |
 | A web address, or a text that looks like a link, is none. | 6 | 0 | 6 | 0 |
 | A table has no table tags. | 5 | 0 | 2 | 0 |
@@ -458,12 +459,6 @@ This is the list for the next rules.
 | Readers get other characters than the page shows, or none. | 2 | [PDFBOX-4417-001031.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/merge/PDFBOX-4417-001031.pdf), p. 3 | The alternative text of a paragraph has “FDA™s” instead of “FDA’s” and “CeDER” instead of “CDER”. (90 361 521 472)<br>The alternative text of an item starts with “Ł” instead of a dot. (108 99 502 155) |
 | Readers get other characters than the page shows, or none. | 1 | [ocr-example-tagged.pdf](https://github.com/w3c/wcag/blob/d319a6c62f7fd585e4bbbf549f07a15bdeadcd71/working-examples/pdf-ocr/ocr-example-tagged.pdf), p. 1 | The text behind the picture has “¼” instead of “⅛” and “tum” instead of “turn”. (136 793 1916 1001) |
 | Readers get other characters than the page shows, or none. | 1 | [Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2021-07-22_17.10/pdfs/Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf), p. 2 | “ADDRESSES TO BE KEPT CONFIDENTIAL” is read letter by letter. (29 470 38 772) |
-| A list has no list tags. | 1 | [225189.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/225189.pdf), p. 1 | Four lists of names. (54 95 336 674) |
-| A list has no list tags. | 1 | [with_update_sections.pdf](https://github.com/Hopding/pdf-lib/blob/93dd36e85aa659a3bca09867d2d8fac172501fbe/assets/pdfs/with_update_sections.pdf), p. 1 | Paragraphs with a dot before them. (317 415 575 688) |
-| A list has no list tags. | 1 | [225188.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/225188.pdf), p. 1 | Lists of names. (72 82 514 683) |
-| A list has no list tags. | 1 | [Motion_to_Dismiss_CRA_JV.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2021-07-20_30.00/pdfs/Motion_to_Dismiss_CRA_JV.pdf), p. 1 | The statements 1 to 4. (48 513 504 630) |
-| A list has no list tags. | 1 | [9789240101197-eng.pdf](https://github.com/WorldHealthOrganization/who-iris/blob/bc7e22c3f6ee56bcf59b4f9a24edfa34df8ab707/uploads/9789240101197-eng/9789240101197-eng.pdf), p. 44 | The four steps. (263 435 422 577) |
-| A list has no list tags. | 1 | [Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2021-07-22_17.10/pdfs/Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf), p. 2 | The numbers 1 to 4. (104 161 548 372) |
 | A list has several list tags, or a list in it is not in its item. | 1 | [GoForOptimization.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/GoForOptimization.pdf), p. 10 | The inner lists are next to the items, not in them. (127 45 683 428) |
 | A list has several list tags, or a list in it is not in its item. | 1 | [RA_CI.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/RA_CI.pdf), p. 5 | The second item of the outer list is a list of its own. (47 656 549 727) |
 | A list has several list tags, or a list in it is not in its item. | 1 | [CompactedPDFSyntaxMatrix.pdf](https://github.com/pdf-association/safedocs/blob/68f730ab8c39204844112c499c5707b79878533b/CompactedSyntax/CompactedPDFSyntaxMatrix.pdf), p. 1 | The numbers of the rows are eleven lists with one item. (42 212 106 899) |
@@ -475,6 +470,11 @@ This is the list for the next rules.
 | The tags do not say where the paragraphs are. | 1 | [testPDFPackage.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/tools/src/test/resources/org/apache/pdfbox/testPDFPackage.pdf), p. 1 | One sentence is two paragraphs. (151 42 434 81) |
 | The tags do not say where the paragraphs are. | 1 | [scotus-transcript-p1.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/scotus-transcript-p1.pdf), p. 1 | The paragraphs start and end in the middle of a sentence. (126 249 536 727) |
 | The tags do not say where the paragraphs are. | 1 | [Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2021-07-22_17.10/pdfs/Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf), p. 2 | The heading, the sentence after it and “1.” are one paragraph. (104 320 523 416) |
+| A list has no list tags. | 1 | [225189.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/225189.pdf), p. 1 | Four lists of names. (54 95 336 674) |
+| A list has no list tags. | 1 | [225188.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/225188.pdf), p. 1 | Lists of names. (72 82 514 683) |
+| A list has no list tags. | 1 | [Motion_to_Dismiss_CRA_JV.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2021-07-20_30.00/pdfs/Motion_to_Dismiss_CRA_JV.pdf), p. 1 | The statements 1 to 4. (48 513 504 630) |
+| A list has no list tags. | 1 | [9789240101197-eng.pdf](https://github.com/WorldHealthOrganization/who-iris/blob/bc7e22c3f6ee56bcf59b4f9a24edfa34df8ab707/uploads/9789240101197-eng/9789240101197-eng.pdf), p. 44 | The four steps. (263 435 422 577) |
+| A list has no list tags. | 1 | [Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2021-07-22_17.10/pdfs/Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf), p. 2 | The numbers 1 to 4. (104 161 548 372) |
 | Header cells are tagged as data, or do not say what they belong to. | 2 | [pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2 | The names of the three groups of rows are data. (13 509 55 520)<br>The names of the loans are data. (12 175 100 498) |
 | Header cells are tagged as data, or do not say what they belong to. | 1 | [with_xfa_fields.pdf](https://github.com/Hopding/pdf-lib/blob/93dd36e85aa659a3bca09867d2d8fac172501fbe/assets/pdfs/with_xfa_fields.pdf), p. 1 | The headers of three columns are not in the table. (253 517 547 525) |
 | Header cells are tagged as data, or do not say what they belong to. | 1 | [apl-10001-tyco.pdf](https://github.com/GSA/idmanagement.gov/blob/b52f7abb3180c3b1beee0c088aaca10cf5989e30/docs/apl-10001-tyco.pdf), p. 2 | The words before the values are data. (90 142 241 467) |
@@ -525,7 +525,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-30 | recognise more generic figure placeholder alt texts and spaced image file names | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 643 of 643 | 19 of 70 | 112 of 144 | 276 of 364 |
+| 2026-12-30 | warn when a single non-list element holds an aligned bulleted list | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 649 of 649 | 19 of 70 | 112 of 144 | 277 of 364 |
+| 2026-12-30 | [recognise more generic figure placeholder alt texts and spaced image file names](https://github.com/nullptrerror/pave-core/commit/bd48a2a) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 643 of 643 | 19 of 70 | 112 of 144 | 276 of 364 |
 | 2026-12-30 | [warn when side-by-side non-table blocks in a horizontal row are tagged out of order](https://github.com/nullptrerror/pave-core/commit/fc1120b) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 633 of 633 | 19 of 70 | 112 of 144 | 276 of 364 |
 | 2026-12-30 | [warn on decorative lines of repeated characters, fill-in blanks, and dot leaders](https://github.com/nullptrerror/pave-core/commit/73d8290) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 623 of 623 | 19 of 70 | 112 of 144 | 276 of 364 |
 | 2026-12-30 | [recognise repeated hollow-circle 'o' bullets in list-numbering/other-bullet](https://github.com/nullptrerror/pave-core/commit/8f03b4c) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 593 of 593 | 19 of 70 | 110 of 144 | 275 of 364 |

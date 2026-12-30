@@ -12,10 +12,13 @@
 //! `list-tagging`: the same labels show where a list is not tagged as one (Matterhorn 16-003).
 
 use crate::collector::IssueCollector;
-use crate::content_model::PageContent;
+use crate::content_model::{union, LeafKind, PageContent};
+use crate::fasthash::{FastMap, FastSet};
 use crate::models::{Bounds, Occurrence};
 use crate::pdf_utils::get_name_string;
+use crate::rules::artifacted::text as leaf_text;
 use crate::rules::readable::Readable;
+use crate::rules::reading_order::{is_in_a_line, turned};
 use crate::rules::text::{page_by_number, sequence_text, Extent};
 use crate::rules::texts::Texts;
 use crate::structure_model::{ContentRef, Kid, StructureModel};
@@ -1100,6 +1103,323 @@ pub(crate) fn check_list_tagging(
             run = marked.and_then(|(kid, mark)| Run::starting_with(kid, mark));
         }
         report(run, collector);
+    }
+    check_inline_bullet_lists(model, pages, texts, collector);
+}
+
+/// Visual line assembled from direct text pieces inside a single non-list structure element.
+struct BulletLine {
+    bounds: Bounds,
+    place: Bounds,
+    first_x: f64,
+    first_char: char,
+    second_char: Option<char>,
+    rest_alpha: usize,
+}
+
+impl BulletLine {
+    fn is_item(&self) -> bool {
+        is_bullet(self.first_char)
+            && self.second_char.is_none_or(|c| !is_bullet(c))
+            && self.rest_alpha >= 3
+    }
+}
+
+/// Checks whether a single non-list element (such as a `P` or `Part`) packs two or more aligned
+/// visual lines starting with the same bullet character instead of using `L` / `LI` list tags
+/// (Matterhorn 16-003).
+fn check_inline_bullet_lists(
+    model: &StructureModel,
+    pages: &[PageContent],
+    texts: &Texts,
+    collector: &mut IssueCollector,
+) {
+    let numbers: FastMap<u32, usize> = pages.iter().map(|page| page.page_number).zip(0..).collect();
+    let mut excluded = vec![false; model.elements.len()];
+    for index in 0..model.elements.len() {
+        let mapped = model.elements[index].mapped.as_str();
+        let own_excluded = matches!(
+            mapped,
+            "L" | "LI"
+                | "Lbl"
+                | "LBody"
+                | "TOC"
+                | "TOCI"
+                | "Code"
+                | "Figure"
+                | "Formula"
+                | "Form"
+                | "Annot"
+                | "Artifact"
+                | "Caption"
+                | "Index"
+        );
+        excluded[index] = own_excluded || model.elements[index].parent.is_some_and(|p| excluded[p]);
+    }
+
+    let mut stack: Vec<(usize, usize)> = Vec::new();
+    let mut seen_nodes: FastSet<usize> = Default::default();
+    let mut seen_sequences: FastSet<*const usize> = Default::default();
+    let mut seen_actual_seqs: FastSet<u64> = Default::default();
+    let mut pieces: Vec<(usize, Bounds, Bounds, String)> = Vec::new();
+
+    for index in 0..model.elements.len() {
+        if excluded[index] || texts.entries.contains(&index) {
+            continue;
+        }
+        let mapped = model.elements[index].mapped.as_str();
+        if !matches!(
+            mapped,
+            "P" | "Part" | "Div" | "Sect" | "Art" | "Document" | "BlockQuote"
+        ) {
+            continue;
+        }
+        let elem = &model.elements[index];
+        let has_inline_or_direct = !elem.content.is_empty()
+            || elem.kids.iter().any(|kid| {
+                matches!(kid, Kid::Element(c) if {
+                    let r = model.elements[*c].mapped.as_str();
+                    is_in_a_line(r) || r == "NonStruct"
+                })
+            });
+        if !has_inline_or_direct {
+            continue;
+        }
+
+        stack.clear();
+        seen_nodes.clear();
+        seen_sequences.clear();
+        seen_actual_seqs.clear();
+        pieces.clear();
+
+        seen_nodes.insert(index);
+        stack.push((index, 0));
+        let mut bullet_pieces = 0usize;
+
+        while let Some((cur, next)) = stack.pop() {
+            let cur_el = &model.elements[cur];
+            let Some(&kid) = cur_el.kids.get(next) else {
+                continue;
+            };
+            stack.push((cur, next + 1));
+            match kid {
+                Kid::Element(child) => {
+                    if excluded[child] {
+                        continue;
+                    }
+                    let role = model.elements[child].mapped.as_str();
+                    if (is_in_a_line(role) || role == "NonStruct") && seen_nodes.insert(child) {
+                        stack.push((child, 0));
+                    }
+                }
+                Kid::Content(ci) => {
+                    let ContentRef::Mcid {
+                        page: Some(page_num),
+                        stream,
+                        mcid,
+                        ..
+                    } = &cur_el.content[ci]
+                    else {
+                        continue;
+                    };
+                    let Some(&page_idx) = numbers.get(page_num) else {
+                        continue;
+                    };
+                    let page = &pages[page_idx];
+                    let stream = stream.map(|(n, g)| format!("{n}:{g}"));
+                    let Some(leaves) = page
+                        .sequences
+                        .get(&(stream, *mcid))
+                        .filter(|leaves| seen_sequences.insert(leaves.as_ptr()))
+                    else {
+                        continue;
+                    };
+                    for &leaf_idx in leaves {
+                        let leaf = &page.leaves[leaf_idx];
+                        if leaf.kind != LeafKind::Text || leaf.artifact {
+                            continue;
+                        }
+                        let actual_mark = leaf
+                            .marks
+                            .iter()
+                            .rev()
+                            .find_map(|m| m.actual_text.as_deref().map(|t| (m.seq, t)));
+                        if let Some((seq, actual)) = actual_mark {
+                            if let Some(seq) = seq {
+                                if !seen_actual_seqs.insert(seq) {
+                                    continue;
+                                }
+                            }
+                            let trimmed_actual = trimmed(actual);
+                            if trimmed_actual.is_empty() {
+                                continue;
+                            }
+                            let Some(rect) = leaf.rects.iter().flatten().copied().reduce(|a, b| {
+                                union(Some(a.in_order()), b.in_order()).unwrap_or(a.in_order())
+                            }) else {
+                                continue;
+                            };
+                            let rect = rect.in_order();
+                            let turned_rect = turned(&rect, page.rotation);
+                            if trimmed_actual.chars().any(is_bullet) {
+                                bullet_pieces += 1;
+                            }
+                            pieces.push((page_idx, turned_rect, rect, trimmed_actual.to_string()));
+                            continue;
+                        }
+                        for i in 0..leaf.string_count() {
+                            let s: String = leaf_text(leaf, i).collect();
+                            let ts = trimmed(&s);
+                            if ts.is_empty() {
+                                continue;
+                            }
+                            let Some(rect) = leaf.bounds(i).map(Bounds::in_order) else {
+                                continue;
+                            };
+                            let turned_rect = turned(&rect, page.rotation);
+                            let non_ws = ts.chars().filter(|c| !c.is_whitespace()).take(2).count();
+                            if non_ws >= 2 && turned_rect.height() > 1.5 * turned_rect.width() {
+                                continue;
+                            }
+                            if ts.chars().any(is_bullet) {
+                                bullet_pieces += 1;
+                            }
+                            pieces.push((page_idx, turned_rect, rect, ts.to_string()));
+                        }
+                    }
+                }
+            }
+        }
+
+        if bullet_pieces < FEWEST_BULLETED {
+            continue;
+        }
+
+        // Group pieces per page into visual lines, then look for an aligned bulleted run.
+        let mut by_page: std::collections::BTreeMap<usize, Vec<BulletLine>> =
+            std::collections::BTreeMap::new();
+        for (page_idx, bounds, place, text) in pieces.drain(..) {
+            let mut non_ws_chars = text.chars().filter(|c| !c.is_whitespace());
+            let Some(first_c) = non_ws_chars.next() else {
+                continue;
+            };
+            let second_c = non_ws_chars.next();
+            let alpha_total = text.chars().filter(|c| c.is_alphabetic()).count();
+            let alpha_after_first =
+                alpha_total.saturating_sub(usize::from(first_c.is_alphabetic()));
+
+            let lines = by_page.entry(page_idx).or_default();
+            if let Some(last) = lines.last_mut() {
+                let min_h = last.bounds.height().min(bounds.height());
+                let v_ov = last.bounds.top.min(bounds.top) - last.bounds.bottom.max(bounds.bottom);
+                if min_h > 0.0
+                    && v_ov >= 0.4 * min_h
+                    && bounds.left >= last.bounds.left - 0.5 * min_h
+                {
+                    if bounds.left < last.first_x {
+                        let prev_first_alpha = usize::from(last.first_char.is_alphabetic());
+                        last.rest_alpha += prev_first_alpha + alpha_after_first;
+                        last.first_x = bounds.left;
+                        last.first_char = first_c;
+                        last.second_char = second_c.or(Some(last.first_char));
+                    } else {
+                        if last.second_char.is_none() {
+                            last.second_char = Some(first_c);
+                        }
+                        last.rest_alpha += alpha_total;
+                    }
+                    last.bounds = union(Some(last.bounds), bounds).unwrap_or(bounds);
+                    last.place = union(Some(last.place), place).unwrap_or(place);
+                    continue;
+                }
+            }
+            lines.push(BulletLine {
+                bounds,
+                place,
+                first_x: bounds.left,
+                first_char: first_c,
+                second_char: second_c,
+                rest_alpha: alpha_after_first,
+            });
+        }
+
+        let mut reported = false;
+        for (page_idx, lines) in by_page {
+            if reported {
+                break;
+            }
+            // Track active run of aligned bullet items on this page.
+            let mut run_bullet: Option<char> = None;
+            let mut run_count = 0usize;
+            let mut run_last_idx: Option<usize> = None;
+            let mut run_place: Option<Bounds> = None;
+            let mut best: Option<(usize, Bounds)> = None;
+
+            for (li, line) in lines.iter().enumerate() {
+                if !line.is_item() {
+                    // Break an active run if a significantly larger heading line intervenes.
+                    if let Some(prev_idx) = run_last_idx {
+                        let prev_h = lines[prev_idx].bounds.height();
+                        let cur_h = line.bounds.height();
+                        if cur_h >= 1.25 * prev_h && cur_h >= prev_h + 1.5 {
+                            if run_count >= FEWEST_BULLETED {
+                                best = Some((run_count, run_place.unwrap_or(line.place)));
+                                break;
+                            }
+                            run_bullet = None;
+                            run_count = 0;
+                            run_last_idx = None;
+                            run_place = None;
+                        }
+                    }
+                    continue;
+                }
+                let continues = match (run_bullet, run_last_idx) {
+                    (Some(b), Some(prev_idx)) if b == line.first_char => {
+                        let prev = &lines[prev_idx];
+                        let h = prev.bounds.height().min(line.bounds.height());
+                        h > 0.0
+                            && (prev.bounds.height() - line.bounds.height()).abs() <= 2.0
+                            && (line.first_x - prev.first_x).abs() <= 1.5 * h
+                            && line.bounds.top <= prev.bounds.bottom + 0.25 * h
+                            && prev.bounds.bottom - line.bounds.top <= 12.0 * h
+                    }
+                    _ => false,
+                };
+                if continues {
+                    run_count += 1;
+                    run_last_idx = Some(li);
+                    run_place = union(run_place, line.place);
+                } else {
+                    if run_count >= FEWEST_BULLETED {
+                        best = Some((run_count, run_place.unwrap_or(line.place)));
+                        break;
+                    }
+                    run_bullet = Some(line.first_char);
+                    run_count = 1;
+                    run_last_idx = Some(li);
+                    run_place = Some(line.place);
+                }
+            }
+            if best.is_none() && run_count >= FEWEST_BULLETED {
+                if let Some(area) = run_place {
+                    best = Some((run_count, area));
+                }
+            }
+            if let Some((count, area)) = best {
+                let place = Occurrence::at(Some(pages[page_idx].page_number), Some(area))
+                    .in_element(index)
+                    .about(format!("{count} lines start with a bullet"));
+                collector.add_issue(
+                    "list-tagging/in-paragraph",
+                    "Paragraph contains a bulleted list that is not tagged as one",
+                    "warning",
+                    QUALITY,
+                    model.named(index, place),
+                );
+                reported = true;
+            }
+        }
     }
 }
 

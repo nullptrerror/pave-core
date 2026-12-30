@@ -94,6 +94,7 @@
   },
   "Lists": {
     "list-tagging/paragraphs": "Use the list function of your program, so that the items become L, LI, Lbl and LBody.",
+    "list-tagging/in-paragraph": "Split the bulleted lines into a proper L list with one LI, Lbl, and LBody per item instead of keeping them inside one paragraph.",
     "list-tagging/split": "Put all items into one L.",
     "list-tagging/continuation": "Check whether the highlighted paragraph continues the item above it. If it does, put both paragraphs in that item’s LBody and keep the items together in one L. Leave independent text outside the list.",
     "list-body": "Give each LI exactly one LBody, which has the content of the item.",

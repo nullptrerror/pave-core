@@ -3699,6 +3699,11 @@ fn lists_that_are_not_tagged_as_one_are_found() {
             "2 paragraphs start with a bullet",
         ),
         (
+            "list-tagging-in-paragraph",
+            "in-paragraph",
+            "3 lines start with a bullet",
+        ),
+        (
             "list-tagging-split",
             "split",
             "The second of 2 lists in a row goes on with 3.",
@@ -3728,6 +3733,7 @@ fn lists_that_are_not_tagged_as_one_are_found() {
         "list-numbering-ok",
         "list-tagging-ok",
         "list-tagging-other-bullets",
+        "list-tagging-in-paragraph-controls",
     ] {
         assert_eq!(findings_of("list-tagging", name), [], "{name}");
     }
