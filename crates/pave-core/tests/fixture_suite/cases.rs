@@ -2364,6 +2364,24 @@ fixtures! { structure;
     "table-tagging-others" => "numbers beside each other that are no table without tags: the lines of a form, two rows, one column of numbers, a matrix, numbers with commas, and a table with its tags", tables::others;
     "toc-tagging-paragraphs" => "three tables of contents without their tags: numbered paragraphs with dots on two pages, paragraphs with a gap before the number, and one paragraph with all lines", contents::paragraphs;
     "toc-tagging-others" => "lines that end with a number but are no table of contents: names that count, prices, three lines with dots, years, a table, the lines of a form, an index, and footers; and a table of contents with its tags", contents::others;
+    "heading-start-after-empty" => "a document starting with an empty whitespace H3 immediately followed by a visible H3 title", || {
+        let mut d = Doc::new();
+        let blank = d.elem(None, "H3");
+        d.text(blank, 0, 287.0, 735.0, 12.0, " ");
+        let title = d.elem(None, "H3");
+        d.text(title, 0, 72.0, 700.0, 16.0, "Regional Water Plan");
+        d.para(None, 0, 672.0, "This plan covers seasonal water storage across all districts.");
+        d.finish()
+    };
+    "heading-start-empty-before-h1" => "a document starting with an empty whitespace H2 followed by a visible H1 title", || {
+        let mut d = Doc::new();
+        let blank = d.elem(None, "H2");
+        d.text(blank, 0, 287.0, 735.0, 12.0, " ");
+        let title = d.elem(None, "H1");
+        d.text(title, 0, 72.0, 700.0, 16.0, "Annual Report");
+        d.para(None, 0, 672.0, "Annual water usage summary for the northern basin.");
+        d.finish()
+    };
     "heading-text-title" => "a title in large type and three headings of its parts in smaller type, all of level 1", || {
         let mut d = basic();
         for (text, y) in [("First part", 620.0), ("Second part", 560.0), ("Third part", 500.0)] { let e = d.elem(None, "H1"); d.text(e, 0, 72.0, y, 16.0, text); d.para(None, 0, y - 20.0, "This is the text of a part."); }

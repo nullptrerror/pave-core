@@ -294,7 +294,7 @@ The figures above say how often a finding is right. These say how much of what i
 | 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 118 (81.9 %) | 6 | 20 |
 | 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 81 (71.1 %) | 13 | 20 |
 | 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 91 (79.1 %) | 5 | 19 |
-| 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 105 (77.8 %) | 9 | 21 |
+| 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 106 (78.5 %) | 9 | 20 |
 
 On all these pages:
 
@@ -308,7 +308,7 @@ On all these pages:
 | A list has no list tags. | 7 | 2 | 0 | 5 |
 | A list has several list tags, or a list in it is not in its item. | 7 | 2 | 0 | 5 |
 | Header cells are tagged as data, or do not say what they belong to. | 31 | 27 | 0 | 4 |
-| A heading tag has the wrong level, or its text is no heading or only a part of one. | 12 | 8 | 0 | 4 |
+| A heading tag has the wrong level, or its text is no heading or only a part of one. | 12 | 9 | 0 | 3 |
 | The rows or columns of a table are not those that the page shows. | 6 | 3 | 0 | 3 |
 | A table has no table tags. | 5 | 2 | 0 | 3 |
 | Nothing, or only the colour, shows that a text is a link. | 5 | 2 | 0 | 3 |
@@ -478,7 +478,6 @@ This is the list for the next rules.
 | Header cells are tagged as data, or do not say what they belong to. | 2 | [pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2 | The names of the three groups of rows are data. (13 509 55 520)<br>The names of the loans are data. (12 175 100 498) |
 | Header cells are tagged as data, or do not say what they belong to. | 1 | [with_xfa_fields.pdf](https://github.com/Hopding/pdf-lib/blob/93dd36e85aa659a3bca09867d2d8fac172501fbe/assets/pdfs/with_xfa_fields.pdf), p. 1 | The headers of three columns are not in the table. (253 517 547 525) |
 | Header cells are tagged as data, or do not say what they belong to. | 1 | [apl-10001-tyco.pdf](https://github.com/GSA/idmanagement.gov/blob/b52f7abb3180c3b1beee0c088aaca10cf5989e30/docs/apl-10001-tyco.pdf), p. 2 | The words before the values are data. (90 142 241 467) |
-| A heading tag has the wrong level, or its text is no heading or only a part of one. | 1 | [225189.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/225189.pdf), p. 1 | The title has level 3, and an empty heading comes before it. (116 721 429 735) |
 | A heading tag has the wrong level, or its text is no heading or only a part of one. | 2 | [submit-button-js.pdf](https://github.com/w3c/wcag/blob/d319a6c62f7fd585e4bbbf549f07a15bdeadcd71/working-examples/pdf-submit-button/submit-button-js.pdf), p. 1 | “* = required” is no heading. (72 681 127 692)<br>“You will be contacted within a week.” is no heading. (144 452 312 463) |
 | A heading tag has the wrong level, or its text is no heading or only a part of one. | 1 | [Budget in Brief 2020-21 (1).pdf](https://github.com/worldbank/budget-and-expenditure-documents/blob/5ce0a8966d6ab4ec3d2cfa933060d8a6922ed6b1/Malawi/Budget/Initial/2021/Budget%20in%20Brief%202020-21%20(1).pdf), p. 1 | The only heading is empty. (90 715 93 729) |
 | The rows or columns of a table are not those that the page shows. | 1 | [iron-ore-q2-q3-2013.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/Documents/iron-ore-q2-q3-2013.pdf), p. 7 | Each line of a cell is a row of its own. (38 154 561 807) |
@@ -524,7 +523,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-31 | warn when left-margin line numbers are tagged inside body prose | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 668 of 668 | 19 of 70 | 118 of 144 | 277 of 364 |
+| 2026-12-31 | point heading-start/not-h1 at the first visible non-H1 heading after a leading blank heading | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 668 of 668 | 19 of 70 | 118 of 144 | 278 of 364 |
+| 2026-12-31 | [warn when left-margin line numbers are tagged inside body prose](https://github.com/nullptrerror/pave-core/commit/06727b8) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 668 of 668 | 19 of 70 | 118 of 144 | 277 of 364 |
 | 2026-12-30 | [warn when bold numbered list items wrap nested sub-section lists](https://github.com/nullptrerror/pave-core/commit/ae13825) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 665 of 665 | 19 of 70 | 117 of 144 | 277 of 364 |
 | 2026-12-30 | [warn when words are broken into single letters separated by spaces or line breaks](https://github.com/nullptrerror/pave-core/commit/12d5b44) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 663 of 663 | 19 of 70 | 114 of 144 | 277 of 364 |
 | 2026-12-30 | [warn when three or more aligned non-numeric text columns are tagged across rows](https://github.com/nullptrerror/pave-core/commit/c563661) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 661 of 661 | 19 of 70 | 114 of 144 | 277 of 364 |

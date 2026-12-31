@@ -9,7 +9,7 @@ use crate::content_model::PageContent;
 use crate::context::ValidationContext;
 use crate::models::{quoted, Occurrence};
 use crate::pdf_utils::*;
-use crate::structure_model::{DeclaredParent, LogicalParent, StructureModel};
+use crate::structure_model::{ContentRef, DeclaredParent, LogicalParent, StructureModel};
 use lopdf::ObjectId;
 use std::collections::HashMap;
 
@@ -129,10 +129,38 @@ fn check_text_with_alt(
     }
 }
 
+/// Whether a heading element has no visible text, replacement text, or embedded figure/object.
+fn is_blank_heading(model: &StructureModel, index: usize, pages: &[PageContent]) -> bool {
+    if model.has_visible_text(index, b"Alt") || model.has_visible_text(index, b"ActualText") {
+        return false;
+    }
+    if !crate::rules::text::element_text(model, index, pages)
+        .chars()
+        .all(char::is_whitespace)
+    {
+        return false;
+    }
+    let mut stack = vec![index];
+    while let Some(elem) = stack.pop() {
+        let el = &model.elements[elem];
+        if matches!(el.mapped.as_str(), "Figure" | "Formula")
+            || el
+                .content
+                .iter()
+                .any(|c| matches!(c, ContentRef::Objr { .. }))
+        {
+            return false;
+        }
+        stack.extend(model.kid_elements(elem));
+    }
+    true
+}
+
 /// Runs structure-tree heading and outline checks.
 pub fn check_structure_tree(
     ctx: &ValidationContext,
     model: &StructureModel,
+    pages: &[PageContent],
     collector: &mut IssueCollector,
 ) {
     if ctx.struct_tree_root.is_none() {
@@ -192,15 +220,32 @@ pub fn check_structure_tree(
 
         if let Some(level) = element.heading_level {
             match previous_heading {
-                None if level != 1 => collector.add_element_issue_with(
-                    model,
-                    index,
-                    "heading-start/not-h1",
-                    "Document does not start with a level 1 heading",
-                    "failed",
-                    &["pdfua"],
-                    format!("First heading found is H{level}"),
-                ),
+                None if level != 1 => {
+                    // When an empty whitespace heading precedes the real visible title at a
+                    // non-H1 level, point the failure at the first visible heading instead of an
+                    // invisible blank element.
+                    let (target, target_level) = if is_blank_heading(model, index, pages) {
+                        ((index + 1)..model.elements.len())
+                            .find_map(|next| {
+                                let next_level = model.elements[next].heading_level?;
+                                (!is_blank_heading(model, next, pages))
+                                    .then_some((next, next_level))
+                            })
+                            .filter(|&(_, next_level)| next_level != 1)
+                            .unwrap_or((index, level))
+                    } else {
+                        (index, level)
+                    };
+                    collector.add_element_issue_with(
+                        model,
+                        target,
+                        "heading-start/not-h1",
+                        "Document does not start with a level 1 heading",
+                        "failed",
+                        &["pdfua"],
+                        format!("First heading found is H{target_level}"),
+                    );
+                }
                 Some(before) if level - 1 > before => collector.add_element_issue_with(
                     model,
                     index,

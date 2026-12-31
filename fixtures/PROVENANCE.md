@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **638**
+Total fixtures: **640**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -267,6 +267,8 @@ Total fixtures: **638**
 | `pdfs/font-widths-differ.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Type 1 font whose /Widths gives 550 for a letter that is 500 wide (ISO 14289-1, 7.21.5) |
 | `pdfs/font-widths-rounded.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Type 1 font whose /Widths differ from the program by up to one thousandth |
 | `pdfs/font-zero-ascent-descent.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Type 1 font with /Widths and a zero-height FontDescriptor (/Ascent 0 /Descent 0 /FontBBox [0 0 0 0]) preserves horizontal text bounds along the baseline (ISO 32000-1, Table 122 and 9.4.4) |
+| `pdfs/heading-start-after-empty.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a document starting with an empty whitespace H3 immediately followed by a visible H3 title |
+| `pdfs/heading-start-empty-before-h1.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a document starting with an empty whitespace H2 followed by a visible H1 title |
 | `pdfs/heading-text-above-table-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alikes above tables in a headed document: out-of-table column header row, single-row callout table, numbered table caption, same-size bold label, and repeated banner |
 | `pdfs/heading-text-above-table.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a headed document with larger untagged section headings directly above multi-row tables |
 | `pdfs/heading-text-banner-in-part.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a single Part with a right-aligned bold header above a left-aligned heading, and a full-width paragraph separated by a vertical gap before a bold heading |

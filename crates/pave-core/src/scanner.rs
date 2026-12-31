@@ -229,7 +229,7 @@ impl Scanner {
                 c,
                 enumerate_structure(model, ctx.struct_tree_root_id, content)
             );
-            run!(c, check_structure_tree(ctx, model));
+            run!(c, check_structure_tree(ctx, model, content));
             run!(c, check_annotations(ctx, model));
             run!(c, check_form_fields(ctx, model));
             run!(c, check_actions(ctx));

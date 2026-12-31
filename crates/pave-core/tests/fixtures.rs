@@ -2088,6 +2088,17 @@ fn a_title_has_a_level_of_its_own() {
     let expected = [("title-level".to_string(), context.to_string())];
     assert_eq!(findings_of("heading-text", "heading-text-title"), expected);
     assert_eq!(findings_of("heading-text", "heading-text-no-title"), []);
+    // When an empty whitespace heading precedes the first visible non-H1 heading,
+    // `heading-start/not-h1` points at the visible title rather than the blank element.
+    let after_empty = listed("heading-start/not-h1", "heading-start-after-empty");
+    assert_eq!(after_empty.len(), 1);
+    assert_eq!(after_empty[0]["context"], "First heading found is H3");
+    assert_eq!(after_empty[0]["element"]["path"], "Document/H3[2]");
+    // When an empty non-H1 heading precedes a visible H1, the failure stays on the empty H2.
+    let before_h1 = listed("heading-start/not-h1", "heading-start-empty-before-h1");
+    assert_eq!(before_h1.len(), 1);
+    assert_eq!(before_h1[0]["context"], "First heading found is H2");
+    assert_eq!(before_h1[0]["element"]["path"], "Document/H2");
 }
 
 /// A paragraph that looks like the headings of a document, or that starts a part in larger or bold
