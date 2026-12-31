@@ -1010,9 +1010,8 @@ pub(super) fn starts_of_parts(
                 } else if !block.is_part
                     && !usual.is_unlike(block)
                     && usual.is_distinct_color(block)
-                    && underline_cache.is_colored_heading(
-                        model, blocks, at, below, usual, &repeated, false,
-                    )
+                    && underline_cache
+                        .is_colored_heading(model, blocks, at, below, usual, &repeated, false)
                 {
                     extra_starts.push((block.element, "is in a distinct colour"));
                 }
@@ -1423,9 +1422,8 @@ pub(super) fn check_untagged_headings(
             && !is_nested_section
             && !texts.entries.contains(&block.element)
             && below_block.is_some_and(|below| {
-                underline_cache.is_colored_heading(
-                    model, blocks, at, below, usual, &repeated, false,
-                )
+                underline_cache
+                    .is_colored_heading(model, blocks, at, below, usual, &repeated, false)
             });
         let visual_below = || {
             if is_list_item || is_nested_section {
