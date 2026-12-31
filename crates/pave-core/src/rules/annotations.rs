@@ -6,13 +6,16 @@
 //! Findings are located at the annotation's `/Rect` as written.
 
 use crate::collector::IssueCollector;
+use crate::content_model::{LeafKind, PageContent};
 use crate::context::ValidationContext;
 use crate::fasthash::{FastMap, FastSet};
 use crate::models::{quoted, Bounds, Occurrence};
 use crate::pdf_utils::*;
 use crate::role_map::Standard;
+use crate::rules::artifacted::text as leaf_text;
 use crate::rules::destinations::Destinations;
 use crate::rules::placeholder::{is_bare_number_name, is_no_name};
+use crate::rules::text::page_by_number;
 use crate::structure_model::{Above, Node, StructureModel};
 use crate::walker::{paints_content, DocumentReading, PaintCost};
 use lopdf::{Dictionary, Object};
@@ -544,13 +547,22 @@ pub fn check_form_fields(
     model: &StructureModel,
     collector: &mut IssueCollector,
 ) {
+    check_form_fields_on_pages(ctx, model, &[], collector);
+}
+
+pub(crate) fn check_form_fields_on_pages(
+    ctx: &ValidationContext,
+    model: &StructureModel,
+    pages: &[PageContent],
+    collector: &mut IssueCollector,
+) {
     let widgets = Widgets::new(ctx);
     let mut seen = FastSet::default();
     for field in listed_fields(ctx, &mut seen) {
-        check_field_name(ctx, model, &widgets, &field, collector);
+        check_field_name(ctx, model, pages, &widgets, &field, collector);
     }
     for field in unlisted_fields(ctx, &widgets, &seen) {
-        check_field_name(ctx, model, &widgets, &field, collector);
+        check_field_name(ctx, model, pages, &widgets, &field, collector);
     }
 }
 
@@ -643,9 +655,132 @@ fn unlisted_fields<'a>(
     fields
 }
 
+fn normalize_label(s: &str) -> String {
+    let trimmed = s.trim().trim_end_matches([':', '*']).trim();
+    let mut out = String::with_capacity(trimmed.len());
+    let mut last_space = false;
+    for ch in trimmed.chars() {
+        if ch.is_whitespace() {
+            if !out.is_empty() && !last_space {
+                out.push(' ');
+                last_space = true;
+            }
+        } else {
+            for low in ch.to_lowercase() {
+                out.push(low);
+            }
+            last_space = false;
+        }
+    }
+    out
+}
+
+/// Whether the visible text immediately to the left or directly above one of `widgets` matches
+/// `tooltip` verbatim (WCAG 2.5.3 Label in Name), proving `/TU` reflects the actual page label
+/// rather than an unedited default placeholder.
+fn matches_visible_adjacent_label(
+    ctx: &ValidationContext,
+    pages: &[PageContent],
+    widgets_on_pages: &Widgets,
+    widgets: &[&Dictionary],
+    tooltip: &str,
+) -> bool {
+    if pages.is_empty() {
+        return false;
+    }
+    let norm_tu = normalize_label(tooltip);
+    if norm_tu.chars().filter(|c| c.is_alphabetic()).count() < 3
+        || norm_tu.chars().any(|c| c.is_ascii_digit())
+    {
+        return false;
+    }
+    for &widget in widgets {
+        let Some((page_num, _)) = widgets_on_pages.page(widget) else {
+            continue;
+        };
+        let Some(page) = page_by_number(pages, page_num) else {
+            continue;
+        };
+        if page.rotation % 360 != 0 {
+            continue;
+        }
+        let Some(rect) = get_dict_entry(ctx.doc, widget, b"Rect")
+            .and_then(|r| get_rect_resolved(ctx.doc, r))
+            .map(|r| Bounds::new(r[0], r[1], r[2], r[3]).in_order())
+        else {
+            continue;
+        };
+        let mut left_pieces: Vec<(Bounds, String)> = Vec::new();
+        let mut above_pieces: Vec<(Bounds, String)> = Vec::new();
+        for leaf in &page.leaves {
+            if leaf.kind != LeafKind::Text || !leaf.shown {
+                continue;
+            }
+            for s in 0..leaf.string_count() {
+                let Some(b) = leaf.bounds(s).map(Bounds::in_order) else {
+                    continue;
+                };
+                if !b.is_finite() || b.height() <= 0.0 {
+                    continue;
+                }
+                let piece: String = leaf_text(leaf, s).collect();
+                if piece.trim().is_empty() {
+                    continue;
+                }
+                let min_h = b.height().min(rect.height());
+                let v_ov = b.top.min(rect.top) - b.bottom.max(rect.bottom);
+                if min_h > 0.0
+                    && v_ov >= 0.4 * min_h
+                    && b.right <= rect.left + 2.0
+                    && rect.left - b.right <= 160.0
+                {
+                    left_pieces.push((b, piece));
+                } else if b.bottom >= rect.top - 2.0
+                    && b.bottom - rect.top <= 24.0
+                    && b.right >= rect.left - 12.0
+                    && b.left <= rect.right + 12.0
+                {
+                    above_pieces.push((b, piece));
+                }
+            }
+        }
+        let join_line = |pieces: &mut Vec<(Bounds, String)>| -> String {
+            for i in 1..pieces.len() {
+                let mut j = i;
+                while j > 0 && pieces[j].0.left.total_cmp(&pieces[j - 1].0.left).is_lt() {
+                    pieces.swap(j, j - 1);
+                    j -= 1;
+                }
+            }
+            let mut joined = String::new();
+            let mut prev_right: Option<f64> = None;
+            for (b, txt) in pieces.iter() {
+                if let Some(pr) = prev_right {
+                    if b.left - pr > 0.15 * b.height()
+                        && !joined.ends_with(char::is_whitespace)
+                        && !txt.starts_with(char::is_whitespace)
+                    {
+                        joined.push(' ');
+                    }
+                }
+                joined.push_str(txt);
+                prev_right = Some(b.right);
+            }
+            normalize_label(&joined)
+        };
+        if (!left_pieces.is_empty() && join_line(&mut left_pieces) == norm_tu)
+            || (!above_pieces.is_empty() && join_line(&mut above_pieces) == norm_tu)
+        {
+            return true;
+        }
+    }
+    false
+}
+
 fn check_field_name(
     ctx: &ValidationContext,
     model: &StructureModel,
+    pages: &[PageContent],
     widgets_on_pages: &Widgets,
     field: &Field,
     collector: &mut IssueCollector,
@@ -699,7 +834,10 @@ fn check_field_name(
     if let Some(tooltip) = tooltip.filter(|_| named) {
         crate::rules::extra::tu_language(ctx, model, owner, collector);
         let is_text_or_choice = matches!(field_type(ctx, field).as_deref(), Some("Tx" | "Ch"));
-        if is_no_name(&tooltip) || is_text_or_choice && is_bare_number_name(&tooltip) {
+        let placeholder = (is_no_name(&tooltip)
+            && !matches_visible_adjacent_label(ctx, pages, widgets_on_pages, widgets, &tooltip))
+            || is_text_or_choice && is_bare_number_name(&tooltip);
+        if placeholder {
             collector.add_issue(
                 "field-name-quality/placeholder",
                 "Name of the form field (/TU) looks like a placeholder",

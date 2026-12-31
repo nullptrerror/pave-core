@@ -667,6 +667,18 @@
           466
         ],
         "is": "right"
+      },
+      {
+        "file": "italia/designers.italia.it/static/files/resources/community/materiali-di-disseminazione/insegnare-design-per-la-pa/DI-Progettare-servizi-pubblici-virtuosi---presentazione.pdf",
+        "page": 10,
+        "bounds": [
+          736,
+          130,
+          758,
+          172
+        ],
+        "is": "right",
+        "why": "Chart data label \"IT\" in the slide body is marked as an artifact instead of tagged content."
       }
     ],
     "bookmark-destination/missing": [
@@ -1320,6 +1332,18 @@
         ],
         "element": "Document/Article/Story[6]/NormalParagraphStyle[10]/Span[1]/Form",
         "is": "right"
+      },
+      {
+        "file": "Hopding/pdf-lib/assets/pdfs/sample_form.pdf",
+        "page": 1,
+        "bounds": [
+          339,
+          353,
+          456,
+          372
+        ],
+        "is": "right",
+        "why": "Text field tooltip is the bare numeric placeholder \"[2]\" rather than a descriptive field label."
       }
     ],
     "header-cells/contradictory-scope": [
@@ -2592,6 +2616,19 @@
         ],
         "element": "Document/Article/Story[9]/H3_[1]",
         "is": "right"
+      },
+      {
+        "file": "codeforamerica/vita-min/app/lib/pdfs/md502CR-TY2023.pdf",
+        "page": 2,
+        "bounds": [
+          232,
+          317,
+          265,
+          324
+        ],
+        "element": "Document/Article/Story[8]/H3_[1]",
+        "is": "right",
+        "why": "Column header \"Column B\" and its subtitle \"Social Security No. of Insured\" are split into two separate H3 elements."
       }
     ],
     "heading-text/title-level": [

@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**718 of 731 judged places are right (98.2 %).** Unclear: 24. Not judged yet: 0. No longer reported: 57 wrong and 0 right ones. Checked by a person: 0.
+**721 of 730 judged places are right (98.8 %).** Unclear: 24. Not judged yet: 0. No longer reported: 61 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -162,14 +162,14 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `alt-quality/looks-generated` | 14 | 29 | 15 | 0 | 0 | 0 | 0 | 0 |
 | `alt-quality/placeholder` | 5 | 24 | 10 | 0 | 0 | 0 | 0 | 0 |
 | `artifact-text/header-title` | 2 | 2 | 2 | 0 | 0 | 0 | 0 | 0 |
-| `artifact-text/in-body` | 15 | 191 | 13 | 2 | 1 | 1 | 0 | 0 |
+| `artifact-text/in-body` | 14 | 190 | 14 | 1 | 1 | 2 | 0 | 0 |
 | `bookmark-destination/missing` | 1 | 2 | 1 | 0 | 0 | 0 | 0 | 0 |
 | `change-on-input/unexpected` | 1 | 1 | 0 | 0 | 1 | 0 | 0 | 0 |
 | `decorative-text/fill-in` | 14 | 102 | 10 | 0 | 0 | 0 | 0 | 0 |
 | `decorative-text/leaders` | 41 | 911 | 10 | 0 | 0 | 0 | 0 | 0 |
 | `decorative-text/rule` | 12 | 20 | 10 | 0 | 0 | 0 | 0 | 0 |
 | `drawn-text/no-alternative` | 1 | 3 | 3 | 0 | 0 | 6 | 0 | 0 |
-| `field-name-quality/placeholder` | 11 | 22 | 10 | 1 | 0 | 0 | 0 | 0 |
+| `field-name-quality/placeholder` | 10 | 21 | 11 | 0 | 0 | 1 | 0 | 0 |
 | `header-cells/contradictory-scope` | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 |
 | `header-cells/group-row` | 1 | 6 | 3 | 0 | 0 | 0 | 0 | 0 |
 | `header-cells/outside-table` | 1 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
@@ -177,7 +177,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `heading-text/in-paragraph` | 117 | 1154 | 30 | 3 | 4 | 0 | 0 | 0 |
 | `heading-text/in-text` | 19 | 66 | 13 | 0 | 1 | 1 | 0 | 0 |
 | `heading-text/paragraph` | 8 | 13 | 10 | 0 | 0 | 2 | 0 | 0 |
-| `heading-text/split` | 10 | 22 | 8 | 1 | 1 | 1 | 0 | 0 |
+| `heading-text/split` | 10 | 21 | 9 | 0 | 1 | 2 | 0 | 0 |
 | `heading-text/title-level` | 3 | 3 | 3 | 0 | 0 | 0 | 0 | 0 |
 | `language-script/other` | 3 | 53 | 7 | 0 | 0 | 0 | 0 | 0 |
 | `language-words/other` | 28 | 311 | 15 | 0 | 0 | 0 | 0 | 0 |
@@ -211,7 +211,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `reading-order/row-blocks` | 17 | 169 | 10 | 0 | 0 | 0 | 0 | 0 |
 | `reading-order/sidebar` | 1 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
 | `reading-order/table-cells` | 2 | 336 | 6 | 0 | 0 | 0 | 0 | 0 |
-| `reading-order/upwards` | 9 | 16 | 11 | 1 | 0 | 2 | 0 | 0 |
+| `reading-order/upwards` | 8 | 15 | 11 | 0 | 0 | 3 | 0 | 0 |
 | `role-map-meaning/caption` | 1 | 5 | 3 | 0 | 0 | 3 | 0 | 0 |
 | `role-map-meaning/heading` | 8 | 119 | 11 | 2 | 1 | 1 | 0 | 0 |
 | `running-header/line-numbers` | 1 | 39 | 3 | 0 | 0 | 0 | 0 | 0 |
@@ -256,14 +256,10 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 | Judgement | Finding | Why | Where |
 | --- | --- | --- | --- |
-| Wrong | `artifact-text/in-body` | These are the glyphs of a logo. | [adobeImplOfPDFSpec.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/adobeImplOfPDFSpec.pdf), p. 1 |
 | Wrong | `artifact-text/in-body` | A part of the page footer. | [markers.pdf](https://github.com/apache/xmlgraphics-fop/blob/4029fff9b470f11e8b7b9ee3dedb28888bf261f8/fop/test/pdf/accessibility/pdf/markers.pdf), p. 2 |
-| Wrong | `field-name-quality/placeholder` | The visible label next to the field has the same words. | [annotation-choice-widget.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/annotation-choice-widget.pdf), p. 1 |
 | Wrong | `heading-text/in-paragraph` | Large sample text, and no heading. | [kitchen-sink-accessible.pdf](https://github.com/foliojs/pdfkit/blob/db4c2b7fb85bc59a5371931aedda4e41a567bbc2/examples/kitchen-sink-accessible.pdf), p. 1 |
 | Wrong | `heading-text/in-paragraph` | A link in large type, and no heading. | [kitchen-sink-accessible.pdf](https://github.com/foliojs/pdfkit/blob/db4c2b7fb85bc59a5371931aedda4e41a567bbc2/examples/kitchen-sink-accessible.pdf), p. 4 |
 | Wrong | `heading-text/in-paragraph` | The name of the agency that sends the notice. The title is three lines below. | [PDFBOX-6261-085992.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/org/apache/pdfbox/pdmodel/documentinterchange/logicalstructure/PDFBOX-6261-085992.pdf), p. 1 |
-| Wrong | `heading-text/split` | Two labels of a form. The first belongs to one field, and the second to the columns below it. | [md502CR-TY2023.pdf](https://github.com/codeforamerica/vita-min/blob/bdfa953b96219dd8d854a8861a03d5efd85cab4c/app/lib/pdfs/md502CR-TY2023.pdf), p. 2 |
-| Wrong | `reading-order/upwards` | Labels in a drawing, which have no order from the top to the bottom. | [path_ext_oddeven.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/Documents/path_ext_oddeven.pdf), p. 1 |
 | Wrong | `role-map-meaning/heading` | The heading style is used for its looks. The text is no heading. | [495712.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/495712.pdf), p. 1 |
 | Wrong | `role-map-meaning/heading` | The heading style is used for its looks. The text is an address. | [495712.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/495712.pdf), p. 1 |
 | Wrong | `table-cells/missing` | A table that was made for tests and has no text for a header. | [table_row-col-span.pdf](https://github.com/apache/xmlgraphics-fop/blob/4029fff9b470f11e8b7b9ee3dedb28888bf261f8/fop/test/pdf/accessibility/pdf/table_row-col-span.pdf), p. 1 |
@@ -504,7 +500,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-31 | skip numbered FAQ headings with clarifying examples and bold checkbox option labels | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 718 of 718 | 13 of 70 | 132 of 144 | 297 of 364 |
+| 2026-12-31 | guard visible-label fields, column-gap headings, logo artifact fonts, and diagram identifier pages | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 721 of 721 | 9 of 70 | 132 of 144 | 297 of 364 |
+| 2026-12-31 | [skip numbered FAQ headings with clarifying examples and bold checkbox option labels](https://github.com/nullptrerror/pave-core/commit/6d1e5d7) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 718 of 718 | 13 of 70 | 132 of 144 | 297 of 364 |
 | 2026-12-31 | [skip slide display titles and sub-series counters in running-header/tagged](https://github.com/nullptrerror/pave-core/commit/5689d0d) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 717 of 717 | 15 of 70 | 132 of 144 | 297 of 364 |
 | 2026-12-31 | [omit clip shapes on wide axis-aligned rectangular clips so opaque shapes occlude covered text](https://github.com/nullptrerror/pave-core/commit/a1919fd) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 716 of 716 | 17 of 70 | 132 of 144 | 297 of 364 |
 | 2026-12-31 | [skip blank all-white full-page images in scanned-page/no-text](https://github.com/nullptrerror/pave-core/commit/cd44483) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 716 of 716 | 18 of 70 | 132 of 144 | 297 of 364 |

@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **702**
+Total fixtures: **706**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -21,6 +21,7 @@ Total fixtures: **702**
 | `pdfs/annot-field-alt-only.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a text field without TU whose Form element has an Alt |
 | `pdfs/annot-field-choice.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a list box (/FT /Ch, /Ff 0) with a widget kid, in a Form element |
 | `pdfs/annot-field-hidden.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a hidden text field without TU in a Form element |
+| `pdfs/annot-field-matching-label.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a choice field whose /TU matches its visible adjacent label stays quiet while a mismatched generic /TU and a bare numeric /TU next to a digit still trigger field-name-quality/placeholder |
 | `pdfs/annot-field-no-tu.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a text field without TU in a Form element |
 | `pdfs/annot-field-not-tagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a text field with TU, not in the structure tree |
 | `pdfs/annot-field-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a text field with TU in a Form element |
@@ -67,6 +68,7 @@ Total fixtures: **702**
 | `pdfs/content-artifact-header-title-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a document whose top-margin masthead artifact sits above a larger tagged paragraph title, which must not trigger artifact-text/header-title |
 | `pdfs/content-artifact-header-title.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a document with no tagged headings whose sole title sits in the top margin as a pagination header artifact |
 | `pdfs/content-artifact-in-tagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a tagged paragraph nested inside an artifact |
+| `pdfs/content-artifact-logo-glyphs.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | overprinted zero-advance logo font glyphs marked as an artifact stay quiet on page 1 while normal-width artifact body text on page 2 is still flagged |
 | `pdfs/content-artifact-only-sentence.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a one-page notice whose only instruction is marked as a layout artifact under the heading |
 | `pdfs/content-artifact-page-design.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | three pages, each with the same artifacts: a line of text upwards in the left margin and a word across the middle |
 | `pdfs/content-artifact-text-body.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | body text marked as a pagination artifact |
@@ -312,6 +314,7 @@ Total fixtures: **702**
 | `pdfs/heading-text-side-sections-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alikes for left-gutter side section labels: regular-weight labels, tight lookup rows, two-item column, and out-of-order chapter numbers |
 | `pdfs/heading-text-side-sections.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an unheaded form with a narrow left-gutter column of bold sequentially numbered Section 1 to Section 3 headings beside multi-line body prose |
 | `pdfs/heading-text-small-capitals.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | small bold capital letters on three pages: a page header, a heading, and the name of a box with small text; and a bold line above a web address |
+| `pdfs/heading-text-split-columns.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a heading directly above a two-column header row stays quiet while a single-column stacked split heading still triggers heading-text/split |
 | `pdfs/heading-text-split-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alikes for split-heading checks: two-column headings, a plain word beside a heading, a mismatched-font prefix, a sentence-ending large paragraph above a heading, and body-sized text above a heading |
 | `pdfs/heading-text-split-more.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | split headings across touching Div-wrapped H1 pieces, inline section numbering prefixes left in preceding paragraphs, and a large heading whose first line sits in a preceding paragraph |
 | `pdfs/heading-text-split.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a heading of two lines that is tagged as two level-2 headings |
@@ -472,6 +475,7 @@ Total fixtures: **702**
 | `pdfs/reading-order-sidebar.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | margin text read between later paragraphs on pages 1 and 2, and six plausible orders or layouts including a break for a figure |
 | `pdfs/reading-order-table-cells.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two pages of tables whose rows tag cells out of left-to-right order: a last header tagged first, a last cell tagged after the first, a cell with a nested Span and border drawing, and a rotated table on a page with /Rotate 90 |
 | `pdfs/reading-order-table-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alike tables: a standard LTR table with trailing spaces and an empty cell, a pure monotonic right-to-left table, a two-column table, a wrapped two-line TR, and a nested table |
+| `pdfs/reading-order-upwards-diagram-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a vector diagram page whose tagged text blocks are all short underscore technical identifiers stays quiet for reading-order/upwards |
 | `pdfs/reading-order-upwards-prose-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid container layouts that must stay quiet: normal top-to-bottom Part prose, three short upward lines, upward short CAD room labels, and two-column top reset |
 | `pdfs/reading-order-upwards-prose.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Part container holding five aligned multi-word prose lines tagged from bottom to top |
 | `pdfs/reading-order-upwards.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | three pages whose tags lead from the bottom to the top: a heading with paragraphs, a list, and lines on a page with /Rotate 90 |

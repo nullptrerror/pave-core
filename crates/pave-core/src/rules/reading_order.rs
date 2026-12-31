@@ -99,9 +99,11 @@ pub fn check_reading_order(
         let steps = steps(&blocks);
         let up = || steps.iter().filter(|(_, _, step)| *step == Step::Up);
         let count = up().count();
-        let wrong = up()
-            .next()
-            .filter(|_| count >= LEAST && 2 * count >= steps.len());
+        let wrong = up().next().filter(|_| {
+            count >= LEAST
+                && 2 * count >= steps.len()
+                && !is_diagram_identifier_page(model, page, pages, &blocks, &steps)
+        });
         let Some((from, to, _)) = wrong else {
             collector.record_passes_of("reading-order", standards, usize::from(!steps.is_empty()));
             continue;
@@ -127,6 +129,43 @@ pub fn check_reading_order(
     check_table_reading_order(model, pages, standards, collector);
     check_list_reading_order(model, pages, standards, collector);
     check_figure_between_headings(model, pages, standards, collector);
+}
+
+/// Returns true when every tagged block on `page` is a short single-token technical identifier
+/// (no whitespace, `<= 24` chars) alongside vector drawings and every block participating in
+/// vertical `steps` (plus at least half of all blocks) contains an underscore (`_`), as in
+/// diagram region labels (`ellipse_in`, `st_1_out`, `shape_in`) that have no prose reading order.
+fn is_diagram_identifier_page(
+    model: &StructureModel,
+    page: &PageContent,
+    pages: &[PageContent],
+    blocks: &[Block],
+    steps: &[(usize, usize, Step)],
+) -> bool {
+    if blocks.is_empty()
+        || steps.is_empty()
+        || !page.leaves.iter().any(|l| l.kind == LeafKind::Path)
+    {
+        return false;
+    }
+    let mut has_underscore: Vec<bool> = Vec::with_capacity(blocks.len());
+    let mut underscore_count = 0usize;
+    for b in blocks {
+        let raw = start_of_text(model, b.element, pages, 48);
+        let t = raw.trim();
+        if t.is_empty() || t.chars().count() > 24 || t.chars().any(char::is_whitespace) {
+            return false;
+        }
+        let u = t.contains('_');
+        if u {
+            underscore_count += 1;
+        }
+        has_underscore.push(u);
+    }
+    underscore_count * 2 >= blocks.len()
+        && steps
+            .iter()
+            .all(|&(from, to, _)| has_underscore[from] && has_underscore[to])
 }
 
 /// Warns when a substantial `Figure` visually sits between two tagged headings (`H_before` above

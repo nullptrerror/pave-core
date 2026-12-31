@@ -1882,6 +1882,28 @@ fixtures! { basics;
     "content-artifact-text-body" => "body text marked as a pagination artifact", || {
         let mut d = basic(); d.artifact_text(0, 72.0, 620.0, "This sentence is body text but marked as an artifact."); d.finish()
     };
+    "content-artifact-logo-glyphs" => "overprinted zero-advance logo font glyphs marked as an artifact stay quiet on page 1 while normal-width artifact body text on page 2 is still flagged", || {
+        let mut d = basic();
+        let logo_font = d.d.add_object(dictionary! {
+            "Type" => "Font",
+            "Subtype" => "Type1",
+            "BaseFont" => "PaveLogoFont",
+            "Encoding" => "WinAnsiEncoding",
+            "FirstChar" => 98,
+            "LastChar" => 99,
+            "Widths" => vec![1.into(), 735.into()],
+        });
+        d.add_font(0, "L1", logo_font);
+        d.draw(
+            0,
+            "/Artifact <</Type /Pagination>> BDC\nBT /L1 1 Tf 60 0 0 60 80 620 Tm 1 0 0 rg (bb) Tj 0 g 0.002 0 TD (c) Tj ET\nEMC",
+        );
+        let pg2 = d.add_page();
+        let p2 = d.elem(None, "P");
+        d.text(p2, pg2, 72.0, 700.0, 12.0, "Tagged heading on page two.");
+        d.artifact_text(pg2, 72.0, 560.0, "Hidden body sentence on page two.");
+        d.finish()
+    };
     "content-inline-flate-nul-ei" => "a FlateDecode inline image whose valid compressed payload contains NUL-EI-NUL bytes before the real EI operator (ISO 32000-1, 8.9.7)", || {
         let mut d = basic();
         let mut enc = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::none());
@@ -2423,6 +2445,22 @@ fixtures! { structure;
     "heading-text-side-sections-controls" => "valid look-alikes for left-gutter side section labels: regular-weight labels, tight lookup rows, two-item column, and out-of-order chapter numbers", headings::side_sections_controls;
     "heading-text-split-more" => "split headings across touching Div-wrapped H1 pieces, inline section numbering prefixes left in preceding paragraphs, and a large heading whose first line sits in a preceding paragraph", headings::split_more;
     "heading-text-split-controls" => "valid look-alikes for split-heading checks: two-column headings, a plain word beside a heading, a mismatched-font prefix, a sentence-ending large paragraph above a heading, and body-sized text above a heading", headings::split_controls;
+    "heading-text-split-columns" => "a heading directly above a two-column header row stays quiet while a single-column stacked split heading still triggers heading-text/split", || {
+        let mut d = basic();
+        let h1 = d.elem(None, "H3");
+        d.text(h1, 0, 380.0, 640.0, 9.0, "Enter the Name of Qualified Employer");
+        let h2 = d.elem(None, "H3");
+        let mcid = d.mcid(h2, 0);
+        d.draw(
+            0,
+            &format!("/H3 <</MCID {mcid}>> BDC\nBT /F1 9 Tf 380 628 Td (Taxpayer A) Tj ET\nBT /F1 9 Tf 480 628 Td (Taxpayer B) Tj ET\nEMC"),
+        );
+        let s1 = d.elem(None, "H3");
+        d.text(s1, 0, 72.0, 540.0, 9.0, "Column B");
+        let s2 = d.elem(None, "H3");
+        d.text(s2, 0, 72.0, 528.0, 9.0, "Social Security No. of Insured");
+        d.finish()
+    };
     "heading-text-untagged-other" => "no heading, and lines in large or bold letters that are none: the text of a figure, a term, a source, a date, names, a sentence, a number, a list, and a line above an address", headings::other;
     "heading-text-in-text" => "headings that are in one element with their text: one in a paragraph, and four in a section without other tags", headings::in_text;
     "heading-text-bold-over-labels" => "a form with small field labels and a single paragraph combining a centered bold heading with regular-weight multi-line instructions", headings::bold_over_labels;
@@ -4145,6 +4183,54 @@ fixtures! { annotations;
         for (i, tu) in ["2024", "Room [1]", "Signature field"].into_iter().enumerate() {
             text_field(&mut d, 520.0 - 40.0 * i as f32, Some(tu), true);
         }
+        d.finish()
+    };
+    "annot-field-matching-label" => "a choice field whose /TU matches its visible adjacent label stays quiet while a mismatched generic /TU and a bare numeric /TU next to a digit still trigger field-name-quality/placeholder", || {
+        let mut d = basic();
+        let ap = d.d.add_object(lopdf::Stream::new(
+            dictionary! { "Type" => "XObject", "Subtype" => "Form", "BBox" => vec![0.into(), 0.into(), 200.into(), 20.into()] },
+            b"/Tx BMC 0 G 0.5 0.5 199 19 re S EMC".to_vec(),
+        ));
+        // 1. Valid control: visible label "Combo box" directly left of choice field with TU "Combo box".
+        let l1 = d.elem(None, "P");
+        d.text(l1, 0, 24.0, 704.0, 11.0, "Combo box");
+        let f1 = d.elem(None, "Form");
+        let w1 = dictionary! {
+            "Subtype" => "Widget", "FT" => "Ch", "T" => text_string("choice1"),
+            "TU" => text_string("Combo box"), "Rect" => rect([130.0, 698.0, 330.0, 718.0]),
+            "F" => 4, "DA" => text_string("/F1 12 Tf 0 g"),
+            "Opt" => vec![text_string("Alpha"), text_string("Beta")],
+            "MK" => dictionary! { "BC" => vec![0.into()] }, "AP" => dictionary! { "N" => ap }
+        };
+        let id1 = d.annot(0, w1, Some(f1));
+        d.fields.push(id1.into());
+
+        // 2. Positive: visible label "Country" beside choice field whose TU was left as "Combo box".
+        let l2 = d.elem(None, "P");
+        d.text(l2, 0, 24.0, 664.0, 11.0, "Country");
+        let f2 = d.elem(None, "Form");
+        let w2 = dictionary! {
+            "Subtype" => "Widget", "FT" => "Ch", "T" => text_string("choice2"),
+            "TU" => text_string("Combo box"), "Rect" => rect([130.0, 658.0, 330.0, 678.0]),
+            "F" => 4, "DA" => text_string("/F1 12 Tf 0 g"),
+            "Opt" => vec![text_string("Canada"), text_string("Mexico")],
+            "MK" => dictionary! { "BC" => vec![0.into()] }, "AP" => dictionary! { "N" => ap }
+        };
+        let id2 = d.annot(0, w2, Some(f2));
+        d.fields.push(id2.into());
+
+        // 3. Positive: bare numeric TU "1" beside visible row number "1" still triggers placeholder.
+        let l3 = d.elem(None, "P");
+        d.text(l3, 0, 24.0, 624.0, 11.0, "1");
+        let f3 = d.elem(None, "Form");
+        let w3 = dictionary! {
+            "Subtype" => "Widget", "FT" => "Tx", "T" => text_string("row1"),
+            "TU" => text_string("1"), "Rect" => rect([130.0, 618.0, 330.0, 638.0]),
+            "F" => 4, "DA" => text_string("/F1 12 Tf 0 g"),
+            "MK" => dictionary! { "BC" => vec![0.into()] }, "AP" => dictionary! { "N" => ap }
+        };
+        let id3 = d.annot(0, w3, Some(f3));
+        d.fields.push(id3.into());
         d.finish()
     };
     "annot-field-unlisted" => "two text fields without TU that the page shows, but that no /AcroForm lists; one is below a field named person", || {
@@ -7066,6 +7152,22 @@ fixtures! { place;
         d.text(p4, 0, 72.0, 364.0, 10.0, "First column bottom line with multiple words here.");
         d.text(p4, 0, 320.0, 380.0, 10.0, "Second column top line with multiple words here.");
         d.text(p4, 0, 320.0, 364.0, 10.0, "Second column bottom line with multiple words here.");
+        d.finish()
+    };
+    "reading-order-upwards-diagram-controls" => "a vector diagram page whose tagged text blocks are all short underscore technical identifiers stays quiet for reading-order/upwards", || {
+        let mut d = Doc::new();
+        d.draw(0, "/Artifact BMC 0.2 0.5 0.8 rg 60 500 200 180 re f EMC");
+        for (y, label) in [
+            (520.0, "shape_in"),
+            (560.0, "do_out"),
+            (600.0, "na_1_in"),
+            (640.0, "st_out"),
+            (680.0, "st_1_out"),
+            (720.0, "ellipse_in"),
+        ] {
+            let p = d.elem(None, "P");
+            d.text(p, 0, 100.0, y, 10.0, label);
+        }
         d.finish()
     };
     "reading-order-other" => "pages with columns, a box in the margin, a footer that comes first, a table, four boxes, and lines that run up the page, all in a good order", reading_order::other_orders;

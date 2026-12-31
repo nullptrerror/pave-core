@@ -51,6 +51,44 @@ pub(super) fn body(page_box: &Bounds) -> Bounds {
     )
 }
 
+/// Collects font objects on `page` that paint large artifact ASCII letters with near-zero advance
+/// width (`<= 5%` of glyph height), a signature of multi-layer overprinted logo/brand-mark fonts.
+fn overprint_logo_fonts(page: &PageContent) -> FastSet<&str> {
+    let mut fonts: FastSet<&str> = FastSet::default();
+    for leaf in page
+        .leaves
+        .iter()
+        .filter(|l| l.kind == LeafKind::Text && l.artifact)
+    {
+        let Some(font) = leaf.font_object.as_deref() else {
+            continue;
+        };
+        if fonts.contains(font) {
+            continue;
+        }
+        'leaf: for s in 0..leaf.string_count() {
+            let (Some(glyphs), Some(rects)) = (leaf.strings.get(s), leaf.glyph_rects.get(s)) else {
+                continue;
+            };
+            for (g, r) in glyphs.iter().zip(rects.iter()) {
+                let is_ascii_alpha = g
+                    .text
+                    .as_deref()
+                    .is_some_and(|t| t.bytes().any(|b| b.is_ascii_alphabetic()));
+                if !is_ascii_alpha || !r.is_finite() {
+                    continue;
+                }
+                let b = r.in_order();
+                if b.height() >= 12.0 && b.width() <= 0.05 * b.height() {
+                    fonts.insert(font);
+                    break 'leaf;
+                }
+            }
+        }
+    }
+    fonts
+}
+
 /// Calls `found` with each string of a page's body that has letters and is marked as an
 /// artifact by its own content stream: its text leaf, the marks of that stream, the number of
 /// the string in the leaf, and its box.
@@ -61,8 +99,16 @@ fn artifacts_in_body<'p>(
     let Some(body) = page.crop_box.or(page.media_box).map(|b| body(&b)) else {
         return;
     };
+    let logo_fonts = overprint_logo_fonts(page);
     let leaves = page.leaves.iter();
     for leaf in leaves.filter(|l| l.kind == LeafKind::Text && l.artifact) {
+        if leaf
+            .font_object
+            .as_deref()
+            .is_some_and(|f| logo_fonts.contains(f))
+        {
+            continue;
+        }
         let own = own_marks(leaf);
         if nested_artifact(&own).is_some() || !own.iter().any(|m| m.tag == "Artifact") {
             continue;

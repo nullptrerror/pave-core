@@ -196,6 +196,43 @@ fn unwrap_single_wrapper(model: &StructureModel, mut index: usize) -> usize {
     index
 }
 
+/// Whether `element` holds two non-blank text pieces on the same horizontal visual line separated
+/// by a wide column gap (`> 3x` text height), such as side-by-side form column headers
+/// (`"Taxpayer A"` / `"Taxpayer B"`).
+fn has_column_gap(model: &StructureModel, element: usize, pages: &[PageContent]) -> bool {
+    let mut prev: Option<Line> = None;
+    let mut stack = vec![element];
+    let mut seen = 0usize;
+    while let Some(el) = stack.pop() {
+        seen += 1;
+        if seen > LOOKED_AT {
+            break;
+        }
+        for line in pieces(model, el, pages).flatten() {
+            if let Some(last) = &prev {
+                if last.page == line.page {
+                    let min_h = last.bounds.height().min(line.bounds.height());
+                    let v_ov = last.bounds.top.min(line.bounds.top)
+                        - last.bounds.bottom.max(line.bounds.bottom);
+                    if min_h > 0.0
+                        && v_ov >= 0.5 * min_h
+                        && line.bounds.left - last.bounds.right > 3.0 * min_h
+                    {
+                        return true;
+                    }
+                }
+            }
+            prev = Some(line);
+        }
+        let span_kids: Vec<usize> = model
+            .kid_elements(el)
+            .filter(|&k| model.elements[k].mapped == "Span")
+            .collect();
+        stack.extend(span_kids.into_iter().rev());
+    }
+    false
+}
+
 /// First and last visible text piece in `index`, falling back into `Span` children when `index`
 /// holds no direct text MCIDs.
 fn text_ends<'a>(
@@ -799,7 +836,10 @@ pub(crate) fn check_heading_text(
             let own_full = start_of_text(model, first_el, pages, 4 * LONGEST);
             let is_next = is_same_word(own_trimmed, text)
                 || ends_complete_sentence(trimmed(&own_full))
-                || (vertical && text.starts_with(char::is_numeric))
+                || (vertical
+                    && (text.starts_with(char::is_numeric)
+                        || text.contains('\t')
+                        || has_column_gap(model, next_el, pages)))
                 || (horizontal && is_heading_prefix(own_trimmed) && is_heading_prefix(text));
             if is_next {
                 continue;
