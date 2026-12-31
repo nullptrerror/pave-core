@@ -862,7 +862,7 @@ fn check_role_map(ctx: &ValidationContext, collector: &mut IssueCollector) {
             (from, to)
         })
         .collect();
-    entries.sort_by(|a, b| a.0.cmp(&b.0));
+    crate::fasthash::shell_sort_by(&mut entries, |a, b| a.0.cmp(&b.0));
 
     let map: FastMap<&str, &str> = entries
         .iter()

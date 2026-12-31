@@ -1872,7 +1872,7 @@ enum Next {
 impl PageQueue {
     fn new(weights: Vec<usize>, budget: usize, small_limit: usize) -> Self {
         let mut order: Vec<usize> = (0..weights.len()).collect();
-        order.sort_by(|&a, &b| weights[b].cmp(&weights[a]).then_with(|| a.cmp(&b)));
+        crate::fasthash::sort_indices_by_weight_desc(&mut order, &weights);
         Self {
             front: 0,
             back: order.len(),

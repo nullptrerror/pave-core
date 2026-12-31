@@ -354,7 +354,11 @@ fn preceding_line_above(
         if excluded {
             continue;
         }
-        pieces.sort_by(|a, b| a.0.left.total_cmp(&b.0.left));
+        crate::fasthash::shell_sort_by(&mut pieces, |a, b| {
+            a.0.left
+                .total_cmp(&b.0.left)
+                .then_with(|| a.0.bottom.total_cmp(&b.0.bottom))
+        });
         let band_bottom = pieces[0].0.bottom;
         let mut line_bounds: Option<Bounds> = None;
         let mut line_text = String::new();

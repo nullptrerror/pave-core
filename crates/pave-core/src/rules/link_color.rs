@@ -12,6 +12,7 @@ use crate::content_model::{
     each_parallel, union, union_all, Leaf, LeafKind, PageContent, IDENTITY,
 };
 use crate::context::ValidationContext;
+use crate::fasthash::{shell_sort_by, FastMap};
 use crate::models::{quoted, Bounds, Occurrence};
 use crate::pdf_utils::{get_dict, get_dict_entry, get_rect_resolved, get_str, resolve};
 use crate::rules::annotations::{is_type, shown_on_page};
@@ -21,7 +22,7 @@ use crate::rules::contrast::{
 };
 use crate::structure_model::{ContentRef, StructureModel};
 use lopdf::{Dictionary, Document, Object};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 
 const WCAG: &[&str] = &["wcag"];
 
@@ -554,7 +555,7 @@ struct PageLinks<'a> {
     cells: [Vec<Cell>; 4],
     /// The characters in each link.
     inside: Vec<Vec<(usize, usize)>>,
-    looks: HashMap<usize, Look>,
+    looks: FastMap<usize, Look>,
     shapes: Option<Vec<Shape>>,
     work: usize,
 }
@@ -566,7 +567,7 @@ impl<'a> PageLinks<'a> {
             links,
             cells: Default::default(),
             inside: links.iter().map(|_| Vec::new()).collect(),
-            looks: HashMap::new(),
+            looks: FastMap::default(),
             shapes: None,
             work: 0,
         };
@@ -583,7 +584,7 @@ impl<'a> PageLinks<'a> {
                 .map(|area| turned(*area, turns))
                 .map(|area| (area.bottom, area.top))
                 .collect();
-            all.sort_by(|a, b| a.0.total_cmp(&b.0));
+            shell_sort_by(&mut all, |a, b| a.0.total_cmp(&b.0));
             let mut bands: Vec<(f64, f64)> = Vec::new();
             for (bottom, top) in all {
                 match bands.last_mut() {
@@ -696,7 +697,8 @@ impl<'a> PageLinks<'a> {
         }
         let mut inside: Vec<usize> = inside.into_iter().map(|(_, index)| index).collect();
         // From the first line to the last.
-        inside.sort_unstable_by(|a, b| b.cmp(a));
+        inside.sort_unstable();
+        inside.reverse();
         let mut lines: Vec<Vec<usize>> = Vec::new();
         for index in inside {
             let cells = &self.cells[turns];
@@ -713,7 +715,11 @@ impl<'a> PageLinks<'a> {
         let (mut nearest, mut has_sign) = (None, link.has_border);
         for line in &mut lines {
             let cells = &self.cells[turns];
-            line.sort_by(|a, b| cells[*a].middle[0].total_cmp(&cells[*b].middle[0]));
+            shell_sort_by(line, |a, b| {
+                cells[*a].middle[0]
+                    .total_cmp(&cells[*b].middle[0])
+                    .then_with(|| a.cmp(b))
+            });
             let start = text.len();
             self.write_text(turns, line, &mut text);
             let words: Vec<usize> = line
@@ -815,7 +821,13 @@ impl<'a> PageLinks<'a> {
             .iter()
             .filter(|c| c.link != Some(link) && c.kind != Kind::Blank)
             .collect();
-        around.sort_by(|a, b| a.middle[0].total_cmp(&b.middle[0]));
+        shell_sort_by(&mut around, |a, b| {
+            a.middle[0]
+                .total_cmp(&b.middle[0])
+                .then_with(|| a.leaf.cmp(&b.leaf))
+                .then_with(|| a.string.cmp(&b.string))
+                .then_with(|| a.glyph.cmp(&b.glyph))
+        });
         let gap = WIDEST_GAP * (whole.top - whole.bottom);
         let middle = (whole.left + whole.right) / 2.0;
         let split = around.partition_point(|c| c.middle[0] < middle);

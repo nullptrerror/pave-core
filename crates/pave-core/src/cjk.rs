@@ -13,7 +13,7 @@
 //!
 //! The data is built in with the `cjk` feature only (650 KB; the browser mask build leaves it
 //! out): without it no CMap is bundled, and `predefined` and `unicode` find none.
-use std::collections::HashMap;
+use crate::fasthash::FastMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
 #[cfg(feature = "cjk")]
@@ -123,9 +123,9 @@ pub struct CMap {
     /// (byte length, low, high) codespace ranges (the used CMap's when it has none).
     pub codespace: Vec<(usize, u32, u32)>,
     /// code -> CID (cidchar, cidrange).
-    cids: HashMap<u32, u32>,
+    cids: FastMap<u32, u32>,
     /// code -> UTF-16BE bytes (bfchar, bfrange: the UCS2 CMaps).
-    strings: HashMap<u32, Vec<u8>>,
+    strings: FastMap<u32, Vec<u8>>,
 }
 
 impl CMap {
@@ -137,7 +137,7 @@ impl CMap {
 /// A bundled predefined CMap, its used CMap merged in (as pdf.js's extendCMap: the CMap's own
 /// mappings win; its codespace is the used CMap's when it has none). Read once, then shared.
 pub fn predefined(name: &str) -> Option<Arc<CMap>> {
-    static CACHE: OnceLock<Mutex<HashMap<String, Arc<CMap>>>> = OnceLock::new();
+    static CACHE: OnceLock<Mutex<FastMap<String, Arc<CMap>>>> = OnceLock::new();
     let cache = CACHE.get_or_init(Default::default);
     if let Some(cmap) = cache.lock().ok()?.get(name) {
         return Some(cmap.clone());

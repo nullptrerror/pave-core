@@ -6,6 +6,7 @@
 use crate::collector::IssueCollector;
 use crate::content_model::{union, LeafKind, PageContent};
 use crate::context::ValidationContext;
+use crate::fasthash::FastSet;
 use crate::models::{quoted, Bounds, Occurrence};
 use crate::pdf_utils::{get_array, get_dict, get_dict_entry, string_key, StringKey};
 use crate::rules::artifacted::text as leaf_text;
@@ -16,7 +17,7 @@ use crate::rules::readable::Readable;
 use crate::rules::reading_order::turned;
 use crate::rules::text::page_by_number;
 use crate::structure_model::{ContentRef, Kid, StructureModel};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 
 pub fn check_notes(
     ctx: &ValidationContext,
@@ -44,7 +45,7 @@ pub fn check_notes(
         }
     }
     let mut notes: BTreeMap<u32, Vec<(Bounds, usize)>> = BTreeMap::new();
-    let mut seen_note_ids: HashSet<StringKey> = HashSet::new();
+    let mut seen_note_ids: FastSet<StringKey> = FastSet::default();
     for index in 0..model.elements.len() {
         if model.elements[index].mapped != "Note" {
             continue;

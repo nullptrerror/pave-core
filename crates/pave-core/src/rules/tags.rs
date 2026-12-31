@@ -893,7 +893,9 @@ fn check_headers_outside_table(
         if band.len() < 2 {
             continue;
         }
-        band.sort_by(|a, b| a.1.left.total_cmp(&b.1.left));
+        crate::fasthash::shell_sort_by(&mut band, |a, b| {
+            a.1.left.total_cmp(&b.1.left).then_with(|| a.0.cmp(&b.0))
+        });
         if band.windows(2).any(|w| w[0].1.right > w[1].1.left + 2.0) {
             continue;
         }

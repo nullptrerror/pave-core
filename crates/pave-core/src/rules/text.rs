@@ -6,6 +6,7 @@
 
 use crate::collector::IssueCollector;
 use crate::content_model::{union, union_all, Leaf, LeafKind, Mark, PageContent};
+use crate::fasthash::{FastMap, FastSet};
 use crate::language::{self, Tag};
 use crate::models::{Bounds, Occurrence};
 use crate::rules::part_2::is_private_use;
@@ -13,7 +14,7 @@ use crate::rules::text_runs::TextRun;
 use crate::structure_model::{ContentRef, Kid, StructureModel};
 use crate::text::Glyph;
 use std::collections::hash_map::Entry;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 const UA: &[&str] = &["pdfua"];
@@ -785,7 +786,7 @@ pub(crate) fn sequence_text(
         return String::new();
     };
     let mut text = String::new();
-    let mut emitted = HashSet::new();
+    let mut emitted = FastSet::default();
     for &l in leaves.iter().take(extent.leaves) {
         if text.len() >= extent.bytes {
             break;
@@ -976,7 +977,7 @@ pub fn check_languages(
     for page in pages {
         let mut findings: Vec<(&str, &str, Option<Bounds>)> = Vec::new();
         // Where the finding about a sequence is, if there is one.
-        let mut seen: HashMap<(u64, &str), Option<usize>> = HashMap::new();
+        let mut seen: FastMap<(u64, &str), Option<usize>> = FastMap::default();
         let mut last_empty_ptr: Option<usize> = None;
         for leaf in &page.leaves {
             if leaf.marks.is_empty() {

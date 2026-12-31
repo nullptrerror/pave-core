@@ -386,7 +386,7 @@ pub fn check_contrast(
                 cost
             })
             .collect();
-        order.sort_by(|&a, &b| page_cost[b].cmp(&page_cost[a]).then_with(|| a.cmp(&b)));
+        crate::fasthash::sort_indices_by_weight_desc(&mut order, &page_cost);
     }
 
     let pages: Vec<&PageContent> = active_pages.iter().map(|&page| &pages[page]).collect();
@@ -891,7 +891,12 @@ impl Sign {
                 }
             }
         }
-        signs.sort_by(|a, b| b.cell.height().total_cmp(&a.cell.height()));
+        crate::fasthash::shell_sort_by(&mut signs, |a, b| {
+            b.cell
+                .height()
+                .total_cmp(&a.cell.height())
+                .then_with(|| a.index.cmp(&b.index))
+        });
         signs
     }
 

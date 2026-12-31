@@ -3,13 +3,13 @@
 
 //! Where links and bookmarks lead (ISO 32000-1, 12.3.2, and ISO 32000-2, 12.3.2.3).
 
+use crate::fasthash::FastMap;
 use crate::models::Bounds;
 use crate::pdf_utils::{get_array, get_dict, get_dict_entry, get_name_string, get_number};
 use crate::pdf_utils::{read_name_tree, resolve};
 use crate::structure_model::StructureModel;
 use lopdf::{Dictionary, Document, Object};
 use std::cell::OnceCell;
-use std::collections::HashMap;
 
 /// How far a target can be from what it shows, in points.
 const NEAR: f64 = 4.0;
@@ -104,7 +104,7 @@ struct Named<'a> {
 }
 
 struct Names<'a> {
-    entries: HashMap<&'a [u8], Named<'a>>,
+    entries: FastMap<&'a [u8], Named<'a>>,
     complete: bool,
 }
 
@@ -133,7 +133,7 @@ impl<'a> Destinations<'a> {
             let complete = tree.complete && (old.is_some() || !self.catalog.has(b"Dests"));
             let old = old.into_iter().flat_map(|names| names.iter());
             let old = old.map(|(name, destination)| (name.as_slice(), destination));
-            let mut entries = HashMap::new();
+            let mut entries = FastMap::default();
             for (name, first) in old.chain(tree.entries) {
                 entries
                     .entry(name)

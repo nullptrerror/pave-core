@@ -1323,7 +1323,7 @@ fn encode_object(value: &Object, expand_names: bool, out: &mut Vec<u8>) {
                 .iter()
                 .map(|(k, v)| (String::from_utf8_lossy(k), v))
                 .collect();
-            entries.sort_by(|a, b| a.0.as_ref().cmp(b.0.as_ref()));
+            crate::fasthash::shell_sort_by(&mut entries, |a, b| a.0.as_ref().cmp(b.0.as_ref()));
             out.push(9);
             length(entries.len(), out);
             for (k, v) in entries {
@@ -1414,9 +1414,13 @@ fn encode_inline_image_fast(
     }
     let all_ascii = slice.iter().all(|(k, _, _)| k.is_ascii());
     if all_ascii {
-        slice.sort_unstable_by(|a, b| a.0.cmp(b.0));
+        crate::fasthash::shell_sort_by(slice, |a, b| a.0.cmp(b.0));
     } else {
-        slice.sort_by(|a, b| String::from_utf8_lossy(a.0).cmp(&String::from_utf8_lossy(b.0)));
+        crate::fasthash::shell_sort_by(slice, |a, b| {
+            String::from_utf8_lossy(a.0)
+                .cmp(&String::from_utf8_lossy(b.0))
+                .then_with(|| a.0.cmp(b.0))
+        });
     }
 
     let encode_atom = |atom: InlineAtom<'_>, expand_names: bool, out: &mut Vec<u8>| match atom {
@@ -1458,10 +1462,12 @@ fn encode_inline_image_fast(
                 let sub = &mut sub_buf[..*len as usize];
                 let sub_ascii = sub.iter().all(|(sk, _)| sk.is_ascii());
                 if sub_ascii {
-                    sub.sort_unstable_by(|a, b| a.0.cmp(b.0));
+                    crate::fasthash::shell_sort_by(sub, |a, b| a.0.cmp(b.0));
                 } else {
-                    sub.sort_by(|a, b| {
-                        String::from_utf8_lossy(a.0).cmp(&String::from_utf8_lossy(b.0))
+                    crate::fasthash::shell_sort_by(sub, |a, b| {
+                        String::from_utf8_lossy(a.0)
+                            .cmp(&String::from_utf8_lossy(b.0))
+                            .then_with(|| a.0.cmp(b.0))
                     });
                 }
                 out.push(9);
@@ -1555,9 +1561,13 @@ fn encode_inline_image(
     // Sort by UTF-8 key name to match `serde_json::Map` (`BTreeMap`) iteration order.
     let all_ascii = slice.iter().all(|(k, _, _)| k.is_ascii());
     if all_ascii {
-        slice.sort_unstable_by(|a, b| a.0.cmp(b.0));
+        crate::fasthash::shell_sort_by(slice, |a, b| a.0.cmp(b.0));
     } else {
-        slice.sort_by(|a, b| String::from_utf8_lossy(a.0).cmp(&String::from_utf8_lossy(b.0)));
+        crate::fasthash::shell_sort_by(slice, |a, b| {
+            String::from_utf8_lossy(a.0)
+                .cmp(&String::from_utf8_lossy(b.0))
+                .then_with(|| a.0.cmp(b.0))
+        });
     }
 
     // Outer object: keys "data", "dict" in sorted BTreeMap order.

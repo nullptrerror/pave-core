@@ -557,11 +557,12 @@ fn check_margin_line_numbers(
     }
 
     // Sort top-to-bottom and find the longest aligned strictly increasing sequence.
-    candidates.sort_by(|a, b| {
+    crate::fasthash::shell_sort_by(&mut candidates, |a, b| {
         pieces[b.piece_idx]
             .bounds
             .top
             .total_cmp(&pieces[a.piece_idx].bounds.top)
+            .then_with(|| a.piece_idx.cmp(&b.piece_idx))
     });
 
     // Dynamic programming for longest valid increasing chain in an aligned left-margin column.

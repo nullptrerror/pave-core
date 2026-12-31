@@ -1,14 +1,14 @@
 // Copyright 2026 Matias Miranda Noriega (NullPtrError)
 // SPDX-License-Identifier: MPL-2.0
 
-use crate::fasthash::FastMap;
+use crate::fasthash::{FastMap, FastSet};
 use crate::hooks::CollectorExtensionData;
 use crate::issues::{is_in_part_2, references_for, rule_of, ADVICE};
 use crate::models::*;
 use crate::rules::untagged::{jpeg_url, MOST_PATHS, UNTAGGED_PATH};
 use crate::structure_model::StructureModel;
 use crate::wcag::{self, Criteria};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::BTreeMap;
 
 const PROFILES: [&str; 3] = ["pdfua", "wcag", "quality"];
 
@@ -173,7 +173,7 @@ impl GroupListed {
 /// bounds are told apart by their context.
 pub struct IssueCollector {
     groups: Vec<IssueGroup>,
-    index: HashMap<(String, String, String), usize>,
+    index: FastMap<(String, String, String), usize>,
     /// Index of the most recently updated group (findings frequently arrive in runs).
     last: Option<usize>,
     /// Per group, finding counts per page (serialized as string keys in `IssueGroup::pages`).
@@ -274,7 +274,7 @@ impl IssueCollector {
     fn listing(most: usize) -> Self {
         Self {
             groups: Vec::new(),
-            index: HashMap::new(),
+            index: FastMap::default(),
             last: None,
             page_counts: Vec::new(),
             last_page: Vec::new(),
@@ -665,7 +665,7 @@ impl IssueCollector {
         self.cut_lists(self.most);
         let mut images = std::mem::take(&mut self.images);
         images.sort_unstable();
-        let mut seen = HashSet::new();
+        let mut seen = FastSet::default();
         let mut room = MAX_PREVIEW_BYTES;
         for ((group, place), image) in images {
             if !seen.insert(image) {

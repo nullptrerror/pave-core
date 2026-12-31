@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use crate::collector::IssueCollector;
 use crate::content_model::{union, union_all, LeafKind, PageContent};
-use crate::fasthash::FastSet;
+use crate::fasthash::{shell_sort_by, FastSet};
 use crate::models::{quoted, Bounds, Occurrence};
 use crate::rules::artifacted::{intersects, text};
 use crate::rules::lists::trimmed;
@@ -102,7 +102,12 @@ fn only_counts(column: &[&Block]) -> bool {
 
 /// The rows of a page, from the top to the bottom.
 fn rows<'a>(mut cells: Vec<&'a Block>) -> Vec<Row<'a>> {
-    cells.sort_by(|a, b| middle(b).total_cmp(&middle(a)));
+    shell_sort_by(&mut cells, |a, b| {
+        middle(b)
+            .total_cmp(&middle(a))
+            .then_with(|| a.element.cmp(&b.element))
+            .then_with(|| a.bounds.left.total_cmp(&b.bounds.left))
+    });
     let mut rows: Vec<Row> = Vec::new();
     for cell in cells {
         let (at, height) = (middle(cell), cell.bounds.height());
@@ -117,7 +122,11 @@ fn rows<'a>(mut cells: Vec<&'a Block>) -> Vec<Row<'a>> {
     }
     for row in &mut rows {
         let left = |cell: &Block| cell.bounds.left;
-        row.cells.sort_by(|a, b| left(a).total_cmp(&left(b)));
+        shell_sort_by(&mut row.cells, |a, b| {
+            left(a)
+                .total_cmp(&left(b))
+                .then_with(|| a.element.cmp(&b.element))
+        });
     }
     rows
 }
@@ -326,36 +335,15 @@ impl RuleLine {
 
 type Segment = (f64, f64, f64);
 
-fn sort_segments(slice: &mut [Segment], by_start: bool) {
-    let before = |a: &Segment, b: &Segment| -> bool {
-        if by_start {
-            a.1.total_cmp(&b.1).is_gt()
-        } else {
-            a.0.total_cmp(&b.0)
-                .then_with(|| a.1.total_cmp(&b.1))
-                .is_gt()
-        }
-    };
-    for &gap in &[701, 301, 132, 57, 23, 10, 4, 1] {
-        for i in gap..slice.len() {
-            let item = slice[i];
-            let mut j = i;
-            while j >= gap && before(&slice[j - gap], &item) {
-                slice[j] = slice[j - gap];
-                j -= gap;
-            }
-            slice[j] = item;
-        }
-    }
-}
-
 /// Merges collinear segments whose coordinates lie within `coord_tol` and whose spans touch or
 /// overlap within `gap_tol`.
 fn merge_rules(mut segs: Vec<Segment>, coord_tol: f64, gap_tol: f64) -> Vec<RuleLine> {
     if segs.is_empty() {
         return Vec::new();
     }
-    sort_segments(&mut segs, false);
+    shell_sort_by(&mut segs, |a, b| {
+        a.0.total_cmp(&b.0).then_with(|| a.1.total_cmp(&b.1))
+    });
     let mut out = Vec::new();
     let mut i = 0;
     while i < segs.len() {
@@ -365,7 +353,7 @@ fn merge_rules(mut segs: Vec<Segment>, coord_tol: f64, gap_tol: f64) -> Vec<Rule
             j += 1;
         }
         let intervals = &mut segs[i..j];
-        sort_segments(intervals, true);
+        shell_sort_by(intervals, |a, b| a.1.total_cmp(&b.1));
         let mut cur_s = intervals[0].1;
         let mut cur_e = intervals[0].2;
         let mut coord_sum = intervals[0].0;

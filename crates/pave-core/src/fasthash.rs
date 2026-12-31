@@ -69,3 +69,37 @@ impl Hasher for FastHasher {
 
 pub type FastMap<K, V> = std::collections::HashMap<K, V, BuildHasherDefault<FastHasher>>;
 pub type FastSet<K> = std::collections::HashSet<K, BuildHasherDefault<FastHasher>>;
+
+/// Compact in-place Shell sort (Ciura gap sequence) for small-to-medium internal slices where
+/// avoiding Rust stdlib's large `driftsort`/`ipnsort` monomorphizations reduces WebAssembly code
+/// size while keeping near-linear runtime and pure insertion-sort speed on tiny slices (`<= 16`).
+pub(crate) fn shell_sort_by<T, F>(slice: &mut [T], mut cmp: F)
+where
+    F: FnMut(&T, &T) -> std::cmp::Ordering,
+{
+    let n = slice.len();
+    if n < 2 {
+        return;
+    }
+    for &gap in &[701, 301, 132, 57, 23, 10, 4, 1] {
+        if gap >= n {
+            continue;
+        }
+        for i in gap..n {
+            let mut j = i;
+            while j >= gap && cmp(&slice[j - gap], &slice[j]).is_gt() {
+                slice.swap(j - gap, j);
+                j -= gap;
+            }
+        }
+    }
+}
+
+/// Sorts index values `0..weights.len()` in descending order of `weights[idx]`, breaking ties by
+/// ascending index. Shared across page-scheduling loops so only one sort monomorphization exists.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn sort_indices_by_weight_desc(order: &mut [usize], weights: &[usize]) {
+    shell_sort_by(order, |&a, &b| {
+        weights[b].cmp(&weights[a]).then_with(|| a.cmp(&b))
+    });
+}
