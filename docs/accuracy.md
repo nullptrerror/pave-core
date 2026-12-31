@@ -173,7 +173,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `header-cells/contradictory-scope` | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 |
 | `header-cells/outside-table` | 1 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
 | `heading-text/in-list` | 22 | 178 | 23 | 0 | 0 | 0 | 0 | 0 |
-| `heading-text/in-paragraph` | 115 | 1091 | 30 | 3 | 4 | 0 | 0 | 0 |
+| `heading-text/in-paragraph` | 115 | 1094 | 30 | 3 | 4 | 0 | 0 | 0 |
 | `heading-text/in-text` | 14 | 32 | 10 | 1 | 1 | 0 | 0 | 0 |
 | `heading-text/paragraph` | 9 | 14 | 9 | 1 | 0 | 1 | 0 | 0 |
 | `heading-text/split` | 10 | 22 | 8 | 1 | 1 | 1 | 0 | 0 |
@@ -295,11 +295,11 @@ The figures above say how often a finding is right. These say how much of what i
 
 <!-- BEGIN pages -->
 
-**PAVE finds 125 of 144 mistakes on the 30 newest pages at their place (86.8 %).** It was 88 (61.1 %) when they were drawn, before a rule could be made for them. For 6 others, it only says that the document has such a mistake. It misses 13. Pages checked by a person: 0.
+**PAVE finds 126 of 144 mistakes on the 30 newest pages at their place (87.5 %).** It was 88 (61.1 %) when they were drawn, before a rule could be made for them. For 5 others, it only says that the document has such a mistake. It misses 13. Pages checked by a person: 0.
 
 | Pages drawn on | Pages | Mistakes | Found when they were drawn | Found now | Found without the place | Missed |
 | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 125 (86.8 %) | 6 | 13 |
+| 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 126 (87.5 %) | 5 | 13 |
 | 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 82 (71.9 %) | 13 | 19 |
 | 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 91 (79.1 %) | 5 | 19 |
 | 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 109 (80.7 %) | 9 | 17 |
@@ -308,7 +308,7 @@ On all these pages:
 
 | What is wrong | Mistakes | Found | Found without the place | Missed |
 | --- | --- | --- | --- | --- |
-| A heading has no heading tag. | 123 | 81 | 33 | 9 |
+| A heading has no heading tag. | 123 | 82 | 32 | 9 |
 | A picture with a meaning has no text. | 25 | 16 | 0 | 9 |
 | Readers get other characters than the page shows, or none. | 19 | 13 | 0 | 6 |
 | The text is read in another order than a person would. | 20 | 15 | 0 | 5 |
@@ -445,7 +445,7 @@ This is the list for the next rules.
 | A heading has no heading tag. | 1 | [ClipPathLetterFilter-Test1.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/Documents/ClipPathLetterFilter-Test1.pdf), p. 50 | “Kur riski yönetimi (devamı)”. (72 647 196 659) |
 | A heading has no heading tag. | 1 | [usageRights.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/signatures/adbe.pkcs7.detached/usageRights.pdf), p. 2 | “Step 4 (optional).”. (317 307 393 318) |
 | A heading has no heading tag. | 2 | [export-clip-crop-test.pdf](https://github.com/ajrcarey/pdfium-render/blob/961941930463dd016ccce22014ba46c165da5a5d/test/export-clip-crop-test.pdf), p. 1 | “3 過渡階段的落日餘暉”. (69 548 189 561)<br>“4 士大夫觀念的死亡”. (69 177 177 190) |
-| A heading has no heading tag. | 2 | [Motion_to_Dismiss_CRA_JV.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2021-07-20_30.00/pdfs/Motion_to_Dismiss_CRA_JV.pdf), p. 1 | “MOTION TO DISMISS APPLICATION FOR ASSISTANCE”. (162 642 450 655)<br>“ORDER OF THE COURT”. (243 149 371 174) |
+| A heading has no heading tag. | 1 | [Motion_to_Dismiss_CRA_JV.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2021-07-20_30.00/pdfs/Motion_to_Dismiss_CRA_JV.pdf), p. 1 | “ORDER OF THE COURT”. (243 149 371 174) |
 | A heading has no heading tag. | 4 | [Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2021-07-22_17.10/pdfs/Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf), p. 2 | “LIST OF ATTORNEYS AND GUARDIANS AD LITEM/INVESTIGATORS”. (162 404 520 416)<br>“Section 10”. (49 569 84 590)<br>“Section 11”. (49 435 84 455)<br>“Section 12”. (49 209 84 230) |
 | A picture with a meaning has no text. | 1 | [2023-06-20-PV.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/2023-06-20-PV.pdf), p. 1 | The logo has the name of the town and is an artifact. (254 899 358 973) |
 | A picture with a meaning has no text. | 1 | [150109DSP-Milw-505-90D.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/150109DSP-Milw-505-90D.pdf), p. 1 | The check boxes are only drawn, so nobody hears which one has a cross. (169 656 330 667) |
@@ -520,7 +520,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-31 | detect Div-wrapped and form-interleaved numbered lists as untagged lists | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 694 of 694 | 19 of 70 | 125 of 144 | 282 of 364 |
+| 2026-12-31 | locate out-of-order untagged bold headings above earlier-tagged body text | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 694 of 694 | 19 of 70 | 126 of 144 | 282 of 364 |
+| 2026-12-31 | [detect Div-wrapped and form-interleaved numbered lists as untagged lists](https://github.com/nullptrerror/pave-core/commit/9ed0120) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 694 of 694 | 19 of 70 | 125 of 144 | 282 of 364 |
 | 2026-12-31 | [flag blank spacer paragraphs containing only invisible white background fills](https://github.com/nullptrerror/pave-core/commit/7f12119) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 693 of 693 | 19 of 70 | 124 of 144 | 282 of 364 |
 | 2026-12-31 | [warn when column header paragraphs sit directly above blank TH cells](https://github.com/nullptrerror/pave-core/commit/883f20a) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 693 of 693 | 19 of 70 | 123 of 144 | 282 of 364 |
 | 2026-12-31 | [Locate untagged interior-page bold display chapter banner headings](https://github.com/nullptrerror/pave-core/commit/1798f76) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 692 of 692 | 19 of 70 | 123 of 144 | 281 of 364 |

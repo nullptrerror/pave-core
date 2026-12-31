@@ -783,6 +783,42 @@ pub(super) fn check_untagged_headings(
             };
         let heading_styled =
             usual.is_unlike(block) || is_nested_section && usual.is_less_bold_after_prefix(block);
+        let visual_below = || {
+            if is_list_item || is_nested_section {
+                return false;
+            }
+            let text = trimmed(&block.text);
+            if text.ends_with(':')
+                || text.split_whitespace().count() < 2
+                || text.chars().filter(|c| c.is_alphabetic()).count() < 8
+                || repeated.contains(text)
+            {
+                return false;
+            }
+            // Only rescue headings whose visual body paragraph sits out of tag order on the same
+            // page (e.g., form titles tagged at the end of the structure tree).
+            let closest = blocks
+                .iter()
+                .enumerate()
+                .filter(|&(j, other)| {
+                    j != at
+                        && other.page == block.page
+                        && other.bounds.top < block.bounds.bottom + 0.5 * block.last.height()
+                        && overlaps_x(&block.bounds, &other.bounds)
+                })
+                .max_by(|(_, a), (_, b)| a.bounds.top.total_cmp(&b.bounds.top));
+            let Some((j, below)) = closest else {
+                return false;
+            };
+            j < at
+                && !usual.is_unlike(below)
+                && below.characters >= LEAST_BELOW
+                && block.is_above(&below.bounds, below.last.height())
+                && block.size.max(below.size) >= SMALLER * usual.size
+                && (usual.is_smaller_than(block)
+                    || below.characters > LONGEST
+                    || !is_entry(&below.text))
+        };
         if !heading_styled
             || !block.is_title()
             || texts.entries.contains(&block.element)
@@ -791,6 +827,7 @@ pub(super) fn check_untagged_headings(
                 && text_below(blocks, at, usual).is_none()
                 && !has_table(block, is_list_item)
                 && title != Some(at)
+                && !visual_below()
         {
             continue;
         }

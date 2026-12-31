@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **662**
+Total fixtures: **664**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -293,6 +293,8 @@ Total fixtures: **662**
 | `pdfs/heading-text-not-in-paragraph.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a paragraph in the size of the only level-3 heading before it, and after two level-2 headings: paragraphs that are larger, partly smaller, a number, and long, and a caption, in the size of the headings |
 | `pdfs/heading-text-not-in-text.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | bold lines in an element that are no headings: the start of a sentence, its end, a name with its address, a label, the first row of a table without tags, and the first words of an item |
 | `pdfs/heading-text-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a level-2 heading of three lines and 150 characters, and headings that follow each other: with a gap, in another size, with a number, at another level, after a paragraph |
+| `pdfs/heading-text-out-of-order-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alikes in an unheaded document: colon-terminated bold label, horizontally disjoint column label, and single-word bold label tagged after prose |
+| `pdfs/heading-text-out-of-order.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an unheaded form where a bold section title sits visually above its body paragraph but is tagged after it |
 | `pdfs/heading-text-side-columns.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | side-by-side column headings tagged before both column bodies and a bold heading with a short parenthetical badge on the same line |
 | `pdfs/heading-text-side-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alikes for side-column and badged headings: key-value row, two-column one-line entries, column-bottom bold line above a full-width footer, and plain side note |
 | `pdfs/heading-text-small-capitals.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | small bold capital letters on three pages: a page header, a heading, and the name of a box with small text; and a bold line above a web address |

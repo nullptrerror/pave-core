@@ -1652,3 +1652,73 @@ pub fn chapter_banner_controls() -> Vec<u8> {
 
     d.finish()
 }
+
+/// An unheaded form where a bold section title sits visually directly above its body paragraph
+/// but is tagged after that paragraph in the structure tree.
+pub fn out_of_order() -> Vec<u8> {
+    let mut d = with_bold_font();
+    d.para(
+        None,
+        0,
+        620.0,
+        "1. I am a party to the referenced matter and submit this motion for review.",
+    );
+    d.para(
+        None,
+        0,
+        590.0,
+        "2. The requested relief is supported by the attached record and filings.",
+    );
+    let heading = d.elem(None, "P");
+    bold(&mut d, heading, 646.0, "MOTION TO DISMISS APPLICATION");
+    d.finish()
+}
+
+/// Valid look-alikes in an unheaded document that must not trigger out-of-order heading rescue:
+/// a bold label ending in a colon, a bold line with no horizontal overlap above body prose,
+/// a bold line separated from body prose by another intervening block, and a single-word bold label.
+pub fn out_of_order_controls() -> Vec<u8> {
+    let mut d = with_bold_font();
+    // 1. Body text below a colon-terminated bold label tagged after it.
+    d.para(
+        None,
+        0,
+        680.0,
+        "Please provide the complete mailing address of every registered party below.",
+    );
+    let colon_label = d.elem(None, "P");
+    bold(&mut d, colon_label, 704.0, "Mailing Address Details:");
+
+    // 2. Body text in the right column with a bold label in the left column (no X overlap).
+    let right_body = d.elem(None, "P");
+    d.text(
+        right_body,
+        0,
+        320.0,
+        600.0,
+        12.0,
+        "This column contains the complete description of the filing steps.",
+    );
+    let left_label = d.elem(None, "P");
+    d.text_in(
+        left_label,
+        0,
+        "B",
+        72.0,
+        624.0,
+        12.0,
+        &pdf_str("Left Margin Label"),
+    );
+
+    // 3. Single-word bold label tagged after body text.
+    d.para(
+        None,
+        0,
+        520.0,
+        "Additional supporting statements may be attached on separate numbered sheets.",
+    );
+    let one_word = d.elem(None, "P");
+    bold(&mut d, one_word, 544.0, "Signature");
+
+    d.finish()
+}
