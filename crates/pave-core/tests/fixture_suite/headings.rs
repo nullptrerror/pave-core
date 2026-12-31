@@ -2284,3 +2284,135 @@ pub fn step_period_controls() -> Vec<u8> {
 
     d.finish()
 }
+
+/// A headed document where standalone regular-weight body-sized section headings are set in a
+/// distinct chromatic colour directly above black multi-line body paragraphs.
+pub fn colored() -> Vec<u8> {
+    let mut d = with_bold_font();
+    let h1 = d.elem(None, "H1");
+    d.text_in(h1, 0, "B", 72.0, 740.0, 16.0, &pdf_str("Annual Overview"));
+
+    let intro = d.elem(None, "P");
+    d.text(intro, 0, 72.0, 710.0, 11.0, LONG);
+    d.text(intro, 0, 72.0, 696.0, 11.0, END);
+
+    let sub1 = d.elem(None, "P");
+    d.draw(0, "q 0.1 0.35 0.7 rg");
+    d.text(sub1, 0, 72.0, 660.0, 11.0, "Regional Data Center Projects");
+    d.draw(0, "Q");
+
+    let body1 = d.elem(None, "P");
+    d.text(body1, 0, 72.0, 642.0, 11.0, LONG);
+    d.text(body1, 0, 72.0, 628.0, 11.0, END);
+
+    let sub2 = d.elem(None, "P");
+    d.draw(0, "q 0.1 0.35 0.7 rg");
+    d.text(sub2, 0, 72.0, 592.0, 11.0, "4.3.7 Security and privacy");
+    d.draw(0, "Q");
+
+    let body2 = d.elem(None, "P");
+    d.text(body2, 0, 72.0, 574.0, 11.0, LONG);
+    d.text(body2, 0, 72.0, 560.0, 11.0, END);
+
+    d.finish()
+}
+
+/// An unheaded document whose entire page sits inside a single unmapped `Article` element holding
+/// coloured standalone headings between black multi-line paragraphs.
+pub fn colored_in_text() -> Vec<u8> {
+    let mut d = Doc::new();
+    let art = d.elem(None, "Article");
+    d.text(art, 0, 72.0, 730.0, 11.0, LONG);
+    d.text(art, 0, 72.0, 716.0, 11.0, END);
+
+    d.draw(0, "q 0.8 0.4 0.2 rg");
+    d.text(art, 0, 72.0, 682.0, 12.0, "3 Transitional Period");
+    d.draw(0, "Q");
+
+    d.text(art, 0, 72.0, 656.0, 11.0, LONG);
+    d.text(art, 0, 72.0, 642.0, 11.0, END);
+
+    d.draw(0, "q 0.8 0.4 0.2 rg");
+    d.text(art, 0, 72.0, 608.0, 12.0, "4 Later Developments");
+    d.draw(0, "Q");
+
+    d.text(art, 0, 72.0, 582.0, 11.0, LONG);
+    d.text(art, 0, 72.0, 568.0, 11.0, END);
+
+    d.finish()
+}
+
+/// Valid look-alikes for coloured standalone headings that must stay quiet: achromatic gray text,
+/// a coloured Link element, a coloured URL, a coloured callout box whose body shares the same
+/// accent colour, a smaller coloured caption, and a colon-terminated label.
+pub fn colored_controls() -> Vec<u8> {
+    let mut d = with_bold_font();
+    let h1 = d.elem(None, "H1");
+    d.text_in(h1, 0, "B", 72.0, 750.0, 16.0, &pdf_str("Project Summary"));
+
+    // 1. Achromatic gray text above black prose.
+    let gray = d.elem(None, "P");
+    d.draw(0, "q 0.45 0.45 0.45 rg");
+    d.text(gray, 0, 72.0, 720.0, 11.0, "Muted Metadata Note");
+    d.draw(0, "Q");
+    let b1 = d.elem(None, "P");
+    d.text(b1, 0, 72.0, 704.0, 11.0, LONG);
+    d.text(b1, 0, 72.0, 690.0, 11.0, END);
+
+    // 2. Coloured Link element above black prose.
+    let p_link = d.elem(None, "P");
+    let link = d.elem(Some(p_link), "Link");
+    d.draw(0, "q 0.1 0.35 0.7 rg");
+    d.text(link, 0, 72.0, 656.0, 11.0, "Read the online guide");
+    d.draw(0, "Q");
+    let b2 = d.elem(None, "P");
+    d.text(b2, 0, 72.0, 640.0, 11.0, LONG);
+    d.text(b2, 0, 72.0, 626.0, 11.0, END);
+
+    // 3. Coloured URL text above black prose.
+    let url = d.elem(None, "P");
+    d.draw(0, "q 0.1 0.35 0.7 rg");
+    d.text(url, 0, 72.0, 592.0, 11.0, "https://example.org/guide");
+    d.draw(0, "Q");
+    let b3 = d.elem(None, "P");
+    d.text(b3, 0, 72.0, 576.0, 11.0, LONG);
+    d.text(b3, 0, 72.0, 562.0, 11.0, END);
+
+    // 4. Coloured callout where both the lead line and multi-line body share the same accent colour.
+    let callout_head = d.elem(None, "P");
+    d.draw(0, "q 0.1 0.35 0.7 rg");
+    d.text(callout_head, 0, 72.0, 528.0, 11.0, "Highlighted Summary");
+    d.draw(0, "Q");
+    let callout_body = d.elem(None, "P");
+    d.draw(0, "q 0.1 0.35 0.7 rg");
+    d.text(callout_body, 0, 72.0, 512.0, 11.0, LONG);
+    d.text(callout_body, 0, 72.0, 498.0, 11.0, END);
+    d.draw(0, "Q");
+
+    // 5. Smaller coloured table caption above black prose.
+    let cap = d.elem(None, "P");
+    d.draw(0, "q 0.1 0.35 0.7 rg");
+    d.text(
+        cap,
+        0,
+        72.0,
+        464.0,
+        9.0,
+        "Table 1 Regional storage overview",
+    );
+    d.draw(0, "Q");
+    let b5 = d.elem(None, "P");
+    d.text(b5, 0, 72.0, 448.0, 11.0, LONG);
+    d.text(b5, 0, 72.0, 434.0, 11.0, END);
+
+    // 6. Coloured colon-terminated label above black prose.
+    let lbl = d.elem(None, "P");
+    d.draw(0, "q 0.1 0.35 0.7 rg");
+    d.text(lbl, 0, 72.0, 400.0, 11.0, "Important Note:");
+    d.draw(0, "Q");
+    let b6 = d.elem(None, "P");
+    d.text(b6, 0, 72.0, 384.0, 11.0, LONG);
+    d.text(b6, 0, 72.0, 370.0, 11.0, END);
+
+    d.finish()
+}

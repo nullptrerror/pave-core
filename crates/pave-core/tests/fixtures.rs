@@ -2167,6 +2167,14 @@ fn a_title_is_tagged_as_a_heading() {
             vec!["\"Step 4 (optional).\" is bold"],
         ),
         ("heading-text-step-period-controls", vec![]),
+        (
+            "heading-text-colored",
+            vec![
+                "\"Regional Data Center Projects\" is in a distinct colour",
+                "\"4.3.7 Security and privacy\" is in a distinct colour",
+            ],
+        ),
+        ("heading-text-colored-controls", vec![]),
     ] {
         let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
         let mut issues = report.issues.iter();
@@ -2284,6 +2292,19 @@ fn a_heading_has_an_element_of_its_own() {
     assert_eq!(
         contexts(id, "heading-text-in-text"),
         found.map(|context| (1, context.to_string()))
+    );
+    assert_eq!(
+        contexts(id, "heading-text-colored-in-text"),
+        [
+            (
+                1,
+                "\"3 Transitional Period\" is in a distinct colour".to_string()
+            ),
+            (
+                1,
+                "\"4 Later Developments\" is in a distinct colour".to_string()
+            ),
+        ]
     );
     assert_eq!(findings_of("heading-text", "heading-text-not-in-text"), []);
     let title = "\"Request for a tree\" is larger than most of the text, and bold";

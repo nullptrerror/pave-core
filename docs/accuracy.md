@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**700 of 719 judged places are right (97.4 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
+**703 of 722 judged places are right (97.4 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -173,8 +173,8 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `header-cells/contradictory-scope` | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 |
 | `header-cells/outside-table` | 1 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
 | `heading-text/in-list` | 23 | 179 | 23 | 0 | 0 | 0 | 0 | 0 |
-| `heading-text/in-paragraph` | 116 | 1128 | 30 | 3 | 4 | 0 | 0 | 0 |
-| `heading-text/in-text` | 14 | 33 | 10 | 1 | 1 | 0 | 0 | 0 |
+| `heading-text/in-paragraph` | 116 | 1142 | 30 | 3 | 4 | 0 | 0 | 0 |
+| `heading-text/in-text` | 20 | 67 | 13 | 1 | 1 | 0 | 0 | 0 |
 | `heading-text/paragraph` | 9 | 14 | 9 | 1 | 0 | 1 | 0 | 0 |
 | `heading-text/split` | 10 | 22 | 8 | 1 | 1 | 1 | 0 | 0 |
 | `heading-text/title-level` | 3 | 3 | 3 | 0 | 0 | 0 | 0 | 0 |
@@ -302,7 +302,7 @@ The figures above say how often a finding is right. These say how much of what i
 | Pages drawn on | Pages | Mistakes | Found when they were drawn | Found now | Found without the place | Missed |
 | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 128 (88.9 %) | 3 | 13 |
-| 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 84 (73.7 %) | 13 | 17 |
+| 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 86 (75.4 %) | 11 | 17 |
 | 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 96 (83.5 %) | 5 | 14 |
 | 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 110 (81.5 %) | 8 | 17 |
 
@@ -310,7 +310,7 @@ On all these pages:
 
 | What is wrong | Mistakes | Found | Found without the place | Missed |
 | --- | --- | --- | --- | --- |
-| A heading has no heading tag. | 123 | 87 | 29 | 7 |
+| A heading has no heading tag. | 123 | 89 | 27 | 7 |
 | A picture with a meaning has no text. | 25 | 16 | 0 | 9 |
 | Readers get other characters than the page shows, or none. | 19 | 13 | 0 | 6 |
 | A list has no list tags. | 7 | 3 | 0 | 4 |
@@ -443,7 +443,6 @@ This is the list for the next rules.
 | A heading has no heading tag. | 2 | [scotus-transcript-p1.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/scotus-transcript-p1.pdf), p. 1 | The title. (148 713 443 727)<br>“APPEARANCES:”. (126 352 212 365) |
 | A heading has no heading tag. | 2 | [PDFBOX-4417-054080.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/merge/PDFBOX-4417-054080.pdf), p. 1 | The title. (231 727 380 733)<br>“WATER-DISCHARGE RECORDS”. (258 671 349 677) |
 | A heading has no heading tag. | 3 | [chrome-text-selection-markedContent.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/chrome-text-selection-markedContent.pdf), p. 1 | The title. (27 485 179 518)<br>“Business risk”. (786 484 858 499)<br>“Valuation risk”. (786 427 861 442) |
-| A heading has no heading tag. | 2 | [export-clip-crop-test.pdf](https://github.com/ajrcarey/pdfium-render/blob/961941930463dd016ccce22014ba46c165da5a5d/test/export-clip-crop-test.pdf), p. 1 | “3 過渡階段的落日餘暉”. (69 548 189 561)<br>“4 士大夫觀念的死亡”. (69 177 177 190) |
 | A heading has no heading tag. | 3 | [Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2021-07-22_17.10/pdfs/Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf), p. 2 | “Section 10”. (49 569 84 590)<br>“Section 11”. (49 435 84 455)<br>“Section 12”. (49 209 84 230) |
 | A picture with a meaning has no text. | 1 | [2023-06-20-PV.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/2023-06-20-PV.pdf), p. 1 | The logo has the name of the town and is an artifact. (254 899 358 973) |
 | A picture with a meaning has no text. | 1 | [150109DSP-Milw-505-90D.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/150109DSP-Milw-505-90D.pdf), p. 1 | The check boxes are only drawn, so nobody hears which one has a cross. (169 656 330 667) |
@@ -514,7 +513,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-31 | Detect runs of standalone single-line questions combined in one paragraph | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 700 of 700 | 19 of 70 | 128 of 144 | 290 of 364 |
+| 2026-12-31 | Detect standalone coloured body-sized section headings | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 703 of 703 | 19 of 70 | 128 of 144 | 292 of 364 |
+| 2026-12-31 | [Detect runs of standalone single-line questions combined in one paragraph](https://github.com/nullptrerror/pave-core/commit/31b5206) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 700 of 700 | 19 of 70 | 128 of 144 | 290 of 364 |
 | 2026-12-31 | [Detect period-terminated step headings and sibling-sublist section items](https://github.com/nullptrerror/pave-core/commit/0adbed6) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 699 of 699 | 19 of 70 | 128 of 144 | 289 of 364 |
 | 2026-12-31 | [Detect bold section headings inside shaded banner bars](https://github.com/nullptrerror/pave-core/commit/25b45aa) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 699 of 699 | 19 of 70 | 128 of 144 | 287 of 364 |
 | 2026-12-31 | [Detect standalone underlined subsection headings above body paragraphs](https://github.com/nullptrerror/pave-core/commit/228f407) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 699 of 699 | 19 of 70 | 127 of 144 | 287 of 364 |

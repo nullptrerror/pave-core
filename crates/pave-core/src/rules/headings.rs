@@ -601,7 +601,7 @@ pub(crate) fn check_heading_text(
     texts: &Texts,
     collector: &mut IssueCollector,
 ) {
-    check_headings_in_text(model, texts, collector);
+    check_headings_in_text(ctx, model, pages, texts, collector);
     let is_heading = |index: usize| {
         let tag = model.elements[index].mapped.as_str();
         matches!(tag, "H" | "H1" | "H2" | "H3" | "H4" | "H5" | "H6")

@@ -16,7 +16,8 @@ use crate::rules::link_color::link_areas;
 use crate::rules::lists::{start_of_text, trimmed};
 use crate::rules::readable::is_shown;
 use crate::rules::text::page_by_number;
-use crate::rules::texts::{Block, Texts, Usual, LONGEST, PLAIN, SMALLER};
+use crate::rules::texts::{same_rgb, Block, Texts, Usual, LONGEST, PLAIN, SMALLER};
+use crate::rules::type_names::is_heading_name;
 use crate::structure_model::{ContentRef, StructureModel};
 
 const MOST_LINES: usize = 3;
@@ -547,6 +548,85 @@ impl<'a> UnderlineCache<'a> {
         });
         !body_underlined
     }
+
+    /// Whether `blocks[at]` is a standalone non-bold, body-sized heading distinguished by a vivid
+    /// chromatic colour directly above a multi-line body paragraph in the document's usual colour.
+    #[allow(clippy::too_many_arguments)]
+    fn is_colored_heading(
+        &mut self,
+        model: &StructureModel,
+        blocks: &[Block],
+        at: usize,
+        below: &Block,
+        usual: &Usual,
+        repeated: &FastSet<&str>,
+        allow_part: bool,
+    ) -> bool {
+        let block = &blocks[at];
+        if block.lines > 2
+            || (!allow_part && block.is_part)
+            || block.has_gap
+            || usual.is_unlike(block)
+            || !usual.is_distinct_color(block)
+            || !block.is_title()
+        {
+            return false;
+        }
+        let (Some(u_rgb), Some(b_rgb)) = (usual.color, block.color) else {
+            return false;
+        };
+        if usual.is_unlike(below)
+            || below.lines < 2
+            || below.characters < LEAST_BELOW * below.lines
+            || below.color.is_none_or(|c| !same_rgb(c, u_rgb, 15))
+            || block.bounds.bottom < below.bounds.top
+        {
+            return false;
+        }
+        let aligned_left = (block.bounds.left - below.bounds.left).abs() <= 2.5 * block.size;
+        let aligned_center = ((block.bounds.left + block.bounds.right) / 2.0
+            - (below.bounds.left + below.bounds.right) / 2.0)
+            .abs()
+            <= 2.0 * block.size;
+        if !aligned_left && !aligned_center {
+            return false;
+        }
+        // Reject multi-paragraph coloured callouts/quotes where the preceding block shares the
+        // same accent colour nearby on the same page.
+        if at > 0 {
+            let prev = &blocks[at - 1];
+            if prev.page == block.page
+                && prev.color.is_some_and(|c| same_rgb(c, b_rgb, 15))
+                && prev.bounds.bottom >= block.bounds.top - 0.5 * block.size
+                && prev.bounds.bottom - block.bounds.top <= 2.5 * block.size
+            {
+                return false;
+            }
+        }
+        // Reject side-by-side coloured labels on the same horizontal row.
+        let has_row_peer = blocks.iter().enumerate().any(|(idx, other)| {
+            idx != at
+                && other.page == block.page
+                && on_same_row(&block.bounds, &other.bounds)
+                && !is_side_badge(block, other)
+        });
+        if has_row_peer {
+            return false;
+        }
+        let text = trimmed(&block.text);
+        if (repeated.contains(text) && self.is_in_margin(block.page, &block.bounds))
+            || text.ends_with([':', '?', '!'])
+            || !text.starts_with(|c: char| c.is_alphanumeric() || is_opening(c))
+            || text.chars().filter(|c| c.is_alphabetic()).count() < 4
+            || text.contains("://")
+            || text.contains('@')
+            || text.to_ascii_lowercase().contains("www.")
+            || Self::has_link_relation(model, block.element)
+        {
+            return false;
+        }
+        !self.overlaps_link(block.page, &block.bounds)
+    }
 }
 
 /// Lazily caches non-white filled horizontal banner rectangles per upright page to locate
@@ -921,12 +1001,20 @@ pub(super) fn starts_of_parts(
         !has_row_peer && page_tables.iter().any(|table| block.is_above(table, 0.0))
     };
     let mut underline_cache = UnderlineCache::new(ctx, pages);
-    let mut underlined_starts: Vec<(usize, &'static str)> = Vec::new();
+    let mut extra_starts: Vec<(usize, &'static str)> = Vec::new();
     for (at, block) in blocks.iter().enumerate() {
         if paragraphs.binary_search(&block.element).is_ok() {
             if let Some(below) = text_below(blocks, at, usual) {
                 if underline_cache.is_underlined_heading(model, block, below, usual, &repeated) {
-                    underlined_starts.push((block.element, "is underlined"));
+                    extra_starts.push((block.element, "is underlined"));
+                } else if !block.is_part
+                    && !usual.is_unlike(block)
+                    && usual.is_distinct_color(block)
+                    && underline_cache.is_colored_heading(
+                        model, blocks, at, below, usual, &repeated, false,
+                    )
+                {
+                    extra_starts.push((block.element, "is in a distinct colour"));
                 }
             }
         }
@@ -963,7 +1051,7 @@ pub(super) fn starts_of_parts(
     let starts = larger.into_iter().chain(bold.map(|(block, _)| block));
     let mut starts: Vec<_> = starts
         .map(|block| (block.element, how(block, usual)))
-        .chain(underlined_starts)
+        .chain(extra_starts)
         .collect();
     starts.sort_unstable();
     starts.dedup_by_key(|&mut (element, _)| element);
@@ -1330,6 +1418,15 @@ pub(super) fn check_untagged_headings(
             || is_underlined
             || shaded_banner
             || is_nested_section && usual.is_less_bold_after_prefix(block);
+        let colored = !heading_styled
+            && !is_list_item
+            && !is_nested_section
+            && !texts.entries.contains(&block.element)
+            && below_block.is_some_and(|below| {
+                underline_cache.is_colored_heading(
+                    model, blocks, at, below, usual, &repeated, false,
+                )
+            });
         let visual_below = || {
             if is_list_item || is_nested_section {
                 return false;
@@ -1374,23 +1471,26 @@ pub(super) fn check_untagged_headings(
             !t.contains(char::is_lowercase)
                 && t.chars().filter(|c| c.is_uppercase()).count() >= LEAST_LETTERS
         };
-        if !heading_styled
-            || !block.is_title_with_period(all_caps_section || substep_period)
-            || texts.entries.contains(&block.element)
-            || block.size < SMALLER * usual.size && repeated.contains(trimmed(&block.text))
-            || !is_nested_section
-                && !is_underlined
-                && !shaded_banner
-                && !substep_period
-                && below_block.is_none()
-                && !has_table(block, is_list_item)
-                && title != Some(at)
-                && !visual_below()
+        if !colored
+            && (!heading_styled
+                || !block.is_title_with_period(all_caps_section || substep_period)
+                || texts.entries.contains(&block.element)
+                || block.size < SMALLER * usual.size && repeated.contains(trimmed(&block.text))
+                || !is_nested_section
+                    && !is_underlined
+                    && !shaded_banner
+                    && !substep_period
+                    && below_block.is_none()
+                    && !has_table(block, is_list_item)
+                    && title != Some(at)
+                    && !visual_below())
         {
             continue;
         }
         let how = if is_underlined {
             "is underlined"
+        } else if colored {
+            "is in a distinct colour"
         } else {
             how(block, usual)
         };
@@ -1402,40 +1502,63 @@ pub(super) fn check_untagged_headings(
 
 /// Headings that are in one element with other text.
 pub(super) fn check_headings_in_text(
+    ctx: &ValidationContext,
     model: &StructureModel,
+    pages: &[PageContent],
     texts: &Texts,
     collector: &mut IssueCollector,
 ) {
     let is_plain = |index: usize| {
         let mut around = std::iter::successors(Some(index), |&at| model.elements[at].parent);
-        around.all(|at| PLAIN.contains(&model.elements[at].mapped.as_str()))
+        around.all(|at| {
+            let el = &model.elements[at];
+            PLAIN.contains(&el.mapped.as_str())
+                || (el.standard.is_none()
+                    && el.role != "Chart"
+                    && !is_heading_name(&el.role)
+                    && !el.role.to_ascii_lowercase().contains("title"))
+        })
     };
     let Texts { blocks, usual, .. } = texts;
     let title = title(blocks, usual);
+    let repeated = repeated(blocks);
+    let mut color_cache = UnderlineCache::new(ctx, pages);
     for (at, block) in blocks.iter().enumerate().filter(|(_, block)| block.is_part) {
         let text = trimmed(&block.text);
-        let is_heading = usual.is_unlike(block)
-            && block.is_title()
-            && !block.has_gap
-            && text.starts_with(|c: char| c.is_alphanumeric() || is_opening(c))
-            && !text.ends_with(':')
+        let below = text_below(blocks, at, usual);
+        let colored = !usual.is_unlike(block)
             && !texts.entries.contains(&block.element)
-            && is_plain(block.element);
+            && is_plain(block.element)
+            && below.is_some_and(|below| {
+                color_cache.is_colored_heading(model, blocks, at, below, usual, &repeated, true)
+            });
+        let is_heading = colored
+            || (usual.is_unlike(block)
+                && block.is_title()
+                && !block.has_gap
+                && text.starts_with(|c: char| c.is_alphanumeric() || is_opening(c))
+                && !text.ends_with(':')
+                && !texts.entries.contains(&block.element)
+                && is_plain(block.element));
         if !is_heading {
             continue;
         }
-        let below = text_below(blocks, at, usual);
         let is_paragraph = below.is_some_and(|below| {
             let is_full = below.characters >= LEAST_BELOW * below.lines;
             let is_sentence = below.text.trim_end().ends_with(['.', ':', '?', '!']);
             let is_text = is_full && (below.lines > 1 || is_sentence);
             is_text || text.starts_with(char::is_numeric)
         });
-        if !is_paragraph && title != Some(at) {
+        if !colored && !is_paragraph && title != Some(at) {
             continue;
         }
+        let how = if colored {
+            "is in a distinct colour"
+        } else {
+            how(block, usual)
+        };
         let place = Occurrence::at(Some(block.page), Some(block.bounds)).in_element(block.element);
-        let context = format!("{} {}", quoted(text), how(block, usual));
+        let context = format!("{} {how}", quoted(text));
         collector.add_issue(
             "heading-text/in-text",
             "Heading is in one element with other text",

@@ -2228,6 +2228,42 @@
         ],
         "element": "Document/Part[2]/Part",
         "is": "right"
+      },
+      {
+        "file": "ajrcarey/pdfium-render/test/annotations-test.pdf",
+        "page": 1,
+        "bounds": [
+          69,
+          421,
+          153,
+          433
+        ],
+        "element": "Document/Article",
+        "is": "right"
+      },
+      {
+        "file": "ajrcarey/pdfium-render/test/signatures-test.pdf",
+        "page": 1,
+        "bounds": [
+          15,
+          155,
+          142,
+          170
+        ],
+        "element": "Document/Article",
+        "is": "right"
+      },
+      {
+        "file": "apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-5840-410609.pdf",
+        "page": 4,
+        "bounds": [
+          10,
+          354,
+          224,
+          380
+        ],
+        "element": "Document/Article",
+        "is": "right"
       }
     ],
     "heading-text/paragraph": [

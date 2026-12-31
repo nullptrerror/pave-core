@@ -54,6 +54,39 @@ pub(super) struct Block {
     pub(super) is_part: bool,
     /// Whether some of its text is beside other text, as in a table.
     pub(super) has_gap: bool,
+    /// Quantized uniform fill RGB colour (`0..=255`) across all visible runs in the block, or
+    /// `None` if missing or mixed.
+    pub(super) color: Option<[u8; 3]>,
+    color_mixed: bool,
+}
+
+fn quantize_rgb(rgb: [f64; 3]) -> [u8; 3] {
+    rgb.map(|c| (c.clamp(0.0, 1.0) * 255.0).round() as u8)
+}
+
+pub(super) fn same_rgb(a: [u8; 3], b: [u8; 3], tol: u8) -> bool {
+    a[0].abs_diff(b[0]) <= tol && a[1].abs_diff(b[1]) <= tol && a[2].abs_diff(b[2]) <= tol
+}
+
+fn merge_color(
+    slot: &mut Option<[u8; 3]>,
+    mixed: &mut bool,
+    incoming: Option<[u8; 3]>,
+    incoming_mixed: bool,
+) {
+    if *mixed || incoming_mixed {
+        *slot = None;
+        *mixed = true;
+        return;
+    }
+    match (*slot, incoming) {
+        (Some(a), Some(b)) if same_rgb(a, b, 2) => {}
+        (None, Some(b)) => *slot = Some(b),
+        _ => {
+            *slot = None;
+            *mixed = true;
+        }
+    }
 }
 
 /// Strings of one element that are next to each other.
@@ -129,13 +162,34 @@ fn lines(model: &StructureModel, pages: &[PageContent]) -> (Vec<Line>, Usual) {
     let mut lines: Vec<Line> = Vec::new();
     // How many characters have a size, in tenths, and are bold or not.
     let mut styles: BTreeMap<(i64, bool), usize> = BTreeMap::new();
+    let mut colors: FastMap<[u8; 3], usize> = FastMap::default();
     let mut bold: FastMap<usize, bool> = FastMap::default();
+    let mut last_link_marks: Option<(*const std::sync::Arc<crate::content_model::Mark>, bool)> =
+        None;
     each_sequence(model, pages, |number, leaves, element| {
         let page = &pages[number];
         let element = unit(model, element);
         let leaves = leaves.iter().map(|&leaf| &page.leaves[leaf]);
         for leaf in leaves.filter(|leaf| leaf.kind == LeafKind::Text && !leaf.artifact) {
             let mut style = None;
+            let mut leaf_color: Option<Option<[u8; 3]>> = None;
+            let marks_ptr = leaf.marks.as_ptr();
+            let in_link = match last_link_marks {
+                Some((ptr, val)) if ptr == marks_ptr => val,
+                _ => {
+                    let val = leaf
+                        .mcid_mark()
+                        .and_then(|m| m.owner.as_deref())
+                        .and_then(|o| model.index_of(o))
+                        .is_some_and(|idx| {
+                            std::iter::once(idx).chain(model.ancestors(idx)).any(|a| {
+                                matches!(model.elements[a].mapped.as_str(), "Link" | "Reference")
+                            })
+                        });
+                    last_link_marks = Some((marks_ptr, val));
+                    val
+                }
+            };
             for string in 0..leaf.string_count() {
                 let Some(bounds) = leaf.bounds(string).map(Bounds::in_order) else {
                     continue;
@@ -171,8 +225,18 @@ fn lines(model: &StructureModel, pages: &[PageContent]) -> (Vec<Line>, Usual) {
                         .or_insert_with(|| is_bold_font(model.doc, leaf));
                     (size, is_bold || is_drawn_bold(leaf, size))
                 });
+                let color = *leaf_color.get_or_insert_with(|| {
+                    if in_link {
+                        None
+                    } else {
+                        leaf.raw.get_rgb("fillColor").map(quantize_rgb)
+                    }
+                });
                 let tenths = (10.0 * size).round() as i64;
                 *styles.entry((tenths, is_bold)).or_default() += characters;
+                if let Some(rgb) = color {
+                    *colors.entry(rgb).or_default() += characters;
+                }
                 if let Some((_, last)) = beside {
                     last.bounds = union(Some(last.bounds), bounds).unwrap_or(bounds);
                     last.last = bounds;
@@ -185,6 +249,12 @@ fn lines(model: &StructureModel, pages: &[PageContent]) -> (Vec<Line>, Usual) {
                         last.bold_after_prefix && is_bold
                     };
                     last.is_bold &= is_bold;
+                    merge_color(
+                        &mut last.color,
+                        &mut last.color_mixed,
+                        color,
+                        color.is_none(),
+                    );
                     continue;
                 }
                 let block = Block {
@@ -201,6 +271,8 @@ fn lines(model: &StructureModel, pages: &[PageContent]) -> (Vec<Line>, Usual) {
                     bold_after_prefix: is_bold,
                     is_part: false,
                     has_gap: false,
+                    color,
+                    color_mixed: color.is_none(),
                 };
                 lines.push(Line {
                     block,
@@ -215,6 +287,7 @@ fn lines(model: &StructureModel, pages: &[PageContent]) -> (Vec<Line>, Usual) {
         // When almost all body text sits inside layout tables (skipped by `each_sequence`),
         // infer the document's usual text style from all non-artifact text leaves.
         let mut page_styles: BTreeMap<(i64, bool), usize> = BTreeMap::new();
+        let mut page_colors: FastMap<[u8; 3], usize> = FastMap::default();
         for page in pages {
             for leaf in page
                 .leaves
@@ -236,17 +309,32 @@ fn lines(model: &StructureModel, pages: &[PageContent]) -> (Vec<Line>, Usual) {
                 let is_bold = is_bold || is_drawn_bold(leaf, size);
                 let tenths = (10.0 * size).round() as i64;
                 *page_styles.entry((tenths, is_bold)).or_default() += chars;
+                if let Some(rgb) = leaf.raw.get_rgb("fillColor").map(quantize_rgb) {
+                    *page_colors.entry(rgb).or_default() += chars;
+                }
             }
         }
         if page_styles.values().sum::<usize>() > total_chars {
             styles = page_styles;
+            colors = page_colors;
         }
     }
     let most = styles.iter().max_by_key(|(_, &count)| count);
     let (size, is_bold) = most.map_or((f64::MAX, true), |(&(tenths, is_bold), _)| {
         (tenths as f64 / 10.0, is_bold)
     });
-    (lines, Usual { size, is_bold })
+    let color = colors
+        .into_iter()
+        .max_by_key(|&(_, count)| count)
+        .map(|(rgb, _)| rgb);
+    (
+        lines,
+        Usual {
+            size,
+            is_bold,
+            color,
+        },
+    )
 }
 
 /// The text of a document, in the order of its tags.
@@ -296,9 +384,24 @@ pub(crate) fn texts(model: &StructureModel, pages: &[PageContent]) -> Texts {
 pub(super) struct Usual {
     pub(super) size: f64,
     is_bold: bool,
+    pub(super) color: Option<[u8; 3]>,
 }
 
 impl Usual {
+    pub(super) fn is_distinct_color(&self, block: &Block) -> bool {
+        let (Some(u), Some(b)) = (self.color, block.color) else {
+            return false;
+        };
+        let chroma = b.into_iter().max().unwrap() - b.into_iter().min().unwrap();
+        let diff = u
+            .into_iter()
+            .zip(b)
+            .map(|(a, c)| a.abs_diff(c))
+            .max()
+            .unwrap();
+        chroma >= 40 && diff >= 64 && block.size >= 0.98 * self.size
+    }
+
     pub(super) fn is_smaller_than(&self, block: &Block) -> bool {
         block.size >= LARGER * self.size
     }
@@ -354,6 +457,12 @@ impl Block {
         self.ends_with(&line.end, line.characters);
         self.size = self.size.min(line.size);
         self.is_bold &= line.is_bold;
+        merge_color(
+            &mut self.color,
+            &mut self.color_mixed,
+            line.color,
+            line.color_mixed,
+        );
         self.bold_after_prefix = if prefix_only {
             line.is_bold
         } else {
@@ -377,12 +486,42 @@ impl Block {
         let drops_bold =
             is_heading && self.is_bold && !line.start.1 && self.size >= 0.95 * line.start.0;
         let gap = self.last.bottom - next.bounds.top;
+        let clear_gap = gap > 0.8 * next.bounds.height();
+        let is_usual_color = |b: &Block| {
+            !usual.is_unlike(b)
+                && usual
+                    .color
+                    .is_some_and(|u| b.color.is_some_and(|c| same_rgb(c, u, 15)))
+        };
+        let looks_colored_heading_line = |b: &Block| {
+            let t = b.text.trim();
+            !usual.is_unlike(b)
+                && b.lines <= 2
+                && b.characters <= LONGEST
+                && usual.is_distinct_color(b)
+                && !t.ends_with(['.', ',', ';', ':', '?', '!'])
+                && !t.contains("://")
+                && !t.contains('@')
+                && !t.to_ascii_lowercase().contains("www.")
+        };
+        let is_colored_heading = !is_heading && looks_colored_heading_line(self);
+        let color_change = if is_colored_heading {
+            clear_gap && is_usual_color(next)
+        } else {
+            !is_heading
+                && clear_gap
+                && looks_colored_heading_line(next)
+                && !self
+                    .color
+                    .zip(next.color)
+                    .is_some_and(|(a, b)| same_rgb(a, b, 15))
+        };
         let changes = match is_heading {
             true => !starts_unlike(line.start) || drops_bold,
             // Or the last words of a sentence are bold.
             false => {
                 let is_end = matches!(self.end[ENDING - 1], '.' | ':' | '?' | '!' | ';' | ')');
-                usual.is_unlike(next) && (is_end || gap > 0.8 * next.bounds.height())
+                usual.is_unlike(next) && (is_end || clear_gap) || color_change
             }
         };
         let letters = next.text.chars().count().max(1) as f64;
@@ -390,7 +529,6 @@ impl Block {
         let word = word.map_or(0.0, |word| word.chars().count() as f64);
         let width = next.bounds.width() * (word + 1.0) / letters;
         let right = self.bounds.right.max(next.bounds.right);
-        let clear_gap = gap > 0.8 * next.bounds.height();
         let disjoint_x = self.last.right <= next.bounds.left || next.bounds.right <= self.last.left;
         let separate_banner = is_heading && clear_gap && disjoint_x;
         let centered_above = drops_bold && self.bounds.left > next.bounds.left + 2.0 * self.size;
