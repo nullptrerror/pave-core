@@ -107,6 +107,10 @@ struct Paragraph<'a> {
     upward_run: Option<UpwardRun>,
     /// First detected run of 4+ consecutive aligned prose lines read strictly upwards
     upward_found: Option<(Occurrence, String)>,
+    /// Active run of aligned standalone question lines on the current page
+    question_run: Option<QuestionRun<'a>>,
+    /// Second line of a 4+ stacked standalone question run on the current page
+    question_second: Option<Line<'a>>,
 }
 
 struct UpwardRun {
@@ -118,6 +122,16 @@ struct UpwardRun {
     count: usize,
     first_text: String,
     last_text: String,
+}
+
+/// Consecutive aligned single-line standalone questions stacked inside one paragraph element.
+struct QuestionRun<'a> {
+    page: usize,
+    direction: Direction,
+    last_bounds: Bounds,
+    last_height: f64,
+    count: usize,
+    second: Option<Line<'a>>,
 }
 
 impl Piece<'_> {
@@ -230,6 +244,65 @@ impl<'a> Paragraph<'a> {
             seconds: Vec::new(),
             upward_run: None,
             upward_found: None,
+            question_run: None,
+            question_second: None,
+        }
+    }
+
+    /// Tracks consecutive left-aligned single-line questions stacked inside one paragraph element
+    /// (such as form questionnaires where each row ends with `?` before response options).
+    fn record_question(&mut self, line: &Line<'a>) {
+        if self.question_second.is_some()
+            || !line.first.direction.is_along_side()
+            || !line.first.starts_sentence()
+        {
+            self.question_run = None;
+            return;
+        }
+        let left = match line.after_gap {
+            Some((at, _)) => Line::text_of(&line.strings[..at]),
+            None => line.text(),
+        };
+        let is_question = left.ends_with(['?', '\u{FF1F}'])
+            && words(&left).take(4).count() == 4
+            && !starts_with_label(&left);
+        if !is_question {
+            self.question_run = None;
+            return;
+        }
+        let h = line.first.height();
+        let page = line.first.page;
+        let dir = line.first.direction;
+        let b = line.bounds;
+        let continues = self.question_run.as_ref().is_some_and(|run| {
+            let dist = run.last_bounds.bottom - b.bottom;
+            run.page == page
+                && run.direction.is_like(dir)
+                && (h - run.last_height).abs() <= 1.0
+                && (b.left - run.last_bounds.left).abs() <= 0.5 * h.max(2.0)
+                && dist > 0.0
+                && dist <= FURTHEST[1] * h
+        });
+        if continues {
+            if let Some(run) = &mut self.question_run {
+                run.last_bounds = b;
+                run.last_height = h;
+                run.count += 1;
+                if run.count == 2 {
+                    run.second = Some(line.clone());
+                } else if run.count >= 4 {
+                    self.question_second = run.second.clone();
+                }
+            }
+        } else {
+            self.question_run = Some(QuestionRun {
+                page,
+                direction: dir,
+                last_bounds: b,
+                last_height: h,
+                count: 1,
+                second: None,
+            });
         }
     }
 
@@ -304,6 +377,9 @@ impl<'a> Paragraph<'a> {
     fn start_line(&mut self, mut next: Line<'a>, distance: Option<f64>) {
         if self.last().first.page != next.first.page {
             self.end_page();
+        } else {
+            let finished = self.last().clone();
+            self.record_question(&finished);
         }
         let line = self.last();
         let height = next.first.height();
@@ -326,6 +402,8 @@ impl<'a> Paragraph<'a> {
     /// Looks for the first line of a second paragraph on the page that ends here. It is further
     /// below than the lines near to it are from each other.
     fn end_page(&mut self) {
+        let finished = self.last().clone();
+        self.record_question(&finished);
         let is_second = |line: &&Line| {
             let Some(at) = line.starts_after.filter(|_| !line.has_columns) else {
                 return false;
@@ -347,13 +425,15 @@ impl<'a> Paragraph<'a> {
         let distance = |line: &&Line| line.starts_after.map(|at| self.gaps[at].1);
         let furthest = starts.reduce(|a, b| if distance(&b) > distance(&a) { b } else { a });
         let second = furthest.or(self.last.as_ref().filter(is_second));
-        self.seconds.extend(second.cloned());
+        let question_second = self.question_second.take();
+        self.seconds.extend(second.cloned().or(question_second));
         if let Some(last) = &mut self.last {
             last.starts_after = None;
         }
         self.gaps.clear();
         self.starts.clear();
         self.least = f64::MAX;
+        self.question_run = None;
     }
 
     fn last(&self) -> &Line<'a> {

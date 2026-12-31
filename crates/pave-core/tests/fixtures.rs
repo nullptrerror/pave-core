@@ -3470,6 +3470,25 @@ fn several_paragraphs_in_a_part_are_a_warning() {
     ];
     let name = "paragraph-text-several-in-parts";
     assert_eq!(contexts("paragraph-text/several", name), expected);
+    assert_eq!(
+        contexts("paragraph-text/several", "paragraph-text-question-list"),
+        [
+            (
+                1,
+                "Another paragraph starts with \"Did you check the emergency shutoff valves today? yes no\""
+                    .to_string(),
+            ),
+            (
+                1,
+                "Another paragraph starts with \"Have all travel vouchers been submitted on time?\""
+                    .to_string(),
+            ),
+        ]
+    );
+    assert_eq!(
+        findings_of("paragraph-text", "paragraph-text-question-list-controls"),
+        []
+    );
 }
 
 /// Words with a blank as their /ActualText are silent.

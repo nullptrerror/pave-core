@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **681**
+Total fixtures: **683**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -408,6 +408,8 @@ Total fixtures: **681**
 | `pdfs/paragraph-text-in-table.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | table data cells with a sentence split across P elements and cells holding two paragraphs in a single P or directly in a TD |
 | `pdfs/paragraph-text-one.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | elements with one paragraph: a sentence that goes on or has no end before a larger distance, lines with the same or nearly the same distance, only three lines, and a note in smaller type |
 | `pdfs/paragraph-text-other.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | paragraphs that do not go on: sentences that end, labels, short lines, a word between boxes, web addresses, an index, columns, and texts far below, in another size and in another part |
+| `pdfs/paragraph-text-question-list-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alikes for stacked questions: three stacked questions, wrapped multi-line prose with questions, and separate paragraphs per question |
+| `pdfs/paragraph-text-question-list.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | single paragraphs holding four or more stacked standalone questions, with and without a trailing response column |
 | `pdfs/paragraph-text-several-in-parts.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | texts of several paragraphs in other elements than P: in a Sect, in a type that is not standard and goes on on the next page, in an LBody with a raised number, and in a Div with Japanese text |
 | `pdfs/paragraph-text-several.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | elements with two paragraphs that are further from each other than their lines, also with a single line above or below |
 | `pdfs/paragraph-text-split-comma-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid short comma-terminated paragraphs that must stay quiet: salutation, uppercase continuation, short non-sentence fragment, and short line with room to fit |

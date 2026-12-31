@@ -7050,6 +7050,8 @@ fixtures! { place;
     "paragraph-text-one" => "elements with one paragraph: a sentence that goes on or has no end before a larger distance, lines with the same or nearly the same distance, only three lines, and a note in smaller type", paragraphs::one;
     "paragraph-text-in-table" => "table data cells with a sentence split across P elements and cells holding two paragraphs in a single P or directly in a TD", paragraphs::in_table;
     "paragraph-text-in-table-controls" => "valid look-alike table cells: multi-line TH, adjacent rows whose cells must not pair, non-sentence citation lists, and separate complete P elements", paragraphs::in_table_controls;
+    "paragraph-text-question-list" => "single paragraphs holding four or more stacked standalone questions, with and without a trailing response column", paragraphs::question_list;
+    "paragraph-text-question-list-controls" => "valid look-alikes for stacked questions: three stacked questions, wrapped multi-line prose with questions, and separate paragraphs per question", paragraphs::question_list_controls;
     "note-text-several" => "single Note elements holding multiple consecutive footnotes: superscript notes with a trailing blank paragraph, a multi-page Endnote spanning two pages, and plain-size punctuated notes", notes::several;
     "note-text-controls" => "valid single-note look-alikes: single note, multi-paragraph note, separated Notes, Note with explicit Lbl and sub-list, numbered sub-lists inside a note, unnumbered intro, years, and numeric prose", notes::controls;
     "decorative-text" => "decorative lines of repeated underscores and dashes, an inline underscore fill-in blank, and both inline and standalone dot leaders tagged as text", || {

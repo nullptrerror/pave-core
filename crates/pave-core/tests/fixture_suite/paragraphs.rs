@@ -718,3 +718,87 @@ pub fn in_table_controls() -> Vec<u8> {
 
     d.finish()
 }
+
+/// Single paragraphs holding four or more stacked standalone questions (both with a trailing
+/// yes/no response column and without).
+pub fn question_list() -> Vec<u8> {
+    let mut d = Doc::new();
+    let p1 = d.elem(None, "P");
+    for (i, q) in [
+        "Did you inspect the work area before starting?",
+        "Did you check the emergency shutoff valves today?",
+        "Did you log the temperature readings at noon?",
+        "Did you review the safety checklist with staff?",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let y = 720.0 - 14.0 * i as f32;
+        d.text(p1, 0, LEFT, y, 10.0, q);
+        d.text(p1, 0, 460.0, y, 10.0, "yes  no");
+    }
+
+    let p2 = d.elem(None, "P");
+    for (i, q) in [
+        "Have all participants signed the consent form?",
+        "Have all travel vouchers been submitted on time?",
+        "Have all room reservations been confirmed yet?",
+        "Have all printed handouts been delivered upstairs?",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let y = 620.0 - 14.0 * i as f32;
+        d.text(p2, 0, LEFT, y, 10.0, q);
+    }
+    d.finish()
+}
+
+/// Valid look-alikes that must stay quiet for stacked question-list detection: three questions
+/// (below the four-line threshold), wrapped multi-line prose with questions, short numbered
+/// items, and separate P elements for each question.
+pub fn question_list_controls() -> Vec<u8> {
+    let mut d = Doc::new();
+    // 1. Only three stacked questions.
+    let p1 = d.elem(None, "P");
+    for (i, q) in [
+        "Did you inspect the work area before starting?",
+        "Did you check the emergency shutoff valves today?",
+        "Did you log the temperature readings at noon?",
+    ]
+    .iter()
+    .enumerate()
+    {
+        d.text(p1, 0, LEFT, 720.0 - 14.0 * i as f32, 10.0, q);
+    }
+
+    // 2. Wrapped multi-line prose containing multiple questions inside one paragraph.
+    let p2 = d.elem(None, "P");
+    for (i, line) in [
+        "Before submitting the annual water report, have you checked whether",
+        "the meter readings match last winter? Have you also confirmed that",
+        "all local district supervisors reviewed the final summary table?",
+        "Have the updated rainfall averages been verified by the hydrologist?",
+    ]
+    .iter()
+    .enumerate()
+    {
+        d.text(p2, 0, LEFT, 650.0 - 14.0 * i as f32, 10.0, line);
+    }
+
+    // 3. Four separate P elements, one per question (properly tagged).
+    for (i, q) in [
+        "Did you inspect the work area before starting?",
+        "Did you check the emergency shutoff valves today?",
+        "Did you log the temperature readings at noon?",
+        "Did you review the safety checklist with staff?",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let p = d.elem(None, "P");
+        d.text(p, 0, LEFT, 560.0 - 14.0 * i as f32, 10.0, q);
+    }
+
+    d.finish()
+}

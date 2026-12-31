@@ -5360,6 +5360,18 @@
         ],
         "element": "Part/Table[3]/TR[3]/TD[2]/P",
         "is": "right"
+      },
+      {
+        "file": "mozilla/pdf.js/test/pdfs/issue9972-2.pdf",
+        "page": 1,
+        "bounds": [
+          11,
+          288,
+          210,
+          298
+        ],
+        "element": "Part/Sect/P[7]",
+        "is": "right"
       }
     ],
     "paragraph-text/split": [
