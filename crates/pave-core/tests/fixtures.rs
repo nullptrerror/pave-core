@@ -3911,6 +3911,25 @@ fn lists_that_are_not_tagged_as_one_are_found() {
             "2 indented Decimal sub-items are direct siblings inside the outer list",
         ]
     );
+    let table_split_report = Scanner::scan_bytes(
+        &build("list-tagging-table-split"),
+        "list-tagging-table-split",
+        None,
+    )
+    .expect("scan");
+    let table_split_contexts: Vec<&str> = table_split_report
+        .issues
+        .iter()
+        .find(|i| i.id == "list-tagging/table-split")
+        .expect("table-split issue")
+        .occurrences
+        .iter()
+        .filter_map(|o| o.context.as_deref())
+        .collect();
+    assert_eq!(
+        table_split_contexts,
+        vec!["4 consecutive rows in one column each wrap a single-item list (starting with 1. and 2.)"]
+    );
     for name in [
         "struct-list-ok",
         "list-numbering-ok",
@@ -3919,6 +3938,7 @@ fn lists_that_are_not_tagged_as_one_are_found() {
         "list-tagging-in-paragraph-controls",
         "list-tagging-nested-list-controls",
         "list-tagging-flattened-sublist-controls",
+        "list-tagging-table-split-controls",
     ] {
         assert_eq!(findings_of("list-tagging", name), [], "{name}");
     }

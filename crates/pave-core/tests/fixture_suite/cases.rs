@@ -2696,6 +2696,86 @@ fixtures! { structure;
     "list-tagging-split" => "a list with the labels 1. and 2. and right after it a list with the labels 3. and 4.", || {
         let mut d = basic(); for (y, labels) in [(620.0, ["1.", "2."]), (580.0, ["3.", "4."])] { let l = labelled_list(&mut d, None, y, &labels); d.set(l, "A", list_numbering("Decimal")); } d.finish()
     };
+    "list-tagging-table-split" => "a table whose four consecutive row-header cells each wrap a sequentially numbered single-item L list (1. through 4.)", || {
+        let mut d = basic();
+        let table = d.elem(None, "Table");
+        let thead = d.elem(Some(table), "THead");
+        let hr = d.elem(Some(thead), "TR");
+        let h1 = d.elem(Some(hr), "TH");
+        d.set(h1, "A", dictionary! { "O" => "Table", "Scope" => "Column" });
+        d.text(h1, 0, 72.0, 680.0, 12.0, "Section");
+        let h2 = d.elem(Some(hr), "TH");
+        d.set(h2, "A", dictionary! { "O" => "Table", "Scope" => "Column" });
+        d.text(h2, 0, 260.0, 680.0, 12.0, "Status");
+        let tbody = d.elem(Some(table), "TBody");
+        for (i, (y, name, status)) in [
+            (650.0, "1. Purpose", "Informative"),
+            (625.0, "2. Introduction", "Informative"),
+            (600.0, "3. Definitions", "Normative"),
+            (575.0, "4. References", "Informative"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let tr = d.elem(Some(tbody), "TR");
+            let th = d.elem(Some(tr), "TH");
+            d.set(th, "A", dictionary! { "O" => "Table", "Scope" => "Row" });
+            let l = d.elem(Some(th), "L");
+            d.set(l, "A", list_numbering("Decimal"));
+            let li = d.elem(Some(l), "LI");
+            let lbl = d.elem(Some(li), "Lbl");
+            d.text(lbl, 0, 72.0, y, 12.0, &format!("{}.", i + 1));
+            let body = d.elem(Some(li), "LBody");
+            d.text(body, 0, 92.0, y, 12.0, &name[3..]);
+            let td = d.elem(Some(tr), "TD");
+            d.text(td, 0, 260.0, y, 12.0, status);
+        }
+        d.finish()
+    };
+    "list-tagging-table-split-controls" => "valid tables that must not trigger list-tagging/table-split: plain numbered P cells, multi-item lists inside cells, and two rows below threshold", || {
+        let mut d = basic();
+        // Table 1: plain numbered P cells (no single-item L).
+        let t1 = d.elem(None, "Table");
+        let hr1 = d.elem(Some(t1), "TR");
+        let c1 = d.elem(Some(hr1), "TH");
+        d.set(c1, "A", dictionary! { "O" => "Table", "Scope" => "Column" });
+        d.text(c1, 0, 72.0, 680.0, 12.0, "Item");
+        let c2 = d.elem(Some(hr1), "TH");
+        d.set(c2, "A", dictionary! { "O" => "Table", "Scope" => "Column" });
+        d.text(c2, 0, 260.0, 680.0, 12.0, "Notes");
+        for (y, item, note) in [
+            (655.0, "1. Alpha", "First entry"),
+            (635.0, "2. Beta", "Second entry"),
+            (615.0, "3. Gamma", "Third entry"),
+        ] {
+            let tr = d.elem(Some(t1), "TR");
+            let th = d.elem(Some(tr), "TH");
+            d.set(th, "A", dictionary! { "O" => "Table", "Scope" => "Row" });
+            let p = d.elem(Some(th), "P");
+            d.text(p, 0, 72.0, y, 12.0, item);
+            let td = d.elem(Some(tr), "TD");
+            d.text(td, 0, 260.0, y, 12.0, note);
+        }
+        // Table 2: genuine multi-item lists inside cells.
+        let t2 = d.elem(None, "Table");
+        let hr2 = d.elem(Some(t2), "TR");
+        let d1 = d.elem(Some(hr2), "TH");
+        d.set(d1, "A", dictionary! { "O" => "Table", "Scope" => "Column" });
+        d.text(d1, 0, 72.0, 560.0, 12.0, "Phase");
+        let d2 = d.elem(Some(hr2), "TH");
+        d.set(d2, "A", dictionary! { "O" => "Table", "Scope" => "Column" });
+        d.text(d2, 0, 220.0, 560.0, 12.0, "Tasks");
+        for (y, phase) in [(535.0, "Design"), (495.0, "Build"), (455.0, "Verify")] {
+            let tr = d.elem(Some(t2), "TR");
+            let th = d.elem(Some(tr), "TH");
+            d.set(th, "A", dictionary! { "O" => "Table", "Scope" => "Row" });
+            d.text(th, 0, 72.0, y, 12.0, phase);
+            let td = d.elem(Some(tr), "TD");
+            let l = labelled_list(&mut d, Some(td), y, &["1.", "2."]);
+            d.set(l, "A", list_numbering("Decimal"));
+        }
+        d.finish()
+    };
     "list-tagging-continuation" => "two indented continuations outside the bodies of consecutively numbered list items", || {
         let mut d = basic();
         for (i, y) in [(1, 620.0), (2, 572.0), (3, 524.0)] {

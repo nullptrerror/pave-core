@@ -101,6 +101,7 @@
     "list-tagging/nested-list": "Remove redundant wrapper L elements that contain no list items, or place each nested L inside its parent item's LI and LBody elements instead of directly inside an outer L before any LI.",
     "list-tagging/flattened-sublist": "Move the indented sub-list items into a nested L element inside their parent item's LI and LBody elements instead of tagging them as direct siblings in the outer list.",
     "list-tagging/split": "Put all items into one L.",
+    "list-tagging/table-split": "Replace single-item L lists inside consecutive table rows with plain cell paragraphs (P) inside TH or TD so screen readers do not announce a new one-item list on every row.",
     "list-tagging/continuation": "Check whether the highlighted paragraph continues the item above it. If it does, put both paragraphs in that item’s LBody and keep the items together in one L. Leave independent text outside the list.",
     "list-body": "Give each LI exactly one LBody, which has the content of the item.",
     "list-label": "Put the number or the bullet into a Lbl in front of the LBody.",

@@ -751,6 +751,8 @@ Clauses: ISO 32000-1:2008, 14.9.4; WCAG 2.2, 1.3.2 (A)
   **Fix:** Use the list function of your program, so that the items become L, LI, Lbl and LBody.
 - `list-tagging/split` is a warning: List goes on in a separate list element.
   **Fix:** Put all items into one L.
+- `list-tagging/table-split` is a warning: Consecutive table rows wrap sequential numbering in separate single-item lists.
+  **Fix:** Replace single-item L lists inside consecutive table rows with plain cell paragraphs (P) inside TH or TD so screen readers do not announce a new one-item list on every row.
 
 Clauses: ISO 14289-1:2014, 7.6; Matterhorn 16-003; WCAG 2.2, 1.3.1 (A)
 

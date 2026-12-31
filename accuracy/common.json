@@ -129,6 +129,7 @@
     "link-description/blank": 3,
     "link-destination/missing": 3,
     "list-tagging/flattened-sublist": 3,
+    "list-tagging/table-split": 3,
     "table-tagging/paragraphs": 3,
     "tag-suspects/present": 3,
     "annotation-tagging/wrong-element": 2,

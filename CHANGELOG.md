@@ -4,6 +4,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ## Unreleased
 
+- PAVE warns when consecutive rows in a table column each wrap sequential numbering (`1.`, `2.`, `3.`, ...) in separate single-item `L` lists instead of plain cell paragraphs (`list-tagging/table-split`), while leaving plain numbered cells, genuine multi-item lists inside cells, and two-row sequences quiet.
 - PAVE warns when a stacked narrow side box or margin note interrupts a single horizontal line in the reading order (`reading-order/line-interrupted`), while leaving sidebars tagged before or after the line, two-column flows, and scattered diagram nodes quiet.
 - PAVE warns when a column of short left-hand row labels (such as `Step 1`..`Step 4`) is tagged after the adjacent column of items to its right (`reading-order/paired-columns`), while leaving correctly ordered row-by-row pairs, right-side labels, unrelated two-column prose, and short two-row pairs quiet.
 - PAVE warns when wrapped lines of multi-line table cells are tagged as separate `TR` rows leaving leading columns empty (`table-shape/split-rows`), while leaving indented lowercase sub-items with numeric columns, declared `/RowSpan` cells, and properly wrapped single-cell rows quiet.

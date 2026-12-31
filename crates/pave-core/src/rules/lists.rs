@@ -1105,6 +1105,159 @@ pub(crate) fn check_list_tagging(
     check_inline_bullet_lists(model, pages, texts, collector);
     check_nested_lists(model, readable, collector);
     check_flattened_sublists(model, pages, readable, collector);
+    check_table_split_lists(model, pages, readable, collector);
+}
+
+/// Checks whether consecutive rows in a single table column each wrap a sequentially numbered
+/// single-item `L` element (`1.`, `2.`, `3.`, ...), splitting row numbering into separate
+/// one-item lists instead of plain cell text (ISO 32000-1, 14.8.4.3.3; WCAG 2.2, 1.3.1).
+fn check_table_split_lists(
+    model: &StructureModel,
+    pages: &[PageContent],
+    readable: &Readable,
+    collector: &mut IssueCollector,
+) {
+    use crate::rules::tag_use::kids_of;
+
+    struct ColRun {
+        lists: Vec<usize>,
+        count: Count,
+        first_label: String,
+        second_label: String,
+    }
+
+    let emit = |run: ColRun, collector: &mut IssueCollector| {
+        if run.lists.len() < 3 {
+            return;
+        }
+        let first = run.lists[0];
+        let mut place = model.location(first);
+        if let Some(page) = place.page_number {
+            let mut combined = place.bounds;
+            for &list_elem in &run.lists[1..] {
+                if let Some(b) = model.pages(list_elem).bounds_on(page) {
+                    combined = union(combined, b);
+                }
+            }
+            place.bounds = combined;
+        }
+        place.context = Some(format!(
+            "{} consecutive rows in one column each wrap a single-item list (starting with {} and {})",
+            run.lists.len(),
+            run.first_label,
+            run.second_label
+        ));
+        collector.add_issue(
+            "list-tagging/table-split",
+            "Consecutive table rows wrap sequential numbering in separate single-item lists",
+            "warning",
+            QUALITY,
+            model.named(first, place),
+        );
+    };
+
+    let single_numbered_list = |cell: usize| -> Option<(usize, Label)> {
+        let mut found_list = None;
+        for kid in kids_of(model, cell) {
+            if readable.is_blank(kid) {
+                continue;
+            }
+            if model.elements[kid].mapped != "L" || found_list.is_some() {
+                return None;
+            }
+            found_list = Some(kid);
+        }
+        let list_elem = found_list?;
+        let mut non_blank_lis = 0usize;
+        for kid in kids_of(model, list_elem) {
+            if readable.is_blank(kid) {
+                continue;
+            }
+            if model.elements[kid].mapped != "LI" {
+                return None;
+            }
+            non_blank_lis += 1;
+            if non_blank_lis > 1 {
+                return None;
+            }
+        }
+        if non_blank_lis != 1 {
+            return None;
+        }
+        let mut lbls = labels(model, list_elem, pages)?;
+        if lbls.len() != 1 {
+            return None;
+        }
+        Some((list_elem, lbls.pop()?))
+    };
+
+    let role = |i: usize| model.elements[i].mapped.as_str();
+    for (table, element) in model.elements.iter().enumerate() {
+        if element.mapped != "Table" {
+            continue;
+        }
+        let mut rows = Vec::new();
+        for child in kids_of(model, table) {
+            match role(child) {
+                "TR" => rows.push(child),
+                "THead" | "TBody" | "TFoot" => {
+                    rows.extend(
+                        kids_of(model, child)
+                            .into_iter()
+                            .filter(|&r| role(r) == "TR"),
+                    );
+                }
+                _ => {}
+            }
+        }
+        if rows.len() < 3 {
+            continue;
+        }
+        let mut active: Vec<Option<ColRun>> = Vec::new();
+        for &tr in &rows {
+            let cells: Vec<usize> = kids_of(model, tr)
+                .into_iter()
+                .filter(|&c| matches!(role(c), "TD" | "TH"))
+                .collect();
+            if cells.len() > active.len() {
+                active.resize_with(cells.len().min(32), || None);
+            }
+            for (col, slot) in active.iter_mut().enumerate() {
+                let candidate = cells.get(col).and_then(|&c| single_numbered_list(c));
+                if let Some((list_elem, lbl)) = candidate {
+                    let extended = slot.as_mut().is_some_and(|run| {
+                        if run.count.add(&lbl) {
+                            if run.lists.len() == 1 {
+                                run.second_label = lbl.text.clone();
+                            }
+                            run.lists.push(list_elem);
+                            true
+                        } else {
+                            false
+                        }
+                    });
+                    if !extended {
+                        if let Some(old) = slot.take() {
+                            emit(old, collector);
+                        }
+                        if let Some(count) = Count::starting_with(&lbl) {
+                            *slot = Some(ColRun {
+                                lists: vec![list_elem],
+                                count,
+                                first_label: lbl.text,
+                                second_label: String::new(),
+                            });
+                        }
+                    }
+                } else if let Some(old) = slot.take() {
+                    emit(old, collector);
+                }
+            }
+        }
+        for run in active.into_iter().flatten() {
+            emit(run, collector);
+        }
+    }
 }
 
 /// Checks whether a non-blank `L` element sits directly inside another `L` element with no

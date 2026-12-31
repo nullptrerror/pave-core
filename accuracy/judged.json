@@ -4323,6 +4323,56 @@
         "is": "right"
       }
     ],
+    "list-tagging/table-split": [
+      {
+        "file": "canada-ca/PCTF-CCP/docs/RelatedPolicies/NIST.SP.800-63-3.pdf",
+        "page": 16,
+        "bounds": [
+          96,
+          378,
+          281,
+          578
+        ],
+        "element": "Sect/Table[3]/TR[2]/TH[1]/L",
+        "is": "right"
+      },
+      {
+        "file": "etalab/site-aic-v2/site/static/img/aac-eig6-reglement.pdf",
+        "page": 6,
+        "bounds": [
+          75,
+          188,
+          160,
+          219
+        ],
+        "element": "Sect/Table[1]/TR[2]/TH/L",
+        "is": "right"
+      },
+      {
+        "file": "etalab/site-aic-v2/site/static/img/aac-eig6-reglement.pdf",
+        "page": 8,
+        "bounds": [
+          75,
+          160,
+          200,
+          468
+        ],
+        "element": "Sect/Table[2]/TR[2]/TH/L",
+        "is": "right"
+      },
+      {
+        "file": "pdf-association/safedocs/CompactedSyntax/CompactedPDFSyntaxMatrix.pdf",
+        "page": 1,
+        "bounds": [
+          42,
+          229,
+          108,
+          899
+        ],
+        "element": "Document/Table/TBody/TR[1]/TH/L",
+        "is": "right"
+      }
+    ],
     "note-label/missing": [
       {
         "file": "apache/xmlgraphics-fop/fop/test/pdf/accessibility/pdf/complete.pdf",
