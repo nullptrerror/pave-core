@@ -6267,6 +6267,8 @@ fixtures! { place;
     "notice-page-number-single" => "a one-page document whose bottom margin tags an explicit Page 1 of 1 footer label", notices::single_page_label;
     "notice-page-number-bare" => "a one-page prose document with an isolated tagged bare page number in the outermost bottom margin", notices::single_page_bare_number;
     "notice-page-number-controls" => "two-page valid look-alikes for single-page pagination: mismatched totals, top bare digits, slash dates, same-baseline footnote numbers, and a digit inside a Code element", notices::page_number_controls;
+    "notice-line-numbers" => "a page whose left-margin line numbers are tagged inside body paragraphs and list items instead of marked as artifacts", notices::line_numbers;
+    "notice-line-numbers-controls" => "five pages of valid look-alikes for margin line numbers: artifacted transcript numbers, separate numbered form lines, hanging-indent capitalized items, table row indices, and Code line numbers", notices::line_numbers_controls;
     "notice-running-headers-controls" => "four pages with shifted non-page-number labels in the top margin that must not be flagged as running headers", notices::running_headers_controls;
     "notice-first-lines" => "pages that begin with the same first line, which is no running header: below another title on each page, and below a running header that is an artifact", notices::same_first_lines;
     "notice-form-copies" => "four copies of a form, whose first line is no running header", notices::copies_of_a_form;

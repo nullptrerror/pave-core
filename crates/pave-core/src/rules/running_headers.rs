@@ -11,6 +11,8 @@ use crate::fasthash::{FastHasher, FastMap};
 use crate::models::{quoted, Bounds, Occurrence};
 use crate::rules::artifacted::{body, intersects, text, text_and_place, REPEATED_ON};
 use crate::rules::contrast::{effective_font_size_pt, is_checked};
+use crate::rules::fonts::invisible;
+use crate::rules::readable::is_shown;
 use crate::rules::reading_order::turned;
 use crate::rules::text::page_by_number;
 use crate::rules::text_runs::neighbours;
@@ -245,6 +247,339 @@ pub fn check_running_headers(
             }
         }
     }
+    for page in pages {
+        check_margin_line_numbers(model, page, standards, collector);
+    }
+}
+
+/// Whether `element` (or its ancestors) can hold tagged margin line numbers interrupting body prose.
+fn can_be_line_number(model: &StructureModel, element: usize) -> bool {
+    let mut around = std::iter::once(element).chain(model.ancestors(element));
+    !around.any(|index| {
+        let role = model.elements[index].mapped.as_str();
+        let is_heading = role
+            .strip_prefix('H')
+            .is_some_and(|level| level.bytes().all(|digit| digit.is_ascii_digit()));
+        is_heading
+            || matches!(
+                role,
+                "Table"
+                    | "TOC"
+                    | "TOCI"
+                    | "Form"
+                    | "Annot"
+                    | "Code"
+                    | "Figure"
+                    | "Formula"
+                    | "Lbl"
+                    | "Note"
+                    | "FENote"
+                    | "BibEntry"
+                    | "Index"
+                    | "Link"
+                    | "Reference"
+                    | "Title"
+                    | "Artifact"
+            )
+    })
+}
+
+/// Nearest block-level prose ancestor (`P` or `LBody`) for grouping line numbers that interrupt
+/// the same tagged paragraph or list body.
+fn prose_container(model: &StructureModel, element: usize) -> Option<usize> {
+    std::iter::once(element)
+        .chain(model.ancestors(element))
+        .find(|&index| matches!(model.elements[index].mapped.as_str(), "P" | "LBody"))
+}
+
+struct LinePiece {
+    element: usize,
+    container: Option<usize>,
+    bounds: Bounds,
+    text: String,
+    points: f64,
+    order: usize,
+}
+
+fn on_same_line(a: &Bounds, b: &Bounds) -> bool {
+    let min_h = a.height().min(b.height());
+    min_h > 0.0 && a.top.min(b.top) - a.bottom.max(b.bottom) > 0.45 * min_h
+}
+
+/// Detects consecutive left-margin line numbers tagged as real content inside body prose
+/// (typically exported from word-processor line numbering), which interrupt screen readers
+/// mid-sentence and must be marked as artifacts (ISO 14289-1, 7.8).
+fn check_margin_line_numbers(
+    model: &StructureModel,
+    page: &PageContent,
+    standards: &[&str],
+    collector: &mut IssueCollector,
+) {
+    const MIN_CHAIN: usize = 5;
+    const MIN_UNIT_STEPS: usize = 4;
+    const MAX_LEFT_MARGIN_FRAC: f64 = 0.22;
+    const ALIGN_TOL: f64 = 5.0;
+
+    if page.rotation % 360 != 0 {
+        return;
+    }
+    let Some(area) = page.crop_box.or(page.media_box).map(Bounds::in_order) else {
+        return;
+    };
+    if !area.is_finite() || area.width() <= 0.0 || area.height() <= 0.0 {
+        return;
+    }
+    let margin_limit = area.left + MAX_LEFT_MARGIN_FRAC * area.width();
+
+    // Collect non-artifact visible text tokens, merging adjacent glyphs/strings on the same row.
+    let mut pieces: Vec<LinePiece> = Vec::new();
+    let mut last_mark: Option<(*const std::sync::Arc<Mark>, usize)> = None;
+    let mut order = 0usize;
+    for leaf in &page.leaves {
+        if leaf.kind != LeafKind::Text || leaf.artifact || !is_shown(leaf) || invisible(leaf) {
+            continue;
+        }
+        let marks = leaf.marks.as_ptr();
+        let element = match last_mark {
+            Some((known, element)) if known == marks => element,
+            _ => {
+                let owner = leaf.mcid_mark().and_then(|mark| mark.owner.as_deref());
+                let Some(element) = owner.and_then(|owner| model.index_of(owner)) else {
+                    continue;
+                };
+                last_mark = Some((marks, element));
+                element
+            }
+        };
+        let points = effective_font_size_pt(leaf);
+        if points <= 0.0 {
+            continue;
+        }
+        for i in 0..leaf.string_count() {
+            let mut s = String::new();
+            for part in text(leaf, i) {
+                s.push_str(part);
+            }
+            let trimmed = s.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let Some(rect) = leaf.bounds(i).map(Bounds::in_order) else {
+                continue;
+            };
+            order += 1;
+            let container = prose_container(model, element);
+            if let Some(prev) = pieces.last_mut() {
+                let gap = rect.left - prev.bounds.right;
+                if prev.element == element
+                    && on_same_line(&prev.bounds, &rect)
+                    && gap >= -0.3 * points
+                    && gap <= 0.4 * points
+                    && (prev.points - points).abs() <= 1.0
+                {
+                    prev.bounds = union(Some(prev.bounds), rect).unwrap_or(rect);
+                    if prev.text.len() <= 24 {
+                        prev.text.push_str(trimmed);
+                    }
+                    continue;
+                }
+            }
+            pieces.push(LinePiece {
+                element,
+                container,
+                bounds: rect,
+                text: trimmed.chars().take(32).collect(),
+                points,
+                order,
+            });
+        }
+    }
+    if pieces.len() < MIN_CHAIN {
+        return;
+    }
+
+    // Identify pure unsigned integer tokens in the left margin with no text to their left
+    // and a clear horizontal gutter before any prose to their right.
+    struct MarginNum {
+        piece_idx: usize,
+        value: u32,
+        follows_same_line_prose: bool,
+        prose_starts_lower: bool,
+    }
+    let mut candidates: Vec<MarginNum> = Vec::new();
+    for (idx, p) in pieces.iter().enumerate() {
+        if p.bounds.right > margin_limit || p.points > 16.0 || !can_be_line_number(model, p.element)
+        {
+            continue;
+        }
+        let s = p.text.trim();
+        if s.is_empty()
+            || s.len() > 5
+            || s.starts_with('0')
+            || !s.bytes().all(|b| b.is_ascii_digit())
+        {
+            continue;
+        }
+        let Ok(value) = s.parse::<u32>() else {
+            continue;
+        };
+        if value == 0 {
+            continue;
+        }
+        let mut blocked_left = false;
+        let mut blocked_close_right = false;
+        let mut follows_same_line_prose = false;
+        let mut right_first_char: Option<(f64, char)> = None;
+        for (other_idx, other) in pieces.iter().enumerate() {
+            if other_idx == idx || !on_same_line(&p.bounds, &other.bounds) {
+                continue;
+            }
+            if other.bounds.right <= p.bounds.left + 1.0 {
+                blocked_left = true;
+                break;
+            }
+            let gap = other.bounds.left - p.bounds.right;
+            if gap < 0.6 * p.points {
+                blocked_close_right = true;
+                break;
+            }
+            if p.container.is_some()
+                && other.container == p.container
+                && other.order < p.order
+                && other.text.chars().any(char::is_alphabetic)
+            {
+                follows_same_line_prose = true;
+            }
+            if let Some(first) = other.text.trim_start().chars().next() {
+                if right_first_char.is_none_or(|(x, _)| other.bounds.left < x) {
+                    right_first_char = Some((other.bounds.left, first));
+                }
+            }
+        }
+        if blocked_left || blocked_close_right {
+            continue;
+        }
+        let prose_starts_lower = right_first_char.is_some_and(|(_, c)| c.is_lowercase());
+        candidates.push(MarginNum {
+            piece_idx: idx,
+            value,
+            follows_same_line_prose,
+            prose_starts_lower,
+        });
+    }
+    if candidates.len() < MIN_CHAIN {
+        return;
+    }
+
+    // Sort top-to-bottom and find the longest aligned strictly increasing sequence.
+    candidates.sort_by(|a, b| {
+        pieces[b.piece_idx]
+            .bounds
+            .top
+            .total_cmp(&pieces[a.piece_idx].bounds.top)
+    });
+
+    // Dynamic programming for longest valid increasing chain in an aligned left-margin column.
+    let n = candidates.len();
+    let mut best_len = vec![1usize; n];
+    let mut best_unit = vec![0usize; n];
+    let mut prev_idx = vec![None::<usize>; n];
+    for i in 0..n {
+        let cur = &candidates[i];
+        let cur_b = &pieces[cur.piece_idx].bounds;
+        for j in 0..i {
+            let prev = &candidates[j];
+            let prev_b = &pieces[prev.piece_idx].bounds;
+            if cur.value <= prev.value || cur.value - prev.value > 5 {
+                continue;
+            }
+            if cur_b.top > prev_b.bottom + 0.4 * prev_b.height() {
+                continue;
+            }
+            let aligned = (cur_b.right - prev_b.right).abs() <= ALIGN_TOL
+                || (cur_b.left - prev_b.left).abs() <= ALIGN_TOL;
+            if !aligned {
+                continue;
+            }
+            let cand_len = best_len[j] + 1;
+            let cand_unit = best_unit[j] + usize::from(cur.value == prev.value + 1);
+            if (cand_len, cand_unit) > (best_len[i], best_unit[i]) {
+                best_len[i] = cand_len;
+                best_unit[i] = cand_unit;
+                prev_idx[i] = Some(j);
+            }
+        }
+    }
+    let Some(end) = (0..n).max_by_key(|&i| (best_len[i], best_unit[i])) else {
+        return;
+    };
+    if best_len[end] < MIN_CHAIN || best_unit[end] < MIN_UNIT_STEPS {
+        return;
+    }
+
+    let mut chain: Vec<usize> = Vec::with_capacity(best_len[end]);
+    let mut cur = Some(end);
+    while let Some(i) = cur {
+        chain.push(i);
+        cur = prev_idx[i];
+    }
+    chain.reverse();
+
+    // Require that the sequence actually interrupts prose inside at least one shared P/LBody
+    // container (distinguishing typographic line numbers from numbered lists and form lines).
+    let mut per_container: FastMap<usize, usize> = Default::default();
+    let mut follows_prose_count = 0usize;
+    let mut continuation_count = 0usize;
+    let mut column_right = 0.0f64;
+    for &ci in &chain {
+        let m = &candidates[ci];
+        let p = &pieces[m.piece_idx];
+        column_right = column_right.max(p.bounds.right);
+        if let Some(c) = p.container {
+            *per_container.entry(c).or_default() += 1;
+        }
+        if m.follows_same_line_prose {
+            follows_prose_count += 1;
+        }
+        if m.prose_starts_lower {
+            continuation_count += 1;
+        }
+    }
+    let shared_container_with_prose = per_container.iter().any(|(&container, &count)| {
+        if count < 2 {
+            return false;
+        }
+        let alpha_chars: usize = pieces
+            .iter()
+            .filter(|p| p.container == Some(container) && p.bounds.left > column_right + 2.0)
+            .map(|p| p.text.chars().filter(|c| c.is_alphabetic()).count())
+            .sum();
+        alpha_chars >= 20
+    });
+    if !shared_container_with_prose || (follows_prose_count == 0 && continuation_count < 2) {
+        return;
+    }
+
+    let first = &candidates[chain[0]];
+    let last = &candidates[*chain.last().unwrap()];
+    let mut box_bounds: Option<Bounds> = None;
+    for &ci in &chain {
+        box_bounds = union(box_bounds, pieces[candidates[ci].piece_idx].bounds);
+    }
+    let first_el = pieces[first.piece_idx].element;
+    let count = chain.len();
+    collector.add_issue(
+        "running-header/line-numbers",
+        "Line numbers in the margin are tagged as content; margin line numbers must be artifacts",
+        "warning",
+        standards,
+        Occurrence::at(Some(page.page_number), box_bounds)
+            .in_element(first_el)
+            .about(format!(
+                "Line numbers {}\u{2013}{} ({count} tagged in the margin)",
+                first.value, last.value
+            )),
+    );
 }
 
 /// The size of the largest characters in the body of a page, or 0.

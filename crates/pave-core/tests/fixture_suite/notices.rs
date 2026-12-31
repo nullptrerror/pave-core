@@ -343,3 +343,142 @@ pub fn server_maps() -> Vec<u8> {
     }
     d.finish()
 }
+
+/// Left-margin line numbers tagged inside body `P` and `LBody` elements (interrupting wrapped
+/// sentences instead of being marked as artifacts).
+pub fn line_numbers() -> Vec<u8> {
+    let mut d = basic();
+    let p = d.elem(None, "P");
+    let lines = [
+        (
+            700.0,
+            "1",
+            "A general framework describes how organizations",
+        ),
+        (684.0, "2", "coordinate shared digital trust rules across"),
+        (668.0, "3", "independent public programs without relying on"),
+        (
+            652.0,
+            "4",
+            "a single central operator or proprietary scheme",
+        ),
+        (636.0, "5", "for verifying credentials issued by members."),
+    ];
+    for (y, num, prose) in lines {
+        d.text(p, 0, 90.0, y, 12.0, prose);
+        d.text(p, 0, 56.0, y, 12.0, num);
+    }
+    let list = d.elem(None, "L");
+    let li = d.elem(Some(list), "LI");
+    let body = d.elem(Some(li), "LBody");
+    for (y, num, prose) in [
+        (604.0, "6", "1. Claim: a statement made about a subject by"),
+        (588.0, "7", "an authorized issuer in the trust framework."),
+        (572.0, "8", "2. Credential: one or more verified claims."),
+    ] {
+        d.text(body, 0, 90.0, y, 12.0, prose);
+        d.text(body, 0, 56.0, y, 12.0, num);
+    }
+    d.finish()
+}
+
+/// Valid look-alikes for `running-header/line-numbers` that must stay quiet:
+/// 1. Margin line numbers properly marked as artifacts (transcript style).
+/// 2. Numbered form rows in separate `P` elements.
+/// 3. Bare numbered items in one `P` preceding capitalized list entries.
+/// 4. Row numbers inside a tagged `Table`.
+/// 5. Line numbers inside a tagged `Code` block.
+pub fn line_numbers_controls() -> Vec<u8> {
+    let mut d = basic();
+    // Page 1: artifacted transcript line numbers.
+    let p1 = d.elem(None, "P");
+    for (i, line) in [
+        "The court convened at ten in the morning to",
+        "hear oral argument on the pending appeal.",
+        "Counsel for the petitioner addressed the",
+        "statutory history before turning to the",
+        "standard of review applied below.",
+        "Questions from the bench followed shortly.",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let y = 700.0 - 18.0 * i as f32;
+        d.draw(
+            0,
+            &format!("/Artifact BMC BT /F1 12 Tf 56 {y} Td ({}) Tj ET EMC", i + 1),
+        );
+        d.text(p1, 0, 90.0, y, 12.0, line);
+    }
+
+    // Page 2: numbered form lines in separate elements.
+    let p2 = d.add_page();
+    for (i, label) in [
+        "Wages, salaries, and tips",
+        "Taxable interest income",
+        "Ordinary dividends received",
+        "Individual retirement distributions",
+        "Total taxable pensions and annuities",
+        "Adjusted gross income total",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let y = 700.0 - 18.0 * i as f32;
+        let num_p = d.elem(None, "P");
+        d.text(num_p, p2, 56.0, y, 12.0, &(i + 1).to_string());
+        let lbl_p = d.elem(None, "P");
+        d.text(lbl_p, p2, 90.0, y, 12.0, label);
+    }
+
+    // Page 3: bare hanging-indent numbered items in one P preceding capitalized entries.
+    let p3 = d.add_page();
+    let list_p = d.elem(None, "P");
+    for (i, item) in [
+        "Apples from the northern orchard",
+        "Bananas shipped early this week",
+        "Cherries sorted by ripeness",
+        "Dates packed in small wooden boxes",
+        "Elderberries dried for winter storage",
+        "Figs harvested along the valley",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let y = 700.0 - 18.0 * i as f32;
+        d.text(list_p, p3, 56.0, y, 12.0, &(i + 1).to_string());
+        d.text(list_p, p3, 90.0, y, 12.0, item);
+    }
+
+    // Page 4: row index column inside a tagged Table.
+    let p4 = d.add_page();
+    let table = d.elem(None, "Table");
+    for i in 0..6 {
+        let y = 700.0 - 18.0 * i as f32;
+        let tr = d.elem(Some(table), "TR");
+        let td1 = d.elem(Some(tr), "TD");
+        d.text(td1, p4, 56.0, y, 12.0, &(i + 1).to_string());
+        let td2 = d.elem(Some(tr), "TD");
+        d.text(td2, p4, 90.0, y, 12.0, "Sample table row description text");
+    }
+
+    // Page 5: line numbers inside a tagged Code block.
+    let p5 = d.add_page();
+    let code = d.elem(None, "Code");
+    for (i, stmt) in [
+        "fn main() {",
+        "    let mut total = 0;",
+        "    for value in 1..=5 {",
+        "        total += value;",
+        "    }",
+        "    println!(\"{total}\");",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let y = 700.0 - 18.0 * i as f32;
+        d.text(code, p5, 90.0, y, 10.0, stmt);
+        d.text(code, p5, 56.0, y, 10.0, &(i + 1).to_string());
+    }
+    d.finish()
+}

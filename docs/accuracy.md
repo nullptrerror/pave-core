@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**665 of 684 judged places are right (97.2 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
+**668 of 687 judged places are right (97.2 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -204,6 +204,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `reading-order/upwards` | 8 | 13 | 9 | 1 | 0 | 2 | 0 | 0 |
 | `role-map-meaning/caption` | 1 | 5 | 3 | 0 | 0 | 3 | 0 | 0 |
 | `role-map-meaning/heading` | 8 | 119 | 11 | 2 | 1 | 1 | 0 | 0 |
+| `running-header/line-numbers` | 1 | 39 | 3 | 0 | 0 | 0 | 0 | 0 |
 | `running-header/page-number` | 2 | 2 | 2 | 0 | 0 | 0 | 0 | 0 |
 | `running-header/tagged` | 21 | 332 | 16 | 2 | 0 | 1 | 0 | 0 |
 | `scanned-page/hidden-text` | 2 | 2 | 2 | 0 | 0 | 0 | 0 | 0 |
@@ -286,11 +287,11 @@ The figures above say how often a finding is right. These say how much of what i
 
 <!-- BEGIN pages -->
 
-**PAVE finds 117 of 144 mistakes on the 30 newest pages at their place (81.3 %).** It was 88 (61.1 %) when they were drawn, before a rule could be made for them. For 6 others, it only says that the document has such a mistake. It misses 21. Pages checked by a person: 0.
+**PAVE finds 118 of 144 mistakes on the 30 newest pages at their place (81.9 %).** It was 88 (61.1 %) when they were drawn, before a rule could be made for them. For 6 others, it only says that the document has such a mistake. It misses 20. Pages checked by a person: 0.
 
 | Pages drawn on | Pages | Mistakes | Found when they were drawn | Found now | Found without the place | Missed |
 | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 117 (81.3 %) | 6 | 21 |
+| 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 118 (81.9 %) | 6 | 20 |
 | 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 81 (71.1 %) | 13 | 20 |
 | 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 91 (79.1 %) | 5 | 19 |
 | 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 105 (77.8 %) | 9 | 21 |
@@ -308,12 +309,12 @@ On all these pages:
 | A list has several list tags, or a list in it is not in its item. | 7 | 2 | 0 | 5 |
 | Header cells are tagged as data, or do not say what they belong to. | 31 | 27 | 0 | 4 |
 | A heading tag has the wrong level, or its text is no heading or only a part of one. | 12 | 8 | 0 | 4 |
-| The header or footer of the page, or something else that nobody needs, is read as text. | 11 | 8 | 0 | 3 |
 | The rows or columns of a table are not those that the page shows. | 6 | 3 | 0 | 3 |
 | A table has no table tags. | 5 | 2 | 0 | 3 |
 | Nothing, or only the colour, shows that a text is a link. | 5 | 2 | 0 | 3 |
 | Only the look of a text says something that matters. | 3 | 0 | 0 | 3 |
 | Empty elements stand for the space between the lines. | 48 | 46 | 0 | 2 |
+| The header or footer of the page, or something else that nobody needs, is read as text. | 11 | 9 | 0 | 2 |
 | A tag has another meaning than its content, or none. | 6 | 4 | 0 | 2 |
 | Text is left out for readers. | 6 | 4 | 0 | 2 |
 | The tags do not say where a note starts and ends. | 3 | 1 | 0 | 2 |
@@ -480,9 +481,6 @@ This is the list for the next rules.
 | A heading tag has the wrong level, or its text is no heading or only a part of one. | 1 | [225189.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/225189.pdf), p. 1 | The title has level 3, and an empty heading comes before it. (116 721 429 735) |
 | A heading tag has the wrong level, or its text is no heading or only a part of one. | 2 | [submit-button-js.pdf](https://github.com/w3c/wcag/blob/d319a6c62f7fd585e4bbbf549f07a15bdeadcd71/working-examples/pdf-submit-button/submit-button-js.pdf), p. 1 | “* = required” is no heading. (72 681 127 692)<br>“You will be contacted within a week.” is no heading. (144 452 312 463) |
 | A heading tag has the wrong level, or its text is no heading or only a part of one. | 1 | [Budget in Brief 2020-21 (1).pdf](https://github.com/worldbank/budget-and-expenditure-documents/blob/5ce0a8966d6ab4ec3d2cfa933060d8a6922ed6b1/Malawi/Budget/Initial/2021/Budget%20in%20Brief%202020-21%20(1).pdf), p. 1 | The only heading is empty. (90 715 93 729) |
-| The header or footer of the page, or something else that nobody needs, is read as text. | 1 | [scotus-transcript-p1.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/scotus-transcript-p1.pdf), p. 1 | The page number and the page footer. (264 36 386 69) |
-| The header or footer of the page, or something else that nobody needs, is read as text. | 1 | [PDFBOX-4417-054080.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/merge/PDFBOX-4417-054080.pdf), p. 1 | The page header. (54 741 341 747) |
-| The header or footer of the page, or something else that nobody needs, is read as text. | 1 | [FOR-PUBLIC-REVIEW-PSP-PCTF-Version 1.1.pdf](https://github.com/canada-ca/PCTF-CCP/blob/52a70f4a845ccd28c5fe4abe2eed23654b026b14/Version1_1/Previous_Doc_Versions/FOR-PUBLIC-REVIEW-PSP-PCTF-Version%201.1.pdf), p. 22 | The numbers of the lines are read in the middle of the sentences. (54 305 525 704) |
 | The rows or columns of a table are not those that the page shows. | 1 | [iron-ore-q2-q3-2013.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/Documents/iron-ore-q2-q3-2013.pdf), p. 7 | Each line of a cell is a row of its own. (38 154 561 807) |
 | The rows or columns of a table are not those that the page shows. | 1 | [9789240093362-eng.pdf](https://github.com/WorldHealthOrganization/who-iris/blob/bc7e22c3f6ee56bcf59b4f9a24edfa34df8ab707/uploads/9789240093362-eng/9789240093362-eng.pdf), p. 36 | Four rows have no cell for the symbol, so the name is below “Symbol”. (57 84 539 376) |
 | The rows or columns of a table are not those that the page shows. | 1 | [TechFAR Handbook_2014-08-07.pdf](https://github.com/usds/techfar-hub-website-v3/blob/963cb7aa835bff3556c555f657e73877cd1116f4/tech-far-hub/static/assets/files/TechFAR%20Handbook_2014-08-07.pdf), p. 27 | The cells with the numbers do not say that they are for two rows. (66 124 543 679) |
@@ -497,6 +495,8 @@ This is the list for the next rules.
 | Only the look of a text says something that matters. | 1 | [fpki-common-cp-2501.pdf](https://github.com/GSA/idmanagement.gov/blob/b52f7abb3180c3b1beee0c088aaca10cf5989e30/docs/archived/fpki-common-cp-2501.pdf), p. 3 | Only lines through and under the text say what was removed and added. (72 426 542 615) |
 | Empty elements stand for the space between the lines. | 1 | [xdp_2.0.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/xdp_2.0.pdf), p. 12 | An empty paragraph. (306 36 319 57) |
 | Empty elements stand for the space between the lines. | 1 | [TOME 1 LFR2021.pdf](https://github.com/worldbank/budget-and-expenditure-documents/blob/5ce0a8966d6ab4ec3d2cfa933060d8a6922ed6b1/Madagascar/Budget/Revised/revised%202021/TOME%201%20LFR2021.pdf), p. 19 | An empty paragraph. (42 524 560 543) |
+| The header or footer of the page, or something else that nobody needs, is read as text. | 1 | [scotus-transcript-p1.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/scotus-transcript-p1.pdf), p. 1 | The page number and the page footer. (264 36 386 69) |
+| The header or footer of the page, or something else that nobody needs, is read as text. | 1 | [PDFBOX-4417-054080.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/merge/PDFBOX-4417-054080.pdf), p. 1 | The page header. (54 741 341 747) |
 | A tag has another meaning than its content, or none. | 1 | [complete.pdf](https://github.com/apache/xmlgraphics-fop/blob/4029fff9b470f11e8b7b9ee3dedb28888bf261f8/fop/test/pdf/accessibility/pdf/complete.pdf), p. 5 | The page number is tagged as a quote. (306 201 310 211) |
 | A tag has another meaning than its content, or none. | 1 | [R005_consultazione_ansc.pdf](https://github.com/italia/ansc/blob/852a4564b85a45cdb5f25da24e5df4e18011d619/docs/Caratteristiche_servizi/R005_consultazione_ansc.pdf), p. 1 | The headings, the lists and the table are all in one paragraph. (10 60 832 587) |
 | Text is left out for readers. | 1 | [pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2 | The date from which the rates apply is an artifact. (710 569 825 581) |
@@ -524,6 +524,7 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-31 | warn when left-margin line numbers are tagged inside body prose | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 668 of 668 | 19 of 70 | 118 of 144 | 277 of 364 |
 | 2026-12-30 | [warn when bold numbered list items wrap nested sub-section lists](https://github.com/nullptrerror/pave-core/commit/ae13825) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 665 of 665 | 19 of 70 | 117 of 144 | 277 of 364 |
 | 2026-12-30 | [warn when words are broken into single letters separated by spaces or line breaks](https://github.com/nullptrerror/pave-core/commit/12d5b44) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 663 of 663 | 19 of 70 | 114 of 144 | 277 of 364 |
 | 2026-12-30 | [warn when three or more aligned non-numeric text columns are tagged across rows](https://github.com/nullptrerror/pave-core/commit/c563661) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 661 of 661 | 19 of 70 | 114 of 144 | 277 of 364 |

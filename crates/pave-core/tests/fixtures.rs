@@ -2738,6 +2738,7 @@ fn what_only_a_person_can_judge_is_a_warning() {
         "notice-form-copies",
         "notice-page-number-controls",
         "notice-running-headers-controls",
+        "notice-line-numbers-controls",
     ] {
         assert!(findings_of("running-header", name).is_empty(), "{name}");
     }
@@ -2778,6 +2779,13 @@ fn what_only_a_person_can_judge_is_a_warning() {
     assert_eq!(
         contexts("running-header/page-number", "notice-page-number-bare"),
         [(1, "\"1\"".to_string())]
+    );
+    assert_eq!(
+        contexts("running-header/line-numbers", "notice-line-numbers"),
+        [(
+            1,
+            "Line numbers 1\u{2013}8 (8 tagged in the margin)".to_string()
+        )]
     );
 }
 

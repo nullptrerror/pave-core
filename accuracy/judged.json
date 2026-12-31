@@ -6222,6 +6222,44 @@
         "why": "A term of a glossary. It looks like a heading, and could also be the term of a list. All others on the page have another style."
       }
     ],
+    "running-header/line-numbers": [
+      {
+        "file": "canada-ca/PCTF-CCP/Version1_1/Previous_Doc_Versions/FOR-PUBLIC-REVIEW-PSP-PCTF-Version 1.1.pdf",
+        "page": 30,
+        "bounds": [
+          54,
+          119,
+          72,
+          680
+        ],
+        "element": "Part/P[119]",
+        "is": "right"
+      },
+      {
+        "file": "canada-ca/PCTF-CCP/Version1_1/Previous_Doc_Versions/FOR-PUBLIC-REVIEW-PSP-PCTF-Version 1.1.pdf",
+        "page": 45,
+        "bounds": [
+          54,
+          144,
+          72,
+          652
+        ],
+        "element": "Part/P[190]",
+        "is": "right"
+      },
+      {
+        "file": "canada-ca/PCTF-CCP/Version1_1/Previous_Doc_Versions/FOR-PUBLIC-REVIEW-PSP-PCTF-Version 1.1.pdf",
+        "page": 71,
+        "bounds": [
+          48,
+          96,
+          72,
+          700
+        ],
+        "element": "Part/P[252]",
+        "is": "right"
+      }
+    ],
     "running-header/page-number": [
       {
         "file": "SuffolkLITLab/massaccess/html_output/2020-10-31_22.43/pdfs/Notice_of_Limited_Appearance.pdf",
