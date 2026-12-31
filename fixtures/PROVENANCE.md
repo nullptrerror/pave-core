@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **697**
+Total fixtures: **698**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -114,6 +114,7 @@ Total fixtures: **697**
 | `pdfs/contrast-cmyk-jpeg.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | white text on a light colour in DeviceCMYK and in a CMYK profile fails WCAG 1.4.3 AA with the same ratio on a box and on JPEG images, whether their samples are CMYK or YCCK and whether /Decode turns them around (ISO 32000-1, 7.4.8 and 8.9.5.2) |
 | `pdfs/contrast-color-lost.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | text in a separation colour whose tint transform cannot be read gives text-contrast/not-checked, and none in the colour /None, which paints nothing |
 | `pdfs/contrast-color-space-array.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | light text in a colour space that is an array with only the name DeviceRGB (ISO 32000-1, 8.6.3) fails WCAG 1.4.3 AA |
+| `pdfs/contrast-covered-under-rect-clip.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | light artifact and paragraph text covered by a later opaque rectangle inside an axis-aligned rectangular clip are ignored, while uncovered light text under the same clip is still reported |
 | `pdfs/contrast-direct-shading-pattern.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | white 12 pt text over a rectangle filled with a direct inline Type 2 shading /Pattern dictionary passes WCAG 1.4.3 AA (ISO 32000-1, 8.7.4.2 Table 76) |
 | `pdfs/contrast-direct-shading-resource.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | white 12 pt text over a direct inline Form /Resources /Shading dark axial gradient passes WCAG 1.4.3 AA, while white text over a direct inline page /Resources /Shading light gradient fails (ISO 32000-1, 7.8.3 Table 33 & 8.7.4.3) |
 | `pdfs/contrast-icc-cmyk.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | text in full cyan with the tables of three embedded ICC profiles for CMYK (lut8Type, lut16Type, lutAToBType) |

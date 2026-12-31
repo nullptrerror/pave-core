@@ -560,6 +560,7 @@ fn texts_are_measured_as_they_are_painted() {
         ("contrast-bold-font", &[3.55; 4]),
         ("contrast-invisible-tr3-exempt", &[]),
         ("contrast-artifact", &[]),
+        ("contrast-covered-under-rect-clip", &[1.41]),
         ("contrast-stencil", &[1.61]),
         ("contrast-mesh", &[1.31, 1.31, 1.31, 1.31, 1.31, 1.31, 1.66]),
         ("contrast-mask-backdrop", &[1.66]),
@@ -643,6 +644,11 @@ fn texts_of_annotations_are_measured() {
 fn light_text_in_artifacts_is_pointed_out() {
     let id = "text-contrast/artifact";
     assert_ratios(id, &ratios_of(id, "contrast-artifact"), &[1.41, 1.41, 1.25]);
+    assert_ratios(
+        id,
+        &ratios_of(id, "contrast-covered-under-rect-clip"),
+        &[1.41],
+    );
     assert_eq!(failures("contrast-artifact", "wcag"), [""; 0]);
 }
 

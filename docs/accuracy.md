@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**716 of 734 judged places are right (97.5 %).** Unclear: 24. Not judged yet: 0. No longer reported: 52 wrong and 0 right ones. Checked by a person: 0.
+**716 of 733 judged places are right (97.7 %).** Unclear: 24. Not judged yet: 0. No longer reported: 53 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -229,7 +229,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `table-tagging/paragraphs` | 3 | 28 | 7 | 0 | 0 | 0 | 0 | 0 |
 | `tagged-drawing/no-figure` | 82 | 542 | 17 | 0 | 0 | 2 | 0 | 0 |
 | `tagged-image/no-alternative` | 16 | 66 | 15 | 0 | 0 | 3 | 0 | 0 |
-| `text-contrast/artifact` | 21 | 1770 | 18 | 1 | 0 | 1 | 0 | 0 |
+| `text-contrast/artifact` | 20 | 1767 | 18 | 0 | 0 | 2 | 0 | 0 |
 | `text-contrast/below-aa` | 75 | 3918 | 12 | 0 | 1 | 1 | 0 | 0 |
 | `text-contrast/below-aaa` | 101 | 2989 | 14 | 0 | 0 | 0 | 0 | 0 |
 | `title-quality/looks-generated` | 13 | 13 | 10 | 0 | 0 | 0 | 0 | 0 |
@@ -271,7 +271,6 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | Wrong | `running-header/tagged` | The title of the slide. The titles of the next slides only differ in a number. | [November Innovation Exchange UEI - Nov 18 2021.pdf](https://github.com/GSA/COFFA.gov/blob/b565b609bbaf5dc5879118af9c53dfd8f8a69107/_unpublished/wp-content/2021/11/November%20Innovation%20Exchange%20UEI%20-%20Nov%2018%202021.pdf), p. 15 |
 | Wrong | `running-header/tagged` | The end of the title of the slide. | [2020-08-13 Tell-Us-Once-Prototype-Summary-Report (EN).pdf](https://github.com/canada-ca/ucvdcc/blob/eb172fd073c76ef646e5f3eacc49cbcc29267fd3/docs/2020-08-13%20Tell-Us-Once-Prototype-Summary-Report%20(EN).pdf), p. 24 |
 | Wrong | `table-cells/missing` | A table that was made for tests and has no text for a header. | [table_row-col-span.pdf](https://github.com/apache/xmlgraphics-fop/blob/4029fff9b470f11e8b7b9ee3dedb28888bf261f8/fop/test/pdf/accessibility/pdf/table_row-col-span.pdf), p. 1 |
-| Wrong | `text-contrast/artifact` | An area covers the text, so nobody sees it. | [suivi-et-évaluation-du-programme-eig.pdf](https://github.com/etalab/site-aic-v2/blob/6c0fea967ca285d25128777fd39772502db78478/site/static/img/suivi-et-%C3%A9valuation-du-programme-eig.pdf), p. 5 |
 | Wrong | `url-text/no-link` | The name of an XML namespace, in a sentence about it. | [xdp_2.0.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/xdp_2.0.pdf), p. 9 |
 | Wrong | `url-text/no-link` | An example of an address, which does not exist. | [fpki-profiles-pivi-13.pdf](https://github.com/GSA/idmanagement.gov/blob/b52f7abb3180c3b1beee0c088aaca10cf5989e30/docs/archived/fpki-profiles-pivi-13.pdf), p. 9 |
 | Unclear | `artifact-text/in-body` | The label of a field. The name of the field (`/TU`) says the same, so people hear it. | [Notice_of_Limited_Appearance.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2020-10-31_22.43/pdfs/Notice_of_Limited_Appearance.pdf), p. 1 |
@@ -509,7 +508,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-31 | skip blank all-white full-page images in scanned-page/no-text | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 716 of 716 | 18 of 70 | 132 of 144 | 297 of 364 |
+| 2026-12-31 | omit clip shapes on wide axis-aligned rectangular clips so opaque shapes occlude covered text | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 716 of 716 | 17 of 70 | 132 of 144 | 297 of 364 |
+| 2026-12-31 | [skip blank all-white full-page images in scanned-page/no-text](https://github.com/nullptrerror/pave-core/commit/cd44483) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 716 of 716 | 18 of 70 | 132 of 144 | 297 of 364 |
 | 2026-12-31 | [warn when a Figure element holds a tabular grid of real PDF text](https://github.com/nullptrerror/pave-core/commit/7068104) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 716 of 716 | 19 of 70 | 132 of 144 | 297 of 364 |
 | 2026-12-31 | [warn when a floating side box interrupts uniformly spaced sibling lines](https://github.com/nullptrerror/pave-core/commit/a1410ad) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 708 of 708 | 19 of 70 | 131 of 144 | 296 of 364 |
 | 2026-12-31 | [warn when bold spanning TD group rows are used instead of TH](https://github.com/nullptrerror/pave-core/commit/8da2b8a) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 707 of 707 | 19 of 70 | 131 of 144 | 295 of 364 |

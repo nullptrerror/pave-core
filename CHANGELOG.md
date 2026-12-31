@@ -4,6 +4,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ## Unreleased
 
+- PAVE fixes an inverted axis-aligned rectangular clip check in the content walker so wide rectangular clips no longer attach unnecessary clip outlines; opaque shapes under rectangular clips now accurately occlude covered low-contrast text (`text-contrast/artifact` and `text-contrast/below-aa`) while speeding up page scanning.
 - PAVE no longer flags blank all-white full-page raster images as scanned pages needing OCR (`scanned-page/no-text`), decoding candidate XObject and inline rasters under a bounded byte budget and skipping pages whose covering images are purely white or transparent while still flagging pages with actual scanned content.
 - PAVE warns when a `Figure` element contains a tabular grid of real PDF text (either a multi-row, multi-column aligned grid of cells or an orthogonal ruled grid of horizontal and vertical rules) instead of `Table`, `TR`, `TH`, and `TD` tags (`table-tagging/in-figure`), while leaving charts, flowcharts, diagrams with curves or diagonal arrows, figures with few cells, and normal `Table` elements quiet.
 - PAVE also warns when a floating multi-line side callout box (`Sect`, `Div`, or `Aside`) is anchored mid-sequence between uniformly spaced single-line sibling paragraphs in a horizontally disjoint column while extending vertically below the following line (`reading-order/sidebar`), while leaving side boxes read after the list, notes aligned beside a single line, and boxes at large section breaks quiet.

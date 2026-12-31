@@ -2966,6 +2966,22 @@ mod tests {
     }
 
     #[test]
+    fn axis_aligned_wide_clip_rectangles_omit_clip_shapes() {
+        let shape = "0 0 9 9 re f ";
+        let wide_rect = "0 0 612 792 re W* n ";
+        let narrow_rect = "0 0 1 10 re W* n ";
+        let content = format!("q {wide_rect}{shape}Q q {narrow_rect}{shape}Q q {CLIP}{shape}Q");
+        let (doc, pages) = with_contents(1, |_| content.clone());
+        let page = &load(&doc, &pages)[0];
+        let lengths: Vec<_> = page
+            .leaves
+            .iter()
+            .map(|leaf| leaf.clip_shapes().len())
+            .collect();
+        assert_eq!(lengths, [0, 1, 1]);
+    }
+
+    #[test]
     fn operands_in_arrays_and_dictionaries_take_work() {
         let work = |content: &str| {
             let (doc, pages) = with_contents(1, |_| content.to_string());

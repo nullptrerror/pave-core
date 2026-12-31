@@ -4847,7 +4847,7 @@ impl<'a> Walker<'a> {
                                 !clip_rect_rounds_out([x0, y0, x1, y1])
                             };
                             let rectangle = area_count == 1
-                                && only_area.is_some_and(|a| is_axis_rectangle(a) && (!!narrow(a)));
+                                && only_area.is_some_and(|a| is_axis_rectangle(a) && !narrow(a));
                             if !rectangle
                                 && !shape.is_empty()
                                 && shape.iter().map(Vec::len).sum::<usize>() <= self.outline_cap()

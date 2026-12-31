@@ -594,3 +594,26 @@ pub fn meshes() -> Vec<u8> {
     lines(&mut d, &entries);
     d.finish()
 }
+
+/// Low-contrast artifact and body text covered by an opaque rectangle inside an axis-aligned
+/// rectangular clip must not be reported, while uncovered low-contrast text under the same clip
+/// is still reported.
+pub fn covered_under_rect_clip() -> Vec<u8> {
+    let mut d = basic();
+    let hidden = d.elem(None, "P");
+    let hidden_mcid = d.mcid(hidden, 0);
+    let visible = d.elem(None, "P");
+    let visible_mcid = d.mcid(visible, 0);
+    d.draw(
+        0,
+        &format!(
+            "q 0 0 612 792 re W* n \
+             /Artifact BMC 0.85 g BT /F1 12 Tf 72 600 Td (Draft) Tj ET EMC \
+             /P <</MCID {hidden_mcid}>> BDC 0.85 g BT /F1 12 Tf 72 560 Td (Hidden) Tj ET EMC \
+             q 0 0 612 792 re W* n /Artifact BMC 0.1 g 60 550 240 75 re f EMC Q \
+             /P <</MCID {visible_mcid}>> BDC 0.85 g BT /F1 12 Tf 72 500 Td (Visible) Tj ET EMC \
+             /Artifact BMC 0.85 g BT /F1 12 Tf 72 460 Td (Footer) Tj ET EMC Q"
+        ),
+    );
+    d.finish()
+}
