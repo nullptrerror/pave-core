@@ -1722,3 +1722,124 @@ pub fn out_of_order_controls() -> Vec<u8> {
 
     d.finish()
 }
+
+/// A form with many small field captions (setting a small usual font size) and a single paragraph
+/// combining a centered bold section heading with larger regular-weight multi-line instructions.
+pub fn bold_over_labels() -> Vec<u8> {
+    let mut d = with_bold_font();
+    for i in 0..14 {
+        let lbl = d.elem(None, "P");
+        d.text(
+            lbl,
+            0,
+            72.0,
+            740.0 - 12.0 * i as f32,
+            8.0,
+            "Street Address, City, State, Zip Code",
+        );
+    }
+    let combined = d.elem(None, "P");
+    d.text_in(
+        combined,
+        0,
+        "B",
+        162.0,
+        420.0,
+        11.0,
+        &pdf_str("LIST OF ATTORNEYS AND GUARDIANS"),
+    );
+    d.text(
+        combined,
+        0,
+        104.0,
+        402.0,
+        11.0,
+        "Please list the names of all attorneys and guardians involved in",
+    );
+    d.text(
+        combined,
+        0,
+        104.0,
+        388.0,
+        11.0,
+        "the pending proceedings listed in the section above.",
+    );
+    d.finish()
+}
+
+/// Valid look-alikes when small labels lower the document's usual size: bold emphasis wrapping
+/// mid-sentence inside a paragraph, a short bold colon prompt in its own paragraph, and a
+/// properly tagged heading above larger regular-weight prose.
+pub fn bold_over_labels_controls() -> Vec<u8> {
+    let mut d = with_bold_font();
+    for i in 0..14 {
+        let lbl = d.elem(None, "P");
+        d.text(
+            lbl,
+            0,
+            72.0,
+            740.0 - 12.0 * i as f32,
+            8.0,
+            "Street Address, City, State, Zip Code",
+        );
+    }
+    // 1. Properly tagged heading above 11pt regular prose.
+    let h = d.elem(None, "H1");
+    d.text_in(h, 0, "B", 162.0, 500.0, 11.0, &pdf_str("ATTORNEY DETAILS"));
+    let p1 = d.elem(None, "P");
+    d.text(
+        p1,
+        0,
+        104.0,
+        482.0,
+        11.0,
+        "Please list the names of all attorneys and guardians involved in",
+    );
+    d.text(
+        p1,
+        0,
+        104.0,
+        468.0,
+        11.0,
+        "the pending proceedings listed in the section above.",
+    );
+    // 2. Bold first line running to the right edge with no room for the next word (wrapped prose).
+    let p2 = d.elem(None, "P");
+    d.text_in(
+        p2,
+        0,
+        "B",
+        104.0,
+        420.0,
+        11.0,
+        &pdf_str("All applicants must submit signed forms before the filing date"),
+    );
+    d.text(
+        p2,
+        0,
+        104.0,
+        406.0,
+        11.0,
+        "and retain copies for their own personal records.",
+    );
+    // 3. Regular paragraph with bold text on the second line only.
+    let p3 = d.elem(None, "P");
+    d.text(
+        p3,
+        0,
+        104.0,
+        360.0,
+        11.0,
+        "Provide current mailing details for every person listed in this",
+    );
+    d.text_in(
+        p3,
+        0,
+        "B",
+        104.0,
+        346.0,
+        11.0,
+        &pdf_str("confidential section of the form."),
+    );
+    d.finish()
+}

@@ -241,7 +241,14 @@ fn text_below<'a>(blocks: &'a [Block], at: usize, usual: &Usual) -> Option<&'a B
             }
             return None;
         }
-        if !usual.is_unlike(below) {
+        let is_regular_body = !usual.is_unlike(below)
+            || (block.element == below.element
+                && block.is_bold
+                && !below.is_bold
+                && block.size >= 0.95 * below.size
+                && below.lines >= 2
+                && below.characters >= LEAST_BELOW);
+        if is_regular_body {
             if below.characters >= LEAST_BELOW {
                 if !skipped_columns.is_empty() {
                     let shared = block.bounds.right.min(below.bounds.right)

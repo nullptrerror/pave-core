@@ -372,9 +372,13 @@ impl Block {
         let is_heading = usual.is_unlike(self);
         // The heading of a part can follow that of the whole.
         let is_smaller = is_heading && self.size >= LARGER * line.start.0;
+        // A bold heading line followed by regular-weight body text in the same element even when
+        // small form labels lowered the document's usual font size.
+        let drops_bold =
+            is_heading && self.is_bold && !line.start.1 && self.size >= 0.95 * line.start.0;
         let gap = self.last.bottom - next.bounds.top;
         let changes = match is_heading {
-            true => !starts_unlike(line.start),
+            true => !starts_unlike(line.start) || drops_bold,
             // Or the last words of a sentence are bold.
             false => {
                 let is_end = matches!(self.end[ENDING - 1], '.' | ':' | '?' | '!' | ';' | ')');
@@ -389,7 +393,8 @@ impl Block {
         let clear_gap = gap > 0.8 * next.bounds.height();
         let disjoint_x = self.last.right <= next.bounds.left || next.bounds.right <= self.last.left;
         let separate_banner = is_heading && clear_gap && disjoint_x;
-        let separated = clear_gap || self.last.right + width < right;
+        let centered_above = drops_bold && self.bounds.left > next.bounds.left + 2.0 * self.size;
+        let separated = clear_gap || self.last.right + width < right || centered_above;
         next.bounds.top < self.last.bottom + 0.5 * self.last.height()
             && (is_smaller || separate_banner || changes && separated)
     }

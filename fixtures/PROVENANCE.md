@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **668**
+Total fixtures: **670**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -276,6 +276,8 @@ Total fixtures: **668**
 | `pdfs/heading-text-banner-in-part.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a single Part with a right-aligned bold header above a left-aligned heading, and a full-width paragraph separated by a vertical gap before a bold heading |
 | `pdfs/heading-text-blank-heading.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a heading element with a blank as its text, and a bold paragraph that is a heading |
 | `pdfs/heading-text-bold-in-paragraph.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | headings in bold letters of the size of the text, of which one is a paragraph; and bold paragraphs that are no headings: a label, a name, a date and a line without a text |
+| `pdfs/heading-text-bold-over-labels-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alikes when small labels lower the usual text size: a tagged heading, wrapped bold first-line prose, and mid-paragraph bold text |
+| `pdfs/heading-text-bold-over-labels.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a form with small field labels and a single paragraph combining a centered bold heading with regular-weight multi-line instructions |
 | `pdfs/heading-text-bold-unlike-others.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two large headings, and two bold paragraphs that start a part as well: one above a paragraph, and one with a number; and bold paragraphs that are no headings: a label, a sign, a reference, a line of a title page and the terms of a glossary |
 | `pdfs/heading-text-chapter-banner-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid interior-page display text look-alikes: page with tagged heading, currency statistic and pull quote, repeated three-page banner, bottom-half callout, and side-by-side display cards |
 | `pdfs/heading-text-chapter-banner.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a headed document with a large bold untagged chapter banner on an interior page separated from normal body prose by bold callouts |

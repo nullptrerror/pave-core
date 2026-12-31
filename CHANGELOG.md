@@ -4,6 +4,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ## Unreleased
 
+- PAVE also splits a bold heading line from immediately following regular-weight multi-line body prose inside the same element (`heading-text/in-text`) even when small form captions lower the document's usual text size or the heading is centered above left-aligned prose, while leaving bold lead-ins above single-line labels, smaller bold captions, and regular-weight text quiet.
 - PAVE also warns when an indented continuation or note paragraph sits between two sibling bulleted `L` lists sharing the same bullet character and aligned at the same outer list column (`list-tagging/continuation`), while leaving normal margin paragraphs, colon-ended list introductions, and mismatched bullet styles quiet.
 - PAVE warns when a substantial single-page `Figure` sits visually between two tagged headings in the same horizontal column yet is tagged after the later heading and at least one body block below it (`reading-order/figure-section`), while leaving in-order figures, top-of-page floats, side-column figures, and figures inside tables or notes quiet.
 - PAVE also locates bold multi-word untagged headings in documents without heading tags (`heading-text/in-paragraph`) when their immediate visual body paragraph was tagged earlier in the structure tree, while leaving titled cover pages, short labels, repeated banners, and paragraphs without visual body text below them quiet.

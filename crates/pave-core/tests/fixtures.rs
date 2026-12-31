@@ -2286,6 +2286,18 @@ fn a_heading_has_an_element_of_its_own() {
         findings_of("heading-text", "heading-text-layout-controls"),
         []
     );
+    assert_eq!(
+        contexts(id, "heading-text-bold-over-labels"),
+        [(
+            1,
+            "\"LIST OF ATTORNEYS AND GUARDIANS\" is larger than most of the text, and bold"
+                .to_string()
+        )]
+    );
+    assert_eq!(
+        findings_of("heading-text", "heading-text-bold-over-labels-controls"),
+        []
+    );
 }
 
 /// Side-by-side column headings tagged before their columns and a heading with a short

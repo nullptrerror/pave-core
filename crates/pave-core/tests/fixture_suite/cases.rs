@@ -2413,6 +2413,8 @@ fixtures! { structure;
     "heading-text-split-controls" => "valid look-alikes for split-heading checks: two-column headings, a plain word beside a heading, a mismatched-font prefix, a sentence-ending large paragraph above a heading, and body-sized text above a heading", headings::split_controls;
     "heading-text-untagged-other" => "no heading, and lines in large or bold letters that are none: the text of a figure, a term, a source, a date, names, a sentence, a number, a list, and a line above an address", headings::other;
     "heading-text-in-text" => "headings that are in one element with their text: one in a paragraph, and four in a section without other tags", headings::in_text;
+    "heading-text-bold-over-labels" => "a form with small field labels and a single paragraph combining a centered bold heading with regular-weight multi-line instructions", headings::bold_over_labels;
+    "heading-text-bold-over-labels-controls" => "valid look-alikes when small labels lower the usual text size: a tagged heading, wrapped bold first-line prose, and mid-paragraph bold text", headings::bold_over_labels_controls;
     "heading-text-not-in-text" => "bold lines in an element that are no headings: the start of a sentence, its end, a name with its address, a label, the first row of a table without tags, and the first words of an item", headings::not_in_text;
     "heading-text-title-above-labels" => "a form without headings: its title has only labels below it, and a line in the same element", headings::title_above_labels;
     "heading-text-headers-beside" => "no heading, and the headers of a table without tags beside each other at the top of the page", headings::headers_beside;
