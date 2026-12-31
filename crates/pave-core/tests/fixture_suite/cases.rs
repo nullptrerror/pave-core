@@ -2396,6 +2396,33 @@ fixtures! { structure;
         }
         d.finish()
     };
+    "heading-text-link-covered" => "a standalone large paragraph fully covered by a Link annotation stays quiet for heading-text/in-paragraph while partially linked and unlinked large paragraphs of the same heading style are still flagged", || {
+        let mut d = basic();
+        let h = d.elem(None, "H2");
+        d.text(h, 0, 72.0, 660.0, 16.0, "First part");
+        d.para(None, 0, 640.0, "This is the text of the first part.");
+        let linked = d.elem(None, "P");
+        d.text(linked, 0, 72.0, 590.0, 16.0, "Visit our portal");
+        d.annot(0, dictionary! {
+            "Subtype" => "Link",
+            "Rect" => rect([70.0, 586.0, 220.0, 610.0]),
+            "Contents" => text_string("Visit our portal"),
+            "Border" => vec![0.into(), 0.into(), 0.into()],
+            "A" => dictionary! { "S" => "URI", "URI" => text_string("https://example.org/portal") }
+        }, None);
+        let partial = d.elem(None, "P");
+        d.text(partial, 0, 72.0, 540.0, 16.0, "Public Notice and Guidance");
+        d.annot(0, dictionary! {
+            "Subtype" => "Link",
+            "Rect" => rect([72.0, 536.0, 118.0, 560.0]),
+            "Contents" => text_string("Public"),
+            "Border" => vec![0.into(), 0.into(), 0.into()],
+            "A" => dictionary! { "S" => "URI", "URI" => text_string("https://example.org/notice") }
+        }, None);
+        let plain = d.elem(None, "P");
+        d.text(plain, 0, 72.0, 490.0, 16.0, "Regional Water Outlook");
+        d.finish()
+    };
     "heading-text-not-in-paragraph" => "a paragraph in the size of the only level-3 heading before it, and after two level-2 headings: paragraphs that are larger, partly smaller, a number, and long, and a caption, in the size of the headings", || {
         let mut d = basic();
         let line = |d: &mut Doc, parent, tag: &str, text: &str, y, size| { let e = d.elem(parent, tag); d.text(e, 0, 72.0, y, size, text); e };

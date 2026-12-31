@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**721 of 729 judged places are right (98.9 %).** Unclear: 24. Not judged yet: 0. No longer reported: 62 wrong and 0 right ones. Checked by a person: 0.
+**721 of 728 judged places are right (99.0 %).** Unclear: 24. Not judged yet: 0. No longer reported: 63 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -174,7 +174,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `header-cells/group-row` | 1 | 6 | 3 | 0 | 0 | 0 | 0 | 0 |
 | `header-cells/outside-table` | 1 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
 | `heading-text/in-list` | 23 | 179 | 23 | 0 | 0 | 0 | 0 | 0 |
-| `heading-text/in-paragraph` | 117 | 1154 | 30 | 3 | 4 | 0 | 0 | 0 |
+| `heading-text/in-paragraph` | 117 | 1152 | 30 | 2 | 4 | 1 | 0 | 0 |
 | `heading-text/in-text` | 19 | 66 | 13 | 0 | 1 | 1 | 0 | 0 |
 | `heading-text/paragraph` | 8 | 13 | 10 | 0 | 0 | 2 | 0 | 0 |
 | `heading-text/split` | 10 | 21 | 9 | 0 | 1 | 2 | 0 | 0 |
@@ -258,7 +258,6 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | --- | --- | --- | --- |
 | Wrong | `artifact-text/in-body` | A part of the page footer. | [markers.pdf](https://github.com/apache/xmlgraphics-fop/blob/4029fff9b470f11e8b7b9ee3dedb28888bf261f8/fop/test/pdf/accessibility/pdf/markers.pdf), p. 2 |
 | Wrong | `heading-text/in-paragraph` | Large sample text, and no heading. | [kitchen-sink-accessible.pdf](https://github.com/foliojs/pdfkit/blob/db4c2b7fb85bc59a5371931aedda4e41a567bbc2/examples/kitchen-sink-accessible.pdf), p. 1 |
-| Wrong | `heading-text/in-paragraph` | A link in large type, and no heading. | [kitchen-sink-accessible.pdf](https://github.com/foliojs/pdfkit/blob/db4c2b7fb85bc59a5371931aedda4e41a567bbc2/examples/kitchen-sink-accessible.pdf), p. 4 |
 | Wrong | `heading-text/in-paragraph` | The name of the agency that sends the notice. The title is three lines below. | [PDFBOX-6261-085992.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/org/apache/pdfbox/pdmodel/documentinterchange/logicalstructure/PDFBOX-6261-085992.pdf), p. 1 |
 | Wrong | `role-map-meaning/heading` | The heading style is used for its looks. The text is no heading. | [495712.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/495712.pdf), p. 1 |
 | Wrong | `role-map-meaning/heading` | The heading style is used for its looks. The text is an address. | [495712.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/495712.pdf), p. 1 |
@@ -499,7 +498,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-31 | skip XML namespace URIs introduced in prose in url-text/no-link | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 721 of 721 | 8 of 70 | 132 of 144 | 297 of 364 |
+| 2026-12-31 | skip standalone large paragraphs covered by Link annotations in heading-text/in-paragraph | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 721 of 721 | 7 of 70 | 132 of 144 | 297 of 364 |
+| 2026-12-31 | [skip XML namespace URIs introduced in prose in url-text/no-link](https://github.com/nullptrerror/pave-core/commit/04ffe36) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 721 of 721 | 8 of 70 | 132 of 144 | 297 of 364 |
 | 2026-12-31 | [guard visible-label fields, column-gap headings, logo artifact fonts, and diagram identifier pages](https://github.com/nullptrerror/pave-core/commit/833488f) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 721 of 721 | 9 of 70 | 132 of 144 | 297 of 364 |
 | 2026-12-31 | [skip numbered FAQ headings with clarifying examples and bold checkbox option labels](https://github.com/nullptrerror/pave-core/commit/6d1e5d7) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 718 of 718 | 13 of 70 | 132 of 144 | 297 of 364 |
 | 2026-12-31 | [skip slide display titles and sub-series counters in running-header/tagged](https://github.com/nullptrerror/pave-core/commit/5689d0d) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 717 of 717 | 15 of 70 | 132 of 144 | 297 of 364 |

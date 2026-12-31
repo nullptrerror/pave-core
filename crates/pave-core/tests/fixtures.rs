@@ -2127,6 +2127,13 @@ fn a_title_is_tagged_as_a_heading() {
                 "\"Another title\" looks like an H1 heading",
             ],
         ),
+        (
+            "heading-text-link-covered",
+            vec![
+                "\"Public Notice and Guidance\" looks like an H2 heading",
+                "\"Regional Water Outlook\" looks like an H2 heading",
+            ],
+        ),
         ("heading-text-not-in-paragraph", vec![]),
         (
             "heading-text-title-in-paragraph",

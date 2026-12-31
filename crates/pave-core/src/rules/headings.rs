@@ -13,6 +13,7 @@ use crate::content_model::{union, LeafKind, PageContent};
 use crate::context::ValidationContext;
 use crate::models::{quoted, Bounds, Occurrence};
 use crate::rules::artifacted::text as leaf_text;
+use crate::rules::link_color::link_areas;
 use crate::rules::lists::{start_of_text, trimmed};
 use crate::rules::text::page_by_number;
 use crate::rules::texts::Texts;
@@ -573,8 +574,30 @@ fn untagged_headings(
         let text = start_of_text(model, index, pages, 4 * LONGEST_ALIKE + 4);
         trimmed(&text).chars().nth(LONGEST_ALIKE).is_some()
     };
+    let mut page_links: FastMap<u32, Vec<Bounds>> = FastMap::default();
+    let is_covered_by_link = |index: usize, page_links: &mut FastMap<u32, Vec<Bounds>>| -> bool {
+        let loc = model.location(index);
+        let (Some(pg), Some(b)) = (loc.page_number, loc.bounds.map(Bounds::in_order)) else {
+            return false;
+        };
+        let area = b.width() * b.height();
+        if area <= 0.0 {
+            return false;
+        }
+        let areas = page_links.entry(pg).or_insert_with(|| {
+            page_by_number(pages, pg).map_or_else(Vec::new, |p| link_areas(ctx, p))
+        });
+        areas.iter().any(|l| {
+            let l = l.in_order();
+            let iw = (b.right.min(l.right) - b.left.max(l.left)).max(0.0);
+            let ih = (b.top.min(l.top) - b.bottom.max(l.bottom)).max(0.0);
+            iw * ih >= 0.8 * area
+        })
+    };
     for (index, tenths, first) in titles {
-        if is_larger(tenths) && !is_long(index) || found.contains_key(&index) {
+        if (is_larger(tenths) && !is_long(index) || found.contains_key(&index))
+            && !is_covered_by_link(index, &mut page_links)
+        {
             let tag = model.elements[first].mapped.as_str();
             found.insert(index, format!("looks like an {tag} heading"));
         }
