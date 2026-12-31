@@ -6951,6 +6951,38 @@ fixtures! { place;
     "reading-order-in-paragraph" => "paragraphs whose parts are in the wrong order: a line after the one below it, also on a page with /Rotate 90, and words of a line that come from its end to its start, also in a line that is slanted", paragraphs::wrong_order;
     "reading-order-in-paragraph-other" => "paragraphs in a good order: with a large initial letter, a raised number, a second column, single characters that go up the page, and Hebrew letters from the right to the left", paragraphs::right_order;
     "paragraph-text-split" => "sentences that go on in the next paragraph: on the next page, below a picture, on each line with single and with double spacing, and in the next column", paragraphs::split;
+    "paragraph-text-split-comma" => "a short comma-terminated clause split across two centered paragraphs before its lowercase completing sentence", || {
+        let mut d = basic();
+        let p1 = d.elem(None, "P");
+        d.text(p1, 0, 165.0, 620.0, 14.0, "If you already have the Reader app,");
+        let p2 = d.elem(None, "P");
+        d.text(p2, 0, 151.0, 600.0, 14.0, "click a file in this archive to view it.");
+        d.finish()
+    };
+    "paragraph-text-split-comma-controls" => "valid short comma-terminated paragraphs that must stay quiet: salutation, uppercase continuation, short non-sentence fragment, and short line with room to fit", || {
+        let mut d = basic();
+        // 1. Short salutation (< 4 words)
+        let a1 = d.elem(None, "P");
+        d.text(a1, 0, 72.0, 700.0, 12.0, "Dear applicant,");
+        let a2 = d.elem(None, "P");
+        d.text(a2, 0, 72.0, 684.0, 12.0, "please return the signed form by Monday.");
+        // 2. Comma followed by uppercase start
+        let b1 = d.elem(None, "P");
+        d.text(b1, 0, 165.0, 640.0, 14.0, "If you already have Reader 8,");
+        let b2 = d.elem(None, "P");
+        d.text(b2, 0, 151.0, 620.0, 14.0, "Click a file in this archive to view it.");
+        // 3. Comma followed by a short non-sentence fragment
+        let c1 = d.elem(None, "P");
+        d.text(c1, 0, 165.0, 580.0, 14.0, "If you already have Reader 8,");
+        let c2 = d.elem(None, "P");
+        d.text(c2, 0, 151.0, 560.0, 14.0, "see page two");
+        // 4. Short comma line with ample horizontal room for the next word
+        let d1 = d.elem(None, "P");
+        d.text(d1, 0, 72.0, 520.0, 12.0, "Before opening the file,");
+        let d2 = d.elem(None, "P");
+        d.text(d2, 0, 72.0, 504.0, 12.0, "check that all four attachments are included in the folder today.");
+        d.finish()
+    };
     "paragraph-text-other" => "paragraphs that do not go on: sentences that end, labels, short lines, a word between boxes, web addresses, an index, columns, and texts far below, in another size and in another part", paragraphs::whole;
     "paragraph-text-several" => "elements with two paragraphs that are further from each other than their lines, also with a single line above or below", paragraphs::several;
     "paragraph-text-several-in-parts" => "texts of several paragraphs in other elements than P: in a Sect, in a type that is not standard and goes on on the next page, in an LBody with a raised number, and in a Div with Japanese text", paragraphs::several_in_parts;

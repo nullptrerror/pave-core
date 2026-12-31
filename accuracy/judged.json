@@ -5590,6 +5590,18 @@
         ],
         "element": "Part/Table[64]/TR[7]/TD[5]/P[2]",
         "is": "right"
+      },
+      {
+        "file": "apache/pdfbox/tools/src/test/resources/org/apache/pdfbox/testPDFPackage.pdf",
+        "page": 1,
+        "bounds": [
+          165,
+          61,
+          423,
+          81
+        ],
+        "element": "Document[1]/Article[1]/Story/NormalParagraphStyle[15]",
+        "is": "right"
       }
     ],
     "reading-order/across-columns": [

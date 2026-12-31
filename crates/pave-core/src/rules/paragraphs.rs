@@ -374,6 +374,12 @@ impl<'a> Paragraph<'a> {
         };
         let least = if self.last.is_some() {
             LEAST_OF_LAST
+        } else if text.ends_with(',')
+            && words(&text).take(4).count() == 4
+            && words(&below_text).take(4).count() == 4
+            && ends_sentence(&below_text)
+        {
+            20
         } else {
             LEAST
         };
