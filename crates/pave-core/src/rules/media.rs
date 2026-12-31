@@ -11,10 +11,10 @@
 
 use crate::collector::IssueCollector;
 use crate::context::ValidationContext;
+use crate::fasthash::FastSet;
 use crate::models::{quoted, Bounds, Occurrence};
 use crate::pdf_utils::*;
 use lopdf::{Dictionary, Document, Object};
-use std::collections::HashSet;
 
 const UA: &[&str] = &["pdfua"];
 
@@ -89,8 +89,8 @@ struct Media<'c, 'a> {
     /// Which standards ask a person to look.
     standards: &'static [&'static str],
     /// What has been visited. Shared media are judged once, and loops end.
-    seen: HashSet<(Node, *const Dictionary)>,
-    media: HashSet<*const Object>,
+    seen: FastSet<(Node, *const Dictionary)>,
+    media: FastSet<*const Object>,
     collector: &'c mut IssueCollector,
 }
 
@@ -103,8 +103,8 @@ pub fn check_media(ctx: &ValidationContext, collector: &mut IssueCollector) {
         } else {
             &["wcag"]
         },
-        seen: HashSet::new(),
-        media: HashSet::new(),
+        seen: FastSet::default(),
+        media: FastSet::default(),
         collector,
     };
     if let Some(action) = ctx.catalog.get_opt(b"OpenAction") {

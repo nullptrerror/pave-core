@@ -7,11 +7,11 @@
 use crate::collector::IssueCollector;
 use crate::content_model::PageContent;
 use crate::context::ValidationContext;
+use crate::fasthash::FastMap;
 use crate::models::{quoted, Occurrence};
 use crate::pdf_utils::*;
 use crate::structure_model::{ContentRef, DeclaredParent, LogicalParent, StructureModel};
 use lopdf::ObjectId;
-use std::collections::HashMap;
 
 const UA: &[&str] = &["pdfua"];
 
@@ -176,7 +176,7 @@ pub fn check_structure_tree(
 
     let mut previous_heading: Option<u32> = None;
     let (mut plain_heading, mut numbered_heading, mut mixed_at) = (false, false, None);
-    let mut repeated_plain: HashMap<usize, bool> = HashMap::new();
+    let mut repeated_plain: FastMap<usize, bool> = FastMap::default();
     for index in 0..model.elements.len() {
         let element = &model.elements[index];
 

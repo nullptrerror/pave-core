@@ -7,6 +7,7 @@
 use crate::cmap::{CMap, CMaps};
 use crate::color::{space_from_resource, to_rgb, ColorReading, Space};
 use crate::content_model::{ClipList, Mark, MarkList};
+use crate::fasthash::{FastMap, FastSet};
 use crate::font_values::{simple_widths, CidWidths, FontValues, VerticalWidths};
 use crate::hooks::ColorHooks;
 use crate::leafcode::{RecordBatch, RecordWriter};
@@ -17,7 +18,7 @@ use crate::standard_fonts::*;
 use lopdf::{content::Operations, Dictionary, Document, Object, ObjectDamage, ObjectId};
 use serde_json::{json, Value};
 use std::cell::Cell;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 const MAX_DEPTH: usize = 64;
@@ -195,7 +196,7 @@ fn resolve<'a>(doc: &'a Document, object: &'a Object) -> Result<&'a Object, Stri
     if !matches!(value, Object::Reference(_)) {
         return Ok(value);
     }
-    let mut seen = HashSet::new();
+    let mut seen = FastSet::default();
     seen.insert(first);
     while let Object::Reference(id) = value {
         if seen.len() >= MAX_DEPTH || !seen.insert(*id) {
@@ -1155,7 +1156,7 @@ fn inherited(doc: &Document, page: ObjectId) -> Result<(Option<&Object>, Diction
     let mut output = Dictionary::new();
     let mut resources = None;
     let mut current = page;
-    let mut seen = HashSet::new();
+    let mut seen = FastSet::default();
     loop {
         if seen.len() >= MAX_PAGE_TREE_DEPTH || !seen.insert(current) {
             return Err(error("cyclic or deep page tree"));
@@ -1180,7 +1181,7 @@ fn inherited(doc: &Document, page: ObjectId) -> Result<(Option<&Object>, Diction
 
 fn inherited_resources_owner(doc: &Document, page: ObjectId) -> Option<ResourceOwner> {
     let mut current = page;
-    let mut seen = HashSet::new();
+    let mut seen = FastSet::default();
     loop {
         if seen.len() >= MAX_PAGE_TREE_DEPTH || !seen.insert(current) {
             return None;
@@ -1205,8 +1206,8 @@ fn inherited_resources_owner(doc: &Document, page: ObjectId) -> Option<ResourceO
 fn number_tree(
     doc: &Document,
     value: &Object,
-    output: &mut HashMap<i64, Object>,
-    visited: &mut HashSet<usize>,
+    output: &mut FastMap<i64, Object>,
+    visited: &mut FastSet<usize>,
     depth: usize,
 ) {
     if depth >= MAX_DEPTH || output.len() >= MAX_ITEMS {
@@ -2176,8 +2177,8 @@ impl ObjectState {
 #[derive(Default)]
 struct OcConfig {
     base_off: bool,
-    on: HashSet<ObjectId>,
-    off: HashSet<ObjectId>,
+    on: FastSet<ObjectId>,
+    off: FastSet<ObjectId>,
     /// Whether the content of a group or membership dictionary is hidden.
     hidden: ReadOnce<ObjectId, bool>,
     /// The groups in an array, and how many of them are visible.
@@ -2198,7 +2199,7 @@ impl OcConfig {
             return c;
         };
         c.base_off = d.get_opt(b"BaseState").and_then(|o| o.as_name().ok()) == Some(b"OFF");
-        let ids = |key: &[u8]| -> HashSet<ObjectId> {
+        let ids = |key: &[u8]| -> FastSet<ObjectId> {
             d.get(key)
                 .ok()
                 .and_then(|o| resolve(doc, o).ok())
@@ -2623,7 +2624,7 @@ enum CachedPatternRef {
 
 /// A font's widths and its encoded `fontMetadata`.
 type FontCacheEntry = (Option<std::sync::Arc<FontWidths>>, std::rc::Rc<[u8]>);
-type DocumentFontsCache = HashMap<ObjectId, Option<std::sync::Arc<FontWidths>>>;
+type DocumentFontsCache = FastMap<ObjectId, Option<std::sync::Arc<FontWidths>>>;
 type ColorSpaceCacheEntry = (StateSpace, ColorValues);
 type PatternCacheEntry = Option<(CachedPatternRef, Matrix, Option<std::rc::Rc<[u8]>>)>;
 
@@ -2670,7 +2671,7 @@ enum ExtGStateCacheEntry {
 struct Walker<'a> {
     oc: &'a OcConfig,
     doc: &'a Document,
-    parents: &'a HashMap<i64, Object>,
+    parents: &'a FastMap<i64, Object>,
     /// DeviceCMYK, which the operators `k` and `K` set.
     cmyk: StateSpace,
     leaves: RecordBatch,
@@ -2687,7 +2688,7 @@ struct Walker<'a> {
     stream_unpainted: usize,
     /// Enclosing Form/Image XObject depth hidden by `/OC` (ISO 32000-1, 8.11.3.3).
     xobject_oc_hidden: usize,
-    active_forms: HashSet<ObjectId>,
+    active_forms: FastSet<ObjectId>,
     operations: usize,
     /// Operands of the operations that do not only have numbers, see [`operands`], and as many more
     /// as take the time of what else an operation needs.
@@ -2715,23 +2716,23 @@ struct Walker<'a> {
     color_work: u64,
     /// Whether optional content is hidden, by the address of the dictionary that has the property
     /// and the property's name in it.
-    oc_hidden: HashMap<(usize, Vec<u8>), bool>,
+    oc_hidden: FastMap<(usize, Vec<u8>), bool>,
     /// Per font resource (resources pointer, name): cached widths and metadata record fields.
-    fonts: HashMap<(usize, String), FontCacheEntry>,
+    fonts: FastMap<(usize, String), FontCacheEntry>,
     /// Per indirect font object selected via `ExtGState` `/Font`: cached widths and metadata.
-    fonts_by_id: HashMap<ObjectId, FontCacheEntry>,
+    fonts_by_id: FastMap<ObjectId, FontCacheEntry>,
     /// Last font resource lookup (`(resources_ptr, font_name)` -> entry) for O(1) text show hits.
     last_font: Option<(usize, Option<std::rc::Rc<str>>, FontCacheEntry)>,
     /// Per colour-space resource `(resources_ptr, name)`: cached space, initial color, alpha tag.
-    color_spaces: HashMap<(usize, Vec<u8>), ColorSpaceCacheEntry>,
+    color_spaces: FastMap<(usize, Vec<u8>), ColorSpaceCacheEntry>,
     /// Last colour-space resource lookup for O(1) repeated `cs`/`CS` hits.
     last_cs: Option<(usize, Vec<u8>, ColorSpaceCacheEntry)>,
     /// Per pattern resource `(resources_ptr, name)`: cached `(objectId, matrix, encoded_identity)`.
-    patterns: HashMap<(usize, Vec<u8>), PatternCacheEntry>,
+    patterns: FastMap<(usize, Vec<u8>), PatternCacheEntry>,
     /// Last pattern resource lookup for zero-allocation repeated `scn`/`SCN` hits.
     last_pattern: Option<(usize, Vec<u8>, PatternCacheEntry)>,
     /// Per ExtGState resource `(resources_ptr, name)`: cached graphics state attributes.
-    ext_gstates: HashMap<(usize, Vec<u8>), ExtGStateCacheEntry>,
+    ext_gstates: FastMap<(usize, Vec<u8>), ExtGStateCacheEntry>,
     /// Last ExtGState resource lookup for O(1) repeated `gs` hits.
     last_gs: Option<(usize, Vec<u8>, ExtGStateCacheEntry)>,
     /// Pooled subpath vectors reused across path operators.
@@ -2759,7 +2760,7 @@ struct Walker<'a> {
 impl<'a> Walker<'a> {
     fn new(
         doc: &'a Document,
-        parents: &'a HashMap<i64, Object>,
+        parents: &'a FastMap<i64, Object>,
         reading: &'a DocumentReading,
     ) -> Self {
         Walker {
@@ -2775,7 +2776,7 @@ impl<'a> Walker<'a> {
             clip_bytes: Default::default(),
             stream_unpainted: 0,
             xobject_oc_hidden: 0,
-            active_forms: HashSet::new(),
+            active_forms: FastSet::default(),
             operations: 0,
             operands: 0,
             counted_work: Cell::new(0),
@@ -2789,15 +2790,15 @@ impl<'a> Walker<'a> {
             path_points: 0,
             share: None,
             color_work: 0,
-            oc_hidden: HashMap::new(),
-            fonts: HashMap::new(),
-            fonts_by_id: HashMap::new(),
+            oc_hidden: FastMap::default(),
+            fonts: FastMap::default(),
+            fonts_by_id: FastMap::default(),
             last_font: None,
-            color_spaces: HashMap::new(),
+            color_spaces: FastMap::default(),
             last_cs: None,
-            patterns: HashMap::new(),
+            patterns: FastMap::default(),
             last_pattern: None,
-            ext_gstates: HashMap::new(),
+            ext_gstates: FastMap::default(),
             last_gs: None,
             subpaths: Default::default(),
             codes_scratch: Vec::new(),
@@ -2908,7 +2909,7 @@ impl<'a> Walker<'a> {
         self.operands += 2 * annotations.map_or(0, Vec::len);
         let mut shown = Vec::new();
         let mut other_states = Vec::new();
-        let mut seen_states = HashSet::new();
+        let mut seen_states = FastSet::default();
         for annotation in annotations.into_iter().flatten() {
             let Ok(annotation) = dict(doc, annotation) else {
                 continue;
@@ -2936,7 +2937,7 @@ impl<'a> Walker<'a> {
         // Of the rest, only the fonts matter: once for each form, and also in other states, such as
         // the mark of a check box that is off (ISO 14289-1, 7.21.4.1).
         let rest = shown.split_off(needed);
-        let mut seen_forms = HashSet::new();
+        let mut seen_forms = FastSet::default();
         let mut is_new = |appearance: &Appearance| {
             let form = appearance.form.as_reference();
             appearance.has_fonts && form.map_or(true, |form| seen_forms.insert(form))
@@ -3305,7 +3306,7 @@ impl<'a> Walker<'a> {
         let mut clip_even_odd = false;
         let mut objects = ObjectState::PAGE;
         // Identifiers of marked content that this painting of the stream has used.
-        let mut identifiers: HashSet<i64> = HashSet::new();
+        let mut identifiers: FastSet<i64> = FastSet::default();
         /// Why an operator failed. A `Skip` costs only that operator.
         enum StepErr {
             Skip(String),
@@ -5584,7 +5585,7 @@ fn stream_painted(
     cost.bytes = MAX_BYTES;
     let (bytes, _) = decode_content(stream, MAX_BYTES, share).map_err(error)?;
     cost.bytes = bytes.len();
-    let parents = HashMap::new();
+    let parents = FastMap::default();
     let mut walker = Walker::new(doc, &parents, reading);
     walker.share = share;
     walker.decoded_bytes = bytes.len();
@@ -5778,7 +5779,7 @@ pub(crate) struct Appearances {
 #[derive(Default)]
 pub struct DocumentReading {
     oc: std::sync::OnceLock<OcConfig>,
-    parent_tree: std::sync::OnceLock<HashMap<i64, Object>>,
+    parent_tree: std::sync::OnceLock<FastMap<i64, Object>>,
     fonts: std::sync::Mutex<DocumentFontsCache>,
     pub(crate) font_values: FontValues,
     pub(crate) colors: ColorReading,
@@ -5797,13 +5798,13 @@ impl DocumentReading {
     }
 
     /// The entries of the document's ParentTree by key, as far as they can be read.
-    fn parent_tree(&self, doc: &Document) -> &HashMap<i64, Object> {
+    fn parent_tree(&self, doc: &Document) -> &FastMap<i64, Object> {
         self.parent_tree.get_or_init(|| {
-            let mut parents = HashMap::new();
+            let mut parents = FastMap::default();
             let root = doc.catalog().and_then(|c| c.get(b"StructTreeRoot"));
             let root = root.ok().and_then(|root| dict(doc, root).ok());
             if let Some(tree) = root.and_then(|root| root.get_opt(b"ParentTree")) {
-                number_tree(doc, tree, &mut parents, &mut HashSet::new(), 0);
+                number_tree(doc, tree, &mut parents, &mut FastSet::default(), 0);
             }
             parents
         })
@@ -6227,7 +6228,7 @@ fn checked_page_content(
         doc: &Document,
         o: &Object,
         (joiner, complete): (&mut ContentStreamJoiner, &mut bool),
-        active: &mut HashSet<ObjectId>,
+        active: &mut FastSet<ObjectId>,
         depth: usize,
         share: Option<&PageShare>,
     ) -> Result<(), String> {
@@ -6284,7 +6285,7 @@ fn checked_page_content(
     let (mut joiner, mut complete) = (ContentStreamJoiner::new(), true);
     if let Ok(contents) = doc.get_dictionary(page).map_err(error)?.get(b"Contents") {
         let into = (&mut joiner, &mut complete);
-        collect(doc, contents, into, &mut HashSet::new(), 0, share)?;
+        collect(doc, contents, into, &mut FastSet::default(), 0, share)?;
     }
     Ok((joiner.into_bytes(), complete))
 }
@@ -6598,9 +6599,15 @@ mod tests {
             Some("Operator 'Tj' has operand 1 of the wrong type; expected string")
         );
         let twice = dictionary! {"Nums"=>vec![1.into(),2.into(),1.into(),3.into(),"x".into(),4.into(),5.into()]};
-        let mut entries = HashMap::new();
-        number_tree(&doc, &twice.into(), &mut entries, &mut HashSet::new(), 0);
-        assert_eq!(entries, HashMap::from([(1, 2.into())]));
+        let mut entries = FastMap::default();
+        number_tree(
+            &doc,
+            &twice.into(),
+            &mut entries,
+            &mut FastSet::default(),
+            0,
+        );
+        assert_eq!(entries, FastMap::from_iter([(1, 2.into())]));
     }
     #[test]
     fn text_leaves_name_their_font_and_use_standard_widths() {

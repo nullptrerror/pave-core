@@ -1216,7 +1216,7 @@ fn median_ratio(
         }
     }
     let ratios = &mut ratios[..count];
-    ratios.sort_by(|a, b| a.total_cmp(b));
+    ratios.sort_by(f64::total_cmp);
     ratios.get(count / 2).copied()
 }
 

@@ -4,8 +4,6 @@
 //! The text of a document in the order of its tags, cut where another paragraph starts or where the
 //! letters say that something else does. For the rules about text that is tagged as something else.
 
-use std::collections::BTreeMap;
-
 use crate::content_model::{union, LeafKind, PageContent};
 use crate::fasthash::{FastMap, FastSet};
 use crate::models::Bounds;
@@ -158,11 +156,19 @@ fn read_string<'a>(
     Some((characters, end))
 }
 
+fn add_count<K: PartialEq>(counts: &mut Vec<(K, usize)>, key: K, delta: usize) {
+    if let Some((_, count)) = counts.iter_mut().find(|(k, _)| *k == key) {
+        *count += delta;
+    } else {
+        counts.push((key, delta));
+    }
+}
+
 fn lines(model: &StructureModel, pages: &[PageContent]) -> (Vec<Line>, Usual) {
     let mut lines: Vec<Line> = Vec::new();
     // How many characters have a size, in tenths, and are bold or not.
-    let mut styles: BTreeMap<(i64, bool), usize> = BTreeMap::new();
-    let mut colors: FastMap<[u8; 3], usize> = FastMap::default();
+    let mut styles: Vec<((i64, bool), usize)> = Vec::new();
+    let mut colors: Vec<([u8; 3], usize)> = Vec::new();
     let mut bold: FastMap<usize, bool> = FastMap::default();
     let mut last_link_marks: Option<(*const std::sync::Arc<crate::content_model::Mark>, bool)> =
         None;
@@ -233,9 +239,9 @@ fn lines(model: &StructureModel, pages: &[PageContent]) -> (Vec<Line>, Usual) {
                     }
                 });
                 let tenths = (10.0 * size).round() as i64;
-                *styles.entry((tenths, is_bold)).or_default() += characters;
+                add_count(&mut styles, (tenths, is_bold), characters);
                 if let Some(rgb) = color {
-                    *colors.entry(rgb).or_default() += characters;
+                    add_count(&mut colors, rgb, characters);
                 }
                 if let Some((_, last)) = beside {
                     last.bounds = union(Some(last.bounds), bounds).unwrap_or(bounds);
@@ -282,12 +288,12 @@ fn lines(model: &StructureModel, pages: &[PageContent]) -> (Vec<Line>, Usual) {
             }
         }
     });
-    let total_chars: usize = styles.values().sum();
+    let total_chars: usize = styles.iter().map(|(_, count)| *count).sum();
     if total_chars < 200 {
         // When almost all body text sits inside layout tables (skipped by `each_sequence`),
         // infer the document's usual text style from all non-artifact text leaves.
-        let mut page_styles: BTreeMap<(i64, bool), usize> = BTreeMap::new();
-        let mut page_colors: FastMap<[u8; 3], usize> = FastMap::default();
+        let mut page_styles: Vec<((i64, bool), usize)> = Vec::new();
+        let mut page_colors: Vec<([u8; 3], usize)> = Vec::new();
         for page in pages {
             for leaf in page
                 .leaves
@@ -308,24 +314,25 @@ fn lines(model: &StructureModel, pages: &[PageContent]) -> (Vec<Line>, Usual) {
                     .or_insert_with(|| is_bold_font(model.doc, leaf));
                 let is_bold = is_bold || is_drawn_bold(leaf, size);
                 let tenths = (10.0 * size).round() as i64;
-                *page_styles.entry((tenths, is_bold)).or_default() += chars;
+                add_count(&mut page_styles, (tenths, is_bold), chars);
                 if let Some(rgb) = leaf.raw.get_rgb("fillColor").map(quantize_rgb) {
-                    *page_colors.entry(rgb).or_default() += chars;
+                    add_count(&mut page_colors, rgb, chars);
                 }
             }
         }
-        if page_styles.values().sum::<usize>() > total_chars {
+        if page_styles.iter().map(|(_, count)| *count).sum::<usize>() > total_chars {
             styles = page_styles;
             colors = page_colors;
         }
     }
-    let most = styles.iter().max_by_key(|(_, &count)| count);
-    let (size, is_bold) = most.map_or((f64::MAX, true), |(&(tenths, is_bold), _)| {
+    // Tie-break on `(count, (tenths, is_bold))` to match BTreeMap::iter().max_by_key order.
+    let most = styles.iter().max_by_key(|&(k, count)| (*count, *k));
+    let (size, is_bold) = most.map_or((f64::MAX, true), |&((tenths, is_bold), _)| {
         (tenths as f64 / 10.0, is_bold)
     });
     let color = colors
         .into_iter()
-        .max_by_key(|&(_, count)| count)
+        .max_by_key(|&(rgb, count)| (count, rgb))
         .map(|(rgb, _)| rgb);
     (
         lines,

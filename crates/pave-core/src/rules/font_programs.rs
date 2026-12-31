@@ -57,7 +57,6 @@ struct UsedFont<'a> {
     /// Unless it is a direct object.
     id: Option<Arc<str>>,
     codes: Vec<UsedCode>,
-    index: FastMap<u32, usize>,
 }
 
 /// A finding for one font.
@@ -449,9 +448,27 @@ fn value(text: &str) -> String {
 
 /// Every font that text is shown with, and the codes it is used for, in the order of the document.
 fn used_fonts<'a>(doc: &'a Document, pages: &[PageContent]) -> Vec<UsedFont<'a>> {
+    struct CodeIndex {
+        small_index: [u32; 256],
+        small_painted: [u64; 4],
+        extra: FastMap<u32, u32>,
+    }
+    impl CodeIndex {
+        fn new() -> Self {
+            Self {
+                small_index: [u32::MAX; 256],
+                small_painted: [0; 4],
+                extra: FastMap::default(),
+            }
+        }
+    }
+    const PAINTED_BIT: u32 = 1 << 31;
+
     let mut fonts: Vec<UsedFont> = Vec::new();
+    let mut indices: Vec<CodeIndex> = Vec::new();
     let mut by_id: FastMap<Arc<str>, Option<usize>> = FastMap::default();
     let mut by_address: FastMap<usize, usize> = FastMap::default();
+    let mut last_id: Option<(*const str, Option<usize>)> = None;
     let mut page_ids = None;
     for (p, page) in pages.iter().enumerate() {
         for (l, leaf) in page.texts() {
@@ -463,19 +480,41 @@ fn used_fonts<'a>(doc: &'a Document, pages: &[PageContent]) -> Vec<UsedFont<'a>>
                     font,
                     id: leaf.font_object.clone(),
                     codes: Vec::new(),
-                    index: FastMap::default(),
                 });
+                indices.push(CodeIndex::new());
                 fonts.len() - 1
             };
             let at = match &leaf.font_object {
-                Some(id) => match by_id.get(id) {
-                    Some(at) => *at,
-                    None => {
-                        let at = font_by_id(doc, id).map(&mut add);
-                        by_id.insert(id.clone(), at);
-                        at
+                Some(id) => {
+                    let ptr = Arc::as_ptr(id);
+                    if let Some((prev, cached)) = last_id {
+                        if std::ptr::eq(prev, ptr) {
+                            cached
+                        } else {
+                            let found = match by_id.get(id) {
+                                Some(&at) => at,
+                                None => {
+                                    let at = font_by_id(doc, id).map(&mut add);
+                                    by_id.insert(id.clone(), at);
+                                    at
+                                }
+                            };
+                            last_id = Some((ptr, found));
+                            found
+                        }
+                    } else {
+                        let found = match by_id.get(id) {
+                            Some(&at) => at,
+                            None => {
+                                let at = font_by_id(doc, id).map(&mut add);
+                                by_id.insert(id.clone(), at);
+                                at
+                            }
+                        };
+                        last_id = Some((ptr, found));
+                        found
                     }
-                },
+                }
                 None => {
                     let page_ids = page_ids.get_or_insert_with(|| doc.get_pages());
                     let page_id = page_ids.get(&page.page_number).copied();
@@ -489,21 +528,58 @@ fn used_fonts<'a>(doc: &'a Document, pages: &[PageContent]) -> Vec<UsedFont<'a>>
             let Some(at) = at else {
                 continue;
             };
-            let UsedFont { codes, index, .. } = &mut fonts[at];
+            let codes = &mut fonts[at].codes;
+            let idx = &mut indices[at];
             let painted = !invisible(leaf);
             for (s, glyphs) in leaf.strings.iter().enumerate() {
-                for glyph in glyphs.unwrap_or_default() {
-                    let place = (p, l, s);
-                    let i = *index.entry(glyph.code).or_insert_with(|| {
+                let Some(glyphs) = glyphs else {
+                    continue;
+                };
+                let place = (p, l, s);
+                for glyph in glyphs {
+                    let code = glyph.code;
+                    if code < 256 {
+                        let c = code as usize;
+                        let bit = 1u64 << (c & 63);
+                        let word = &mut idx.small_painted[c >> 6];
+                        if painted {
+                            if (*word & bit) != 0 {
+                                continue;
+                            }
+                            *word |= bit;
+                            let slot = &mut idx.small_index[c];
+                            if *slot == u32::MAX {
+                                *slot = codes.len() as u32;
+                                codes.push(UsedCode {
+                                    code,
+                                    place,
+                                    painted: Some(place),
+                                });
+                            } else {
+                                codes[*slot as usize].painted = Some(place);
+                            }
+                        } else if idx.small_index[c] == u32::MAX {
+                            idx.small_index[c] = codes.len() as u32;
+                            codes.push(UsedCode {
+                                code,
+                                place,
+                                painted: None,
+                            });
+                        }
+                    } else if let Some(entry) = idx.extra.get_mut(&code) {
+                        if painted && (*entry & PAINTED_BIT) == 0 {
+                            codes[*entry as usize].painted = Some(place);
+                            *entry |= PAINTED_BIT;
+                        }
+                    } else {
+                        let pos = codes.len() as u32;
                         codes.push(UsedCode {
-                            code: glyph.code,
+                            code,
                             place,
-                            painted: None,
+                            painted: painted.then_some(place),
                         });
-                        codes.len() - 1
-                    });
-                    if painted && codes[i].painted.is_none() {
-                        codes[i].painted = Some(place);
+                        idx.extra
+                            .insert(code, if painted { pos | PAINTED_BIT } else { pos });
                     }
                 }
             }

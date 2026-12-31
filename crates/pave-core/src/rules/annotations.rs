@@ -7,6 +7,7 @@
 
 use crate::collector::IssueCollector;
 use crate::context::ValidationContext;
+use crate::fasthash::{FastMap, FastSet};
 use crate::models::{quoted, Bounds, Occurrence};
 use crate::pdf_utils::*;
 use crate::role_map::Standard;
@@ -15,7 +16,6 @@ use crate::rules::placeholder::{is_bare_number_name, is_no_name};
 use crate::structure_model::{Above, Node, StructureModel};
 use crate::walker::{paints_content, DocumentReading, PaintCost};
 use lopdf::{Dictionary, Object};
-use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 const ALL: &[&str] = &["pdfua", "wcag", "quality"];
@@ -35,7 +35,7 @@ pub fn is_type(doc: &lopdf::Document, annotation: &Dictionary, subtype: &[u8]) -
 struct PrinterMarks {
     /// Whether an appearance paints anything but artifacts, if it can be read. Marks often share
     /// one.
-    judged: HashMap<lopdf::ObjectId, Option<bool>>,
+    judged: FastMap<lopdf::ObjectId, Option<bool>>,
     reading: DocumentReading,
     /// The work so far, in bytes and operations.
     work: usize,
@@ -95,7 +95,7 @@ pub fn check_annotations(
         super::toci::entry_targets(model, ctx.catalog)
             .filter(|(.., target)| target.is_none())
             .map(|(_, _, a, _)| std::ptr::from_ref(a))
-            .collect::<HashSet<_>>()
+            .collect::<FastSet<_>>()
     });
     for (&page_number, &page_id) in &ctx.pages {
         let Some(page) = ctx
@@ -493,7 +493,7 @@ fn button_caption<'a>(ctx: &ValidationContext<'a>, widget: &'a Dictionary) -> Op
 #[derive(Default)]
 struct Widgets<'a> {
     all: Vec<&'a Dictionary>,
-    page_of: HashMap<*const Dictionary, (u32, lopdf::ObjectId)>,
+    page_of: FastMap<*const Dictionary, (u32, lopdf::ObjectId)>,
 }
 
 impl<'a> Widgets<'a> {
@@ -545,7 +545,7 @@ pub fn check_form_fields(
     collector: &mut IssueCollector,
 ) {
     let widgets = Widgets::new(ctx);
-    let mut seen = HashSet::new();
+    let mut seen = FastSet::default();
     for field in listed_fields(ctx, &mut seen) {
         check_field_name(ctx, model, &widgets, &field, collector);
     }
@@ -558,7 +558,7 @@ pub fn check_form_fields(
 /// in the tree is added to `seen`.
 fn listed_fields<'a>(
     ctx: &ValidationContext<'a>,
-    seen: &mut HashSet<*const Dictionary>,
+    seen: &mut FastSet<*const Dictionary>,
 ) -> Vec<Field<'a>> {
     let form = get_dict_entry(ctx.doc, ctx.catalog, b"AcroForm");
     let form = form.and_then(|form| get_dict(ctx.doc, form));
@@ -617,10 +617,10 @@ fn listed_fields<'a>(
 fn unlisted_fields<'a>(
     ctx: &ValidationContext<'a>,
     widgets: &Widgets<'a>,
-    seen: &HashSet<*const Dictionary>,
+    seen: &FastSet<*const Dictionary>,
 ) -> Vec<Field<'a>> {
     let mut fields: Vec<Field> = Vec::new();
-    let mut place_of: HashMap<*const Dictionary, usize> = HashMap::new();
+    let mut place_of: FastMap<*const Dictionary, usize> = FastMap::default();
     for &widget in &widgets.all {
         if seen.contains(&std::ptr::from_ref(widget)) || !widgets.is_shown(ctx, widget) {
             continue;

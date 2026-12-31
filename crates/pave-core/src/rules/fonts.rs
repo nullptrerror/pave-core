@@ -14,7 +14,7 @@ use crate::models::{quoted, Occurrence};
 use crate::pdf_utils::*;
 use crate::rules::font_programs::{check_font_programs, OtherLetters};
 use lopdf::{Document, ObjectId};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 
 const UA: &[&str] = &["pdfua"];
@@ -237,14 +237,14 @@ pub fn check_fonts(
 /// Checks whether a font program is embedded per ISO 14289-1, 7.21.4.1 and ISO 32000-1, 9.9.
 /// A Type 3 font is embedded if the fonts that its glyphs use are.
 pub fn font_embedded(doc: &Document, font: &lopdf::Dictionary) -> bool {
-    is_embedded(doc, font, &mut HashSet::new())
+    is_embedded(doc, font, &mut FastSet::default())
 }
 
 /// `seen` holds the fonts that are judged already or being judged. Type 3 fonts can use each other.
 fn is_embedded<'a>(
     doc: &'a Document,
     font: &'a lopdf::Dictionary,
-    seen: &mut HashSet<*const lopdf::Dictionary>,
+    seen: &mut FastSet<*const lopdf::Dictionary>,
 ) -> bool {
     const MOST_NESTED: usize = 256;
     if seen.len() >= MOST_NESTED || !seen.insert(font) {

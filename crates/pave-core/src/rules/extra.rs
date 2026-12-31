@@ -6,12 +6,12 @@
 
 use crate::collector::IssueCollector;
 use crate::context::ValidationContext;
+use crate::fasthash::FastSet;
 use crate::models::{Bounds, Occurrence};
 use crate::pdf_utils::*;
 use crate::role_map::Standard;
 use crate::structure_model::{LogicalParent, StructureModel};
 use lopdf::{Dictionary, Object};
-use std::collections::HashSet;
 
 const UA_WCAG: &[&str] = &["pdfua", "wcag"];
 const UA: &[&str] = &["pdfua"];
@@ -50,12 +50,12 @@ pub fn check_file_specifications(
     collector: &mut IssueCollector,
 ) {
     const CHECK: &str = "embedded-file-name";
-    let mut invalid_types: HashSet<Option<lopdf::ObjectId>> = HashSet::new();
+    let mut invalid_types: FastSet<Option<lopdf::ObjectId>> = FastSet::default();
     let mut level: Vec<(Option<lopdf::ObjectId>, &Object)> = Vec::new();
     let mut next: Vec<(Option<lopdf::ObjectId>, &Object)> = Vec::new();
     let dense_limit = (doc.max_id as usize).min(1 << 22);
     let mut seen_gen0: Vec<u64> = vec![0u64; (dense_limit + 64) >> 6];
-    let mut seen_other: crate::fasthash::FastSet<lopdf::ObjectId> = Default::default();
+    let mut seen_other: FastSet<lopdf::ObjectId> = Default::default();
     let root_owned = doc
         .trailer
         .get_opt(b"Root")
@@ -70,7 +70,7 @@ pub fn check_file_specifications(
     fn mark_seen(
         id: lopdf::ObjectId,
         seen_gen0: &mut [u64],
-        seen_other: &mut crate::fasthash::FastSet<lopdf::ObjectId>,
+        seen_other: &mut FastSet<lopdf::ObjectId>,
     ) -> bool {
         if id.1 == 0 {
             let word = (id.0 as usize) >> 6;
@@ -102,7 +102,7 @@ pub fn check_file_specifications(
         owner: Option<lopdf::ObjectId>,
         obj: &'a Object,
         seen_gen0: &mut [u64],
-        seen_other: &mut crate::fasthash::FastSet<lopdf::ObjectId>,
+        seen_other: &mut FastSet<lopdf::ObjectId>,
     ) {
         match obj {
             Object::Reference(id) => {

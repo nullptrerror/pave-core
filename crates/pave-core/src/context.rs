@@ -1,11 +1,12 @@
 // Copyright 2026 Matias Miranda Noriega (NullPtrError)
 // SPDX-License-Identifier: MPL-2.0
 
+use crate::fasthash::{FastMap, FastSet};
 use crate::hooks::{DefaultHooks, ScanHooks};
 use crate::pdf_utils::*;
 use crate::role_map::{structure_type, type_name, RoleMap};
 use lopdf::{Dictionary, Document, Object, ObjectId};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::BTreeMap;
 
 static DEFAULT_HOOKS: DefaultHooks = DefaultHooks;
 
@@ -14,14 +15,14 @@ pub struct ValidationContext<'a> {
     pub catalog: &'a Dictionary,
     pub pages: BTreeMap<u32, ObjectId>,
     /// The pages whose annotations are not read, by the address of their dictionaries.
-    unread_annotations: HashSet<usize>,
+    unread_annotations: FastSet<usize>,
     pub role_map: RoleMap,
     /// The part of PDF/UA that the file is checked against: 2 if its metadata names it, else 1.
     pub part: u32,
     pub struct_tree_root_id: Option<ObjectId>,
     pub struct_tree_root: Option<&'a Dictionary>,
     /// ParentTree entries read regardless of `/Limits` and key order (`number_tree_entries`).
-    parent_entries: HashMap<i64, &'a Object>,
+    parent_entries: FastMap<i64, &'a Object>,
     /// Reason the ParentTree is not a valid number tree (ISO 32000-1, 7.9.7), if defective.
     pub parent_tree_defect: Option<String>,
     /// Active scan hooks supplying optional overrides.
@@ -33,8 +34,8 @@ pub struct ValidationContext<'a> {
 fn number_tree_entries<'a>(
     doc: &'a Document,
     node: &'a Dictionary,
-    out: &mut HashMap<i64, &'a Object>,
-    visited: &mut HashSet<usize>,
+    out: &mut FastMap<i64, &'a Object>,
+    visited: &mut FastSet<usize>,
     depth: usize,
 ) {
     if depth > 32 || !visited.insert(node as *const Dictionary as usize) {
@@ -66,7 +67,7 @@ fn number_tree_defect(
     node: &Dictionary,
     root: bool,
     last: &mut Option<i64>,
-    visited: &mut HashSet<usize>,
+    visited: &mut FastSet<usize>,
     depth: usize,
 ) -> Result<Option<(i64, i64)>, &'static str> {
     if depth > 32 {
@@ -162,7 +163,8 @@ impl<'a> ValidationContext<'a> {
             }
         }
 
-        let mut role_map: HashMap<String, String> = HashMap::new();
+        let mut role_map: std::collections::HashMap<String, String> =
+            std::collections::HashMap::new();
         if let Some(st_dict) = struct_tree_root {
             if let Some(rm_obj) = get_dict_entry(doc, st_dict, b"RoleMap") {
                 if let Some(rm_dict) = get_dict(doc, rm_obj) {
@@ -189,11 +191,12 @@ impl<'a> ValidationContext<'a> {
         let tree = struct_tree_root
             .and_then(|r| get_dict_entry(doc, r, b"ParentTree"))
             .and_then(|t| get_dict(doc, t));
-        let mut parent_entries = HashMap::new();
+        let mut parent_entries = FastMap::default();
         let mut parent_tree_defect = None;
         if let Some(tree) = tree {
-            number_tree_entries(doc, tree, &mut parent_entries, &mut HashSet::new(), 0);
-            let checked = number_tree_defect(doc, tree, true, &mut None, &mut HashSet::new(), 0);
+            number_tree_entries(doc, tree, &mut parent_entries, &mut FastSet::default(), 0);
+            let checked =
+                number_tree_defect(doc, tree, true, &mut None, &mut FastSet::default(), 0);
             parent_tree_defect = checked.err().map(str::to_string);
         }
 

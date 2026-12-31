@@ -8,12 +8,12 @@
 
 use crate::collector::IssueCollector;
 use crate::context::ValidationContext;
+use crate::fasthash::{FastMap, FastSet};
 use crate::models::{quoted, Bounds, Occurrence};
 use crate::pdf_utils::*;
 use crate::rules::annotations::is_type;
 use crate::rules::media::FILM;
 use lopdf::{Dictionary, Object};
-use std::collections::{HashMap, HashSet};
 
 const WCAG: &[&str] = &["wcag"];
 const QUALITY: &[&str] = &["quality"];
@@ -183,12 +183,12 @@ fn code_of(text: &[u8]) -> Vec<u8> {
 struct Actions<'c, 'a> {
     ctx: &'c ValidationContext<'a>,
     /// What has been read of scripts and of actions. Fields often share one.
-    scripts: HashMap<*const Object, Calls>,
-    effects: HashMap<*const Object, Effects>,
+    scripts: FastMap<*const Object, Calls>,
+    effects: FastMap<*const Object, Effects>,
     /// How many bytes of scripts in streams may still be read.
     budget: usize,
     /// The fields whose actions have been judged. The widgets of a field share them.
-    fields: HashSet<*const Dictionary>,
+    fields: FastSet<*const Dictionary>,
 }
 
 impl<'a> Actions<'_, 'a> {
@@ -225,7 +225,7 @@ impl<'a> Actions<'_, 'a> {
             return *effects;
         }
         let mut stack = vec![first];
-        let mut seen = HashSet::new();
+        let mut seen = FastSet::default();
         while let Some(object) = stack.pop() {
             let Some(action) = get_dict(doc, object) else {
                 // `/Next` holds one action or an array of them.
@@ -384,10 +384,10 @@ pub fn check_actions(ctx: &ValidationContext, collector: &mut IssueCollector) {
     let doc = ctx.doc;
     let mut actions = Actions {
         ctx,
-        scripts: HashMap::new(),
-        effects: HashMap::new(),
+        scripts: FastMap::default(),
+        effects: FastMap::default(),
         budget: ALL_SCRIPT_BYTES,
-        fields: HashSet::new(),
+        fields: FastSet::default(),
     };
     let other = |_: &[u8]| Start::Other;
     let document = Occurrence::document;

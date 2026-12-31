@@ -22,17 +22,33 @@ homepage = "https://pave.nxf.ai"
 lto = "thin"
 codegen-units = 1
 
-# Rare image decoders and XML metadata parser stay at `"s"`, while strictly cold
-# secondary decoders, PDF encryption/PRNG helpers, and WASM glue crates use `"z"`
-# to cut WebAssembly binary size without affecting hot native scan paths.
+# JPEG2000 stays at `"s"` to preserve native decode throughput on JPX-heavy
+# PDFs, while rarer image decoders, XML metadata, legacy text encodings, PDF
+# encryption/PRNG helpers, and WASM glue crates use `"z"` to cut WebAssembly
+# binary size without affecting hot native scan paths.
 [profile.release.package.hayro-jbig2]
-opt-level = "s"
+opt-level = "z"
 
 [profile.release.package.hayro-jpeg2000]
 opt-level = "s"
 
 [profile.release.package.roxmltree]
-opt-level = "s"
+opt-level = "z"
+
+[profile.release.package.encoding_rs]
+opt-level = "z"
+
+[profile.release.package.rangemap]
+opt-level = "z"
+
+[profile.release.package.tinyvec]
+opt-level = "z"
+
+[profile.release.package.log]
+opt-level = "z"
+
+[profile.release.package.thiserror]
+opt-level = "z"
 
 [profile.release.package.hayro-ccitt]
 opt-level = "z"

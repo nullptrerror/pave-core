@@ -15,7 +15,7 @@ use crate::rules::artifacted::{body, intersects};
 use crate::rules::link_color::link_areas;
 use crate::rules::lists::{start_of_text, trimmed};
 use crate::rules::readable::is_shown;
-use crate::rules::text::page_by_number;
+use crate::rules::text::{page_by_number, page_index_by_number};
 use crate::rules::texts::{same_rgb, Block, Texts, Usual, LONGEST, PLAIN, SMALLER};
 use crate::rules::type_names::is_heading_name;
 use crate::structure_model::{ContentRef, StructureModel};
@@ -384,8 +384,8 @@ fn has_multiple_rows(model: &StructureModel, table: usize) -> bool {
 struct UnderlineCache<'a> {
     ctx: &'a ValidationContext<'a>,
     pages: &'a [PageContent],
-    lines: FastMap<u32, Option<Vec<Bounds>>>,
-    links: FastMap<u32, Vec<Bounds>>,
+    lines: Vec<Option<Option<Vec<Bounds>>>>,
+    links: Vec<Option<Vec<Bounds>>>,
 }
 
 impl<'a> UnderlineCache<'a> {
@@ -393,8 +393,8 @@ impl<'a> UnderlineCache<'a> {
         Self {
             ctx,
             pages,
-            lines: FastMap::default(),
-            links: FastMap::default(),
+            lines: Vec::new(),
+            links: Vec::new(),
         }
     }
 
@@ -421,8 +421,13 @@ impl<'a> UnderlineCache<'a> {
     }
 
     fn page_lines(&mut self, page_num: u32) -> Option<&[Bounds]> {
-        let entry = self.lines.entry(page_num).or_insert_with(|| {
-            let page = page_by_number(self.pages, page_num)?;
+        let idx = page_index_by_number(self.pages, page_num)?;
+        if self.lines.is_empty() {
+            self.lines.resize_with(self.pages.len(), || None);
+        }
+        let slot = &mut self.lines[idx];
+        let entry = slot.get_or_insert_with(|| {
+            let page = &self.pages[idx];
             if page.rotation % 360 != 0 {
                 return None;
             }
@@ -461,11 +466,13 @@ impl<'a> UnderlineCache<'a> {
     }
 
     fn overlaps_link(&mut self, page_num: u32, bounds: &Bounds) -> bool {
-        let links = self.links.entry(page_num).or_insert_with(|| {
-            page_by_number(self.pages, page_num)
-                .map(|page| link_areas(self.ctx, page))
-                .unwrap_or_default()
-        });
+        let Some(idx) = page_index_by_number(self.pages, page_num) else {
+            return false;
+        };
+        if self.links.is_empty() {
+            self.links.resize_with(self.pages.len(), || None);
+        }
+        let links = self.links[idx].get_or_insert_with(|| link_areas(self.ctx, &self.pages[idx]));
         links.iter().any(|l| {
             let l = l.in_order();
             l.left < bounds.right
@@ -633,20 +640,25 @@ impl<'a> UnderlineCache<'a> {
 /// standalone bold headings centered or placed inside shaded section header bars.
 struct BannerCache<'a> {
     pages: &'a [PageContent],
-    banners: FastMap<u32, Option<Vec<Bounds>>>,
+    banners: Vec<Option<Option<Vec<Bounds>>>>,
 }
 
 impl<'a> BannerCache<'a> {
     fn new(pages: &'a [PageContent]) -> Self {
         Self {
             pages,
-            banners: FastMap::default(),
+            banners: Vec::new(),
         }
     }
 
     fn page_banners(&mut self, page_num: u32) -> Option<&[Bounds]> {
-        let entry = self.banners.entry(page_num).or_insert_with(|| {
-            let page = page_by_number(self.pages, page_num)?;
+        let idx = page_index_by_number(self.pages, page_num)?;
+        if self.banners.is_empty() {
+            self.banners.resize_with(self.pages.len(), || None);
+        }
+        let slot = &mut self.banners[idx];
+        let entry = slot.get_or_insert_with(|| {
+            let page = &self.pages[idx];
             if page.rotation % 360 != 0 {
                 return None;
             }
@@ -904,18 +916,27 @@ pub(super) fn starts_of_parts(
     paragraphs: &[usize],
     is_alike: impl Fn(usize) -> bool,
 ) -> Vec<(usize, &'static str)> {
-    let mut tables_by_page: FastMap<u32, Vec<Bounds>> = FastMap::default();
+    #[derive(Default)]
+    struct PageHeadingInfo {
+        tables: Vec<Bounds>,
+        blocks: Vec<usize>,
+        headed: bool,
+        y_range: Option<(f64, f64)>,
+        body_top: Option<f64>,
+    }
+    let mut page_info: Vec<PageHeadingInfo> = (0..pages.len())
+        .map(|_| PageHeadingInfo::default())
+        .collect();
     for i in 0..model.elements.len() {
         if model.elements[i].mapped == "Table" && has_multiple_rows(model, i) {
             for &(pg, bounds) in model.pages(i).iter() {
-                if let Some(b) = bounds {
-                    tables_by_page.entry(pg).or_default().push(b);
+                if let (Some(b), Some(idx)) = (bounds, page_index_by_number(pages, pg)) {
+                    page_info[idx].tables.push(b);
                 }
             }
         }
     }
     let repeated = repeated(blocks);
-    let mut headed_pages: FastSet<u32> = FastSet::default();
     for (idx, elem) in model.elements.iter().enumerate() {
         let m = elem.mapped.as_str();
         let is_h = m == "H"
@@ -923,33 +944,37 @@ pub(super) fn starts_of_parts(
             || elem.pdf2_type() == Some("Title");
         if is_h {
             if let Some(pg) = model.first_page(idx) {
-                headed_pages.insert(pg);
+                if let Some(pidx) = page_index_by_number(pages, pg) {
+                    page_info[pidx].headed = true;
+                }
             }
         }
     }
-    let mut blocks_by_page: FastMap<u32, Vec<usize>> = FastMap::default();
-    let mut page_y_range: FastMap<u32, (f64, f64)> = FastMap::default();
-    let mut page_body_top: FastMap<u32, f64> = FastMap::default();
     for (idx, b) in blocks.iter().enumerate() {
-        blocks_by_page.entry(b.page).or_default().push(idx);
-        page_y_range
-            .entry(b.page)
-            .and_modify(|(min_b, max_t)| {
-                *min_b = min_b.min(b.bounds.bottom);
-                *max_t = max_t.max(b.bounds.top);
-            })
-            .or_insert((b.bounds.bottom, b.bounds.top));
+        let Some(pidx) = page_index_by_number(pages, b.page) else {
+            continue;
+        };
+        let info = &mut page_info[pidx];
+        info.blocks.push(idx);
+        info.y_range = Some(match info.y_range {
+            Some((min_b, max_t)) => (min_b.min(b.bounds.bottom), max_t.max(b.bounds.top)),
+            None => (b.bounds.bottom, b.bounds.top),
+        });
         if !usual.is_unlike(b) && b.characters >= LEAST_BELOW && b.lines >= 2 {
-            page_body_top
-                .entry(b.page)
-                .and_modify(|top| *top = top.max(b.bounds.top))
-                .or_insert(b.bounds.top);
+            info.body_top = Some(match info.body_top {
+                Some(top) => top.max(b.bounds.top),
+                None => b.bounds.top,
+            });
         }
     }
     let chapter_banner = |at: usize, block: &Block| {
+        let Some(pidx) = page_index_by_number(pages, block.page) else {
+            return false;
+        };
+        let info = &page_info[pidx];
         let text = trimmed(&block.text);
         if block.page < 2
-            || headed_pages.contains(&block.page)
+            || info.headed
             || !block.is_bold
             || block.size < 2.2 * usual.size
             || repeated.contains(text)
@@ -961,20 +986,16 @@ pub(super) fn starts_of_parts(
         {
             return false;
         }
-        let Some(&(min_b, max_t)) = page_y_range.get(&block.page) else {
+        let Some((min_b, max_t)) = info.y_range else {
             return false;
         };
-        let Some(&body_top) = page_body_top.get(&block.page) else {
+        let Some(body_top) = info.body_top else {
             return false;
         };
         if block.bounds.bottom < (min_b + max_t) / 2.0 || body_top >= block.bounds.bottom {
             return false;
         }
-        let page_blocks = blocks_by_page
-            .get(&block.page)
-            .map(Vec::as_slice)
-            .unwrap_or_default();
-        !page_blocks.iter().any(|&idx| {
+        !info.blocks.iter().any(|&idx| {
             let other = &blocks[idx];
             idx != at
                 && on_same_row(&block.bounds, &other.bounds)
@@ -983,22 +1004,22 @@ pub(super) fn starts_of_parts(
         })
     };
     let above_table = |at: usize, block: &Block| {
-        let Some(page_tables) = tables_by_page.get(&block.page) else {
+        let Some(pidx) = page_index_by_number(pages, block.page) else {
             return false;
         };
-        if !usual.is_smaller_than(block) || repeated.contains(trimmed(&block.text)) {
+        let info = &page_info[pidx];
+        if info.tables.is_empty()
+            || !usual.is_smaller_than(block)
+            || repeated.contains(trimmed(&block.text))
+        {
             return false;
         }
         // Reject side-by-side column header rows placed outside a table.
-        let page_blocks = blocks_by_page
-            .get(&block.page)
-            .map(Vec::as_slice)
-            .unwrap_or_default();
-        let has_row_peer = page_blocks.iter().any(|&idx| {
+        let has_row_peer = info.blocks.iter().any(|&idx| {
             let other = &blocks[idx];
             idx != at && on_same_row(&block.bounds, &other.bounds) && !is_side_badge(block, other)
         });
-        !has_row_peer && page_tables.iter().any(|table| block.is_above(table, 0.0))
+        !has_row_peer && info.tables.iter().any(|table| block.is_above(table, 0.0))
     };
     let mut underline_cache = UnderlineCache::new(ctx, pages);
     let mut extra_starts: Vec<(usize, &'static str)> = Vec::new();
@@ -1347,7 +1368,7 @@ pub(super) fn check_list_headings(
 
 /// Parses a standalone two-token structural section label such as `"Section 10"`, `"Part 2"`,
 /// `"Article 3"`, or `"Chapter 4"` (without trailing punctuation or extra prose).
-fn side_section_key(text: &str) -> Option<(&'static str, u32)> {
+fn side_section_key(text: &str) -> Option<(u8, u32)> {
     let mut parts = text.split_whitespace();
     let keyword = parts.next()?;
     let number = parts.next()?;
@@ -1358,12 +1379,16 @@ fn side_section_key(text: &str) -> Option<(&'static str, u32)> {
     if !(1..=99).contains(&num) {
         return None;
     }
-    let canonical = match keyword.to_ascii_lowercase().as_str() {
-        "section" => "section",
-        "part" => "part",
-        "article" => "article",
-        "chapter" => "chapter",
-        _ => return None,
+    let canonical = if keyword.eq_ignore_ascii_case("section") {
+        0
+    } else if keyword.eq_ignore_ascii_case("part") {
+        1
+    } else if keyword.eq_ignore_ascii_case("article") {
+        2
+    } else if keyword.eq_ignore_ascii_case("chapter") {
+        3
+    } else {
+        return None;
     };
     Some((canonical, num))
 }
@@ -1378,7 +1403,7 @@ fn side_section_headings(
     usual: &Usual,
     entries: &FastSet<usize>,
 ) -> FastSet<usize> {
-    let mut by_page_kw: FastMap<(u32, &'static str), Vec<(usize, u32)>> = FastMap::default();
+    let mut grouped: Vec<((u32, u8), usize, u32)> = Vec::new();
     for (at, block) in blocks.iter().enumerate() {
         if model.elements[block.element].mapped != "P"
             || block.is_part
@@ -1409,18 +1434,40 @@ fn side_section_headings(
         {
             continue;
         }
-        by_page_kw
-            .entry((block.page, kw))
-            .or_default()
-            .push((at, num));
+        grouped.push(((block.page, kw), at, num));
     }
 
     let mut found = FastSet::default();
-    for ((page_num, _), mut items) in by_page_kw {
-        if items.len() < 3 {
+    if grouped.len() < 3 {
+        return found;
+    }
+    // Small per-page list; sort in place without instantiating another slice::sort monomorph.
+    for i in 1..grouped.len() {
+        let mut j = i;
+        while j > 0 && grouped[j].0 < grouped[j - 1].0 {
+            grouped.swap(j, j - 1);
+            j -= 1;
+        }
+    }
+    for chunk in grouped.chunk_by(|a, b| a.0 == b.0) {
+        if chunk.len() < 3 {
             continue;
         }
-        items.sort_by(|&(a, _), &(b, _)| blocks[b].bounds.top.total_cmp(&blocks[a].bounds.top));
+        let page_num = chunk[0].0 .0;
+        let mut items: Vec<(usize, u32)> = chunk.iter().map(|&(_, at, num)| (at, num)).collect();
+        for i in 1..items.len() {
+            let mut j = i;
+            while j > 0
+                && blocks[items[j].0]
+                    .bounds
+                    .top
+                    .total_cmp(&blocks[items[j - 1].0].bounds.top)
+                    .is_gt()
+            {
+                items.swap(j, j - 1);
+                j -= 1;
+            }
+        }
         // Group into horizontally aligned left-gutter columns.
         let mut columns: Vec<Vec<(usize, u32)>> = Vec::new();
         for item in items {

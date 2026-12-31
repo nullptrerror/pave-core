@@ -5,6 +5,7 @@
 //! ParentTree attachment checks, and page/bounding-box location helpers.
 
 use crate::content_model::{union, LeafKind, PageContent};
+use crate::fasthash::{FastMap, FastSet};
 use crate::hooks::{DefaultHooks, ScanHooks};
 use crate::language::Tag;
 use crate::models::{quoted, Bounds, ElementPlace, Occurrence, PagePlace};
@@ -12,7 +13,7 @@ use crate::pdf_utils::*;
 use crate::render::parse_object_id;
 use crate::role_map::{structure_type, RoleMap, Standard};
 use lopdf::{Dictionary, Document, Object, ObjectId};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::BTreeMap;
 use std::sync::{Mutex, OnceLock, PoisonError};
 
 static DEFAULT_HOOKS: DefaultHooks = DefaultHooks;
@@ -93,7 +94,7 @@ pub enum Kid {
 
 /// By the `/StructParents` of a form and the number of a sequence in it: the first such form that
 /// the page draws.
-type FormSequences = HashMap<(Option<i64>, i64), String>;
+type FormSequences = FastMap<(Option<i64>, i64), String>;
 
 /// The pages that an element lies on and its bounds on each, by page. Nearly every element lies on
 /// one page, so this is a sorted list and no tree.
@@ -153,20 +154,20 @@ pub struct StructureModel<'a> {
     pub roots: Vec<usize>,
     pub role_map: RoleMap,
     pub hooks: &'a dyn ScanHooks,
-    page_numbers: HashMap<ObjectId, u32>,
+    page_numbers: FastMap<ObjectId, u32>,
     /// Per element: page -> bounds of all that it has there, annotations included.
     locations: Vec<Places>,
     /// Each element's dictionary (including direct dictionaries without an `ObjectId`).
     dicts: Vec<&'a Dictionary>,
     root: Option<&'a Dictionary>,
     /// Page of each annotation from page `/Annots` arrays.
-    annotation_pages: HashMap<ObjectId, u32>,
+    annotation_pages: FastMap<ObjectId, u32>,
     /// Annotations listed by orphan page dictionaries referenced via `/Pg`.
-    orphan_annotations: OnceLock<HashSet<ObjectId>>,
+    orphan_annotations: OnceLock<FastSet<ObjectId>>,
     /// Per element: the first defect of its kid list.
     kid_defects: Vec<Option<&'static str>>,
-    attached_memo: Mutex<crate::fasthash::FastMap<ObjectId, bool>>,
-    chain_memo: Mutex<crate::fasthash::FastMap<(ObjectId, u8), bool>>,
+    attached_memo: Mutex<FastMap<ObjectId, bool>>,
+    chain_memo: Mutex<FastMap<(ObjectId, u8), bool>>,
     /// References to an element that already has its place in the tree, in document order.
     pub repeated: Vec<Repeated>,
     /// Elements whose kids lie below the depth limit and were not read.
@@ -174,9 +175,9 @@ pub struct StructureModel<'a> {
     /// Elements whose kids were not read, because too many elements share a list of them.
     pub unread_kids: Vec<usize>,
     kid_lists: SharedLists,
-    index_of: crate::fasthash::FastMap<ObjectId, usize>,
+    index_of: FastMap<ObjectId, usize>,
     /// The elements by the address of their dictionaries.
-    index_at: crate::fasthash::FastMap<usize, usize>,
+    index_at: FastMap<usize, usize>,
     /// Per element: bitmask of inherited `/ActualText` (1), `/Lang` (2), `/Alt` (4), `/E` (8).
     element_chain_flags: OnceLock<Vec<u8>>,
     /// Per element: its number among the kids of its parent with the same type, or 0 if it is
@@ -184,7 +185,7 @@ pub struct StructureModel<'a> {
     ordinals: OnceLock<Vec<u32>>,
     first_pages: OnceLock<Vec<Option<u32>>>,
     /// Where the values are in long lists of attribute objects, by the address of the list.
-    listed_attributes: Mutex<crate::fasthash::FastMap<ListedAttribute, Option<usize>>>,
+    listed_attributes: Mutex<FastMap<ListedAttribute, Option<usize>>>,
 }
 
 /// The address of a list of attribute objects, and the owner and the key that are looked for.
@@ -301,23 +302,23 @@ impl<'a> StructureModel<'a> {
             locations: Vec::new(),
             dicts: Vec::new(),
             root,
-            annotation_pages: HashMap::new(),
+            annotation_pages: FastMap::default(),
             orphan_annotations: OnceLock::new(),
             kid_defects: Vec::new(),
-            attached_memo: Mutex::new(crate::fasthash::FastMap::default()),
-            listed_attributes: Mutex::new(crate::fasthash::FastMap::default()),
-            chain_memo: Mutex::new(crate::fasthash::FastMap::default()),
+            attached_memo: Mutex::new(FastMap::default()),
+            listed_attributes: Mutex::new(FastMap::default()),
+            chain_memo: Mutex::new(FastMap::default()),
             repeated: Vec::new(),
             too_deep: Vec::new(),
             unread_kids: Vec::new(),
             kid_lists: SharedLists::default(),
-            index_of: crate::fasthash::FastMap::default(),
-            index_at: crate::fasthash::FastMap::default(),
+            index_of: FastMap::default(),
+            index_at: FastMap::default(),
             element_chain_flags: OnceLock::new(),
             ordinals: OnceLock::new(),
             first_pages: OnceLock::new(),
         };
-        let mut lists = HashSet::new();
+        let mut lists = FastSet::default();
         for (&number, &page) in pages {
             let annots = doc
                 .get_object(page)
@@ -375,7 +376,7 @@ impl<'a> StructureModel<'a> {
             return true;
         }
         let known = self.orphan_annotations.get_or_init(|| {
-            let mut pages = HashSet::new();
+            let mut pages = FastSet::default();
             let mut note = |d: &Dictionary| {
                 if let Ok(Object::Reference(id)) = d.get(b"Pg") {
                     if !self.page_numbers.contains_key(id) {
@@ -405,7 +406,7 @@ impl<'a> StructureModel<'a> {
                     }
                 }
             }
-            let (mut set, mut lists) = (HashSet::new(), HashSet::new());
+            let (mut set, mut lists) = (FastSet::default(), FastSet::default());
             for page in pages {
                 let annots = self
                     .doc
@@ -709,12 +710,12 @@ impl<'a> StructureModel<'a> {
     }
 
     fn locate(&mut self, pages: &[PageContent]) {
-        let by_page: HashMap<u32, &PageContent> =
+        let by_page: FastMap<u32, &PageContent> =
             pages.iter().map(|p| (p.page_number, p)).collect();
-        let page_ids: HashMap<u32, ObjectId> =
+        let page_ids: FastMap<u32, ObjectId> =
             self.page_numbers.iter().map(|(&id, &n)| (n, id)).collect();
         let mut own = vec![Places::default(); self.elements.len()];
-        let mut forms = HashMap::new();
+        let mut forms = FastMap::default();
         for (index, element) in self.elements.iter().enumerate() {
             crate::wasm_memory::grow_ahead();
             for content in &element.content {
@@ -773,7 +774,7 @@ impl<'a> StructureModel<'a> {
     /// the page. `forms` keeps what was found about each page.
     fn struct_parents_stream(
         &self,
-        forms: &mut HashMap<u32, FormSequences>,
+        forms: &mut FastMap<u32, FormSequences>,
         pc: &PageContent,
         page: Option<ObjectId>,
         stream: Option<ObjectId>,
@@ -797,13 +798,13 @@ impl<'a> StructureModel<'a> {
         }
         // The first form with the same number that has the sequence.
         let forms = forms.entry(pc.page_number).or_insert_with(|| {
-            let mut sequences: HashMap<&str, Vec<i64>> = HashMap::new();
+            let mut sequences: FastMap<&str, Vec<i64>> = FastMap::default();
             for (form, mcid) in pc.sequences.keys() {
                 if let Some(form) = form {
                     sequences.entry(form).or_default().push(*mcid);
                 }
             }
-            let mut found = FormSequences::new();
+            let mut found = FormSequences::default();
             for leaf in pc.leaves.iter().filter(|l| l.kind == LeafKind::Form) {
                 let Some(id) = leaf.raw["objectId"].as_str() else {
                     continue;
@@ -906,7 +907,7 @@ impl<'a> StructureModel<'a> {
             let mut ordinals = vec![0; self.elements.len()];
             let parents = self.elements.iter().map(|element| &element.children);
             for kids in parents.chain([&self.roots]) {
-                let mut last: HashMap<&str, (usize, u32)> = HashMap::new();
+                let mut last: FastMap<&str, (usize, u32)> = FastMap::default();
                 for &kid in kids {
                     let role = self.elements[kid].role.as_str();
                     match last.get_mut(role) {

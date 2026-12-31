@@ -111,6 +111,8 @@ struct Paragraph<'a> {
     question_run: Option<QuestionRun<'a>>,
     /// Second line of a 4+ stacked standalone question run on the current page
     question_second: Option<Line<'a>>,
+    /// Whether this element needs bottom-to-top prose-run tracking (non-`P` top-level containers)
+    track_upward: bool,
 }
 
 struct UpwardRun {
@@ -227,7 +229,7 @@ impl<'a> Line<'a> {
 }
 
 impl<'a> Paragraph<'a> {
-    fn new(element: usize, piece: Piece<'a>, is_from_right: bool) -> Self {
+    fn new(element: usize, piece: Piece<'a>, is_from_right: bool, track_upward: bool) -> Self {
         Paragraph {
             element,
             first: Line::new(piece),
@@ -246,16 +248,20 @@ impl<'a> Paragraph<'a> {
             upward_found: None,
             question_run: None,
             question_second: None,
+            track_upward,
         }
     }
 
     /// Tracks consecutive left-aligned single-line questions stacked inside one paragraph element
-    /// (such as form questionnaires where each row ends with `?` before response options).
-    fn record_question(&mut self, line: &Line<'a>) {
-        if self.question_second.is_some()
-            || !line.first.direction.is_along_side()
-            || !line.first.starts_sentence()
-        {
+    /// (such as form questionnaires where each row ends with `?` before response options),
+    /// inspecting the current last line without cloning it unless a run reaches its second line.
+    fn record_question_last(&mut self) {
+        if self.question_second.is_some() {
+            self.question_run = None;
+            return;
+        }
+        let line = self.last.as_ref().unwrap_or(&self.first);
+        if !line.first.direction.is_along_side() || !line.first.starts_sentence() {
             self.question_run = None;
             return;
         }
@@ -284,12 +290,14 @@ impl<'a> Paragraph<'a> {
                 && dist <= FURTHEST[1] * h
         });
         if continues {
+            let need_second = self.question_run.as_ref().is_some_and(|r| r.count == 1);
+            let second_clone = need_second.then(|| line.clone());
             if let Some(run) = &mut self.question_run {
                 run.last_bounds = b;
                 run.last_height = h;
                 run.count += 1;
-                if run.count == 2 {
-                    run.second = Some(line.clone());
+                if let Some(sec) = second_clone {
+                    run.second = Some(sec);
                 } else if run.count >= 4 {
                     self.question_second = run.second.clone();
                 }
@@ -306,8 +314,12 @@ impl<'a> Paragraph<'a> {
         }
     }
 
-    /// Updates the upward-reading aligned prose run with a finished line.
-    fn record_upward(&mut self, line: &Line<'a>, pages: &[PageContent]) {
+    /// Updates the upward-reading aligned prose run with the current last line (non-`P` only).
+    fn record_upward_last(&mut self, pages: &[PageContent]) {
+        if !self.track_upward {
+            return;
+        }
+        let line = self.last.as_ref().unwrap_or(&self.first);
         if !line.first.direction.is_along_side() || line.has_columns {
             self.upward_run = None;
             return;
@@ -378,8 +390,7 @@ impl<'a> Paragraph<'a> {
         if self.last().first.page != next.first.page {
             self.end_page();
         } else {
-            let finished = self.last().clone();
-            self.record_question(&finished);
+            self.record_question_last();
         }
         let line = self.last();
         let height = next.first.height();
@@ -402,8 +413,7 @@ impl<'a> Paragraph<'a> {
     /// Looks for the first line of a second paragraph on the page that ends here. It is further
     /// below than the lines near to it are from each other.
     fn end_page(&mut self) {
-        let finished = self.last().clone();
-        self.record_question(&finished);
+        self.record_question_last();
         let is_second = |line: &&Line| {
             let Some(at) = line.starts_after.filter(|_| !line.has_columns) else {
                 return false;
@@ -475,8 +485,7 @@ impl<'a> Paragraph<'a> {
             line.add(piece);
             self.right = self.right.max(line.bounds.right);
         } else {
-            let finished = self.last().clone();
-            self.record_upward(&finished, pages);
+            self.record_upward_last(pages);
             if let Some(rows) = rows {
                 rows.see(self.last(), self.element);
             }
@@ -933,7 +942,8 @@ fn feed_sequence<'a>(
                 if let Some(paragraph) = open.take() {
                     finish(last, paragraph, rows.as_deref_mut());
                 }
-                *open = Some(Paragraph::new(element, piece, is_from_right));
+                let track_upward = rows.is_some() && model.elements[element].mapped != "P";
+                *open = Some(Paragraph::new(element, piece, is_from_right, track_upward));
             }
         }
     }
@@ -952,8 +962,7 @@ pub fn check_paragraphs<'a>(
                       mut paragraph: Paragraph<'a>,
                       rows: Option<&mut Rows>| {
         paragraph.end_page();
-        let finished = paragraph.last().clone();
-        paragraph.record_upward(&finished, pages);
+        paragraph.record_upward_last(pages);
         if let Some(rows) = rows {
             rows.see(paragraph.last(), paragraph.element);
         }

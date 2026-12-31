@@ -143,6 +143,19 @@ impl<T> Runs<T> {
         self.ends.shrink_to_fit();
     }
 
+    /// Merges contiguous monotonically non-decreasing groups (`0..count`) in place without
+    /// copying or reallocating `items`, provided every run is present.
+    fn merge_monotonic(&mut self, groups: &[usize], count: usize) -> bool {
+        if self.ends.len() != groups.len() || self.ends.iter().any(|&e| e & ABSENT_RUN != 0) {
+            return false;
+        }
+        for (i, &g) in groups.iter().enumerate() {
+            self.ends[g] = self.ends[i];
+        }
+        self.ends.truncate(count);
+        true
+    }
+
     fn collect_in<X>(
         runs: impl Iterator<Item = X>,
         scratch: &mut Vec<T>,
@@ -1006,6 +1019,7 @@ fn decode_strings_from_ref(
     doc: &Document,
     decoders: &mut Decoders,
     glyphs: &mut Vec<Glyph>,
+    groups_buf: &mut Vec<usize>,
     rec: crate::leafcode::RecordRef<'_>,
     positions: &[Option<usize>; 3],
     leaf: &mut Leaf,
@@ -1075,57 +1089,107 @@ fn decode_strings_from_ref(
         Some(k) => k.len() == run_count && k.len() > 1,
     };
     if need_merge {
-        let groups: Vec<usize> = match &kept {
-            None => (start..end)
-                .map(|idx| ops.entry_group(idx) as usize)
-                .collect(),
+        groups_buf.clear();
+        match &kept {
+            None => {
+                groups_buf.extend((start..end).map(|idx| ops.entry_group(idx) as usize));
+            }
             Some(k) => {
-                let mut dense: Vec<(u32, usize)> = Vec::with_capacity(k.len());
+                let mut last: Option<(u32, usize)> = None;
                 for &idx in k {
                     if idx >= total {
                         break;
                     }
                     let g = ops.entry_group(start + idx);
-                    let next = match dense.last() {
-                        Some(&(last, n)) if last == g => n,
-                        Some(&(_, n)) => n + 1,
+                    let next = match last {
+                        Some((prev, n)) if prev == g => n,
+                        Some((_, n)) => n + 1,
                         None => 0,
                     };
-                    dense.push((g, next));
+                    last = Some((g, next));
+                    groups_buf.push(next);
                 }
-                dense.into_iter().map(|(_, n)| n).collect()
             }
-        };
-        merge_leaf_groups(leaf, &groups);
+        }
+        merge_leaf_groups(leaf, groups_buf);
     }
 }
 
 fn merge_leaf_groups(leaf: &mut Leaf, groups: &[usize]) {
-    if groups.len() == leaf.rects.len() && groups.last().is_some_and(|&g| g + 1 < groups.len()) {
-        let count = groups.last().map_or(0, |&g| g + 1);
-        let mut rects = vec![None; count];
-        let mut strings: Vec<Option<Vec<Glyph>>> = vec![Some(Vec::new()); count];
-        let mut glyph_rects: Vec<Vec<Bounds>> = vec![Vec::new(); count];
-        for (i, &g) in groups.iter().enumerate() {
-            if let Some(r) = leaf.rects[i] {
-                rects[g] = union(rects[g], r);
+    if groups.len() != leaf.rects.len() || !groups.last().is_some_and(|&g| g + 1 < groups.len()) {
+        return;
+    }
+    let count = groups.last().map_or(0, |&g| g + 1);
+    let is_monotonic =
+        groups.first() == Some(&0) && groups.windows(2).all(|w| w[1] == w[0] || w[1] == w[0] + 1);
+    if is_monotonic {
+        if count == 1 {
+            let mut acc = None;
+            for r in leaf.rects.as_slice().iter().flatten() {
+                acc = union(acc, *r);
             }
-            if let Some(r) = leaf.glyph_rects.get(i) {
-                glyph_rects[g].extend(r);
-            }
-            strings[g] = match (strings[g].take(), leaf.strings.get(i)) {
-                (Some(mut a), Some(b)) => {
-                    a.extend_from_slice(b);
-                    Some(a)
+            leaf.rects = Rects::One(acc);
+        } else if let Rects::Many(v) = &mut leaf.rects {
+            let mut prev_g = usize::MAX;
+            for (i, &g) in groups.iter().enumerate() {
+                let r = v[i];
+                if g != prev_g {
+                    v[g] = r;
+                    prev_g = g;
+                } else if let Some(r) = r {
+                    v[g] = union(v[g], r);
                 }
-                _ => None,
-            };
+            }
+            v.truncate(count);
         }
-        leaf.rects = Rects::from(rects);
-        leaf.strings = strings.into_iter().collect();
-        if leaf.glyph_rects.len() == groups.len() {
+        if !leaf.strings.merge_monotonic(groups, count) {
+            let mut strings: Vec<Option<Vec<Glyph>>> = vec![Some(Vec::new()); count];
+            for (i, &g) in groups.iter().enumerate() {
+                strings[g] = match (strings[g].take(), leaf.strings.get(i)) {
+                    (Some(mut a), Some(b)) => {
+                        a.extend_from_slice(b);
+                        Some(a)
+                    }
+                    _ => None,
+                };
+            }
+            leaf.strings = strings.into_iter().collect();
+        }
+        if leaf.glyph_rects.len() == groups.len()
+            && !leaf.glyph_rects.merge_monotonic(groups, count)
+        {
+            let mut glyph_rects: Vec<Vec<Bounds>> = vec![Vec::new(); count];
+            for (i, &g) in groups.iter().enumerate() {
+                if let Some(r) = leaf.glyph_rects.get(i) {
+                    glyph_rects[g].extend(r);
+                }
+            }
             leaf.glyph_rects = glyph_rects.into_iter().map(Some).collect();
         }
+        return;
+    }
+    let mut rects = vec![None; count];
+    let mut strings: Vec<Option<Vec<Glyph>>> = vec![Some(Vec::new()); count];
+    let mut glyph_rects: Vec<Vec<Bounds>> = vec![Vec::new(); count];
+    for (i, &g) in groups.iter().enumerate() {
+        if let Some(r) = leaf.rects[i] {
+            rects[g] = union(rects[g], r);
+        }
+        if let Some(r) = leaf.glyph_rects.get(i) {
+            glyph_rects[g].extend(r);
+        }
+        strings[g] = match (strings[g].take(), leaf.strings.get(i)) {
+            (Some(mut a), Some(b)) => {
+                a.extend_from_slice(b);
+                Some(a)
+            }
+            _ => None,
+        };
+    }
+    leaf.rects = Rects::from(rects);
+    leaf.strings = strings.into_iter().collect();
+    if leaf.glyph_rects.len() == groups.len() {
+        leaf.glyph_rects = glyph_rects.into_iter().map(Some).collect();
     }
 }
 
@@ -1908,6 +1972,7 @@ struct PageBuilder {
     cmap_references: HashMap<String, bool>,
     fonts: FontShare,
     glyphs: Vec<Glyph>,
+    groups: Vec<usize>,
 }
 
 impl PageBuilder {
@@ -1918,6 +1983,7 @@ impl PageBuilder {
             cmap_references: HashMap::new(),
             fonts: FontShare::sharing(fonts),
             glyphs: Vec::new(),
+            groups: Vec::new(),
         }
     }
 
@@ -2051,6 +2117,7 @@ impl PageBuilder {
                                         doc,
                                         &mut self.decoders,
                                         &mut self.glyphs,
+                                        &mut self.groups,
                                         rec,
                                         &spos,
                                         l,
@@ -2091,6 +2158,7 @@ impl PageBuilder {
                                 doc,
                                 &mut self.decoders,
                                 &mut self.glyphs,
+                                &mut self.groups,
                                 rec,
                                 &spos,
                                 &mut l,

@@ -6,6 +6,7 @@
 
 use crate::collector::IssueCollector;
 use crate::context::ValidationContext;
+use crate::fasthash::{FastMap, FastSet};
 use crate::models::{quoted, Occurrence};
 use crate::pdf_utils::*;
 use crate::role_map::{structure_type, type_name};
@@ -13,7 +14,7 @@ use crate::rules::destinations::Destinations;
 use crate::rules::lists::trimmed;
 use crate::structure_model::StructureModel;
 use lopdf::{Dictionary, LostPage};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::BTreeSet;
 
 const UA: &[&str] = &["pdfua"];
 const UA_WCAG: &[&str] = &["pdfua", "wcag"];
@@ -79,7 +80,7 @@ pub fn check_colour_operands(
     collector: &mut IssueCollector,
 ) {
     for page in pages {
-        let mut seen = HashSet::new();
+        let mut seen = FastSet::default();
         for message in &page.invalid_colours {
             if seen.insert(message) {
                 collector.add_issue(
@@ -101,7 +102,7 @@ pub fn check_stream_defects(
     pages: &[crate::content_model::PageContent],
     collector: &mut IssueCollector,
 ) {
-    let reported: HashSet<&str> = pages
+    let reported: FastSet<&str> = pages
         .iter()
         .flat_map(|p| p.content_defects.iter().map(String::as_str))
         .collect();
@@ -163,7 +164,7 @@ pub fn check_content_defects(
 ) {
     collector.record_passes(UA, pages.len());
     for page in pages {
-        let mut seen = HashSet::new();
+        let mut seen = FastSet::default();
         for message in page.content_defects.iter().filter(|m| seen.insert(*m)) {
             collector.add_issue(
                 "file-syntax/content-stream",
@@ -192,13 +193,12 @@ pub fn check_structure_kids(
     collector: &mut IssueCollector,
 ) {
     crate::rules::marked_ids::check_marked_identifiers(model, pages, collector);
-    let by_number: crate::fasthash::FastMap<u32, &crate::content_model::PageContent> = pages
+    let by_number: FastMap<u32, &crate::content_model::PageContent> = pages
         .iter()
         .filter(|p| p.unread.is_empty())
         .map(|p| (p.page_number, p))
         .collect();
-    let mut streams: crate::fasthash::FastMap<u32, crate::fasthash::FastSet<&str>> =
-        Default::default();
+    let mut streams: FastMap<u32, FastSet<&str>> = Default::default();
     for repeated in &model.repeated {
         let (id, message) = if repeated.above {
             (
@@ -660,14 +660,14 @@ fn listed_forms<'a>(doc: &'a lopdf::Document, resources: &'a Dictionary) -> Opti
 /// forms share it.
 fn pages_leading_to(
     ctx: &ValidationContext,
-    wanted: &HashSet<lopdf::ObjectId>,
-) -> (BTreeSet<u32>, HashSet<lopdf::ObjectId>) {
+    wanted: &FastSet<lopdf::ObjectId>,
+) -> (BTreeSet<u32>, FastSet<lopdf::ObjectId>) {
     enum User {
         Page(u32),
         Forms(*const Dictionary),
     }
     let doc = ctx.doc;
-    let mut users: HashMap<*const Dictionary, Vec<User>> = HashMap::new();
+    let mut users: FastMap<*const Dictionary, Vec<User>> = FastMap::default();
     let mut unread = Vec::new();
     for (&number, &page) in &ctx.pages {
         let resources = crate::content_model::page_resources(doc, page);
@@ -679,7 +679,7 @@ fn pages_leading_to(
             of_these.push(User::Page(number));
         }
     }
-    let mut found = HashSet::new();
+    let mut found = FastSet::default();
     let mut leading = Vec::new();
     while let Some(forms) = unread.pop() {
         for id in forms
@@ -774,7 +774,7 @@ fn check_outline(ctx: &ValidationContext, collector: &mut IssueCollector) {
         return;
     };
     let destinations = Destinations::new(ctx.doc, ctx.catalog);
-    let mut visited = HashSet::new();
+    let mut visited = FastSet::default();
     let mut cycle_reported = false;
     let mut stack: Vec<&Dictionary> = get_dict_entry(ctx.doc, outlines, b"First")
         .and_then(|o| get_dict(ctx.doc, o))
@@ -864,7 +864,7 @@ fn check_role_map(ctx: &ValidationContext, collector: &mut IssueCollector) {
         .collect();
     entries.sort_by(|a, b| a.0.cmp(&b.0));
 
-    let map: HashMap<&str, &str> = entries
+    let map: FastMap<&str, &str> = entries
         .iter()
         .map(|(k, v)| (k.as_str(), v.as_str()))
         .collect();
@@ -895,9 +895,9 @@ fn check_role_map(ctx: &ValidationContext, collector: &mut IssueCollector) {
 
 /// The names that a chain of mappings leads back to. Each name has one mapping, so walking on
 /// until a name that an earlier walk has seen finds every cycle in one pass.
-fn names_on_cycles<'m>(map: &HashMap<&'m str, &'m str>) -> HashSet<&'m str> {
-    let mut walked = HashSet::new();
-    let mut circular = HashSet::new();
+fn names_on_cycles<'m>(map: &FastMap<&'m str, &'m str>) -> FastSet<&'m str> {
+    let mut walked = FastSet::default();
+    let mut circular = FastSet::default();
     for &start in map.keys() {
         let mut path = Vec::new();
         let mut name = start;

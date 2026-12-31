@@ -7,7 +7,7 @@
 
 use crate::collector::IssueCollector;
 use crate::content_model::{union, Leaf, LeafKind, Mark, PageContent};
-use crate::fasthash::{FastHasher, FastMap};
+use crate::fasthash::{FastHasher, FastMap, FastSet};
 use crate::models::{quoted, Bounds, Occurrence};
 use crate::rules::artifacted::{body, intersects, text, text_and_place, REPEATED_ON};
 use crate::rules::contrast::{effective_font_size_pt, is_checked};
@@ -18,7 +18,6 @@ use crate::rules::text::page_by_number;
 use crate::rules::text_runs::neighbours;
 use crate::structure_model::StructureModel;
 use std::cell::OnceCell;
-use std::collections::HashSet;
 use std::hash::{Hash, Hasher};
 
 /// How many characters a running header has at most.
@@ -701,7 +700,7 @@ fn repeated_on(repeated: &Repetitions, text: &Text) -> u32 {
 
 /// Those of the pages with the numbers `wanted` that show nothing else in their bodies than others
 /// do, such as the copies of a form. Their margins say nothing about running headers.
-fn copies(pages: &[PageContent], wanted: &HashSet<u32>) -> HashSet<u32> {
+fn copies(pages: &[PageContent], wanted: &FastSet<u32>) -> FastSet<u32> {
     let strings = |page: &PageContent| -> Vec<(u64, usize)> {
         let Some(body) = page.crop_box.or(page.media_box).map(|b| body(&b)) else {
             return Vec::new();

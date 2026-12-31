@@ -7,6 +7,7 @@
 
 use crate::collector::IssueCollector;
 use crate::content_model::PageContent;
+use crate::fasthash::{FastMap, FastSet};
 use crate::models::{quoted, Occurrence};
 use crate::pdf_utils::{
     get_array, get_dict_entry, get_name_string, get_rect, get_str, string_key, StringKey,
@@ -17,7 +18,7 @@ use crate::rules::readable::Readable;
 use crate::rules::tag_use::kids_of;
 use crate::structure_model::{kids, ContentRef, Kid, StructureModel};
 use lopdf::Object;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::BTreeMap;
 use std::ops::Range;
 
 const UA_WCAG: &[&str] = &["pdfua", "wcag"];
@@ -277,7 +278,7 @@ impl TableShape {
 
 /// The width that most rows with cells have. Of several, it is the one that comes first.
 fn most_common(widths: &[i128]) -> i128 {
-    let mut counts: HashMap<i128, usize> = HashMap::new();
+    let mut counts: FastMap<i128, usize> = FastMap::default();
     for &width in widths {
         *counts.entry(width).or_default() += 1;
     }
@@ -297,11 +298,11 @@ struct HeaderPlaces {
     /// Those whose place shows what they apply to: they start a row, or have no data cell in their
     /// rows or in their columns. An empty cell holds no data, such as the one in the corner of a
     /// table.
-    clear: HashSet<usize>,
+    clear: FastSet<usize>,
     /// Those with data in their columns and not even an empty data cell in their rows.
-    only_columns: HashSet<usize>,
+    only_columns: FastSet<usize>,
     /// Those with data in their rows and not even an empty data cell in their columns.
-    only_rows: HashSet<usize>,
+    only_rows: FastSet<usize>,
 }
 
 /// Looks at the places of the header cells of a table. `span` reads a `RowSpan` or `ColSpan`.
@@ -580,13 +581,13 @@ fn check_split_line_rows(
         digits > 0 && letters == 0
     };
     let role = |i: usize| model.elements[i].mapped.as_str();
-    let rotated: HashMap<u32, bool> = pages
+    let rotated: FastMap<u32, bool> = pages
         .iter()
         .map(|p| (p.page_number, p.rotation != 0))
         .collect();
     let mut row_infos: Vec<RowInfo> = Vec::with_capacity(rows.len());
     let mut max_pop = 0usize;
-    let mut page_bounds: HashMap<u32, crate::models::Bounds> = HashMap::new();
+    let mut page_bounds: FastMap<u32, crate::models::Bounds> = FastMap::default();
 
     for &r in rows {
         let mut has_rowspan = false;
@@ -784,8 +785,8 @@ fn check_headers_outside_table(
     }
 
     // Measure column horizontal spans from row 0 and populated data rows on the same page.
-    let mut col_x: HashMap<i64, (f64, f64)> = HashMap::new();
-    let mut col_has_data: HashSet<i64> = HashSet::new();
+    let mut col_x: FastMap<i64, (f64, f64)> = FastMap::default();
+    let mut col_has_data: FastSet<i64> = FastSet::default();
     for (r_idx, &r) in rows.iter().enumerate() {
         let mut c_col = 0i64;
         for cell in kids_of(model, r)
@@ -893,7 +894,7 @@ fn check_headers_outside_table(
         if band.windows(2).any(|w| w[0].1.right > w[1].1.left + 2.0) {
             continue;
         }
-        let mut covered_blank_cols: HashSet<i64> = HashSet::new();
+        let mut covered_blank_cols: FastSet<i64> = FastSet::default();
         let mut matched_boxes: Vec<crate::models::Bounds> = Vec::new();
         for &(_, b) in &band {
             let mut single_match: Option<i64> = None;
@@ -1046,14 +1047,14 @@ fn check_table(
             .and_then(|d| get_dict_entry(model.doc, d, b"ID"))
             .and_then(string_key)
     };
-    let header_ids: HashSet<StringKey> = cells_in_rows
+    let header_ids: FastSet<StringKey> = cells_in_rows
         .iter()
         .filter(|&&c| role(c) == "TH")
         .filter_map(|&c| id_of(c))
         .collect();
     // Cells can share one `/Headers` array, so each array is read once, for all of its cells.
     let mut lists: Vec<(&Vec<Object>, Vec<usize>)> = Vec::new();
-    let mut list_of: HashMap<*const Object, usize> = HashMap::new();
+    let mut list_of: FastMap<*const Object, usize> = FastMap::default();
     // Whether `/Headers` and `/ID` alone give every data cell its headers. Then no header cell
     // needs a `/Scope` (ISO 14289-1, 7.5).
     let mut headers_by_id = cells_in_rows.iter().any(|&c| role(c) == "TD");
@@ -1071,7 +1072,7 @@ fn check_table(
         }
     }
     // The first two cells that name each header.
-    let mut referenced: HashMap<StringKey, [Option<usize>; 2]> = HashMap::new();
+    let mut referenced: FastMap<StringKey, [Option<usize>; 2]> = FastMap::default();
     // Data cells that name a header cell that is not there. A header cell can do that too, but
     // then the data cells still have their headers.
     let mut unknown: Vec<(usize, &Object)> = Vec::new();
@@ -1334,8 +1335,8 @@ pub fn check_parent_tree(
         .and_then(|r| get_dict_entry(doc, r, b"ParentTree"))
         .is_some_and(|v| !matches!(v, Object::Null));
     let mut reported_no_tree = false;
-    let mut pages_without: HashSet<(Option<u32>, Option<lopdf::ObjectId>)> = HashSet::new();
-    let mut keys_without = HashSet::new();
+    let mut pages_without: FastSet<(Option<u32>, Option<lopdf::ObjectId>)> = FastSet::default();
+    let mut keys_without = FastSet::default();
     if let Some(defect) = &ctx.parent_tree_defect {
         collector.add_issue(
             &format!("{CHECK}/malformed"),

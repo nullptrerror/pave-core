@@ -4,13 +4,13 @@
 //! Clean-room ISO 32000-1 sections 7.4 and 8.9 image stream decoding and sampling.
 
 use crate::color::{parse_space, to_rgb, Space};
+use crate::fasthash::FastMap;
 use crate::pdf_utils::{get_array, get_bool, get_dict_entry, get_number, resolve};
 use crate::walker::DocumentReading;
 use flate2::{Decompress, FlushDecompress, Status};
 use lopdf::filters::RowLayout;
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream};
 use serde_json::Value;
-use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 use zune_jpeg::zune_core::colorspace::ColorSpace as JpegColorSpace;
 use zune_jpeg::zune_core::options::DecoderOptions as JpegOptions;
@@ -574,7 +574,7 @@ pub fn inline_bytes(doc: &Document, view: crate::leafcode::View<'_>) -> usize {
 /// once, and at none after `MOST_BYTES` of masks.
 #[derive(Default)]
 pub struct Transparent {
-    known: HashMap<ObjectId, bool>,
+    known: FastMap<ObjectId, bool>,
     bytes: usize,
     reading: DocumentReading,
 }

@@ -5,7 +5,8 @@
 //! only one line of a heading, and a paragraph holds no heading. People who use a screen reader go
 //! from heading to heading.
 
-use std::collections::{BTreeMap, HashMap};
+use crate::fasthash::{FastMap, FastSet};
+use std::collections::BTreeMap;
 
 use crate::collector::IssueCollector;
 use crate::content_model::{union, LeafKind, PageContent};
@@ -294,7 +295,7 @@ fn preceding_line_above(
         return None;
     }
     let page = page_by_number(pages, first.page)?;
-    let mut by_owner: HashMap<usize, Vec<(Bounds, String)>> = HashMap::new();
+    let mut by_owner: FastMap<usize, Vec<(Bounds, String)>> = FastMap::default();
     for leaf in &page.leaves {
         if leaf.kind != LeafKind::Text || leaf.artifact || leaf.font_object.as_deref() != Some(font)
         {
@@ -448,7 +449,7 @@ fn untagged_headings(
     is_heading: impl Fn(usize) -> bool,
 ) -> (Vec<(usize, String)>, Vec<usize>) {
     // How many headings have a style, and the first of them.
-    let mut headings: HashMap<Style, (usize, usize)> = HashMap::new();
+    let mut headings: FastMap<Style, (usize, usize)> = FastMap::default();
     // The first heading with a text, and the height of the largest one.
     let (mut start, mut largest) = (usize::MAX, 0.0_f64);
     for index in (0..model.elements.len()).filter(|&i| is_heading(i)) {
@@ -654,7 +655,7 @@ pub(crate) fn check_heading_text(
     }
     let roots: Vec<Kid> = model.roots.iter().map(|&r| Kid::Element(r)).collect();
     let inner = model.elements.iter().map(|e| e.kids.as_slice());
-    let mut split_reported: std::collections::HashSet<usize> = std::collections::HashSet::new();
+    let mut split_reported: FastSet<usize> = FastSet::default();
     for kids in std::iter::once(roots.as_slice()).chain(inner) {
         // Both split-heading sibling cases require the second element of the pair (`next_el`) to
         // be a heading with text. Scanning backwards only from each heading kid skips containers

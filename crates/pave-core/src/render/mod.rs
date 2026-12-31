@@ -16,6 +16,7 @@ pub mod shading;
 
 use crate::color::{parse_space, to_rgb, Space};
 use crate::content_model::{invert, FillIndex, Leaf, LeafKind, PageContent, IDENTITY};
+use crate::fasthash::FastMap;
 use crate::function::Function;
 use crate::hooks::ColorHooks;
 use crate::models::Bounds;
@@ -29,7 +30,7 @@ use lopdf::{Document, ObjectId};
 use serde_json::Value;
 use shading::Shading;
 use std::cell::{Cell, OnceCell, RefCell};
-use std::collections::{HashMap, VecDeque};
+use std::collections::VecDeque;
 use std::rc::Rc;
 use std::sync::{Arc, Condvar, Mutex};
 
@@ -75,9 +76,9 @@ pub struct SharedImageCache {
 
 #[derive(Default)]
 struct SharedImageCacheInner {
-    by_id: HashMap<ObjectId, Option<Arc<DecodedImage>>>,
-    by_fp: HashMap<(usize, u64, u64), Vec<ObjectId>>,
-    in_flight: HashMap<ObjectId, InFlightSlot>,
+    by_id: FastMap<ObjectId, Option<Arc<DecodedImage>>>,
+    by_fp: FastMap<(usize, u64, u64), Vec<ObjectId>>,
+    in_flight: FastMap<ObjectId, InFlightSlot>,
     order: VecDeque<ObjectId>,
     total_bytes: usize,
 }
@@ -543,7 +544,7 @@ pub struct BackdropScene<'a> {
     page: &'a PageContent,
     index: SceneIndex,
     /// What is painted through each clip made of the shapes of a text.
-    through_text: HashMap<u32, Vec<usize>>,
+    through_text: FastMap<u32, Vec<usize>>,
     /// The last of these clips that was asked for, with an index of what is painted through it.
     text_clip: RefCell<Option<(u32, SceneIndex)>>,
 }
@@ -557,14 +558,14 @@ struct BackdropEntry {
 
 #[derive(Default)]
 struct SceneCache {
-    clips: HashMap<usize, Arc<ParsedClip>>,
-    images: HashMap<ImageKey, Option<Arc<DecodedImage>>>,
+    clips: FastMap<usize, Arc<ParsedClip>>,
+    images: FastMap<ImageKey, Option<Arc<DecodedImage>>>,
     last_image: Option<(ImageKey, Option<Arc<DecodedImage>>)>,
     image_order: VecDeque<ImageKey>,
     image_bytes: usize,
-    shadings: HashMap<ResourceSource, Option<Arc<CountedShading>>>,
-    patterns: HashMap<PatternKey, Option<Arc<ParsedPattern>>>,
-    soft_masks: HashMap<SoftMaskKey, Option<Arc<ParsedSoftMask>>>,
+    shadings: FastMap<ResourceSource, Option<Arc<CountedShading>>>,
+    patterns: FastMap<PatternKey, Option<Arc<ParsedPattern>>>,
+    soft_masks: FastMap<SoftMaskKey, Option<Arc<ParsedSoftMask>>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -920,7 +921,7 @@ impl<'a> BackdropScene<'a> {
         end: usize,
     ) -> Self {
         let is_text = |leaf: &Leaf| leaf.kind == LeafKind::Text;
-        let mut through_text: HashMap<u32, Vec<usize>> = HashMap::new();
+        let mut through_text: FastMap<u32, Vec<usize>> = FastMap::default();
         for (idx, leaf) in page.painted().enumerate() {
             if leaf.text_clip != 0 && !is_text(leaf) {
                 through_text.entry(leaf.text_clip).or_default().push(idx);

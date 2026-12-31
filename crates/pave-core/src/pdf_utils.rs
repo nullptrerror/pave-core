@@ -1,14 +1,14 @@
 // Copyright 2026 Matias Miranda Noriega (NullPtrError)
 // SPDX-License-Identifier: MPL-2.0
 
+use crate::fasthash::{FastMap, FastSet};
 use lopdf::{Dictionary, Document, Object};
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 use std::sync::{Arc, Mutex, OnceLock};
 
 /// Values that are read once, also when several threads need one at the same time.
-pub(crate) struct ReadOnce<K, V>(Mutex<HashMap<K, Arc<OnceLock<V>>>>);
+pub(crate) struct ReadOnce<K, V>(Mutex<FastMap<K, Arc<OnceLock<V>>>>);
 
 impl<K, V> Default for ReadOnce<K, V> {
     fn default() -> Self {
@@ -109,7 +109,7 @@ pub fn get_array<'a>(doc: &'a Document, obj: &'a Object) -> Option<&'a Vec<Objec
 /// file could ask for any amount of work.
 #[derive(Default)]
 pub struct SharedLists {
-    seen: crate::fasthash::FastSet<usize>,
+    seen: FastSet<usize>,
     /// Entries that were read again.
     again: usize,
 }
@@ -283,8 +283,8 @@ pub(crate) fn read_name_tree<'a>(
     let mut complete = (!catalog.has(b"Names") || trees.is_some())
         && (trees.is_none_or(|trees| !trees.has(name)) || tree.is_some());
     let mut found = Vec::new();
-    let mut seen = HashSet::new();
-    let mut arrays = HashSet::new();
+    let mut seen = FastSet::default();
+    let mut arrays = FastSet::default();
     let mut stack: Vec<&Dictionary> = tree.into_iter().collect();
     while let Some(node) = stack.pop() {
         if !seen.insert(node as *const Dictionary) {

@@ -6,6 +6,7 @@
 
 use crate::collector::IssueCollector;
 use crate::context::ValidationContext;
+use crate::fasthash::{FastMap, FastSet};
 use crate::models::{quoted, Bounds, Occurrence};
 use crate::pdf_utils::*;
 use crate::role_map::{structure_type, Standard};
@@ -13,7 +14,6 @@ use crate::rules::annotations::{is_type, shown_on_page};
 use crate::rules::destinations::Destinations;
 use crate::structure_model::{Node, StructureModel};
 use lopdf::{Dictionary, Object};
-use std::collections::{HashMap, HashSet};
 
 const UA: &[&str] = &["pdfua"];
 
@@ -333,7 +333,7 @@ fn check_bookmarks<'a>(
     let outlines = get_dict_entry(doc, ctx.catalog, b"Outlines");
     let outlines = outlines.and_then(|outlines| get_dict(doc, outlines));
     let next = |item: &'a Dictionary, key: &[u8]| get_dict(doc, item.get_opt(key)?);
-    let mut seen = HashSet::new();
+    let mut seen = FastSet::default();
     let mut stack: Vec<&Dictionary> = Vec::new();
     stack.extend(outlines.and_then(|outlines| next(outlines, b"First")));
     while let Some(item) = stack.pop() {
@@ -440,7 +440,7 @@ fn check_annotations<'a>(
 ) {
     let doc = ctx.doc;
     // Fields can share one element, so each is looked at once.
-    let mut labelled: HashMap<*const Dictionary, bool> = HashMap::new();
+    let mut labelled: FastMap<*const Dictionary, bool> = FastMap::default();
     for (&number, &page_id) in &ctx.pages {
         let page = doc.get_object(page_id).ok();
         let Some(page) = page.and_then(|page| get_dict(doc, page)) else {
