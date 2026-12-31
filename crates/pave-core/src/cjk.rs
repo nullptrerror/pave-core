@@ -16,16 +16,30 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
+#[cfg(feature = "cjk")]
+mod bcmap_bundle {
+    include!(concat!(env!("OUT_DIR"), "/cjk_index.rs"));
+
+    pub(super) fn get(name: &str) -> Option<&'static [u8]> {
+        let (start, len) = bcmap_range(name)?;
+        static UNPACKED: std::sync::OnceLock<Box<[u8]>> = std::sync::OnceLock::new();
+        let all = UNPACKED.get_or_init(|| {
+            let mut out = Vec::with_capacity(BCMAP_RAW_LEN);
+            let mut decoder = flate2::read::DeflateDecoder::new(BCMAP_DEFLATE);
+            std::io::Read::read_to_end(&mut decoder, &mut out)
+                .expect("bundled CJK CMap data must decompress");
+            out.into_boxed_slice()
+        });
+        Some(&all[start..start + len])
+    }
+}
+
 macro_rules! bundled {
     ($($ordering:literal: [$($name:literal),*]),*) => {
         /// The bcmap of a bundled CMap.
         #[cfg(feature = "cjk")]
         fn data(name: &str) -> Option<&'static [u8]> {
-            match name {
-                $($($name => Some(include_bytes!(concat!("cjk/", $name, ".bcmap"))),)*)*
-                $(concat!("Adobe-", $ordering, "-UCS2") => Some(include_bytes!(concat!("cjk/Adobe-", $ordering, "-UCS2.bcmap"))),)*
-                _ => None,
-            }
+            bcmap_bundle::get(name)
         }
 
         /// (Without the `cjk` feature: none.)
@@ -533,6 +547,25 @@ mod tests {
                 "{ordering}"
             );
         }
+    }
+
+    #[cfg(feature = "cjk")]
+    #[test]
+    fn packed_bcmap_bundle_matches_source_files_exactly() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/cjk");
+        let mut count = 0usize;
+        for entry in std::fs::read_dir(&dir).expect("read src/cjk") {
+            let path = entry.expect("dir entry").path();
+            if path.extension().and_then(|e| e.to_str()) != Some("bcmap") {
+                continue;
+            }
+            let name = path.file_stem().and_then(|s| s.to_str()).expect("stem");
+            let expected = std::fs::read(&path).expect("read source bcmap");
+            let actual = data(name).unwrap_or_else(|| panic!("missing packed bcmap {name}"));
+            assert_eq!(actual, expected.as_slice(), "mismatch for {name}");
+            count += 1;
+        }
+        assert_eq!(count, 63);
     }
 
     #[test]

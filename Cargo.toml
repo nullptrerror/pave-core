@@ -23,8 +23,8 @@ lto = "thin"
 codegen-units = 1
 
 # Rare image decoders and XML metadata parser stay at `"s"`, while strictly cold
-# secondary decoders, PDF encryption helpers, and WASM glue crates use `"z"` to
-# cut WebAssembly binary size without affecting hot native scan paths.
+# secondary decoders, PDF encryption/PRNG helpers, and WASM glue crates use `"z"`
+# to cut WebAssembly binary size without affecting hot native scan paths.
 [profile.release.package.hayro-jbig2]
 opt-level = "s"
 
@@ -33,6 +33,12 @@ opt-level = "s"
 
 [profile.release.package.roxmltree]
 opt-level = "s"
+
+[profile.release.package.hayro-ccitt]
+opt-level = "z"
+
+[profile.release.package.weezl]
+opt-level = "z"
 
 [profile.release.package.brotli-decompressor]
 opt-level = "z"
@@ -46,16 +52,37 @@ opt-level = "z"
 [profile.release.package.ecb]
 opt-level = "z"
 
+[profile.release.package.cipher]
+opt-level = "z"
+
+[profile.release.package.digest]
+opt-level = "z"
+
 [profile.release.package.sha2]
 opt-level = "z"
 
 [profile.release.package.md-5]
 opt-level = "z"
 
+[profile.release.package.chacha20]
+opt-level = "z"
+
+[profile.release.package.rand]
+opt-level = "z"
+
+[profile.release.package.rand_core]
+opt-level = "z"
+
 [profile.release.package.stringprep]
 opt-level = "z"
 
 [profile.release.package.unicode-normalization]
+opt-level = "z"
+
+[profile.release.package.unicode-bidi]
+opt-level = "z"
+
+[profile.release.package.unicode-properties]
 opt-level = "z"
 
 [profile.release.package.pave-wasm]
@@ -65,6 +92,9 @@ opt-level = "z"
 opt-level = "z"
 
 [profile.release.package.js-sys]
+opt-level = "z"
+
+[profile.release.package.console_error_panic_hook]
 opt-level = "z"
 
 [profile.dist]
