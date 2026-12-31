@@ -452,6 +452,30 @@
         "why": "Table header cell \"Purpose of Revision\" is tagged as a Figure with generic Alt=\"Chart\"."
       }
     ],
+    "artifact-text/header-title": [
+      {
+        "file": "GSA/Assets.Section508.gov/assets/files/508_Leadership_Core_Competency_Model.pdf",
+        "page": 1,
+        "bounds": [
+          72,
+          538,
+          406,
+          559
+        ],
+        "is": "right"
+      },
+      {
+        "file": "italia/pianotriennale-ict.italia.it/assets/pdf/2024-2026/DPCM_12_gennaio_2024.pdf",
+        "page": 1,
+        "bounds": [
+          94,
+          737,
+          507,
+          768
+        ],
+        "is": "right"
+      }
+    ],
     "artifact-text/in-body": [
       {
         "file": "UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/ClipPathLetterFilter-Test1.pdf",

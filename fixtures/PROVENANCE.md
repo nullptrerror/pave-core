@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **640**
+Total fixtures: **644**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -64,6 +64,8 @@ Total fixtures: **640**
 | `pdfs/content-actualtext-paths-no-lang.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no /Lang anywhere; marked-content sequences with /ActualText on a path alone, text alone, and a path beside text |
 | `pdfs/content-actualtext-shading-no-lang.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no /Lang anywhere; marked-content sequences with /ActualText: a clipped shading (sh) alone, and a shading beside text |
 | `pdfs/content-after-syntax-error.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page content with a bracket that closes nothing and a number with two signs: the text after them is checked, and file-syntax/content-stream names the first error (ISO 32000-1, 7.8.2) |
+| `pdfs/content-artifact-header-title-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a document whose top-margin masthead artifact sits above a larger tagged paragraph title, which must not trigger artifact-text/header-title |
+| `pdfs/content-artifact-header-title.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a document with no tagged headings whose sole title sits in the top margin as a pagination header artifact |
 | `pdfs/content-artifact-in-tagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a tagged paragraph nested inside an artifact |
 | `pdfs/content-artifact-only-sentence.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a one-page notice whose only instruction is marked as a layout artifact under the heading |
 | `pdfs/content-artifact-page-design.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | three pages, each with the same artifacts: a line of text upwards in the left margin and a word across the middle |

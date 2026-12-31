@@ -131,6 +131,7 @@
     "table-tagging/paragraphs": 3,
     "tag-suspects/present": 3,
     "annotation-tagging/wrong-element": 2,
+    "artifact-text/header-title": 2,
     "file-syntax/damaged-object": 2,
     "file-syntax/marked-content-missing": 2,
     "heading-per-section/repeated": 2,

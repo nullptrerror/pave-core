@@ -4596,6 +4596,45 @@ fn sparse_artifact_warns_only_for_the_sentence_below_the_title() {
     assert!(alerts.is_empty(), "unexpected warnings for {alerts:?}");
 }
 
+#[test]
+fn top_margin_artifact_warns_only_for_sole_hidden_title() {
+    use fixture_suite::cases::header_title_case;
+
+    let report = Scanner::scan_bytes(&header_title_case("title"), "title", None).unwrap();
+    let group = report
+        .issues
+        .iter()
+        .find(|issue| issue.id == "artifact-text/header-title")
+        .expect("title");
+    assert_eq!(group.standards, ["quality"]);
+    assert_eq!(group.status, "warning");
+    assert_eq!(group.occurrence_count, 1);
+    assert_eq!(group.occurrences[0].page_number, Some(1));
+    assert_eq!(
+        group.occurrences[0].context.as_deref(),
+        Some("\"Annual Leadership Competency Model\"")
+    );
+
+    let mut alerts = Vec::new();
+    for case in [
+        "with-h1",
+        "with-larger-p-title",
+        "repeated-in-body",
+        "watermark",
+        "same-size",
+    ] {
+        let report = Scanner::scan_bytes(&header_title_case(case), case, None).unwrap();
+        if report
+            .issues
+            .iter()
+            .any(|issue| issue.id == "artifact-text/header-title")
+        {
+            alerts.push(case);
+        }
+    }
+    assert!(alerts.is_empty(), "unexpected warnings for {alerts:?}");
+}
+
 /// Text in the margins and text that pages repeat belongs to the design of the pages.
 #[test]
 fn body_text_as_an_artifact_is_told_from_page_design() {

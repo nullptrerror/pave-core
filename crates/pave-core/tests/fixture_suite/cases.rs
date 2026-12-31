@@ -10,6 +10,58 @@ use super::{
 };
 use lopdf::{dictionary, Object, Stream};
 
+/// A tagged document whose top margin holds a title-sized artifact above body text.
+pub fn header_title_case(case: &str) -> Vec<u8> {
+    let mut d = Doc::new();
+    let header_text = match case {
+        "watermark" => "CONFIDENTIAL",
+        "with-larger-p-title" => "Repository Public Access",
+        _ => "Annual Leadership Competency Model",
+    };
+    let header_size = if case == "same-size" { 10.0 } else { 18.0 };
+    d.draw(
+        0,
+        &format!(
+            "/Artifact <</Type /Pagination /Subtype /Header>> BDC BT /F1 {header_size} Tf 72 720 Td {} Tj ET EMC",
+            pdf_str(header_text)
+        ),
+    );
+    if case == "with-h1" {
+        let h1 = d.elem(None, "H1");
+        d.text(h1, 0, 72.0, 640.0, 10.0, "Overview");
+    } else if case == "with-larger-p-title" {
+        let title_p = d.elem(None, "P");
+        d.text(
+            title_p,
+            0,
+            72.0,
+            640.0,
+            15.0,
+            "Actual Manuscript Title in Body",
+        );
+    } else if case == "repeated-in-body" {
+        let p = d.elem(None, "P");
+        d.text(p, 0, 72.0, 640.0, 10.0, header_text);
+    }
+    let lines = [
+        "Organizations coordinate shared accessibility goals across teams.",
+        "Programs review procurement standards and agency compliance metrics.",
+        "Staff members maintain clear documentation for public systems.",
+        "Teams evaluate digital services with assistive technologies.",
+        "Coordinators share training guidance across regional offices.",
+        "Managers align operational planning with statutory timelines.",
+        "Analysts track progress through quarterly milestone reviews.",
+        "Designers verify heading structure and reading order carefully.",
+        "Engineers test contrast and keyboard access before release.",
+        "Auditors document findings clearly for remediation teams.",
+    ];
+    for (idx, line) in lines.iter().enumerate() {
+        let p = d.elem(None, "P");
+        d.text(p, 0, 72.0, 600.0 - 16.0 * idx as f32, 10.0, line);
+    }
+    d.finish()
+}
+
 /// A short one-page notice whose only instruction sits under the title.
 pub fn sparse_notice(case: &str) -> Vec<u8> {
     let mut d = Doc::new();
@@ -1807,6 +1859,8 @@ fixtures! { basics;
         d.draw(0, &format!("/Artifact BMC /P <</MCID {mcid}>> BDC BT /F1 12 Tf 72 620 Td {} Tj ET EMC EMC", pdf_str("Tagged text in an artifact.")));
         d.finish()
     };
+    "content-artifact-header-title" => "a document with no tagged headings whose sole title sits in the top margin as a pagination header artifact", || header_title_case("title");
+    "content-artifact-header-title-controls" => "a document whose top-margin masthead artifact sits above a larger tagged paragraph title, which must not trigger artifact-text/header-title", || header_title_case("with-larger-p-title");
     "content-artifact-only-sentence" => "a one-page notice whose only instruction is marked as a layout artifact under the heading", || sparse_notice("instructions");
     "content-artifact-page-design" => "three pages, each with the same artifacts: a line of text upwards in the left margin and a word across the middle", || {
         let mut d = basic();

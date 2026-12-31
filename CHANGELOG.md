@@ -4,6 +4,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ## Unreleased
 
+- PAVE warns when a tagged document with no headings and no title-sized tagged text on page 1 hides a title-sized non-watermark line as a top-margin `Artifact` (`artifact-text/header-title`), while leaving documents with tagged headings, larger tagged page-1 titles, repeated body titles, watermarks, and normal running headers quiet.
 - PAVE warns when a table cell visually covers two or more rows above empty placeholder cells without declaring `/RowSpan` (`table-shape/missing-row-span`), while leaving declared `/RowSpan` cells, normal unspanned cells above empty cells, and full-table background shapes quiet.
 - `heading-start/not-h1` now points directly at the first visible non-`H1` heading when a document opens with an empty whitespace heading before it, while keeping the finding on the leading blank heading if the first visible heading is `H1`.
 - PAVE warns when consecutive left-margin line numbers are tagged as real content inside body prose instead of marked as pagination artifacts (`running-header/line-numbers`), while leaving artifacted transcript line numbers, numbered form lines, hanging-indent lists, table row indices, and `Code` blocks quiet.

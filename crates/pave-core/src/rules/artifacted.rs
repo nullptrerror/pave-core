@@ -258,6 +258,210 @@ fn single_line(page: u32, leaves: &[Leaf]) -> Option<TextRun> {
     Some(run)
 }
 
+/// When a tagged document has no headings at all and page 1 places a single prominent title-sized
+/// artifact line in the top margin above all tagged text — absent from page 1's tagged text and
+/// figure alternative texts — screen-reader users never hear the document title.
+fn title_in_top_margin(
+    model: &StructureModel,
+    pages: &[PageContent],
+    figures: &FastMap<u32, Vec<Bounds>>,
+) -> Option<Occurrence> {
+    if model.elements.iter().any(|e| {
+        matches!(
+            e.mapped.as_str(),
+            "H" | "H1" | "H2" | "H3" | "H4" | "H5" | "H6" | "Title"
+        )
+    }) {
+        return None;
+    }
+    let page = pages.first()?;
+    if page.rotation != 0 || !page.unread.is_empty() || !page.content_defects.is_empty() {
+        return None;
+    }
+    let area = page.crop_box.or(page.media_box)?.in_order();
+    let inner = body(&area);
+
+    let mut tagged_heights: Vec<f64> = Vec::new();
+    let mut max_tagged_height: f64 = 0.0;
+    let mut max_tagged_top: f64 = f64::NEG_INFINITY;
+    let mut tagged_alnum = String::new();
+
+    for leaf in &page.leaves {
+        if leaf.kind != LeafKind::Text || leaf.artifact || !leaf.shown {
+            continue;
+        }
+        if leaf.raw.get_i64("renderMode").unwrap_or(0) == 3 {
+            continue;
+        }
+        for (i, rect) in leaf.rects.iter().enumerate() {
+            let Some(rect) = rect.map(Bounds::in_order) else {
+                continue;
+            };
+            let h = rect.height();
+            if !rect.is_finite() || h <= 0.0 {
+                continue;
+            }
+            let mut has_alnum = false;
+            for piece in text(leaf, i) {
+                for ch in piece.chars() {
+                    if ch.is_alphanumeric() {
+                        has_alnum = true;
+                        for low in ch.to_lowercase() {
+                            tagged_alnum.push(low);
+                        }
+                    }
+                }
+            }
+            if has_alnum {
+                tagged_heights.push(h);
+                max_tagged_height = max_tagged_height.max(h);
+                max_tagged_top = max_tagged_top.max(rect.top);
+            }
+        }
+    }
+    if tagged_heights.len() < 10 || !max_tagged_top.is_finite() || max_tagged_height <= 0.0 {
+        return None;
+    }
+    tagged_heights.sort_by(f64::total_cmp);
+    let median_tagged_height = tagged_heights[tagged_heights.len() / 2];
+    // If page 1 already contains title-sized tagged text (for example a larger `<P>` title below
+    // a repository masthead or letterhead), the top-margin artifact is not the document's title.
+    if max_tagged_height > 1.25 * median_tagged_height {
+        return None;
+    }
+
+    for idx in 0..model.elements.len() {
+        if model.first_page(idx) != Some(page.page_number) {
+            continue;
+        }
+        for key in [b"Alt" as &[u8], b"ActualText"] {
+            if let Some(alt) = model.text_entry(idx, key) {
+                for ch in alt.chars().filter(|c| c.is_alphanumeric()) {
+                    for low in ch.to_lowercase() {
+                        tagged_alnum.push(low);
+                    }
+                }
+            }
+        }
+    }
+
+    let on_page_figs = figures
+        .get(&page.page_number)
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+
+    let mut lines: Vec<(String, Bounds, Bounds)> = Vec::new();
+    for leaf in &page.leaves {
+        if leaf.kind != LeafKind::Text || !leaf.artifact || !leaf.shown {
+            continue;
+        }
+        if !super::readable::plain_fill(leaf)
+            || leaf.raw.get_i64("renderMode").unwrap_or(0) != 0
+            || leaf.raw.get_rgb("fillColor").is_some_and(|c| c == [1.0; 3])
+        {
+            continue;
+        }
+        let own = own_marks(leaf);
+        if nested_artifact(&own).is_some() || !own.iter().any(|m| m.tag == "Artifact") {
+            continue;
+        }
+        for (i, rect) in leaf.rects.iter().enumerate() {
+            let Some(rect) = rect.map(Bounds::in_order) else {
+                continue;
+            };
+            if !rect.is_finite()
+                || rect.height() <= 0.0
+                || rect.bottom < inner.top
+                || rect.top > area.top + 2.0
+                || rect.bottom < max_tagged_top - 2.0
+            {
+                continue;
+            }
+            let piece: String = text(leaf, i).collect();
+            if piece.trim().is_empty() {
+                continue;
+            }
+            let joined = lines
+                .last()
+                .and_then(|(_, _, last)| super::text_runs::neighbours(last, &rect));
+            if let (Some(needs_space), Some((line_text, line_bounds, last))) =
+                (joined, lines.last_mut())
+            {
+                if needs_space
+                    && !line_text.ends_with(char::is_whitespace)
+                    && !piece.starts_with(char::is_whitespace)
+                {
+                    line_text.push(' ');
+                }
+                line_text.push_str(&piece);
+                if let Some(u) = union(Some(*line_bounds), rect) {
+                    *line_bounds = u;
+                }
+                *last = rect;
+            } else {
+                lines.push((piece, rect, rect));
+            }
+        }
+    }
+
+    const TITLE_MIN_HEIGHT: f64 = 14.0;
+    const VS_MAX_TAGGED: f64 = 1.35;
+    const VS_MEDIAN_TAGGED: f64 = 1.45;
+    for (raw, bounds, _) in lines {
+        let trimmed = raw.trim();
+        let h = bounds.height();
+        if h < TITLE_MIN_HEIGHT
+            || h < VS_MAX_TAGGED * max_tagged_height
+            || h < VS_MEDIAN_TAGGED * median_tagged_height
+        {
+            continue;
+        }
+        if on_page_figs.iter().any(|f| intersects(&bounds, f)) {
+            continue;
+        }
+        let alpha_count = trimmed.chars().filter(|c| c.is_alphabetic()).count();
+        let alpha_words = trimmed
+            .split_whitespace()
+            .filter(|w| w.chars().any(char::is_alphabetic))
+            .count();
+        if alpha_count < 8
+            || alpha_words < 2
+            || trimmed.len() > 160
+            || super::paragraphs::looks_like_prose(trimmed)
+        {
+            continue;
+        }
+        let lower = trimmed.to_lowercase();
+        if lower.starts_with("page ")
+            || lower.contains("http://")
+            || lower.contains("https://")
+            || lower.contains("www.")
+            || lower.contains('@')
+            || matches!(
+                lower.as_str(),
+                "confidential"
+                    | "draft"
+                    | "unclassified"
+                    | "internal use only"
+                    | "for official use only"
+                    | "sample"
+                    | "copy"
+            )
+        {
+            continue;
+        }
+        let cand_alnum: String = lower.chars().filter(|c| c.is_alphanumeric()).collect();
+        if cand_alnum.len() < 8 || tagged_alnum.contains(&cand_alnum) {
+            continue;
+        }
+        return Some(
+            Occurrence::at(Some(page.page_number), Some(bounds))
+                .about(crate::models::quoted(trimmed)),
+        );
+    }
+    None
+}
+
 pub fn check_artifacted_body_paragraphs(
     model: &StructureModel,
     pages: &[PageContent],
@@ -289,6 +493,15 @@ pub fn check_artifacted_body_paragraphs(
             "warning",
             QUALITY,
             sentence,
+        );
+    }
+    if let Some(title) = title_in_top_margin(model, pages, &figures) {
+        collector.add_issue(
+            "artifact-text/header-title",
+            "Check whether the title-sized text marked as an artifact in the top margin belongs in the reading order",
+            "warning",
+            QUALITY,
+            title,
         );
     }
     let mut repeated: FastMap<_, (u32, u32)> = Default::default();
