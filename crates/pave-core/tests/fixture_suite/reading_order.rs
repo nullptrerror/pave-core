@@ -1457,3 +1457,139 @@ pub fn paired_columns_controls() -> Vec<u8> {
 
     d.finish()
 }
+
+/// Two pages where a stacked narrow sidebar box interrupts a single horizontal line in tag order:
+/// 1. Page 1: left-margin instruction box read between a form line's description and line number.
+/// 2. Page 2: right-margin note box read between a line label and its amount on the same line.
+pub fn line_interrupted() -> Vec<u8> {
+    let mut d = Doc::new();
+    let h1 = d.elem(None, "H1");
+    d.text(h1, 0, 72.0, 750.0, 18.0, "Annual Deduction Worksheet");
+
+    // Page 1: left-margin box interrupts line 9 ("Standard deduction..." -> sidebar -> "9").
+    let line_left = d.elem(None, "P");
+    d.text(
+        line_left,
+        0,
+        155.0,
+        500.0,
+        10.0,
+        "Standard deduction or itemized deductions",
+    );
+
+    for (y, text) in [
+        (560.0, "Deduction guide:"),
+        (544.0, "Single: $12,000"),
+        (528.0, "Joint: $24,000"),
+        (512.0, "Head: $18,000"),
+        (496.0, "See notes."),
+    ] {
+        let p = d.elem(None, "P");
+        d.text(p, 0, 32.0, y, 8.0, text);
+    }
+
+    let line_right = d.elem(None, "P");
+    d.text(line_right, 0, 405.0, 500.0, 10.0, "Line 9");
+
+    // Page 2: right-margin box interrupts a line ("Total credits..." -> right sidebar -> "Line 18").
+    let p2 = d.add_page();
+    let h2 = d.elem(None, "H2");
+    d.text(h2, p2, 72.0, 750.0, 15.0, "Credits Summary");
+
+    let left2 = d.elem(None, "P");
+    d.text(
+        left2,
+        p2,
+        72.0,
+        520.0,
+        10.0,
+        "Earned income credit subtotal",
+    );
+
+    for (y, text) in [
+        (565.0, "Credit notes:"),
+        (549.0, "Attach Schedule E."),
+        (533.0, "Check eligibility."),
+        (517.0, "Keep worksheet."),
+    ] {
+        let p = d.elem(None, "P");
+        d.text(p, p2, 460.0, y, 8.0, text);
+    }
+
+    let right2 = d.elem(None, "P");
+    d.text(right2, p2, 260.0, 520.0, 10.0, "Line 18");
+
+    d.finish()
+}
+
+/// Valid look-alike layouts that must not trigger `reading-order/line-interrupted`:
+/// 1. Page 1: left-margin sidebar placed cleanly BEFORE the entire line (not splitting it).
+/// 2. Page 2: two-column text where column 1 ends at the same y-coordinate as column 2's bottom
+///    line (intervening column 2 paragraphs sit directly above column 2's bottom line, not outside).
+/// 3. Page 3: diagram-like scattered nodes jumping upwards between two short labels on the same y.
+pub fn line_interrupted_controls() -> Vec<u8> {
+    let mut d = Doc::new();
+    let h1 = d.elem(None, "H1");
+    d.text(h1, 0, 72.0, 750.0, 18.0, "Clean Sidebar Ordering");
+
+    // 1. Sidebar read cleanly before the line.
+    for (y, text) in [
+        (560.0, "Deduction guide:"),
+        (544.0, "Single: $12,000"),
+        (528.0, "Joint: $24,000"),
+    ] {
+        let p = d.elem(None, "P");
+        d.text(p, 0, 32.0, y, 8.0, text);
+    }
+    let l1 = d.elem(None, "P");
+    d.text(
+        l1,
+        0,
+        120.0,
+        528.0,
+        10.0,
+        "Standard deduction or itemized deductions",
+    );
+    let r1 = d.elem(None, "P");
+    d.text(r1, 0, 355.0, 528.0, 10.0, "Line 9");
+
+    // 2. Normal two-column flow ending at the same baseline.
+    let p2 = d.add_page();
+    let h2 = d.elem(None, "H2");
+    d.text(h2, p2, 72.0, 750.0, 15.0, "Two Columns");
+    for (y, text) in [
+        (680.0, "Column one line one."),
+        (660.0, "Column one line two."),
+        (640.0, "Column one bottom line."),
+    ] {
+        let p = d.elem(None, "P");
+        d.text(p, p2, 72.0, y, 10.0, text);
+    }
+    for (y, text) in [
+        (680.0, "Column two line one."),
+        (660.0, "Column two line two."),
+        (640.0, "Column two bottom line."),
+    ] {
+        let p = d.elem(None, "P");
+        d.text(p, p2, 230.0, y, 10.0, text);
+    }
+
+    // 3. Diagram-style scattered labels with wide gaps between two short same-y edge labels.
+    let p3 = d.add_page();
+    let h3 = d.elem(None, "H2");
+    d.text(h3, p3, 72.0, 750.0, 15.0, "Diagram Edges");
+    let e1 = d.elem(None, "P");
+    d.text(e1, p3, 120.0, 420.0, 9.0, "edge A");
+    for (x, y, lbl) in [
+        (300.0, 540.0, "Node top box"),
+        (300.0, 440.0, "Node middle box"),
+        (300.0, 340.0, "Node lower box"),
+    ] {
+        let p = d.elem(None, "P");
+        d.text(p, p3, x, y, 9.0, lbl);
+    }
+    let e2 = d.elem(None, "P");
+    d.text(e2, p3, 175.0, 420.0, 9.0, "edge B");
+
+    d.finish()
+}

@@ -5663,6 +5663,32 @@
         "is": "right"
       }
     ],
+    "reading-order/line-interrupted": [
+      {
+        "file": "Hopding/pdf-lib/assets/pdfs/with_xfa_fields.pdf",
+        "page": 1,
+        "bounds": [
+          33,
+          296,
+          85,
+          423
+        ],
+        "element": "Document/Page[1]/Sect/Sect[9]/Div/P",
+        "is": "right"
+      },
+      {
+        "file": "Hopding/pdf-lib/assets/pdfs/with_xfa_fields.pdf",
+        "page": 2,
+        "bounds": [
+          33,
+          601,
+          84,
+          652
+        ],
+        "element": ".../Sect/Sect[4]/Sect[2]/L/LI[1]/LBody/Div/P",
+        "is": "right"
+      }
+    ],
     "reading-order/list-items": [
       {
         "file": "worldbank/budget-and-expenditure-documents/Tanzania/Budget/Initial/2022/en-1646133327-The Citizens Budget for the Financial year 2021_21 FINAL.pdf",

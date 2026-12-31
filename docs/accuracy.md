@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**686 of 705 judged places are right (97.3 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
+**688 of 707 judged places are right (97.3 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -200,6 +200,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `reading-order/across-columns` | 4 | 5 | 5 | 0 | 0 | 1 | 0 | 0 |
 | `reading-order/fields-before-labels` | 4 | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
 | `reading-order/fields-upwards` | 1 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
+| `reading-order/line-interrupted` | 1 | 2 | 2 | 0 | 0 | 0 | 0 | 0 |
 | `reading-order/list-items` | 1 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
 | `reading-order/paired-columns` | 1 | 4 | 4 | 0 | 0 | 0 | 0 | 0 |
 | `reading-order/row-blocks` | 17 | 169 | 10 | 0 | 0 | 0 | 0 | 0 |
@@ -299,7 +300,7 @@ The figures above say how often a finding is right. These say how much of what i
 | 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 122 (84.7 %) | 6 | 16 |
 | 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 81 (71.1 %) | 13 | 20 |
 | 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 91 (79.1 %) | 5 | 19 |
-| 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 107 (79.3 %) | 9 | 19 |
+| 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 108 (80.0 %) | 9 | 18 |
 
 On all these pages:
 
@@ -307,8 +308,8 @@ On all these pages:
 | --- | --- | --- | --- | --- |
 | A heading has no heading tag. | 123 | 80 | 33 | 10 |
 | A picture with a meaning has no text. | 25 | 16 | 0 | 9 |
-| The text is read in another order than a person would. | 20 | 14 | 0 | 6 |
 | Readers get other characters than the page shows, or none. | 19 | 13 | 0 | 6 |
+| The text is read in another order than a person would. | 20 | 15 | 0 | 5 |
 | The tags do not say where the paragraphs are. | 16 | 11 | 0 | 5 |
 | A list has no list tags. | 7 | 2 | 0 | 5 |
 | Header cells are tagged as data, or do not say what they belong to. | 31 | 27 | 0 | 4 |
@@ -454,16 +455,15 @@ This is the list for the next rules.
 | A picture with a meaning has no text. | 1 | [signatures-test.pdf](https://github.com/ajrcarey/pdfium-render/blob/961941930463dd016ccce22014ba46c165da5a5d/test/signatures-test.pdf), p. 3 | The logo has no alternative text. (15 709 60 731) |
 | A picture with a meaning has no text. | 1 | [bug1868759.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/bug1868759.pdf), p. 1 | The logo has no tag. (48 716 120 747) |
 | A picture with a meaning has no text. | 1 | [usageRights.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/signatures/adbe.pkcs7.detached/usageRights.pdf), p. 2 | The sign is three paragraphs: “▲”, “!” and “CAUTION”. (318 525 340 550) |
-| The text is read in another order than a person would. | 1 | [with_xfa_fields.pdf](https://github.com/Hopding/pdf-lib/blob/93dd36e85aa659a3bca09867d2d8fac172501fbe/assets/pdfs/with_xfa_fields.pdf), p. 1 | The box on the left is read in the middle of line 9. (33 296 87 423) |
-| The text is read in another order than a person would. | 1 | [RA_CI.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/RA_CI.pdf), p. 5 | The table and the picture are read after all of the text. (42 117 570 590) |
-| The text is read in another order than a person would. | 2 | [Layer pdf - 322_High_Holborn_building_Brochure.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/Documents/Layer%20pdf%20-%20322_High_Holborn_building_Brochure.pdf), p. 3 | The lines of the notes are read from the bottom to the top. (1450 1037 1628 1144)<br>All names in the box are read before all values. (1450 40 1645 420) |
-| The text is read in another order than a person would. | 1 | [chrome-text-selection-markedContent.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/chrome-text-selection-markedContent.pdf), p. 1 | The labels and values of the recommendation are mixed up. (671 381 759 499) |
-| The text is read in another order than a person would. | 1 | [CompactedPDFSyntaxMatrix.pdf](https://github.com/pdf-association/safedocs/blob/68f730ab8c39204844112c499c5707b79878533b/CompactedSyntax/CompactedPDFSyntaxMatrix.pdf), p. 1 | The box is read in the middle of the legend. (506 78 811 155) |
 | Readers get other characters than the page shows, or none. | 1 | [testPDF_XFA_govdocs1_258578.pdf](https://github.com/apache/tika/blob/67c71c1e8724d951ff2190a8f5e9940fcb825a0b/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDF_XFA_govdocs1_258578.pdf), p. 1 | Some letters of the title are missing or out of order. (124 662 488 688) |
 | Readers get other characters than the page shows, or none. | 1 | [225189.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/225189.pdf), p. 1 | Two signs without a meaning in Unicode. (466 323 478 333) |
 | Readers get other characters than the page shows, or none. | 2 | [PDFBOX-4417-001031.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/merge/PDFBOX-4417-001031.pdf), p. 3 | The alternative text of a paragraph has “FDA™s” instead of “FDA’s” and “CeDER” instead of “CDER”. (90 361 521 472)<br>The alternative text of an item starts with “Ł” instead of a dot. (108 99 502 155) |
 | Readers get other characters than the page shows, or none. | 1 | [ocr-example-tagged.pdf](https://github.com/w3c/wcag/blob/d319a6c62f7fd585e4bbbf549f07a15bdeadcd71/working-examples/pdf-ocr/ocr-example-tagged.pdf), p. 1 | The text behind the picture has “¼” instead of “⅛” and “tum” instead of “turn”. (136 793 1916 1001) |
 | Readers get other characters than the page shows, or none. | 1 | [Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2021-07-22_17.10/pdfs/Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf), p. 2 | “ADDRESSES TO BE KEPT CONFIDENTIAL” is read letter by letter. (29 470 38 772) |
+| The text is read in another order than a person would. | 1 | [RA_CI.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/RA_CI.pdf), p. 5 | The table and the picture are read after all of the text. (42 117 570 590) |
+| The text is read in another order than a person would. | 2 | [Layer pdf - 322_High_Holborn_building_Brochure.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/Documents/Layer%20pdf%20-%20322_High_Holborn_building_Brochure.pdf), p. 3 | The lines of the notes are read from the bottom to the top. (1450 1037 1628 1144)<br>All names in the box are read before all values. (1450 40 1645 420) |
+| The text is read in another order than a person would. | 1 | [chrome-text-selection-markedContent.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/chrome-text-selection-markedContent.pdf), p. 1 | The labels and values of the recommendation are mixed up. (671 381 759 499) |
+| The text is read in another order than a person would. | 1 | [CompactedPDFSyntaxMatrix.pdf](https://github.com/pdf-association/safedocs/blob/68f730ab8c39204844112c499c5707b79878533b/CompactedSyntax/CompactedPDFSyntaxMatrix.pdf), p. 1 | The box is read in the middle of the legend. (506 78 811 155) |
 | The tags do not say where the paragraphs are. | 1 | [issue9972-2.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/issue9972-2.pdf), p. 1 | Eight questions are one paragraph. (11 212 560 322) |
 | The tags do not say where the paragraphs are. | 1 | [submit-button-js.pdf](https://github.com/w3c/wcag/blob/d319a6c62f7fd585e4bbbf549f07a15bdeadcd71/working-examples/pdf-submit-button/submit-button-js.pdf), p. 1 | The hint for the ZIP code and the text of the check box are one paragraph. (144 480 303 506) |
 | The tags do not say where the paragraphs are. | 1 | [testPDFPackage.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/tools/src/test/resources/org/apache/pdfbox/testPDFPackage.pdf), p. 1 | One sentence is two paragraphs. (151 42 434 81) |
@@ -523,7 +523,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-31 | warn when left-hand row labels are read after the column of items to their right | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 686 of 686 | 19 of 70 | 122 of 144 | 279 of 364 |
+| 2026-12-31 | warn when a stacked side box interrupts a single horizontal line in the reading order | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 688 of 688 | 19 of 70 | 122 of 144 | 280 of 364 |
+| 2026-12-31 | [warn when left-hand row labels are read after the column of items to their right](https://github.com/nullptrerror/pave-core/commit/e9e90e0) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 686 of 686 | 19 of 70 | 122 of 144 | 279 of 364 |
 | 2026-12-31 | [warn when wrapped lines of multi-line table cells are tagged as separate table rows](https://github.com/nullptrerror/pave-core/commit/2a35b70) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 682 of 682 | 19 of 70 | 121 of 144 | 279 of 364 |
 | 2026-12-31 | [warn when indented sub-list items are tagged as direct siblings of an outer list](https://github.com/nullptrerror/pave-core/commit/9c0f22f) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 678 of 678 | 19 of 70 | 121 of 144 | 278 of 364 |
 | 2026-12-31 | [warn when a document with no headings hides its sole title as a top-margin artifact](https://github.com/nullptrerror/pave-core/commit/f23ce44) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 674 of 674 | 19 of 70 | 120 of 144 | 278 of 364 |

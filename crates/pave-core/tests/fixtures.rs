@@ -3112,6 +3112,51 @@ fn paired_columns_labels_after_items_are_a_warning() {
 }
 
 #[test]
+fn line_interrupted_by_side_box_is_a_warning() {
+    let name = "reading-order-line-interrupted";
+    let found = listed("reading-order/line-interrupted", name);
+    assert_eq!(
+        found
+            .iter()
+            .map(|p| (
+                p["pageNumber"].as_i64().unwrap(),
+                p["context"].as_str().unwrap().to_string(),
+                p["element"]["path"].as_str().unwrap().to_string(),
+            ))
+            .collect::<Vec<_>>(),
+        [
+            (
+                1,
+                "Side box interrupts a single line between \"Standard deduction or itemized deduction\" and \"Line 9\""
+                    .to_string(),
+                "Document/P[2]".to_string(),
+            ),
+            (
+                2,
+                "Side box interrupts a single line between \"Earned income credit subtotal\" and \"Line 18\""
+                    .to_string(),
+                "Document/P[9]".to_string(),
+            ),
+        ]
+    );
+
+    let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+    let issue = report
+        .issues
+        .iter()
+        .find(|i| i.id == "reading-order/line-interrupted")
+        .expect("reading-order/line-interrupted issue");
+    assert_eq!(issue.status, "warning");
+    assert_eq!(issue.standards, ["pdfua", "wcag"]);
+
+    let controls = "reading-order-line-interrupted-controls";
+    assert!(findings_of("reading-order", controls).is_empty());
+    let control_report = Scanner::scan_bytes(&build(controls), controls, None).expect("scan");
+    assert_eq!(control_report.results.pdfua.status, "passed");
+    assert_eq!(control_report.results.wcag.status, "passed");
+}
+
+#[test]
 fn combined_notes_in_one_element_are_a_warning() {
     let name = "note-text-several";
     let found = listed("note-text/several", name);

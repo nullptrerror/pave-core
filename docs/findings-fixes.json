@@ -60,6 +60,7 @@
     "reading-order/across-columns": "If the page has columns there, tag the whole first column before the second one. If it is a table, tag it as one, with TR, TH and TD.",
     "reading-order/fields-before-labels": "Tag each label directly before the Form element of its field so screen readers announce the question before the input.",
     "reading-order/fields-upwards": "Order the Form elements in the column from top to bottom so screen readers and the Tab key move down the form.",
+    "reading-order/line-interrupted": "Move the side box tags before or after the line they interrupt so screen readers read the full line without jumping into the margin.",
     "reading-order/list-items": "Order the LI elements in each list column from top to bottom so screen readers read every item in visual order.",
     "reading-order/paired-columns": "Interleave each left-hand label directly before its matching item to the right so screen readers announce every label with the item it introduces.",
     "reading-order/row-blocks": "Order side-by-side blocks in each horizontal row from left to right (or right to left in right-to-left scripts) so screen readers follow the visual row.",

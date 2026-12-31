@@ -6559,6 +6559,8 @@ fixtures! { place;
     "reading-order-row-blocks-controls" => "valid look-alike horizontal block layouts: LTR row, pure monotonic RTL row, two-column wrapped rows, right infobox beside NonStruct runs in one P, and tall sidebar between stacked column paragraphs", reading_order::row_blocks_controls;
     "reading-order-paired-columns" => "two pages where stacked right-hand descriptions are tagged before their matching left-hand row labels: split Step 1-4 badges and numbered 1-3 checklist labels", reading_order::paired_columns;
     "reading-order-paired-columns-controls" => "valid look-alike paired column layouts: interleaved step labels, standard two-column LTR reading order, wide-gutter multi-line margin notes, and a two-row pair", reading_order::paired_columns_controls;
+    "reading-order-line-interrupted" => "two pages where a stacked narrow margin sidebar interrupts a single horizontal line between its left and right halves", reading_order::line_interrupted;
+    "reading-order-line-interrupted-controls" => "valid look-alike layouts: sidebar tagged cleanly before a line, two-column flow ending at the same baseline, and scattered diagram boxes jumping upwards between same-y edge labels", reading_order::line_interrupted_controls;
     "reading-order-across" => "two columns that are tagged across: each row of the page as a paragraph, and all rows as one paragraph", reading_order::across_columns;
     "reading-order-across-three" => "three side-by-side contact columns tagged line by line across paragraphs instead of column by column", || {
         let mut d = basic();

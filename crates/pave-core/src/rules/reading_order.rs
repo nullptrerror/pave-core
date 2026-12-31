@@ -78,6 +78,7 @@ pub fn check_reading_order(
         }
         check_row_blocks_reading_order(model, page, pages, &blocks, standards, collector);
         check_paired_columns_reading_order(model, page, pages, &blocks, standards, collector);
+        check_line_interrupted_reading_order(model, page, pages, &blocks, standards, collector);
         let steps = steps(&blocks);
         let up = || steps.iter().filter(|(_, _, step)| *step == Step::Up);
         let count = up().count();
@@ -454,6 +455,157 @@ fn check_paired_columns_reading_order(
         );
         min_r_start = l_end;
         split = l_end.saturating_add(3);
+    }
+}
+
+/// Checks each page for an off-column multi-block sidebar or margin box that interrupts two
+/// single-line blocks sitting on the exact same visual horizontal line (ISO 14289-1, 7.2;
+/// WCAG 2.2, 1.3.2).
+fn check_line_interrupted_reading_order(
+    model: &StructureModel,
+    page: &PageContent,
+    pages: &[PageContent],
+    blocks: &[Block],
+    standards: &[&str],
+    collector: &mut IssueCollector,
+) {
+    if blocks.len() < 4 {
+        return;
+    }
+    const MAX_SIDE_BLOCKS: usize = 24;
+    let owners: Vec<usize> = blocks
+        .iter()
+        .map(|b| enclosing_row_block(model, b.element))
+        .collect();
+
+    let is_single_line = |b: &Block| {
+        let lh = b.last_line.height();
+        !b.is_rtl && lh >= 5.0 && b.bounds.height() <= 1.5 * lh
+    };
+
+    let mut a = 0usize;
+    while a + 3 < blocks.len() {
+        let left = &blocks[a];
+        if !is_single_line(left) {
+            a += 1;
+            continue;
+        }
+        let line_h = left.bounds.height().max(left.last_line.height());
+        let max_b = (a + MAX_SIDE_BLOCKS + 1).min(blocks.len());
+        let mut found: Option<usize> = None;
+        for b in (a + 3)..max_b {
+            let right = &blocks[b];
+            if !is_single_line(right) || owners[b] == owners[a] {
+                continue;
+            }
+            let min_h = left.bounds.height().min(right.bounds.height());
+            let same_line = (left.bounds.bottom - right.bounds.bottom).abs() <= 0.4 * min_h
+                && (left.bounds.top - right.bounds.top).abs() <= 0.4 * min_h
+                && right.bounds.left >= left.bounds.right - 2.0
+                && right.bounds.left - left.bounds.right <= 8.0 * min_h.max(8.0);
+            if !same_line {
+                continue;
+            }
+            let side = &blocks[(a + 1)..b];
+            if side
+                .iter()
+                .enumerate()
+                .any(|(i, _)| owners[a + 1 + i] == owners[a] || owners[a + 1 + i] == owners[b])
+            {
+                continue;
+            }
+            let all_left = side
+                .iter()
+                .all(|s| s.bounds.right <= left.bounds.left - 2.0);
+            let all_right = side
+                .iter()
+                .all(|s| s.bounds.left >= right.bounds.right + 2.0);
+            if !all_left && !all_right {
+                continue;
+            }
+            let side_min_b = side
+                .iter()
+                .map(|s| s.bounds.bottom)
+                .fold(f64::INFINITY, f64::min);
+            let side_max_t = side
+                .iter()
+                .map(|s| s.bounds.top)
+                .fold(f64::NEG_INFINITY, f64::max);
+            let side_min_l = side
+                .iter()
+                .map(|s| s.bounds.left)
+                .fold(f64::INFINITY, f64::min);
+            let side_max_r = side
+                .iter()
+                .map(|s| s.bounds.right)
+                .fold(f64::NEG_INFINITY, f64::max);
+            let side_width = side_max_r - side_min_l;
+            let line_span = right.bounds.right - left.bounds.left;
+            let stacked_column = side.windows(2).all(|w| {
+                let (above, below) = (&w[0], &w[1]);
+                let sh = above
+                    .last_line
+                    .height()
+                    .max(below.last_line.height())
+                    .max(6.0);
+                let gap = above.bounds.bottom - below.bounds.top;
+                let shared_x = above.bounds.right.min(below.bounds.right)
+                    - above.bounds.left.max(below.bounds.left);
+                let min_w = above.bounds.width().min(below.bounds.width());
+                below.bounds.top <= above.bounds.bottom + 0.4 * sh
+                    && gap <= 3.0 * sh
+                    && min_w > 0.0
+                    && shared_x >= 0.3 * min_w
+                    && (above.bounds.left - below.bounds.left).abs() <= 2.5 * sh
+            });
+            let tall_enough = stacked_column
+                && side_width < line_span
+                && side_min_b <= left.bounds.top + 1.5 * line_h
+                && side_max_t >= left.bounds.bottom - 1.5 * line_h
+                && side_max_t - side_min_b >= 3.0 * line_h
+                && (side_max_t >= left.bounds.top + 2.5 * line_h
+                    || side_min_b <= left.bounds.bottom - 2.5 * line_h);
+            if !tall_enough {
+                continue;
+            }
+            found = Some(b);
+            break;
+        }
+        let Some(b) = found else {
+            a += 1;
+            continue;
+        };
+        let side = &blocks[(a + 1)..b];
+        let side_place = side.iter().fold(side[0].place, |acc, s| {
+            union(Some(acc), s.place).unwrap_or(acc)
+        });
+        let side_owner = owners[a + 1];
+        let left_text = compact_snippet(
+            &start_of_text(model, owners[a], pages, 80),
+            LABEL_SNIPPET_CHARS,
+        );
+        let right_text = compact_snippet(
+            &start_of_text(model, owners[b], pages, 80),
+            LABEL_SNIPPET_CHARS,
+        );
+        let context = if !left_text.is_empty() && !right_text.is_empty() {
+            format!(
+                "Side box interrupts a single line between {} and {}",
+                quoted(&left_text),
+                quoted(&right_text)
+            )
+        } else {
+            "Side box interrupts a single horizontal line".to_string()
+        };
+        let place = Occurrence::at(Some(page.page_number), Some(side_place)).in_element(side_owner);
+        collector.add_issue(
+            "reading-order/line-interrupted",
+            "Text in a side box is read in the middle of a single line; a person has to check the reading order",
+            "warning",
+            standards,
+            place.about(context),
+        );
+        a = b;
     }
 }
 
