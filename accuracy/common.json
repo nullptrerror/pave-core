@@ -147,6 +147,7 @@
     "scanned-page/hidden-text": 2,
     "scanned-page/no-text": 2,
     "table-shape/missing-row-span": 2,
+    "table-shape/split-rows": 2,
     "text-alt/present": 2,
     "unicode-mapping/other-letters": 2,
     "actual-text/blank": 1,

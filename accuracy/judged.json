@@ -7356,6 +7356,56 @@
         "is": "right"
       }
     ],
+    "table-shape/split-rows": [
+      {
+        "file": "GSA/CFO.gov/assets/files/M_23-06-Appendix-D_final.pdf",
+        "page": 21,
+        "bounds": [
+          55,
+          178,
+          743,
+          534
+        ],
+        "element": "Part[7]/Sect[8]/Table[3]",
+        "is": "right"
+      },
+      {
+        "file": "UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/iron-ore-q2-q3-2013.pdf",
+        "page": 4,
+        "bounds": [
+          36,
+          459,
+          546,
+          796
+        ],
+        "element": "Document/Article/Sect[1]/Article/Sect/Table",
+        "is": "right"
+      },
+      {
+        "file": "UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/iron-ore-q2-q3-2013.pdf",
+        "page": 6,
+        "bounds": [
+          38,
+          63,
+          559,
+          807
+        ],
+        "element": ".../Story[3]/Table_Text/Sect[2]/Article/Story/Table_Text/Sect/Table",
+        "is": "right"
+      },
+      {
+        "file": "UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/iron-ore-q2-q3-2013.pdf",
+        "page": 7,
+        "bounds": [
+          38,
+          154,
+          559,
+          807
+        ],
+        "element": ".../Story[4]/NormalParagraphStyle/Sect/Article/Story/NormalParagraphStyle/Sect/Table",
+        "is": "right"
+      }
+    ],
     "table-tagging/paragraphs": [
       {
         "file": "openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/495712.pdf",

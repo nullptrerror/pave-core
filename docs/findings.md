@@ -819,9 +819,11 @@ Clauses: Matterhorn 15-001; WCAG 2.2, 1.3.1 (A); Matterhorn 15-004
 **Table with rows of different lengths.** If a cell is missing, all cells after it move by one. A screen reader then reads the header of the wrong column with them.
 
 - `table-shape/irregular-row` fails or is a warning for PDF/UA and WCAG: Table row spans a different number of columns than the rest of the table.
+  **Fix:** Give each row the same number of columns. Cells over several columns or rows need `/ColSpan` or `/RowSpan`.
 - `table-shape/missing-row-span` is a warning: Table cell visually spans multiple rows but does not declare /RowSpan.
-
-**Fix:** Give each row the same number of columns. Cells over several columns or rows need `/ColSpan` or `/RowSpan`.
+  **Fix:** Give each row the same number of columns. Cells over several columns or rows need `/ColSpan` or `/RowSpan`.
+- `table-shape/split-rows` is a warning: Wrapped lines of table cells appear to be tagged as separate table rows.
+  **Fix:** Merge the wrapped continuation lines into the table cells of the row above so each logical entry is one TR instead of multiple rows.
 
 Clauses: ISO 14289-1:2014, 7.5; WCAG 2.2, 1.3.1 (A); ISO 14289-2:2024, 8.2.5.26
 

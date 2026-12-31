@@ -242,7 +242,7 @@ impl Scanner {
         };
         let elements_a = |c: &mut IssueCollector, readable_c: &mut IssueCollector| {
             let readable = &Readable::new(model, content);
-            run!(c, check_tags(model, readable, ctx.part));
+            run!(c, check_tags(model, content, readable, ctx.part));
             run!(c, check_figure_backgrounds(model, content));
             run!(c, check_list_numbering(model, content, ctx.part));
             let texts = &texts(model, content);
@@ -282,7 +282,7 @@ impl Scanner {
         };
         let elements = |c: &mut IssueCollector| {
             let readable = &Readable::new(model, content);
-            run!(c, check_tags(model, readable, ctx.part));
+            run!(c, check_tags(model, content, readable, ctx.part));
             run!(c, check_figure_backgrounds(model, content));
             run!(c, check_list_numbering(model, content, ctx.part));
             let texts = &texts(model, content);

@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **646**
+Total fixtures: **648**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -504,6 +504,8 @@ Total fixtures: **646**
 | `pdfs/struct-table-one-row.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table of one row of data cells |
 | `pdfs/struct-table-rowspan-huge.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table cell that spans four billion rows |
 | `pdfs/struct-table-spans-overflow.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | table cells whose spans are the largest and smallest integers |
+| `pdfs/struct-table-split-rows-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid tables that must not trigger table-shape/split-rows: indented lowercase budget sub-items with numeric columns, properly wrapped single-cell rows, and separate sentences |
+| `pdfs/struct-table-split-rows.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table where wrapped lines of a multi-line description cell are tagged as separate TR rows above empty leading columns |
 | `pdfs/struct-table-th-empty-corner.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table without Scope whose header cells are in the first row and column, with an empty data cell in the corner (WCAG technique PDF6) |
 | `pdfs/struct-table-th-no-scope.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table with header cells in the first row and column, no Scope or Headers |
 | `pdfs/struct-table-th-nonstruct.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table without Scope whose header row and first data cell are each in a NonStruct element (ISO 32000-1, Table 333) |

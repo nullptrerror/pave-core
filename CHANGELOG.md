@@ -4,6 +4,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ## Unreleased
 
+- PAVE warns when wrapped lines of multi-line table cells are tagged as separate `TR` rows leaving leading columns empty (`table-shape/split-rows`), while leaving indented lowercase sub-items with numeric columns, declared `/RowSpan` cells, and properly wrapped single-cell rows quiet.
 - PAVE warns when indented sub-list items are tagged as direct sibling `LI` elements inside a flat outer `L` instead of nested in an inner `L` (`list-tagging/flattened-sublist`), catching aligned indented sub-sequences with a distinct bullet or restart-at-one numbering style while leaving properly nested sub-lists, multi-column lists, same-level lists, and single indented items quiet.
 - PAVE warns when a tagged document with no headings and no title-sized tagged text on page 1 hides a title-sized non-watermark line as a top-margin `Artifact` (`artifact-text/header-title`), while leaving documents with tagged headings, larger tagged page-1 titles, repeated body titles, watermarks, and normal running headers quiet.
 - PAVE warns when a table cell visually covers two or more rows above empty placeholder cells without declaring `/RowSpan` (`table-shape/missing-row-span`), while leaving declared `/RowSpan` cells, normal unspanned cells above empty cells, and full-table background shapes quiet.

@@ -28,6 +28,7 @@ const LONGEST_ID: usize = 40;
 
 pub fn check_tags(
     model: &StructureModel,
+    pages: &[PageContent],
     readable: &Readable,
     part: u32,
     collector: &mut IssueCollector,
@@ -39,7 +40,7 @@ pub fn check_tags(
         match element.mapped.as_str() {
             "Figure" => check_figure(model, index, collector),
             "TOCI" => check_toci_links(model, index, collector),
-            "Table" => check_table(model, readable, index, part, collector),
+            "Table" => check_table(model, pages, readable, index, part, collector),
             "Form" => check_form(model, index, part, collector),
             _ => {}
         }
@@ -539,9 +540,187 @@ fn check_missing_row_span(
     }
 }
 
+/// Checks whether visual wrapped lines of multi-line cells are tagged as separate `TR` rows,
+/// leaving primary columns empty while continuing mid-sentence prose at tight single-line leading
+/// in the same column (ISO 14289-1, 7.5; WCAG 2.2, 1.3.1).
+fn check_split_line_rows(
+    model: &StructureModel,
+    pages: &[PageContent],
+    readable: &Readable,
+    table: usize,
+    rows: &[usize],
+    span: impl Fn(usize, &'static [u8]) -> i64,
+    collector: &mut IssueCollector,
+) {
+    if rows.len() < 4 {
+        return;
+    }
+    struct PopCell {
+        col: i64,
+        page: u32,
+        bounds: crate::models::Bounds,
+        text: String,
+    }
+    struct RowInfo {
+        has_rowspan: bool,
+        col0_populated: bool,
+        has_numeric_cell: bool,
+        cells: Vec<PopCell>,
+    }
+    let is_numeric_value = |s: &str| {
+        let mut digits = 0usize;
+        let mut letters = 0usize;
+        for ch in s.chars() {
+            if ch.is_ascii_digit() {
+                digits += 1;
+            } else if ch.is_alphabetic() {
+                letters += 1;
+            }
+        }
+        digits > 0 && letters == 0
+    };
+    let role = |i: usize| model.elements[i].mapped.as_str();
+    let rotated: HashMap<u32, bool> = pages
+        .iter()
+        .map(|p| (p.page_number, p.rotation != 0))
+        .collect();
+    let mut row_infos: Vec<RowInfo> = Vec::with_capacity(rows.len());
+    let mut max_pop = 0usize;
+    let mut page_bounds: HashMap<u32, crate::models::Bounds> = HashMap::new();
+
+    for &r in rows {
+        let mut has_rowspan = false;
+        let mut col0_populated = false;
+        let mut has_numeric_cell = false;
+        let mut cells = Vec::new();
+        let mut col: i64 = 0;
+        for c in kids_of(model, r)
+            .into_iter()
+            .filter(|&c| matches!(role(c), "TD" | "TH"))
+        {
+            let col_span = span(c, b"ColSpan").max(1);
+            let this_col = col;
+            col = col.saturating_add(col_span);
+            if span(c, b"RowSpan") > 1 {
+                has_rowspan = true;
+            }
+            if readable.is_blank(c) {
+                continue;
+            }
+            let loc = model.location(c);
+            let (Some(page), Some(bounds)) = (loc.page_number, loc.bounds) else {
+                continue;
+            };
+            if rotated.get(&page).copied().unwrap_or(true) {
+                continue;
+            }
+            let bounds = bounds.in_order();
+            let raw = crate::rules::text::element_text(model, c, pages);
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            if this_col == 0 {
+                col0_populated = true;
+            }
+            if is_numeric_value(trimmed) {
+                has_numeric_cell = true;
+            }
+            page_bounds
+                .entry(page)
+                .and_modify(|b| {
+                    if let Some(u) = crate::content_model::union(Some(*b), bounds) {
+                        *b = u;
+                    }
+                })
+                .or_insert(bounds);
+            cells.push(PopCell {
+                col: this_col,
+                page,
+                bounds,
+                text: trimmed.to_string(),
+            });
+        }
+        max_pop = max_pop.max(cells.len());
+        row_infos.push(RowInfo {
+            has_rowspan,
+            col0_populated,
+            has_numeric_cell,
+            cells,
+        });
+    }
+    if max_pop < 3 {
+        return;
+    }
+
+    let mut split_counts: BTreeMap<u32, usize> = BTreeMap::new();
+    for pair in row_infos.windows(2) {
+        let (prev, next) = (&pair[0], &pair[1]);
+        if prev.has_rowspan
+            || next.col0_populated
+            || next.has_numeric_cell
+            || prev.cells.is_empty()
+            || next.cells.is_empty()
+            || next.cells.len() * 2 > max_pop
+        {
+            continue;
+        }
+        let pg = next.cells[0].page;
+        if !next.cells.iter().all(|c| c.page == pg) {
+            continue;
+        }
+        let is_continuation = next.cells.iter().any(|nc| {
+            if nc.col == 0 || !nc.text.chars().next().is_some_and(char::is_lowercase) {
+                return false;
+            }
+            prev.cells.iter().any(|pc| {
+                if pc.page != pg || pc.col != nc.col {
+                    return false;
+                }
+                let line_h = pc.bounds.height().max(nc.bounds.height());
+                if line_h <= 0.0 || pc.bounds.height() > 1.7 * nc.bounds.height() {
+                    return false;
+                }
+                let gap = pc.bounds.bottom - nc.bounds.top;
+                if (pc.bounds.left - nc.bounds.left).abs() > 8.0 || gap < -4.0 || gap > 0.9 * line_h
+                {
+                    return false;
+                }
+                if pc.text.chars().count() < 18 || pc.text.split_whitespace().count() < 3 {
+                    return false;
+                }
+                let last_ch = pc.text.chars().last();
+                !matches!(last_ch, Some('.' | '!' | '?' | ':' | ';'))
+            })
+        });
+        if is_continuation {
+            *split_counts.entry(pg).or_insert(0) += 1;
+        }
+    }
+
+    for (pg, count) in split_counts {
+        if count < 2 {
+            continue;
+        }
+        let place = Occurrence::at(Some(pg), page_bounds.get(&pg).copied())
+            .in_element(table)
+            .about(format!(
+                "{count} rows continue mid-sentence text from the row above as separate table rows"
+            ));
+        collector.add_issue(
+            "table-shape/split-rows",
+            "Wrapped lines of table cells appear to be tagged as separate table rows",
+            "warning",
+            &["quality"],
+            model.named(table, place),
+        );
+    }
+}
+
 /// Table checks: `table-shape`, `header-cells`, and `table-cells`.
 fn check_table(
     model: &StructureModel,
+    pages: &[PageContent],
     readable: &Readable,
     table: usize,
     part: u32,
@@ -607,6 +786,7 @@ fn check_table(
         if even_below {
             collector.record_pass_of("table-shape", UA_WCAG);
             check_missing_row_span(model, readable, &rows, span, collector);
+            check_split_line_rows(model, pages, readable, table, &rows, span, collector);
         } else {
             collector.add_element_issue(
                 model,
