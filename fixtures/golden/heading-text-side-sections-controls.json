@@ -1,0 +1,207 @@
+{
+  "schemaVersion": "2.1",
+  "detail": "compact",
+  "document": {
+    "fileName": "heading-text-side-sections-controls.pdf",
+    "pages": 4,
+    "sizeBytes": 14010
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "passed",
+      "counts": {
+        "passed": 212,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "passed",
+      "version": "2.2",
+      "level": "AA",
+      "counts": {
+        "passed": 137,
+        "warned": 0,
+        "failed": 0
+      },
+      "coverage": {
+        "partlyChecked": [
+          "1.3.1",
+          "1.3.2",
+          "1.4.3",
+          "2.4.2",
+          "3.1.1",
+          "3.1.2"
+        ],
+        "nothingToCheck": [
+          "1.1.1",
+          "1.2.1",
+          "1.2.2",
+          "1.2.3",
+          "1.2.5",
+          "1.4.2",
+          "2.4.3",
+          "2.4.4",
+          "3.2.1",
+          "4.1.2"
+        ],
+        "notChecked": [
+          "1.2.4",
+          "1.3.3",
+          "1.3.4",
+          "1.3.5",
+          "1.4.1",
+          "1.4.4",
+          "1.4.5",
+          "1.4.10",
+          "1.4.11",
+          "1.4.12",
+          "1.4.13",
+          "2.1.1",
+          "2.1.2",
+          "2.1.4",
+          "2.2.1",
+          "2.2.2",
+          "2.3.1",
+          "2.4.1",
+          "2.4.5",
+          "2.4.6",
+          "2.4.7",
+          "2.4.11",
+          "2.5.1",
+          "2.5.2",
+          "2.5.3",
+          "2.5.4",
+          "2.5.7",
+          "2.5.8",
+          "3.2.2",
+          "3.2.3",
+          "3.2.4",
+          "3.2.6",
+          "3.3.1",
+          "3.3.2",
+          "3.3.3",
+          "3.3.4",
+          "3.3.7",
+          "3.3.8",
+          "4.1.3"
+        ]
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 28,
+        "warned": 9,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "headings/none",
+      "caption": "Document has no headings",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 14-001",
+        "WCAG 2.2, 2.4.6 (AA)"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {}
+      ]
+    },
+    {
+      "id": "blank-element/whitespace",
+      "caption": "Structure element holds nothing but whitespace",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 01-006"
+      ],
+      "occurrenceCount": 8,
+      "pages": {
+        "2": 3,
+        "3": 2,
+        "4": 3
+      },
+      "occurrences": [
+        {
+          "pageNumber": 2,
+          "context": "Structure element Document/P[7]",
+          "element": {
+            "path": "Document/P[7]",
+            "objectNumber": 17
+          }
+        },
+        {
+          "pageNumber": 2,
+          "context": "Structure element Document/P[9]",
+          "element": {
+            "path": "Document/P[9]",
+            "objectNumber": 19
+          }
+        },
+        {
+          "pageNumber": 2,
+          "context": "Structure element Document/P[11]",
+          "element": {
+            "path": "Document/P[11]",
+            "objectNumber": 21
+          }
+        },
+        {
+          "pageNumber": 3,
+          "context": "Structure element Document/P[13]",
+          "element": {
+            "path": "Document/P[13]",
+            "objectNumber": 24
+          }
+        },
+        {
+          "pageNumber": 3,
+          "context": "Structure element Document/P[15]",
+          "element": {
+            "path": "Document/P[15]",
+            "objectNumber": 26
+          }
+        },
+        {
+          "pageNumber": 4,
+          "context": "Structure element Document/P[17]",
+          "element": {
+            "path": "Document/P[17]",
+            "objectNumber": 29
+          }
+        },
+        {
+          "pageNumber": 4,
+          "context": "Structure element Document/P[19]",
+          "element": {
+            "path": "Document/P[19]",
+            "objectNumber": 31
+          }
+        },
+        {
+          "pageNumber": 4,
+          "context": "Structure element Document/P[21]",
+          "element": {
+            "path": "Document/P[21]",
+            "objectNumber": 33
+          }
+        }
+      ]
+    }
+  ]
+}

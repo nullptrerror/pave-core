@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **688**
+Total fixtures: **690**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -305,6 +305,8 @@ Total fixtures: **688**
 | `pdfs/heading-text-sibling-sublist.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an unheaded document with a bold ALL-CAPS numbered section list item ending in a period immediately before a sibling list of matching sub-sections |
 | `pdfs/heading-text-side-columns.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | side-by-side column headings tagged before both column bodies and a bold heading with a short parenthetical badge on the same line |
 | `pdfs/heading-text-side-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alikes for side-column and badged headings: key-value row, two-column one-line entries, column-bottom bold line above a full-width footer, and plain side note |
+| `pdfs/heading-text-side-sections-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alikes for left-gutter side section labels: regular-weight labels, tight lookup rows, two-item column, and out-of-order chapter numbers |
+| `pdfs/heading-text-side-sections.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an unheaded form with a narrow left-gutter column of bold sequentially numbered Section 1 to Section 3 headings beside multi-line body prose |
 | `pdfs/heading-text-small-capitals.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | small bold capital letters on three pages: a page header, a heading, and the name of a box with small text; and a bold line above a web address |
 | `pdfs/heading-text-split-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alikes for split-heading checks: two-column headings, a plain word beside a heading, a mismatched-font prefix, a sentence-ending large paragraph above a heading, and body-sized text above a heading |
 | `pdfs/heading-text-split-more.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | split headings across touching Div-wrapped H1 pieces, inline section numbering prefixes left in preceding paragraphs, and a large heading whose first line sits in a preceding paragraph |

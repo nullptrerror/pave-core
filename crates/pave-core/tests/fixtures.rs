@@ -2175,6 +2175,15 @@ fn a_title_is_tagged_as_a_heading() {
             ],
         ),
         ("heading-text-colored-controls", vec![]),
+        (
+            "heading-text-side-sections",
+            vec![
+                "\"Section 1\" is bold",
+                "\"Section 2\" is bold",
+                "\"Section 3\" is bold",
+            ],
+        ),
+        ("heading-text-side-sections-controls", vec![]),
     ] {
         let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
         let mut issues = report.issues.iter();

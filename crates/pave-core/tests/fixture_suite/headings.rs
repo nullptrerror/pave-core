@@ -2416,3 +2416,97 @@ pub fn colored_controls() -> Vec<u8> {
 
     d.finish()
 }
+
+/// An unheaded form with a narrow left-gutter column of bold sequentially numbered section
+/// headings (`Section 1`, `Section 2`, `Section 3`) stacked beside multi-line regular body prose.
+pub fn side_sections() -> Vec<u8> {
+    let mut d = with_bold_font();
+    for (num, y) in [(1, 660.0_f32), (2, 500.0), (3, 340.0)] {
+        let lbl = d.elem(None, "P");
+        d.text_in(lbl, 0, "B", 36.0, y, 11.0, &pdf_str("Section"));
+        d.text_in(
+            lbl,
+            0,
+            "B",
+            48.0,
+            y - 13.0,
+            11.0,
+            &pdf_str(&num.to_string()),
+        );
+        let body = d.elem(None, "P");
+        d.text(body, 0, 110.0, y, 11.0, LONG);
+        d.text(body, 0, 110.0, y - 15.0, 11.0, END);
+    }
+    d.finish()
+}
+
+/// Valid look-alikes for left-gutter side section headings that must stay quiet:
+/// - page 1: regular-weight `Section 1..3` labels beside instruction paragraphs;
+/// - page 2: tightly stacked bold `Part 1..3` rows with short values (lookup table);
+/// - page 3: only two bold `Article 1..2` labels (below the three-item sequence threshold);
+/// - page 4: out-of-order bold `Chapter 3`, `Chapter 1`, `Chapter 2`.
+pub fn side_sections_controls() -> Vec<u8> {
+    let mut d = with_bold_font();
+    // Page 1: regular-weight Section 1..3 labels.
+    for (num, y) in [(1, 660.0_f32), (2, 500.0), (3, 340.0)] {
+        let lbl = d.elem(None, "P");
+        d.text(lbl, 0, 36.0, y, 11.0, &format!("Section {num}"));
+        let body = d.elem(None, "P");
+        d.text(body, 0, 120.0, y, 11.0, LONG);
+        d.text(body, 0, 120.0, y - 15.0, 11.0, END);
+    }
+
+    // Page 2: tightly stacked bold Part 1..3 rows with short values (no section gap, < 100 chars).
+    let p2 = d.add_page();
+    for (num, y, val) in [(1, 660.0_f32, "Yes"), (2, 646.0, "No"), (3, 632.0, "N/A")] {
+        let lbl = d.elem(None, "P");
+        d.text_in(
+            lbl,
+            p2,
+            "B",
+            36.0,
+            y,
+            11.0,
+            &pdf_str(&format!("Part {num}")),
+        );
+        let v = d.elem(None, "P");
+        d.text(v, p2, 120.0, y, 11.0, val);
+    }
+
+    // Page 3: only two bold Article 1..2 side labels.
+    let p3 = d.add_page();
+    for (num, y) in [(1, 660.0_f32), (2, 500.0)] {
+        let lbl = d.elem(None, "P");
+        d.text_in(
+            lbl,
+            p3,
+            "B",
+            36.0,
+            y,
+            11.0,
+            &pdf_str(&format!("Article {num}")),
+        );
+        let body = d.elem(None, "P");
+        d.text(body, p3, 120.0, y, 11.0, LONG);
+        d.text(body, p3, 120.0, y - 15.0, 11.0, END);
+    }
+
+    // Page 4: out-of-order bold Chapter 3, Chapter 1, Chapter 2.
+    let p4 = d.add_page();
+    for (num, y) in [(3, 660.0_f32), (1, 500.0), (2, 340.0)] {
+        let lbl = d.elem(None, "P");
+        d.text_in(
+            lbl,
+            p4,
+            "B",
+            36.0,
+            y,
+            11.0,
+            &pdf_str(&format!("Chapter {num}")),
+        );
+        let body = d.elem(None, "P");
+        d.text(body, p4, 120.0, y, 11.0, LONG);
+        d.text(body, p4, 120.0, y - 15.0, 11.0, END);
+    }
+    d.finish()
+}

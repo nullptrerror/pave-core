@@ -1345,6 +1345,152 @@ pub(super) fn check_list_headings(
     }
 }
 
+/// Parses a standalone two-token structural section label such as `"Section 10"`, `"Part 2"`,
+/// `"Article 3"`, or `"Chapter 4"` (without trailing punctuation or extra prose).
+fn side_section_key(text: &str) -> Option<(&'static str, u32)> {
+    let mut parts = text.split_whitespace();
+    let keyword = parts.next()?;
+    let number = parts.next()?;
+    if parts.next().is_some() || number.is_empty() || !number.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let num: u32 = number.parse().ok()?;
+    if !(1..=99).contains(&num) {
+        return None;
+    }
+    let canonical = match keyword.to_ascii_lowercase().as_str() {
+        "section" => "section",
+        "part" => "part",
+        "article" => "article",
+        "chapter" => "chapter",
+        _ => return None,
+    };
+    Some((canonical, num))
+}
+
+/// Identifies bold or larger standalone `P` headings stacked in a narrow left-gutter column on
+/// the same page (e.g. `Section 10`, `Section 11`, `Section 12`) beside multi-line right-hand
+/// form or prose content.
+fn side_section_headings(
+    model: &StructureModel,
+    pages: &[PageContent],
+    blocks: &[Block],
+    usual: &Usual,
+    entries: &FastSet<usize>,
+) -> FastSet<usize> {
+    let mut by_page_kw: FastMap<(u32, &'static str), Vec<(usize, u32)>> = FastMap::default();
+    for (at, block) in blocks.iter().enumerate() {
+        if model.elements[block.element].mapped != "P"
+            || block.is_part
+            || !usual.is_unlike(block)
+            || !block.is_title()
+            || block.lines > 2
+            || entries.contains(&block.element)
+        {
+            continue;
+        }
+        let Some((kw, num)) = side_section_key(trimmed(&block.text)) else {
+            continue;
+        };
+        let Some(page) = page_by_number(pages, block.page) else {
+            continue;
+        };
+        if page.rotation % 360 != 0 {
+            continue;
+        }
+        let Some(area) = page.crop_box.or(page.media_box).map(Bounds::in_order) else {
+            continue;
+        };
+        let page_w = area.width();
+        if page_w <= 0.0
+            || block.bounds.left < area.left
+            || block.bounds.right > area.left + 0.25 * page_w
+            || block.bounds.width() > 0.18 * page_w
+        {
+            continue;
+        }
+        by_page_kw
+            .entry((block.page, kw))
+            .or_default()
+            .push((at, num));
+    }
+
+    let mut found = FastSet::default();
+    for ((page_num, _), mut items) in by_page_kw {
+        if items.len() < 3 {
+            continue;
+        }
+        items.sort_by(|&(a, _), &(b, _)| blocks[b].bounds.top.total_cmp(&blocks[a].bounds.top));
+        // Group into horizontally aligned left-gutter columns.
+        let mut columns: Vec<Vec<(usize, u32)>> = Vec::new();
+        for item in items {
+            let b = &blocks[item.0];
+            if let Some(col) = columns.iter_mut().find(|col| {
+                let first = &blocks[col[0].0];
+                (first.bounds.left - b.bounds.left).abs() <= first.size.max(b.size)
+            }) {
+                col.push(item);
+            } else {
+                columns.push(vec![item]);
+            }
+        }
+        for col in columns {
+            if col.len() < 3 {
+                continue;
+            }
+            let strictly_ordered = col.windows(2).all(|w| {
+                let (top_b, bot_b) = (&blocks[w[0].0], &blocks[w[1].0]);
+                w[0].1 < w[1].1 && top_b.bounds.bottom >= bot_b.bounds.top - 1.0
+            });
+            if !strictly_ordered {
+                continue;
+            }
+            let has_section_gap = col.windows(2).any(|w| {
+                let (top_b, bot_b) = (&blocks[w[0].0], &blocks[w[1].0]);
+                let line_h = top_b.last.height().max(bot_b.last.height());
+                top_b.bounds.bottom - bot_b.bounds.top >= 2.0 * line_h
+            });
+            if !has_section_gap {
+                continue;
+            }
+            let max_right = col
+                .iter()
+                .map(|&(at, _)| blocks[at].bounds.right)
+                .fold(f64::NEG_INFINITY, f64::max);
+            let mut right_chars = 0usize;
+            let mut has_substantial_right = false;
+            for other in blocks
+                .iter()
+                .filter(|other| other.page == page_num && other.bounds.left > max_right + 4.0)
+            {
+                right_chars += other.characters;
+                if other.lines >= 2 || other.characters >= 40 {
+                    has_substantial_right = true;
+                }
+            }
+            if right_chars < 100 || !has_substantial_right {
+                continue;
+            }
+            let all_have_right_content = col.iter().all(|&(at, _)| {
+                let b = &blocks[at];
+                let pad = 2.0 * b.last.height();
+                blocks.iter().any(|other| {
+                    other.page == page_num
+                        && other.bounds.left > max_right + 4.0
+                        && other.bounds.top >= b.bounds.bottom - pad
+                        && other.bounds.bottom <= b.bounds.top + pad
+                })
+            });
+            if all_have_right_content {
+                for (at, _) in col {
+                    found.insert(at);
+                }
+            }
+        }
+    }
+    found
+}
+
 pub(super) fn check_untagged_headings(
     ctx: &ValidationContext,
     model: &StructureModel,
@@ -1373,6 +1519,7 @@ pub(super) fn check_untagged_headings(
     };
     let title = title(blocks, usual);
     let repeated = repeated(blocks);
+    let side_sections = side_section_headings(model, pages, blocks, usual, &texts.entries);
     let mut underline_cache = UnderlineCache::new(ctx, pages);
     let mut banner_cache = BannerCache::new(pages);
     for (at, block) in blocks.iter().enumerate() {
@@ -1469,6 +1616,7 @@ pub(super) fn check_untagged_headings(
             !t.contains(char::is_lowercase)
                 && t.chars().filter(|c| c.is_uppercase()).count() >= LEAST_LETTERS
         };
+        let is_side_section = !is_list_item && !is_nested_section && side_sections.contains(&at);
         if !colored
             && (!heading_styled
                 || !block.is_title_with_period(all_caps_section || substep_period)
@@ -1478,6 +1626,7 @@ pub(super) fn check_untagged_headings(
                     && !is_underlined
                     && !shaded_banner
                     && !substep_period
+                    && !is_side_section
                     && below_block.is_none()
                     && !has_table(block, is_list_item)
                     && title != Some(at)
