@@ -6,16 +6,19 @@
 //! consistency (`ISO 32000-1`, 14.7.4.4).
 
 use crate::collector::IssueCollector;
-use crate::content_model::PageContent;
+use crate::content_model::{LeafKind, PageContent};
 use crate::fasthash::{FastMap, FastSet};
 use crate::models::{quoted, Occurrence};
 use crate::pdf_utils::{
     get_array, get_dict_entry, get_name_string, get_rect, get_str, string_key, StringKey,
 };
 use crate::rules::annotations::is_type;
+use crate::rules::artifacted::text as leaf_text;
+use crate::rules::contrast::{effective_font_size_pt, is_bold_font, is_drawn_bold};
 use crate::rules::placeholder::is_no_description;
 use crate::rules::readable::Readable;
 use crate::rules::tag_use::kids_of;
+use crate::rules::text::page_by_number;
 use crate::structure_model::{kids, ContentRef, Kid, StructureModel};
 use lopdf::Object;
 use std::collections::BTreeMap;
@@ -942,6 +945,196 @@ fn check_headers_outside_table(
     }
 }
 
+/// Collects visible text, whether every non-blank text leaf is bold, and the maximum font size
+/// inside a single table cell (stopping at any nested `Table`).
+fn cell_text_style(
+    model: &StructureModel,
+    pages: &[PageContent],
+    cell: usize,
+) -> Option<(String, bool, f64)> {
+    let mut text = String::new();
+    let mut all_bold = true;
+    let mut max_pt = 0.0_f64;
+    let mut has_text = false;
+    let mut stack = vec![cell];
+    while let Some(idx) = stack.pop() {
+        if idx != cell && model.elements[idx].mapped == "Table" {
+            continue;
+        }
+        for kid in model.elements[idx].kids.iter().rev() {
+            match *kid {
+                Kid::Element(c) => stack.push(c),
+                Kid::Content(ci) => {
+                    let Some(ContentRef::Mcid {
+                        page: Some(pg),
+                        stream,
+                        mcid,
+                        ..
+                    }) = model.elements[idx].content.get(ci)
+                    else {
+                        continue;
+                    };
+                    let Some(page) = page_by_number(pages, *pg) else {
+                        continue;
+                    };
+                    let Some(leaves) = page.sequence_leaves(*stream, *mcid) else {
+                        continue;
+                    };
+                    for &leaf_idx in leaves {
+                        let leaf = &page.leaves[leaf_idx];
+                        if leaf.kind != LeafKind::Text || leaf.artifact {
+                            continue;
+                        }
+                        let mut leaf_has_nonblank = false;
+                        for s in 0..leaf.string_count() {
+                            let piece: String = leaf_text(leaf, s).collect();
+                            let trimmed = piece.trim();
+                            if trimmed.is_empty() {
+                                continue;
+                            }
+                            leaf_has_nonblank = true;
+                            if text.len() < 120 {
+                                if !text.is_empty() && !text.ends_with(char::is_whitespace) {
+                                    text.push(' ');
+                                }
+                                text.push_str(trimmed);
+                            }
+                        }
+                        if leaf_has_nonblank {
+                            has_text = true;
+                            let pt = effective_font_size_pt(leaf);
+                            max_pt = max_pt.max(pt);
+                            let bold = is_bold_font(model.doc, leaf) || is_drawn_bold(leaf, pt);
+                            all_bold &= bold;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    has_text.then_some((text, all_bold, max_pt))
+}
+
+/// Checks whether a regular multi-column table with header cells uses two or more full-width bold
+/// spanning `TD` rows to label groups of regular-weight data rows instead of tagging them as `TH`
+/// (ISO 14289-1, 7.5; WCAG 2.2, 1.3.1).
+fn check_group_row_headers(
+    model: &StructureModel,
+    pages: &[PageContent],
+    readable: &Readable,
+    rows: &[usize],
+    usual: i128,
+    span: impl Fn(usize, &'static [u8]) -> i64,
+    collector: &mut IssueCollector,
+) {
+    if usual < 3 || rows.len() < 4 {
+        return;
+    }
+    let role = |i: usize| model.elements[i].mapped.as_str();
+    let has_th = rows
+        .iter()
+        .any(|&r| kids_of(model, r).into_iter().any(|c| role(c) == "TH"));
+    if !has_th {
+        return;
+    }
+
+    let mut candidates: Vec<(usize, String)> = Vec::new();
+    for i in 1..rows.len() - 1 {
+        let cells: Vec<usize> = kids_of(model, rows[i])
+            .into_iter()
+            .filter(|&c| matches!(role(c), "TD" | "TH"))
+            .collect();
+        if cells.len() != 1 || role(cells[0]) != "TD" {
+            continue;
+        }
+        let td = cells[0];
+        let col_span = i128::from(model.elements[td].listings)
+            .saturating_mul(i128::from(span(td, b"ColSpan")));
+        if col_span != usual || span(td, b"RowSpan") != 1 || readable.is_blank(td) {
+            continue;
+        }
+        if !model.single_page(td) {
+            continue;
+        }
+        let Some((raw_text, all_bold, max_pt)) = cell_text_style(model, pages, td) else {
+            continue;
+        };
+        if !all_bold || max_pt <= 0.0 {
+            continue;
+        }
+        let loc = model.location(td);
+        let Some(pg) = loc.page_number else {
+            continue;
+        };
+        if loc
+            .bounds
+            .is_none_or(|b| b.in_order().height() > 2.2 * max_pt)
+        {
+            continue;
+        }
+        let t = raw_text.trim();
+        let lower = t.to_ascii_lowercase();
+        let is_excluded_label = lower.starts_with("note")
+            || lower.starts_with("source")
+            || lower.starts_with("total")
+            || lower.starts_with("subtotal")
+            || lower.starts_with("sub-total")
+            || lower.starts_with("grand total")
+            || lower.starts_with("summary")
+            || lower.starts_with("continued");
+        if t.is_empty()
+            || t.chars().count() > 60
+            || t.split_whitespace().count() > 8
+            || t.chars().filter(|c| c.is_alphabetic()).count() < 3
+            || t.ends_with(['.', '?', '!', ':', ';'])
+            || t.starts_with(['*', '\u{2020}', '\u{2021}', '(', '['])
+            || t.contains(['%', '$', '\u{20ac}', '\u{a3}'])
+            || is_excluded_label
+        {
+            continue;
+        }
+        let next_tds: Vec<usize> = kids_of(model, rows[i + 1])
+            .into_iter()
+            .filter(|&c| role(c) == "TD")
+            .collect();
+        if next_tds.len() < 3 {
+            continue;
+        }
+        let first_data = next_tds.into_iter().find(|&c| !readable.is_blank(c));
+        let Some(first_td) = first_data else {
+            continue;
+        };
+        if model.first_page(first_td) != Some(pg) {
+            continue;
+        }
+        let Some((_, data_all_bold, _)) = cell_text_style(model, pages, first_td) else {
+            continue;
+        };
+        if data_all_bold {
+            continue;
+        }
+        candidates.push((td, t.to_string()));
+    }
+
+    if candidates.len() < 2 {
+        return;
+    }
+    for (td, text) in candidates {
+        collector.add_element_issue_with(
+            model,
+            td,
+            "header-cells/group-row",
+            "Spanning group header row is tagged as TD instead of TH",
+            "warning",
+            &["quality"],
+            format!(
+                "Bold cell {} spans all {usual} columns above regular data rows",
+                quoted(&text)
+            ),
+        );
+    }
+}
+
 /// Table checks: `table-shape`, `header-cells`, and `table-cells`.
 fn check_table(
     model: &StructureModel,
@@ -1013,6 +1206,7 @@ fn check_table(
             check_missing_row_span(model, readable, &rows, span, collector);
             check_split_line_rows(model, pages, readable, table, &rows, span, collector);
             check_headers_outside_table(model, pages, readable, table, &rows, span, collector);
+            check_group_row_headers(model, pages, readable, &rows, usual, span, collector);
         } else {
             collector.add_element_issue(
                 model,

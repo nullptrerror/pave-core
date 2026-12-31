@@ -1337,6 +1337,44 @@
         "why": "The cell above the names of the rows, and its `/Scope` is right. The mistake is in the last cell of the row, which is a `TD`."
       }
     ],
+    "header-cells/group-row": [
+      {
+        "file": "jsvine/pdfplumber/tests/pdfs/pr-138-example.pdf",
+        "page": 1,
+        "bounds": [
+          13,
+          509,
+          55,
+          520
+        ],
+        "is": "right",
+        "why": "Full-width bold shaded group subheader row \"Complete\" spanning 12 columns above regular-weight loan rows is tagged as TD instead of TH."
+      },
+      {
+        "file": "jsvine/pdfplumber/tests/pdfs/pr-138-example.pdf",
+        "page": 1,
+        "bounds": [
+          13,
+          356,
+          36,
+          367
+        ],
+        "is": "right",
+        "why": "Full-width bold shaded group subheader row \"Extra\" spanning 12 columns above regular-weight loan rows is tagged as TD instead of TH."
+      },
+      {
+        "file": "jsvine/pdfplumber/tests/pdfs/pr-138-example.pdf",
+        "page": 2,
+        "bounds": [
+          13,
+          354,
+          36,
+          364
+        ],
+        "is": "right",
+        "why": "Full-width bold shaded group subheader row \"Extra\" spanning 12 columns above regular-weight investment loan rows is tagged as TD instead of TH."
+      }
+    ],
     "header-cells/outside-table": [
       {
         "file": "Hopding/pdf-lib/assets/pdfs/with_xfa_fields.pdf",

@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **690**
+Total fixtures: **692**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -532,6 +532,8 @@ Total fixtures: **690**
 | `pdfs/struct-standard-remapped-to-unmapped.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | RoleMap remapping standard type /Document to unmapped non-standard target /Book (ISO 14289-1, 7.1) |
 | `pdfs/struct-standard-remapped.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | the RoleMap maps the standard type P to Span |
 | `pdfs/struct-standard-to-itself.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | the RoleMap maps the standard type P to P |
+| `pdfs/struct-table-group-row-td-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid tables that must not trigger header-cells/group-row: spanning group rows properly tagged as TH, regular-weight spanning note rows, and a single bold banner with a Total footer row |
+| `pdfs/struct-table-group-row-td.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a multi-column table with column TH headers and two full-width bold spanning TD group rows above regular data rows |
 | `pdfs/struct-table-headers-data-cell.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table whose last data cell names a header cell and, as another header, a data cell; a header cell names one that does not exist |
 | `pdfs/struct-table-headers-ids-partial.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table where one data cell names no headers and the corner header cell has no /Scope |
 | `pdfs/struct-table-headers-ids.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table whose data cells all name their headers, with an unused corner header cell (ISO 14289-1, 7.5) |

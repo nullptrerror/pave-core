@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**704 of 723 judged places are right (97.4 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
+**707 of 726 judged places are right (97.4 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -171,6 +171,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `drawn-text/no-alternative` | 1 | 3 | 3 | 0 | 0 | 6 | 0 | 0 |
 | `field-name-quality/placeholder` | 11 | 22 | 10 | 1 | 0 | 0 | 0 | 0 |
 | `header-cells/contradictory-scope` | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 |
+| `header-cells/group-row` | 1 | 6 | 3 | 0 | 0 | 0 | 0 | 0 |
 | `header-cells/outside-table` | 1 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
 | `heading-text/in-list` | 23 | 179 | 23 | 0 | 0 | 0 | 0 | 0 |
 | `heading-text/in-paragraph` | 117 | 1154 | 30 | 3 | 4 | 0 | 0 | 0 |
@@ -304,7 +305,7 @@ The figures above say how often a finding is right. These say how much of what i
 | 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 131 (91.0 %) | 0 | 13 |
 | 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 87 (76.3 %) | 11 | 16 |
 | 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 96 (83.5 %) | 5 | 14 |
-| 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 110 (81.5 %) | 8 | 17 |
+| 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 112 (83.0 %) | 8 | 15 |
 
 On all these pages:
 
@@ -314,7 +315,6 @@ On all these pages:
 | A picture with a meaning has no text. | 25 | 16 | 0 | 9 |
 | Readers get other characters than the page shows, or none. | 19 | 13 | 0 | 6 |
 | A list has no list tags. | 7 | 3 | 0 | 4 |
-| Header cells are tagged as data, or do not say what they belong to. | 31 | 28 | 0 | 3 |
 | The text is read in another order than a person would. | 20 | 17 | 0 | 3 |
 | The tags do not say where the paragraphs are. | 16 | 13 | 0 | 3 |
 | A heading tag has the wrong level, or its text is no heading or only a part of one. | 12 | 9 | 0 | 3 |
@@ -325,6 +325,7 @@ On all these pages:
 | A tag has another meaning than its content, or none. | 6 | 4 | 0 | 2 |
 | The tags do not say where a note starts and ends. | 3 | 1 | 0 | 2 |
 | Empty elements stand for the space between the lines. | 48 | 47 | 0 | 1 |
+| Header cells are tagged as data, or do not say what they belong to. | 31 | 30 | 0 | 1 |
 | A decoration is tagged as content. | 17 | 16 | 0 | 1 |
 | The header or footer of the page, or something else that nobody needs, is read as text. | 11 | 10 | 0 | 1 |
 | The text is in another language than the tags say. | 11 | 10 | 0 | 1 |
@@ -461,8 +462,6 @@ This is the list for the next rules.
 | A list has no list tags. | 1 | [225188.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/225188.pdf), p. 1 | Lists of names. (72 82 514 683) |
 | A list has no list tags. | 1 | [9789240101197-eng.pdf](https://github.com/WorldHealthOrganization/who-iris/blob/bc7e22c3f6ee56bcf59b4f9a24edfa34df8ab707/uploads/9789240101197-eng/9789240101197-eng.pdf), p. 44 | The four steps. (263 435 422 577) |
 | A list has no list tags. | 1 | [Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2021-07-22_17.10/pdfs/Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf), p. 2 | The numbers 1 to 4. (104 161 548 372) |
-| Header cells are tagged as data, or do not say what they belong to. | 2 | [pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2 | The names of the three groups of rows are data. (13 509 55 520)<br>The names of the loans are data. (12 175 100 498) |
-| Header cells are tagged as data, or do not say what they belong to. | 1 | [apl-10001-tyco.pdf](https://github.com/GSA/idmanagement.gov/blob/b52f7abb3180c3b1beee0c088aaca10cf5989e30/docs/apl-10001-tyco.pdf), p. 2 | The words before the values are data. (90 142 241 467) |
 | The text is read in another order than a person would. | 1 | [Layer pdf - 322_High_Holborn_building_Brochure.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/Documents/Layer%20pdf%20-%20322_High_Holborn_building_Brochure.pdf), p. 3 | All names in the box are read before all values. (1450 40 1645 420) |
 | The text is read in another order than a person would. | 1 | [chrome-text-selection-markedContent.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/chrome-text-selection-markedContent.pdf), p. 1 | The labels and values of the recommendation are mixed up. (671 381 759 499) |
 | The text is read in another order than a person would. | 1 | [CompactedPDFSyntaxMatrix.pdf](https://github.com/pdf-association/safedocs/blob/68f730ab8c39204844112c499c5707b79878533b/CompactedSyntax/CompactedPDFSyntaxMatrix.pdf), p. 1 | The box is read in the middle of the legend. (506 78 811 155) |
@@ -487,6 +486,7 @@ This is the list for the next rules.
 | The tags do not say where a note starts and ends. | 1 | [0000281.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/SpecificTestDocuments/0000281.pdf), p. 1 | The note is a paragraph. (36 316 168 326) |
 | The tags do not say where a note starts and ends. | 1 | [160F-2019.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/160F-2019.pdf), p. 1 | Each line of the notes is a row of the table. (42 38 525 151) |
 | Empty elements stand for the space between the lines. | 1 | [xdp_2.0.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/xdp_2.0.pdf), p. 12 | An empty paragraph. (306 36 319 57) |
+| Header cells are tagged as data, or do not say what they belong to. | 1 | [apl-10001-tyco.pdf](https://github.com/GSA/idmanagement.gov/blob/b52f7abb3180c3b1beee0c088aaca10cf5989e30/docs/apl-10001-tyco.pdf), p. 2 | The words before the values are data. (90 142 241 467) |
 | A decoration is tagged as content. | 1 | [issue8702.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/issue8702.pdf), p. 1 | The background is in a Span element. (0 0 720 540) |
 | The header or footer of the page, or something else that nobody needs, is read as text. | 1 | [PDFBOX-4417-054080.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/merge/PDFBOX-4417-054080.pdf), p. 1 | The page header. (54 741 341 747) |
 | The text is in another language than the tags say. | 1 | [GeoBase_NHNC1_Data_Model_UML_EN.pdf](https://github.com/py-pdf/pypdf/blob/4b6ca7cbc4ff90ddd5280053afe364cba9db25d9/resources/GeoBase_NHNC1_Data_Model_UML_EN.pdf), p. 11 | English, tagged as French. (73 327 539 720) |
@@ -511,7 +511,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-31 | Detect bold left-gutter structural section headings beside body prose | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 704 of 704 | 19 of 70 | 131 of 144 | 293 of 364 |
+| 2026-12-31 | warn when bold spanning TD group rows are used instead of TH | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 707 of 707 | 19 of 70 | 131 of 144 | 295 of 364 |
+| 2026-12-31 | [Detect bold left-gutter structural section headings beside body prose](https://github.com/nullptrerror/pave-core/commit/b324b98) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 704 of 704 | 19 of 70 | 131 of 144 | 293 of 364 |
 | 2026-12-31 | [Detect isolated centered bare bottom page numbers above short centered footers](https://github.com/nullptrerror/pave-core/commit/27e96d0) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 704 of 704 | 19 of 70 | 128 of 144 | 293 of 364 |
 | 2026-12-31 | [Detect standalone coloured body-sized section headings](https://github.com/nullptrerror/pave-core/commit/2b38606) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 703 of 703 | 19 of 70 | 128 of 144 | 292 of 364 |
 | 2026-12-31 | [Detect runs of standalone single-line questions combined in one paragraph](https://github.com/nullptrerror/pave-core/commit/31b5206) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 700 of 700 | 19 of 70 | 128 of 144 | 290 of 364 |

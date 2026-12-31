@@ -800,6 +800,8 @@ Clauses: ISO 14289-1:2014, 7.6; Matterhorn 16-001; Matterhorn 16-002; ISO 32000-
 
 - `header-cells/contradictory-scope` is a warning for PDF/UA and WCAG: Header cell says that it applies to a row or column without data cells (/Scope).
   **Fix:** Set `/Scope` to the direction in which the data cells of this header are: `Column` or `Row`.
+- `header-cells/group-row` is a warning: Spanning group header row is tagged as TD instead of TH.
+  **Fix:** Tag spanning group subheader rows as TH (with `/Scope` or `/ID` and `/Headers` on their data cells) instead of TD so screen readers announce which group each row belongs to.
 - `header-cells/no-scope` fails PDF/UA: Header cell does not say which cells it applies to (/Scope).
   **Fix:** Give the TH a `/Scope`: `Column`, `Row` or `Both`. For complicated tables, name the header cells in `/Headers` of the data cells.
 - `header-cells/not-checked` was not checked for PDF/UA and WCAG: Table has too many columns to check which cells its header cells apply to.

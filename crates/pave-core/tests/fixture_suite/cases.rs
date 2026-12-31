@@ -3265,6 +3265,108 @@ fixtures! { structure;
         }
         d.finish()
     };
+    "struct-table-group-row-td" => "a multi-column table with column TH headers and two full-width bold spanning TD group rows above regular data rows", || {
+        let mut d = basic();
+        let bold = text_contrast::named_font(&mut d, "PaveBox-Bold", 700);
+        d.add_font(0, "B", bold);
+        let t = d.elem(None, "Table");
+        let h = d.elem(Some(t), "TR");
+        for (x, txt) in [(72.0, "Plan"), (200.0, "Rate"), (300.0, "APR"), (400.0, "Fee")] {
+            let th = d.elem(Some(h), "TH");
+            d.set(th, "A", dictionary! { "O" => "Table", "Scope" => "Column" });
+            d.text_in(th, 0, "B", x, 660.0, 10.0, &pdf_str(txt));
+        }
+        let g1 = d.elem(Some(t), "TR");
+        let g1_td = d.elem(Some(g1), "TD");
+        d.set(g1_td, "A", dictionary! { "O" => "Table", "ColSpan" => 4 });
+        d.text_in(g1_td, 0, "B", 72.0, 640.0, 10.0, &pdf_str("Standard"));
+        let r1 = d.elem(Some(t), "TR");
+        for (x, txt) in [(72.0, "Variable"), (200.0, "5.37%"), (300.0, "5.51%"), (400.0, "None")] {
+            let td = d.elem(Some(r1), "TD");
+            d.text(td, 0, x, 622.0, 10.0, txt);
+        }
+        let g2 = d.elem(Some(t), "TR");
+        let g2_td = d.elem(Some(g2), "TD");
+        d.set(g2_td, "A", dictionary! { "O" => "Table", "ColSpan" => 4 });
+        d.text_in(g2_td, 0, "B", 72.0, 602.0, 10.0, &pdf_str("Package"));
+        let r2 = d.elem(Some(t), "TR");
+        for (x, txt) in [(72.0, "Fixed"), (200.0, "4.89%"), (300.0, "5.10%"), (400.0, "Low")] {
+            let td = d.elem(Some(r2), "TD");
+            d.text(td, 0, x, 584.0, 10.0, txt);
+        }
+        d.finish()
+    };
+    "struct-table-group-row-td-controls" => "valid tables that must not trigger header-cells/group-row: spanning group rows properly tagged as TH, regular-weight spanning note rows, and a single bold banner with a Total footer row", || {
+        let mut d = basic();
+        let bold = text_contrast::named_font(&mut d, "PaveBox-Bold", 700);
+        d.add_font(0, "B", bold);
+
+        // 1. Spanning group rows properly tagged as TH.
+        let t1 = d.elem(None, "Table");
+        let h1 = d.elem(Some(t1), "TR");
+        for (x, txt) in [(72.0, "Plan"), (200.0, "Rate"), (300.0, "APR")] {
+            let th = d.elem(Some(h1), "TH");
+            d.set(th, "A", dictionary! { "O" => "Table", "Scope" => "Column" });
+            d.text_in(th, 0, "B", x, 700.0, 10.0, &pdf_str(txt));
+        }
+        for (y_g, y_r, label) in [(682.0, 666.0, "Standard"), (648.0, 632.0, "Package")] {
+            let g = d.elem(Some(t1), "TR");
+            let th = d.elem(Some(g), "TH");
+            d.set(th, "A", dictionary! { "O" => "Table", "ColSpan" => 3, "Scope" => "Row" });
+            d.text_in(th, 0, "B", 72.0, y_g, 10.0, &pdf_str(label));
+            let r = d.elem(Some(t1), "TR");
+            for (x, txt) in [(72.0, "Option A"), (200.0, "4.5%"), (300.0, "4.7%")] {
+                let td = d.elem(Some(r), "TD");
+                d.text(td, 0, x, y_r, 10.0, txt);
+            }
+        }
+
+        // 2. Two regular-weight spanning note rows (not bold).
+        let t2 = d.elem(None, "Table");
+        let h2 = d.elem(Some(t2), "TR");
+        for (x, txt) in [(72.0, "Plan"), (200.0, "Rate"), (300.0, "APR")] {
+            let th = d.elem(Some(h2), "TH");
+            d.set(th, "A", dictionary! { "O" => "Table", "Scope" => "Column" });
+            d.text_in(th, 0, "B", x, 580.0, 10.0, &pdf_str(txt));
+        }
+        for (y_g, y_r, label) in [
+            (562.0, 546.0, "Regular note row one"),
+            (528.0, 512.0, "Regular note row two"),
+        ] {
+            let g = d.elem(Some(t2), "TR");
+            let td = d.elem(Some(g), "TD");
+            d.set(td, "A", dictionary! { "O" => "Table", "ColSpan" => 3 });
+            d.text(td, 0, 72.0, y_g, 10.0, label);
+            let r = d.elem(Some(t2), "TR");
+            for (x, txt) in [(72.0, "Option B"), (200.0, "4.2%"), (300.0, "4.4%")] {
+                let td = d.elem(Some(r), "TD");
+                d.text(td, 0, x, y_r, 10.0, txt);
+            }
+        }
+
+        // 3. Only one bold spanning row plus a bold Total footer row at bottom.
+        let t3 = d.elem(None, "Table");
+        let h3 = d.elem(Some(t3), "TR");
+        for (x, txt) in [(72.0, "Plan"), (200.0, "Rate"), (300.0, "APR")] {
+            let th = d.elem(Some(h3), "TH");
+            d.set(th, "A", dictionary! { "O" => "Table", "Scope" => "Column" });
+            d.text_in(th, 0, "B", x, 460.0, 10.0, &pdf_str(txt));
+        }
+        let g3 = d.elem(Some(t3), "TR");
+        let g3_td = d.elem(Some(g3), "TD");
+        d.set(g3_td, "A", dictionary! { "O" => "Table", "ColSpan" => 3 });
+        d.text_in(g3_td, 0, "B", 72.0, 442.0, 10.0, &pdf_str("Single Section"));
+        let r3 = d.elem(Some(t3), "TR");
+        for (x, txt) in [(72.0, "Option C"), (200.0, "3.9%"), (300.0, "4.1%")] {
+            let td = d.elem(Some(r3), "TD");
+            d.text(td, 0, x, 426.0, 10.0, txt);
+        }
+        let tot = d.elem(Some(t3), "TR");
+        let tot_td = d.elem(Some(tot), "TD");
+        d.set(tot_td, "A", dictionary! { "O" => "Table", "ColSpan" => 3 });
+        d.text_in(tot_td, 0, "B", 72.0, 408.0, 10.0, &pdf_str("Total Summary"));
+        d.finish()
+    };
     "struct-table-th-no-scope" => "a table with header cells in the first row and column, no Scope or Headers", || {
         let mut d = basic(); let t = d.elem(None, "Table");
         for (r, y) in [(0, 620.0), (1, 600.0), (2, 580.0)] { let tr = d.elem(Some(t), "TR"); for c in 0..3 {
