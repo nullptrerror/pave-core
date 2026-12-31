@@ -2837,6 +2837,79 @@ fixtures! { structure;
         }
         d.finish()
     };
+    "list-tagging-bullet-continuation" => "indented note paragraphs splitting same-bullet lists at body indent and nested sublist indent", || {
+        let mut d = basic();
+        let draw_bullet_li = |d: &mut Doc, parent: lopdf::ObjectId, x_lbl: f32, x_body: f32, y: f32, code: u32, text: &str| -> lopdf::ObjectId {
+            let li = d.elem(Some(parent), "LI");
+            let lbl = d.elem(Some(li), "Lbl");
+            let mcid = d.mcid(lbl, 0);
+            d.draw(0, &format!("/Span <</MCID {mcid} /ActualText <FEFF{code:04X}>>> BDC BT /F1 10 Tf {x_lbl} {y} Td (-) Tj ET EMC"));
+            let body = d.elem(Some(li), "LBody");
+            d.text(body, 0, x_body, y, 10.0, text);
+            body
+        };
+        // Case 1: direct body-indented note between two outer bullet lists.
+        let l1 = d.elem(None, "L");
+        draw_bullet_li(&mut d, l1, 47.0, 56.0, 680.0, 0x2022, "First prerequisite item.");
+        draw_bullet_li(&mut d, l1, 47.0, 56.0, 666.0, 0x2022, "Second prerequisite item.");
+        let note1 = d.elem(None, "P");
+        d.text(note1, 0, 56.0, 653.0, 10.0, "Note: Keep these records for five years.");
+        let l2 = d.elem(None, "L");
+        draw_bullet_li(&mut d, l2, 47.0, 56.0, 631.0, 0x2022, "Third prerequisite item.");
+
+        // Case 2: nested bullet sublist followed by a leading-space indented note at sublist indent,
+        // then another outer bullet list item at x=47.
+        let l3 = d.elem(None, "L");
+        let b3 = draw_bullet_li(&mut d, l3, 47.0, 56.0, 560.0, 0x2022, "Outer container item.");
+        let nested = d.elem(Some(b3), "L");
+        draw_bullet_li(&mut d, nested, 65.0, 74.0, 546.0, 0x2022, "Nested requirement one.");
+        draw_bullet_li(&mut d, nested, 65.0, 74.0, 532.0, 0x2022, "Nested requirement two.");
+        let note2 = d.elem(None, "P");
+        let mcid = d.mcid(note2, 0);
+        d.draw(0, &format!("/P <</MCID {mcid}>> BDC BT /F1 10 Tf 36 519 Td (          ) Tj 30 0 Td (Note: Visit the portal for a trial key.) Tj ET EMC"));
+        let l4 = d.elem(None, "L");
+        draw_bullet_li(&mut d, l4, 47.0, 56.0, 497.0, 0x2022, "Next outer requirement item.");
+        d.finish()
+    };
+    "list-tagging-bullet-continuation-controls" => "valid paragraphs between bullet lists: margin paragraph, indented colon intro, mismatched bullets, and properly nested continuation", || {
+        let mut d = basic();
+        let draw_bullet_li = |d: &mut Doc, parent: lopdf::ObjectId, x_lbl: f32, x_body: f32, y: f32, code: u32, text: &str| -> lopdf::ObjectId {
+            let li = d.elem(Some(parent), "LI");
+            let lbl = d.elem(Some(li), "Lbl");
+            let mcid = d.mcid(lbl, 0);
+            d.draw(0, &format!("/Span <</MCID {mcid} /ActualText <FEFF{code:04X}>>> BDC BT /F1 10 Tf {x_lbl} {y} Td (-) Tj ET EMC"));
+            let body = d.elem(Some(li), "LBody");
+            d.text(body, 0, x_body, y, 10.0, text);
+            body
+        };
+        // Control 1: normal margin paragraph between two separate same-bullet lists.
+        let l1 = d.elem(None, "L");
+        draw_bullet_li(&mut d, l1, 47.0, 56.0, 680.0, 0x2022, "First group item.");
+        let p_margin = d.elem(None, "P");
+        d.text(p_margin, 0, 36.0, 666.0, 10.0, "See below for the separate list of ports.");
+        let l2 = d.elem(None, "L");
+        draw_bullet_li(&mut d, l2, 47.0, 56.0, 646.0, 0x2022, "Second group item.");
+
+        // Control 2: indented colon-terminated intro heading before another list.
+        let p_intro = d.elem(None, "P");
+        d.text(p_intro, 0, 56.0, 632.0, 10.0, "Additional requirements:");
+        let l3 = d.elem(None, "L");
+        draw_bullet_li(&mut d, l3, 47.0, 56.0, 612.0, 0x2022, "Extra requirement.");
+
+        // Control 3: indented paragraph between lists with different bullets.
+        let p_diff = d.elem(None, "P");
+        d.text(p_diff, 0, 56.0, 598.0, 10.0, "Note between two distinct bullet styles.");
+        let l4 = d.elem(None, "L");
+        draw_bullet_li(&mut d, l4, 47.0, 56.0, 578.0, 0x25cb, "Hollow circle bullet item.");
+
+        // Control 4: note properly nested inside the preceding LI's LBody.
+        let l5 = d.elem(None, "L");
+        let b5 = draw_bullet_li(&mut d, l5, 47.0, 56.0, 530.0, 0x2022, "Item with proper note.");
+        let inside = d.elem(Some(b5), "P");
+        d.text(inside, 0, 56.0, 517.0, 10.0, "Note: Properly contained inside LBody.");
+        draw_bullet_li(&mut d, l5, 47.0, 56.0, 495.0, 0x2022, "Following item in the same list.");
+        d.finish()
+    };
     "list-tagging-interruption-ok" => "a continuation inside its list item and a separate paragraph at the margin between lists", || {
         let mut d = basic();
         let list = d.elem(None, "L");

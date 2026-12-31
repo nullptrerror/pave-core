@@ -165,6 +165,7 @@
     "font-program/other-format": 1,
     "header-cells/outside-table": 1,
     "list-numbering/other-bullet": 1,
+    "list-tagging/continuation": 1,
     "nesting-…/not-root": 1,
     "note-id-unique/duplicate": 1,
     "page-language/malformed": 1,

@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **666**
+Total fixtures: **668**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -342,6 +342,8 @@ Total fixtures: **666**
 | `pdfs/list-numbering-other-bullet.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two lists with the label •: one whose ListNumbering is Decimal, and one whose ListNumbering is Square (ISO 32000-1, Table 347) |
 | `pdfs/list-numbering-other-style.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a list with the labels i. and ii. whose ListNumbering is Decimal (ISO 32000-1, Table 347) |
 | `pdfs/list-tagging-blanks.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | with empty paragraphs between them: three numbered paragraphs, and three lists that count from 1 to 6 |
+| `pdfs/list-tagging-bullet-continuation-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid paragraphs between bullet lists: margin paragraph, indented colon intro, mismatched bullets, and properly nested continuation |
+| `pdfs/list-tagging-bullet-continuation.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | indented note paragraphs splitting same-bullet lists at body indent and nested sublist indent |
 | `pdfs/list-tagging-bullets.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two paragraphs that start with a bullet instead of a list (Matterhorn 16-003) |
 | `pdfs/list-tagging-continuation.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two indented continuations outside the bodies of consecutively numbered list items |
 | `pdfs/list-tagging-div-numbered-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid Div-wrapped numbered blocks that must not trigger list-tagging/paragraphs: numbered sections separated by body prose and two-item sequences |

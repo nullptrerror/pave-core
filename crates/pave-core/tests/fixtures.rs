@@ -4096,6 +4096,22 @@ fn list_continuations_point_to_the_paragraphs_outside_the_items() {
 }
 
 #[test]
+fn bullet_list_continuations_flag_indented_notes_between_same_bullet_lists() {
+    let found = contexts(
+        "list-tagging/continuation",
+        "list-tagging-bullet-continuation",
+    );
+    assert_eq!(found.len(), 2, "got {found:?}");
+    assert!(found
+        .iter()
+        .all(|(p, ctx)| *p == 1 && ctx.contains("same bullet")));
+    assert_eq!(
+        findings_of("list-tagging", "list-tagging-bullet-continuation-controls"),
+        []
+    );
+}
+
+#[test]
 fn list_continuations_need_both_numbering_and_placement() {
     use lopdf::dictionary;
     for (case, expected) in [

@@ -1040,6 +1040,220 @@ fn continuation(
     )))
 }
 
+/// Visible non-whitespace glyph bounds of `element` on `page`, ignoring leading spaces or tabs.
+fn visible_text_bounds(
+    model: &StructureModel,
+    pages: &[PageContent],
+    element: usize,
+    page: u32,
+) -> Option<Bounds> {
+    let page_content = page_by_number(pages, page)?;
+    let mut combined: Option<Bounds> = None;
+    for at in std::iter::once(element).chain(model.descendants(element)) {
+        for content in &model.elements[at].content {
+            let ContentRef::Mcid {
+                page: Some(pg),
+                stream,
+                mcid,
+                ..
+            } = *content
+            else {
+                continue;
+            };
+            if pg != page {
+                continue;
+            }
+            let Some(leaves) = page_content.sequence_leaves(stream, mcid) else {
+                continue;
+            };
+            for &leaf_idx in leaves {
+                let leaf = &page_content.leaves[leaf_idx];
+                if leaf.kind != crate::content_model::LeafKind::Text || leaf.artifact {
+                    continue;
+                }
+                for s in 0..leaf.string_count() {
+                    if let (Some(glyphs), Some(rects)) =
+                        (leaf.strings.get(s), leaf.glyph_rects.get(s))
+                    {
+                        for (g, r) in glyphs.iter().zip(rects.iter()) {
+                            if !g.is_blank() && r.is_finite() {
+                                combined = union(combined, r.in_order());
+                            }
+                        }
+                    } else if let Some(b) = leaf.bounds(s) {
+                        if leaf
+                            .strings
+                            .get(s)
+                            .is_some_and(|gs| gs.iter().any(|g| !g.is_blank()))
+                        {
+                            combined = union(combined, b.in_order());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    combined
+}
+
+/// First single-page `Lbl`/`LBody` horizontal pair for any outer `LI` of `list` (using `page`
+/// when present, otherwise another page with the same rotation when a list spans pages).
+fn outer_item_bounds(
+    model: &StructureModel,
+    pages: &[PageContent],
+    list: usize,
+    page: u32,
+) -> Option<(Bounds, Bounds)> {
+    let role = |i: usize| model.elements[i].mapped.as_str();
+    let target_rot = page_by_number(pages, page).map(|p| p.rotation)?;
+    let items: Vec<usize> = model
+        .kid_elements(list)
+        .filter(|&k| role(k) == "LI")
+        .collect();
+    for &item in items.iter().rev() {
+        if let Some(pair) = item_bounds(model, item, page) {
+            return Some(pair);
+        }
+    }
+    for &item in items.iter().rev() {
+        let lbl = model
+            .kid_elements(item)
+            .find(|&k| role(k) == "Lbl")
+            .and_then(|k| {
+                let loc = model.location(k);
+                Some((loc.page_number?, loc.bounds?.in_order()))
+            });
+        let Some((pg, lbl_b)) = lbl else {
+            continue;
+        };
+        if page_by_number(pages, pg).is_none_or(|p| p.rotation != target_rot) {
+            continue;
+        }
+        let body_b = model
+            .kid_elements(item)
+            .find(|&k| role(k) == "LBody")
+            .and_then(|k| model.pages(k).bounds_on(pg))
+            .map(Bounds::in_order);
+        if let Some(body_b) = body_b {
+            return Some((lbl_b, body_b));
+        }
+    }
+    None
+}
+
+/// Deepest last `LI` of `list` (following nested `L` elements inside `LBody`) visible on `page`.
+fn deepest_last_item_bounds(
+    model: &StructureModel,
+    list: usize,
+    page: u32,
+) -> Option<(Bounds, Bounds)> {
+    let role = |i: usize| model.elements[i].mapped.as_str();
+    let mut cur_list = list;
+    let mut best: Option<(Bounds, Bounds)> = None;
+    for _ in 0..8 {
+        let last_li = model
+            .kid_elements(cur_list)
+            .filter(|&k| role(k) == "LI" && model.pages(k).bounds_on(page).is_some())
+            .last()?;
+        if let Some(pair) = item_bounds(model, last_li, page) {
+            best = Some((pair.0.in_order(), pair.1.in_order()));
+        }
+        let nested_l = model
+            .kid_elements(last_li)
+            .find(|&k| role(k) == "LBody")
+            .and_then(|lb| {
+                model
+                    .kid_elements(lb)
+                    .filter(|&k| role(k) == "L" && model.pages(k).bounds_on(page).is_some())
+                    .last()
+            });
+        match nested_l {
+            Some(inner) => cur_list = inner,
+            None => break,
+        }
+    }
+    best
+}
+
+/// Checks whether an indented paragraph between two bulleted lists with the same bullet and
+/// outer indent is a continuation/note belonging to the preceding list item.
+fn bullet_continuation(
+    model: &StructureModel,
+    pages: &[PageContent],
+    before: usize,
+    paragraph: usize,
+    after: usize,
+    bullet_char: char,
+) -> Option<Occurrence> {
+    let role = |index: usize| model.elements[index].mapped.as_str();
+    if role(before) != "L" || role(paragraph) != "P" || model.pages(paragraph).len() != 1 {
+        return None;
+    }
+    if bullet(model, before, pages) != Some(bullet_char) {
+        return None;
+    }
+    let place = model.location(paragraph);
+    let page = place.page_number?;
+    let p_ink = visible_text_bounds(model, pages, paragraph, page)?;
+    let (outer_lbl, outer_body) = outer_item_bounds(model, pages, before, page)?;
+    let (last_lbl, last_body) = deepest_last_item_bounds(model, before, page)?;
+    let first_after = model.kid_elements(after).find(|&k| role(k) == "LI")?;
+    let (next_lbl, next_body) = item_bounds(model, first_after, page)?;
+    let (next_lbl, next_body) = (next_lbl.in_order(), next_body.in_order());
+
+    let height = last_lbl.height().min(next_lbl.height());
+    let tolerance = height / 4.0;
+    let gap = last_body.bottom - p_ink.top;
+    let below = p_ink.bottom - next_body.top;
+    if height <= 0.0
+        || !(-tolerance..=height).contains(&gap)
+        || below < gap - tolerance
+        || below > 2.5 * height
+    {
+        return None;
+    }
+
+    let aligned = |a: f64, b: f64, tol: f64| (a - b).abs() <= tol;
+    let ltr = outer_lbl.left < outer_body.left
+        && outer_lbl.right <= outer_body.left + tolerance
+        && next_lbl.left < next_body.left
+        && next_lbl.right <= next_body.left + tolerance
+        && aligned(outer_lbl.left, next_lbl.left, tolerance)
+        && aligned(outer_body.left, next_body.left, tolerance)
+        && p_ink.left > next_lbl.left + tolerance
+        && (aligned(p_ink.left, next_body.left, tolerance)
+            || aligned(p_ink.left, last_lbl.left, height * 0.5)
+            || aligned(p_ink.left, last_body.left, tolerance));
+    let rtl = outer_lbl.right > outer_body.right
+        && outer_lbl.left >= outer_body.right - tolerance
+        && next_lbl.right > next_body.right
+        && next_lbl.left >= next_body.right - tolerance
+        && aligned(outer_lbl.right, next_lbl.right, tolerance)
+        && aligned(outer_body.right, next_body.right, tolerance)
+        && p_ink.right < next_lbl.right - tolerance
+        && (aligned(p_ink.right, next_body.right, tolerance)
+            || aligned(p_ink.right, last_lbl.right, height * 0.5)
+            || aligned(p_ink.right, last_body.right, tolerance));
+    if !ltr && !rtl {
+        return None;
+    }
+
+    let full = crate::rules::text::element_text(model, paragraph, pages);
+    let full = trimmed(&full);
+    let first_ch = full.chars().next()?;
+    if is_bullet(first_ch) || starts_with_label(full) || full.ends_with(':') {
+        return None;
+    }
+    Some(
+        Occurrence::at(Some(page), Some(p_ink))
+            .in_element(paragraph)
+            .about(
+                "This indented paragraph sits between two lists with the same bullet and lines up with the preceding item"
+                    .to_string(),
+            ),
+    )
+}
+
 /// Reports lists that are not tagged as one: paragraphs with bullets or with numbers that count
 /// upwards, and lists that go on counting where the list before them ends. Blank elements between
 /// them are only space.
@@ -1078,11 +1292,16 @@ pub(crate) fn check_list_tagging(
                 Kid::Content(_) => None,
             };
             let marked = index.and_then(|kid| Mark::of(model, kid, pages).map(|mark| (kid, mark)));
-            if let ([Some(before), Some(p)], Some((after, Mark::List(labels)))) =
-                (previous, &marked)
-            {
+            if let ([Some(before), Some(p)], Some((after, mark))) = (previous, &marked) {
                 if !texts.entries.contains(&p) {
-                    if let Some(place) = continuation(model, pages, before, p, *after, labels) {
+                    let found = match mark {
+                        Mark::List(labels) => continuation(model, pages, before, p, *after, labels),
+                        Mark::BulletList(ch) => {
+                            bullet_continuation(model, pages, before, p, *after, *ch)
+                        }
+                        _ => None,
+                    };
+                    if let Some(place) = found {
                         collector.add_issue(
                             "list-tagging/continuation",
                             "Paragraph may belong to the preceding list item",
