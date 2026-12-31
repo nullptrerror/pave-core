@@ -488,13 +488,13 @@ impl IssueCollector {
     }
 
     /// Records that something passed the check of `rule` for `standards`.
-    #[track_caller]
+    #[cfg_attr(not(target_arch = "wasm32"), track_caller)]
     pub fn record_pass_of(&mut self, rule: &str, standards: &[&str]) {
         self.record_passes_of(rule, standards, 1);
     }
 
     /// Records that `count` things passed the check of `rule` for `standards`.
-    #[track_caller]
+    #[cfg_attr(not(target_arch = "wasm32"), track_caller)]
     pub fn record_passes_of(&mut self, rule: &str, standards: &[&str], count: usize) {
         if count == 0 {
             return;
@@ -509,29 +509,35 @@ impl IssueCollector {
 
     /// Records a passing check assertion. If it counts for WCAG, use [`Self::record_pass_of`], so
     /// that the report says which criteria were checked.
-    #[track_caller]
+    #[cfg_attr(not(target_arch = "wasm32"), track_caller)]
     pub fn record_pass(&mut self, standards: &[&str]) {
         self.record_passes(standards, 1);
     }
 
     /// Records `count` passing check assertions in one step.
-    #[track_caller]
+    #[cfg_attr(not(target_arch = "wasm32"), track_caller)]
     pub fn record_passes(&mut self, standards: &[&str], count: usize) {
         debug_assert!(!standards.contains(&PROFILES[1]), "use `record_pass_of`");
         self.count_passes(standards, count);
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    #[cold]
+    #[inline(never)]
+    fn trace_passes(caller: &std::panic::Location<'_>, standards: &[&str], count: usize) {
+        for _ in 0..count {
+            eprintln!("PASS\t{caller}\t{}", standards.join(","));
+        }
+    }
+
     /// With `PAVE_PASS_TRACE` set, logs the location of the caller to stderr.
-    #[track_caller]
+    #[cfg_attr(not(target_arch = "wasm32"), track_caller)]
     fn count_passes(&mut self, standards: &[&str], count: usize) {
-        static TRACE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        if *TRACE.get_or_init(|| std::env::var_os("PAVE_PASS_TRACE").is_some()) {
-            for _ in 0..count {
-                eprintln!(
-                    "PASS\t{}\t{}",
-                    std::panic::Location::caller(),
-                    standards.join(",")
-                );
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            static TRACE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+            if *TRACE.get_or_init(|| std::env::var_os("PAVE_PASS_TRACE").is_some()) {
+                Self::trace_passes(std::panic::Location::caller(), standards, count);
             }
         }
         for std in standards {

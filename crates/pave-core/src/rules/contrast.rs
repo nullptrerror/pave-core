@@ -588,7 +588,7 @@ const S_GROUPS: usize = 11;
 const S_BLEND_MODE: usize = 12;
 const S_OWN_SOFT_MASK: usize = 13;
 const S_CLIP_BOUNDS: usize = 14;
-const CONTRAST_KEYS: [&str; 15] = [
+const CONTRAST_KEYS: &[&str] = &[
     "renderMode",
     "ownFillAlpha",
     "fillAlpha",
@@ -701,46 +701,8 @@ impl Paint {
         }
     }
 
-    /// The fill or the stroke of a text, if it shows anything.
-    fn of(leaf: &Leaf, stroke: bool) -> Option<Self> {
-        let [pattern, color, lost, own_alpha, whole_alpha] = if stroke {
-            [
-                "strokePattern",
-                "strokeColor",
-                "lostStroke",
-                "ownStrokeAlpha",
-                "strokeAlpha",
-            ]
-        } else {
-            [
-                "fillPattern",
-                "fillColor",
-                "lostFill",
-                "ownFillAlpha",
-                "fillAlpha",
-            ]
-        };
-        let own_alpha = leaf.raw.get_f64(own_alpha).unwrap_or(1.0).clamp(0.0, 1.0);
-        let whole_alpha = leaf.raw.get_f64(whole_alpha).unwrap_or(own_alpha);
-        // Invisible, such as the text of a scan with `0 ca` instead of `3 Tr`.
-        if own_alpha <= 1e-6 || whole_alpha <= 1e-6 {
-            return None;
-        }
-        let style = TextPaintStyle::from_leaf(leaf, pattern);
-        let ink = if leaf.raw.is_true(lost) {
-            Ink::Lost
-        } else if style.has_fg_pattern() {
-            Ink::Pattern
-        } else if !leaf.raw.is_null(pattern) {
-            Ink::Lost
-        } else {
-            Ink::Solid(leaf.raw.get_rgb(color)?)
-        };
-        Some(Self::new(ink, style, own_alpha))
-    }
-
     /// The fill or the stroke of a text using pre-resolved page key slots.
-    fn of_slots(slots: &mut PageKeySlots<15>, leaf: &Leaf, stroke: bool) -> Option<Self> {
+    fn of_slots(slots: &mut PageKeySlots, leaf: &Leaf, stroke: bool) -> Option<Self> {
         let (pattern_slot, pattern_key, color_slot, lost_slot, own_alpha_slot, whole_alpha_slot) =
             if stroke {
                 (
@@ -796,7 +758,7 @@ impl Paint {
     }
 
     /// All paints of a text using pre-resolved page key slots, without heap allocation.
-    fn all_of_slots(slots: &mut PageKeySlots<15>, leaf: &Leaf) -> [Option<Self>; 2] {
+    fn all_of_slots(slots: &mut PageKeySlots, leaf: &Leaf) -> [Option<Self>; 2] {
         match slots.get_i64(&leaf.raw, S_RENDER_MODE).unwrap_or(0) {
             1 | 5 => [Self::of_slots(slots, leaf, true), None],
             2 | 6 => {
@@ -828,29 +790,6 @@ impl Paint {
                 ]
             }
             _ => [Self::of_slots(slots, leaf, false), None],
-        }
-    }
-
-    /// All paints of a text (ISO 32000-1, Table 106), up to two (fill and stroke), without heap allocation.
-    fn all_of(leaf: &Leaf) -> [Option<Self>; 2] {
-        match leaf.raw.get_i64("renderMode").unwrap_or(0) {
-            1 | 5 => [Self::of(leaf, true), None],
-            2 | 6 => {
-                let (fill, stroke) = (Self::of(leaf, false), Self::of(leaf, true));
-                let is_same = is_stroked_like_filled(leaf) && fill.is_some();
-                match (fill, stroke.filter(|_| !is_same)) {
-                    (Some(f), s) => [Some(f), s],
-                    (None, s) => [s, None],
-                }
-            }
-            7 => {
-                let style = TextPaintStyle::from_leaf(leaf, "");
-                [
-                    Some(Self::new(Ink::Through(leaf.text_clip), style, 1.0)),
-                    None,
-                ]
-            }
-            _ => [Self::of(leaf, false), None],
         }
     }
 
@@ -957,8 +896,8 @@ impl Sign {
     }
 
     /// The colour that it is painted with, if it is one that hides what is below.
-    fn color(&self, page: &PageContent) -> Option<[f64; 3]> {
-        let paints = Paint::all_of(page.painted_at(self.index));
+    fn color(&self, page: &PageContent, slots: &mut PageKeySlots) -> Option<[f64; 3]> {
+        let paints = Paint::all_of_slots(slots, page.painted_at(self.index));
         paints.iter().flatten().find_map(|paint| match paint.ink {
             Ink::Solid(color) if paint.alpha > 0.5 => Some(color),
             _ => None,
@@ -995,7 +934,7 @@ struct PageCheck<'a> {
     signs: Option<Vec<Sign>>,
     /// Built when a text is the first to need it.
     scene: Option<BackdropScene<'a>>,
-    slots: PageKeySlots<15>,
+    slots: PageKeySlots,
     bold_fonts: FastMap<usize, bool>,
     run_entries: Vec<u32>,
     cell_entries: Vec<u32>,
@@ -1163,9 +1102,11 @@ impl<'a> PageCheck<'a> {
             .skip_while(|sign| sign.cell.height() > most_height)
             .take(Sign::MOST)
             .take_while(|sign| sign.cell.height() >= least_height);
+        let slots = &mut self.slots;
+        let page = self.page;
         signs.any(|sign| {
             let is_below = sign.index < at && sign.holds(&envelope);
-            let Some(below) = is_below.then(|| sign.color(self.page)).flatten() else {
+            let Some(below) = is_below.then(|| sign.color(page, slots)).flatten() else {
                 return false;
             };
             paints.iter().flatten().any(|paint| match paint.ink {

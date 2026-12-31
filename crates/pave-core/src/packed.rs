@@ -172,18 +172,28 @@ impl Page {
 
 /// Pre-resolved key numbers for a packed page (`Data::keys`), allowing O(1) slice lookups
 /// across hundreds of thousands of leaves on the same page without repeating string hashes.
-pub struct PageKeySlots<const N: usize> {
+pub struct PageKeySlots {
     page_ptr: usize,
-    keys: [&'static str; N],
-    key_nums: [Option<usize>; N],
+    keys: &'static [&'static str],
+    key_nums: [Option<usize>; 16],
 }
 
-impl<const N: usize> PageKeySlots<N> {
-    pub fn new(keys: [&'static str; N]) -> Self {
+impl PageKeySlots {
+    pub fn new(keys: &'static [&'static str]) -> Self {
+        assert!(keys.len() <= 16, "PageKeySlots supports at most 16 keys");
         Self {
             page_ptr: 0,
             keys,
-            key_nums: [None; N],
+            key_nums: [None; 16],
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn resolve_page(&mut self, page: &Page, ptr: usize) {
+        self.page_ptr = ptr;
+        for (i, &k) in self.keys.iter().enumerate() {
+            self.key_nums[i] = page.data.key_number(k);
         }
     }
 
@@ -193,10 +203,7 @@ impl<const N: usize> PageKeySlots<N> {
             Repr::Packed(page, leaf) => {
                 let ptr = Arc::as_ptr(page) as usize;
                 if ptr != self.page_ptr {
-                    self.page_ptr = ptr;
-                    for (i, &k) in self.keys.iter().enumerate() {
-                        self.key_nums[i] = page.data.key_number(k);
-                    }
+                    self.resolve_page(page, ptr);
                 }
                 let k = self.key_nums[slot_idx]?;
                 let data = &*page.data;
@@ -210,8 +217,8 @@ impl<const N: usize> PageKeySlots<N> {
 
     #[inline]
     pub fn is_true(&mut self, raw: &Raw, slot_idx: usize) -> bool {
-        if let Repr::Owned(value) = &raw.0 {
-            return value.get(self.keys[slot_idx]) == Some(&Value::Bool(true));
+        if matches!(raw.0, Repr::Owned(_)) {
+            return raw.is_true(self.keys[slot_idx]);
         }
         self.encoded(raw, slot_idx)
             .is_some_and(|b| b.first() == Some(&2))
@@ -219,10 +226,8 @@ impl<const N: usize> PageKeySlots<N> {
 
     #[inline]
     pub fn is_null(&mut self, raw: &Raw, slot_idx: usize) -> bool {
-        if let Repr::Owned(value) = &raw.0 {
-            return value
-                .get(self.keys[slot_idx])
-                .is_none_or(|v| matches!(v, Value::Null));
+        if matches!(raw.0, Repr::Owned(_)) {
+            return raw.is_null(self.keys[slot_idx]);
         }
         self.encoded(raw, slot_idx)
             .is_none_or(|b| b.first() == Some(&0))
@@ -230,116 +235,93 @@ impl<const N: usize> PageKeySlots<N> {
 
     #[inline]
     pub fn get_i64(&mut self, raw: &Raw, slot_idx: usize) -> Option<i64> {
-        if let Repr::Owned(value) = &raw.0 {
-            return value.get(self.keys[slot_idx])?.as_i64();
+        if matches!(raw.0, Repr::Owned(_)) {
+            return raw.get_i64(self.keys[slot_idx]);
         }
         crate::leafcode::View::new(self.encoded(raw, slot_idx)?).as_i64()
     }
 
     #[inline]
     pub fn get_f64(&mut self, raw: &Raw, slot_idx: usize) -> Option<f64> {
-        if let Repr::Owned(value) = &raw.0 {
-            return value.get(self.keys[slot_idx])?.as_f64();
+        if matches!(raw.0, Repr::Owned(_)) {
+            return raw.get_f64(self.keys[slot_idx]);
         }
         crate::leafcode::View::new(self.encoded(raw, slot_idx)?).as_f64()
     }
 
-    #[inline]
     pub fn get_rgb(&mut self, raw: &Raw, slot_idx: usize) -> Option<[f64; 3]> {
-        if let Repr::Owned(value) = &raw.0 {
-            let a = value.get(self.keys[slot_idx])?.as_array()?;
-            if a.len() < 3 {
-                return None;
-            }
-            return Some([
-                a[0].as_f64()?.clamp(0.0, 1.0),
-                a[1].as_f64()?.clamp(0.0, 1.0),
-                a[2].as_f64()?.clamp(0.0, 1.0),
-            ]);
+        if matches!(raw.0, Repr::Owned(_)) {
+            return raw.get_rgb(self.keys[slot_idx]);
         }
-        let v = crate::leafcode::View::new(self.encoded(raw, slot_idx)?);
-        let mut it = v.items()?;
-        Some([
-            it.next()?.as_f64()?.clamp(0.0, 1.0),
-            it.next()?.as_f64()?.clamp(0.0, 1.0),
-            it.next()?.as_f64()?.clamp(0.0, 1.0),
-        ])
+        decode_rgb(self.encoded(raw, slot_idx)?)
     }
 
     #[inline]
     pub fn has_nonempty_array(&mut self, raw: &Raw, slot_idx: usize) -> bool {
-        if let Repr::Owned(value) = &raw.0 {
-            return value
-                .get(self.keys[slot_idx])
-                .and_then(Value::as_array)
-                .is_some_and(|a| !a.is_empty());
+        if matches!(raw.0, Repr::Owned(_)) {
+            return raw.has_nonempty_array(self.keys[slot_idx]);
         }
-        self.encoded(raw, slot_idx).is_some_and(|b| {
-            b.len() >= 5 && b[0] == 8 && u32::from_le_bytes(b[1..5].try_into().unwrap()) > 0
-        })
+        self.encoded(raw, slot_idx).is_some_and(is_nonempty_array)
     }
 
-    #[inline]
     pub fn get_rect(&mut self, raw: &Raw, slot_idx: usize) -> Option<[f64; 4]> {
-        if let Repr::Owned(value) = &raw.0 {
-            let a = value.get(self.keys[slot_idx])?.as_array()?;
-            if a.len() < 4 {
-                return None;
-            }
-            let (x0, y0, x1, y1) = (
-                a[0].as_f64()?,
-                a[1].as_f64()?,
-                a[2].as_f64()?,
-                a[3].as_f64()?,
-            );
-            return Some([x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1)]);
+        if matches!(raw.0, Repr::Owned(_)) {
+            return raw.get_rect(self.keys[slot_idx]);
         }
-        let v = crate::leafcode::View::new(self.encoded(raw, slot_idx)?);
-        let mut it = v.items()?;
-        let (x0, y0, x1, y1) = (
-            it.next()?.as_f64()?,
-            it.next()?.as_f64()?,
-            it.next()?.as_f64()?,
-            it.next()?.as_f64()?,
-        );
-        Some([x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1)])
+        decode_rect(self.encoded(raw, slot_idx)?)
     }
 
     #[inline]
     pub fn get_str<'a>(&mut self, raw: &'a Raw, slot_idx: usize) -> Option<&'a str> {
-        if let Repr::Owned(value) = &raw.0 {
-            return value.get(self.keys[slot_idx])?.as_str();
+        if matches!(raw.0, Repr::Owned(_)) {
+            return raw.get_str(self.keys[slot_idx]);
         }
         crate::leafcode::View::new(self.encoded(raw, slot_idx)?).as_str()
     }
 
-    #[inline]
     pub fn get_mat(&mut self, raw: &Raw, slot_idx: usize) -> Option<[f64; 6]> {
-        if let Repr::Owned(value) = &raw.0 {
-            let a = value.get(self.keys[slot_idx])?.as_array()?;
-            if a.len() < 6 {
-                return None;
-            }
-            return Some([
-                a[0].as_f64()?,
-                a[1].as_f64()?,
-                a[2].as_f64()?,
-                a[3].as_f64()?,
-                a[4].as_f64()?,
-                a[5].as_f64()?,
-            ]);
+        if matches!(raw.0, Repr::Owned(_)) {
+            return raw.get_mat(self.keys[slot_idx]);
         }
-        let v = crate::leafcode::View::new(self.encoded(raw, slot_idx)?);
-        let mut it = v.items()?;
-        Some([
-            it.next()?.as_f64()?,
-            it.next()?.as_f64()?,
-            it.next()?.as_f64()?,
-            it.next()?.as_f64()?,
-            it.next()?.as_f64()?,
-            it.next()?.as_f64()?,
-        ])
+        decode_mat(self.encoded(raw, slot_idx)?)
     }
+}
+
+#[inline]
+fn is_nonempty_array(b: &[u8]) -> bool {
+    b.len() >= 5 && b[0] == 8 && u32::from_le_bytes(b[1..5].try_into().unwrap()) > 0
+}
+
+fn decode_rgb(bytes: &[u8]) -> Option<[f64; 3]> {
+    let mut it = crate::leafcode::View::new(bytes).items()?;
+    Some([
+        it.next()?.as_f64()?.clamp(0.0, 1.0),
+        it.next()?.as_f64()?.clamp(0.0, 1.0),
+        it.next()?.as_f64()?.clamp(0.0, 1.0),
+    ])
+}
+
+fn decode_rect(bytes: &[u8]) -> Option<[f64; 4]> {
+    let mut it = crate::leafcode::View::new(bytes).items()?;
+    let (x0, y0, x1, y1) = (
+        it.next()?.as_f64()?,
+        it.next()?.as_f64()?,
+        it.next()?.as_f64()?,
+        it.next()?.as_f64()?,
+    );
+    Some([x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1)])
+}
+
+fn decode_mat(bytes: &[u8]) -> Option<[f64; 6]> {
+    let mut it = crate::leafcode::View::new(bytes).items()?;
+    Some([
+        it.next()?.as_f64()?,
+        it.next()?.as_f64()?,
+        it.next()?.as_f64()?,
+        it.next()?.as_f64()?,
+        it.next()?.as_f64()?,
+        it.next()?.as_f64()?,
+    ])
 }
 
 impl Raw {
@@ -533,17 +515,9 @@ impl Raw {
         }
     }
 
-    #[inline]
     pub fn get_rect(&self, key: &str) -> Option<[f64; 4]> {
-        if let Some(v) = self.view(key) {
-            let mut it = v.items()?;
-            let (x0, y0, x1, y1) = (
-                it.next()?.as_f64()?,
-                it.next()?.as_f64()?,
-                it.next()?.as_f64()?,
-                it.next()?.as_f64()?,
-            );
-            return Some([x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1)]);
+        if let Some(b) = self.encoded_any(key) {
+            return decode_rect(b);
         }
         if let Repr::Owned(value) = &self.0 {
             let a = value.get(key)?.as_array()?;
@@ -561,15 +535,9 @@ impl Raw {
         None
     }
 
-    #[inline]
     pub fn get_rgb(&self, key: &str) -> Option<[f64; 3]> {
-        if let Some(v) = self.view(key) {
-            let mut it = v.items()?;
-            return Some([
-                it.next()?.as_f64()?.clamp(0.0, 1.0),
-                it.next()?.as_f64()?.clamp(0.0, 1.0),
-                it.next()?.as_f64()?.clamp(0.0, 1.0),
-            ]);
+        if let Some(b) = self.encoded_any(key) {
+            return decode_rgb(b);
         }
         if let Repr::Owned(value) = &self.0 {
             let a = value.get(key)?.as_array()?;
@@ -585,18 +553,9 @@ impl Raw {
         None
     }
 
-    #[inline]
     pub fn get_mat(&self, key: &str) -> Option<[f64; 6]> {
-        if let Some(v) = self.view(key) {
-            let mut it = v.items()?;
-            return Some([
-                it.next()?.as_f64()?,
-                it.next()?.as_f64()?,
-                it.next()?.as_f64()?,
-                it.next()?.as_f64()?,
-                it.next()?.as_f64()?,
-                it.next()?.as_f64()?,
-            ]);
+        if let Some(b) = self.encoded_any(key) {
+            return decode_mat(b);
         }
         if let Repr::Owned(value) = &self.0 {
             let a = value.get(key)?.as_array()?;

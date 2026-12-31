@@ -28,10 +28,10 @@ use image::DecodedImage;
 use lopdf::{Document, ObjectId};
 use serde_json::Value;
 use shading::Shading;
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
-use std::sync::{Arc, Condvar, Mutex, OnceLock};
+use std::sync::{Arc, Condvar, Mutex};
 
 /// Steps for the colours behind the text of one page.
 const MAX_WORK: u64 = 1 << 30;
@@ -417,7 +417,7 @@ impl TextPaintStyle {
 /// are constructed and cached once per page rather than rebuilt per sample point.
 struct SceneIndex {
     entries: Vec<BackdropEntry>,
-    parsed_entries: Box<[OnceLock<ParsedLeaf>]>,
+    parsed_entries: Box<[OnceCell<ParsedLeaf>]>,
     y_min: f64,
     band_height: f64,
     bands: Vec<Vec<u32>>,
@@ -1078,22 +1078,16 @@ impl SceneIndex {
         leaves: impl Iterator<Item = usize>,
     ) -> Self {
         work.add(page.painted_len());
-        const OC_HIDDEN: usize = 0;
-        const STREAM_UNPAINTED: usize = 1;
-        const CLIP_NULL: usize = 2;
-        const CLIP_BOUNDS: usize = 3;
-        const STROKED: usize = 4;
-        const LINE_WIDTH: usize = 5;
-        const GROUPS: usize = 6;
-        const SUBPATHS: usize = 7;
-        const STROKE_SUBPATHS: usize = 8;
-        const OBJECT_ID: usize = 9;
-        const INLINE_IMAGE: usize = 10;
+        const CLIP_BOUNDS: usize = 0;
+        const STROKED: usize = 1;
+        const LINE_WIDTH: usize = 2;
+        const GROUPS: usize = 3;
+        const SUBPATHS: usize = 4;
+        const STROKE_SUBPATHS: usize = 5;
+        const OBJECT_ID: usize = 6;
+        const INLINE_IMAGE: usize = 7;
 
-        let mut slots = crate::packed::PageKeySlots::new([
-            "ocHidden",
-            "streamUnpainted",
-            "clipNull",
+        const SCENE_KEYS: &[&str] = &[
             "clipBounds",
             "stroked",
             "lineWidth",
@@ -1102,7 +1096,8 @@ impl SceneIndex {
             "strokeSubpaths",
             "objectId",
             "inlineImage",
-        ]);
+        ];
+        let mut slots = crate::packed::PageKeySlots::new(SCENE_KEYS);
 
         let include_text = depth > 0;
         let page_box = page.crop_box.or(page.media_box).map(bounds_arr);
@@ -1112,10 +1107,11 @@ impl SceneIndex {
 
         for idx in leaves {
             let leaf = page.painted_at(idx);
-            if !matches!(
-                leaf.kind,
-                LeafKind::Path | LeafKind::Image | LeafKind::Shading
-            ) && !(include_text && leaf.kind == LeafKind::Text)
+            if !leaf.shown
+                || (!matches!(
+                    leaf.kind,
+                    LeafKind::Path | LeafKind::Image | LeafKind::Shading
+                ) && !(include_text && leaf.kind == LeafKind::Text))
             {
                 continue;
             }
@@ -1142,12 +1138,6 @@ impl SceneIndex {
                 {
                     continue;
                 }
-            }
-            if slots.is_true(&leaf.raw, OC_HIDDEN)
-                || slots.is_true(&leaf.raw, STREAM_UNPAINTED)
-                || slots.is_true(&leaf.raw, CLIP_NULL)
-            {
-                continue;
             }
             let clip = slots.get_rect(&leaf.raw, CLIP_BOUNDS);
             let raw_bounds = match leaf.kind {
@@ -1234,6 +1224,20 @@ impl SceneIndex {
             });
         }
 
+        if entries.is_empty() {
+            return Self {
+                entries,
+                parsed_entries: Box::new([]),
+                y_min: 0.0,
+                band_height: 1.0,
+                bands: Vec::new(),
+                cache: RefCell::new(SceneCache::default()),
+                shared,
+                work,
+                depth,
+            };
+        }
+
         if let Some(pb) = page_box {
             if !y_min.is_finite() {
                 y_min = pb[1];
@@ -1264,7 +1268,7 @@ impl SceneIndex {
         }
 
         let parsed_entries = (0..entries.len())
-            .map(|_| OnceLock::new())
+            .map(|_| OnceCell::new())
             .collect::<Vec<_>>()
             .into_boxed_slice();
 
@@ -1342,6 +1346,9 @@ impl SceneIndex {
     }
 
     fn is_covered_after(&self, page: &PageContent, leaf: usize, rect: Bounds) -> bool {
+        if self.entries.is_empty() {
+            return false;
+        }
         let r = bounds_arr(rect);
         let holds = |area: [f64; 4]| {
             area[0] <= r[0] && area[1] <= r[1] && area[2] >= r[2] && area[3] >= r[3]
@@ -1665,6 +1672,9 @@ impl SceneIndex {
         y: f64,
         uncolored_rgb: Option<[f64; 3]>,
     ) -> ([f64; 3], f64) {
+        if self.entries.is_empty() {
+            return ([0.0; 3], 0.0);
+        }
         let band = &self.bands[self.band_index(y)];
         self.composite_backdrop(
             doc,

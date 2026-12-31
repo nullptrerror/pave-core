@@ -27,7 +27,7 @@ fn check_untagged_page(
     collector: &mut IssueCollector,
 ) {
     const OBJ_ID: usize = 0;
-    let mut slots = PageKeySlots::new(["objectId"]);
+    let mut slots = PageKeySlots::new(&["objectId"]);
     let mut last_marks: Option<(usize, bool)> = None;
     let mut page_passes: usize = 0;
     let mut listed_paths: usize = 0;
