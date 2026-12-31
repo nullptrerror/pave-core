@@ -2443,6 +2443,18 @@
         "element": "Document/H4[63]",
         "is": "wrong",
         "why": "A question of a list of questions and answers, with an example. It is long, and still the heading of its answer."
+      },
+      {
+        "file": "WorldHealthOrganization/smart-trust/input/images/PH4H_Letter_of_Application_SPANISH.pdf",
+        "page": 6,
+        "bounds": [
+          72,
+          255,
+          506,
+          293
+        ],
+        "element": "Document/H3[2]",
+        "is": "right"
       }
     ],
     "heading-text/split": [

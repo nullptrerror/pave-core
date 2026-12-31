@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**717 of 732 judged places are right (98.0 %).** Unclear: 24. Not judged yet: 0. No longer reported: 55 wrong and 0 right ones. Checked by a person: 0.
+**718 of 731 judged places are right (98.2 %).** Unclear: 24. Not judged yet: 0. No longer reported: 57 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -175,8 +175,8 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `header-cells/outside-table` | 1 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
 | `heading-text/in-list` | 23 | 179 | 23 | 0 | 0 | 0 | 0 | 0 |
 | `heading-text/in-paragraph` | 117 | 1154 | 30 | 3 | 4 | 0 | 0 | 0 |
-| `heading-text/in-text` | 20 | 67 | 13 | 1 | 1 | 0 | 0 | 0 |
-| `heading-text/paragraph` | 9 | 14 | 9 | 1 | 0 | 1 | 0 | 0 |
+| `heading-text/in-text` | 19 | 66 | 13 | 0 | 1 | 1 | 0 | 0 |
+| `heading-text/paragraph` | 8 | 13 | 10 | 0 | 0 | 2 | 0 | 0 |
 | `heading-text/split` | 10 | 22 | 8 | 1 | 1 | 1 | 0 | 0 |
 | `heading-text/title-level` | 3 | 3 | 3 | 0 | 0 | 0 | 0 | 0 |
 | `language-script/other` | 3 | 53 | 7 | 0 | 0 | 0 | 0 | 0 |
@@ -262,8 +262,6 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | Wrong | `heading-text/in-paragraph` | Large sample text, and no heading. | [kitchen-sink-accessible.pdf](https://github.com/foliojs/pdfkit/blob/db4c2b7fb85bc59a5371931aedda4e41a567bbc2/examples/kitchen-sink-accessible.pdf), p. 1 |
 | Wrong | `heading-text/in-paragraph` | A link in large type, and no heading. | [kitchen-sink-accessible.pdf](https://github.com/foliojs/pdfkit/blob/db4c2b7fb85bc59a5371931aedda4e41a567bbc2/examples/kitchen-sink-accessible.pdf), p. 4 |
 | Wrong | `heading-text/in-paragraph` | The name of the agency that sends the notice. The title is three lines below. | [PDFBOX-6261-085992.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/org/apache/pdfbox/pdmodel/documentinterchange/logicalstructure/PDFBOX-6261-085992.pdf), p. 1 |
-| Wrong | `heading-text/in-text` | The label of a check box, with an explanation below it. | [template-form.pdf](https://github.com/alphagov/government-service-design-manual/blob/4efa105e0dde7beb862f99253f118e140da8d487/service-manual/assets/documents/print-forms/template-form.pdf), p. 5 |
-| Wrong | `heading-text/paragraph` | A question of a list of questions and answers, with an example. It is long, and still the heading of its answer. | [2 CFR Revised FAQs.pdf](https://github.com/GSA/COFFA.gov/blob/b565b609bbaf5dc5879118af9c53dfd8f8a69107/assets/files/2%20CFR%20Revised%20FAQs.pdf), p. 16 |
 | Wrong | `heading-text/split` | Two labels of a form. The first belongs to one field, and the second to the columns below it. | [md502CR-TY2023.pdf](https://github.com/codeforamerica/vita-min/blob/bdfa953b96219dd8d854a8861a03d5efd85cab4c/app/lib/pdfs/md502CR-TY2023.pdf), p. 2 |
 | Wrong | `reading-order/upwards` | Labels in a drawing, which have no order from the top to the bottom. | [path_ext_oddeven.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/Documents/path_ext_oddeven.pdf), p. 1 |
 | Wrong | `role-map-meaning/heading` | The heading style is used for its looks. The text is no heading. | [495712.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/495712.pdf), p. 1 |
@@ -506,7 +504,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-31 | skip slide display titles and sub-series counters in running-header/tagged | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 717 of 717 | 15 of 70 | 132 of 144 | 297 of 364 |
+| 2026-12-31 | skip numbered FAQ headings with clarifying examples and bold checkbox option labels | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 718 of 718 | 13 of 70 | 132 of 144 | 297 of 364 |
+| 2026-12-31 | [skip slide display titles and sub-series counters in running-header/tagged](https://github.com/nullptrerror/pave-core/commit/5689d0d) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 717 of 717 | 15 of 70 | 132 of 144 | 297 of 364 |
 | 2026-12-31 | [omit clip shapes on wide axis-aligned rectangular clips so opaque shapes occlude covered text](https://github.com/nullptrerror/pave-core/commit/a1919fd) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 716 of 716 | 17 of 70 | 132 of 144 | 297 of 364 |
 | 2026-12-31 | [skip blank all-white full-page images in scanned-page/no-text](https://github.com/nullptrerror/pave-core/commit/cd44483) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 716 of 716 | 18 of 70 | 132 of 144 | 297 of 364 |
 | 2026-12-31 | [warn when a Figure element holds a tabular grid of real PDF text](https://github.com/nullptrerror/pave-core/commit/7068104) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 716 of 716 | 19 of 70 | 132 of 144 | 297 of 364 |

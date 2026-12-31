@@ -2510,3 +2510,164 @@ pub fn side_sections_controls() -> Vec<u8> {
     }
     d.finish()
 }
+
+/// Valid look-alikes for long FAQ headings with clarifying examples and bold print-form checkbox
+/// labels above explanations inside the same paragraph element.
+pub fn faq_and_checkbox_controls() -> Vec<u8> {
+    let mut d = with_bold_font();
+    let h1 = d.elem(None, "H1");
+    d.text_in(
+        h1,
+        0,
+        "B",
+        72.0,
+        748.0,
+        16.0,
+        &pdf_str("Frequently Asked Questions"),
+    );
+
+    let q1 = d.elem(None, "H4");
+    d.text_in(
+        q1,
+        0,
+        "B",
+        72.0,
+        716.0,
+        11.0,
+        &pdf_str("64. Can a pass-through entity apply an indirect cost rate to subawards?"),
+    );
+    let a1 = d.elem(None, "P");
+    d.text(a1, 0, 72.0, 698.0, 11.0, LONG);
+
+    let q2 = d.elem(None, "H4");
+    d.text_in(
+        q2,
+        0,
+        "B",
+        72.0,
+        668.0,
+        11.0,
+        &pdf_str(
+            "65. Is there a limit on the number of layers of subrecipients for indirect costs?",
+        ),
+    );
+    d.text_in(
+        q2,
+        0,
+        "B",
+        72.0,
+        654.0,
+        11.0,
+        &pdf_str("For example, a regional agency may pass grant funds through to a local council,"),
+    );
+    d.text_in(
+        q2,
+        0,
+        "B",
+        72.0,
+        640.0,
+        11.0,
+        &pdf_str("which then uses community providers across several districts as subrecipients."),
+    );
+    let a2 = d.elem(None, "P");
+    d.text(a2, 0, 72.0, 622.0, 11.0, END);
+
+    let q3 = d.elem(None, "H4");
+    d.text_in(
+        q3,
+        0,
+        "B",
+        72.0,
+        594.0,
+        11.0,
+        &pdf_str("66. Must all entities charge negotiated indirect cost rates on federal awards?"),
+    );
+    let a3 = d.elem(None, "P");
+    d.text(a3, 0, 72.0, 576.0, 11.0, LONG);
+
+    // Drawn stroked square checkbox immediately to the left of a bold option label + explanation.
+    d.draw(0, "/Artifact BMC q 0.2 G 1 w 50 518 14 14 re S Q EMC");
+    let opt = d.elem(None, "P");
+    d.text_in(
+        opt,
+        0,
+        "B",
+        72.0,
+        520.0,
+        11.0,
+        &pdf_str("Optional coverage"),
+    );
+    d.text(opt, 0, 72.0, 504.0, 11.0, LONG);
+    d.text(opt, 0, 72.0, 490.0, 11.0, END);
+
+    d.finish()
+}
+
+/// Positive controls ensuring long non-FAQ headings containing a question and bold in-text
+/// headings without a left checkbox (including ones beside a tiny filled bullet) are still flagged.
+pub fn faq_and_checkbox_positive() -> Vec<u8> {
+    let mut d = with_bold_font();
+    let h1 = d.elem(None, "H1");
+    d.text_in(h1, 0, "B", 72.0, 748.0, 16.0, &pdf_str("Program Overview"));
+
+    let s1 = d.elem(None, "H4");
+    d.text_in(s1, 0, "B", 72.0, 716.0, 11.0, &pdf_str("General Scope"));
+    let p1 = d.elem(None, "P");
+    d.text(p1, 0, 72.0, 698.0, 11.0, LONG);
+
+    // Overlong numbered heading without sibling question headings must still warn.
+    let bad_h = d.elem(None, "H4");
+    d.text_in(
+        bad_h,
+        0,
+        "B",
+        72.0,
+        668.0,
+        11.0,
+        &pdf_str(
+            "65. Is there a limit on the number of layers of subrecipients for indirect costs?",
+        ),
+    );
+    d.text_in(
+        bad_h,
+        0,
+        "B",
+        72.0,
+        654.0,
+        11.0,
+        &pdf_str("For example, a regional agency may pass grant funds through to a local council,"),
+    );
+    d.text_in(
+        bad_h,
+        0,
+        "B",
+        72.0,
+        640.0,
+        11.0,
+        &pdf_str("which then uses community providers across several districts as subrecipients."),
+    );
+    let p2 = d.elem(None, "P");
+    d.text(p2, 0, 72.0, 622.0, 11.0, END);
+
+    let s3 = d.elem(None, "H4");
+    d.text_in(s3, 0, "B", 72.0, 594.0, 11.0, &pdf_str("Reporting Rules"));
+    let p3 = d.elem(None, "P");
+    d.text(p3, 0, 72.0, 576.0, 11.0, LONG);
+
+    // Tiny filled square bullet (4x4 pt, unstroked) must NOT suppress heading-text/in-text.
+    d.draw(0, "/Artifact BMC q 0.2 g 62 522 4 4 re f Q EMC");
+    let lead = d.elem(None, "P");
+    d.text_in(
+        lead,
+        0,
+        "B",
+        72.0,
+        520.0,
+        11.0,
+        &pdf_str("Eligibility requirements"),
+    );
+    d.text(lead, 0, 72.0, 504.0, 11.0, LONG);
+    d.text(lead, 0, 72.0, 490.0, 11.0, END);
+
+    d.finish()
+}

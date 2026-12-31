@@ -583,14 +583,70 @@ fn title_among_headings(model: &StructureModel, pages: &[PageContent]) -> Option
     (others > 1).then_some((title, others))
 }
 
+/// Whether `text` begins with a numbered FAQ item prefix such as `"65. "` or `"Q12: "`.
+fn starts_with_question_number(text: &str) -> bool {
+    let s = text.strip_prefix(['Q', 'q']).unwrap_or(text);
+    let digits = s.bytes().take_while(u8::is_ascii_digit).count();
+    if !(1..=4).contains(&digits) {
+        return false;
+    }
+    let rest = &s[digits..];
+    rest.starts_with(". ") || rest.starts_with(") ") || rest.starts_with(": ")
+}
+
+/// Whether `text` contains a complete question sentence before additional clarifying text
+/// (requiring whitespace, closing punctuation, or a capitalized sentence start after the question
+/// mark so URL query strings do not match).
+fn has_interior_question(text: &str) -> bool {
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if matches!(c, '?' | '\u{FF1F}' | '\u{61F}')
+            && chars.peek().is_some_and(|next| {
+                next.is_whitespace()
+                    || next.is_uppercase()
+                    || matches!(next, ')' | '"' | '\u{201D}')
+            })
+        {
+            return true;
+        }
+    }
+    false
+}
+
 /// Whether a long heading is a question, which is the heading of its answer.
 fn is_question(model: &StructureModel, index: usize, pages: &[PageContent]) -> bool {
     /// So many times as long as another heading.
     const LONGER: usize = 4;
     let text = start_of_text(model, index, pages, 4 * LONGER * LONGEST + 4);
     let text = trimmed(&text);
+    if text.chars().nth(LONGER * LONGEST).is_some() {
+        return false;
+    }
     let end = text.trim_end_matches([')', '"', '\u{201D}', '\u{BB}', ' ']);
-    end.ends_with(['?', '\u{FF1F}', '\u{61F}']) && text.chars().nth(LONGER * LONGEST).is_none()
+    if end.ends_with(['?', '\u{FF1F}', '\u{61F}']) {
+        return true;
+    }
+    if !starts_with_question_number(text) || !has_interior_question(text) {
+        return false;
+    }
+    let tag = model.elements[index].mapped.as_str();
+    let parent = model.elements[index].parent;
+    let mut sibling_questions = 0usize;
+    for (other, el) in model.elements.iter().enumerate() {
+        if other == index || el.parent != parent || el.mapped != tag {
+            continue;
+        }
+        let s = start_of_text(model, other, pages, 4 * LONGER * LONGEST + 4);
+        let s = trimmed(&s);
+        let s_end = s.trim_end_matches([')', '"', '\u{201D}', '\u{BB}', ' ']);
+        if s_end.ends_with(['?', '\u{FF1F}', '\u{61F}']) {
+            sibling_questions += 1;
+            if sibling_questions >= 2 {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 /// Whether two texts start with the same word.

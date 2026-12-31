@@ -2323,6 +2323,22 @@ fn a_heading_has_an_element_of_its_own() {
         ]
     );
     assert_eq!(findings_of("heading-text", "heading-text-not-in-text"), []);
+    assert_eq!(
+        findings_of("heading-text", "heading-text-faq-checkbox-controls"),
+        []
+    );
+    assert_eq!(
+        contexts(
+            "heading-text/paragraph",
+            "heading-text-faq-checkbox-positive"
+        )
+        .len(),
+        1
+    );
+    assert_eq!(
+        contexts("heading-text/in-text", "heading-text-faq-checkbox-positive"),
+        [(1, "\"Eligibility requirements\" is bold".to_string())]
+    );
     let title = "\"Request for a tree\" is larger than most of the text, and bold";
     assert_eq!(
         contexts(id, "heading-text-title-above-labels"),

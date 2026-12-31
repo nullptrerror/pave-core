@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **700**
+Total fixtures: **702**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -286,6 +286,8 @@ Total fixtures: **700**
 | `pdfs/heading-text-colored-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alikes for coloured headings: gray text, Link element, URL, uniform-colour callout, smaller caption, and colon-terminated label |
 | `pdfs/heading-text-colored-in-text.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an unheaded document whose page sits in a single unmapped Article holding coloured standalone headings between black paragraphs |
 | `pdfs/heading-text-colored.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a headed document with regular-weight body-sized section headings distinguished by chromatic colour directly above black prose |
+| `pdfs/heading-text-faq-checkbox-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a long numbered FAQ heading with a clarifying example among sibling question headings, and a bold print-form checkbox option label above an explanation in the same paragraph |
+| `pdfs/heading-text-faq-checkbox-positive.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an overlong numbered heading with a question among non-question siblings and a bold in-text heading beside a tiny filled square bullet |
 | `pdfs/heading-text-headers-beside.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no heading, and the headers of a table without tags beside each other at the top of the page |
 | `pdfs/heading-text-in-paragraph.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | three titles in the same font and size, of which one is a paragraph and two are level-2 headings, and a title in the size of the level-1 heading that is a paragraph |
 | `pdfs/heading-text-in-text.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | headings that are in one element with their text: one in a paragraph, and four in a section without other tags |

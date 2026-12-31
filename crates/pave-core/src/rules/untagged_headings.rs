@@ -1694,6 +1694,53 @@ pub(super) fn check_untagged_headings(
     }
 }
 
+/// Whether a stroked square checkbox sits immediately to the left of the first line of `block`,
+/// indicating a print-form check box option label rather than an untagged section heading.
+fn has_checkbox_left(pages: &[PageContent], block: &Block) -> bool {
+    let Some(page) = page_by_number(pages, block.page) else {
+        return false;
+    };
+    let line_h = block.last.height().max(block.size);
+    let first_top = block.bounds.top;
+    let first_bottom = if block.lines <= 1 {
+        block.bounds.bottom
+    } else {
+        (first_top - 1.3 * line_h).max(block.bounds.bottom)
+    };
+    let first_h = (first_top - first_bottom).max(1.0);
+    for leaf in &page.leaves {
+        if leaf.kind != LeafKind::Path
+            || leaf.points > 0
+            || !is_shown(leaf)
+            || !leaf.raw.is_true("stroked")
+        {
+            continue;
+        }
+        let Some(r) = leaf.union().map(Bounds::in_order) else {
+            continue;
+        };
+        let (w, h) = (r.width(), r.height());
+        if !(8.0..=24.0).contains(&w)
+            || !(8.0..=24.0).contains(&h)
+            || w < 0.75 * h
+            || w > 1.35 * h
+            || h < 0.65 * block.size
+            || h > 2.2 * block.size
+        {
+            continue;
+        }
+        let gap = block.bounds.left - r.right;
+        if !(1.0..=2.2 * block.size).contains(&gap) {
+            continue;
+        }
+        let overlap = r.top.min(first_top) - r.bottom.max(first_bottom);
+        if overlap >= 0.5 * first_h.min(h) {
+            return true;
+        }
+    }
+    false
+}
+
 /// Headings that are in one element with other text.
 pub(super) fn check_headings_in_text(
     ctx: &ValidationContext,
@@ -1735,6 +1782,9 @@ pub(super) fn check_headings_in_text(
                 && !texts.entries.contains(&block.element)
                 && is_plain(block.element));
         if !is_heading {
+            continue;
+        }
+        if !usual.is_smaller_than(block) && has_checkbox_left(pages, block) {
             continue;
         }
         let is_paragraph = below.is_some_and(|below| {

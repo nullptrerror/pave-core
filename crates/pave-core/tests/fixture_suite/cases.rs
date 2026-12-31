@@ -2428,6 +2428,8 @@ fixtures! { structure;
     "heading-text-bold-over-labels" => "a form with small field labels and a single paragraph combining a centered bold heading with regular-weight multi-line instructions", headings::bold_over_labels;
     "heading-text-bold-over-labels-controls" => "valid look-alikes when small labels lower the usual text size: a tagged heading, wrapped bold first-line prose, and mid-paragraph bold text", headings::bold_over_labels_controls;
     "heading-text-not-in-text" => "bold lines in an element that are no headings: the start of a sentence, its end, a name with its address, a label, the first row of a table without tags, and the first words of an item", headings::not_in_text;
+    "heading-text-faq-checkbox-controls" => "a long numbered FAQ heading with a clarifying example among sibling question headings, and a bold print-form checkbox option label above an explanation in the same paragraph", headings::faq_and_checkbox_controls;
+    "heading-text-faq-checkbox-positive" => "an overlong numbered heading with a question among non-question siblings and a bold in-text heading beside a tiny filled square bullet", headings::faq_and_checkbox_positive;
     "heading-text-title-above-labels" => "a form without headings: its title has only labels below it, and a line in the same element", headings::title_above_labels;
     "heading-text-headers-beside" => "no heading, and the headers of a table without tags beside each other at the top of the page", headings::headers_beside;
     "heading-text-small-capitals" => "small bold capital letters on three pages: a page header, a heading, and the name of a box with small text; and a bold line above a web address", headings::small_capitals;
