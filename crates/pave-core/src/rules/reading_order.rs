@@ -109,6 +109,159 @@ pub fn check_reading_order(
     check_form_reading_order(ctx, model, pages, standards, collector);
     check_table_reading_order(model, pages, standards, collector);
     check_list_reading_order(model, pages, standards, collector);
+    check_figure_between_headings(model, pages, standards, collector);
+}
+
+/// Warns when a substantial `Figure` visually sits between two tagged headings (`H_before` above
+/// it and `H_after` below it in the same horizontal column on the same page), yet is tagged after
+/// `H_after` and its following section content (ISO 14289-1, 7.2; WCAG 2.2, 1.3.2).
+fn check_figure_between_headings(
+    model: &StructureModel,
+    pages: &[PageContent],
+    standards: &[&str],
+    collector: &mut IssueCollector,
+) {
+    struct Entry {
+        idx: usize,
+        tb: Bounds,
+        place: Bounds,
+    }
+
+    let is_heading_role = |r: &str| {
+        r == "H" || (r.starts_with('H') && r.len() == 2 && r.as_bytes()[1].is_ascii_digit())
+    };
+    let inside_excluded = |idx: usize| {
+        model.ancestors(idx).any(|a| {
+            matches!(
+                model.elements[a].mapped.as_str(),
+                "Artifact" | "Table" | "Note" | "FENote" | "Figure"
+            )
+        })
+    };
+
+    // Group headings, figures, and body blocks per page in structure tree (pre-order) sequence.
+    let mut page_headings: FastMap<u32, Vec<Entry>> = FastMap::default();
+    let mut page_figures: FastMap<u32, Vec<Entry>> = FastMap::default();
+    let mut page_bodies: FastMap<u32, Vec<(usize, Bounds)>> = FastMap::default();
+    let mut page_rots: FastMap<u32, i64> = FastMap::default();
+    for page in pages {
+        page_rots.insert(page.page_number, page.rotation);
+    }
+
+    for (idx, elem) in model.elements.iter().enumerate() {
+        let role = elem.mapped.as_str();
+        let is_h = is_heading_role(role);
+        let is_f = role == "Figure";
+        let is_b = matches!(role, "P" | "L" | "BlockQuote" | "Table");
+        if (!is_h && !is_f && !is_b) || inside_excluded(idx) {
+            continue;
+        }
+        if model.pages(idx).len() != 1 {
+            continue;
+        }
+        let loc = model.location(idx);
+        let (Some(page_num), Some(place)) = (loc.page_number, loc.bounds) else {
+            continue;
+        };
+        let Some(&rot) = page_rots.get(&page_num) else {
+            continue;
+        };
+        let tb = turned(&place, rot);
+        if tb.width() <= 0.0 || tb.height() <= 0.0 {
+            continue;
+        }
+        if is_h {
+            page_headings
+                .entry(page_num)
+                .or_default()
+                .push(Entry { idx, tb, place });
+        } else if is_f {
+            if tb.width() >= 100.0 && tb.height() >= 40.0 {
+                page_figures
+                    .entry(page_num)
+                    .or_default()
+                    .push(Entry { idx, tb, place });
+            }
+        } else {
+            page_bodies.entry(page_num).or_default().push((idx, tb));
+        }
+    }
+
+    let overlaps_col = |a: &Bounds, b: &Bounds| {
+        let shared = a.right.min(b.right) - a.left.max(b.left);
+        let min_w = a.width().min(b.width());
+        min_w > 0.0 && shared >= 0.5 * min_w
+    };
+
+    for page in pages {
+        let Some(headings) = page_headings.get(&page.page_number) else {
+            continue;
+        };
+        if headings.len() < 2 {
+            continue;
+        }
+        let Some(figures) = page_figures.get(&page.page_number) else {
+            continue;
+        };
+        let bodies = page_bodies
+            .get(&page.page_number)
+            .map_or(&[][..], Vec::as_slice);
+
+        for fig in figures {
+            // Find closest heading visually above fig (tagged before fig) and closest heading
+            // visually below fig (tagged after h_before and before fig).
+            let h_before = headings
+                .iter()
+                .filter(|h| {
+                    h.idx < fig.idx
+                        && h.tb.bottom >= fig.tb.top - 4.0
+                        && overlaps_col(&fig.tb, &h.tb)
+                })
+                .min_by(|a, b| a.tb.bottom.total_cmp(&b.tb.bottom));
+            let Some(h_before) = h_before else {
+                continue;
+            };
+            let h_after = headings
+                .iter()
+                .filter(|h| {
+                    h.idx > h_before.idx
+                        && h.idx < fig.idx
+                        && fig.tb.bottom >= h.tb.top + 8.0
+                        && overlaps_col(&fig.tb, &h.tb)
+                })
+                .max_by(|a, b| a.tb.top.total_cmp(&b.tb.top));
+            let Some(h_after) = h_after else {
+                continue;
+            };
+            // Require at least one body block belonging to h_after (tagged between h_after and fig,
+            // visually below h_after) so the figure clearly jumped across a distinct later section.
+            let has_after_body = bodies.iter().any(|&(b_idx, b_tb)| {
+                b_idx > h_after.idx
+                    && b_idx < fig.idx
+                    && b_tb.top <= h_after.tb.bottom + 4.0
+                    && overlaps_col(&h_after.tb, &b_tb)
+            });
+            if !has_after_body {
+                continue;
+            }
+            let before_txt = start_of_text(model, h_before.idx, pages, 36);
+            let after_txt = start_of_text(model, h_after.idx, pages, 36);
+            let context = format!(
+                "Figure sits visually between headings {} and {} but is read after {}",
+                quoted(before_txt.trim()),
+                quoted(after_txt.trim()),
+                quoted(after_txt.trim())
+            );
+            let place = Occurrence::at(Some(page.page_number), Some(fig.place)).in_element(fig.idx);
+            collector.add_issue(
+                "reading-order/figure-section",
+                "Figure is read after a later section heading instead of where it appears on the page",
+                "warning",
+                standards,
+                place.about(context),
+            );
+        }
+    }
 }
 
 /// Resolves the semantic block element owning `elem`, unwrapping `NonStruct` and inline roles so

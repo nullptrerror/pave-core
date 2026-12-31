@@ -1593,3 +1593,122 @@ pub fn line_interrupted_controls() -> Vec<u8> {
 
     d.finish()
 }
+
+/// A substantial `Figure` visually sitting between two headings in the same column, yet tagged
+/// at the end of the page after the later heading and its body paragraph.
+pub fn figure_section() -> Vec<u8> {
+    let mut d = Doc::new();
+    let h1 = d.elem(None, "H1");
+    d.text(h1, 0, 72.0, 680.0, 16.0, "Open Network Ports");
+    let note = d.elem(None, "P");
+    d.text(
+        note,
+        0,
+        72.0,
+        450.0,
+        11.0,
+        "Port assignments may be customized per deployment.",
+    );
+    let h2 = d.elem(None, "H2");
+    d.text(h2, 0, 72.0, 400.0, 14.0, "Configuring Repository");
+    let body = d.elem(None, "P");
+    d.text(
+        body,
+        0,
+        72.0,
+        372.0,
+        11.0,
+        "The target repository contains the application and test sources.",
+    );
+    // Tagged after H2 + its body, but visually sits at y=480..640 between H1 and H2.
+    let fig = d.elem(None, "Figure");
+    d.set(fig, "Alt", pdf_str("Network ports diagram"));
+    d.set(
+        fig,
+        "A",
+        dictionary! { "O" => "Layout", "BBox" => vec![72.into(), 480.into(), 520.into(), 640.into()] },
+    );
+    let m = d.mcid(fig, 0);
+    d.draw(
+        0,
+        &format!("/Figure <</MCID {m}>> BDC q 0.2 0.2 0.2 RG 1 w 72 480 448 160 re S Q EMC"),
+    );
+    d.finish()
+}
+
+/// Valid figure placements that must not trigger `reading-order/figure-section`:
+/// 1. Figure tagged cleanly between the two headings where it appears.
+/// 2. Top-of-page float visually above the first heading, tagged after its paragraph.
+/// 3. Side-column figure horizontally disjoint from the left-column headings.
+pub fn figure_section_controls() -> Vec<u8> {
+    let mut d = Doc::new();
+
+    // 1. Figure tagged in visual order between H1 and H2.
+    let h1 = d.elem(None, "H1");
+    d.text(h1, 0, 72.0, 680.0, 16.0, "Network Overview");
+    let fig1 = d.elem(None, "Figure");
+    d.set(fig1, "Alt", pdf_str("In-order network diagram"));
+    d.set(
+        fig1,
+        "A",
+        dictionary! { "O" => "Layout", "BBox" => vec![72.into(), 500.into(), 500.into(), 640.into()] },
+    );
+    let m1 = d.mcid(fig1, 0);
+    d.draw(
+        0,
+        &format!("/Figure <</MCID {m1}>> BDC q 0.2 0.2 0.2 RG 1 w 72 500 428 140 re S Q EMC"),
+    );
+    let h2 = d.elem(None, "H2");
+    d.text(h2, 0, 72.0, 440.0, 14.0, "Next Section");
+    let p1 = d.elem(None, "P");
+    d.text(p1, 0, 72.0, 412.0, 11.0, "Body text of the next section.");
+
+    // 2. Top-of-page float visually above the first heading on page 2.
+    let pg2 = d.add_page();
+    let h2a = d.elem(None, "H2");
+    d.text(h2a, pg2, 72.0, 500.0, 14.0, "Floating Figure Section");
+    let p2 = d.elem(None, "P");
+    d.text(
+        p2,
+        pg2,
+        72.0,
+        472.0,
+        11.0,
+        "As shown in the top-of-page figure, the layout floats above.",
+    );
+    let fig2 = d.elem(None, "Figure");
+    d.set(fig2, "Alt", pdf_str("Top float diagram"));
+    d.set(
+        fig2,
+        "A",
+        dictionary! { "O" => "Layout", "BBox" => vec![72.into(), 560.into(), 500.into(), 700.into()] },
+    );
+    let m2 = d.mcid(fig2, pg2);
+    d.draw(
+        pg2,
+        &format!("/Figure <</MCID {m2}>> BDC q 0.2 0.2 0.2 RG 1 w 72 560 428 140 re S Q EMC"),
+    );
+
+    // 3. Side-column figure horizontally disjoint from left-column headings on page 3.
+    let pg3 = d.add_page();
+    let h3a = d.elem(None, "H2");
+    d.text(h3a, pg3, 72.0, 680.0, 14.0, "Left Column One");
+    let h3b = d.elem(None, "H2");
+    d.text(h3b, pg3, 72.0, 420.0, 14.0, "Left Column Two");
+    let p3 = d.elem(None, "P");
+    d.text(p3, pg3, 72.0, 392.0, 11.0, "Body text in the left column.");
+    let fig3 = d.elem(None, "Figure");
+    d.set(fig3, "Alt", pdf_str("Right sidebar diagram"));
+    d.set(
+        fig3,
+        "A",
+        dictionary! { "O" => "Layout", "BBox" => vec![360.into(), 480.into(), 540.into(), 620.into()] },
+    );
+    let m3 = d.mcid(fig3, pg3);
+    d.draw(
+        pg3,
+        &format!("/Figure <</MCID {m3}>> BDC q 0.2 0.2 0.2 RG 1 w 360 480 180 140 re S Q EMC"),
+    );
+
+    d.finish()
+}

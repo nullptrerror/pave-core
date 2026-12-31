@@ -5729,6 +5729,15 @@
         "is": "right"
       }
     ],
+    "reading-order/figure-section": [
+      {
+        "file": "pdfcpu/pdfcpu/pkg/testdata/RA_CI.pdf",
+        "page": 5,
+        "bounds": [42, 438, 570, 590],
+        "element": "Document/Article/Figure[3]",
+        "is": "right"
+      }
+    ],
     "reading-order/line-interrupted": [
       {
         "file": "Hopding/pdf-lib/assets/pdfs/with_xfa_fields.pdf",

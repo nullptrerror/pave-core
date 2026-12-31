@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **664**
+Total fixtures: **666**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -424,6 +424,8 @@ Total fixtures: **664**
 | `pdfs/reading-order-across-three-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid three-part rows that must stay quiet: numeric table rows, yes/no question rows with fill-in blanks, and two-row signatures |
 | `pdfs/reading-order-across-three.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | three side-by-side contact columns tagged line by line across paragraphs instead of column by column |
 | `pdfs/reading-order-across.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two columns that are tagged across: each row of the page as a paragraph, and all rows as one paragraph |
+| `pdfs/reading-order-figure-section-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid figure placements: figure tagged in visual order between headings, top-of-page float above the first heading, and horizontally disjoint side-column figure |
+| `pdfs/reading-order-figure-section.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a substantial Figure visually sitting between two tagged headings in the same column yet tagged after the later heading and its section body |
 | `pdfs/reading-order-form-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | four pages of forms in a good order: left labels, checkboxes with labels on the right, a push button, two columns, above labels with notes below, a table of fields, and decorative underlines |
 | `pdfs/reading-order-form-fields.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | four pages of forms whose fields are tagged out of order: fields before left labels, fields before above labels, a column of fields from bottom to top, and the same on a page with /Rotate 90 |
 | `pdfs/reading-order-in-paragraph-other.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | paragraphs in a good order: with a large initial letter, a raised number, a second column, single characters that go up the page, and Hebrew letters from the right to the left |

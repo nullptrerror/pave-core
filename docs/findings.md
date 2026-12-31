@@ -528,6 +528,8 @@ Clauses: ISO 14289-1:2014, 7.12; Matterhorn 22-001
   **Fix:** Tag each label directly before the Form element of its field so screen readers announce the question before the input.
 - `reading-order/fields-upwards` is a warning for PDF/UA and WCAG: Form fields in a column are read from the bottom to the top; a person has to check the reading order.
   **Fix:** Order the Form elements in the column from top to bottom so screen readers and the Tab key move down the form.
+- `reading-order/figure-section` is a warning for PDF/UA and WCAG: Figure is read after a later section heading instead of where it appears on the page.
+  **Fix:** Move the Figure tag to the section where it visually appears so screen readers announce it before the next section heading.
 - `reading-order/in-paragraph` is a warning for PDF/UA and WCAG: Text of a paragraph is read after text that it is above or in front of; a person has to check the reading order.
   **Fix:** Look at the order of the tags, and put them into the order in which a person would read the page.
 - `reading-order/line-interrupted` is a warning for PDF/UA and WCAG: Text in a side box is read in the middle of a single line; a person has to check the reading order.

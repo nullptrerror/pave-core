@@ -4,6 +4,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ## Unreleased
 
+- PAVE warns when a substantial single-page `Figure` sits visually between two tagged headings in the same horizontal column yet is tagged after the later heading and at least one body block below it (`reading-order/figure-section`), while leaving in-order figures, top-of-page floats, side-column figures, and figures inside tables or notes quiet.
 - PAVE also locates bold multi-word untagged headings in documents without heading tags (`heading-text/in-paragraph`) when their immediate visual body paragraph was tagged earlier in the structure tree, while leaving titled cover pages, short labels, repeated banners, and paragraphs without visual body text below them quiet.
 - PAVE also detects untagged sequentially numbered lists (`list-tagging/paragraphs`) whose paragraphs (`1.`, `2.`, `3.`, ...) are wrapped in sibling `Div` elements or interleaved with inline same-row form option labels and widgets, while leaving numbered sections separated by body prose and two-item sequences quiet.
 - PAVE also flags standalone non-table paragraphs (`P`) whose only painted content is an unstroked pure-white filled rectangle over bare white page paper as blank elements (`blank-element/whitespace`), catching blank spacer paragraphs exported with white paragraph background fills while leaving white bars on dark backgrounds, white canvases behind figures or text, stroked white boxes, table cells, and tall layout canvases quiet.

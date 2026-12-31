@@ -6821,6 +6821,8 @@ fixtures! { place;
     "reading-order-paired-columns-controls" => "valid look-alike paired column layouts: interleaved step labels, standard two-column LTR reading order, wide-gutter multi-line margin notes, and a two-row pair", reading_order::paired_columns_controls;
     "reading-order-line-interrupted" => "two pages where a stacked narrow margin sidebar interrupts a single horizontal line between its left and right halves", reading_order::line_interrupted;
     "reading-order-line-interrupted-controls" => "valid look-alike layouts: sidebar tagged cleanly before a line, two-column flow ending at the same baseline, and scattered diagram boxes jumping upwards between same-y edge labels", reading_order::line_interrupted_controls;
+    "reading-order-figure-section" => "a substantial Figure visually sitting between two tagged headings in the same column yet tagged after the later heading and its section body", reading_order::figure_section;
+    "reading-order-figure-section-controls" => "valid figure placements: figure tagged in visual order between headings, top-of-page float above the first heading, and horizontally disjoint side-column figure", reading_order::figure_section_controls;
     "reading-order-across" => "two columns that are tagged across: each row of the page as a paragraph, and all rows as one paragraph", reading_order::across_columns;
     "reading-order-across-three" => "three side-by-side contact columns tagged line by line across paragraphs instead of column by column", || {
         let mut d = basic();

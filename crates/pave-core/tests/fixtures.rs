@@ -3167,6 +3167,43 @@ fn line_interrupted_by_side_box_is_a_warning() {
 }
 
 #[test]
+fn figure_between_headings_read_after_next_section_is_a_warning() {
+    let name = "reading-order-figure-section";
+    let found = listed("reading-order/figure-section", name);
+    assert_eq!(
+        found
+            .iter()
+            .map(|p| (
+                p["pageNumber"].as_i64().unwrap(),
+                p["context"].as_str().unwrap().to_string(),
+                p["element"]["path"].as_str().unwrap().to_string(),
+            ))
+            .collect::<Vec<_>>(),
+        [(
+            1,
+            "Figure sits visually between headings \"Open Network Ports\" and \"Configuring Repository\" but is read after \"Configuring Repository\""
+                .to_string(),
+            "Document/Figure".to_string(),
+        )]
+    );
+
+    let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+    let issue = report
+        .issues
+        .iter()
+        .find(|i| i.id == "reading-order/figure-section")
+        .expect("reading-order/figure-section issue");
+    assert_eq!(issue.status, "warning");
+    assert_eq!(issue.standards, ["pdfua", "wcag"]);
+
+    let controls = "reading-order-figure-section-controls";
+    assert!(findings_of("reading-order", controls).is_empty());
+    let control_report = Scanner::scan_bytes(&build(controls), controls, None).expect("scan");
+    assert_eq!(control_report.results.pdfua.status, "passed");
+    assert_eq!(control_report.results.wcag.status, "passed");
+}
+
+#[test]
 fn combined_notes_in_one_element_are_a_warning() {
     let name = "note-text-several";
     let found = listed("note-text/several", name);
