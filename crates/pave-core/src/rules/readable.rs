@@ -364,7 +364,7 @@ pub fn check_readable(
     readable: &Readable,
     collector: &mut IssueCollector,
 ) {
-    check_blank_elements(model, readable, collector);
+    check_blank_elements(model, pages, readable, collector);
     check_link_names(ctx, model, readable, collector);
     check_tagged_images(ctx, model, pages, readable, collector);
     let is_told = check_drawn_text(model, pages, readable, collector);
@@ -394,11 +394,106 @@ const TEXT_TYPES: &[&str] = &[
     "BlockQuote",
 ];
 
+fn is_plain_white_fill(leaf: &Leaf) -> bool {
+    leaf.kind == LeafKind::Path
+        && plain_fill(leaf)
+        && !leaf.raw.is_true("stroked")
+        && leaf
+            .operator
+            .as_deref()
+            .is_some_and(|op| matches!(op, "f" | "F" | "f*"))
+        && leaf
+            .raw
+            .get_rgb("fillColor")
+            .is_some_and(|[r, g, b]| r >= 0.99 && g >= 0.99 && b >= 0.99)
+}
+
+/// Whether `index` is a standalone paragraph (outside table cells) whose only painted content
+/// consists of unstroked pure-white fill rectangle(s) over bare white page paper (for example,
+/// a blank spacer paragraph exported with a white paragraph background fill).
+fn is_invisible_white_fill_paragraph(
+    model: &StructureModel,
+    pages: &[PageContent],
+    readable: &Readable,
+    index: usize,
+) -> bool {
+    if model.elements[index].mapped != "P"
+        || readable.parts[index] != SHAPES
+        || readable.stands_for[index] != 0
+    {
+        return false;
+    }
+    if model.ancestors(index).any(|a| {
+        matches!(
+            model.elements[a].mapped.as_str(),
+            "Table" | "THead" | "TBody" | "TFoot" | "TR" | "TD" | "TH"
+        )
+    }) {
+        return false;
+    }
+    let mut white_count = 0usize;
+    for at in std::iter::once(index).chain(model.descendants(index)) {
+        for content in &model.elements[at].content {
+            let ContentRef::Mcid {
+                page: Some(page_num),
+                stream,
+                mcid,
+                ..
+            } = *content
+            else {
+                return false;
+            };
+            let Some(page_idx) = page_index_by_number(pages, page_num) else {
+                return false;
+            };
+            let page = &pages[page_idx];
+            let Some(leaf_indices) = page.sequence_leaves(stream, mcid) else {
+                continue;
+            };
+            for &leaf_idx in leaf_indices {
+                let leaf = &page.leaves[leaf_idx];
+                if parts_of(leaf) == 0 {
+                    continue;
+                }
+                if !is_plain_white_fill(leaf) || leaf.points > 8 {
+                    return false;
+                }
+                let Some(area) = leaf.union().map(Bounds::in_order) else {
+                    return false;
+                };
+                if area.width() <= 0.0 || area.height() <= 0.0 || area.height() > 48.0 {
+                    return false;
+                }
+                // If any other painted non-white visible leaf overlaps this area (either before or
+                // after), the white fill may be a background canvas for a figure, table, or rule.
+                let overlaps_visible = page.leaves.iter().enumerate().any(|(other_idx, other)| {
+                    other_idx != leaf_idx
+                        && is_shown(other)
+                        && parts_of(other) != 0
+                        && !is_plain_white_fill(other)
+                        && other.union().map(Bounds::in_order).is_some_and(|b| {
+                            b.right > area.left
+                                && b.left < area.right
+                                && b.top > area.bottom
+                                && b.bottom < area.top
+                        })
+                });
+                if overlaps_visible {
+                    return false;
+                }
+                white_count += 1;
+            }
+        }
+    }
+    white_count > 0
+}
+
 /// `blank-element` (Quality): warns on text-bearing structure elements
 /// whose content consists solely of whitespace. An empty table cell is no fault, whatever it
 /// holds, and the elements in a blank element are not reported as well.
 fn check_blank_elements(
     model: &StructureModel,
+    pages: &[PageContent],
     readable: &Readable,
     collector: &mut IssueCollector,
 ) {
@@ -408,8 +503,10 @@ fn check_blank_elements(
     for (index, element) in model.elements.iter().enumerate() {
         let mapped = element.mapped.as_str();
         let is_checked = TEXT_TYPES.contains(&mapped);
+        let is_blank = readable.is_blank(index)
+            || is_invisible_white_fill_paragraph(model, pages, readable, index);
         let is_around = if is_checked || matches!(mapped, "TD" | "TH") {
-            readable.is_blank(index)
+            is_blank
         } else {
             in_blank[index]
         };
@@ -419,7 +516,7 @@ fn check_blank_elements(
         if !is_checked {
             continue;
         }
-        if !readable.is_blank(index) || in_blank[index] {
+        if !is_blank || in_blank[index] {
             collector.record_pass(&["quality"]);
             continue;
         }

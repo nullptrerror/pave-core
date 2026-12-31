@@ -4942,6 +4942,8 @@ fn blank_elements_are_told_from_empty_cells_and_continued_text() {
             vec![None, Some("Structure element Document/BlockQuote[2]/P[2]")],
         ),
         ("struct-empty-p", vec![None]),
+        ("struct-blank-white-fill", vec![None]),
+        ("struct-blank-white-fill-controls", vec![]),
     ] {
         let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
         let found = report.issues.iter();

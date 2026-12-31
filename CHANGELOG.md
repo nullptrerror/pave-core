@@ -4,6 +4,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ## Unreleased
 
+- PAVE also flags standalone non-table paragraphs (`P`) whose only painted content is an unstroked pure-white filled rectangle over bare white page paper as blank elements (`blank-element/whitespace`), catching blank spacer paragraphs exported with white paragraph background fills while leaving white bars on dark backgrounds, white canvases behind figures or text, stroked white boxes, table cells, and tall layout canvases quiet.
 - PAVE warns when column header labels are tagged as side-by-side `P` paragraphs directly above blank `TH` cells in a table's first row (`header-cells/outside-table`), while leaving populated `TH` cells, tables without `TH` headers, single titles above tables, and multi-column headers quiet.
 - PAVE locates untagged interior-page bold display chapter banner headings (`heading-text/in-paragraph`) in the upper half of pages without tagged headings when multi-line body prose appears lower on the page, while leaving tagged headings, cover pages, repeated running banners, same-size side-by-side peer blocks, and pages without body prose quiet.
 - PAVE warns when consecutive rows in a table column each wrap sequential numbering (`1.`, `2.`, `3.`, ...) in separate single-item `L` lists instead of plain cell paragraphs (`list-tagging/table-split`), while leaving plain numbered cells, genuine multi-item lists inside cells, and two-row sequences quiet.

@@ -3456,6 +3456,48 @@ fixtures! { structure;
         d.finish()
     };
     "struct-empty-p" => "a paragraph whose only text is spaces", || { let mut d = basic(); d.para(None, 0, 620.0, "   "); d.finish() };
+    "struct-blank-white-fill" => "a blank spacer paragraph containing only an unstroked white fill rectangle over bare white page paper", || {
+        let mut d = basic();
+        d.para(None, 0, 650.0, "First body paragraph.");
+        let p = d.elem(None, "P");
+        let m = d.mcid(p, 0);
+        d.draw(0, &format!("/P <</MCID {m}>> BDC q 1 1 1 rg 72 620 450 14 re f Q EMC"));
+        d.para(None, 0, 590.0, "Second body paragraph.");
+        d.finish()
+    };
+    "struct-blank-white-fill-controls" => "valid paragraphs with white or colored shapes that must not trigger blank-element/whitespace: white bar on dark background, white canvas behind text, stroked white box, white fill inside a table cell, and tall white canvas", || {
+        let mut d = basic();
+        // Control 1: white filled rectangle over a dark navy background (visible white bar).
+        d.draw(0, "/Artifact BMC q 0.1 0.1 0.3 rg 60 640 480 40 re f Q EMC");
+        let p1 = d.elem(None, "P");
+        let m1 = d.mcid(p1, 0);
+        d.draw(0, &format!("/P <</MCID {m1}>> BDC q 1 1 1 rg 72 652 200 12 re f Q EMC"));
+        // Control 2: white background fill followed by overlapping visible text.
+        let p2 = d.elem(None, "P");
+        let m2 = d.mcid(p2, 0);
+        d.draw(0, &format!("/P <</MCID {m2}>> BDC q 1 1 1 rg 72 590 300 20 re f Q EMC"));
+        d.para(None, 0, 595.0, "Visible text painted over the white box.");
+        // Control 3: stroked white rectangle (visible outline).
+        let p3 = d.elem(None, "P");
+        let m3 = d.mcid(p3, 0);
+        d.draw(0, &format!("/P <</MCID {m3}>> BDC q 0 0 0 RG 1 1 1 rg 72 550 120 14 re B Q EMC"));
+        // Control 4: empty white-fill paragraph inside a table cell.
+        let table = d.elem(None, "Table");
+        let tr1 = d.elem(Some(table), "TR");
+        let th = d.elem(Some(tr1), "TH");
+        d.set(th, "A", dictionary! { "O" => "Table", "Scope" => "Column" });
+        d.text(th, 0, 72.0, 510.0, 12.0, "Notes");
+        let tr2 = d.elem(Some(table), "TR");
+        let td = d.elem(Some(tr2), "TD");
+        let pt = d.elem(Some(td), "P");
+        let mt = d.mcid(pt, 0);
+        d.draw(0, &format!("/P <</MCID {mt}>> BDC q 1 1 1 rg 72 480 150 14 re f Q EMC"));
+        // Control 5: tall white canvas (> 48 pt high).
+        let p5 = d.elem(None, "P");
+        let m5 = d.mcid(p5, 0);
+        d.draw(0, &format!("/P <</MCID {m5}>> BDC q 1 1 1 rg 72 320 300 100 re f Q EMC"));
+        d.finish()
+    };
 }
 
 fixtures! { tags;
