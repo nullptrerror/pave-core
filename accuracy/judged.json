@@ -1337,6 +1337,15 @@
         "why": "The cell above the names of the rows, and its `/Scope` is right. The mistake is in the last cell of the row, which is a `TD`."
       }
     ],
+    "header-cells/outside-table": [
+      {
+        "file": "Hopding/pdf-lib/assets/pdfs/with_xfa_fields.pdf",
+        "page": 1,
+        "bounds": [253, 517, 547, 525],
+        "element": "Document/Page[1]/Sect/Sect[7]/Table",
+        "is": "right"
+      }
+    ],
     "heading-text/in-list": [
       {
         "file": "openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/176446.pdf",

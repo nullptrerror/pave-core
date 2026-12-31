@@ -3042,6 +3042,95 @@ fixtures! { structure;
         d.text(a2, 0, 260.0, 527.0, 10.0, "works are ongoing with steel structure.");
         d.finish()
     };
+    "struct-table-headers-outside" => "a table whose header row leaves two TH cells blank while non-table paragraphs immediately above the table align over those columns as column headers", || {
+        let mut d = basic();
+        // Out-of-table column header band sitting immediately above TR[0].
+        for (x, txt) in [
+            (215.0, "(2) Account ID"),
+            (315.0, "(3) Relation"),
+            (415.0, "(4) Eligibility"),
+        ] {
+            let p = d.elem(None, "P");
+            d.text(p, 0, x, 668.0, 9.0, txt);
+        }
+        let t = d.elem(None, "Table");
+        let htr = d.elem(Some(t), "TR");
+        for (x, txt) in [
+            (72.0, "(1) Full name"),
+            (235.0, " "),
+            (335.0, " "),
+            (415.0, "Credit A"),
+            (490.0, "Credit B"),
+        ] {
+            let th = d.elem(Some(htr), "TH");
+            d.set(th, "A", dictionary! { "O" => "Table", "Scope" => "Column" });
+            d.text(th, 0, x, 655.0, 9.0, txt);
+        }
+        for (y, row) in [
+            (
+                638.0,
+                ["Alice Rivera", "100-44-2001-01", "Dependent child", "Yes", "No"],
+            ),
+            (
+                622.0,
+                ["David Rivera", "100-44-2002-02", "Dependent child", "No", "Yes"],
+            ),
+        ] {
+            let tr = d.elem(Some(t), "TR");
+            for (x, val) in [
+                (72.0, row[0]),
+                (210.0, row[1]),
+                (310.0, row[2]),
+                (415.0, row[3]),
+                (490.0, row[4]),
+            ] {
+                let td = d.elem(Some(tr), "TD");
+                d.text(td, 0, x, y, 9.0, val);
+            }
+        }
+        d.finish()
+    };
+    "struct-table-headers-outside-controls" => "valid tables that must not trigger header-cells/outside-table: populated TH row below a single title paragraph, and a table with only one blank corner TH above an empty corner", || {
+        let mut d = basic();
+        // 1. Single caption-like title paragraph above a properly headed table.
+        let title = d.elem(None, "P");
+        d.text(title, 0, 72.0, 672.0, 10.0, "Table 1. Dependents summary");
+        let t1 = d.elem(None, "Table");
+        let h1 = d.elem(Some(t1), "TR");
+        for (x, txt) in [
+            (72.0, "Name"),
+            (210.0, "Account ID"),
+            (310.0, "Relation"),
+        ] {
+            let th = d.elem(Some(h1), "TH");
+            d.set(th, "A", dictionary! { "O" => "Table", "Scope" => "Column" });
+            d.text(th, 0, x, 656.0, 9.0, txt);
+        }
+        let r1 = d.elem(Some(t1), "TR");
+        for (x, txt) in [(72.0, "Alice"), (210.0, "100-44-2001"), (310.0, "Child")] {
+            let td = d.elem(Some(r1), "TD");
+            d.text(td, 0, x, 640.0, 9.0, txt);
+        }
+
+        // 2. Side-by-side labels above a table whose TH cells are all properly populated.
+        for (x, txt) in [(215.0, "Group A"), (315.0, "Group B")] {
+            let p = d.elem(None, "P");
+            d.text(p, 0, x, 588.0, 9.0, txt);
+        }
+        let t2 = d.elem(None, "Table");
+        let h2 = d.elem(Some(t2), "TR");
+        for (x, txt) in [(72.0, "Metric"), (210.0, "Q1"), (310.0, "Q2")] {
+            let th = d.elem(Some(h2), "TH");
+            d.set(th, "A", dictionary! { "O" => "Table", "Scope" => "Column" });
+            d.text(th, 0, x, 574.0, 9.0, txt);
+        }
+        let r2 = d.elem(Some(t2), "TR");
+        for (x, txt) in [(72.0, "Revenue"), (210.0, "120"), (310.0, "140")] {
+            let td = d.elem(Some(r2), "TD");
+            d.text(td, 0, x, 558.0, 9.0, txt);
+        }
+        d.finish()
+    };
     "struct-table-th-no-scope" => "a table with header cells in the first row and column, no Scope or Headers", || {
         let mut d = basic(); let t = d.elem(None, "Table");
         for (r, y) in [(0, 620.0), (1, 600.0), (2, 580.0)] { let tr = d.elem(Some(t), "TR"); for c in 0..3 {

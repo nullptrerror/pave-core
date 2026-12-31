@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **656**
+Total fixtures: **658**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -503,6 +503,8 @@ Total fixtures: **656**
 | `pdfs/struct-table-headers-data-cell.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table whose last data cell names a header cell and, as another header, a data cell; a header cell names one that does not exist |
 | `pdfs/struct-table-headers-ids-partial.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table where one data cell names no headers and the corner header cell has no /Scope |
 | `pdfs/struct-table-headers-ids.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table whose data cells all name their headers, with an unused corner header cell (ISO 14289-1, 7.5) |
+| `pdfs/struct-table-headers-outside-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid tables that must not trigger header-cells/outside-table: populated TH row below a single title paragraph, and a table with only one blank corner TH above an empty corner |
+| `pdfs/struct-table-headers-outside.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table whose header row leaves two TH cells blank while non-table paragraphs immediately above the table align over those columns as column headers |
 | `pdfs/struct-table-headers-unknown.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table whose data cell names a header that does not exist |
 | `pdfs/struct-table-irregular.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table whose second row has one cell fewer |
 | `pdfs/struct-table-missing-row-span-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid tables that must not trigger table-shape/missing-row-span: declared /RowSpan 2, unspanned cell above an empty cell, and a full-table background rect |

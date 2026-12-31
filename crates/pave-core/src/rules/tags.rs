@@ -717,6 +717,230 @@ fn check_split_line_rows(
     }
 }
 
+/// Checks whether a table's column header row leaves multiple `TH` cells blank above populated
+/// columns while side-by-side non-table paragraphs immediately above the table supply those
+/// column headers (ISO 14289-1, 7.5; WCAG 2.2, 1.3.1).
+fn check_headers_outside_table(
+    model: &StructureModel,
+    pages: &[PageContent],
+    readable: &Readable,
+    table: usize,
+    rows: &[usize],
+    span: impl Fn(usize, &'static [u8]) -> i64,
+    collector: &mut IssueCollector,
+) {
+    if rows.len() < 2 {
+        return;
+    }
+    let role = |i: usize| model.elements[i].mapped.as_str();
+    let mut row0_cells: Vec<(usize, i64, i64, bool)> = Vec::new();
+    let mut col = 0i64;
+    let mut th_count = 0usize;
+    let mut blank_th_cols: Vec<i64> = Vec::new();
+    let mut row0_page: Option<u32> = None;
+    let mut row0_bounds: Option<crate::models::Bounds> = None;
+
+    for cell in kids_of(model, rows[0])
+        .into_iter()
+        .filter(|&c| matches!(role(c), "TD" | "TH"))
+    {
+        let width = i64::from(model.elements[cell].listings)
+            .saturating_mul(span(cell, b"ColSpan"))
+            .max(1);
+        let is_th = role(cell) == "TH";
+        let is_blank = readable.is_blank(cell);
+        if is_th {
+            th_count += 1;
+            if is_blank && width == 1 {
+                blank_th_cols.push(col);
+            }
+        }
+        let loc = model.location(cell);
+        if let (Some(pg), Some(b)) = (loc.page_number, loc.bounds) {
+            if let Some(prev_pg) = row0_page {
+                if prev_pg != pg {
+                    return;
+                }
+            } else {
+                row0_page = Some(pg);
+            }
+            row0_bounds = crate::content_model::union(row0_bounds, b.in_order());
+        }
+        row0_cells.push((cell, col, col + width, is_blank));
+        col += width;
+    }
+    if th_count < 2 || blank_th_cols.len() < 2 || col < 3 {
+        return;
+    }
+    let (Some(pg), Some(row0_box)) = (row0_page, row0_bounds) else {
+        return;
+    };
+    let rotated = pages
+        .iter()
+        .find(|p| p.page_number == pg)
+        .is_none_or(|p| p.rotation != 0);
+    if rotated {
+        return;
+    }
+
+    // Measure column horizontal spans from row 0 and populated data rows on the same page.
+    let mut col_x: HashMap<i64, (f64, f64)> = HashMap::new();
+    let mut col_has_data: HashSet<i64> = HashSet::new();
+    for (r_idx, &r) in rows.iter().enumerate() {
+        let mut c_col = 0i64;
+        for cell in kids_of(model, r)
+            .into_iter()
+            .filter(|&c| matches!(role(c), "TD" | "TH"))
+        {
+            let width = i64::from(model.elements[cell].listings)
+                .saturating_mul(span(cell, b"ColSpan"))
+                .max(1);
+            if width == 1 && !readable.is_blank(cell) {
+                if let Some(b) = model.pages(cell).bounds_on(pg) {
+                    let b = b.in_order();
+                    col_x
+                        .entry(c_col)
+                        .and_modify(|(l, r)| {
+                            *l = l.min(b.left);
+                            *r = r.max(b.right);
+                        })
+                        .or_insert((b.left, b.right));
+                }
+                if r_idx >= 1 {
+                    col_has_data.insert(c_col);
+                }
+            }
+            c_col += width;
+        }
+    }
+    blank_th_cols.retain(|c| col_has_data.contains(c) && col_x.contains_key(c));
+    if blank_th_cols.len() < 2 {
+        return;
+    }
+    let table_left = col_x
+        .values()
+        .map(|&(l, _)| l)
+        .fold(row0_box.left, f64::min);
+    let table_right = col_x
+        .values()
+        .map(|&(_, r)| r)
+        .fold(row0_box.right, f64::max);
+    let row0_h = row0_box.height().clamp(6.0, 30.0);
+
+    // Collect candidate non-table paragraphs sitting immediately above row 0 on the same page.
+    let mut cands: Vec<(usize, crate::models::Bounds)> = Vec::new();
+    let is_excluded_ancestor = |idx: usize| {
+        model.ancestors(idx).any(|a| {
+            matches!(
+                role(a),
+                "Table"
+                    | "H"
+                    | "H1"
+                    | "H2"
+                    | "H3"
+                    | "H4"
+                    | "H5"
+                    | "H6"
+                    | "Caption"
+                    | "TOC"
+                    | "TOCI"
+                    | "Artifact"
+            )
+        })
+    };
+    for idx in 0..table {
+        if role(idx) != "P" || readable.is_blank(idx) || !model.single_page(idx) {
+            continue;
+        }
+        let Some(b) = model.pages(idx).bounds_on(pg) else {
+            continue;
+        };
+        let b = b.in_order();
+        let h = b.height();
+        let gap = b.bottom - row0_box.top;
+        if h < 4.0
+            || h > 2.4 * row0_h
+            || gap < -2.0
+            || gap > 2.2 * row0_h
+            || b.left < table_left - 12.0
+            || b.right > table_right + 12.0
+            || is_excluded_ancestor(idx)
+        {
+            continue;
+        }
+        cands.push((idx, b));
+    }
+    if cands.len() < 2 {
+        return;
+    }
+
+    // Group candidates into same-horizontal-row bands and find one whose elements align over
+    // at least 2 distinct blank TH columns (and span no wider than their columns).
+    for i in 0..cands.len() {
+        let anchor = cands[i].1;
+        let mut band: Vec<(usize, crate::models::Bounds)> = cands
+            .iter()
+            .copied()
+            .filter(|&(_, b)| {
+                let min_h = anchor.height().min(b.height());
+                min_h > 0.0 && anchor.top.min(b.top) - anchor.bottom.max(b.bottom) > 0.5 * min_h
+            })
+            .collect();
+        if band.len() < 2 {
+            continue;
+        }
+        band.sort_by(|a, b| a.1.left.total_cmp(&b.1.left));
+        if band.windows(2).any(|w| w[0].1.right > w[1].1.left + 2.0) {
+            continue;
+        }
+        let mut covered_blank_cols: HashSet<i64> = HashSet::new();
+        let mut matched_boxes: Vec<crate::models::Bounds> = Vec::new();
+        for &(_, b) in &band {
+            let mut single_match: Option<i64> = None;
+            let mut overlaps = 0usize;
+            for (&c_idx, &(cl, cr)) in &col_x {
+                let shared = b.right.min(cr) - b.left.max(cl);
+                if shared > 0.0 {
+                    overlaps += 1;
+                    if b.left >= cl - 10.0 && b.right <= cr + 10.0 {
+                        single_match = Some(c_idx);
+                    }
+                }
+            }
+            if let Some(c_idx) = single_match {
+                if overlaps == 1 && blank_th_cols.contains(&c_idx) {
+                    covered_blank_cols.insert(c_idx);
+                    matched_boxes.push(b);
+                } else if overlaps >= 1 {
+                    matched_boxes.push(b);
+                }
+            } else if overlaps >= 2 {
+                // Multi-column spanner label sitting on the same header band (e.g. "(4) ...").
+                matched_boxes.push(b);
+            }
+        }
+        if covered_blank_cols.len() >= 2 {
+            let union_box = matched_boxes
+                .into_iter()
+                .reduce(|a, b| crate::content_model::union(Some(a), b).unwrap_or(a));
+            let count = band.len();
+            let place = Occurrence::at(Some(pg), union_box)
+                .in_element(table)
+                .about(format!(
+                    "{count} paragraphs directly above the table align over blank TH cells as column headers"
+                ));
+            collector.add_issue(
+                "header-cells/outside-table",
+                "Column headers appear to be tagged outside the table above blank TH cells",
+                "warning",
+                &["quality"],
+                model.named(table, place),
+            );
+            return;
+        }
+    }
+}
+
 /// Table checks: `table-shape`, `header-cells`, and `table-cells`.
 fn check_table(
     model: &StructureModel,
@@ -787,6 +1011,7 @@ fn check_table(
             collector.record_pass_of("table-shape", UA_WCAG);
             check_missing_row_span(model, readable, &rows, span, collector);
             check_split_line_rows(model, pages, readable, table, &rows, span, collector);
+            check_headers_outside_table(model, pages, readable, table, &rows, span, collector);
         } else {
             collector.add_element_issue(
                 model,

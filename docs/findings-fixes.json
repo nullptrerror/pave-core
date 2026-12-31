@@ -112,6 +112,7 @@
     "header-cells/contradictory-scope": "Set `/Scope` to the direction in which the data cells of this header are: `Column` or `Row`.",
     "header-cells/unassociated": "Correct the `/Scope` of the header cell. If it is no header, tag it as TD.",
     "header-cells/unknown": "Correct the `/Headers` of the data cell. They name an `/ID` that no TH of this table has.",
+    "header-cells/outside-table": "Move the column header paragraphs above the table into the corresponding TH cells of the table's header row so screen readers announce column headers with each data cell.",
     "header-cells/not-checked": "Give each TH a `/Scope`.",
     "table-cells/one-line": "If it is only a box around a text, or things beside each other, do not tag it as a table. Tag what is in it, for example as P. If it is a table, tag its header cells as TH.",
     "table-cells": "Tag header cells as TH and the others as TD. If the table only arranges things on the page, do not tag it as a table.",

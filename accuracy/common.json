@@ -163,6 +163,7 @@
     "file-syntax/xmp-date": 1,
     "font-glyphs/missing": 1,
     "font-program/other-format": 1,
+    "header-cells/outside-table": 1,
     "list-numbering/other-bullet": 1,
     "nesting-…/not-root": 1,
     "note-id-unique/duplicate": 1,
