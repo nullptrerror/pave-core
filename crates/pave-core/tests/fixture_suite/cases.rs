@@ -2712,6 +2712,67 @@ fixtures! { structure;
             d.text(cell, 0, 72.0 + 120.0 * c as f32, y, 12.0, "Cell"); } }
         d.finish()
     };
+    "struct-table-missing-row-span" => "a table where a cell visually covers two rows above an empty placeholder cell without declaring /RowSpan", || {
+        let mut d = basic();
+        let t = d.elem(None, "Table");
+        let tr0 = d.elem(Some(t), "TR");
+        let td00 = d.elem(Some(tr0), "TD");
+        let box_mcid = d.mcid(td00, 0);
+        d.draw(0, &format!("/Span <</MCID {box_mcid}>> BDC q 0.92 0.92 0.92 rg 66 548 48 112 re f Q EMC"));
+        d.text(td00, 0, 82.0, 598.0, 12.0, "1");
+        let td01 = d.elem(Some(tr0), "TD");
+        d.text(td01, 0, 124.0, 636.0, 12.0, "Question about agile procurement methods.");
+        d.text(td01, 0, 124.0, 620.0, 12.0, "How do teams define clear outcomes?");
+        let tr1 = d.elem(Some(t), "TR");
+        let _td10_empty = d.elem(Some(tr1), "TD");
+        let td11 = d.elem(Some(tr1), "TD");
+        d.text(td11, 0, 124.0, 578.0, 12.0, "Answer explaining iterative delivery.");
+        d.text(td11, 0, 124.0, 562.0, 12.0, "Agencies focus on measurable user value.");
+        d.finish()
+    };
+    "struct-table-missing-row-span-controls" => "valid tables that must not trigger table-shape/missing-row-span: declared /RowSpan 2, unspanned cell above an empty cell, and a full-table background rect", || {
+        let mut d = basic();
+        // 1. Properly declared /RowSpan 2.
+        let t1 = d.elem(None, "Table");
+        let tr0 = d.elem(Some(t1), "TR");
+        let td00 = d.elem(Some(tr0), "TD");
+        d.set(td00, "A", dictionary! { "O" => "Table", "RowSpan" => 2 });
+        let id1 = d.mcid(td00, 0);
+        d.draw(0, &format!("/Span <</MCID {id1}>> BDC q 0.92 0.92 0.92 rg 66 600 48 100 re f Q EMC"));
+        d.text(td00, 0, 82.0, 646.0, 12.0, "1");
+        let td01 = d.elem(Some(tr0), "TD");
+        d.text(td01, 0, 124.0, 672.0, 12.0, "Question one");
+        let tr1 = d.elem(Some(t1), "TR");
+        let td11 = d.elem(Some(tr1), "TD");
+        d.text(td11, 0, 124.0, 616.0, 12.0, "Answer one");
+
+        // 2. Normal unspanned cell above a legitimately empty cell in row 2.
+        let t2 = d.elem(None, "Table");
+        let r0 = d.elem(Some(t2), "TR");
+        let c00 = d.elem(Some(r0), "TD");
+        d.text(c00, 0, 72.0, 520.0, 12.0, "North");
+        let c01 = d.elem(Some(r0), "TD");
+        d.text(c01, 0, 160.0, 520.0, 12.0, "10 units");
+        let r1 = d.elem(Some(t2), "TR");
+        let _c10 = d.elem(Some(r1), "TD");
+        let c11 = d.elem(Some(r1), "TD");
+        d.text(c11, 0, 160.0, 496.0, 12.0, "12 units");
+
+        // 3. Full-table background rect overlapping sibling columns horizontally.
+        let t3 = d.elem(None, "Table");
+        let w0 = d.elem(Some(t3), "TR");
+        let wc00 = d.elem(Some(w0), "TD");
+        let wid = d.mcid(wc00, 0);
+        d.draw(0, &format!("/Span <</MCID {wid}>> BDC q 0.95 0.95 0.95 rg 66 360 320 80 re f Q EMC"));
+        d.text(wc00, 0, 72.0, 412.0, 12.0, "Group");
+        let wc01 = d.elem(Some(w0), "TD");
+        d.text(wc01, 0, 160.0, 412.0, 12.0, "First item");
+        let w1 = d.elem(Some(t3), "TR");
+        let _wc10 = d.elem(Some(w1), "TD");
+        let wc11 = d.elem(Some(w1), "TD");
+        d.text(wc11, 0, 160.0, 376.0, 12.0, "Second item");
+        d.finish()
+    };
     "struct-table-th-no-scope" => "a table with header cells in the first row and column, no Scope or Headers", || {
         let mut d = basic(); let t = d.elem(None, "Table");
         for (r, y) in [(0, 620.0), (1, 600.0), (2, 580.0)] { let tr = d.elem(Some(t), "TR"); for c in 0..3 {

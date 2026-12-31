@@ -4,6 +4,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ## Unreleased
 
+- PAVE warns when a table cell visually covers two or more rows above empty placeholder cells without declaring `/RowSpan` (`table-shape/missing-row-span`), while leaving declared `/RowSpan` cells, normal unspanned cells above empty cells, and full-table background shapes quiet.
 - `heading-start/not-h1` now points directly at the first visible non-`H1` heading when a document opens with an empty whitespace heading before it, while keeping the finding on the leading blank heading if the first visible heading is `H1`.
 - PAVE warns when consecutive left-margin line numbers are tagged as real content inside body prose instead of marked as pagination artifacts (`running-header/line-numbers`), while leaving artifacted transcript line numbers, numbered form lines, hanging-indent lists, table row indices, and `Code` blocks quiet.
 - PAVE locates larger untagged section headings directly above multi-row tables in headed documents (`heading-text/in-paragraph`), catching chapter, annex, slide, and withdrawal titles that introduce a table without an intervening prose paragraph while keeping side-by-side out-of-table column headers, single-row decorative boxes, numbered table captions, same-size bold labels, and repeated headers quiet.

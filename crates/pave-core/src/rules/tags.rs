@@ -390,6 +390,155 @@ fn header_places(
     Some(places)
 }
 
+/// Detects regular table cells that visually span one or more following rows above empty
+/// placeholder cells without declaring `/RowSpan` (a common export bug from word processors).
+fn check_missing_row_span(
+    model: &StructureModel,
+    readable: &Readable,
+    rows: &[usize],
+    span: impl Fn(usize, &'static [u8]) -> i64,
+    collector: &mut IssueCollector,
+) {
+    if rows.len() < 2 || rows.len() > 500 {
+        return;
+    }
+    struct CellSlot {
+        cell: usize,
+        col_start: usize,
+        col_span: usize,
+        row_span: usize,
+    }
+    let mut free_from = [0usize; MOST_COLUMNS];
+    let mut grid: Vec<Vec<CellSlot>> = Vec::with_capacity(rows.len());
+    for (row, &tr) in rows.iter().enumerate() {
+        let mut column = 0usize;
+        let mut row_cells = Vec::new();
+        for cell in kids_of(model, tr) {
+            if !matches!(model.elements[cell].mapped.as_str(), "TD" | "TH") {
+                continue;
+            }
+            let most = MOST_COLUMNS as i64;
+            let width = i64::from(model.elements[cell].listings)
+                .saturating_mul(span(cell, b"ColSpan"))
+                .clamp(1, most) as usize;
+            let height = span(cell, b"RowSpan").clamp(1, (rows.len() - row) as i64) as usize;
+            while free_from.get(column).is_some_and(|&from| from > row) {
+                column += 1;
+            }
+            let end = column + width;
+            if end > MOST_COLUMNS {
+                return;
+            }
+            free_from[column..end].fill(row + height);
+            row_cells.push(CellSlot {
+                cell,
+                col_start: column,
+                col_span: width,
+                row_span: height,
+            });
+            column = end;
+        }
+        grid.push(row_cells);
+    }
+
+    let row_sibling_band = |row_idx: usize, skip_col: usize, page: u32| -> Option<(f64, f64)> {
+        let mut min_b = f64::INFINITY;
+        let mut max_t = f64::NEG_INFINITY;
+        let mut count = 0usize;
+        for slot in &grid[row_idx] {
+            if slot.col_start == skip_col || slot.row_span > 1 || readable.is_empty(slot.cell) {
+                continue;
+            }
+            let Some(b) = model.pages(slot.cell).bounds_on(page) else {
+                continue;
+            };
+            let b = b.in_order();
+            min_b = min_b.min(b.bottom);
+            max_t = max_t.max(b.top);
+            count += 1;
+        }
+        (count > 0 && max_t - min_b >= 4.0).then_some((min_b, max_t))
+    };
+
+    for r in 0..rows.len() - 1 {
+        for slot in &grid[r] {
+            if slot.row_span != 1 || slot.col_span != 1 || readable.is_empty(slot.cell) {
+                continue;
+            }
+            let Some(page) = model.first_page(slot.cell) else {
+                continue;
+            };
+            if !model.single_page(slot.cell) {
+                continue;
+            }
+            let Some(cell_box) = model.pages(slot.cell).bounds_on(page) else {
+                continue;
+            };
+            let cell_box = cell_box.in_order();
+            let Some((r_bottom, _r_top)) = row_sibling_band(r, slot.col_start, page) else {
+                continue;
+            };
+            if cell_box.top < r_bottom {
+                continue;
+            }
+
+            let mut covered_rows = 1usize;
+            let mut prev_bottom = r_bottom;
+            for next_r in (r + 1)..rows.len() {
+                let Some(below) = grid[next_r]
+                    .iter()
+                    .find(|s| s.col_start == slot.col_start && s.col_span == 1 && s.row_span == 1)
+                else {
+                    break;
+                };
+                if !readable.is_empty(below.cell)
+                    || model.pages(below.cell).bounds_on(page).is_some()
+                {
+                    break;
+                }
+                let Some((next_b, next_t)) = row_sibling_band(next_r, slot.col_start, page) else {
+                    break;
+                };
+                if next_t > prev_bottom + 2.0 {
+                    break;
+                }
+                // Cell box must stay horizontally disjoint from sibling cells in both rows.
+                let overlaps_sibling = grid[r]
+                    .iter()
+                    .chain(&grid[next_r])
+                    .filter(|s| s.col_start != slot.col_start && !readable.is_empty(s.cell))
+                    .filter_map(|s| model.pages(s.cell).bounds_on(page))
+                    .any(|sib| {
+                        let sib = sib.in_order();
+                        cell_box.right > sib.left + 2.0 && sib.right > cell_box.left + 2.0
+                    });
+                if overlaps_sibling {
+                    break;
+                }
+                if cell_box.bottom <= next_b + 0.25 * (next_t - next_b) {
+                    covered_rows += 1;
+                    prev_bottom = next_b;
+                } else {
+                    break;
+                }
+            }
+            if covered_rows >= 2 {
+                collector.add_element_issue_with(
+                    model,
+                    slot.cell,
+                    "table-shape/missing-row-span",
+                    "Table cell visually spans multiple rows but does not declare /RowSpan",
+                    "warning",
+                    &["quality"],
+                    format!(
+                        "Cell visually covers {covered_rows} rows above empty placeholder cell(s) without /RowSpan"
+                    ),
+                );
+            }
+        }
+    }
+}
+
 /// Table checks: `table-shape`, `header-cells`, and `table-cells`.
 fn check_table(
     model: &StructureModel,
@@ -457,6 +606,7 @@ fn check_table(
     if !rows.is_empty() && !irregular {
         if even_below {
             collector.record_pass_of("table-shape", UA_WCAG);
+            check_missing_row_span(model, readable, &rows, span, collector);
         } else {
             collector.add_element_issue(
                 model,

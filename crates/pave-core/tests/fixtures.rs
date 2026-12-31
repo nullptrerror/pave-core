@@ -4009,6 +4009,21 @@ fn irregular_rows_are_told_by_the_width_that_most_rows_have() {
         let found = issue.occurrences[0].context.as_deref();
         assert_eq!(found, Some(expected), "{name}");
     }
+    assert_eq!(
+        contexts(
+            "table-shape/missing-row-span",
+            "struct-table-missing-row-span"
+        ),
+        [(
+            1,
+            "Cell visually covers 2 rows above empty placeholder cell(s) without /RowSpan"
+                .to_string()
+        )]
+    );
+    assert_eq!(
+        findings_of("table-shape", "struct-table-missing-row-span-controls"),
+        []
+    );
 }
 
 /// The parts of tables, rubies and warichus are judged by ISO 32000-1, Tables 337 and 338. A part

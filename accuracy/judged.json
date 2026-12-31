@@ -7232,6 +7232,56 @@
         "is": "right"
       }
     ],
+    "table-shape/missing-row-span": [
+      {
+        "file": "etalab/site-aic-v2/site/static/img/suivi-et-évaluation-du-programme-eig.pdf",
+        "page": 6,
+        "bounds": [
+          81,
+          253,
+          552,
+          369
+        ],
+        "element": "Document/Table[1]/TBody/TR[1]/TD",
+        "is": "right"
+      },
+      {
+        "file": "usds/techfar-hub-website-v3/tech-far-hub/static/assets/files/TechFAR Handbook_2014-08-07.pdf",
+        "page": 14,
+        "bounds": [
+          67,
+          533,
+          114,
+          689
+        ],
+        "element": "Part/Table[9]/TR[1]/TD[1]",
+        "is": "right"
+      },
+      {
+        "file": "usds/techfar-hub-website-v3/tech-far-hub/static/assets/files/TechFAR Handbook_2014-08-07.pdf",
+        "page": 27,
+        "bounds": [
+          67,
+          549,
+          114,
+          679
+        ],
+        "element": "Part/Table[19]/TR[1]/TD[1]",
+        "is": "right"
+      },
+      {
+        "file": "usds/techfar-hub-website-v3/tech-far-hub/static/assets/files/TechFAR Handbook_2014-08-07.pdf",
+        "page": 27,
+        "bounds": [
+          67,
+          124,
+          114,
+          229
+        ],
+        "element": "Part/Table[20]/TR[1]/TD[1]",
+        "is": "right"
+      }
+    ],
     "table-tagging/paragraphs": [
       {
         "file": "openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/495712.pdf",
