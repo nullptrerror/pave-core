@@ -6208,6 +6208,30 @@
         ],
         "element": "Slide[9]/Textbox[2]/P",
         "is": "right"
+      },
+      {
+        "file": "UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/Layer pdf - 322_High_Holborn_building_Brochure.pdf",
+        "page": 1,
+        "bounds": [
+          1451,
+          1049,
+          1621,
+          1125
+        ],
+        "element": "Document/Part[1]/Part",
+        "is": "right"
+      },
+      {
+        "file": "UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/Layer pdf - 322_High_Holborn_building_Brochure.pdf",
+        "page": 2,
+        "bounds": [
+          1451,
+          1049,
+          1621,
+          1125
+        ],
+        "element": "Document/Part[2]/Part",
+        "is": "right"
       }
     ],
     "role-map-meaning/caption": [

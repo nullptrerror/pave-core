@@ -103,6 +103,21 @@ struct Paragraph<'a> {
     starts: Vec<Line<'a>>,
     /// The first line of a second paragraph on each page that has one
     seconds: Vec<Line<'a>>,
+    /// Run of consecutive aligned prose lines read strictly upwards (bottom to top)
+    upward_run: Option<UpwardRun>,
+    /// First detected run of 4+ consecutive aligned prose lines read strictly upwards
+    upward_found: Option<(Occurrence, String)>,
+}
+
+struct UpwardRun {
+    page: usize,
+    direction: Direction,
+    last_bounds: Bounds,
+    last_height: f64,
+    union_bounds: Bounds,
+    count: usize,
+    first_text: String,
+    last_text: String,
 }
 
 impl Piece<'_> {
@@ -213,6 +228,75 @@ impl<'a> Paragraph<'a> {
             least: f64::MAX,
             starts: Vec::new(),
             seconds: Vec::new(),
+            upward_run: None,
+            upward_found: None,
+        }
+    }
+
+    /// Updates the upward-reading aligned prose run with a finished line.
+    fn record_upward(&mut self, line: &Line<'a>, pages: &[PageContent]) {
+        if !line.first.direction.is_along_side() || line.has_columns {
+            self.upward_run = None;
+            return;
+        }
+        let txt = line.text();
+        if txt.chars().count() < 20 || words(&txt).take(3).count() < 3 {
+            self.upward_run = None;
+            return;
+        }
+        let h = line.first.height();
+        let page = line.first.page;
+        let dir = line.first.direction;
+        let b = line.bounds;
+        let raw_bounds = line
+            .strings
+            .iter()
+            .filter_map(|&(_, leaf, s)| leaf.bounds(s).map(Bounds::in_order))
+            .fold(None, union);
+        let Some(raw_bounds) = raw_bounds else {
+            self.upward_run = None;
+            return;
+        };
+        let continues = self.upward_run.as_ref().is_some_and(|run| {
+            let step = b.bottom - run.last_bounds.top;
+            run.page == page
+                && run.direction.is_like(dir)
+                && (h - run.last_height).abs() <= 1.0
+                && (b.left - run.last_bounds.left).abs() <= h.max(2.0)
+                && step > 0.0
+                && step <= 4.0 * h
+        });
+        if continues {
+            if let Some(run) = &mut self.upward_run {
+                run.last_bounds = b;
+                run.last_height = h;
+                run.union_bounds = union(Some(run.union_bounds), raw_bounds).unwrap_or(raw_bounds);
+                run.count += 1;
+                run.last_text = txt;
+                if run.count >= 4 {
+                    let place =
+                        Occurrence::at(Some(pages[page].page_number), Some(run.union_bounds))
+                            .in_element(self.element);
+                    let context = format!(
+                        "{} consecutive lines are read from the bottom to the top, from {} up to {}",
+                        run.count,
+                        quoted(&run.first_text),
+                        quoted(&run.last_text)
+                    );
+                    self.upward_found = Some((place, context));
+                }
+            }
+        } else {
+            self.upward_run = Some(UpwardRun {
+                page,
+                direction: dir,
+                last_bounds: b,
+                last_height: h,
+                union_bounds: raw_bounds,
+                count: 1,
+                first_text: txt.clone(),
+                last_text: txt,
+            });
         }
     }
 
@@ -276,7 +360,14 @@ impl<'a> Paragraph<'a> {
         self.last.as_ref().unwrap_or(&self.first)
     }
 
-    fn add(&mut self, piece: Piece<'a>, is_from_right: bool, page: u32, rows: Option<&mut Rows>) {
+    fn add(
+        &mut self,
+        piece: Piece<'a>,
+        is_from_right: bool,
+        page: u32,
+        pages: &[PageContent],
+        rows: Option<&mut Rows>,
+    ) {
         self.has_several_strings = true;
         self.is_from_right |= is_from_right;
         let line = self.last.as_mut().unwrap_or(&mut self.first);
@@ -304,6 +395,8 @@ impl<'a> Paragraph<'a> {
             line.add(piece);
             self.right = self.right.max(line.bounds.right);
         } else {
+            let finished = self.last().clone();
+            self.record_upward(&finished, pages);
             if let Some(rows) = rows {
                 rows.see(self.last(), self.element);
             }
@@ -748,7 +841,13 @@ fn feed_sequence<'a>(
         };
         match open {
             Some(paragraph) if paragraph.element == element => {
-                paragraph.add(piece, is_from_right, page.page_number, rows.as_deref_mut());
+                paragraph.add(
+                    piece,
+                    is_from_right,
+                    page.page_number,
+                    pages,
+                    rows.as_deref_mut(),
+                );
             }
             _ => {
                 if let Some(paragraph) = open.take() {
@@ -773,6 +872,8 @@ pub fn check_paragraphs<'a>(
                       mut paragraph: Paragraph<'a>,
                       rows: Option<&mut Rows>| {
         paragraph.end_page();
+        let finished = paragraph.last().clone();
+        paragraph.record_upward(&finished, pages);
         if let Some(rows) = rows {
             rows.see(paragraph.last(), paragraph.element);
         }
@@ -1035,7 +1136,19 @@ fn report(
     let standards = standards(part);
     let is_paragraph = |index: usize| model.elements[index].mapped == "P";
     match &paragraph.wrong {
-        _ if !is_paragraph(paragraph.element) => {}
+        _ if !is_paragraph(paragraph.element) => {
+            if !paragraph.is_from_right {
+                if let Some((place, context)) = &paragraph.upward_found {
+                    collector.add_issue(
+                        "reading-order/upwards",
+                        "The tags of a page mostly lead from the bottom to the top; a person has to check the reading order",
+                        "warning",
+                        standards,
+                        place.clone().about(context.clone()),
+                    );
+                }
+            }
+        }
         // There is no order to check, or one that is not known.
         _ if !paragraph.has_several_strings || paragraph.is_from_right => {}
         Some((place, context)) => collector.add_issue(

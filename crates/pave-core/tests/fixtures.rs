@@ -2865,6 +2865,10 @@ fn a_reversed_reading_order_is_a_warning() {
     assert_eq!(report.results.wcag.status, "warning");
     assert_eq!(report.results.pdfua.status, "warning");
     assert!(findings_of("reading-order", "reading-order-other").is_empty());
+    let prose_up = contexts("reading-order/upwards", "reading-order-upwards-prose");
+    assert_eq!(prose_up.len(), 1, "got {prose_up:?}");
+    assert!(prose_up[0].1.contains("5 consecutive lines"));
+    assert!(findings_of("reading-order", "reading-order-upwards-prose-controls").is_empty());
 }
 
 /// Form fields tagged before their labels or stacked bottom-to-top are warnings pointing to the

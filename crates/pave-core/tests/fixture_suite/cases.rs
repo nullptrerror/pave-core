@@ -6883,6 +6883,60 @@ fixtures! { place;
     "threads-in-order" => "three threads of articles that leave columns out, but follow the tags", media::threads_in_order;
     "reading-order-sidebar" => "margin text read between later paragraphs on pages 1 and 2, and six plausible orders or layouts including a break for a figure", reading_order::sidebars;
     "reading-order-upwards" => "three pages whose tags lead from the bottom to the top: a heading with paragraphs, a list, and lines on a page with /Rotate 90", reading_order::upwards;
+    "reading-order-upwards-prose" => "a Part container holding five aligned multi-word prose lines tagged from bottom to top", || {
+        let mut d = basic();
+        let part = d.elem(None, "Part");
+        for (y, text) in [
+            (600.0, "shall remain with the designers in accordance with policy."),
+            (616.0, "Figured dimensions and levels should be verified on site."),
+            (632.0, "Any error or omission shall be reported before work begins."),
+            (648.0, "Do not scale directly from this drawing to measure spans."),
+            (664.0, "Copyright for all designs and drawings belongs to the firm."),
+        ] {
+            d.text(part, 0, 72.0, y, 10.0, text);
+        }
+        d.finish()
+    };
+    "reading-order-upwards-prose-controls" => "valid container layouts that must stay quiet: normal top-to-bottom Part prose, three short upward lines, upward short CAD room labels, and two-column top reset", || {
+        let mut d = basic();
+        // 1. Normal top-to-bottom prose in Part
+        let p1 = d.elem(None, "Part");
+        for (y, text) in [
+            (720.0, "First line of normal top-to-bottom notes inside a Part."),
+            (704.0, "Second line of normal top-to-bottom notes inside a Part."),
+            (688.0, "Third line of normal top-to-bottom notes inside a Part."),
+            (672.0, "Fourth line of normal top-to-bottom notes inside a Part."),
+        ] {
+            d.text(p1, 0, 72.0, y, 10.0, text);
+        }
+        // 2. Only 3 upward prose lines (below threshold of 4)
+        let p2 = d.elem(None, "Part");
+        for (y, text) in [
+            (580.0, "Third note line placed below the others in this box."),
+            (596.0, "Second note line placed above the third in this box."),
+            (612.0, "First note line placed above the second in this box."),
+        ] {
+            d.text(p2, 0, 72.0, y, 10.0, text);
+        }
+        // 3. Upward short 2-word labels (e.g. room or diagram callouts)
+        let p3 = d.elem(None, "Part");
+        for (y, text) in [
+            (460.0, "Room 101"),
+            (476.0, "Room 102"),
+            (492.0, "Room 103"),
+            (508.0, "Room 104"),
+            (524.0, "Room 105"),
+        ] {
+            d.text(p3, 0, 72.0, y, 10.0, text);
+        }
+        // 4. Two columns stepping up once from column 1 bottom to column 2 top
+        let p4 = d.elem(None, "Part");
+        d.text(p4, 0, 72.0, 380.0, 10.0, "First column top line with multiple words here.");
+        d.text(p4, 0, 72.0, 364.0, 10.0, "First column bottom line with multiple words here.");
+        d.text(p4, 0, 320.0, 380.0, 10.0, "Second column top line with multiple words here.");
+        d.text(p4, 0, 320.0, 364.0, 10.0, "Second column bottom line with multiple words here.");
+        d.finish()
+    };
     "reading-order-other" => "pages with columns, a box in the margin, a footer that comes first, a table, four boxes, and lines that run up the page, all in a good order", reading_order::other_orders;
     "reading-order-form-fields" => "four pages of forms whose fields are tagged out of order: fields before left labels, fields before above labels, a column of fields from bottom to top, and the same on a page with /Rotate 90", reading_order::form_fields;
     "reading-order-form-controls" => "four pages of forms in a good order: left labels, checkboxes with labels on the right, a push button, two columns, above labels with notes below, a table of fields, and decorative underlines", reading_order::form_controls;
